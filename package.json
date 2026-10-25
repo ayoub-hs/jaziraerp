@@ -10,7 +10,8 @@
     "build": "node scripts/generate-build-id.js && tsc -b && vite build",
     "start": "tsx server/index.ts",
     "test": "vitest run",
-    "test:invariants": "NODE_ENV=test tsx tests/invariants.ts"
+    "test:invariants": "NODE_ENV=test tsx tests/invariants.ts",
+    "seed": "tsx scripts/seed.ts"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.2",
