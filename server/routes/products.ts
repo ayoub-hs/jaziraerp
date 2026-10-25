@@ -181,7 +181,7 @@ productsRouter.get('/', (req: Request, res: Response) => {
   let query = `
     SELECT p.*, pf.name as family_name, pf.category as category, pf.type as product_type,
       pf.formulation_id, ct.name as container_type_name,
-      CASE WHEN p.stock_quantity <= p.low_stock_threshold THEN 1 ELSE 0 END as is_low_stock
+      CASE WHEN p.is_service = 1 THEN 0 WHEN p.stock_quantity <= p.low_stock_threshold THEN 1 ELSE 0 END as is_low_stock
     FROM products p
     JOIN product_families pf ON p.family_id = pf.id
     LEFT JOIN container_types ct ON p.container_type_id = ct.id
@@ -206,12 +206,12 @@ productsRouter.get('/', (req: Request, res: Response) => {
   }
 
   if (low_stock === 'true' || low_stock === '1') {
-    query += ` AND p.stock_quantity <= p.low_stock_threshold`;
+    query += ` AND p.stock_quantity <= p.low_stock_threshold AND (p.is_service IS NULL OR p.is_service = 0)`;
   }
 
   if (search) {
-    query += ` AND (LOWER(p.name) LIKE LOWER(?) OR LOWER(p.barcode) LIKE LOWER(?) OR LOWER(pf.name) LIKE LOWER(?))`;
-    params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    query += ` AND (LOWER(p.name) LIKE LOWER(?) OR LOWER(p.barcode) LIKE LOWER(?) OR LOWER(pf.name) LIKE LOWER(?) OR LOWER(COALESCE(p.isbn, '')) LIKE LOWER(?) OR LOWER(COALESCE(p.author, '')) LIKE LOWER(?))`;
+    params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
   }
 
   query += ` ORDER BY pf.name ASC, p.size_label ASC, p.name ASC`;
@@ -228,21 +228,47 @@ productsRouter.get('/', (req: Request, res: Response) => {
   res.json(enriched);
 });
 
-// GET /api/products/lookup/:barcode - instant lookup for POS scanner
+// GET /api/products/isbn/:isbn - lookup by ISBN-13
+productsRouter.get('/isbn/:isbn', (req: Request, res: Response) => {
+  const db = getDb();
+  const isbn = req.params.isbn.trim();
+  const product: any = db.prepare(`
+    SELECT p.*, pf.name as family_name, pf.category as category, pf.type as product_type,
+      pf.formulation_id, ct.name as container_type_name,
+      CASE WHEN p.is_service = 1 THEN 0 WHEN p.stock_quantity <= p.low_stock_threshold THEN 1 ELSE 0 END as is_low_stock
+    FROM products p
+    JOIN product_families pf ON p.family_id = pf.id
+    LEFT JOIN container_types ct ON p.container_type_id = ct.id
+    WHERE (p.isbn = ? OR p.barcode = ?) AND p.active = 1
+  `).get(isbn, isbn);
+
+  if (!product) {
+    res.status(404).json({ error: 'Article ou livre introuvable pour cet ISBN.' });
+    return;
+  }
+
+  const packSizes = db.prepare(`
+    SELECT * FROM product_pack_sizes WHERE product_id = ? ORDER BY multiplier ASC
+  `).all(product.id);
+
+  res.json({ match_type: 'ISBN', product: { ...product, pack_sizes: packSizes } });
+});
+
+// GET /api/products/lookup/:barcode - instant lookup for POS scanner (barcode or ISBN)
 productsRouter.get('/lookup/:barcode', (req: Request, res: Response) => {
   const db = getDb();
   const barcode = req.params.barcode.trim();
 
-  // 1. Direct SKU match
+  // 1. Direct SKU or ISBN match
   const product: any = db.prepare(`
     SELECT p.*, pf.name as family_name, pf.category as category, pf.type as product_type,
       pf.formulation_id, ct.name as container_type_name,
-      CASE WHEN p.stock_quantity <= p.low_stock_threshold THEN 1 ELSE 0 END as is_low_stock
+      CASE WHEN p.is_service = 1 THEN 0 WHEN p.stock_quantity <= p.low_stock_threshold THEN 1 ELSE 0 END as is_low_stock
     FROM products p
     JOIN product_families pf ON p.family_id = pf.id
     LEFT JOIN container_types ct ON p.container_type_id = ct.id
-    WHERE p.barcode = ? AND p.active = 1
-  `).get(barcode);
+    WHERE (p.barcode = ? OR p.isbn = ?) AND p.active = 1
+  `).get(barcode, barcode);
 
   if (product) {
     const packSizes = db.prepare(`
@@ -800,6 +826,10 @@ productsRouter.post('/', (req: Request, res: Response) => {
     size_label = null,
     size_volume = null,
     barcode = null,
+    isbn = null,
+    author = null,
+    publisher = null,
+    is_service = 0,
     stock_quantity = 0,
     low_stock_threshold = 5,
     retail_price = 0,
@@ -948,10 +978,11 @@ productsRouter.post('/', (req: Request, res: Response) => {
 
   const insert = db.prepare(`
     INSERT INTO products (
-      id, family_id, name, size_label, size_volume, barcode, stock_quantity,
-      low_stock_threshold, cost_reference, retail_price, wholesale_price,
+      id, family_id, name, size_label, size_volume, barcode,
+      isbn, author, publisher, is_service,
+      stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price,
       container_type_id, active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
   `);
 
   try {
@@ -963,6 +994,10 @@ productsRouter.post('/', (req: Request, res: Response) => {
         size_label ? size_label.trim() : null,
         parsedSizeVolume !== undefined ? parsedSizeVolume : null,
         finalBarcode,
+        isbn ? String(isbn).trim() : null,
+        author ? String(author).trim() : null,
+        publisher ? String(publisher).trim() : null,
+        is_service ? 1 : 0,
         parsedStock,
         parsedThreshold,
         round3(explicitCost),
@@ -1012,13 +1047,17 @@ productsRouter.post('/', (req: Request, res: Response) => {
   res.status(201).json(created);
 });
 
-// PUT /api/products/:id - update prices, barcode, thresholds, active status, cost reference
+// PUT /api/products/:id - update prices, barcode, thresholds, active status, cost reference, library metadata
 productsRouter.put('/:id', (req: Request, res: Response) => {
   const {
     name,
     size_label,
     size_volume,
     barcode,
+    isbn,
+    author,
+    publisher,
+    is_service,
     stock_quantity,
     low_stock_threshold,
     retail_price,
@@ -1086,6 +1125,10 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
             size_label = COALESCE(?, size_label),
             size_volume = COALESCE(?, size_volume),
             barcode = COALESCE(?, barcode),
+            isbn = COALESCE(?, isbn),
+            author = COALESCE(?, author),
+            publisher = COALESCE(?, publisher),
+            is_service = COALESCE(?, is_service),
             stock_quantity = COALESCE(?, stock_quantity),
             low_stock_threshold = COALESCE(?, low_stock_threshold),
             retail_price = COALESCE(?, retail_price),
@@ -1100,6 +1143,10 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
         size_label !== undefined ? size_label.trim() : null,
         validSizeVolume !== undefined ? validSizeVolume : null,
         barcode !== undefined ? barcode.trim() : null,
+        isbn !== undefined ? (isbn ? String(isbn).trim() : null) : null,
+        author !== undefined ? (author ? String(author).trim() : null) : null,
+        publisher !== undefined ? (publisher ? String(publisher).trim() : null) : null,
+        is_service !== undefined ? (is_service ? 1 : 0) : null,
         validStock !== undefined ? validStock : null,
         validThreshold !== undefined ? validThreshold : null,
         validRetail !== undefined ? round3(validRetail) : null,

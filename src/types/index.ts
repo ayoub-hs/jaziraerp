@@ -44,6 +44,10 @@ export interface Product {
   size_label?: string | null;
   size_volume?: number | null;
   barcode?: string | null;
+  isbn?: string | null;
+  author?: string | null;
+  publisher?: string | null;
+  is_service?: number;
   stock_quantity: number;
   low_stock_threshold: number;
   cost_reference: number;
@@ -54,6 +58,31 @@ export interface Product {
   is_low_stock?: number;
   pack_sizes?: PackSize[];
   packaging_items?: ProductPackagingItem[];
+}
+
+export interface ProductBundleItem {
+  id: string;
+  bundle_id: string;
+  product_id: string;
+  quantity: number;
+  product_name?: string;
+  size_label?: string | null;
+  barcode?: string | null;
+  isbn?: string | null;
+  retail_price?: number;
+  stock_quantity?: number;
+  is_service?: number;
+}
+
+export interface ProductBundle {
+  id: string;
+  name: string;
+  description?: string | null;
+  price: number;
+  calculated_total?: number;
+  active: number;
+  created_at: string;
+  items: ProductBundleItem[];
 }
 
 export interface ProductFamily {

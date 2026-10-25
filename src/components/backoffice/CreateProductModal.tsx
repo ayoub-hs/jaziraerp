@@ -17,7 +17,18 @@ interface CreateProductModalProps {
   onSwitchToEdit?: (product: Product) => void;
 }
 
-const DEFAULT_CATEGORIES = ['Detergents', 'Hygiene', 'Auto', 'Papier', 'Resale Goods'];
+const DEFAULT_CATEGORIES = [
+  'Detergents',
+  'Hygiene',
+  'Auto',
+  'Papier',
+  'Papeterie',
+  'Fournitures Scolaires',
+  'Livres & Manuels',
+  'Bureautique',
+  'Services Copie/Impression',
+  'Resale Goods'
+];
 
 const STANDARD_SIZE_UNITS = [
   // Volumes
@@ -60,6 +71,10 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   const [isCustomSize, setIsCustomSize] = useState(false);
   const [customSizeInput, setCustomSizeInput] = useState('');
   const [barcode, setBarcode] = useState('');
+  const [isbn, setIsbn] = useState('');
+  const [author, setAuthor] = useState('');
+  const [publisher, setPublisher] = useState('');
+  const [isService, setIsService] = useState(false);
   const [retailPrice, setRetailPrice] = useState('3.500');
   const [wholesalePrice, setWholesalePrice] = useState('2.800');
   const [costReference, setCostReference] = useState('0.000');
@@ -239,6 +254,10 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
         setCustomSizeInput('');
       }
       setBarcode(productToEdit.barcode || '');
+      setIsbn(productToEdit.isbn || '');
+      setAuthor(productToEdit.author || '');
+      setPublisher(productToEdit.publisher || '');
+      setIsService(productToEdit.is_service === 1);
       setRetailPrice(productToEdit.retail_price ? productToEdit.retail_price.toFixed(3) : '0.000');
       setWholesalePrice(productToEdit.wholesale_price ? productToEdit.wholesale_price.toFixed(3) : '0.000');
       setCostReference(productToEdit.cost_reference ? productToEdit.cost_reference.toFixed(3) : '0.000');
@@ -293,6 +312,10 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       setIsCustomSize(false);
       setCustomSizeInput('');
       setBarcode('');
+      setIsbn('');
+      setAuthor('');
+      setPublisher('');
+      setIsService(false);
       setRetailPrice('3.500');
       setWholesalePrice('2.800');
       setCostReference('0.000');
@@ -540,6 +563,10 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
             size_label: sizeLabel.trim() || null,
             size_volume: isManufactured ? parsedVol : null,
             barcode: barcode.trim() || null,
+            isbn: isbn.trim() || null,
+            author: author.trim() || null,
+            publisher: publisher.trim() || null,
+            is_service: isService ? 1 : 0,
             cost_reference: productToEdit.cost_reference,
             retail_price: parseFloat(retailPrice) || 0,
             wholesale_price: parseFloat(wholesalePrice) || 0,
@@ -606,6 +633,10 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
           size_label: sizeLabel.trim() || null,
           size_volume: isManufactured ? parsedVol : null,
           barcode: barcode.trim() || null,
+          isbn: isbn.trim() || null,
+          author: author.trim() || null,
+          publisher: publisher.trim() || null,
+          is_service: isService ? 1 : 0,
           cost_reference: isManufactured ? (calculatedLiveUnitCost ?? 0) : (parseFloat(costReference) || 0),
           retail_price: parseFloat(retailPrice) || 0,
           wholesale_price: parseFloat(wholesalePrice) || 0,
@@ -1070,6 +1101,63 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     onChange={e => setBarcode(e.target.value)}
                     className="w-full text-xs font-mono font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white min-h-[44px]"
                   />
+                </div>
+
+                {/* Librairie / Papeterie / Services Metadata */}
+                <div className="col-span-2 p-3 bg-indigo-50/50 rounded-xl border border-indigo-100 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-indigo-900">
+                      Spécifications Librairie & Services (Optionnel)
+                    </span>
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={isService}
+                        onChange={e => setIsService(e.target.checked)}
+                        className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
+                      />
+                      <span>Article de service (sans gestion de stock)</span>
+                    </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Code ISBN (Livres)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="ex: 9789973123456"
+                        value={isbn}
+                        onChange={e => setIsbn(e.target.value)}
+                        className="w-full text-xs font-mono px-2.5 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white min-h-[44px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Auteur
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="ex: Victor Hugo"
+                        value={author}
+                        onChange={e => setAuthor(e.target.value)}
+                        className="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white min-h-[44px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Maison d'édition
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="ex: Cérès Éditions"
+                        value={publisher}
+                        onChange={e => setPublisher(e.target.value)}
+                        className="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white min-h-[44px]"
+                      />
+                    </div>
+                  </div>
                 </div>
 
                 {/* Packaging Lines Editor (BOM) */}

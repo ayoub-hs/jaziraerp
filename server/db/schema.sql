@@ -69,7 +69,12 @@ VALUES
     ('cat-detergents', 'Detergents', 'PRODUCT', '2026-01-01T00:00:00.000Z'),
     ('cat-hygiene', 'Hygiene', 'PRODUCT', '2026-01-01T00:00:00.000Z'),
     ('cat-auto', 'Auto', 'PRODUCT', '2026-01-01T00:00:00.000Z'),
-    ('cat-resale-goods', 'Resale Goods', 'PRODUCT', '2026-01-01T00:00:00.000Z');
+    ('cat-resale-goods', 'Resale Goods', 'PRODUCT', '2026-01-01T00:00:00.000Z'),
+    ('cat-stationery', 'Papeterie', 'PRODUCT', '2026-01-01T00:00:00.000Z'),
+    ('cat-school', 'Fournitures Scolaires', 'PRODUCT', '2026-01-01T00:00:00.000Z'),
+    ('cat-books', 'Livres & Manuels', 'PRODUCT', '2026-01-01T00:00:00.000Z'),
+    ('cat-office', 'Bureautique', 'PRODUCT', '2026-01-01T00:00:00.000Z'),
+    ('cat-services', 'Services Copie/Impression', 'PRODUCT', '2026-01-01T00:00:00.000Z');
 
 -- 4. Product Families & SKUs (Liquid/Weight sizes)
 CREATE TABLE IF NOT EXISTS product_families (
@@ -91,6 +96,10 @@ CREATE TABLE IF NOT EXISTS products (
     size_label TEXT,    -- e.g. "1L", "5L", "Piece"
     size_volume REAL,   -- numeric volume in formulation base unit (e.g. 1.5, 2.0, 1.0)
     barcode TEXT UNIQUE, -- Code-128
+    isbn TEXT,          -- ISBN-13 barcode for books
+    author TEXT,        -- Book author
+    publisher TEXT,     -- Book publisher
+    is_service INTEGER NOT NULL DEFAULT 0, -- 1 for services (photocopies, binding) exempt from stock deduction
     stock_quantity REAL NOT NULL DEFAULT 0,
     low_stock_threshold REAL NOT NULL DEFAULT 5 CHECK (low_stock_threshold >= 0),
     cost_reference REAL NOT NULL DEFAULT 0 CHECK (cost_reference >= 0), -- auto-suggested, read-only (in TND)
@@ -530,3 +539,24 @@ CREATE TABLE IF NOT EXISTS client_order_items (
 CREATE INDEX IF NOT EXISTS idx_client_orders_status ON client_orders(status);
 CREATE INDEX IF NOT EXISTS idx_client_orders_customer ON client_orders(customer_id);
 CREATE INDEX IF NOT EXISTS idx_client_order_items_order ON client_order_items(order_id);
+
+-- 16. School Supply Lists & Product Bundles (Librairie-Papeterie)
+CREATE TABLE IF NOT EXISTS product_bundles (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT,
+    price REAL NOT NULL CHECK (price >= 0),
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS product_bundle_items (
+    id TEXT PRIMARY KEY,
+    bundle_id TEXT NOT NULL REFERENCES product_bundles(id) ON DELETE CASCADE,
+    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+    quantity REAL NOT NULL CHECK (quantity > 0)
+);
+
+CREATE INDEX IF NOT EXISTS idx_bundle_items_bundle ON product_bundle_items(bundle_id);
+CREATE INDEX IF NOT EXISTS idx_products_isbn ON products(isbn);
+

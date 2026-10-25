@@ -614,7 +614,7 @@ export function calculateRefundItems(
       sale_item_id: saleItem.id,
       quantity_refunded: qtyToRefund,
       amount_refunded: amountRefunded,
-      stock_to_restore: saleItem.product_id ? qtyToRefund * (saleItem.pack_multiplier || 1) : 0
+      stock_to_restore: (saleItem.product_id && Number(saleItem.base_stock_deducted) > 0) ? qtyToRefund * (saleItem.pack_multiplier || 1) : 0
     });
   }
 

@@ -25,6 +25,7 @@ import { settingsRouter } from './routes/settings.js';
 import { versionRouter } from './routes/version.js';
 import { deliveryZonesRouter } from './routes/deliveryZones.js';
 import { clientOrdersRouter } from './routes/clientOrders.js';
+import { bundlesRouter } from './routes/bundles.js';
 import { swaggerRouter } from './routes/swagger.js';
 import { backupService } from './services/backupService.js';
 
@@ -94,6 +95,7 @@ app.use('/api/settings', settingsRouter);
 app.use('/api/version', versionRouter);
 app.use('/api/delivery-zones', deliveryZonesRouter);
 app.use('/api/orders', clientOrdersRouter);
+app.use('/api/bundles', bundlesRouter);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

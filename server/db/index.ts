@@ -29,25 +29,7 @@ export function getDb(customPath?: string): DatabaseType {
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 10000');
 
-  // Execute schema initialization
-  const schemaPath = path.join(__dirname, 'schema.sql');
-  const schemaSql = fs.readFileSync(schemaPath, 'utf8');
-  db.exec(schemaSql);
-
-  // A PROCESSING idempotency row can only survive a crash: business writes and
-  // the COMPLETED update share one transaction. Clear stale claims at boot.
-  try {
-    const staleCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
-    db.prepare("DELETE FROM processed_requests WHERE status = 'PROCESSING' AND created_at < ?")
-      .run(staleCutoff);
-  } catch {
-    // Ignore if the table is missing during a partial upgrade.
-  }
-
-  // Clean up old placeholder settings
-  cleanupOldSettings(db);
-
-  // Auto-migrate active columns for existing databases
+  // Auto-migrate columns for existing databases before executing schemaSql (which may create indexes on them)
   const ensureColumn = (table: string, column: string, def: string) => {
     try {
       const cols: any[] = db.prepare(`PRAGMA table_info(${table})`).all();
@@ -66,13 +48,53 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('sale_items', 'catalog_unit_price', 'REAL');
   ensureColumn('register_cash_movements', 'expense_id', 'TEXT REFERENCES general_expenses(id) ON DELETE SET NULL');
   ensureColumn('products', 'size_volume', 'REAL');
+  ensureColumn('products', 'isbn', 'TEXT');
+  ensureColumn('products', 'author', 'TEXT');
+  ensureColumn('products', 'publisher', 'TEXT');
+  ensureColumn('products', 'is_service', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('production_batches', 'batch_volume', 'REAL');
+
+  // Execute schema initialization
+  const schemaPath = path.join(__dirname, 'schema.sql');
+  const schemaSql = fs.readFileSync(schemaPath, 'utf8');
+  db.exec(schemaSql);
+
+  // A PROCESSING idempotency row can only survive a crash: business writes and
+  // the COMPLETED update share one transaction. Clear stale claims at boot.
+  try {
+    const staleCutoff = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    db.prepare("DELETE FROM processed_requests WHERE status = 'PROCESSING' AND created_at < ?")
+      .run(staleCutoff);
+  } catch {
+    // Ignore if the table is missing during a partial upgrade.
+  }
+
+  // Clean up old placeholder settings
+  cleanupOldSettings(db);
   try {
     db.exec('CREATE INDEX IF NOT EXISTS idx_register_movements_expense ON register_cash_movements(expense_id)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_general_expenses_date ON general_expenses(date)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_customer_payments_date ON customer_payments(date)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_supplier_payments_date ON supplier_payments(date)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_refunds_date ON refunds(date)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_products_isbn ON products(isbn)');
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS product_bundles (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT,
+        price REAL NOT NULL CHECK (price >= 0),
+        active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS product_bundle_items (
+        id TEXT PRIMARY KEY,
+        bundle_id TEXT NOT NULL REFERENCES product_bundles(id) ON DELETE CASCADE,
+        product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+        quantity REAL NOT NULL CHECK (quantity > 0)
+      );
+      CREATE INDEX IF NOT EXISTS idx_bundle_items_bundle ON product_bundle_items(bundle_id);
+    `);
     db.exec(`
       CREATE TABLE IF NOT EXISTS sync_processed (
         client_id TEXT PRIMARY KEY,

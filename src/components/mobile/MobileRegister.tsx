@@ -24,7 +24,9 @@ import {
   UserPlus,
   Clock,
   PauseCircle,
-  MoreHorizontal
+  MoreHorizontal,
+  Copy,
+  BookOpen
 } from 'lucide-react';
 import type { 
   Product, 
@@ -41,6 +43,8 @@ import { playBeep, playErrorBeep, vibrateError } from '../../utils/audio.js';
 import { CheckoutModal } from '../shared/CheckoutModal.js';
 import { FamilySizesModal } from '../shared/FamilySizesModal.js';
 import { QuickAddModal } from '../shared/QuickAddModal.js';
+import { QuickCopyModal } from '../shared/QuickCopyModal.js';
+import { SchoolBundleModal } from '../shared/SchoolBundleModal.js';
 import { CameraScannerModal } from '../shared/CameraScannerModal.js';
 import { RefundModal } from '../shared/RefundModal.js';
 import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
@@ -175,8 +179,10 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [cameraMode, setCameraMode] = useState<'REGISTER' | 'LOOKUP' | 'QUICK_EDIT'>('REGISTER');
 
-  // Quick-add uncataloged item
+  // Quick-add uncataloged item & library services
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [isQuickCopyOpen, setIsQuickCopyOpen] = useState(false);
+  const [isSchoolBundleOpen, setIsSchoolBundleOpen] = useState(false);
 
   const totals = calculateCartTotals(cart, saleDiscount);
   const categories = ['ALL', ...Array.from(new Set(families.map(f => f.category || 'Other')))];
@@ -205,6 +211,14 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
     }
     if (isQuickAddOpen) {
       setIsQuickAddOpen(false);
+      return true;
+    }
+    if (isQuickCopyOpen) {
+      setIsQuickCopyOpen(false);
+      return true;
+    }
+    if (isSchoolBundleOpen) {
+      setIsSchoolBundleOpen(false);
       return true;
     }
     if (isHeldCartsModalOpen) {
@@ -799,21 +813,35 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                   setCameraMode('REGISTER');
                   setIsCameraOpen(true);
                 }}
-                className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl flex items-center justify-center shrink-0 text-slate-700"
+                className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl flex items-center justify-center shrink-0 text-slate-700 min-h-[44px] min-w-[44px]"
                 title="Scanner code-barres caméra"
               >
                 <Camera className="w-4 h-4" />
               </button>
               <button
+                onClick={() => setIsQuickCopyOpen(true)}
+                className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
+                title="Photocopies & Tirages"
+              >
+                <Copy className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setIsSchoolBundleOpen(true)}
+                className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
+                title="Packs & Listes Scolaires"
+              >
+                <BookOpen className="w-4 h-4" />
+              </button>
+              <button
                 onClick={() => setIsQuickAddOpen(true)}
-                className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl flex items-center justify-center shrink-0"
+                className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
                 title="Quick-add uncataloged product"
               >
                 <Tag className="w-4 h-4 text-emerald-400" />
               </button>
               <button
                 onClick={() => setIsRefundOpen(true)}
-                className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-xl flex items-center justify-center shrink-0"
+                className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
                 title="Remboursement / Retour"
               >
                 <RotateCcw className="w-4 h-4" />
@@ -1829,6 +1857,21 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
         isOpen={isQuickAddOpen}
         onClose={() => setIsQuickAddOpen(false)}
         onAddItem={item => setCart(prev => [...prev, item])}
+      />
+
+      {/* Quick Photocopies & Prints */}
+      <QuickCopyModal
+        isOpen={isQuickCopyOpen}
+        onClose={() => setIsQuickCopyOpen(false)}
+        onAddItem={item => setCart(prev => [...prev, item])}
+      />
+
+      {/* School Bundles & Supply Packs */}
+      <SchoolBundleModal
+        isOpen={isSchoolBundleOpen}
+        onClose={() => setIsSchoolBundleOpen(false)}
+        products={products}
+        onAddCartItems={items => setCart(prev => [...prev, ...items])}
       />
 
       {/* Refund and Returns Modal */}

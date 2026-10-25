@@ -22,7 +22,9 @@ import {
   X,
   Clock,
   PauseCircle,
-  HelpCircle
+  HelpCircle,
+  Copy,
+  BookOpen
 } from 'lucide-react';
 import type { 
   Product, 
@@ -37,6 +39,8 @@ import { calculateCartTotals, getProductPriceForCustomer, getProductPackPrice, c
 import { formatMoney, roundMoney } from '../../utils/formatters.js';
 import { playBeep, playErrorBeep, vibrateError } from '../../utils/audio.js';
 import { QuickAddModal } from '../shared/QuickAddModal.js';
+import { QuickCopyModal } from '../shared/QuickCopyModal.js';
+import { SchoolBundleModal } from '../shared/SchoolBundleModal.js';
 import { FamilySizesModal } from '../shared/FamilySizesModal.js';
 import { CheckoutModal } from '../shared/CheckoutModal.js';
 import { RefundModal } from '../shared/RefundModal.js';
@@ -91,6 +95,8 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
 
   // Modals
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [isQuickCopyOpen, setIsQuickCopyOpen] = useState(false);
+  const [isSchoolBundleOpen, setIsSchoolBundleOpen] = useState(false);
   const [isPriceLookupOpen, setIsPriceLookupOpen] = useState(false);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isRefundOpen, setIsRefundOpen] = useState(false);
@@ -204,6 +210,12 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       } else if (e.key === 'F4') {
         e.preventDefault();
         setIsRefundOpen(true);
+      } else if (e.key === 'F6') {
+        e.preventDefault();
+        setIsQuickCopyOpen(true);
+      } else if (e.key === 'F7') {
+        e.preventDefault();
+        setIsSchoolBundleOpen(true);
       } else if ((e.key === 'F9' || (e.key === ' ' && !isInput)) && cart.length > 0) {
         e.preventDefault();
         setIsCheckoutOpen(true);
@@ -220,6 +232,8 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     isCheckoutOpen,
     isRefundOpen,
     isQuickAddOpen,
+    isQuickCopyOpen,
+    isSchoolBundleOpen,
     isPriceLookupOpen,
     isCameraOpen,
     isContainerTxOpen,
@@ -606,6 +620,26 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
             >
               <HelpCircle className="w-3.5 h-3.5 text-cyan-700" />
               Vérif Prix [F3]
+            </button>
+
+            {/* Quick Photocopies / Print Button */}
+            <button
+              onClick={() => setIsQuickCopyOpen(true)}
+              title="Photocopies & Tirages [F6]"
+              className="flex items-center gap-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-bold px-3 py-1.5 rounded-xl text-xs border border-indigo-200 transition-colors shrink-0"
+            >
+              <Copy className="w-3.5 h-3.5 text-indigo-600" />
+              Photocopies [F6]
+            </button>
+
+            {/* School Bundles Button */}
+            <button
+              onClick={() => setIsSchoolBundleOpen(true)}
+              title="Packs & Fournitures Scolaires [F7]"
+              className="flex items-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold px-3 py-1.5 rounded-xl text-xs border border-amber-200 transition-colors shrink-0"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-amber-600" />
+              Packs Scolaires [F7]
             </button>
 
             {/* Quick Add Button */}
@@ -1192,6 +1226,19 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         isOpen={isQuickAddOpen}
         onClose={() => setIsQuickAddOpen(false)}
         onAddItem={item => setCart(prev => [...prev, item])}
+      />
+
+      <QuickCopyModal
+        isOpen={isQuickCopyOpen}
+        onClose={() => setIsQuickCopyOpen(false)}
+        onAddItem={item => setCart(prev => [...prev, item])}
+      />
+
+      <SchoolBundleModal
+        isOpen={isSchoolBundleOpen}
+        onClose={() => setIsSchoolBundleOpen(false)}
+        products={products}
+        onAddCartItems={items => setCart(prev => [...prev, ...items])}
       />
 
       <FamilySizesModal

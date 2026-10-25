@@ -224,7 +224,9 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
         throw new SaleError(404, { error: `Product not found: ${item.product_id}` });
       }
 
-      if (item.pack_size_id) {
+      if (product.is_service === 1) {
+        baseStockDeducted = 0; // Services (photocopies, printing, binding) do not consume physical stock
+      } else if (item.pack_size_id) {
         const packSize: any = db.prepare('SELECT * FROM product_pack_sizes WHERE id = ?').get(item.pack_size_id);
         if (!packSize) {
           throw new SaleError(400, { error: `Pack size not found: ${item.pack_size_id}` });
