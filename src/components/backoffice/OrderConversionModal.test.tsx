@@ -361,4 +361,100 @@ describe('OrderConversionModal (Phase 1a Step 5e)', () => {
     fireEvent.click(printBtn);
     expect(onPrintNoteSpy).toHaveBeenCalledWith('sale-1');
   });
+
+  it('generates a DIFFERENT client_request_id when switching from failed order A to order B with identical payload', async () => {
+    const submittedKeys: { orderId: string; key: string }[] = [];
+
+    const orderA: ClientOrder = {
+      ...mockCustomerOrder,
+      id: 'order-conv-A',
+      order_number: 'CMD-A'
+    };
+
+    const orderB: ClientOrder = {
+      ...mockCustomerOrder,
+      id: 'order-conv-B',
+      order_number: 'CMD-B'
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url: any, opts: any) => {
+      const u = String(url);
+      if (u.includes('/api/register/current')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ id: 'sess-livraison-1', counter_name: 'Livraison', status: 'OPEN' })
+        } as any);
+      }
+      if (u.includes('/api/orders/order-conv-A/convert') && opts?.method === 'POST') {
+        const body = JSON.parse(opts.body);
+        submittedKeys.push({ orderId: 'order-conv-A', key: body.client_request_id });
+        return Promise.resolve({
+          ok: false,
+          status: 400,
+          json: async () => ({ error: 'Erreur conversion commande A' })
+        } as any);
+      }
+      if (u.includes('/api/orders/order-conv-B/convert') && opts?.method === 'POST') {
+        const body = JSON.parse(opts.body);
+        submittedKeys.push({ orderId: 'order-conv-B', key: body.client_request_id });
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            order: { ...orderB, status: 'DELIVERED' },
+            sale: { id: 'sale-2', receipt_number: 'REC-002' },
+            delivery_note_number: 'BL-002',
+            warnings: []
+          })
+        } as any);
+      }
+      return Promise.reject(new Error(`Unhandled URL: ${url}`));
+    });
+
+    const { rerender } = render(
+      <OrderConversionModal
+        isOpen={true}
+        onClose={vi.fn()}
+        order={orderA}
+        containerTypes={mockContainers}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /valider la conversion/i })).toBeDefined();
+    });
+
+    // 1. Submit for order A -> fails with 400
+    fireEvent.click(screen.getByRole('button', { name: /valider la conversion/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Erreur conversion commande A/i)).toBeDefined();
+    });
+    expect(submittedKeys).toHaveLength(1);
+    expect(submittedKeys[0].orderId).toBe('order-conv-A');
+
+    // 2. Switch modal to order B with identical payload
+    rerender(
+      <OrderConversionModal
+        isOpen={true}
+        onClose={vi.fn()}
+        order={orderB}
+        containerTypes={mockContainers}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /valider la conversion/i })).toBeDefined();
+    });
+
+    // 3. Submit for order B -> must carry a DIFFERENT client_request_id!
+    fireEvent.click(screen.getByRole('button', { name: /valider la conversion/i }));
+
+    await waitFor(() => {
+      expect(submittedKeys).toHaveLength(2);
+    });
+
+    expect(submittedKeys[1].orderId).toBe('order-conv-B');
+    expect(submittedKeys[1].key).not.toBe(submittedKeys[0].key);
+  });
 });

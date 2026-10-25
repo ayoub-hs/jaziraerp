@@ -238,6 +238,9 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       }
 
       if (editingOrder) {
+        const signature = JSON.stringify({ action: 'edit', order_id: editingOrder.id, ...payload });
+        const clientRequestId = keyFor(signature);
+        payload.client_request_id = clientRequestId;
         const res = await fetch(`/api/orders/${editingOrder.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
@@ -247,9 +250,11 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
           const data = await res.json().catch(() => ({}));
           throw new Error(data.error || 'Erreur lors de la modification de la commande');
         }
+        clearRequestKey();
         setSuccessMsg(`Commande ${editingOrder.order_number} modifiée avec succès.`);
       } else {
-        const clientRequestId = keyFor(JSON.stringify(payload));
+        const signature = JSON.stringify({ action: 'create', ...payload });
+        const clientRequestId = keyFor(signature);
         payload.client_request_id = clientRequestId;
         const res = await fetch('/api/orders', {
           method: 'POST',
