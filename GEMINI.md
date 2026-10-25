@@ -46,3 +46,7 @@ Reason about the whole system before editing: who calls this, what data it touch
 - `implementation_plan.md` is the approved architecture and schema. Follow it exactly — including the supplier debt ledger and partial-refund tables, which were deliberately added to fix gaps in an earlier draft.
 - `full_test_plan.md` is the acceptance checklist. Every item must be individually verified, not summarized.
 - Single user, no auth complexity beyond PIN/master password for offline unlock.
+
+# 8. OPERATIONAL GOTCHAS & LEARNINGS
+- Database migrations: `ensureColumn()` must run before `db.exec(schemaSql)` so added columns exist prior to SQLite creating indexes on them.
+- Native build: On Node v24+, compile `sqlite3.c` with `-O1` (not `-O3`) to prevent GCC memory exhaustion on 8GB hosts.
