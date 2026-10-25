@@ -361,53 +361,53 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Desktop / Tablet Header (>=640px) */}
-      <div className="hidden sm:flex w-full px-3 sm:px-4 py-1.5 items-center justify-between gap-2 overflow-x-auto">
+      <div className="hidden sm:flex w-full px-3 sm:px-4 py-2 items-center justify-between gap-3 overflow-x-auto">
         {/* Brand & View Switcher */}
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-700 flex items-center justify-center font-black text-lg text-white shadow-inner">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-emerald-600 flex items-center justify-center font-black text-base text-white shadow-sm ring-1 ring-emerald-500/30">
               J
             </div>
             <div>
-              <h1 className="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">
-                Al Jazira SHSP
+              <h1 className="text-base font-extrabold tracking-tight text-white leading-tight">
+                Al Jazira
               </h1>
-              <p className="text-xs text-slate-400 font-medium">
-                Detergents & Hygiène ERP
+              <p className="text-[11px] text-slate-400 font-medium">
+                ERP & POS Commercial
               </p>
             </div>
           </div>
 
           {/* Nav Tabs */}
-          <nav className="flex items-center bg-slate-800 p-0.5 rounded-lg text-xs font-semibold ml-2">
+          <nav className="flex items-center bg-slate-800/90 p-1 rounded-xl text-xs font-semibold ml-2 border border-slate-700/60 shadow-inner">
             <button
               onClick={() => onSelectView('DESKTOP_POS')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all btn-tactile ${
                 currentView === 'DESKTOP_POS'
-                  ? 'bg-emerald-700 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-emerald-600 text-white shadow-sm font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
               }`}
             >
               <Monitor className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Countertop</span>
+              <span className="hidden sm:inline">Comptoir</span>
             </button>
             <button
               onClick={() => onSelectView('MOBILE_REGISTER')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all btn-tactile ${
                 currentView === 'MOBILE_REGISTER'
-                  ? 'bg-emerald-700 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-emerald-600 text-white shadow-sm font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
               }`}
             >
               <Smartphone className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Mobile</span>
+              <span className="hidden sm:inline">Caisse Mobile</span>
             </button>
             <button
               onClick={() => onSelectView('BACKOFFICE')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all btn-tactile ${
                 currentView === 'BACKOFFICE'
-                  ? 'bg-emerald-700 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-emerald-600 text-white shadow-sm font-bold'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
               }`}
             >
               <Settings className="w-3.5 h-3.5" />

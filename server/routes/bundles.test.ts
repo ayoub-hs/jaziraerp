@@ -262,4 +262,53 @@ describe('School Supply Bundles & Library Products API', () => {
     const serviceProdAfter = checkAfterRefund.body.find((p: any) => p.id === p3.id);
     expect(serviceProdAfter.stock_quantity).toBe(0);
   });
+
+  it('allows clearing nullable fields like description on bundles and isbn/author on products', async () => {
+    const { p1 } = await createTestProducts();
+
+    // 1. Create bundle with description
+    const bundleRes = await request(app).post('/api/bundles').send({
+      name: 'Pack Avec Description',
+      description: 'Description initiale à supprimer',
+      price: 10.000,
+      items: [{ product_id: p1.id, quantity: 2 }]
+    });
+    expect(bundleRes.status).toBe(201);
+    const bundleId = bundleRes.body.id;
+    expect(bundleRes.body.description).toBe('Description initiale à supprimer');
+
+    // Update bundle with empty description -> should clear it to null
+    const updateBundleRes = await request(app).put(`/api/bundles/${bundleId}`).send({
+      description: ''
+    });
+    expect(updateBundleRes.status).toBe(200);
+    expect(updateBundleRes.body.description).toBeNull();
+
+    // 2. Clear ISBN and Author on product
+    expect(p1.isbn).toBe('9789973123456');
+    const updateProdRes = await request(app).put(`/api/products/${p1.id}`).send({
+      isbn: '',
+      author: ''
+    });
+    expect(updateProdRes.status).toBe(200);
+    expect(updateProdRes.body.isbn).toBeNull();
+    expect(updateProdRes.body.author).toBeNull();
+  });
+
+  it('resolves product lookup by ISBN even when scanned with hyphens or spaces', async () => {
+    const { p1 } = await createTestProducts();
+    // p1 has stored isbn: '9789973123456'
+
+    // Lookup with standard ISBN barcode formatted with hyphens
+    const lookupRes = await request(app).get('/api/products/lookup/978-9973-12-345-6');
+    expect(lookupRes.status).toBe(200);
+    expect(lookupRes.body.product.id).toBe(p1.id);
+    expect(lookupRes.body.match_type).toBe('SKU');
+
+    // Direct ISBN endpoint lookup with hyphens
+    const isbnRes = await request(app).get('/api/products/isbn/978-9973-12345-6');
+    expect(isbnRes.status).toBe(200);
+    expect(isbnRes.body.product.id).toBe(p1.id);
+  });
 });
+

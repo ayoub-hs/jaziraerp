@@ -407,7 +407,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
     }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      return p.name.toLowerCase().includes(q) || p.barcode?.toLowerCase().includes(q);
+      const rawQ = q.replace(/[-\s]/g, '');
+      const matchName = p.name.toLowerCase().includes(q);
+      const matchBarcode = p.barcode?.toLowerCase().includes(q);
+      const matchIsbn = (p.isbn && (p.isbn.toLowerCase().includes(q) || p.isbn.replace(/[-\s]/g, '').includes(rawQ)));
+      const matchAuthor = p.author?.toLowerCase().includes(q);
+      return matchName || matchBarcode || Boolean(matchIsbn) || Boolean(matchAuthor);
     }
     return true;
   });
@@ -416,6 +421,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
     if (e.key === 'Enter') {
       const q = searchQuery.trim();
       if (!q) return;
+      const rawQ = q.replace(/[-\s]/g, '').toLowerCase();
 
       let matchedProduct: Product | undefined;
       let matchedPackSize: PackSize | undefined;
@@ -423,11 +429,13 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
       let packLabel: string | undefined;
 
       for (const p of products) {
-        if (p.barcode && p.barcode.toLowerCase() === q.toLowerCase()) {
+        const rawBarcode = p.barcode?.replace(/[-\s]/g, '').toLowerCase();
+        const rawIsbn = p.isbn?.replace(/[-\s]/g, '').toLowerCase();
+        if ((rawBarcode && rawBarcode === rawQ) || (rawIsbn && rawIsbn === rawQ)) {
           matchedProduct = p;
           break;
         }
-        const ps = p.pack_sizes?.find(s => s.barcode && s.barcode.toLowerCase() === q.toLowerCase());
+        const ps = p.pack_sizes?.find(s => s.barcode && s.barcode.replace(/[-\s]/g, '').toLowerCase() === rawQ);
         if (ps) {
           matchedProduct = p;
           matchedPackSize = ps;
@@ -1672,8 +1680,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
               {/* Compact Two-Row: TOTAL TTC Left, Encaisser Button Right */}
               <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-200">
                 <div className="flex flex-col">
-                  <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">TOTAL TTC</span>
-                  <span className="cart-grand-total text-pos-total font-mono text-emerald-700 leading-none">
+                  <span className="text-xs font-extrabold text-slate-500 uppercase tracking-wider">TOTAL TTC</span>
+                  <span className="cart-grand-total text-pos-total font-mono tabular-nums text-emerald-600 font-black leading-none">
                     {formatMoney(totals.totalTTC)}
                   </span>
                 </div>
@@ -1689,10 +1697,10 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                     setIsCartDrawerOpen(false);
                     setIsCheckoutOpen(true);
                   }}
-                  className={`flex-1 min-h-[52px] py-2 px-4 text-white font-black rounded-xl text-lg shadow-lg flex items-center justify-center transition-colors ${
+                  className={`flex-1 min-h-[52px] py-2.5 px-4 text-white font-black rounded-2xl text-lg shadow-lg flex items-center justify-center transition-all btn-tactile ${
                     !activeSession
-                      ? 'bg-amber-600 hover:bg-amber-700'
-                      : 'bg-emerald-700 hover:bg-emerald-800'
+                      ? 'bg-amber-500 hover:bg-amber-600 shadow-amber-500/20'
+                      : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/25'
                   }`}
                 >
                   {!activeSession ? 'Ouvrir la caisse pour encaisser' : 'Encaisser'}

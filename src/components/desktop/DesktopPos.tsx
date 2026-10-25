@@ -435,9 +435,12 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
+      const rawQ = q.replace(/[-\s]/g, '');
       const matchName = p.name.toLowerCase().includes(q);
       const matchBarcode = p.barcode?.toLowerCase().includes(q);
-      return matchName || matchBarcode;
+      const matchIsbn = (p.isbn && (p.isbn.toLowerCase().includes(q) || p.isbn.replace(/[-\s]/g, '').includes(rawQ)));
+      const matchAuthor = p.author?.toLowerCase().includes(q);
+      return matchName || matchBarcode || Boolean(matchIsbn) || Boolean(matchAuthor);
     }
     return true;
   });
@@ -446,19 +449,22 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     if (e.key === 'Enter') {
       const q = searchQuery.trim();
       if (!q) return;
+      const rawQ = q.replace(/[-\s]/g, '').toLowerCase();
 
-      // 1. Check exact barcode match
+      // 1. Check exact barcode or ISBN match
       let matchedProduct: Product | undefined;
       let matchedPackSize: PackSize | undefined;
       let packMultiplier = 1;
       let packLabel: string | undefined;
 
       for (const p of products) {
-        if (p.barcode && p.barcode.toLowerCase() === q.toLowerCase()) {
+        const rawBarcode = p.barcode?.replace(/[-\s]/g, '').toLowerCase();
+        const rawIsbn = p.isbn?.replace(/[-\s]/g, '').toLowerCase();
+        if ((rawBarcode && rawBarcode === rawQ) || (rawIsbn && rawIsbn === rawQ)) {
           matchedProduct = p;
           break;
         }
-        const ps = p.pack_sizes?.find(s => s.barcode && s.barcode.toLowerCase() === q.toLowerCase());
+        const ps = p.pack_sizes?.find(s => s.barcode && s.barcode.replace(/[-\s]/g, '').toLowerCase() === rawQ);
         if (ps) {
           matchedProduct = p;
           matchedPackSize = ps;
@@ -1172,9 +1178,9 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                 <span className="font-mono">-{formatMoney(totals.totalDiscount)}</span>
               </div>
             )}
-            <div className="flex justify-between items-baseline pt-0.5 border-t border-slate-200">
-              <span className="text-sm font-bold text-slate-900">TOTAL TTC:</span>
-              <span className="cart-grand-total font-mono text-pos-total text-emerald-700">
+            <div className="flex justify-between items-baseline pt-1.5 border-t border-slate-200">
+              <span className="text-sm font-extrabold text-slate-900 tracking-tight">TOTAL TTC:</span>
+              <span className="cart-grand-total font-mono tabular-nums text-pos-total text-emerald-600 font-black">
                 {formatMoney(totals.totalTTC)}
               </span>
             </div>
@@ -1182,7 +1188,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
 
           {/* Closed Register Notice */}
           {!activeSession && (
-            <div className="mb-1 p-1.5 bg-amber-50 border border-amber-300 rounded-xl flex items-center justify-between gap-2 text-xs">
+            <div className="mb-1 p-2 bg-amber-50/90 border border-amber-300 rounded-xl flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1.5 text-amber-900 font-semibold">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
                 <span>Caisse fermée — Session requise</span>
@@ -1190,7 +1196,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
               <button
                 type="button"
                 onClick={onOpenSessionModal}
-                className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-2 py-0.5 rounded-lg text-xs transition-colors shadow-xs"
+                className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-2.5 py-1 rounded-lg text-xs transition-colors shadow-xs btn-tactile"
               >
                 Ouvrir la caisse
               </button>
@@ -1207,16 +1213,16 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
               }
               setIsCheckoutOpen(true);
             }}
-            className={`w-full py-2 min-h-[48px] text-white font-black rounded-xl shadow-lg transition-all text-lg flex items-center justify-center gap-2 ${
+            className={`w-full py-2.5 min-h-[50px] text-white font-black rounded-2xl shadow-lg transition-all text-lg flex items-center justify-center gap-2 btn-tactile ${
               cart.length === 0
-                ? 'bg-slate-300 text-slate-500 cursor-not-allowed'
+                ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
                 : !activeSession
-                ? 'bg-amber-600 hover:bg-amber-700'
-                : 'bg-emerald-700 hover:bg-emerald-800'
+                ? 'bg-amber-500 hover:bg-amber-600 shadow-amber-500/20'
+                : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/25'
             }`}
           >
             <span>{!activeSession ? 'Ouvrir la caisse pour encaisser' : 'Encaisser'}</span>
-            <ChevronRight className="w-4 h-4" />
+            <ChevronRight className="w-5 h-5" />
           </button>
         </div>
       </div>

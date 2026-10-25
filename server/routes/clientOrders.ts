@@ -617,27 +617,27 @@ clientOrdersRouter.put('/:id', (req: Request, res: Response) => {
         UPDATE client_orders
         SET customer_name = COALESCE(?, customer_name),
             customer_phone = ?,
-            delivery_address = COALESCE(?, delivery_address),
+            delivery_address = ?,
             delivery_zone_id = ?,
             subtotal_ttc = ?,
             delivery_fee = ?,
             total_ttc = ?,
             payment_preference = ?,
             loan_containers_requested = COALESCE(?, loan_containers_requested),
-            notes = COALESCE(?, notes),
+            notes = ?,
             updated_at = ?
         WHERE id = ?
       `).run(
         customer_name !== undefined ? customer_name.trim() : null,
         normalizedPhone,
-        delivery_address !== undefined ? delivery_address.trim() : null,
+        delivery_address !== undefined ? (delivery_address ? String(delivery_address).trim() : null) : order.delivery_address,
         activeZone.id,
         subtotalTtc,
         deliveryFee,
         totalTtc,
         newPaymentPref,
         loan_containers_requested !== undefined ? Math.max(0, Number(loan_containers_requested) || 0) : null,
-        notes !== undefined ? (notes ? String(notes).trim() : null) : null,
+        notes !== undefined ? (notes ? String(notes).trim() : null) : order.notes,
         now,
         order.id
       );

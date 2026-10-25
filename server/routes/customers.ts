@@ -183,8 +183,8 @@ customersRouter.put('/:id', (req: Request, res: Response) => {
   db.prepare(`
     UPDATE customers
     SET name = COALESCE(?, name),
-        phone = COALESCE(?, phone),
-        address = COALESCE(?, address),
+        phone = ?,
+        address = ?,
         type = COALESCE(?, type),
         reseller_discount_percent = COALESCE(?, reseller_discount_percent),
         credit_limit = ?,
@@ -192,8 +192,8 @@ customersRouter.put('/:id', (req: Request, res: Response) => {
     WHERE id = ?
   `).run(
     name !== undefined ? name.trim() : null,
-    phone !== undefined ? phone : null,
-    address !== undefined ? address : null,
+    phone !== undefined ? (phone ? String(phone).trim() : null) : existing.phone,
+    address !== undefined ? (address ? String(address).trim() : null) : existing.address,
     type !== undefined ? type : null,
     reseller_discount_percent !== undefined ? Number(reseller_discount_percent) : null,
     creditLimitVal,
