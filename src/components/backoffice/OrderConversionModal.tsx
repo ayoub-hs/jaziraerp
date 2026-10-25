@@ -226,7 +226,12 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
       containers_borrowed: containersLoaned.filter(c => c.quantity > 0)
     };
 
-    const clientRequestId = keyFor(JSON.stringify(basePayload));
+    const signature = JSON.stringify({
+      order_id: order.id,
+      session_id: activeSession?.id,
+      ...basePayload
+    });
+    const clientRequestId = keyFor(signature);
     const fullPayload = {
       ...basePayload,
       client_request_id: clientRequestId

@@ -96,7 +96,17 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
       total_ttc: 45.0,
       created_at: '2026-10-22T10:00:00Z',
       updated_at: '2026-10-22T10:00:00Z',
-      items: []
+      items: [
+        {
+          id: 'item-2',
+          order_id: 'order-2',
+          product_id: 'prod-1',
+          product_name: 'Eau de Javel 5L',
+          ordered_quantity: 10,
+          unit_price_ttc: 4.0,
+          total_line_ttc: 40.0
+        }
+      ]
     }
   ];
 
@@ -335,5 +345,119 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
     await waitFor(() => {
       expect(statusCalls).toContain('CONFIRMED');
     });
+  });
+
+  it('order-create and order-edit key signatures do not collide across different edits of different orders', async () => {
+    const recordedCalls: { type: string; id?: string; key?: string }[] = [];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url: any, opts: any) => {
+      const u = String(url);
+      if (u.startsWith('/api/orders/') && opts?.method === 'PUT') {
+        const orderId = u.replace('/api/orders/', '');
+        const body = JSON.parse(opts.body);
+        recordedCalls.push({ type: 'edit', id: orderId, key: body.client_request_id });
+        return Promise.resolve({
+          ok: false,
+          status: 500,
+          json: async () => ({ error: 'Erreur mise à jour simulée' })
+        } as any);
+      }
+      if (u === '/api/orders' && opts?.method === 'POST') {
+        const body = JSON.parse(opts.body);
+        recordedCalls.push({ type: 'create', key: body.client_request_id });
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          json: async () => mockOrders[0]
+        } as any);
+      }
+      if (u.includes('/api/orders')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => mockOrders
+        } as any);
+      }
+      if (u.includes('/api/delivery-zones')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => mockZones
+        } as any);
+      }
+      return Promise.reject(new Error(`Unhandled URL: ${url}`));
+    });
+
+    render(
+      <OrdersTab
+        products={mockProducts}
+        customers={mockCustomers}
+        containerTypes={[]}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('CMD-20261022-0001')).toBeDefined();
+    });
+
+    // 1. Edit Order 1 (NEW)
+    const editBtns = screen.getAllByRole('button', { name: /modifier/i });
+    expect(editBtns.length).toBeGreaterThan(0);
+    fireEvent.click(editBtns[0]); // Order 1
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /enregistrer les modifications/i })).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /enregistrer les modifications/i }));
+
+    await waitFor(() => {
+      expect(recordedCalls).toHaveLength(1);
+    });
+    expect(recordedCalls[0].type).toBe('edit');
+    expect(recordedCalls[0].id).toBe('order-1');
+    expect(recordedCalls[0].key).toBeDefined();
+
+    // Close modal
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+
+    // 2. Edit Order 2 (CONFIRMED)
+    fireEvent.click(editBtns[1]);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /enregistrer les modifications/i })).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /enregistrer les modifications/i }));
+
+    await waitFor(() => {
+      expect(recordedCalls).toHaveLength(2);
+    });
+    expect(recordedCalls[1].type).toBe('edit');
+    expect(recordedCalls[1].id).toBe('order-2');
+    expect(recordedCalls[1].key).toBeDefined();
+
+    // The key for editing order 2 must be DIFFERENT from order 1
+    expect(recordedCalls[1].key).not.toBe(recordedCalls[0].key);
+
+    // Close modal
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+
+    // 3. Create a new order
+    fireEvent.click(screen.getByRole('button', { name: /nouvelle commande/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /créer la commande/i })).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /créer la commande/i }));
+
+    await waitFor(() => {
+      expect(recordedCalls).toHaveLength(3);
+    });
+    expect(recordedCalls[2].type).toBe('create');
+    expect(recordedCalls[2].key).toBeDefined();
+
+    // The key for create must be DIFFERENT from edit keys
+    expect(recordedCalls[2].key).not.toBe(recordedCalls[0].key);
+    expect(recordedCalls[2].key).not.toBe(recordedCalls[1].key);
   });
 });
