@@ -25,6 +25,7 @@ import { settingsRouter } from './routes/settings.js';
 import { versionRouter } from './routes/version.js';
 import { deliveryZonesRouter } from './routes/deliveryZones.js';
 import { clientOrdersRouter } from './routes/clientOrders.js';
+import { swaggerRouter } from './routes/swagger.js';
 import { backupService } from './services/backupService.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -49,6 +50,15 @@ app.use(cors({
     }
   }
 }));
+
+// Security headers
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
+
 app.use(express.json({ limit: '10mb' }));
 
 // Initialize SQLite database schema
@@ -56,6 +66,9 @@ getDb();
 if (process.env.NODE_ENV !== 'test') {
   backupService.startDailySchedule();
 }
+
+// Swagger / OpenAPI documentation
+app.use('/api-docs', swaggerRouter);
 
 // Routes
 app.use('/api/auth', authRouter);
