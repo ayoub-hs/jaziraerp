@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { ReportsTab } from './ReportsTab';
+
+describe('ReportsTab Financial Modernization & Analytics', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('renders report navigation and quick date presets including 7 derniers jours and Cette année', async () => {
+    const mockSalesData = {
+      summary: {
+        total_sales_count: 5,
+        total_ttc: 500.0,
+        total_cash: 400.0,
+        total_wallet: 50.0,
+        total_credit: 50.0
+      },
+      customer_sales: [
+        {
+          customer_id: 'cust-1',
+          customer_name: 'Client Test Alpha',
+          sale_count: 3,
+          total_ttc: 350.0,
+          net_ttc: 350.0
+        }
+      ]
+    };
+
+    const fetchSpy = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/reports/sales-by-customer')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(mockSalesData)
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({})
+      });
+    });
+
+    global.fetch = fetchSpy;
+    window.fetch = fetchSpy;
+
+    render(<ReportsTab />);
+
+    // Top Header
+    expect(screen.getByText(/Rapports Financiers & Opérationnels/i)).toBeTruthy();
+
+    // 4 Tabs
+    expect(screen.getByText(/1\. Ventes par Client/i)).toBeTruthy();
+    expect(screen.getByText(/2\. Ventes par Caisse/i)).toBeTruthy();
+    expect(screen.getByText(/3\. Règlements Créances Clients/i)).toBeTruthy();
+    expect(screen.getByText(/4\. Valorisation du Stock/i)).toBeTruthy();
+
+    // Quick presets
+    const btn7Days = screen.getByRole('button', { name: /7 derniers jours/i });
+    const btnThisYear = screen.getByRole('button', { name: /Cette année/i });
+    expect(btn7Days).toBeTruthy();
+    expect(btnThisYear).toBeTruthy();
+
+    // Clicking 7 derniers jours triggers fetch
+    fireEvent.click(btn7Days);
+    expect(fetchSpy).toHaveBeenCalled();
+
+    // Liquidity rate badge is rendered
+    await waitFor(() => {
+      expect(screen.getByText(/90.0% Encaissé Immédiat/i)).toBeTruthy();
+      expect(screen.getAllByText('Client Test Alpha').length).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  it('renders modern debt recovery charts and statistics when DEBT_PAYMENTS tab is active', async () => {
+    const mockDebtData = {
+      summary: {
+        total_payments_count: 2,
+        total_amount_paid: 120.0
+      },
+      payments: [
+        {
+          id: 'pay-1',
+          customer_id: 'c-1',
+          customer_name: 'Mohamed Ali',
+          amount: 80.0,
+          payment_method: 'ESPECES',
+          date: '2026-10-25T10:00:00Z'
+        },
+        {
+          id: 'pay-2',
+          customer_id: 'c-2',
+          customer_name: 'Société Jazira',
+          amount: 40.0,
+          payment_method: 'CHEQUE',
+          date: '2026-10-25T11:00:00Z'
+        }
+      ]
+    };
+
+    const fetchSpy = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/reports/customer-debt-payments')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(mockDebtData)
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({})
+      });
+    });
+
+    global.fetch = fetchSpy;
+    window.fetch = fetchSpy;
+
+    render(<ReportsTab />);
+
+    // Click tab 3
+    fireEvent.click(screen.getByText(/3\. Règlements Créances Clients/i));
+
+    await waitFor(() => {
+      // Efficacité de Recouvrement
+      expect(screen.getByText(/Efficacité de Recouvrement/i)).toBeTruthy();
+      // Ticket moyen per operation (120 / 2 = 60 DT)
+      expect(screen.getByText(/Ticket Moyen Règlement/i)).toBeTruthy();
+      expect(screen.getByText(/60.000 DT/i)).toBeTruthy();
+      // Ranked Top clients
+      expect(screen.getByText(/Top Clients en Recouvrement/i)).toBeTruthy();
+      expect(screen.getAllByText('Mohamed Ali').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getAllByText('Société Jazira').length).toBeGreaterThanOrEqual(1);
+    });
+  });
+});
