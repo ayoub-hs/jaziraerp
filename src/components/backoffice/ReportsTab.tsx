@@ -75,12 +75,17 @@ export const ReportsTab: React.FC = () => {
     fetchReportData();
   }, [activeReport, startDate, endDate]);
 
-  const handleQuickDate = (type: 'TODAY' | 'THIS_MONTH' | 'LAST_30' | 'ALL_TIME') => {
+  const handleQuickDate = (type: 'TODAY' | 'LAST_7' | 'THIS_MONTH' | 'LAST_30' | 'THIS_YEAR' | 'ALL_TIME') => {
     const now = new Date();
     if (type === 'TODAY') {
       const todayStr = now.toISOString().slice(0, 10);
       setStartDate(todayStr);
       setEndDate(todayStr);
+    } else if (type === 'LAST_7') {
+      const d = new Date();
+      d.setDate(d.getDate() - 7);
+      setStartDate(d.toISOString().slice(0, 10));
+      setEndDate(now.toISOString().slice(0, 10));
     } else if (type === 'THIS_MONTH') {
       const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
       const todayStr = now.toISOString().slice(0, 10);
@@ -90,6 +95,10 @@ export const ReportsTab: React.FC = () => {
       const d = new Date();
       d.setDate(d.getDate() - 30);
       setStartDate(d.toISOString().slice(0, 10));
+      setEndDate(now.toISOString().slice(0, 10));
+    } else if (type === 'THIS_YEAR') {
+      const firstDay = new Date(now.getFullYear(), 0, 1).toISOString().slice(0, 10);
+      setStartDate(firstDay);
       setEndDate(now.toISOString().slice(0, 10));
     } else if (type === 'ALL_TIME') {
       setStartDate('2025-01-01');
@@ -477,6 +486,133 @@ export const ReportsTab: React.FC = () => {
       );
     }
 
+    if (activeReport === 'DEBT_PAYMENTS' && debtPaymentsData?.summary) {
+      const summary = debtPaymentsData.summary;
+      const totalPaid = summary.total_amount_paid || 0;
+      const payments = debtPaymentsData.payments || [];
+      const paymentCount = summary.total_payments_count || payments.length;
+      const avgPayment = paymentCount > 0 ? (totalPaid / paymentCount) : 0;
+
+      // Group payments by customer to see top debt-clearing customers
+      const custRepayments: Record<string, { name: string; amount: number; count: number }> = {};
+      payments.forEach((p: any) => {
+        const key = p.customer_id || p.customer_name;
+        if (!custRepayments[key]) {
+          custRepayments[key] = { name: p.customer_name, amount: 0, count: 0 };
+        }
+        custRepayments[key].amount += Number(p.amount || 0);
+        custRepayments[key].count += 1;
+      });
+      const topDebtors = Object.values(custRepayments).sort((a, b) => b.amount - a.amount).slice(0, 5);
+      const maxDebtor = topDebtors.length > 0 ? topDebtors[0].amount : 1;
+
+      // Group payments by payment method
+      const methodTotals: Record<string, number> = {};
+      payments.forEach((p: any) => {
+        const m = (p.payment_method || 'ESPECES').toUpperCase();
+        methodTotals[m] = (methodTotals[m] || 0) + Number(p.amount || 0);
+      });
+      const sortedMethods = Object.entries(methodTotals).sort((a, b) => b[1] - a[1]);
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Recovery Performance & Average Ticket */}
+          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+                  <TrendingUp className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Efficacité de Recouvrement</h3>
+                  <p className="text-pos-badge text-slate-500">Moyenne par encaissement et cadence (TND)</p>
+                </div>
+              </div>
+              <span className="px-2 py-0.5 rounded-full text-pos-badge font-black bg-emerald-100 text-emerald-800">
+                {paymentCount} Règlements
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200">
+                <span className="text-pos-badge text-emerald-800 font-bold block uppercase">Total Encaissé</span>
+                <span className="font-mono font-black text-emerald-900 text-sm">{formatMoney(totalPaid)}</span>
+                <span className="text-pos-badge text-emerald-700 block mt-0.5">Créances apurées</span>
+              </div>
+              <div className="p-3 rounded-xl bg-blue-50/60 border border-blue-200">
+                <span className="text-pos-badge text-blue-800 font-bold block uppercase">Ticket Moyen Règlement</span>
+                <span className="font-mono font-black text-blue-900 text-sm">{formatMoney(avgPayment)}</span>
+                <span className="text-pos-badge text-blue-700 block mt-0.5">Par opération</span>
+              </div>
+            </div>
+
+            {/* Methods Breakdown */}
+            {sortedMethods.length > 0 && (
+              <div className="pt-2 space-y-1.5 border-t border-slate-100">
+                <span className="text-pos-badge text-slate-500 font-bold uppercase tracking-wider block">Modes de Règlements</span>
+                <div className="flex flex-wrap gap-2">
+                  {sortedMethods.map(([method, amt]) => (
+                    <span key={method} className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-pos-badge font-semibold text-slate-700 flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                      <span>{method}: <strong>{formatMoney(amt)}</strong></span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Top 5 Repaying Customers */}
+          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
+                  <Users className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Top Clients en Recouvrement</h3>
+                  <p className="text-pos-badge text-slate-500">Montants des créances remboursées</p>
+                </div>
+              </div>
+              <span className="text-pos-badge text-slate-400 font-semibold">TND</span>
+            </div>
+
+            <div className="space-y-3 pt-1">
+              {topDebtors.map((debtor, index) => {
+                const percentOfMax = maxDebtor > 0 ? Math.round((debtor.amount / maxDebtor) * 100) : 0;
+                return (
+                  <div key={debtor.name} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2 truncate max-w-[65%]">
+                        <span className="w-4 h-4 rounded-full bg-slate-100 text-slate-700 font-mono font-bold text-pos-badge flex items-center justify-center shrink-0">
+                          {index + 1}
+                        </span>
+                        <span className="font-bold text-slate-900 truncate">{debtor.name}</span>
+                        <span className="text-pos-badge text-slate-400 shrink-0">({debtor.count} règ.)</span>
+                      </div>
+                      <span className="font-mono font-black text-slate-900 tabular-nums">{formatMoney(debtor.amount)}</span>
+                    </div>
+                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        style={{ width: `${Math.max(4, percentOfMax)}%` }}
+                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-600 rounded-full transition-all duration-500"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+
+              {topDebtors.length === 0 && (
+                <div className="p-6 text-center text-slate-400 text-xs font-medium">
+                  Aucun règlement de créance enregistré sur cette période.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return null;
   };
 
@@ -582,13 +718,20 @@ export const ReportsTab: React.FC = () => {
             />
 
             {/* Quick date presets */}
-            <div className="flex gap-1 pl-2 border-l border-slate-200">
+            <div className="flex flex-wrap gap-1 pl-2 border-l border-slate-200">
               <button
                 type="button"
                 onClick={() => handleQuickDate('TODAY')}
                 className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-pos-badge font-semibold transition-colors"
               >
                 Aujourd'hui
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickDate('LAST_7')}
+                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-pos-badge font-semibold transition-colors"
+              >
+                7 derniers jours
               </button>
               <button
                 type="button"
@@ -603,6 +746,13 @@ export const ReportsTab: React.FC = () => {
                 className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-pos-badge font-semibold transition-colors"
               >
                 30 derniers jours
+              </button>
+              <button
+                type="button"
+                onClick={() => handleQuickDate('THIS_YEAR')}
+                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-pos-badge font-semibold transition-colors"
+              >
+                Cette année
               </button>
               <button
                 type="button"
