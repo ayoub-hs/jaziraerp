@@ -337,7 +337,10 @@ export const SessionModal: React.FC<SessionModalProps> = ({
             </h2>
           </div>
           <button
-            onClick={onClose}
+            onClick={() => {
+              onSessionUpdated();
+              onClose();
+            }}
             aria-label="Fermer"
             className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-slate-800 transition-colors"
           >
@@ -437,7 +440,10 @@ export const SessionModal: React.FC<SessionModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={() => {
+                  onSessionUpdated();
+                  onClose();
+                }}
                 className="flex-1 min-h-[44px] py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs sm:text-sm transition-colors"
               >
                 Terminer & Fermer

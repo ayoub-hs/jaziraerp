@@ -703,9 +703,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       type="button"
                       onClick={() => {
                         const currentWallet = parseFloat(walletPaid) || 0;
-                        const otherNonCash = currentWallet + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0) + (parseFloat(creditAmount) || 0);
+                        const otherNonCash = currentWallet + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0);
                         const remaining = Math.max(0, roundMoney(totalTTC - otherNonCash));
                         setCashPaid(remaining.toFixed(3));
+                        setCreditAmount('0.000');
+                        setHighChangeConfirmed(false);
                       }}
                       className="py-2.5 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg text-sm font-bold border border-emerald-200 transition-colors shadow-xs min-h-[44px]"
                     >
@@ -752,9 +754,20 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       value={cashPaid}
                       onFocus={e => e.target.select()}
                       onChange={e => {
-                        setCashPaid(e.target.value);
+                        const val = e.target.value;
+                        setCashPaid(val);
                         setHighChangeConfirmed(false);
                         if (scannerError) setScannerError(null);
+
+                        const numericCash = parseFloat(val) || 0;
+                        const currentCredit = parseFloat(creditAmount) || 0;
+                        if (paymentMode === 'CASH') {
+                          if (currentCredit > 0) setCreditAmount('0.000');
+                        } else if (currentCredit > 0) {
+                          const otherNonCash = (parseFloat(walletPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0);
+                          const remainingForCredit = Math.max(0, roundMoney(totalTTC - otherNonCash - numericCash));
+                          setCreditAmount(remainingForCredit.toFixed(3));
+                        }
                       }}
                       className="w-full text-pos-input font-bold font-mono px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                       placeholder="0.000"

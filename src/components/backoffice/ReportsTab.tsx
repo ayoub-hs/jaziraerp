@@ -11,7 +11,9 @@ import {
   RefreshCw,
   Search,
   Filter,
-  ArrowUpRight
+  ArrowUpRight,
+  TrendingUp,
+  PieChart
 } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
 import { exportToCsv } from '../../utils/csv.js';
@@ -176,6 +178,306 @@ export const ReportsTab: React.FC = () => {
         [...productRows, ...materialRows]
       );
     }
+  };
+
+  const renderFinancialCharts = () => {
+    if (activeReport === 'SALES_CUSTOMER' && salesByCustomerData?.summary) {
+      const summary = salesByCustomerData.summary;
+      const totalTtc = summary.total_ttc || 0;
+      const cashAmount = summary.total_cash || 0;
+      const walletAmount = summary.total_wallet || 0;
+      const creditAmount = summary.total_credit || 0;
+
+      const cashPct = totalTtc > 0 ? Math.min(100, Math.round((cashAmount / totalTtc) * 100)) : 0;
+      const walletPct = totalTtc > 0 ? Math.min(100, Math.round((walletAmount / totalTtc) * 100)) : 0;
+      const creditPct = totalTtc > 0 ? Math.max(0, 100 - cashPct - walletPct) : 0;
+      const liquidityRate = totalTtc > 0 ? (((cashAmount + walletAmount) / totalTtc) * 100).toFixed(1) : '100.0';
+
+      const topCustomers = (salesByCustomerData.customer_sales || [])
+        .slice(0, 5)
+        .filter((c: any) => (c.net_ttc ?? c.total_ttc) > 0);
+      const maxCustAmount = topCustomers.length > 0 ? Math.max(...topCustomers.map((c: any) => c.net_ttc ?? c.total_ttc)) : 1;
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* 1. Settlement Distribution & Liquidity Rate */}
+          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+                  <PieChart className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Répartition des Règlements</h3>
+                  <p className="text-pos-badge text-slate-500">Flux de liquidités vs créances (TND)</p>
+                </div>
+              </div>
+              <span className={`px-2 py-0.5 rounded-full text-pos-badge font-black ${
+                Number(liquidityRate) >= 80 ? 'bg-emerald-100 text-emerald-800' : Number(liquidityRate) >= 60 ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'
+              }`}>
+                {liquidityRate}% Encaissé Immédiat
+              </span>
+            </div>
+
+            {/* Stacked Proportional Bar */}
+            <div className="space-y-1.5">
+              <div className="h-4 w-full bg-slate-100 rounded-full overflow-hidden flex shadow-inner">
+                {cashPct > 0 && (
+                  <div
+                    style={{ width: `${cashPct}%` }}
+                    className="bg-emerald-500 hover:bg-emerald-600 transition-all cursor-pointer"
+                    title={`Espèces: ${formatMoney(cashAmount)} (${cashPct}%)`}
+                  />
+                )}
+                {walletPct > 0 && (
+                  <div
+                    style={{ width: `${walletPct}%` }}
+                    className="bg-purple-500 hover:bg-purple-600 transition-all cursor-pointer"
+                    title={`Portefeuille: ${formatMoney(walletAmount)} (${walletPct}%)`}
+                  />
+                )}
+                {creditPct > 0 && (
+                  <div
+                    style={{ width: `${creditPct}%` }}
+                    className="bg-amber-500 hover:bg-amber-600 transition-all cursor-pointer"
+                    title={`Crédit: ${formatMoney(creditAmount)} (${creditPct}%)`}
+                  />
+                )}
+              </div>
+              <div className="flex items-center justify-between text-pos-badge text-slate-500 font-medium">
+                <span>0 DT</span>
+                <span className="font-bold text-slate-700">Total : {formatMoney(totalTtc)}</span>
+              </div>
+            </div>
+
+            {/* Mini Legend & Value Cards */}
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              <div className="p-2.5 rounded-xl bg-emerald-50/60 border border-emerald-200">
+                <div className="flex items-center gap-1.5 text-emerald-800 text-pos-badge font-bold">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <span>Espèces</span>
+                </div>
+                <div className="font-mono font-bold text-slate-900 text-xs mt-1">{formatMoney(cashAmount)}</div>
+                <div className="text-pos-badge text-emerald-700 font-semibold">{cashPct}% du CA</div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-purple-50/60 border border-purple-200">
+                <div className="flex items-center gap-1.5 text-purple-800 text-pos-badge font-bold">
+                  <span className="w-2 h-2 rounded-full bg-purple-500"></span>
+                  <span>Portefeuille</span>
+                </div>
+                <div className="font-mono font-bold text-slate-900 text-xs mt-1">{formatMoney(walletAmount)}</div>
+                <div className="text-pos-badge text-purple-700 font-semibold">{walletPct}% du CA</div>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-amber-50/60 border border-amber-200">
+                <div className="flex items-center gap-1.5 text-amber-800 text-pos-badge font-bold">
+                  <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                  <span>À Crédit</span>
+                </div>
+                <div className="font-mono font-bold text-slate-900 text-xs mt-1">{formatMoney(creditAmount)}</div>
+                <div className="text-pos-badge text-amber-700 font-semibold">{creditPct}% du CA</div>
+              </div>
+            </div>
+          </div>
+
+          {/* 2. Top 5 Revenue Contributing Clients Bar Chart */}
+          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
+                  <TrendingUp className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Top 5 Clients en Volume</h3>
+                  <p className="text-pos-badge text-slate-500">Classement selon le chiffre d'affaires net</p>
+                </div>
+              </div>
+              <span className="text-pos-badge text-slate-400 font-semibold">TND TTC</span>
+            </div>
+
+            <div className="space-y-3 pt-1">
+              {topCustomers.map((cust: any, index: number) => {
+                const amount = cust.net_ttc ?? cust.total_ttc ?? 0;
+                const percentOfMax = maxCustAmount > 0 ? Math.round((amount / maxCustAmount) * 100) : 0;
+                return (
+                  <div key={cust.customer_id} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2 truncate max-w-[65%]">
+                        <span className="w-4 h-4 rounded-full bg-slate-100 text-slate-700 font-mono font-bold text-pos-badge flex items-center justify-center shrink-0">
+                          {index + 1}
+                        </span>
+                        <span className="font-bold text-slate-900 truncate">{cust.customer_name}</span>
+                        <span className="text-pos-badge text-slate-400 shrink-0">({cust.sale_count} v.)</span>
+                      </div>
+                      <span className="font-mono font-black text-slate-900 tabular-nums">{formatMoney(amount)}</span>
+                    </div>
+                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        style={{ width: `${Math.max(4, percentOfMax)}%` }}
+                        className="h-full bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full transition-all duration-500"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+
+              {topCustomers.length === 0 && (
+                <div className="p-6 text-center text-slate-400 text-xs font-medium">
+                  Aucun volume de vente enregistré pour cette période.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (activeReport === 'SALES_REGISTER' && salesByRegisterData?.summary) {
+      const summary = salesByRegisterData.summary;
+      const totalTtc = summary.total_ttc || 0;
+      const cashAmount = summary.total_cash || 0;
+      const creditAmount = summary.total_credit || 0;
+      const cashPct = totalTtc > 0 ? Math.min(100, Math.round((cashAmount / totalTtc) * 100)) : 0;
+      const creditPct = totalTtc > 0 ? Math.max(0, 100 - cashPct) : 0;
+
+      const registerRows = (salesByRegisterData.register_sales || []);
+      const maxReg = registerRows.length > 0 ? Math.max(...registerRows.map((r: any) => r.total_ttc || 0)) : 1;
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+                  <PieChart className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Répartition Caisses (Comptant vs Crédit)</h3>
+                  <p className="text-pos-badge text-slate-500">Volume total perçu aux comptoirs (TND)</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="h-4 w-full bg-slate-100 rounded-full overflow-hidden flex shadow-inner">
+                <div style={{ width: `${cashPct}%` }} className="bg-emerald-500 hover:bg-emerald-600 transition-all cursor-pointer" title={`Espèces: ${cashPct}%`} />
+                <div style={{ width: `${creditPct}%` }} className="bg-amber-500 hover:bg-amber-600 transition-all cursor-pointer" title={`Crédit: ${creditPct}%`} />
+              </div>
+              <div className="flex items-center justify-between text-pos-badge text-slate-500 font-medium">
+                <span>Espèces : {formatMoney(cashAmount)} ({cashPct}%)</span>
+                <span>Crédit : {formatMoney(creditAmount)} ({creditPct}%)</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
+                  <Layers className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Activité par Poste de Caisse</h3>
+                  <p className="text-pos-badge text-slate-500">Volume réalisé par caisse</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {registerRows.map((reg: any, i: number) => {
+                const pct = maxReg > 0 ? Math.round((reg.total_ttc / maxReg) * 100) : 0;
+                return (
+                  <div key={i} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-900">{reg.counter_name}</span>
+                      <span className="font-mono font-bold text-slate-900">{formatMoney(reg.total_ttc)}</span>
+                    </div>
+                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div style={{ width: `${Math.max(4, pct)}%` }} className="h-full bg-emerald-600 rounded-full" />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    if (activeReport === 'INVENTORY_VALUATION' && inventoryValuationData?.summary) {
+      const summary = inventoryValuationData.summary;
+      const grandTotalCost = summary.grand_total_cost_valuation || 0;
+      const matCost = summary.material_cost_valuation || 0;
+      const prodCost = summary.product_cost_valuation || 0;
+      const retailVal = summary.product_retail_valuation || 0;
+      const potentialMargin = Math.max(0, retailVal - prodCost);
+
+      const matPct = grandTotalCost > 0 ? Math.round((matCost / grandTotalCost) * 100) : 0;
+      const prodPct = grandTotalCost > 0 ? 100 - matPct : 0;
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-600">
+                  <PieChart className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Répartition Actif Stock (Coût)</h3>
+                  <p className="text-pos-badge text-slate-500">Matières premières vs Produits finis</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="h-4 w-full bg-slate-100 rounded-full overflow-hidden flex shadow-inner">
+                <div style={{ width: `${prodPct}%` }} className="bg-blue-600 hover:bg-blue-700 transition-all cursor-pointer" title={`Produits Finis: ${prodPct}%`} />
+                <div style={{ width: `${matPct}%` }} className="bg-amber-500 hover:bg-amber-600 transition-all cursor-pointer" title={`Matières Premières: ${matPct}%`} />
+              </div>
+              <div className="flex items-center justify-between text-pos-badge text-slate-500 font-medium">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-blue-600"></span>
+                  Produits : {formatMoney(prodCost)} ({prodPct}%)
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                  Matières : {formatMoney(matCost)} ({matPct}%)
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+                  <TrendingUp className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Potentiel Commercial & Marge Brute</h3>
+                  <p className="text-pos-badge text-slate-500">Valeur vente au détail estimée vs coût de revient</p>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <span className="text-pos-badge text-slate-500 font-bold block uppercase">Chiffre d'Affaires Potentiel</span>
+                <span className="font-mono font-black text-slate-900 text-sm">{formatMoney(retailVal)}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                <span className="text-pos-badge text-emerald-700 font-bold block uppercase">Marge Brute Estimée</span>
+                <span className="font-mono font-black text-emerald-700 text-sm">+{formatMoney(potentialMargin)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return null;
   };
 
   return (
@@ -423,6 +725,9 @@ export const ReportsTab: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Modern Financial Visual Charts & Statistics */}
+      {renderFinancialCharts()}
 
       {/* Main Report Data Tables */}
       <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col max-h-[calc(100vh-280px)]">

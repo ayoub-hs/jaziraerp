@@ -464,12 +464,18 @@ export default function App() {
       {/* Session Modal (Open / Close Session) */}
       <SessionModal
         isOpen={isSessionModalOpen}
-        onClose={() => setIsSessionModalOpen(false)}
+        onClose={() => {
+          setIsSessionModalOpen(false);
+          loadAllData();
+        }}
         mode={sessionModalMode}
         activeSession={activeSession}
         onSessionUpdated={loadAllData}
         currentView={currentView}
-        onSelectSession={sess => setActiveSession(sess)}
+        onSelectSession={sess => {
+          setActiveSession(sess);
+          loadAllData();
+        }}
       />
 
       {/* Cashier Quick Switch Modal (PIN profile switcher) */}

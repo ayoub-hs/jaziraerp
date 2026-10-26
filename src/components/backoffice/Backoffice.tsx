@@ -3503,7 +3503,11 @@ export const Backoffice: React.FC<BackofficeProps> = ({
       {/* Order Conversion Modal */}
       <OrderConversionModal
         isOpen={Boolean(orderToConvert)}
-        onClose={() => setOrderToConvert(null)}
+        onClose={() => {
+          setOrderToConvert(null);
+          onRefreshData();
+          loadBackofficeData();
+        }}
         order={orderToConvert}
         containerTypes={containerTypes}
         onSuccess={() => {

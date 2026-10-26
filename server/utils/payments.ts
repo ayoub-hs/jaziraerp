@@ -121,6 +121,11 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     return fail(`cash_tendered (${cashTendered} DT) cannot be less than cash_paid (${cashPaid} DT)`);
   }
 
+  // Business logic invariant: Cash change cannot be given when credit is issued on a sale
+  if (creditAmount > 0 && cashTendered > cashPaid) {
+    return fail('Impossible de rendre de la monnaie en espèces sur une vente comportant du crédit client (change cannot be given when credit is issued)');
+  }
+
   return {
     ok: true,
     cash_paid: cashPaid,

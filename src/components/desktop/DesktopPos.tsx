@@ -1260,10 +1260,14 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         isOpen={isCheckoutOpen}
         activeSession={activeSession}
         onOpenSessionModal={onOpenSessionModal}
-        onClose={() => setIsCheckoutOpen(false)}
+        onClose={() => {
+          setIsCheckoutOpen(false);
+          onRefreshData();
+        }}
         onSaleDone={() => {
           setCart([]);
           setSaleDiscount(0);
+          onRefreshData();
         }}
         items={cart}
         customer={selectedCustomer}

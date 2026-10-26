@@ -248,6 +248,15 @@ export function validateSplitPayment(
     };
   }
 
+  // Business logic invariant: Cash change cannot be given when credit is issued on a sale
+  if (credit > 0 && cash > cashNeeded) {
+    return {
+      valid: false,
+      error: 'Impossible de rendre de la monnaie en espèces sur une vente comportant du crédit client.',
+      changeDue: 0
+    };
+  }
+
   const changeDue = roundMoney(Math.max(0, cash - cashNeeded));
 
   // 3. If change due is over 500.000 DT, require explicit confirmation
