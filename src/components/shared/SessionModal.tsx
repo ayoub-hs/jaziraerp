@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Lock, Unlock, AlertTriangle, AlertCircle, CheckCircle, Printer } from 'lucide-react';
+import { X, Lock, Unlock, AlertTriangle, AlertCircle, CheckCircle, Printer, Store, DollarSign, Coins, Banknote } from 'lucide-react';
 import type { RegisterSession } from '../../types/index.js';
 import { formatMoney, roundMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
@@ -50,6 +50,18 @@ export const SessionModal: React.FC<SessionModalProps> = ({
   const [openSessions, setOpenSessions] = useState<RegisterSession[]>([]);
   const [selectedSessionToCloseId, setSelectedSessionToCloseId] = useState<string>('');
 
+  // Cash denomination counts for closing billetage
+  const [counts, setCounts] = useState({
+    b50: 0,
+    b20: 0,
+    b10: 0,
+    b5: 0,
+    c2: 0,
+    c1: 0,
+    c05: 0,
+    cCent: 0
+  });
+
   // Post-close Z-report display and reprint state
   const [closedReportData, setClosedReportData] = useState<ZReportSessionData | null>(null);
   const [printFeedback, setPrintFeedback] = useState<string | null>(null);
@@ -61,6 +73,29 @@ export const SessionModal: React.FC<SessionModalProps> = ({
     return true;
   }, isOpen);
 
+  const calcTotalCounted = (c: typeof counts) => {
+    return roundMoney(
+      c.b50 * 50 +
+      c.b20 * 20 +
+      c.b10 * 10 +
+      c.b5 * 5 +
+      c.c2 * 2 +
+      c.c1 * 1 +
+      c.c05 * 0.5 +
+      c.cCent * 0.1
+    );
+  };
+
+  const adjustCount = (key: keyof typeof counts, delta: number) => {
+    setCounts(prev => {
+      const nextVal = Math.max(0, (prev[key] || 0) + delta);
+      const nextCounts = { ...prev, [key]: nextVal };
+      const total = calcTotalCounted(nextCounts);
+      setClosingCountedCash(total.toFixed(3));
+      return nextCounts;
+    });
+  };
+
   const loadSessionDetails = (sessionId: string) => {
     fetch(`/api/register/sessions/${sessionId}`)
       .then(res => res.json())
@@ -69,6 +104,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
         setExpectedCash(exp);
         setClosingCountedCash('');
         setVariance(0);
+        setCounts({ b50: 0, b20: 0, b10: 0, b5: 0, c2: 0, c1: 0, c05: 0, cCent: 0 });
       })
       .catch(() => {
         const sess = openSessions.find(s => s.id === sessionId) || activeSession;
@@ -76,6 +112,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
           setExpectedCash(sess.opening_cash);
           setClosingCountedCash('');
           setVariance(0);
+          setCounts({ b50: 0, b20: 0, b10: 0, b5: 0, c2: 0, c1: 0, c05: 0, cCent: 0 });
         }
       });
   };
@@ -89,6 +126,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
       setClosedReportData(null);
       setPrintFeedback(null);
       setSyncOverrideText('');
+      setCounts({ b50: 0, b20: 0, b10: 0, b5: 0, c2: 0, c1: 0, c05: 0, cCent: 0 });
 
       if (mode === 'CLOSE') {
         syncManager.getPendingCount().then(setPendingSyncCount).catch(() => setPendingSyncCount(0));
@@ -316,25 +354,44 @@ export const SessionModal: React.FC<SessionModalProps> = ({
     }
   };
 
+  const totalBills = roundMoney(counts.b50 * 50 + counts.b20 * 20 + counts.b10 * 10 + counts.b5 * 5);
+  const totalCoins = roundMoney(counts.c2 * 2 + counts.c1 * 1 + counts.c05 * 0.5 + counts.cCent * 0.1);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto">
-      <div className="my-auto bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden border border-slate-200">
-        <div className="shrink-0 bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            {closedReportData ? (
-              <CheckCircle className="w-5 h-5 text-emerald-400" />
-            ) : mode === 'OPEN' ? (
-              <Unlock className="w-5 h-5 text-emerald-400" />
-            ) : (
-              <Lock className="w-5 h-5 text-rose-400" />
-            )}
-            <h2 className="text-base font-bold">
-              {closedReportData
-                ? 'Session Clôturée — Rapport Z'
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
+      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface">
+        {/* Header */}
+        <div className="shrink-0 bg-surface-container-low px-5 py-3.5 border-b border-surface-container-highest/60 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${
+              closedReportData
+                ? 'bg-primary/10 text-primary border border-primary/20'
                 : mode === 'OPEN'
-                ? 'Ouverture de Session de Caisse'
-                : 'Clôture de Session & Audit Caisse'}
-            </h2>
+                ? 'bg-primary/10 text-primary border border-primary/20'
+                : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+            }`}>
+              {closedReportData ? (
+                <CheckCircle className="w-5 h-5" />
+              ) : mode === 'OPEN' ? (
+                <Unlock className="w-5 h-5" />
+              ) : (
+                <Lock className="w-5 h-5" />
+              )}
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-primary bg-primary/10 px-2 py-0.5 rounded-full border border-primary/20">
+                  Norme NF525 • Inaltérable
+                </span>
+              </div>
+              <h2 className="text-sm sm:text-base font-headline font-bold text-on-surface">
+                {closedReportData
+                  ? 'Session Clôturée — Rapport Z'
+                  : mode === 'OPEN'
+                  ? 'Ouverture de Session de Caisse'
+                  : 'Clôture de Caisse & Audit Z'}
+              </h2>
+            </div>
           </div>
           <button
             onClick={() => {
@@ -342,7 +399,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
               onClose();
             }}
             aria-label="Fermer"
-            className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-slate-800 transition-colors"
+            className="text-on-surface-variant hover:text-on-surface min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -351,63 +408,63 @@ export const SessionModal: React.FC<SessionModalProps> = ({
         {closedReportData ? (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
-              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 flex items-start gap-3">
-                <CheckCircle className="w-5 h-5 text-emerald-600 flex-shrink-0 mt-0.5" />
+              <div className="bg-primary/10 border border-primary/20 rounded-xl p-3 flex items-start gap-3">
+                <CheckCircle className="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="text-xs font-bold text-emerald-900">Session de caisse clôturée avec succès</h4>
-                  <p className="text-xs text-emerald-700 mt-0.5">
+                  <h4 className="text-xs font-bold text-primary">Session de caisse clôturée avec succès</h4>
+                  <p className="text-xs text-on-surface-variant mt-0.5">
                     {closedReportData.counter_name} — {closedReportData.session_number}
                   </p>
                 </div>
               </div>
 
               {(closedReportData.sync_override || (closedReportData.notes && closedReportData.notes.includes('Clôturer quand même'))) && (
-                <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 flex items-start gap-2.5 text-amber-900 text-xs shadow-xs">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="bg-tertiary/10 border border-tertiary/20 rounded-xl p-3 flex items-start gap-2.5 text-on-surface text-xs">
+                  <AlertTriangle className="w-4 h-4 text-tertiary shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-bold">Avertissement : Clôture forcée avec synchronisation en attente</span>
-                    <p className="text-xs text-amber-800 mt-0.5">
+                    <span className="font-bold text-tertiary">Avertissement : Clôture forcée avec synchronisation en attente</span>
+                    <p className="text-xs text-on-surface-variant mt-0.5">
                       Cette session a été clôturée avec des opérations en attente de synchronisation (« Clôturer quand même »).
                     </p>
                   </div>
                 </div>
               )}
 
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5 text-xs">
-                <div className="flex justify-between text-slate-600">
-                  <span>Fond initial:</span>
-                  <span className="font-mono font-bold text-slate-900">{formatMoney(closedReportData.opening_cash)}</span>
+              <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3.5 space-y-2 text-xs">
+                <div className="flex justify-between text-on-surface-variant">
+                  <span>Fond initial :</span>
+                  <span className="font-mono font-bold text-on-surface">{formatMoney(closedReportData.opening_cash)}</span>
                 </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>Ventes espèces:</span>
-                  <span className="font-mono font-bold text-slate-900">{formatMoney(closedReportData.cash_sales)}</span>
+                <div className="flex justify-between text-on-surface-variant">
+                  <span>Ventes espèces :</span>
+                  <span className="font-mono font-bold text-on-surface">{formatMoney(closedReportData.cash_sales)}</span>
                 </div>
                 {closedReportData.cash_refunds > 0 && (
-                  <div className="flex justify-between text-slate-600">
-                    <span>Remboursements espèces:</span>
-                    <span className="font-mono font-bold text-rose-700">-{formatMoney(closedReportData.cash_refunds)}</span>
+                  <div className="flex justify-between text-on-surface-variant">
+                    <span>Remboursements espèces :</span>
+                    <span className="font-mono font-bold text-rose-400">-{formatMoney(closedReportData.cash_refunds)}</span>
                   </div>
                 )}
                 {(closedReportData.cash_in > 0 || closedReportData.cash_out > 0) && (
-                  <div className="flex justify-between text-slate-600">
-                    <span>Mouvements manuels (In / Out):</span>
-                    <span className="font-mono font-bold text-slate-900">
+                  <div className="flex justify-between text-on-surface-variant">
+                    <span>Mouvements manuels (In / Out) :</span>
+                    <span className="font-mono font-bold text-on-surface">
                       +{formatMoney(closedReportData.cash_in)} / -{formatMoney(closedReportData.cash_out)}
                     </span>
                   </div>
                 )}
-                <div className="border-t border-slate-200 pt-1.5 flex justify-between text-slate-600">
+                <div className="border-t border-surface-container-highest/60 pt-2 flex justify-between text-on-surface-variant">
                   <span>Espèces attendues:</span>
-                  <span className="font-mono font-bold text-slate-900">{formatMoney(closedReportData.expected_cash)}</span>
+                  <span className="font-mono font-bold text-on-surface">{formatMoney(closedReportData.expected_cash)}</span>
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between text-on-surface-variant">
                   <span>Espèces comptées:</span>
-                  <span className="font-mono font-bold text-slate-900">{formatMoney(closedReportData.counted_cash)}</span>
+                  <span className="font-mono font-bold text-on-surface">{formatMoney(closedReportData.counted_cash)}</span>
                 </div>
-                <div className="border-t border-slate-200 pt-1.5 flex justify-between font-bold">
-                  <span className="text-slate-700">Écart / Variance:</span>
+                <div className="border-t border-surface-container-highest/60 pt-2 flex justify-between font-bold">
+                  <span className="text-on-surface">Écart / Variance:</span>
                   <span className={`font-mono ${
-                    (closedReportData.variance ?? 0) === 0 ? 'text-emerald-700' : (closedReportData.variance ?? 0) > 0 ? 'text-blue-700' : 'text-rose-700'
+                    (closedReportData.variance ?? 0) === 0 ? 'text-primary' : (closedReportData.variance ?? 0) > 0 ? 'text-tertiary' : 'text-rose-400'
                   }`}>
                     {formatMoney(closedReportData.variance)}
                   </span>
@@ -415,13 +472,13 @@ export const SessionModal: React.FC<SessionModalProps> = ({
               </div>
 
               {printFeedback && (
-                <p className="text-xs text-slate-600 bg-slate-100 p-2 rounded-lg font-medium text-center">
+                <p className="text-xs text-on-surface bg-surface-container-high p-2 rounded-lg font-medium text-center border border-surface-container-highest/60">
                   {printFeedback}
                 </p>
               )}
             </div>
 
-            <div className="shrink-0 p-3 sm:p-4 bg-slate-50 border-t border-slate-200 flex gap-3">
+            <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex gap-3">
               <button
                 type="button"
                 onClick={async () => {
@@ -433,9 +490,9 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                     setPrintFeedback(res.error || 'Erreur lors de la réimpression');
                   }
                 }}
-                className="flex-1 min-h-[44px] py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors shadow"
+                className="flex-1 min-h-[44px] py-2.5 bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold rounded-xl text-xs sm:text-sm inline-flex items-center justify-center gap-2 transition-colors border border-surface-container-highest/60"
               >
-                <Printer className="w-4 h-4 text-emerald-400" />
+                <Printer className="w-4 h-4 text-primary" />
                 Réimprimer Rapport Z
               </button>
               <button
@@ -444,7 +501,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                   onSessionUpdated();
                   onClose();
                 }}
-                className="flex-1 min-h-[44px] py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs sm:text-sm transition-colors"
+                className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary/90 text-on-primary font-bold rounded-xl text-xs sm:text-sm transition-colors shadow-[0_0_15px_rgba(78,222,163,0.25)]"
               >
                 Terminer & Fermer
               </button>
@@ -454,7 +511,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
           <form onSubmit={handleOpenSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-on-surface-variant mb-1 uppercase tracking-wider">
                   Nom de la caisse / Poste *
                 </label>
                 {!isAddingCounter ? (
@@ -469,18 +526,18 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                           setCounterName(e.target.value);
                         }
                       }}
-                      className="w-full text-sm font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                      className="w-full text-xs font-semibold px-3 py-2.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary focus:outline-none"
                     >
                       {counters.map(c => (
-                        <option key={c.id} value={c.name}>{c.name}</option>
+                        <option key={c.id} value={c.name} className="bg-surface-container text-on-surface">{c.name}</option>
                       ))}
                       {counters.length === 0 && (
                         <>
-                          <option value="Countertop">Caisse principale (Comptoir)</option>
-                          <option value="Mobile Register">Caisse mobile (Téléphone / PWA)</option>
+                          <option value="Countertop" className="bg-surface-container text-on-surface">Caisse principale (Comptoir)</option>
+                          <option value="Mobile Register" className="bg-surface-container text-on-surface">Caisse mobile (Téléphone / PWA)</option>
                         </>
                       )}
-                      <option value="__NEW__">+ Ajouter une nouvelle caisse...</option>
+                      <option value="__NEW__" className="bg-surface-container text-primary font-bold">+ Ajouter une nouvelle caisse...</option>
                     </select>
                   </div>
                 ) : (
@@ -490,7 +547,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                       placeholder="ex. Caisse 2, Caisse rapide..."
                       value={newCounterName}
                       onChange={e => setNewCounterName(e.target.value)}
-                      className="flex-1 text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                      className="flex-1 text-xs font-semibold px-3 py-2 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary outline-none"
                       autoFocus
                     />
                     <button
@@ -524,14 +581,14 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                           setIsSavingCounter(false);
                         }
                       }}
-                      className="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-colors"
+                      className="px-3 py-2 bg-primary hover:bg-primary/90 text-on-primary rounded-xl text-xs font-bold transition-colors shadow-[0_0_10px_rgba(78,222,163,0.25)]"
                     >
                       {isSavingCounter ? 'Enregistrement...' : 'Enregistrer'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setIsAddingCounter(false)}
-                      className="px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors"
+                      className="px-2.5 py-2 bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface rounded-xl text-xs font-semibold transition-colors border border-surface-container-highest/60"
                     >
                       Annuler
                     </button>
@@ -540,7 +597,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-on-surface-variant mb-1 uppercase tracking-wider">
                   Fond de caisse initial (DT) *
                 </label>
                 <input
@@ -551,32 +608,32 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                   value={openingCash}
                   onChange={e => setOpeningCash(e.target.value)}
                   placeholder="100.000"
-                  className="w-full text-pos-input font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  className="w-full text-base font-bold font-mono px-3 py-2.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary focus:outline-none"
                 />
-                <span className="text-xs text-slate-600 mt-1 block">
-                  Montant de départ dans le tiroir-caisse
+                <span className="text-[11px] text-on-surface-variant mt-1 block">
+                  Montant en espèces de départ dans le tiroir-caisse
                 </span>
               </div>
 
               {error && (
-                <p className="text-xs text-rose-600 font-semibold bg-rose-50 border border-rose-200 p-2 rounded-lg">
+                <p className="text-xs text-rose-400 font-semibold bg-rose-500/10 border border-rose-500/20 p-2.5 rounded-lg">
                   {error}
                 </p>
               )}
             </div>
 
-            <div className="shrink-0 p-3 sm:p-4 bg-slate-50 border-t border-slate-200 flex gap-3">
+            <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex gap-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 min-h-[44px] py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm transition-colors"
+                className="flex-1 min-h-[44px] py-2.5 bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold rounded-xl text-xs sm:text-sm transition-colors border border-surface-container-highest/60"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="flex-1 min-h-[44px] py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-sm shadow transition-colors"
+                className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary/90 text-on-primary font-bold rounded-xl text-xs sm:text-sm shadow-[0_0_20px_rgba(78,222,163,0.35)] transition-all active:scale-[0.99]"
               >
                 {submitting ? 'Ouverture...' : 'Ouvrir la session'}
               </button>
@@ -584,117 +641,246 @@ export const SessionModal: React.FC<SessionModalProps> = ({
           </form>
         ) : (
           <form onSubmit={handleCloseSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
               {heldCartsService.getHeldCartCount() > 0 && (
-                <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 flex items-start gap-2.5 text-amber-900 text-xs shadow-xs">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="bg-tertiary/10 border border-tertiary/20 rounded-xl p-3 flex items-start gap-2.5 text-on-surface text-xs">
+                  <AlertCircle className="w-4 h-4 text-tertiary shrink-0 mt-0.5" />
                   <div>
-                    <span className="font-bold">Attention : {heldCartsService.getHeldCartCount()} panier(s) en attente non finalisé(s)</span>
-                    <p className="text-xs text-amber-800 mt-0.5">
-                      Il reste des paniers en attente. Veuillez les reprendre ou les supprimer avant de clôturer la caisse.
+                    <span className="font-bold text-tertiary">Attention : {heldCartsService.getHeldCartCount()} panier(s) en attente non finalisé(s)</span>
+                    <p className="text-on-surface-variant text-[11px] mt-0.5">
+                      Il reste des paniers en attente. Veuillez les finaliser ou les supprimer avant de clôturer.
                     </p>
                   </div>
                 </div>
               )}
+
               {openSessions.length > 1 && (
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1 uppercase tracking-wider">
                     Session de caisse à clôturer *
                   </label>
                   <select
                     value={selectedSessionToCloseId}
                     onChange={e => setSelectedSessionToCloseId(e.target.value)}
-                    className="w-full text-xs font-bold px-3 py-2 border border-slate-300 rounded-xl bg-slate-50 focus:ring-2 focus:ring-rose-500 focus:outline-none"
+                    className="w-full text-xs font-bold px-3 py-2 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary focus:outline-none"
                   >
                     {openSessions.map(s => (
-                      <option key={s.id} value={s.id}>
+                      <option key={s.id} value={s.id} className="bg-surface-container text-on-surface">
                         {s.counter_name} — {s.session_number} (Fond: {formatMoney(s.opening_cash)})
                       </option>
                     ))}
                   </select>
-                  {onSelectSession && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const chosen = openSessions.find(s => s.id === selectedSessionToCloseId);
-                        if (chosen) {
-                          onSelectSession(chosen);
-                          onClose();
-                        }
-                      }}
-                      className="text-xs text-emerald-700 hover:text-emerald-900 font-bold mt-1.5 inline-block"
-                    >
-                      → Basculer sur cette caisse (Travailler avec {openSessions.find(s => s.id === selectedSessionToCloseId)?.counter_name})
-                    </button>
-                  )}
                 </div>
               )}
 
-              {/* Summary Box (Blind cash count: opening cash only, expected cash hidden until closed) */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2 text-xs">
-                <div className="flex justify-between items-center text-slate-600">
-                  <span>Session:</span>
-                  <span className="font-bold text-slate-900 font-mono">
-                    {(openSessions.find(s => s.id === selectedSessionToCloseId) || activeSession)?.session_number} (
-                    {(openSessions.find(s => s.id === selectedSessionToCloseId) || activeSession)?.counter_name})
-                  </span>
+              {/* Summary Banner */}
+              <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Store className="w-4 h-4 text-primary" />
+                    <span className="font-bold text-on-surface">
+                      {(openSessions.find(s => s.id === selectedSessionToCloseId) || activeSession)?.counter_name}
+                    </span>
+                    <span className="text-on-surface-variant font-mono">
+                      #{(openSessions.find(s => s.id === selectedSessionToCloseId) || activeSession)?.session_number}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 text-on-surface-variant">
+                    <span>Fond de caisse initial :</span>
+                    <span className="font-bold text-on-surface font-mono">
+                      {formatMoney((openSessions.find(s => s.id === selectedSessionToCloseId) || activeSession)?.opening_cash)}
+                    </span>
+                  </div>
                 </div>
-                <div className="flex justify-between items-center text-slate-600">
-                  <span>Fond de caisse initial :</span>
-                  <span className="font-bold text-slate-900 font-mono">
-                    {formatMoney((openSessions.find(s => s.id === selectedSessionToCloseId) || activeSession)?.opening_cash)}
-                  </span>
-                </div>
-                <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
-                  <span className="text-slate-600">Situation provisoire :</span>
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={handlePrintXReport}
                     disabled={isPrintingXReport}
-                    className="flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold border border-sky-200 rounded-lg transition-colors"
-                    title="Imprimer un rapport X de situation intermédiaire sans clôturer la caisse"
+                    className="flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] bg-surface-container-high hover:bg-surface-bright text-secondary font-semibold border border-secondary/30 rounded-lg text-xs transition-colors"
                   >
                     <Printer className={`w-3.5 h-3.5 ${isPrintingXReport ? 'animate-spin' : ''}`} />
                     <span>{isPrintingXReport ? 'Impression...' : 'Imprimer Rapport X'}</span>
                   </button>
                 </div>
-                {xReportFeedback && (
-                  <p className="text-xs text-sky-700 bg-sky-100/60 p-1.5 rounded font-semibold text-center">
-                    {xReportFeedback}
-                  </p>
-                )}
               </div>
 
+              {xReportFeedback && (
+                <p className="text-xs text-secondary bg-secondary/10 border border-secondary/20 p-2 rounded-lg font-semibold text-center">
+                  {xReportFeedback}
+                </p>
+              )}
+
+              {/* Tactile Cash Counter (Billetage) */}
+              <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3.5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-headline font-bold text-on-surface uppercase tracking-wider flex items-center gap-1.5">
+                    <DollarSign className="w-3.5 h-3.5 text-primary" /> Comptage Physique des Coupures
+                  </h3>
+                  <span className="text-[11px] text-on-surface-variant font-medium">Billetage interactif</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Billets */}
+                  <div className="space-y-2 bg-surface-container p-2.5 rounded-xl border border-surface-container-highest/40">
+                    <div className="flex justify-between items-center text-xs font-semibold text-on-surface pb-1 border-b border-surface-container-highest/40">
+                      <span className="text-primary flex items-center gap-1">Billets de banque</span>
+                      <span className="font-mono text-primary font-bold">{formatMoney(totalBills)}</span>
+                    </div>
+
+                    {/* 50 DT */}
+                    <div className="flex items-center justify-between py-1 px-2 rounded-lg bg-surface-container-low">
+                      <span className="w-12 font-bold text-xs text-on-surface">50 DT</span>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" onClick={() => adjustCount('b50', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
+                        <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.b50}</span>
+                        <button type="button" onClick={() => adjustCount('b50', 1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">+</button>
+                      </div>
+                      <span className="w-16 text-right font-mono text-xs text-on-surface-variant">{formatMoney(counts.b50 * 50)}</span>
+                    </div>
+
+                    {/* 20 DT */}
+                    <div className="flex items-center justify-between py-1 px-2 rounded-lg bg-surface-container-low">
+                      <span className="w-12 font-bold text-xs text-on-surface">20 DT</span>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" onClick={() => adjustCount('b20', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
+                        <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.b20}</span>
+                        <button type="button" onClick={() => adjustCount('b20', 1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">+</button>
+                      </div>
+                      <span className="w-16 text-right font-mono text-xs text-on-surface-variant">{formatMoney(counts.b20 * 20)}</span>
+                    </div>
+
+                    {/* 10 DT */}
+                    <div className="flex items-center justify-between py-1 px-2 rounded-lg bg-surface-container-low">
+                      <span className="w-12 font-bold text-xs text-on-surface">10 DT</span>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" onClick={() => adjustCount('b10', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
+                        <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.b10}</span>
+                        <button type="button" onClick={() => adjustCount('b10', 1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">+</button>
+                      </div>
+                      <span className="w-16 text-right font-mono text-xs text-on-surface-variant">{formatMoney(counts.b10 * 10)}</span>
+                    </div>
+
+                    {/* 5 DT */}
+                    <div className="flex items-center justify-between py-1 px-2 rounded-lg bg-surface-container-low">
+                      <span className="w-12 font-bold text-xs text-on-surface">5 DT</span>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" onClick={() => adjustCount('b5', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
+                        <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.b5}</span>
+                        <button type="button" onClick={() => adjustCount('b5', 1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">+</button>
+                      </div>
+                      <span className="w-16 text-right font-mono text-xs text-on-surface-variant">{formatMoney(counts.b5 * 5)}</span>
+                    </div>
+                  </div>
+
+                  {/* Pièces */}
+                  <div className="space-y-2 bg-surface-container p-2.5 rounded-xl border border-surface-container-highest/40">
+                    <div className="flex justify-between items-center text-xs font-semibold text-on-surface pb-1 border-b border-surface-container-highest/40">
+                      <span className="text-secondary flex items-center gap-1"><Coins className="w-3.5 h-3.5" /> Monnaie métallique</span>
+                      <span className="font-mono text-secondary font-bold">{formatMoney(totalCoins)}</span>
+                    </div>
+
+                    {/* 2 DT */}
+                    <div className="flex items-center justify-between py-1 px-2 rounded-lg bg-surface-container-low">
+                      <span className="w-12 font-bold text-xs text-on-surface">2 DT</span>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" onClick={() => adjustCount('c2', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
+                        <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.c2}</span>
+                        <button type="button" onClick={() => adjustCount('c2', 1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">+</button>
+                      </div>
+                      <span className="w-16 text-right font-mono text-xs text-on-surface-variant">{formatMoney(counts.c2 * 2)}</span>
+                    </div>
+
+                    {/* 1 DT */}
+                    <div className="flex items-center justify-between py-1 px-2 rounded-lg bg-surface-container-low">
+                      <span className="w-12 font-bold text-xs text-on-surface">1 DT</span>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" onClick={() => adjustCount('c1', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
+                        <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.c1}</span>
+                        <button type="button" onClick={() => adjustCount('c1', 1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">+</button>
+                      </div>
+                      <span className="w-16 text-right font-mono text-xs text-on-surface-variant">{formatMoney(counts.c1 * 1)}</span>
+                    </div>
+
+                    {/* 0.500 DT */}
+                    <div className="flex items-center justify-between py-1 px-2 rounded-lg bg-surface-container-low">
+                      <span className="w-12 font-bold text-xs text-on-surface">0.500</span>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" onClick={() => adjustCount('c05', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
+                        <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.c05}</span>
+                        <button type="button" onClick={() => adjustCount('c05', 1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">+</button>
+                      </div>
+                      <span className="w-16 text-right font-mono text-xs text-on-surface-variant">{formatMoney(counts.c05 * 0.5)}</span>
+                    </div>
+
+                    {/* Centimes / Millimes */}
+                    <div className="flex items-center justify-between py-1 px-2 rounded-lg bg-surface-container-low">
+                      <span className="w-12 font-bold text-xs text-on-surface">Mill.</span>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" onClick={() => adjustCount('cCent', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
+                        <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.cCent}</span>
+                        <button type="button" onClick={() => adjustCount('cCent', 1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">+</button>
+                      </div>
+                      <span className="w-16 text-right font-mono text-xs text-on-surface-variant">{formatMoney(counts.cCent * 0.1)}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Cash Count Summary Panel (Blind count: variance hidden until closed) */}
+              <div className="p-3.5 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-primary/15 text-primary border border-primary/20">
+                    <Banknote className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">
+                      Total Espèces Comptées (Billetage)
+                    </span>
+                    <span className="text-xs sm:text-sm font-headline font-bold text-on-surface">
+                      Prêt pour validation de clôture
+                    </span>
+                  </div>
+                </div>
+
+                <div className="text-right">
+                  <span className="text-[10px] text-on-surface-variant uppercase tracking-wider block">Total Compté</span>
+                  <span className="font-mono font-bold text-base sm:text-lg text-primary">
+                    {closingCountedCash ? formatMoney(parseFloat(closingCountedCash) || 0) : '0.000 DT'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Manual Direct Input Fallback */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Espèces réelles comptées (DT) *
+                <label className="block text-xs font-bold text-on-surface-variant mb-1 uppercase tracking-wider">
+                  Saisie directe espèces comptées (DT) *
                 </label>
                 <input
                   type="number"
                   step="0.001"
                   min="0"
                   required
-                  autoFocus
                   value={closingCountedCash}
                   onChange={e => setClosingCountedCash(e.target.value)}
                   placeholder="0.000"
-                  className="w-full text-pos-input font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  className="w-full text-base font-bold font-mono px-3 py-2.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary focus:outline-none"
                 />
               </div>
 
               {pendingSyncCount > 0 && (
-                <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-amber-900 text-xs space-y-2">
+                <div className="bg-tertiary/10 border border-tertiary/20 rounded-xl p-3 text-on-surface text-xs space-y-2">
                   <div className="flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-4 h-4 text-tertiary shrink-0 mt-0.5" />
                     <div>
-                      <p className="font-bold">Synchronisation en attente ({pendingSyncCount} opération(s))</p>
-                      <p className="text-amber-800 mt-0.5">
+                      <p className="font-bold text-tertiary">Synchronisation en attente ({pendingSyncCount} opération(s))</p>
+                      <p className="text-on-surface-variant text-[11px] mt-0.5">
                         Des opérations sont en attente de synchronisation. Veuillez attendre la synchronisation avant de clôturer pour que les totaux soient exacts.
                       </p>
                     </div>
                   </div>
-                  <div className="pt-2 border-t border-amber-200">
-                    <label className="block text-xs font-semibold text-amber-950 mb-1">
+                  <div className="pt-2 border-t border-tertiary/20">
+                    <label className="block text-[11px] font-semibold text-tertiary mb-1">
                       Pour forcer la clôture sans synchroniser, tapez exactement « Clôturer quand même » :
                     </label>
                     <input
@@ -702,14 +888,14 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                       value={syncOverrideText}
                       onChange={e => setSyncOverrideText(e.target.value)}
                       placeholder="Clôturer quand même"
-                      className="w-full text-xs font-medium px-2.5 py-1.5 border border-amber-300 rounded-lg bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      className="w-full text-xs px-2.5 py-1.5 bg-surface-container-lowest border border-tertiary/40 rounded-lg text-on-surface focus:ring-1 focus:ring-tertiary focus:outline-none"
                     />
                   </div>
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-on-surface-variant mb-1 uppercase tracking-wider">
                   Notes de clôture / Remarques d'audit
                 </label>
                 <input
@@ -717,31 +903,31 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                   value={notes}
                   onChange={e => setNotes(e.target.value)}
                   placeholder="ex. Fin de service, caisse équilibrée"
-                  className="w-full text-sm px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  className="w-full text-xs px-3 py-2 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary focus:outline-none"
                 />
               </div>
 
               {error && (
-                <p className="text-xs text-rose-600 font-semibold bg-rose-50 border border-rose-200 p-2 rounded-lg">
+                <p className="text-xs text-rose-400 font-semibold bg-rose-500/10 border border-rose-500/20 p-2.5 rounded-lg">
                   {error}
                 </p>
               )}
             </div>
 
-            <div className="shrink-0 p-3 sm:p-4 bg-slate-50 border-t border-slate-200 flex gap-3">
+            <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex gap-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 min-h-[44px] py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm transition-colors"
+                className="flex-1 min-h-[44px] py-2.5 bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold rounded-xl text-xs sm:text-sm transition-colors border border-surface-container-highest/60"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={submitting || (pendingSyncCount > 0 && syncOverrideText.trim() !== 'Clôturer quand même') || !closingCountedCash.trim()}
-                className="flex-1 min-h-[44px] py-2.5 bg-rose-700 hover:bg-rose-800 disabled:opacity-50 text-white font-bold rounded-xl text-sm shadow transition-colors"
+                className="flex-1 min-h-[44px] py-2.5 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs sm:text-sm shadow-[0_0_20px_rgba(244,63,94,0.3)] transition-all active:scale-[0.99]"
               >
-                {submitting ? 'Clôture...' : 'Clôturer la session'}
+                {submitting ? 'Clôture en cours...' : 'Clôturer la session'}
               </button>
             </div>
           </form>

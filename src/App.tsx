@@ -354,7 +354,7 @@ export default function App() {
   };
 
   return (
-    <div className="h-dvh flex flex-col bg-slate-100 font-sans select-none antialiased print:h-auto print:overflow-visible">
+    <div className="h-dvh flex flex-col bg-surface text-on-surface font-sans select-none antialiased print:h-auto print:overflow-visible">
       {/* Diagnostics overlay (?debug=1) */}
       <DebugOverlay />
       {/* Native mobile first-launch: server URL required before anything else */}

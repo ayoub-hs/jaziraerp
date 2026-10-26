@@ -461,17 +461,9 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
 
                   {/* Payment Breakdown */}
                   <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
-                    <div className="flex justify-between font-medium">
-                      <span className="text-slate-600">Sous-total HT:</span>
-                      <span className="font-mono">{formatMoney(saleDetail.subtotal_ht || 0)}</span>
-                    </div>
-                    <div className="flex justify-between font-medium">
-                      <span className="text-slate-600">TVA (19%):</span>
-                      <span className="font-mono">{formatMoney(saleDetail.tva_amount || 0)}</span>
-                    </div>
-                    <div className="flex justify-between font-bold text-slate-900 text-sm pt-1 border-t border-slate-200">
-                      <span>Total TTC:</span>
-                      <span className="font-mono">{formatMoney(saleDetail.total_ttc)}</span>
+                    <div className="flex justify-between font-bold text-slate-900 text-sm">
+                      <span>Total Net :</span>
+                      <span className="font-mono text-emerald-700">{formatMoney(saleDetail.total_ttc)}</span>
                     </div>
                     <div className="grid grid-cols-3 gap-2 pt-2 text-pos-badge border-t border-slate-200 text-slate-700">
                       <div>Espèces: <span className="font-bold text-slate-900">{formatMoney(saleDetail.cash_paid || 0)}</span></div>

@@ -230,10 +230,8 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
                       <th className="py-2 px-2 text-center">Quantité</th>
                       {showPrices && (
                         <>
-                          <th className="py-2 px-2 text-right">P.U. HT</th>
-                          <th className="py-2 px-2 text-center">TVA</th>
-                          <th className="py-2 px-2 text-right">Total HT</th>
-                          <th className="py-2 px-2 text-right">Total TTC</th>
+                          <th className="py-2 px-2 text-right">P.U. (DT)</th>
+                          <th className="py-2 px-2 text-right">Total (DT)</th>
                         </>
                       )}
                     </tr>
@@ -241,10 +239,7 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
                   <tbody className="divide-y divide-slate-200">
                     {sale.items?.map(item => {
                       const name = item.description || item.name || (item as any).catalog_product_name || (item as any).quick_add_name || 'Article';
-                      const lineTTC = item.total_line ?? (item as any).line_total ?? (item.quantity * item.unit_price);
-                      const tax = calculateTaxBreakdown(lineTTC, 0.19);
-                      const lineHT = tax.subtotalHT;
-                      const unitHT = Math.round((lineHT / (item.quantity || 1)) * 1000) / 1000;
+                      const lineTotal = item.total_line ?? (item as any).line_total ?? (item.quantity * item.unit_price);
                       return (
                         <tr key={item.id} className="text-xs">
                           <td className="py-2 px-2 font-medium text-slate-900">
@@ -258,11 +253,9 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
                           </td>
                           {showPrices && (
                             <>
-                              <td className="py-2 px-2 text-right font-mono">{formatMoney(unitHT)}</td>
-                              <td className="py-2 px-2 text-center">19%</td>
-                              <td className="py-2 px-2 text-right font-mono">{formatMoney(lineHT)}</td>
+                              <td className="py-2 px-2 text-right font-mono">{formatMoney(item.unit_price)}</td>
                               <td className="py-2 px-2 text-right font-mono font-bold text-slate-900">
-                                {formatMoney(lineTTC)}
+                                {formatMoney(lineTotal)}
                               </td>
                             </>
                           )}
@@ -278,14 +271,6 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
                 {showPrices && (
                   <div className="flex justify-end mb-6">
                     <div className="w-1/2 space-y-1.5 text-xs">
-                      <div className="flex justify-between text-slate-600">
-                        <span>Total Brut HT:</span>
-                        <span className="font-mono">{formatMoney(sale.subtotal_ht)}</span>
-                      </div>
-                      <div className="flex justify-between text-slate-600">
-                        <span>TVA (19%):</span>
-                        <span className="font-mono">{formatMoney(sale.tva_amount)}</span>
-                      </div>
                       {(sale.total_discount || 0) > 0 && (
                         <div className="flex justify-between text-emerald-700 font-medium">
                           <span>Remise globale:</span>
@@ -294,7 +279,7 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
                       )}
                       <div className="flex justify-between text-sm font-black text-slate-900 pt-2 border-t-2 border-slate-800">
                         <span>TOTAL TTC:</span>
-                        <span className="font-mono text-base text-emerald-700">
+                        <span className="font-mono text-base text-blue-700">
                           {formatMoney(sale.total_ttc)}
                         </span>
                       </div>

@@ -18,16 +18,15 @@ interface CreateProductModalProps {
 }
 
 const DEFAULT_CATEGORIES = [
-  'Detergents',
-  'Hygiene',
-  'Auto',
-  'Papier',
-  'Papeterie',
-  'Fournitures Scolaires',
-  'Livres & Manuels',
-  'Bureautique',
-  'Services Copie/Impression',
-  'Resale Goods'
+  'Alimentation & Épicerie',
+  'Boissons',
+  'Entretien & Ménage',
+  'Hygiène & Beauté',
+  'Électronique & Accessoires',
+  'Boutique & Revente',
+  'Bureautique & Papeterie',
+  'Emballage & Conditionnement',
+  'Divers'
 ];
 
 const STANDARD_SIZE_UNITS = [

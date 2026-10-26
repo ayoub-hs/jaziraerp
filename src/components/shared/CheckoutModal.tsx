@@ -4,7 +4,6 @@ import {
   CheckCircle, 
   Printer, 
   FileText, 
-  RotateCcw, 
   Wallet, 
   CreditCard, 
   Banknote, 
@@ -136,7 +135,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         onSaleDone?.();
         onClose();
       } else {
-        // During active checkout: close modal and preserve cart
         onClose();
       }
       return true;
@@ -208,7 +206,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           onSaleDone?.();
           onClose();
         } else {
-          // Guard: if integer part has > 7 digits, clear input, preventDefault, show error, do not submit
           const intPart = cashPaid.split('.')[0].replace(/^[-+]/, '').replace(/^0+/, '') || '0';
           if (intPart.length > 7) {
             e.preventDefault();
@@ -218,7 +215,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             return;
           }
 
-          // Guard: if cash exceeds maxAllowedCash
           const cash = parseFloat(cashPaid) || 0;
           if (cash > Math.max(100 * totalTTC, 1000)) {
             e.preventDefault();
@@ -374,7 +370,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         date: new Date().toISOString(),
         customer_name: customer?.name || 'Client Passager',
         subtotal_ht: totals.subtotalHT,
-        tva_amount: totals.tvaAmount,
+        tva_amount: 0,
         total_ttc: totals.totalTTC,
         total_discount: saleDiscount || 0,
         cash_paid: tender.cash_paid,
@@ -442,33 +438,32 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setIsPrintingDirect(false);
     }
 
-    // Fallback: If hardware printer call didn't succeed, open preview modal
     onPrintReceipt(completedSale.sale_id || completedSale.receipt_number);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col border border-slate-200 my-auto max-h-[95dvh]">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
+      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col border border-surface-container-highest/60 my-auto max-h-[95dvh] text-on-surface">
         {/* Header */}
-        <div className="sticky top-0 z-10 bg-slate-900 text-white px-4 py-2.5 sm:px-5 sm:py-3.5 flex items-center justify-between shrink-0">
+        <div className="sticky top-0 z-10 bg-surface-container-low px-4 py-3 sm:px-5 sm:py-3.5 flex items-center justify-between shrink-0 border-b border-surface-container-highest/60">
           <div>
-            <h2 className="text-base sm:text-lg font-bold">
-              {completedSale ? 'Vente finalisée' : 'Encaisser'}
+            <h2 className="text-sm sm:text-base font-headline font-bold text-on-surface">
+              {completedSale ? 'Vente Finalisée' : 'Encaisser la Vente'}
             </h2>
-            <p className="text-xs text-slate-600">
-              {customer ? `${customer.name} (${customer.type})` : 'Client Passager'}
+            <p className="text-[11px] text-on-surface-variant">
+              {customer ? `${customer.name} (${customer.type})` : 'Client Passager (Comptoir)'}
             </p>
           </div>
           {!completedSale && (
             <div className="flex items-center gap-3">
               <div className="text-right">
-                <span className="text-pos-badge text-slate-600 uppercase tracking-wider block font-semibold leading-none">TOTAL À PAYER</span>
-                <span className="text-xl sm:text-2xl font-black text-emerald-400 font-mono leading-tight">{formatMoney(totalTTC)}</span>
+                <span className="text-[10px] text-on-surface-variant uppercase tracking-wider block font-semibold leading-none">TOTAL À PAYER</span>
+                <span className="text-xl sm:text-2xl font-headline font-black text-primary font-mono leading-tight">{formatMoney(totalTTC)}</span>
               </div>
               <button
                 onClick={onClose}
                 aria-label="Fermer"
-                className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-slate-800 transition-colors"
+                className="text-on-surface-variant hover:text-on-surface min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -478,7 +473,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             <button
               onClick={onClose}
               aria-label="Fermer"
-              className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-slate-800 transition-colors"
+              className="text-on-surface-variant hover:text-on-surface min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -486,60 +481,59 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-5 flex-1 overflow-y-auto space-y-4">
+        <div className="p-4 sm:p-5 flex-1 overflow-y-auto space-y-4">
           {completedSale ? (
             <div className="text-center py-6 space-y-4">
-              <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
+              <div className="w-16 h-16 bg-primary/15 text-primary border border-primary/20 rounded-full flex items-center justify-center mx-auto shadow-[0_0_20px_rgba(78,222,163,0.25)]">
                 <CheckCircle className="w-10 h-10" />
               </div>
-              <h3 className="text-xl font-bold text-slate-800">
-                Transaction réussie !
-              </h3>
-              <p className="text-sm font-semibold text-slate-500">
-                N° Reçu : <span className="text-slate-900 font-mono">{completedSale.receipt_number}</span>
-              </p>
+              <div>
+                <h3 className="text-xl font-headline font-bold text-on-surface">
+                  Transaction Confirmée !
+                </h3>
+                <p className="text-xs text-on-surface-variant mt-1">
+                  N° Reçu : <span className="text-primary font-mono font-bold">{completedSale.receipt_number}</span>
+                </p>
+              </div>
+
               {changeDue > 0 && (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 inline-block">
-                  <span className="text-xs font-semibold text-emerald-800 uppercase block">Monnaie rendue</span>
-                  <span className="text-2xl font-black text-emerald-700">{formatMoney(changeDue)}</span>
+                <div className="bg-primary/10 border border-primary/20 rounded-xl p-3 inline-block">
+                  <span className="text-[10px] font-bold text-primary uppercase block tracking-wider">Monnaie à rendre</span>
+                  <span className="text-2xl font-headline font-black text-primary font-mono">{formatMoney(changeDue)}</span>
                 </div>
               )}
 
               {printSuccessMessage && (
                 <div className="block">
-                  <span className="inline-block bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold py-2 px-4 rounded-xl animate-pulse shadow-sm">
+                  <span className="inline-block bg-primary/15 border border-primary/30 text-primary text-xs font-bold py-2 px-4 rounded-xl shadow-sm">
                     ✓ {printSuccessMessage}
                   </span>
                 </div>
               )}
 
-              <div className="pt-4 flex flex-col sm:flex-row gap-3 justify-center items-center">
+              <div className="pt-3 flex flex-col sm:flex-row gap-2.5 justify-center items-center">
                 <button
                   type="button"
                   onClick={handlePrint58mm}
                   disabled={isPrintingDirect}
-                  className={`flex items-center justify-center gap-2 font-bold py-2.5 px-4 rounded-xl shadow transition-colors ${
-                    printSuccessMessage
-                      ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
-                      : 'bg-slate-800 hover:bg-slate-900 text-white'
-                  }`}
+                  className="w-full sm:w-auto flex items-center justify-center gap-2 font-bold py-2.5 px-4 rounded-xl shadow-md transition-colors bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest/60 text-xs sm:text-sm"
                 >
-                  <Printer className={`w-4 h-4 ${isPrintingDirect ? 'animate-spin' : ''}`} />
-                  {isPrintingDirect ? 'Impression...' : printSuccessMessage ? 'Imprimé !' : 'Imprimer ticket 58mm'}
+                  <Printer className={`w-4 h-4 text-primary ${isPrintingDirect ? 'animate-spin' : ''}`} />
+                  {isPrintingDirect ? 'Impression...' : printSuccessMessage ? 'Imprimé !' : 'Ticket thermique (58mm)'}
                 </button>
                 <button
                   type="button"
                   onClick={() => onPrintInvoice(completedSale.sale_id)}
-                  className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl shadow transition-colors"
+                  className="w-full sm:w-auto flex items-center justify-center gap-2 bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/30 font-bold py-2.5 px-4 rounded-xl shadow-md transition-colors text-xs sm:text-sm"
                 >
                   <FileText className="w-4 h-4" />
-                  Imprimer facture A4
+                  Facture (A4)
                 </button>
                 {onPrintDeliveryNote && (
                   <button
                     type="button"
                     onClick={() => onPrintDeliveryNote(completedSale.sale_id)}
-                    className="flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 px-4 rounded-xl shadow transition-colors"
+                    className="w-full sm:w-auto flex items-center justify-center gap-2 bg-tertiary/15 hover:bg-tertiary/25 text-tertiary border border-tertiary/30 font-bold py-2.5 px-4 rounded-xl shadow-md transition-colors text-xs sm:text-sm"
                   >
                     <Truck className="w-4 h-4" />
                     Bon de Livraison (BL)
@@ -551,9 +545,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onPrintReceipt(completedSale.sale_id)}
-                  className="text-slate-600 hover:text-slate-600 underline"
+                  className="text-on-surface-variant hover:text-on-surface underline text-xs"
                 >
-                  Aperçu du ticket
+                  Aperçu écran du ticket
                 </button>
               </div>
 
@@ -564,36 +558,36 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     onSaleDone?.();
                     onClose();
                   }}
-                  className="text-slate-600 hover:text-slate-900 font-semibold text-sm underline focus:ring-2 focus:ring-emerald-500 rounded px-2 py-1"
+                  className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary font-headline font-bold text-sm shadow-[0_0_20px_rgba(78,222,163,0.35)] transition-all active:scale-[0.98]"
                 >
-                  Nouvelle vente (Entrée)
+                  Nouvelle Vente (Entrée)
                 </button>
               </div>
             </div>
           ) : (
             <>
               {/* Total Due Banner */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 sm:p-4 flex items-center justify-between">
+              <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3.5 sm:p-4 flex items-center justify-between">
                 <div>
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                    Total à payer (TTC)
+                  <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">
+                    Total Net à Payer
                   </span>
-                  <div className="text-4xl font-black text-slate-900 tracking-tight font-mono">
+                  <div className="text-3xl sm:text-4xl font-headline font-black text-primary tracking-tight font-mono">
                     {formatMoney(totalTTC)}
                   </div>
                 </div>
-                <div className="text-right text-xs text-slate-500">
-                  <div>Total HT : {formatMoney(totals.subtotalHT)}</div>
-                  <div>TVA (19%) : {formatMoney(totals.tvaAmount)}</div>
+                <div className="text-right">
+                  <span className="text-[10px] font-semibold text-on-surface-variant block uppercase tracking-wider">Articles au panier</span>
+                  <span className="text-xs font-mono font-bold text-on-surface">{totals.itemCount} réf. ({totals.totalPieces} pcs)</span>
                 </div>
               </div>
 
               {/* Closed Register Notice */}
               {activeSession !== undefined && (!activeSession || activeSession.status !== 'OPEN') && (
-                <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold gap-2">
+                <div className="bg-tertiary/10 border border-tertiary/20 text-on-surface rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold gap-2">
                   <div className="flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Caisse fermée — Session obligatoire pour finaliser la vente.</span>
+                    <AlertCircle className="w-4 h-4 text-tertiary shrink-0" />
+                    <span className="text-tertiary">Caisse fermée — Session obligatoire pour finaliser la vente.</span>
                   </div>
                   {onOpenSessionModal && (
                     <button
@@ -602,7 +596,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         onClose();
                         onOpenSessionModal();
                       }}
-                      className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-2.5 py-1 rounded-lg text-xs shrink-0 transition-colors shadow-xs"
+                      className="bg-tertiary hover:bg-tertiary/90 text-on-tertiary font-bold px-2.5 py-1 rounded-lg text-xs shrink-0 transition-colors shadow-xs"
                     >
                       Ouvrir la caisse
                     </button>
@@ -612,12 +606,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               {/* Discount Summary if applied */}
               {totals.totalDiscount > 0 && (
-                <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3 py-2 flex items-center justify-between text-xs font-bold">
-                  <span className="flex items-center gap-1.5">
-                    <Tag className="w-3.5 h-3.5 text-amber-600" />
-                    Remises appliquées (Articles + Vente) :
+                <div className="bg-tertiary/10 border border-tertiary/20 text-on-surface rounded-xl px-3 py-2 flex items-center justify-between text-xs font-bold">
+                  <span className="flex items-center gap-1.5 text-tertiary">
+                    <Tag className="w-3.5 h-3.5" />
+                    Remises déduites :
                   </span>
-                  <span className="font-mono text-amber-700">-{formatMoney(totals.totalDiscount)}</span>
+                  <span className="font-mono text-tertiary">-{formatMoney(totals.totalDiscount)}</span>
                 </div>
               )}
 
@@ -626,10 +620,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 const totalLoaned = items.filter(i => i.loan_container).reduce((sum, i) => sum + calculateContainersNeeded(i.quantity, i.pack_multiplier, i.size_label, i.container_capacity_liters, i.name), 0);
                 if (totalLoaned <= 0) return null;
                 return (
-                  <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
-                    <Package className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="bg-primary/10 border border-primary/20 text-on-surface rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
+                    <Package className="w-4 h-4 text-primary shrink-0" />
                     <span>
-                      <strong>Consignes prêtées ({totalLoaned} pcs)</strong> enregistrées pour le client <strong>{customer ? customer.name : 'Passager'}</strong>.
+                      <strong className="text-primary">Consignes prêtées ({totalLoaned} pcs)</strong> enregistrées pour <strong>{customer ? customer.name : 'Passager'}</strong>.
                     </span>
                   </div>
                 );
@@ -637,7 +631,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               {/* Payment Mode Selector Tabs */}
               <div>
-                <label className="text-pos-caption font-bold text-slate-700 mb-1.5 block">
+                <label className="text-[10px] font-bold text-on-surface-variant mb-1.5 block uppercase tracking-wider">
                   Mode de règlement
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -646,8 +640,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     onClick={() => handleSelectPaymentMode('CASH')}
                     className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
                       paymentMode === 'CASH'
-                        ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                        ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
+                        : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
                     }`}
                   >
                     <Banknote className="w-4 h-4" />
@@ -658,8 +652,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     onClick={() => handleSelectPaymentMode('CHECK')}
                     className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
                       paymentMode === 'CHECK'
-                        ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                        ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
+                        : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
                     }`}
                   >
                     <Landmark className="w-4 h-4" />
@@ -670,8 +664,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     onClick={() => handleSelectPaymentMode('CARD')}
                     className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
                       paymentMode === 'CARD'
-                        ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                        ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
+                        : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
                     }`}
                   >
                     <CreditCard className="w-4 h-4" />
@@ -682,8 +676,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     onClick={() => handleSelectPaymentMode('SPLIT')}
                     className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
                       paymentMode === 'SPLIT'
-                        ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                        ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
+                        : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
                     }`}
                   >
                     <Layers className="w-4 h-4" />
@@ -695,8 +689,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               {/* Cash Section: visible when CASH or SPLIT */}
               {(paymentMode === 'CASH' || paymentMode === 'SPLIT') && (
                 <div className="space-y-2">
-                  <label className="text-pos-caption font-bold text-slate-700 block">
-                    Espèces rapides
+                  <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">
+                    Espèces rapides (Billets)
                   </label>
                   <div className="grid grid-cols-4 gap-2">
                     <button
@@ -709,7 +703,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         setCreditAmount('0.000');
                         setHighChangeConfirmed(false);
                       }}
-                      className="py-2.5 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg text-sm font-bold border border-emerald-200 transition-colors shadow-xs min-h-[44px]"
+                      className="py-2 px-2 bg-primary/10 hover:bg-primary/20 text-primary rounded-xl text-xs sm:text-sm font-bold border border-primary/25 transition-colors shadow-xs min-h-[40px]"
                     >
                       Exact {nonCashPaidSoFar > 0 ? `(${formatMoney(cashRemaining)})` : ''}
                     </button>
@@ -718,7 +712,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         key={amount}
                         type="button"
                         onClick={() => handleQuickCash(amount)}
-                        className="py-2.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-sm font-bold border border-slate-200 transition-colors min-h-[44px]"
+                        className="py-2 px-2 bg-surface-container-high hover:bg-surface-bright text-on-surface rounded-xl text-xs sm:text-sm font-bold border border-surface-container-highest/60 transition-colors min-h-[40px]"
                       >
                         {amount} DT
                       </button>
@@ -727,8 +721,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                        <Banknote className="w-4 h-4 text-emerald-600" />
+                      <span className="text-xs font-bold text-on-surface-variant flex items-center gap-1.5 uppercase tracking-wider text-[10px]">
+                        <Banknote className="w-4 h-4 text-primary" />
                         Espèces reçues (DT) — Entrée pour valider
                       </span>
                       {customer && ((parseFloat(walletPaid) || 0) > 0 || (parseFloat(creditAmount) || 0) > 0) && (
@@ -740,7 +734,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                             setCashPaid(remaining.toFixed(3));
                             setCreditAmount('0.000');
                           }}
-                          className="text-xs font-bold text-emerald-700 bg-emerald-100 hover:bg-emerald-200 px-2 py-0.5 rounded transition-colors"
+                          className="text-[10px] font-bold text-primary bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded transition-colors"
                         >
                           Payer le reste ({formatMoney(Math.max(0, roundMoney(totalTTC - (parseFloat(walletPaid) || 0))))})
                         </button>
@@ -769,7 +763,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           setCreditAmount(remainingForCredit.toFixed(3));
                         }
                       }}
-                      className="w-full text-pos-input font-bold font-mono px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                      className="w-full text-base sm:text-lg font-bold font-mono px-3.5 py-2.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary focus:outline-none"
                       placeholder="0.000"
                     />
                   </div>
@@ -778,10 +772,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               {/* Check Section: visible when CHECK or SPLIT */}
               {(paymentMode === 'CHECK' || paymentMode === 'SPLIT') && (
-                <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-3 space-y-2">
+                <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-sky-950 flex items-center gap-1.5">
-                      <Landmark className="w-4 h-4 text-sky-600" />
+                    <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                      <Landmark className="w-4 h-4 text-secondary" />
                       Règlement par Chèque
                     </span>
                     {paymentMode === 'SPLIT' && (
@@ -791,7 +785,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           const other = (parseFloat(cashPaid) || 0) + (parseFloat(cardPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
                           setCheckPaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
                         }}
-                        className="text-xs font-bold text-sky-700 bg-sky-100 hover:bg-sky-200 px-2 py-0.5 rounded transition-colors"
+                        className="text-[10px] font-bold text-secondary bg-secondary/15 hover:bg-secondary/25 px-2 py-0.5 rounded transition-colors"
                       >
                         Solde restant
                       </button>
@@ -799,7 +793,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <label className="text-pos-caption font-bold text-slate-700 block mb-0.5">Montant chèque (DT)</label>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant chèque (DT)</label>
                       <input
                         type="number"
                         step="0.001"
@@ -807,37 +801,37 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         value={checkPaid}
                         onFocus={e => e.target.select()}
                         onChange={e => setCheckPaid(e.target.value)}
-                        className="w-full text-base font-bold font-mono px-3 py-1.5 border border-sky-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none bg-white"
+                        className="w-full text-xs font-bold font-mono px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
                         placeholder="0.000"
                       />
                     </div>
                     <div>
-                      <label className="text-pos-caption font-bold text-slate-700 block mb-0.5">N° de chèque</label>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">N° de chèque</label>
                       <input
                         type="text"
                         value={checkNumber}
                         onChange={e => setCheckNumber(e.target.value)}
-                        className="w-full text-sm font-semibold px-3 py-1.5 border border-sky-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none bg-white"
+                        className="w-full text-xs font-semibold px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
                         placeholder="ex: 1234567"
                       />
                     </div>
                     <div>
-                      <label className="text-pos-caption font-bold text-slate-700 block mb-0.5">Banque émettrice</label>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque émettrice</label>
                       <input
                         type="text"
                         value={checkBank}
                         onChange={e => setCheckBank(e.target.value)}
-                        className="w-full text-sm font-semibold px-3 py-1.5 border border-sky-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none bg-white"
+                        className="w-full text-xs font-semibold px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
                         placeholder="ex: BIAT, BNA, Attijari..."
                       />
                     </div>
                     <div>
-                      <label className="text-pos-caption font-bold text-slate-700 block mb-0.5">Date d'échéance</label>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Date d'échéance</label>
                       <input
                         type="date"
                         value={checkDueDate}
                         onChange={e => setCheckDueDate(e.target.value)}
-                        className="w-full text-sm font-semibold px-3 py-1.5 border border-sky-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none bg-white"
+                        className="w-full text-xs font-semibold px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
                       />
                     </div>
                   </div>
@@ -846,10 +840,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               {/* Card Section: visible when CARD or SPLIT */}
               {(paymentMode === 'CARD' || paymentMode === 'SPLIT') && (
-                <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3 space-y-2">
+                <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
-                      <CreditCard className="w-4 h-4 text-indigo-600" />
+                    <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                      <CreditCard className="w-4 h-4 text-primary" />
                       Règlement par Carte Bancaire (TPE)
                     </span>
                     {paymentMode === 'SPLIT' && (
@@ -859,7 +853,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           const other = (parseFloat(cashPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
                           setCardPaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
                         }}
-                        className="text-xs font-bold text-indigo-700 bg-indigo-100 hover:bg-indigo-200 px-2 py-0.5 rounded transition-colors"
+                        className="text-[10px] font-bold text-primary bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded transition-colors"
                       >
                         Solde restant
                       </button>
@@ -867,7 +861,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <label className="text-pos-caption font-bold text-slate-700 block mb-0.5">Montant carte (DT)</label>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant carte (DT)</label>
                       <input
                         type="number"
                         step="0.001"
@@ -875,17 +869,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         value={cardPaid}
                         onFocus={e => e.target.select()}
                         onChange={e => setCardPaid(e.target.value)}
-                        className="w-full text-base font-bold font-mono px-3 py-1.5 border border-indigo-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white"
+                        className="w-full text-xs font-bold font-mono px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
                         placeholder="0.000"
                       />
                     </div>
                     <div>
-                      <label className="text-pos-caption font-bold text-slate-700 block mb-0.5">Réf. transaction / TPE (optionnel)</label>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Réf. transaction / TPE (optionnel)</label>
                       <input
                         type="text"
                         value={cardReference}
                         onChange={e => setCardReference(e.target.value)}
-                        className="w-full text-sm font-semibold px-3 py-1.5 border border-indigo-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white"
+                        className="w-full text-xs font-semibold px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
                         placeholder="ex: AUT-987654"
                       />
                     </div>
@@ -895,20 +889,19 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               {/* Split Tender Inputs (Wallet and Credit) */}
               <div className="space-y-3">
-
                 {/* Customer Wallet */}
                 {customer && (
-                  <div className="bg-purple-50/60 border border-purple-200/80 rounded-xl p-3">
+                  <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-purple-900 flex items-center gap-1.5">
-                        <Wallet className="w-4 h-4 text-purple-600" />
+                      <span className="text-xs font-bold text-secondary flex items-center gap-1.5">
+                        <Wallet className="w-4 h-4" />
                         Paiement par solde (Solde : {formatMoney(customer.wallet_balance)})
                       </span>
                       {customer.wallet_balance > 0 && (
                         <button
                           type="button"
                           onClick={handleApplyMaxWallet}
-                          className="text-xs font-bold text-purple-700 bg-purple-100 hover:bg-purple-200 px-2 py-0.5 rounded transition-colors"
+                          className="text-[10px] font-bold text-secondary bg-secondary/15 hover:bg-secondary/25 px-2 py-0.5 rounded transition-colors"
                         >
                           Max
                         </button>
@@ -923,7 +916,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       value={walletPaid}
                       onFocus={e => e.target.select()}
                       onChange={e => setWalletPaid(e.target.value)}
-                      className="w-full text-base font-bold font-mono px-3 py-1.5 border border-purple-200 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                      className="w-full text-xs font-bold font-mono px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none disabled:opacity-50"
                       placeholder="0.000"
                     />
                   </div>
@@ -931,16 +924,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
                 {/* Credit Ticket */}
                 {customer && (
-                  <div className="bg-amber-50/60 border border-amber-200/80 rounded-xl p-3">
+                  <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
-                        <CreditCard className="w-4 h-4 text-amber-600" />
+                      <span className="text-xs font-bold text-tertiary flex items-center gap-1.5">
+                        <CreditCard className="w-4 h-4" />
                         Crédit client (DT)
                       </span>
                       <button
                         type="button"
                         onClick={handleApplyCredit}
-                        className="text-xs font-bold text-amber-700 bg-amber-100 hover:bg-amber-200 px-2 py-0.5 rounded transition-colors"
+                        className="text-[10px] font-bold text-tertiary bg-tertiary/15 hover:bg-tertiary/25 px-2 py-0.5 rounded transition-colors"
                       >
                         {(parseFloat(walletPaid) || 0) > 0
                           ? `Reporter reste (${formatMoney(Math.max(0, roundMoney(totalTTC - (parseFloat(walletPaid) || 0))))})`
@@ -954,7 +947,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       value={creditAmount}
                       onFocus={e => e.target.select()}
                       onChange={e => setCreditAmount(e.target.value)}
-                      className="w-full text-base font-bold font-mono px-3 py-1.5 border border-amber-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      className="w-full text-xs font-bold font-mono px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-tertiary focus:outline-none"
                       placeholder="0.000"
                     />
                   </div>
@@ -962,30 +955,30 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
 
               {/* Change Due Display */}
-              <div className="flex items-center justify-between bg-emerald-50/80 border border-emerald-200 rounded-xl px-4 py-3">
-                <span className="text-sm font-bold text-emerald-900">
+              <div className="flex items-center justify-between bg-primary/10 border border-primary/20 rounded-xl px-4 py-3">
+                <span className="text-xs font-bold text-primary uppercase tracking-wider">
                   Monnaie à rendre :
                 </span>
-                <span className="text-2xl font-black text-emerald-700 font-mono">
+                <span className="text-2xl font-headline font-black text-primary font-mono">
                   {formatMoney(changeDue)}
                 </span>
               </div>
 
               {/* High Change Due Confirmation */}
               {changeDue > 500 && (
-                <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-pos-caption text-amber-900 flex items-center justify-between gap-2">
+                <div className="bg-tertiary/10 border border-tertiary/20 rounded-xl p-3 text-on-surface text-xs flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                    <AlertCircle className="w-5 h-5 text-tertiary shrink-0" />
                     <span>
-                      <strong>Rendu de monnaie élevé ({formatMoney(changeDue)} &gt; 500 DT)</strong> : veuillez confirmer ce montant.
+                      <strong className="text-tertiary">Rendu de monnaie élevé ({formatMoney(changeDue)} &gt; 500 DT)</strong> : veuillez confirmer ce montant.
                     </span>
                   </div>
-                  <label className="flex items-center gap-1.5 font-bold cursor-pointer bg-white px-2.5 py-1.5 rounded-lg border border-amber-300 shadow-xs shrink-0 select-none hover:bg-amber-100/50">
+                  <label className="flex items-center gap-1.5 font-bold cursor-pointer bg-surface-container-high px-2.5 py-1.5 rounded-lg border border-surface-container-highest shrink-0 select-none hover:bg-surface-bright">
                     <input
                       type="checkbox"
                       checked={highChangeConfirmed}
                       onChange={e => setHighChangeConfirmed(e.target.checked)}
-                      className="w-4 h-4 text-amber-600 rounded"
+                      className="w-4 h-4 text-tertiary rounded"
                     />
                     <span>Confirmer</span>
                   </label>
@@ -994,7 +987,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               {/* Validation Error */}
               {validationError && (
-                <div className="flex items-center gap-2 text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl text-xs font-semibold">
+                <div className="flex items-center gap-2 text-rose-400 bg-rose-500/10 border border-rose-500/20 px-3 py-2 rounded-xl text-xs font-semibold">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{validationError}</span>
                 </div>
@@ -1005,11 +998,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
         {/* Sticky Footer for Active Checkout */}
         {!completedSale && (
-          <div className="sticky bottom-0 z-10 bg-white border-t border-slate-200 p-4 flex gap-3 shrink-0">
+          <div className="sticky bottom-0 z-10 bg-surface-container-low border-t border-surface-container-highest/60 p-4 flex gap-3 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors"
+              className="flex-1 py-3 bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold rounded-xl transition-colors border border-surface-container-highest/60 text-xs sm:text-sm"
             >
               Annuler
             </button>
@@ -1017,7 +1010,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               type="button"
               disabled={Boolean(validationError) || isSubmitting || (activeSession !== undefined && (!activeSession || activeSession.status !== 'OPEN'))}
               onClick={handleSubmit}
-              className="flex-[2] py-3.5 min-h-[52px] bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 disabled:text-slate-500 text-white font-extrabold rounded-xl shadow-lg transition-all text-lg flex items-center justify-center gap-2"
+              className="flex-[2] py-3.5 min-h-[50px] bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:hover:bg-primary text-on-primary font-headline font-extrabold rounded-xl shadow-[0_0_24px_rgba(78,222,163,0.35)] transition-all text-sm sm:text-base flex items-center justify-center gap-2 active:scale-[0.99]"
             >
               {isSubmitting
                 ? 'Traitement...'

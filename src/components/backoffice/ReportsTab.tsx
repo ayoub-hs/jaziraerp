@@ -113,8 +113,6 @@ export const ReportsTab: React.FC = () => {
         c.customer_name,
         c.customer_phone || '—',
         c.sale_count,
-        Number(c.total_ht || 0).toFixed(3),
-        Number(c.total_tva || 0).toFixed(3),
         Number(c.gross_ttc ?? c.total_ttc ?? 0).toFixed(3),
         Number(c.refunded_amount || 0).toFixed(3),
         Number(c.net_ttc ?? c.total_ttc ?? 0).toFixed(3),
@@ -124,7 +122,7 @@ export const ReportsTab: React.FC = () => {
       ]);
       exportToCsv(
         `sales_by_customer_${startDate}_to_${endDate}`,
-        ['Client', 'Téléphone', 'Nb Ventes', 'Total HT (DT)', 'TVA (DT)', 'Total Brut TTC (DT)', 'Remboursé (DT)', 'Net TTC (DT)', 'Espèces (DT)', 'Portefeuille (DT)', 'Crédit (DT)'],
+        ['Client', 'Téléphone', 'Nb Ventes', 'Total Brut (DT)', 'Remboursé (DT)', 'Total Net (DT)', 'Espèces (DT)', 'Portefeuille (DT)', 'Crédit (DT)'],
         rows
       );
     } else if (activeReport === 'SALES_REGISTER') {
@@ -132,8 +130,6 @@ export const ReportsTab: React.FC = () => {
         r.counter_name,
         r.session_count,
         r.sale_count,
-        Number(r.total_ht || 0).toFixed(3),
-        Number(r.total_tva || 0).toFixed(3),
         Number(r.gross_ttc ?? r.total_ttc ?? 0).toFixed(3),
         Number(r.refunded_amount || 0).toFixed(3),
         Number(r.net_ttc ?? r.total_ttc ?? 0).toFixed(3),
@@ -143,7 +139,7 @@ export const ReportsTab: React.FC = () => {
       ]);
       exportToCsv(
         `sales_by_register_${startDate}_to_${endDate}`,
-        ['Caisse / Poste', 'Nb Sessions', 'Nb Ventes', 'Total HT (DT)', 'TVA (DT)', 'Total Brut TTC (DT)', 'Remboursé (DT)', 'Volume Net TTC (DT)', 'Espèces (DT)', 'Portefeuille (DT)', 'Crédit (DT)'],
+        ['Caisse / Poste', 'Nb Sessions', 'Nb Ventes', 'Total Brut (DT)', 'Remboursé (DT)', 'Volume Net (DT)', 'Espèces (DT)', 'Portefeuille (DT)', 'Crédit (DT)'],
         rows
       );
     } else if (activeReport === 'DEBT_PAYMENTS') {
@@ -209,100 +205,132 @@ export const ReportsTab: React.FC = () => {
 
       return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* 1. Settlement Distribution & Liquidity Rate */}
-          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+          {/* 1. Settlement Distribution & Liquidity Rate (Lumina SVG Donut & breakdown) */}
+          <div className="lg:col-span-6 bg-surface-container p-5 rounded-2xl shadow-md border border-surface-container-highest/60 flex flex-col justify-between space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
                   <PieChart className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Répartition des Règlements</h3>
-                  <p className="text-pos-badge text-slate-500">Flux de liquidités vs créances (TND)</p>
+                  <h3 className="text-xs font-headline font-bold text-on-surface uppercase tracking-wider">Modes de Règlement</h3>
+                  <p className="text-[11px] text-on-surface-variant">Ventilation comptant vs différé</p>
                 </div>
               </div>
-              <span className={`px-2 py-0.5 rounded-full text-pos-badge font-black ${
-                Number(liquidityRate) >= 80 ? 'bg-emerald-100 text-emerald-800' : Number(liquidityRate) >= 60 ? 'bg-blue-100 text-blue-800' : 'bg-amber-100 text-amber-800'
+              <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                Number(liquidityRate) >= 80 ? 'bg-primary/15 text-primary' : Number(liquidityRate) >= 60 ? 'bg-secondary/15 text-secondary' : 'bg-tertiary/15 text-tertiary'
               }`}>
                 {liquidityRate}% Encaissé Immédiat
               </span>
             </div>
 
-            {/* Stacked Proportional Bar */}
-            <div className="space-y-1.5">
-              <div className="h-4 w-full bg-slate-100 rounded-full overflow-hidden flex shadow-inner">
-                {cashPct > 0 && (
-                  <div
-                    style={{ width: `${cashPct}%` }}
-                    className="bg-emerald-500 hover:bg-emerald-600 transition-all cursor-pointer"
-                    title={`Espèces: ${formatMoney(cashAmount)} (${cashPct}%)`}
-                  />
-                )}
-                {walletPct > 0 && (
-                  <div
-                    style={{ width: `${walletPct}%` }}
-                    className="bg-purple-500 hover:bg-purple-600 transition-all cursor-pointer"
-                    title={`Portefeuille: ${formatMoney(walletAmount)} (${walletPct}%)`}
-                  />
-                )}
-                {creditPct > 0 && (
-                  <div
-                    style={{ width: `${creditPct}%` }}
-                    className="bg-amber-500 hover:bg-amber-600 transition-all cursor-pointer"
-                    title={`Crédit: ${formatMoney(creditAmount)} (${creditPct}%)`}
-                  />
-                )}
+            {/* Dynamic SVG Donut Chart */}
+            <div className="flex flex-col sm:flex-row items-center justify-around gap-4 py-1">
+              <div className="relative w-36 h-36 flex items-center justify-center shrink-0">
+                <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
+                  <circle cx="60" cy="60" fill="transparent" r="48" stroke="#171f33" strokeWidth="12" />
+                  {cashPct > 0 && (
+                    <circle
+                      cx="60"
+                      cy="60"
+                      fill="transparent"
+                      r="48"
+                      stroke="#4edea3"
+                      strokeWidth="12"
+                      strokeDasharray={`${(cashPct / 100) * 301.6} 301.6`}
+                      strokeDashoffset="0"
+                      className="transition-all duration-500"
+                    />
+                  )}
+                  {walletPct > 0 && (
+                    <circle
+                      cx="60"
+                      cy="60"
+                      fill="transparent"
+                      r="48"
+                      stroke="#c0c1ff"
+                      strokeWidth="12"
+                      strokeDasharray={`${(walletPct / 100) * 301.6} 301.6`}
+                      strokeDashoffset={`-${(cashPct / 100) * 301.6}`}
+                      className="transition-all duration-500"
+                    />
+                  )}
+                  {creditPct > 0 && (
+                    <circle
+                      cx="60"
+                      cy="60"
+                      fill="transparent"
+                      r="48"
+                      stroke="#ffb95f"
+                      strokeWidth="12"
+                      strokeDasharray={`${(creditPct / 100) * 301.6} 301.6`}
+                      strokeDashoffset={`-${((cashPct + walletPct) / 100) * 301.6}`}
+                      className="transition-all duration-500"
+                    />
+                  )}
+                </svg>
+                <div className="absolute flex flex-col items-center justify-center text-center">
+                  <span className="font-headline font-bold text-lg text-on-surface leading-tight">{liquidityRate}%</span>
+                  <span className="text-[10px] text-primary uppercase font-bold tracking-wider">Encaissé</span>
+                </div>
               </div>
-              <div className="flex items-center justify-between text-pos-badge text-slate-500 font-medium">
-                <span>0 DT</span>
-                <span className="font-bold text-slate-700">Total : {formatMoney(totalTtc)}</span>
+
+              {/* Detail Breakdown List */}
+              <div className="flex-1 w-full space-y-2">
+                <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container-high/40 hover:bg-surface-container-high/80 transition-colors">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-primary shadow-[0_0_8px_rgba(78,222,163,0.5)]"></span>
+                    <span className="text-xs font-semibold text-on-surface">Espèces</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-mono text-xs font-bold text-on-surface">{formatMoney(cashAmount)}</span>
+                    <span className="text-[11px] text-on-surface-variant ml-1.5">({cashPct}%)</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container-high/40 hover:bg-surface-container-high/80 transition-colors">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-secondary shadow-[0_0_8px_rgba(192,193,255,0.5)]"></span>
+                    <span className="text-xs font-semibold text-on-surface">Portefeuille</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-mono text-xs font-bold text-on-surface">{formatMoney(walletAmount)}</span>
+                    <span className="text-[11px] text-on-surface-variant ml-1.5">({walletPct}%)</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container-high/40 hover:bg-surface-container-high/80 transition-colors">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-tertiary shadow-[0_0_8px_rgba(255,185,95,0.5)]"></span>
+                    <span className="text-xs font-semibold text-on-surface">À Crédit (Dû)</span>
+                  </div>
+                  <div className="text-right">
+                    <span className="font-mono text-xs font-bold text-on-surface">{formatMoney(creditAmount)}</span>
+                    <span className="text-[11px] text-on-surface-variant ml-1.5">({creditPct}%)</span>
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Mini Legend & Value Cards */}
-            <div className="grid grid-cols-3 gap-2 pt-1">
-              <div className="p-2.5 rounded-xl bg-emerald-50/60 border border-emerald-200">
-                <div className="flex items-center gap-1.5 text-emerald-800 text-pos-badge font-bold">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                  <span>Espèces</span>
-                </div>
-                <div className="font-mono font-bold text-slate-900 text-xs mt-1">{formatMoney(cashAmount)}</div>
-                <div className="text-pos-badge text-emerald-700 font-semibold">{cashPct}% du CA</div>
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-purple-50/60 border border-purple-200">
-                <div className="flex items-center gap-1.5 text-purple-800 text-pos-badge font-bold">
-                  <span className="w-2 h-2 rounded-full bg-purple-500"></span>
-                  <span>Portefeuille</span>
-                </div>
-                <div className="font-mono font-bold text-slate-900 text-xs mt-1">{formatMoney(walletAmount)}</div>
-                <div className="text-pos-badge text-purple-700 font-semibold">{walletPct}% du CA</div>
-              </div>
-
-              <div className="p-2.5 rounded-xl bg-amber-50/60 border border-amber-200">
-                <div className="flex items-center gap-1.5 text-amber-800 text-pos-badge font-bold">
-                  <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-                  <span>À Crédit</span>
-                </div>
-                <div className="font-mono font-bold text-slate-900 text-xs mt-1">{formatMoney(creditAmount)}</div>
-                <div className="text-pos-badge text-amber-700 font-semibold">{creditPct}% du CA</div>
-              </div>
+            <div className="flex items-center justify-between text-[11px] text-on-surface-variant font-medium pt-1 border-t border-surface-container-highest/60">
+              <span>Flux total analysé</span>
+              <span className="font-headline font-bold text-primary text-xs">{formatMoney(totalTtc)}</span>
             </div>
           </div>
 
           {/* 2. Top 5 Revenue Contributing Clients Bar Chart */}
-          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+          <div className="lg:col-span-6 bg-surface-container p-5 rounded-2xl shadow-md border border-surface-container-highest/60 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-secondary/10 border border-secondary/20 flex items-center justify-center text-secondary">
                   <TrendingUp className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Top 5 Clients en Volume</h3>
-                  <p className="text-pos-badge text-slate-500">Classement selon le chiffre d'affaires net</p>
+                  <h3 className="text-xs font-headline font-bold text-on-surface uppercase tracking-wider">Top 5 Clients en Volume</h3>
+                  <p className="text-[11px] text-on-surface-variant">Classement selon le chiffre d'affaires net</p>
                 </div>
               </div>
-              <span className="text-pos-badge text-slate-400 font-semibold">TND TTC</span>
+              <span className="text-[11px] text-on-surface-variant font-semibold">TND</span>
             </div>
 
             <div className="space-y-3 pt-1">
@@ -313,18 +341,18 @@ export const ReportsTab: React.FC = () => {
                   <div key={cust.customer_id} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2 truncate max-w-[65%]">
-                        <span className="w-4 h-4 rounded-full bg-slate-100 text-slate-700 font-mono font-bold text-pos-badge flex items-center justify-center shrink-0">
+                        <span className="w-5 h-5 rounded-full bg-surface-container-high text-on-surface font-mono font-bold text-[10px] flex items-center justify-center shrink-0 border border-surface-container-highest">
                           {index + 1}
                         </span>
-                        <span className="font-bold text-slate-900 truncate">{cust.customer_name}</span>
-                        <span className="text-pos-badge text-slate-400 shrink-0">({cust.sale_count} v.)</span>
+                        <span className="font-bold text-on-surface truncate">{cust.customer_name}</span>
+                        <span className="text-[11px] text-on-surface-variant shrink-0">({cust.sale_count} v.)</span>
                       </div>
-                      <span className="font-mono font-black text-slate-900 tabular-nums">{formatMoney(amount)}</span>
+                      <span className="font-mono font-bold text-primary tabular-nums">{formatMoney(amount)}</span>
                     </div>
-                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-2 w-full bg-surface-container-highest/60 rounded-full overflow-hidden">
                       <div
                         style={{ width: `${Math.max(4, percentOfMax)}%` }}
-                        className="h-full bg-gradient-to-r from-blue-500 to-indigo-600 rounded-full transition-all duration-500"
+                        className="h-full bg-gradient-to-r from-primary to-emerald-400 rounded-full transition-all duration-500 shadow-[0_0_10px_rgba(78,222,163,0.3)]"
                       />
                     </div>
                   </div>
@@ -332,7 +360,7 @@ export const ReportsTab: React.FC = () => {
               })}
 
               {topCustomers.length === 0 && (
-                <div className="p-6 text-center text-slate-400 text-xs font-medium">
+                <div className="p-6 text-center text-on-surface-variant text-xs font-medium">
                   Aucun volume de vente enregistré pour cette période.
                 </div>
               )}
@@ -355,40 +383,40 @@ export const ReportsTab: React.FC = () => {
 
       return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+          <div className="lg:col-span-6 bg-surface-container p-5 rounded-2xl shadow-md border border-surface-container-highest/60 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
                   <PieChart className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Répartition Caisses (Comptant vs Crédit)</h3>
-                  <p className="text-pos-badge text-slate-500">Volume total perçu aux comptoirs (TND)</p>
+                  <h3 className="text-xs font-headline font-bold text-on-surface uppercase tracking-wider">Répartition Caisses (Comptant vs Crédit)</h3>
+                  <p className="text-[11px] text-on-surface-variant">Volume total perçu aux comptoirs (TND)</p>
                 </div>
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="h-4 w-full bg-slate-100 rounded-full overflow-hidden flex shadow-inner">
-                <div style={{ width: `${cashPct}%` }} className="bg-emerald-500 hover:bg-emerald-600 transition-all cursor-pointer" title={`Espèces: ${cashPct}%`} />
-                <div style={{ width: `${creditPct}%` }} className="bg-amber-500 hover:bg-amber-600 transition-all cursor-pointer" title={`Crédit: ${creditPct}%`} />
+            <div className="space-y-2">
+              <div className="h-3 w-full bg-surface-container-highest/60 rounded-full overflow-hidden flex shadow-inner">
+                <div style={{ width: `${cashPct}%` }} className="bg-primary hover:bg-emerald-300 transition-all cursor-pointer" title={`Espèces: ${cashPct}%`} />
+                <div style={{ width: `${creditPct}%` }} className="bg-tertiary hover:bg-amber-300 transition-all cursor-pointer" title={`Crédit: ${creditPct}%`} />
               </div>
-              <div className="flex items-center justify-between text-pos-badge text-slate-500 font-medium">
-                <span>Espèces : {formatMoney(cashAmount)} ({cashPct}%)</span>
-                <span>Crédit : {formatMoney(creditAmount)} ({creditPct}%)</span>
+              <div className="flex items-center justify-between text-[11px] text-on-surface-variant font-medium">
+                <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-primary"></span> Espèces : {formatMoney(cashAmount)} ({cashPct}%)</span>
+                <span className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-tertiary"></span> Crédit : {formatMoney(creditAmount)} ({creditPct}%)</span>
               </div>
             </div>
           </div>
 
-          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+          <div className="lg:col-span-6 bg-surface-container p-5 rounded-2xl shadow-md border border-surface-container-highest/60 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-secondary/10 border border-secondary/20 flex items-center justify-center text-secondary">
                   <Layers className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Activité par Poste de Caisse</h3>
-                  <p className="text-pos-badge text-slate-500">Volume réalisé par caisse</p>
+                  <h3 className="text-xs font-headline font-bold text-on-surface uppercase tracking-wider">Activité par Poste de Caisse</h3>
+                  <p className="text-[11px] text-on-surface-variant">Volume réalisé par caisse</p>
                 </div>
               </div>
             </div>
@@ -399,11 +427,11 @@ export const ReportsTab: React.FC = () => {
                 return (
                   <div key={i} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="font-bold text-slate-900">{reg.counter_name}</span>
-                      <span className="font-mono font-bold text-slate-900">{formatMoney(reg.total_ttc)}</span>
+                      <span className="font-bold text-on-surface">{reg.counter_name}</span>
+                      <span className="font-mono font-bold text-primary">{formatMoney(reg.total_ttc)}</span>
                     </div>
-                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                      <div style={{ width: `${Math.max(4, pct)}%` }} className="h-full bg-emerald-600 rounded-full" />
+                    <div className="h-2 w-full bg-surface-container-highest/60 rounded-full overflow-hidden">
+                      <div style={{ width: `${Math.max(4, pct)}%` }} className="h-full bg-primary rounded-full" />
                     </div>
                   </div>
                 );
@@ -427,58 +455,58 @@ export const ReportsTab: React.FC = () => {
 
       return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+          <div className="lg:col-span-6 bg-surface-container p-5 rounded-2xl shadow-md border border-surface-container-highest/60 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-600">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-secondary/10 border border-secondary/20 flex items-center justify-center text-secondary">
                   <PieChart className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Répartition Actif Stock (Coût)</h3>
-                  <p className="text-pos-badge text-slate-500">Matières premières vs Produits finis</p>
+                  <h3 className="text-xs font-headline font-bold text-on-surface uppercase tracking-wider">Répartition Actif Stock (Coût)</h3>
+                  <p className="text-[11px] text-on-surface-variant">Matières premières vs Produits finis</p>
                 </div>
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <div className="h-4 w-full bg-slate-100 rounded-full overflow-hidden flex shadow-inner">
-                <div style={{ width: `${prodPct}%` }} className="bg-blue-600 hover:bg-blue-700 transition-all cursor-pointer" title={`Produits Finis: ${prodPct}%`} />
-                <div style={{ width: `${matPct}%` }} className="bg-amber-500 hover:bg-amber-600 transition-all cursor-pointer" title={`Matières Premières: ${matPct}%`} />
+            <div className="space-y-2">
+              <div className="h-3 w-full bg-surface-container-highest/60 rounded-full overflow-hidden flex shadow-inner">
+                <div style={{ width: `${prodPct}%` }} className="bg-secondary hover:bg-secondary/90 transition-all cursor-pointer" title={`Produits Finis: ${prodPct}%`} />
+                <div style={{ width: `${matPct}%` }} className="bg-tertiary hover:bg-tertiary/90 transition-all cursor-pointer" title={`Matières Premières: ${matPct}%`} />
               </div>
-              <div className="flex items-center justify-between text-pos-badge text-slate-500 font-medium">
+              <div className="flex items-center justify-between text-[11px] text-on-surface-variant font-medium">
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-blue-600"></span>
+                  <span className="w-2 h-2 rounded-full bg-secondary"></span>
                   Produits : {formatMoney(prodCost)} ({prodPct}%)
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-amber-500"></span>
+                  <span className="w-2 h-2 rounded-full bg-tertiary"></span>
                   Matières : {formatMoney(matCost)} ({matPct}%)
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+          <div className="lg:col-span-6 bg-surface-container p-5 rounded-2xl shadow-md border border-surface-container-highest/60 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
                   <TrendingUp className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Potentiel Commercial & Marge Brute</h3>
-                  <p className="text-pos-badge text-slate-500">Valeur vente au détail estimée vs coût de revient</p>
+                  <h3 className="text-xs font-headline font-bold text-on-surface uppercase tracking-wider">Potentiel Commercial & Marge Brute</h3>
+                  <p className="text-[11px] text-on-surface-variant">Valeur vente au détail estimée vs coût de revient</p>
                 </div>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3 pt-1">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <span className="text-pos-badge text-slate-500 font-bold block uppercase">Chiffre d'Affaires Potentiel</span>
-                <span className="font-mono font-black text-slate-900 text-sm">{formatMoney(retailVal)}</span>
+              <div className="p-3 rounded-xl bg-surface-container-high/60 border border-surface-container-highest/60">
+                <span className="text-[10px] text-on-surface-variant font-bold block uppercase tracking-wider">Chiffre d'Affaires Potentiel</span>
+                <span className="font-headline font-bold text-on-surface text-base">{formatMoney(retailVal)}</span>
               </div>
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
-                <span className="text-pos-badge text-emerald-700 font-bold block uppercase">Marge Brute Estimée</span>
-                <span className="font-mono font-black text-emerald-700 text-sm">+{formatMoney(potentialMargin)}</span>
+              <div className="p-3 rounded-xl bg-primary/10 border border-primary/20">
+                <span className="text-[10px] text-primary font-bold block uppercase tracking-wider">Marge Brute Estimée</span>
+                <span className="font-headline font-bold text-primary text-base">+{formatMoney(potentialMargin)}</span>
               </div>
             </div>
           </div>
@@ -517,43 +545,43 @@ export const ReportsTab: React.FC = () => {
       return (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           {/* Recovery Performance & Average Ticket */}
-          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+          <div className="lg:col-span-6 bg-surface-container p-5 rounded-2xl shadow-md border border-surface-container-highest/60 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
                   <TrendingUp className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Efficacité de Recouvrement</h3>
-                  <p className="text-pos-badge text-slate-500">Moyenne par encaissement et cadence (TND)</p>
+                  <h3 className="text-xs font-headline font-bold text-on-surface uppercase tracking-wider">Efficacité de Recouvrement</h3>
+                  <p className="text-[11px] text-on-surface-variant">Moyenne par encaissement et cadence (TND)</p>
                 </div>
               </div>
-              <span className="px-2 py-0.5 rounded-full text-pos-badge font-black bg-emerald-100 text-emerald-800">
+              <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-primary/15 text-primary">
                 {paymentCount} Règlements
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-3 pt-1">
-              <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200">
-                <span className="text-pos-badge text-emerald-800 font-bold block uppercase">Total Encaissé</span>
-                <span className="font-mono font-black text-emerald-900 text-sm">{formatMoney(totalPaid)}</span>
-                <span className="text-pos-badge text-emerald-700 block mt-0.5">Créances apurées</span>
+              <div className="p-3 rounded-xl bg-primary/10 border border-primary/20">
+                <span className="text-[10px] text-primary font-bold block uppercase tracking-wider">Total Encaissé</span>
+                <span className="font-headline font-bold text-primary text-base">{formatMoney(totalPaid)}</span>
+                <span className="text-[10px] text-primary/80 block mt-0.5">Créances apurées</span>
               </div>
-              <div className="p-3 rounded-xl bg-blue-50/60 border border-blue-200">
-                <span className="text-pos-badge text-blue-800 font-bold block uppercase">Ticket Moyen Règlement</span>
-                <span className="font-mono font-black text-blue-900 text-sm">{formatMoney(avgPayment)}</span>
-                <span className="text-pos-badge text-blue-700 block mt-0.5">Par opération</span>
+              <div className="p-3 rounded-xl bg-secondary/10 border border-secondary/20">
+                <span className="text-[10px] text-secondary font-bold block uppercase tracking-wider">Ticket Moyen Règlement</span>
+                <span className="font-headline font-bold text-secondary text-base">{formatMoney(avgPayment)}</span>
+                <span className="text-[10px] text-secondary/80 block mt-0.5">Par opération</span>
               </div>
             </div>
 
             {/* Methods Breakdown */}
             {sortedMethods.length > 0 && (
-              <div className="pt-2 space-y-1.5 border-t border-slate-100">
-                <span className="text-pos-badge text-slate-500 font-bold uppercase tracking-wider block">Modes de Règlements</span>
+              <div className="pt-2 space-y-1.5 border-t border-surface-container-highest/60">
+                <span className="text-[10px] text-on-surface-variant font-bold uppercase tracking-wider block">Modes de Règlements</span>
                 <div className="flex flex-wrap gap-2">
                   {sortedMethods.map(([method, amt]) => (
-                    <span key={method} className="px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-pos-badge font-semibold text-slate-700 flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                    <span key={method} className="px-2.5 py-1 rounded-lg bg-surface-container-high border border-surface-container-highest/80 text-[11px] font-semibold text-on-surface flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>
                       <span>{method}: <strong>{formatMoney(amt)}</strong></span>
                     </span>
                   ))}
@@ -563,18 +591,18 @@ export const ReportsTab: React.FC = () => {
           </div>
 
           {/* Top 5 Repaying Customers */}
-          <div className="lg:col-span-6 bg-white p-5 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+          <div className="lg:col-span-6 bg-surface-container p-5 rounded-2xl shadow-md border border-surface-container-highest/60 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-secondary/10 border border-secondary/20 flex items-center justify-center text-secondary">
                   <Users className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-xs font-black text-slate-900 uppercase tracking-wider">Top Clients en Recouvrement</h3>
-                  <p className="text-pos-badge text-slate-500">Montants des créances remboursées</p>
+                  <h3 className="text-xs font-headline font-bold text-on-surface uppercase tracking-wider">Top Clients en Recouvrement</h3>
+                  <p className="text-[11px] text-on-surface-variant">Montants des créances remboursées</p>
                 </div>
               </div>
-              <span className="text-pos-badge text-slate-400 font-semibold">TND</span>
+              <span className="text-[11px] text-on-surface-variant font-semibold">TND</span>
             </div>
 
             <div className="space-y-3 pt-1">
@@ -584,18 +612,18 @@ export const ReportsTab: React.FC = () => {
                   <div key={debtor.name} className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
                       <div className="flex items-center gap-2 truncate max-w-[65%]">
-                        <span className="w-4 h-4 rounded-full bg-slate-100 text-slate-700 font-mono font-bold text-pos-badge flex items-center justify-center shrink-0">
+                        <span className="w-5 h-5 rounded-full bg-surface-container-high text-on-surface font-mono font-bold text-[10px] flex items-center justify-center shrink-0 border border-surface-container-highest">
                           {index + 1}
                         </span>
-                        <span className="font-bold text-slate-900 truncate">{debtor.name}</span>
-                        <span className="text-pos-badge text-slate-400 shrink-0">({debtor.count} règ.)</span>
+                        <span className="font-bold text-on-surface truncate">{debtor.name}</span>
+                        <span className="text-[11px] text-on-surface-variant shrink-0">({debtor.count} règ.)</span>
                       </div>
-                      <span className="font-mono font-black text-slate-900 tabular-nums">{formatMoney(debtor.amount)}</span>
+                      <span className="font-mono font-bold text-primary tabular-nums">{formatMoney(debtor.amount)}</span>
                     </div>
-                    <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-2 w-full bg-surface-container-highest/60 rounded-full overflow-hidden">
                       <div
                         style={{ width: `${Math.max(4, percentOfMax)}%` }}
-                        className="h-full bg-gradient-to-r from-emerald-500 to-teal-600 rounded-full transition-all duration-500"
+                        className="h-full bg-gradient-to-r from-primary to-teal-400 rounded-full transition-all duration-500 shadow-[0_0_10px_rgba(78,222,163,0.3)]"
                       />
                     </div>
                   </div>
@@ -603,7 +631,7 @@ export const ReportsTab: React.FC = () => {
               })}
 
               {topDebtors.length === 0 && (
-                <div className="p-6 text-center text-slate-400 text-xs font-medium">
+                <div className="p-6 text-center text-on-surface-variant text-xs font-medium">
                   Aucun règlement de créance enregistré sur cette période.
                 </div>
               )}
@@ -617,37 +645,43 @@ export const ReportsTab: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-200">
+    <div className="space-y-5 animate-in fade-in duration-200">
       {/* Top Header & Report Navigation */}
-      <div className="flex flex-wrap justify-between items-center gap-4 bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+      <div className="flex flex-wrap justify-between items-center gap-4 bg-surface-container p-4 rounded-xl shadow-md border border-surface-container-highest/60">
         <div>
-          <h2 className="text-lg font-black text-slate-900 flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-blue-600" />
-            Rapports Financiers & Opérationnels
+          <div className="flex items-center gap-2 text-on-surface-variant text-xs font-semibold uppercase tracking-wider mb-1">
+            <span>Lumina Suite</span>
+            <span>/</span>
+            <span className="text-primary font-bold">Pilotage Financier</span>
+            <span>/</span>
+            <span>Rapports &amp; Statistiques</span>
+          </div>
+          <h2 className="text-xl font-headline font-bold text-on-surface flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-primary" />
+            Rapports Financiers &amp; Opérationnels
           </h2>
-          <p className="text-xs text-slate-500">Performances des ventes par date, activité de caisse, règlements des créances et valorisation du stock</p>
         </div>
 
         {/* Export CSV Button */}
         <button
           type="button"
           onClick={handleExportCsv}
-          className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition-colors shrink-0"
+          className="px-4 py-2 bg-primary-container hover:bg-primary text-on-primary-container font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all shrink-0"
         >
-          <Download className="w-4 h-4" />
+          <Download className="w-4 h-4 stroke-[2.5]" />
           <span>Exporter CSV</span>
         </button>
       </div>
 
       {/* Sub-Reports Selector Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2 text-xs font-bold">
+      <div className="bg-surface-container border border-surface-container-highest/60 p-1.5 rounded-xl flex flex-wrap gap-1.5 text-xs font-semibold">
         <button
           type="button"
           onClick={() => setActiveReport('SALES_CUSTOMER')}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all ${
+          className={`px-3.5 py-2 rounded-lg flex items-center gap-2 transition-all ${
             activeReport === 'SALES_CUSTOMER'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              ? 'bg-primary-container text-on-primary-container font-bold shadow-[0_0_15px_rgba(16,185,129,0.25)]'
+              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
           }`}
         >
           <Users className="w-4 h-4" />
@@ -657,10 +691,10 @@ export const ReportsTab: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveReport('SALES_REGISTER')}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all ${
+          className={`px-3.5 py-2 rounded-lg flex items-center gap-2 transition-all ${
             activeReport === 'SALES_REGISTER'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              ? 'bg-primary-container text-on-primary-container font-bold shadow-[0_0_15px_rgba(16,185,129,0.25)]'
+              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
           }`}
         >
           <Layers className="w-4 h-4" />
@@ -670,10 +704,10 @@ export const ReportsTab: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveReport('DEBT_PAYMENTS')}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all ${
+          className={`px-3.5 py-2 rounded-lg flex items-center gap-2 transition-all ${
             activeReport === 'DEBT_PAYMENTS'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              ? 'bg-primary-container text-on-primary-container font-bold shadow-[0_0_15px_rgba(16,185,129,0.25)]'
+              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
           }`}
         >
           <CreditCard className="w-4 h-4" />
@@ -683,10 +717,10 @@ export const ReportsTab: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveReport('INVENTORY_VALUATION')}
-          className={`px-3.5 py-2 rounded-xl flex items-center gap-2 transition-all ${
+          className={`px-3.5 py-2 rounded-lg flex items-center gap-2 transition-all ${
             activeReport === 'INVENTORY_VALUATION'
-              ? 'bg-blue-600 text-white shadow-sm'
-              : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+              ? 'bg-primary-container text-on-primary-container font-bold shadow-[0_0_15px_rgba(16,185,129,0.25)]'
+              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
           }`}
         >
           <Package className="w-4 h-4" />
@@ -696,10 +730,10 @@ export const ReportsTab: React.FC = () => {
 
       {/* Filter Control Bar (only for time-ranged reports) */}
       {activeReport !== 'INVENTORY_VALUATION' && (
-        <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="bg-surface-container p-3.5 rounded-xl shadow-sm border border-surface-container-highest/60 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-1.5 text-slate-700 font-bold text-pos-badge uppercase tracking-wider">
-              <Calendar className="w-3.5 h-3.5 text-slate-400" />
+            <div className="flex items-center gap-1.5 text-on-surface font-bold text-xs uppercase tracking-wider">
+              <Calendar className="w-3.5 h-3.5 text-primary" />
               <span>Période :</span>
             </div>
 
@@ -707,57 +741,57 @@ export const ReportsTab: React.FC = () => {
               type="date"
               value={startDate}
               onChange={e => setStartDate(e.target.value)}
-              className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50"
+              className="px-2.5 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg text-xs font-mono font-semibold outline-none focus:ring-1 focus:ring-primary"
             />
-            <span className="text-slate-600 font-bold">au</span>
+            <span className="text-on-surface-variant font-bold">au</span>
             <input
               type="date"
               value={endDate}
               onChange={e => setEndDate(e.target.value)}
-              className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50/50"
+              className="px-2.5 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg text-xs font-mono font-semibold outline-none focus:ring-1 focus:ring-primary"
             />
 
             {/* Quick date presets */}
-            <div className="flex flex-wrap gap-1 pl-2 border-l border-slate-200">
+            <div className="flex flex-wrap gap-1 pl-2 border-l border-surface-container-highest/60">
               <button
                 type="button"
                 onClick={() => handleQuickDate('TODAY')}
-                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-pos-badge font-semibold transition-colors"
+                className="px-2.5 py-1 bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface rounded-lg text-xs font-semibold transition-all border border-surface-container-highest/50"
               >
                 Aujourd'hui
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickDate('LAST_7')}
-                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-pos-badge font-semibold transition-colors"
+                className="px-2.5 py-1 bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface rounded-lg text-xs font-semibold transition-all border border-surface-container-highest/50"
               >
                 7 derniers jours
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickDate('THIS_MONTH')}
-                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-pos-badge font-semibold transition-colors"
+                className="px-2.5 py-1 bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface rounded-lg text-xs font-semibold transition-all border border-surface-container-highest/50"
               >
                 Ce mois
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickDate('LAST_30')}
-                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-pos-badge font-semibold transition-colors"
+                className="px-2.5 py-1 bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface rounded-lg text-xs font-semibold transition-all border border-surface-container-highest/50"
               >
                 30 derniers jours
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickDate('THIS_YEAR')}
-                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-pos-badge font-semibold transition-colors"
+                className="px-2.5 py-1 bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface rounded-lg text-xs font-semibold transition-all border border-surface-container-highest/50"
               >
                 Cette année
               </button>
               <button
                 type="button"
                 onClick={() => handleQuickDate('ALL_TIME')}
-                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-pos-badge font-semibold transition-colors"
+                className="px-2.5 py-1 bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface rounded-lg text-xs font-semibold transition-all border border-surface-container-highest/50"
               >
                 Tout l'historique
               </button>
@@ -766,23 +800,22 @@ export const ReportsTab: React.FC = () => {
 
           <div className="flex items-center gap-2">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2.5 text-slate-400" />
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant" />
               <input
                 type="text"
                 placeholder="Rechercher dans le rapport..."
                 value={searchFilter}
                 onChange={e => setSearchFilter(e.target.value)}
-                className="pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold outline-none focus:ring-2 focus:ring-blue-500 w-48"
+                className="pl-8 pr-3 py-1.5 bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant border border-surface-container-highest/60 rounded-xl text-xs outline-none focus:ring-1 focus:ring-primary w-48 font-medium"
               />
             </div>
-
             <button
               type="button"
               onClick={fetchReportData}
-              className="p-1.5 hover:bg-slate-100 rounded-lg text-slate-500 hover:text-slate-800 transition-colors"
+              className="p-2 rounded-xl bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface transition-colors border border-surface-container-highest/60"
               title="Actualiser"
             >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-primary' : ''}`} />
             </button>
           </div>
         </div>
@@ -796,82 +829,82 @@ export const ReportsTab: React.FC = () => {
       )}
       {activeReport === 'SALES_CUSTOMER' && salesByCustomerData?.summary && (
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-          <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200">
-            <span className="text-slate-600 text-pos-badge uppercase font-bold block">Nombre de Ventes</span>
-            <span className="font-mono font-bold text-slate-900 text-lg">{salesByCustomerData.summary.total_sales_count}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Nombre de Ventes</span>
+            <span className="font-headline font-bold text-on-surface text-xl">{salesByCustomerData.summary.total_sales_count}</span>
           </div>
-          <div className="bg-blue-50/70 p-3.5 rounded-2xl shadow-sm border border-blue-200">
-            <span className="text-blue-900 text-pos-badge uppercase font-bold block">Chiffre d'Affaires (TTC)</span>
-            <span className="font-mono font-bold text-blue-900 text-lg">{formatMoney(salesByCustomerData.summary.total_ttc)}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Chiffre d'Affaires</span>
+            <span className="font-headline font-bold text-primary text-xl tabular-nums">{formatMoney(salesByCustomerData.summary.total_ttc)}</span>
           </div>
-          <div className="bg-emerald-50/70 p-3.5 rounded-2xl shadow-sm border border-emerald-200">
-            <span className="text-emerald-900 text-pos-badge uppercase font-bold block">Espèces Encaissées</span>
-            <span className="font-mono font-bold text-emerald-900 text-lg">{formatMoney(salesByCustomerData.summary.total_cash)}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Espèces Encaissées</span>
+            <span className="font-headline font-bold text-emerald-400 text-xl tabular-nums">{formatMoney(salesByCustomerData.summary.total_cash)}</span>
           </div>
-          <div className="bg-purple-50/70 p-3.5 rounded-2xl shadow-sm border border-purple-200">
-            <span className="text-purple-900 text-pos-badge uppercase font-bold block">Déductions Portefeuille</span>
-            <span className="font-mono font-bold text-purple-900 text-lg">{formatMoney(salesByCustomerData.summary.total_wallet)}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Portefeuille Client</span>
+            <span className="font-headline font-bold text-secondary text-xl tabular-nums">{formatMoney(salesByCustomerData.summary.total_wallet)}</span>
           </div>
-          <div className="bg-amber-50/70 p-3.5 rounded-2xl shadow-sm border border-amber-200">
-            <span className="text-amber-900 text-pos-badge uppercase font-bold block">Crédits Accordés</span>
-            <span className="font-mono font-bold text-amber-900 text-lg">{formatMoney(salesByCustomerData.summary.total_credit)}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Crédits Accordés</span>
+            <span className="font-headline font-bold text-tertiary text-xl tabular-nums">{formatMoney(salesByCustomerData.summary.total_credit)}</span>
           </div>
         </div>
       )}
 
       {activeReport === 'SALES_REGISTER' && salesByRegisterData?.summary && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200">
-            <span className="text-slate-600 text-pos-badge uppercase font-bold block">Nombre de Ventes</span>
-            <span className="font-mono font-bold text-slate-900 text-lg">{salesByRegisterData.summary.total_sales_count}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Nombre de Ventes</span>
+            <span className="font-headline font-bold text-on-surface text-xl">{salesByRegisterData.summary.total_sales_count}</span>
           </div>
-          <div className="bg-blue-50/70 p-3.5 rounded-2xl shadow-sm border border-blue-200">
-            <span className="text-blue-900 text-pos-badge uppercase font-bold block">Volume des Ventes (TTC)</span>
-            <span className="font-mono font-bold text-blue-900 text-lg">{formatMoney(salesByRegisterData.summary.total_ttc)}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Volume des Ventes</span>
+            <span className="font-headline font-bold text-primary text-xl tabular-nums">{formatMoney(salesByRegisterData.summary.total_ttc)}</span>
           </div>
-          <div className="bg-emerald-50/70 p-3.5 rounded-2xl shadow-sm border border-emerald-200">
-            <span className="text-emerald-900 text-pos-badge uppercase font-bold block">Total Espèces Encaissées</span>
-            <span className="font-mono font-bold text-emerald-900 text-lg">{formatMoney(salesByRegisterData.summary.total_cash)}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Total Espèces</span>
+            <span className="font-headline font-bold text-emerald-400 text-xl tabular-nums">{formatMoney(salesByRegisterData.summary.total_cash)}</span>
           </div>
-          <div className="bg-amber-50/70 p-3.5 rounded-2xl shadow-sm border border-amber-200">
-            <span className="text-amber-900 text-pos-badge uppercase font-bold block">Total Ventes à Crédit</span>
-            <span className="font-mono font-bold text-amber-900 text-lg">{formatMoney(salesByRegisterData.summary.total_credit)}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Total Crédits</span>
+            <span className="font-headline font-bold text-tertiary text-xl tabular-nums">{formatMoney(salesByRegisterData.summary.total_credit)}</span>
           </div>
         </div>
       )}
 
       {activeReport === 'DEBT_PAYMENTS' && debtPaymentsData?.summary && (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200">
-            <span className="text-slate-600 text-pos-badge uppercase font-bold block">Règlements Enregistrés</span>
-            <span className="font-mono font-bold text-slate-900 text-lg">{debtPaymentsData.summary.total_payments_count}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Règlements Enregistrés</span>
+            <span className="font-headline font-bold text-on-surface text-xl">{debtPaymentsData.summary.total_payments_count}</span>
           </div>
-          <div className="bg-emerald-50/70 p-3.5 rounded-2xl shadow-sm border border-emerald-200 col-span-2">
-            <span className="text-emerald-900 text-pos-badge uppercase font-bold block">Total Créances Recouvrées</span>
-            <span className="font-mono font-bold text-emerald-900 text-xl">{formatMoney(debtPaymentsData.summary.total_amount_paid)}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60 col-span-2">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Total Créances Recouvrées</span>
+            <span className="font-headline font-bold text-primary text-xl tabular-nums">{formatMoney(debtPaymentsData.summary.total_amount_paid)}</span>
           </div>
         </div>
       )}
 
       {activeReport === 'INVENTORY_VALUATION' && inventoryValuationData?.summary && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200">
-            <span className="text-slate-600 text-pos-badge uppercase font-bold block">Articles du Catalogue</span>
-            <span className="font-mono font-bold text-slate-900 text-lg">
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Articles du Catalogue</span>
+            <span className="font-headline font-bold text-on-surface text-base">
               {inventoryValuationData.summary.product_count} Articles • {inventoryValuationData.summary.material_count} Matières
             </span>
           </div>
-          <div className="bg-amber-50/70 p-3.5 rounded-2xl shadow-sm border border-amber-200">
-            <span className="text-amber-900 text-pos-badge uppercase font-bold block">Valeur Matières Premières</span>
-            <span className="font-mono font-bold text-amber-900 text-lg">{formatMoney(inventoryValuationData.summary.material_cost_valuation)}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Valeur Matières Premières</span>
+            <span className="font-headline font-bold text-tertiary text-xl tabular-nums">{formatMoney(inventoryValuationData.summary.material_cost_valuation)}</span>
           </div>
-          <div className="bg-blue-50/70 p-3.5 rounded-2xl shadow-sm border border-blue-200">
-            <span className="text-blue-900 text-pos-badge uppercase font-bold block">Valeur Coût Produits</span>
-            <span className="font-mono font-bold text-blue-900 text-lg">{formatMoney(inventoryValuationData.summary.product_cost_valuation)}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Valeur Coût Produits</span>
+            <span className="font-headline font-bold text-secondary text-xl tabular-nums">{formatMoney(inventoryValuationData.summary.product_cost_valuation)}</span>
           </div>
-          <div className="bg-emerald-50/70 p-3.5 rounded-2xl shadow-sm border border-emerald-200">
-            <span className="text-emerald-900 text-pos-badge uppercase font-bold block">Valorisation Totale du Stock</span>
-            <span className="font-mono font-bold text-emerald-900 text-xl">{formatMoney(inventoryValuationData.summary.grand_total_cost_valuation)}</span>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Valorisation Totale du Stock</span>
+            <span className="font-headline font-bold text-primary text-xl tabular-nums">{formatMoney(inventoryValuationData.summary.grand_total_cost_valuation)}</span>
           </div>
         </div>
       )}
@@ -880,49 +913,45 @@ export const ReportsTab: React.FC = () => {
       {renderFinancialCharts()}
 
       {/* Main Report Data Tables */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col max-h-[calc(100vh-280px)]">
+      <div className="rounded-xl bg-surface-container border border-surface-container-highest/60 shadow-xl overflow-hidden flex flex-col max-h-[calc(100vh-280px)]">
         {/* 1. SALES BY CUSTOMER TABLE */}
         {activeReport === 'SALES_CUSTOMER' && (
           <div className="overflow-x-auto overflow-y-auto flex-1">
             <table className="w-full text-left border-collapse text-xs">
-              <thead className="sticky top-0 bg-slate-50 z-10 shadow-xs">
-                <tr className="border-b border-slate-200 font-bold text-slate-700 uppercase text-pos-caption">
-                  <th className="py-2.5 px-3">Client</th>
-                  <th className="py-2.5 px-3">Téléphone</th>
-                  <th className="py-2.5 px-3 text-center">Nb Ventes</th>
-                  <th className="py-2.5 px-3 text-right">Sous-total HT</th>
-                  <th className="py-2.5 px-3 text-right">TVA</th>
-                  <th className="py-2.5 px-3 text-right">Total Brut TTC</th>
-                  <th className="py-2.5 px-3 text-right text-rose-700">Remboursé</th>
-                  <th className="py-2.5 px-3 text-right font-bold text-slate-900">Net TTC</th>
-                  <th className="py-2.5 px-3 text-right text-emerald-800">Espèces</th>
-                  <th className="py-2.5 px-3 text-right text-purple-800">Portefeuille</th>
-                  <th className="py-2.5 px-3 text-right text-amber-800">Crédit (Dû)</th>
+              <thead className="sticky top-0 bg-surface-container-high text-on-surface-variant z-10 shadow-xs border-b border-surface-container-highest/80 select-none">
+                <tr className="font-semibold uppercase tracking-wider text-[11px]">
+                  <th className="py-3 px-3.5">Client</th>
+                  <th className="py-3 px-3">Téléphone</th>
+                  <th className="py-3 px-3 text-center">Nb Ventes</th>
+                  <th className="py-3 px-3 text-right">Total Brut</th>
+                  <th className="py-3 px-3 text-right text-rose-400">Remboursé</th>
+                  <th className="py-3 px-3 text-right font-bold text-primary">Total Net</th>
+                  <th className="py-3 px-3 text-right text-emerald-400">Espèces</th>
+                  <th className="py-3 px-3 text-right text-secondary">Portefeuille</th>
+                  <th className="py-3 px-3 text-right text-tertiary">Crédit (Dû)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-surface-container-highest/40 text-on-surface">
                 {(salesByCustomerData?.customer_sales || [])
                   .filter((c: any) => !searchFilter || c.customer_name.toLowerCase().includes(searchFilter.toLowerCase()) || (c.customer_phone && c.customer_phone.includes(searchFilter)))
                   .map((c: any) => (
-                    <tr key={c.customer_id} className="hover:bg-slate-50 transition-colors">
-                      <td className="py-2 px-3 font-bold text-slate-900 text-pos-body">{c.customer_name}</td>
-                      <td className="py-2 px-3 font-mono text-slate-600 text-pos-body">{c.customer_phone || '—'}</td>
-                      <td className="py-2 px-3 text-center font-mono font-bold text-pos-body">{c.sale_count}</td>
-                      <td className="py-2 px-3 text-right font-mono text-pos-body tabular-nums">{formatMoney(c.total_ht)}</td>
-                      <td className="py-2 px-3 text-right font-mono text-slate-600 text-pos-body tabular-nums">{formatMoney(c.total_tva)}</td>
-                      <td className="py-2 px-3 text-right font-mono text-pos-body tabular-nums">{formatMoney(c.gross_ttc ?? c.total_ttc)}</td>
-                      <td className="py-2 px-3 text-right font-mono text-rose-700 text-pos-body tabular-nums">{formatMoney(c.refunded_amount || 0)}</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 text-pos-body tabular-nums">{formatMoney(c.net_ttc ?? c.total_ttc)}</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-emerald-800 text-pos-body tabular-nums">{formatMoney(c.cash_paid)}</td>
-                      <td className="py-2 px-3 text-right font-mono text-purple-800 text-pos-body tabular-nums">{formatMoney(c.wallet_paid)}</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-amber-800 text-pos-body tabular-nums">
+                    <tr key={c.customer_id} className="hover:bg-surface-container-high/40 transition-colors">
+                      <td className="py-2.5 px-3.5 font-bold text-on-surface">{c.customer_name}</td>
+                      <td className="py-2.5 px-3 font-mono text-on-surface-variant">{c.customer_phone || '—'}</td>
+                      <td className="py-2.5 px-3 text-center font-mono font-bold">{c.sale_count}</td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(c.gross_ttc ?? c.total_ttc)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-rose-400 tabular-nums">{formatMoney(c.refunded_amount || 0)}</td>
+                      <td className="py-2.5 px-3 text-right font-headline font-bold text-primary tabular-nums">{formatMoney(c.net_ttc ?? c.total_ttc)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400 tabular-nums">{formatMoney(c.cash_paid)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-secondary tabular-nums">{formatMoney(c.wallet_paid)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-tertiary tabular-nums">
                         {c.credit_amount > 0 ? formatMoney(c.credit_amount) : '0.000'}
                       </td>
                     </tr>
                   ))}
                 {(!salesByCustomerData?.customer_sales || salesByCustomerData.customer_sales.length === 0) && (
                   <tr>
-                    <td colSpan={11} className="p-8 text-center text-slate-600">
+                    <td colSpan={9} className="p-8 text-center text-on-surface-variant">
                       Aucune vente trouvée pour la période sélectionnée.
                     </td>
                   </tr>
@@ -936,42 +965,38 @@ export const ReportsTab: React.FC = () => {
         {activeReport === 'SALES_REGISTER' && (
           <div className="overflow-x-auto overflow-y-auto flex-1">
             <table className="w-full text-left border-collapse text-xs">
-              <thead className="sticky top-0 bg-slate-50 z-10 shadow-xs">
-                <tr className="border-b border-slate-200 font-bold text-slate-700 uppercase text-pos-caption">
-                  <th className="py-2.5 px-3">Caisse / Poste</th>
-                  <th className="py-2.5 px-3 text-center">Nb Sessions</th>
-                  <th className="py-2.5 px-3 text-center">Nb Ventes</th>
-                  <th className="py-2.5 px-3 text-right">Sous-total HT</th>
-                  <th className="py-2.5 px-3 text-right">TVA</th>
-                  <th className="py-2.5 px-3 text-right">Total Brut TTC</th>
-                  <th className="py-2.5 px-3 text-right text-rose-700">Remboursé</th>
-                  <th className="py-2.5 px-3 text-right font-bold text-slate-900">Volume Net TTC</th>
-                  <th className="py-2.5 px-3 text-right text-emerald-800">Espèces</th>
-                  <th className="py-2.5 px-3 text-right text-purple-800">Portefeuille</th>
-                  <th className="py-2.5 px-3 text-right text-amber-800">Crédit Accordé</th>
+              <thead className="sticky top-0 bg-surface-container-high text-on-surface-variant z-10 shadow-xs border-b border-surface-container-highest/80 select-none">
+                <tr className="font-semibold uppercase tracking-wider text-[11px]">
+                  <th className="py-3 px-3.5">Caisse / Poste</th>
+                  <th className="py-3 px-3 text-center">Nb Sessions</th>
+                  <th className="py-3 px-3 text-center">Nb Ventes</th>
+                  <th className="py-3 px-3 text-right">Total Brut</th>
+                  <th className="py-3 px-3 text-right text-rose-400">Remboursé</th>
+                  <th className="py-3 px-3 text-right font-bold text-primary">Volume Net</th>
+                  <th className="py-3 px-3 text-right text-emerald-400">Espèces</th>
+                  <th className="py-3 px-3 text-right text-secondary">Portefeuille</th>
+                  <th className="py-3 px-3 text-right text-tertiary">Crédit Accordé</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-surface-container-highest/40 text-on-surface">
                 {(salesByRegisterData?.register_sales || [])
                   .filter((r: any) => !searchFilter || r.counter_name.toLowerCase().includes(searchFilter.toLowerCase()))
                   .map((r: any) => (
-                    <tr key={r.counter_name} className="hover:bg-slate-50 transition-colors">
-                      <td className="py-2 px-3 font-bold text-slate-900 text-pos-body">{r.counter_name}</td>
-                      <td className="py-2 px-3 text-center font-mono text-pos-body">{r.session_count}</td>
-                      <td className="py-2 px-3 text-center font-mono font-bold text-slate-800 text-pos-body">{r.sale_count}</td>
-                      <td className="py-2 px-3 text-right font-mono text-pos-body tabular-nums">{formatMoney(r.total_ht)}</td>
-                      <td className="py-2 px-3 text-right font-mono text-slate-600 text-pos-body tabular-nums">{formatMoney(r.total_tva)}</td>
-                      <td className="py-2 px-3 text-right font-mono text-pos-body tabular-nums">{formatMoney(r.gross_ttc ?? r.total_ttc)}</td>
-                      <td className="py-2 px-3 text-right font-mono text-rose-700 text-pos-body tabular-nums">{formatMoney(r.refunded_amount || 0)}</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 text-pos-body tabular-nums">{formatMoney(r.net_ttc ?? r.total_ttc)}</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-emerald-800 text-pos-body tabular-nums">{formatMoney(r.cash_paid)}</td>
-                      <td className="py-2 px-3 text-right font-mono text-purple-800 text-pos-body tabular-nums">{formatMoney(r.wallet_paid)}</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-amber-800 text-pos-body tabular-nums">{formatMoney(r.credit_amount)}</td>
+                    <tr key={r.counter_name} className="hover:bg-surface-container-high/40 transition-colors">
+                      <td className="py-2.5 px-3.5 font-bold text-on-surface">{r.counter_name}</td>
+                      <td className="py-2.5 px-3 text-center font-mono">{r.session_count}</td>
+                      <td className="py-2.5 px-3 text-center font-mono font-bold text-on-surface">{r.sale_count}</td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(r.gross_ttc ?? r.total_ttc)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-rose-400 tabular-nums">{formatMoney(r.refunded_amount || 0)}</td>
+                      <td className="py-2.5 px-3 text-right font-headline font-bold text-primary tabular-nums">{formatMoney(r.net_ttc ?? r.total_ttc)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400 tabular-nums">{formatMoney(r.cash_paid)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-secondary tabular-nums">{formatMoney(r.wallet_paid)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-tertiary tabular-nums">{formatMoney(r.credit_amount)}</td>
                     </tr>
                   ))}
                 {(!salesByRegisterData?.register_sales || salesByRegisterData.register_sales.length === 0) && (
                   <tr>
-                    <td colSpan={11} className="p-8 text-center text-slate-600">
+                    <td colSpan={9} className="p-8 text-center text-on-surface-variant">
                       Aucune vente de caisse trouvée pour la période sélectionnée.
                     </td>
                   </tr>
@@ -985,32 +1010,36 @@ export const ReportsTab: React.FC = () => {
         {activeReport === 'DEBT_PAYMENTS' && (
           <div className="overflow-x-auto overflow-y-auto flex-1">
             <table className="w-full text-left border-collapse text-xs">
-              <thead className="sticky top-0 bg-slate-50 z-10 shadow-xs">
-                <tr className="border-b border-slate-200 font-bold text-slate-700 uppercase text-pos-caption">
-                  <th className="py-2.5 px-3">Date de Paiement</th>
-                  <th className="py-2.5 px-3">Client</th>
-                  <th className="py-2.5 px-3">Téléphone</th>
-                  <th className="py-2.5 px-3 text-right">Montant Réglé</th>
-                  <th className="py-2.5 px-3">Mode de Paiement</th>
-                  <th className="py-2.5 px-3">Notes / Réf.</th>
+              <thead className="sticky top-0 bg-surface-container-high text-on-surface-variant z-10 shadow-xs border-b border-surface-container-highest/80 select-none">
+                <tr className="font-semibold uppercase tracking-wider text-[11px]">
+                  <th className="py-3 px-3.5">Date de Paiement</th>
+                  <th className="py-3 px-3">Client</th>
+                  <th className="py-3 px-3">Téléphone</th>
+                  <th className="py-3 px-3 text-right">Montant Réglé</th>
+                  <th className="py-3 px-3">Mode de Paiement</th>
+                  <th className="py-3 px-3">Notes / Réf.</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-surface-container-highest/40 text-on-surface">
                 {(debtPaymentsData?.payments || [])
                   .filter((p: any) => !searchFilter || p.customer_name.toLowerCase().includes(searchFilter.toLowerCase()) || (p.notes && p.notes.toLowerCase().includes(searchFilter.toLowerCase())))
                   .map((p: any) => (
-                    <tr key={p.id} className="hover:bg-slate-50 transition-colors">
-                      <td className="py-2 px-3 font-mono text-slate-600 text-pos-body">{new Date(p.date).toLocaleString()}</td>
-                      <td className="py-2 px-3 font-bold text-slate-900 text-pos-body">{p.customer_name}</td>
-                      <td className="py-2 px-3 font-mono text-slate-600 text-pos-body">{p.customer_phone || '—'}</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-emerald-800 text-pos-body tabular-nums">{formatMoney(p.amount)}</td>
-                      <td className="py-2 px-3 font-semibold text-slate-700 text-pos-body">{p.payment_method}</td>
-                      <td className="py-2 px-3 text-slate-600 text-pos-body">{p.notes || '—'}</td>
+                    <tr key={p.id} className="hover:bg-surface-container-high/40 transition-colors">
+                      <td className="py-2.5 px-3.5 font-mono text-on-surface-variant">{new Date(p.date).toLocaleString()}</td>
+                      <td className="py-2.5 px-3 font-bold text-on-surface">{p.customer_name}</td>
+                      <td className="py-2.5 px-3 font-mono text-on-surface-variant">{p.customer_phone || '—'}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-primary tabular-nums">{formatMoney(p.amount)}</td>
+                      <td className="py-2.5 px-3">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/15 text-primary border border-primary/20">
+                          {p.payment_method}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-on-surface-variant">{p.notes || '—'}</td>
                     </tr>
                   ))}
                 {(!debtPaymentsData?.payments || debtPaymentsData.payments.length === 0) && (
                   <tr>
-                    <td colSpan={6} className="p-8 text-center text-slate-600">
+                    <td colSpan={6} className="p-8 text-center text-on-surface-variant">
                       Aucun règlement de créance trouvé sur cette période.
                     </td>
                   </tr>
@@ -1024,36 +1053,36 @@ export const ReportsTab: React.FC = () => {
         {activeReport === 'INVENTORY_VALUATION' && (
           <div className="overflow-x-auto overflow-y-auto flex-1">
             <table className="w-full text-left border-collapse text-xs">
-              <thead className="sticky top-0 bg-slate-50 z-10 shadow-xs">
-                <tr className="border-b border-slate-200 font-bold text-slate-700 uppercase text-pos-caption">
-                  <th className="py-2.5 px-3">Désignation</th>
-                  <th className="py-2.5 px-3">Catégorie</th>
-                  <th className="py-2.5 px-3">Classification</th>
-                  <th className="py-2.5 px-3 text-center">Stock</th>
-                  <th className="py-2.5 px-3 text-right">Coût Unitaire</th>
-                  <th className="py-2.5 px-3 text-right font-bold text-slate-900">Valeur Coût Total</th>
-                  <th className="py-2.5 px-3 text-right">Prix Détail</th>
-                  <th className="py-2.5 px-3 text-right text-blue-900">Valeur Vente Détail</th>
+              <thead className="sticky top-0 bg-surface-container-high text-on-surface-variant z-10 shadow-xs border-b border-surface-container-highest/80 select-none">
+                <tr className="font-semibold uppercase tracking-wider text-[11px]">
+                  <th className="py-3 px-3.5">Désignation</th>
+                  <th className="py-3 px-3">Catégorie</th>
+                  <th className="py-3 px-3">Classification</th>
+                  <th className="py-3 px-3 text-center">Stock</th>
+                  <th className="py-3 px-3 text-right">Coût Unitaire</th>
+                  <th className="py-3 px-3 text-right font-bold text-on-surface">Valeur Coût Total</th>
+                  <th className="py-3 px-3 text-right">Prix Détail</th>
+                  <th className="py-3 px-3 text-right text-primary">Valeur Vente Détail</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-surface-container-highest/40 text-on-surface">
                 {/* Finished Products */}
                 {(inventoryValuationData?.products || [])
                   .filter((p: any) => !searchFilter || p.name.toLowerCase().includes(searchFilter.toLowerCase()) || p.category.toLowerCase().includes(searchFilter.toLowerCase()))
                   .map((p: any) => (
-                    <tr key={`p-${p.id}`} className="hover:bg-slate-50 transition-colors">
-                      <td className="py-2 px-3 font-bold text-slate-900 text-pos-body">{p.name} {p.size_label && `(${p.size_label})`}</td>
-                      <td className="py-2 px-3 text-slate-700 text-pos-body">{p.category}</td>
-                      <td className="py-2 px-3">
-                        <span className="px-2 py-0.5 rounded text-pos-badge font-bold bg-blue-100 text-blue-900">
+                    <tr key={`p-${p.id}`} className="hover:bg-surface-container-high/40 transition-colors">
+                      <td className="py-2.5 px-3.5 font-bold text-on-surface">{p.name} {p.size_label && `(${p.size_label})`}</td>
+                      <td className="py-2.5 px-3 text-on-surface-variant">{p.category}</td>
+                      <td className="py-2.5 px-3">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-secondary/15 text-secondary border border-secondary/20">
                           PRODUIT FINI
                         </span>
                       </td>
-                      <td className="py-2 px-3 text-center font-mono font-bold text-slate-800 text-pos-body">{p.stock_quantity}</td>
-                      <td className="py-2 px-3 text-right font-mono text-pos-body tabular-nums">{formatMoney(p.unit_cost)}</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-emerald-800 text-pos-body tabular-nums">{formatMoney(p.line_cost_valuation)}</td>
-                      <td className="py-2 px-3 text-right font-mono text-pos-body tabular-nums">{formatMoney(p.retail_price)}</td>
-                      <td className="py-2 px-3 text-right font-mono text-blue-900 text-pos-body tabular-nums">{formatMoney(p.line_retail_valuation)}</td>
+                      <td className="py-2.5 px-3 text-center font-mono font-bold text-on-surface">{p.stock_quantity}</td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(p.unit_cost)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400 tabular-nums">{formatMoney(p.line_cost_valuation)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(p.retail_price)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-primary tabular-nums">{formatMoney(p.line_retail_valuation)}</td>
                     </tr>
                   ))}
 
@@ -1061,25 +1090,25 @@ export const ReportsTab: React.FC = () => {
                 {(inventoryValuationData?.materials || [])
                   .filter((m: any) => !searchFilter || m.name.toLowerCase().includes(searchFilter.toLowerCase()) || m.category.toLowerCase().includes(searchFilter.toLowerCase()))
                   .map((m: any) => (
-                    <tr key={`m-${m.id}`} className="hover:bg-slate-50 bg-amber-50/20 transition-colors">
-                      <td className="py-2 px-3 font-bold text-slate-900 text-pos-body">{m.name}</td>
-                      <td className="py-2 px-3 text-slate-700 text-pos-body">{m.category}</td>
-                      <td className="py-2 px-3">
-                        <span className="px-2 py-0.5 rounded text-pos-badge font-bold bg-amber-100 text-amber-900">
+                    <tr key={`m-${m.id}`} className="hover:bg-surface-container-high/40 bg-surface-container-low/50 transition-colors">
+                      <td className="py-2.5 px-3.5 font-bold text-on-surface">{m.name}</td>
+                      <td className="py-2.5 px-3 text-on-surface-variant">{m.category}</td>
+                      <td className="py-2.5 px-3">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-tertiary/15 text-tertiary border border-tertiary/20">
                           MATIÈRE ({m.unit})
                         </span>
                       </td>
-                      <td className="py-2 px-3 text-center font-mono font-bold text-slate-800 text-pos-body">{m.stock_quantity} {m.unit}</td>
-                      <td className="py-2 px-3 text-right font-mono text-pos-body tabular-nums">{formatMoney(m.unit_cost)}</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-emerald-800 text-pos-body tabular-nums">{formatMoney(m.line_cost_valuation)}</td>
-                      <td className="py-2 px-3 text-right font-mono text-slate-600">—</td>
-                      <td className="py-2 px-3 text-right font-mono text-slate-600">—</td>
+                      <td className="py-2.5 px-3 text-center font-mono font-bold text-on-surface">{m.stock_quantity} {m.unit}</td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(m.unit_cost)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400 tabular-nums">{formatMoney(m.line_cost_valuation)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-on-surface-variant">—</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-on-surface-variant">—</td>
                     </tr>
                   ))}
 
                 {(!inventoryValuationData?.products || (inventoryValuationData.products.length === 0 && inventoryValuationData.materials?.length === 0)) && (
                   <tr>
-                    <td colSpan={8} className="p-8 text-center text-slate-600">
+                    <td colSpan={8} className="p-8 text-center text-on-surface-variant">
                       Aucun élément de stock trouvé.
                     </td>
                   </tr>

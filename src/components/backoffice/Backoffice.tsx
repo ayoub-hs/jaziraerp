@@ -79,7 +79,6 @@ import { BatchDetailModal } from './BatchDetailModal.js';
 import { OrdersTab } from './OrdersTab.js';
 import { PreparationSlipModal } from './PreparationSlipModal.js';
 import { OrderConversionModal } from './OrderConversionModal.js';
-import { WithholdingView } from './WithholdingView.js';
 import { CommercialPaperView } from './CommercialPaperView.js';
 import { CashiersView } from './CashiersView.js';
 import { printZReportThermal } from '../../services/hardware/zReportPrinter.js';
@@ -108,7 +107,6 @@ type BackofficeTab =
   | 'SUPPLIERS' 
   | 'CONTAINERS' 
   | 'COMMERCIAL_PAPER'
-  | 'WITHHOLDING'
   | 'CASHIERS'
   | 'SESSIONS' 
   | 'ACCOUNTING'
@@ -825,6 +823,9 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
   // Filtered lists and counts (Item 4)
   const catalogLowStockCount = displayedProducts.filter(p => p.stock_quantity <= p.low_stock_threshold).length;
+  const totalStockValuation = displayedProducts.reduce((acc, p) => acc + (p.stock_quantity * (p.cost_reference || 0)), 0);
+  const activeProductsCount = displayedProducts.filter(p => p.active !== 0).length;
+  const outOfStockCount = displayedProducts.filter(p => p.stock_quantity <= 0).length;
   const filteredProducts = displayedProducts.filter(p => {
     if (catalogLowStockOnly && p.stock_quantity > p.low_stock_threshold) return false;
     if (catalogSearch.trim()) {
@@ -881,21 +882,30 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     return true;
   });
 
+  const getNavTabClass = (tab: BackofficeTab) =>
+    `flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all whitespace-nowrap text-xs font-semibold ${
+      activeTab === tab
+        ? 'bg-primary-container text-on-primary-container shadow-[0_0_20px_0_rgba(16,185,129,0.25)] font-bold'
+        : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+    }`;
+
   return (
-    <div className="flex-1 flex flex-col md:flex-row bg-slate-100 overflow-hidden">
+    <div className="flex-1 flex flex-col md:flex-row bg-surface overflow-hidden">
       {/* Sidebar Navigation */}
-      <aside className="w-full md:w-56 bg-slate-900 text-slate-300 flex md:flex-col shrink-0 overflow-x-auto border-r border-slate-800">
-        <div className="p-3 border-b border-slate-800 hidden md:block">
-          <span className="text-pos-badge font-bold text-slate-600 uppercase tracking-wider">
-            Administration
-          </span>
+      <aside className="w-full md:w-60 bg-surface-container-low text-on-surface flex md:flex-col shrink-0 overflow-x-auto border-r border-surface-container-high/80">
+        <div className="p-3.5 border-b border-surface-container-high/60 hidden md:flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary-container font-black text-sm shadow-[0_0_15px_rgba(16,185,129,0.3)]">
+            J
+          </div>
+          <div className="flex flex-col">
+            <span className="font-headline font-bold text-sm text-on-surface leading-tight">Al Jazira</span>
+            <span className="text-[10px] font-bold text-primary uppercase tracking-widest">Back-Office ERP</span>
+          </div>
         </div>
-        <nav className="flex md:flex-col p-1.5 gap-1 text-xs font-semibold">
+        <nav className="flex md:flex-col p-2 gap-1 text-xs font-semibold">
           <button
             onClick={() => setActiveTab('SALES')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'SALES' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('SALES')}
           >
             <Receipt className="w-4 h-4" />
             <span>Ventes</span>
@@ -907,135 +917,98 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                 window.history.pushState({}, '', '/backoffice/orders');
               }
             }}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'ORDERS' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('ORDERS')}
           >
             <ShoppingBag className="w-4 h-4" />
             <span>Commandes</span>
           </button>
           <button
             onClick={() => setActiveTab('CATALOG')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'CATALOG' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('CATALOG')}
           >
             <Package className="w-4 h-4" />
             <span>Catalogue & Articles</span>
           </button>
           <button
             onClick={() => setActiveTab('MATERIALS')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'MATERIALS' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('MATERIALS')}
           >
             <FlaskConical className="w-4 h-4" />
             <span>Matières Premières</span>
           </button>
           <button
             onClick={() => setActiveTab('PRODUCTION')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'PRODUCTION' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('PRODUCTION')}
           >
             <Layers className="w-4 h-4" />
             <span>Production</span>
           </button>
           <button
             onClick={() => setActiveTab('CUSTOMERS')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'CUSTOMERS' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('CUSTOMERS')}
           >
             <Users className="w-4 h-4" />
             <span>Clients & Créances</span>
           </button>
           <button
             onClick={() => setActiveTab('SUPPLIERS')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'SUPPLIERS' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('SUPPLIERS')}
           >
             <Truck className="w-4 h-4" />
             <span>Fournisseurs & Achats</span>
           </button>
           <button
             onClick={() => setActiveTab('CONTAINERS')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'CONTAINERS' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('CONTAINERS')}
           >
             <Box className="w-4 h-4" />
             <span>Consignes</span>
           </button>
           <button
             onClick={() => setActiveTab('COMMERCIAL_PAPER')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'COMMERCIAL_PAPER' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('COMMERCIAL_PAPER')}
           >
             <Landmark className="w-4 h-4" />
             <span>Effets (Chèques/Traites)</span>
           </button>
           <button
-            onClick={() => setActiveTab('WITHHOLDING')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'WITHHOLDING' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
-          >
-            <FileCheck className="w-4 h-4" />
-            <span>Retenue TEJ</span>
-          </button>
-          <button
             onClick={() => setActiveTab('CASHIERS')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'CASHIERS' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('CASHIERS')}
           >
             <UserCheck className="w-4 h-4" />
             <span>Caissiers</span>
           </button>
           <button
             onClick={() => setActiveTab('SESSIONS')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'SESSIONS' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('SESSIONS')}
           >
             <History className="w-4 h-4" />
             <span>Clôtures de Caisse</span>
           </button>
           <button
             onClick={() => setActiveTab('ACCOUNTING')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'ACCOUNTING' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('ACCOUNTING')}
           >
             <TrendingUp className="w-4 h-4" />
             <span>Grand Livre</span>
           </button>
           <button
             onClick={() => setActiveTab('REPORTS')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'REPORTS' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('REPORTS')}
           >
             <BarChart3 className="w-4 h-4" />
             <span>Rapports</span>
           </button>
           <button
             onClick={() => setActiveTab('BACKUPS')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'BACKUPS' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('BACKUPS')}
           >
             <Database className="w-4 h-4" />
             <span>Sauvegardes</span>
           </button>
           <button
             onClick={() => setActiveTab('SETTINGS')}
-            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
-              activeTab === 'SETTINGS' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
-            }`}
+            className={getNavTabClass('SETTINGS')}
           >
             <Settings className="w-4 h-4" />
             <span>Paramètres</span>
@@ -1067,38 +1040,59 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
         {/* 1. CATALOG TAB */}
         {activeTab === 'CATALOG' && (
-          <div className="space-y-4">
-            <div className="flex flex-wrap justify-between items-center gap-3">
-              <div>
-                <h2 className="text-lg font-black text-slate-900">Catalogue Produits & Articles</h2>
-                <p className="text-xs text-slate-500">Gestion des articles fabriqués et de revente, prix et stocks</p>
+          <div className="space-y-5">
+            {/* Top Action Bar & Page Context */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center gap-2 text-on-surface-variant text-xs font-semibold uppercase tracking-wider">
+                  <span>Lumina Suite</span>
+                  <span>/</span>
+                  <span className="text-primary font-bold">Gestion des Stocks</span>
+                  <span>/</span>
+                  <span>Al Jazira ERP</span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <h1 className="font-headline text-2xl font-bold text-on-surface tracking-tight">Inventaire &amp; Catalogue</h1>
+                  <span className="px-2.5 py-0.5 rounded-full bg-surface-container-high text-primary text-xs font-semibold flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
+                    Synchronisé
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-2">
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={() => setIsBarcodeLabelModalOpen(true)}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-semibold border border-surface-container-highest/60 transition-all shadow-xs"
+                >
+                  <Printer className="w-4 h-4 text-emerald-400" />
+                  <span>Imprimer Étiquettes</span>
+                </button>
                 <button
                   onClick={() => {
                     setInventoryAdjDefaultType('PRODUCT');
                     setIsInventoryAdjustmentOpen(true);
                   }}
-                  className="flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold px-3 py-2 rounded-xl transition-colors border border-slate-300"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-semibold border border-surface-container-highest/60 transition-all shadow-xs"
                 >
-                  <Scale className="w-4 h-4 text-slate-500" />
-                  Ajustement de Stock
+                  <Scale className="w-4 h-4 text-on-surface-variant" />
+                  <span>Ajustement Stock</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsCategoriesModalOpen(true)}
-                  className="flex items-center gap-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 text-xs font-bold px-3 py-2 rounded-xl transition-colors border border-purple-200"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-secondary text-xs font-semibold border border-surface-container-highest/60 transition-all shadow-xs"
                 >
-                  <Layers className="w-4 h-4 text-purple-600" />
-                  Gérer Catégories
+                  <Layers className="w-4 h-4 text-secondary" />
+                  <span>Catégories</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsBatchCostModalOpen(true)}
-                  className="flex items-center gap-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold px-3 py-2 rounded-xl transition-colors border border-blue-200"
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-tertiary text-xs font-semibold border border-surface-container-highest/60 transition-all shadow-xs"
                 >
-                  <Calculator className="w-4 h-4 text-blue-600" />
-                  Tailles & Coûts
+                  <Calculator className="w-4 h-4 text-tertiary" />
+                  <span>Tailles &amp; Coûts</span>
                 </button>
                 <button
                   onClick={() => {
@@ -1106,95 +1100,212 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                     setProductToEdit(null);
                     setIsCreateProductOpen(true);
                   }}
-                  className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm transition-colors"
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary-container hover:bg-primary text-on-primary-container text-xs font-bold shadow-[0_0_24px_0_rgba(16,185,129,0.35)] transition-all"
                 >
-                  <Plus className="w-4 h-4" />
-                  + Nouvel Article
-                </button>
-                <button
-                  onClick={() => setIsBarcodeLabelModalOpen(true)}
-                  className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm transition-colors"
-                >
-                  <Printer className="w-4 h-4 text-emerald-400" />
-                  Imprimer Étiquettes
+                  <Plus className="w-4 h-4 stroke-[3]" />
+                  <span>+ Nouvel Article</span>
                 </button>
               </div>
             </div>
 
-            {/* Filter Bar (Search, Low Stock, Inactive) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-2xl border border-slate-200">
-              <div className="relative flex-1 min-w-[220px] max-w-sm">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            {/* KPI Metric Cards Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              {/* Card 1: Valeur Totale */}
+              <div className="relative overflow-hidden rounded-xl bg-surface-container p-4 flex flex-col justify-between gap-3 shadow-md border border-surface-container-highest/50">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Valeur totale du stock</span>
+                  <div className="p-2 rounded-lg bg-surface-container-high text-primary">
+                    <Wallet className="w-4 h-4" />
+                  </div>
+                </div>
+                <div>
+                  <div className="font-headline text-2xl font-bold text-on-surface tracking-tight">
+                    {formatMoney(totalStockValuation)}
+                  </div>
+                  <div className="flex items-center text-xs text-primary gap-1 mt-0.5">
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                    <span>Calculé au coût référence</span>
+                  </div>
+                </div>
+                <div className="w-full bg-surface-container-highest rounded-full h-1.5 overflow-hidden">
+                  <div className="bg-primary h-1.5 rounded-full" style={{ width: '82%' }}></div>
+                </div>
+              </div>
+
+              {/* Card 2: Références Actives */}
+              <div className="relative overflow-hidden rounded-xl bg-surface-container p-4 flex flex-col justify-between gap-3 shadow-md border border-surface-container-highest/50">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Références actives</span>
+                  <div className="p-2 rounded-lg bg-surface-container-high text-secondary">
+                    <Package className="w-4 h-4" />
+                  </div>
+                </div>
+                <div>
+                  <div className="font-headline text-2xl font-bold text-on-surface tracking-tight">
+                    {activeProductsCount}
+                  </div>
+                  <span className="text-xs text-on-surface-variant">sur {displayedProducts.length} cataloguées</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-on-surface-variant text-xs">
+                  <span className="w-2 h-2 rounded-full bg-primary-container"></span>
+                  <span>{displayedProducts.length > 0 ? Math.round((activeProductsCount / displayedProducts.length) * 100) : 100}% d'activité</span>
+                </div>
+              </div>
+
+              {/* Card 3: Alertes Rupture / Stock Bas */}
+              <div className="relative overflow-hidden rounded-xl bg-surface-container p-4 flex flex-col justify-between gap-3 shadow-md border border-surface-container-highest/50">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Stock Critique</span>
+                  <div className={`p-2 rounded-lg ${catalogLowStockCount > 0 ? 'bg-error-container text-error animate-pulse' : 'bg-surface-container-high text-on-surface-variant'}`}>
+                    <AlertTriangle className="w-4 h-4" />
+                  </div>
+                </div>
+                <div className="flex items-baseline justify-between">
+                  <div className={`font-headline text-2xl font-bold tracking-tight ${catalogLowStockCount > 0 ? 'text-error' : 'text-on-surface'}`}>
+                    {catalogLowStockCount}
+                  </div>
+                  {catalogLowStockCount > 0 && (
+                    <span className="px-2 py-0.5 rounded bg-error-container text-on-error-container text-[11px] font-bold">
+                      Action requise
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between text-on-surface-variant text-xs">
+                  <span>En dessous du seuil min</span>
+                  <span className={outOfStockCount > 0 ? 'text-error font-semibold' : 'text-on-surface-variant'}>
+                    {outOfStockCount} rupture(s)
+                  </span>
+                </div>
+              </div>
+
+              {/* Card 4: Familles & Recettes */}
+              <div className="relative overflow-hidden rounded-xl bg-surface-container p-4 flex flex-col justify-between gap-3 shadow-md border border-surface-container-highest/50">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Familles de Produits</span>
+                  <div className="p-2 rounded-lg bg-surface-container-high text-tertiary">
+                    <Layers className="w-4 h-4" />
+                  </div>
+                </div>
+                <div>
+                  <div className="font-headline text-2xl font-bold text-on-surface tracking-tight">
+                    {displayedFamilies.length}
+                  </div>
+                  <span className="text-xs text-on-surface-variant">Familles actives configurées</span>
+                </div>
+                <div className="flex items-center gap-1.5 text-on-surface-variant text-xs">
+                  <span className="w-2 h-2 rounded-full bg-tertiary"></span>
+                  <span>Articles fabriqués &amp; revente</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Filter Controls Bar */}
+            <div className="p-3 rounded-xl bg-surface-container flex flex-col md:flex-row items-center justify-between gap-3 border border-surface-container-highest/60 shadow-sm">
+              <div className="relative w-full md:w-96">
+                <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   placeholder="Rechercher produit, code-barres, catégorie..."
                   value={catalogSearch}
                   onChange={e => setCatalogSearch(e.target.value)}
-                  className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
+                  className="w-full pl-9 pr-8 py-2 bg-surface-container-lowest rounded-xl text-xs text-on-surface placeholder:text-on-surface-variant border border-surface-container-highest/50 focus:outline-none focus:ring-1 focus:ring-primary transition-all font-medium"
                 />
                 {catalogSearch && (
                   <button
                     type="button"
                     onClick={() => setCatalogSearch('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-600 p-0.5"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-on-surface p-0.5"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
-              <div className="flex items-center gap-2">
+
+              {/* Status Toggle Filter Pills */}
+              <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCatalogLowStockOnly(false);
+                    setShowInactiveCatalog(false);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+                    !catalogLowStockOnly && !showInactiveCatalog
+                      ? 'bg-primary-container text-on-primary-container font-bold shadow-sm'
+                      : 'bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  Tous ({products.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCatalogLowStockOnly(false);
+                    setShowInactiveCatalog(false);
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all ${
+                    !catalogLowStockOnly && !showInactiveCatalog && catalogSearch === ''
+                      ? 'bg-surface-container-high text-on-surface-variant'
+                      : 'bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface'
+                  }`}
+                >
+                  En stock ({products.length - catalogLowStockCount})
+                </button>
                 <button
                   type="button"
                   onClick={() => setCatalogLowStockOnly(prev => !prev)}
-                  className={`flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl transition-colors border ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 transition-all ${
                     catalogLowStockOnly
-                      ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                      : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
+                      ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
+                      : 'bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
-                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span className="w-2 h-2 rounded-full bg-amber-400"></span>
                   <span>Stock bas ({catalogLowStockCount})</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowInactiveCatalog(prev => !prev)}
-                  className={`flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl transition-colors border ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 transition-all ${
                     showInactiveCatalog
-                      ? 'bg-slate-800 text-white border-slate-800 shadow-xs'
-                      : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
+                      ? 'bg-secondary text-on-secondary font-bold shadow-sm'
+                      : 'bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
-                  <Eye className="w-4 h-4" />
-                  <span>Afficher inactifs</span>
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>Inactifs</span>
                 </button>
               </div>
             </div>
 
             {/* Product Families Section */}
             {displayedFamilies.length > 0 && (
-              <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-4 space-y-3">
+              <div className="bg-surface-container rounded-xl p-4 space-y-3 border border-surface-container-highest/60 shadow-sm">
                 <div className="flex justify-between items-center">
-                  <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                    Familles de Produits ({displayedFamilies.length})
+                  <h3 className="text-xs font-bold text-on-surface uppercase tracking-wider flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-tertiary" />
+                    <span>Familles de Produits ({displayedFamilies.length})</span>
                   </h3>
-                  <span className="text-pos-badge text-slate-600">Cliquez sur « Modifier » pour changer la catégorie, le type ou la recette</span>
+                  <span className="text-xs text-on-surface-variant">Catégorie, type et recette</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {displayedFamilies.map(f => (
-                    <div key={f.id} className={`p-3 border rounded-xl flex items-center justify-between ${
-                      f.active === 0 ? 'bg-slate-100/70 border-slate-300 opacity-75' : 'bg-slate-50 border-slate-200/80'
+                    <div key={f.id} className={`p-3 rounded-xl flex items-center justify-between border ${
+                      f.active === 0 
+                        ? 'bg-surface-container-low/60 border-surface-container-highest/40 opacity-70' 
+                        : 'bg-surface-container-high/50 border-surface-container-highest/60 hover:border-primary/50 transition-colors'
                     }`}>
                       <div>
-                        <div className="font-bold text-xs text-slate-900 flex items-center gap-1.5">
+                        <div className="font-bold text-xs text-on-surface flex items-center gap-1.5">
                           <span>{f.name}</span>
                           {f.active === 0 && (
-                            <span className="px-1.5 py-0.5 rounded text-pos-badge font-bold bg-slate-200 text-slate-700 uppercase">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-surface-container-highest text-on-surface-variant uppercase">
                               Inactif
                             </span>
                           )}
                         </div>
-                        <div className="text-pos-badge text-slate-600">
-                          {f.category} • <span className={f.type === 'MANUFACTURED' ? 'text-emerald-800 font-semibold' : 'text-blue-800 font-semibold'}>{f.type}</span>
+                        <div className="text-[11px] text-on-surface-variant mt-0.5">
+                          {f.category} • <span className={f.type === 'MANUFACTURED' ? 'text-primary font-semibold' : 'text-secondary font-semibold'}>{f.type}</span>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -1204,14 +1315,14 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                             setFamilyToEdit(f);
                             setIsCreateProductOpen(true);
                           }}
-                          className="px-2 py-1 bg-white hover:bg-slate-100 text-slate-700 font-bold rounded-lg border border-slate-200 text-pos-badge flex items-center gap-1 transition-colors shadow-2xs"
+                          className="px-2 py-1 bg-surface-container hover:bg-surface-bright text-on-surface font-semibold rounded-lg border border-surface-container-highest/60 text-xs flex items-center gap-1 transition-colors"
                         >
-                          <Edit2 className="w-3 h-3 text-slate-500" />
-                          Modifier Famille
+                          <Edit2 className="w-3 h-3 text-on-surface-variant" />
+                          Modifier
                         </button>
                         <button
                           onClick={() => handleDeleteFamily(f)}
-                          className="p-1.5 bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg border border-slate-200 transition-colors shadow-2xs"
+                          className="p-1.5 bg-surface-container hover:bg-error-container text-on-surface-variant hover:text-error rounded-lg border border-surface-container-highest/60 transition-colors"
                           title="Supprimer la famille"
                         >
                           <Trash2 className="w-3 h-3" />
@@ -1223,87 +1334,97 @@ export const Backoffice: React.FC<BackofficeProps> = ({
               </div>
             )}
 
-            <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col max-h-[calc(100vh-280px)]">
+            {/* High Polish Dark Data Table */}
+            <div className="rounded-xl bg-surface-container border border-surface-container-highest/60 shadow-xl overflow-hidden flex flex-col max-h-[calc(100vh-300px)]">
               <div className="overflow-x-auto overflow-y-auto flex-1">
-                <table className="w-full text-left border-collapse text-pos-body min-w-[750px]">
-                <thead className="sticky top-0 bg-slate-50 z-10 shadow-xs">
-                  <tr className="bg-slate-50 border-b border-slate-200 font-bold text-slate-700 uppercase text-pos-caption">
-                    <th className="py-2.5 px-3">Désignation</th>
-                    <th className="py-2.5 px-3">Catégorie</th>
-                    <th className="py-2.5 px-3">Format</th>
-                    <th className="py-2.5 px-3">Code-barres (Code-128)</th>
-                    <th className="py-2.5 px-3 text-right">Coût Réf.</th>
-                    <th className="py-2.5 px-3 text-right">Prix Détail (TTC)</th>
-                    <th className="py-2.5 px-3 text-right">Prix Gros (TTC)</th>
-                    <th className="py-2.5 px-3 text-center">Stock</th>
-                    <th className="py-2.5 px-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredProducts.map(p => (
-                    <tr key={p.id} className={p.active === 0 ? "bg-slate-100/70 opacity-75 hover:bg-slate-100" : "hover:bg-slate-50"}>
-                      <td className="py-2 px-3 font-bold text-slate-900">
-                        <div className="flex items-center gap-1.5">
-                          <span>{p.name}</span>
-                          {p.active === 0 && (
-                            <span className="px-1.5 py-0.5 rounded text-pos-badge font-bold bg-slate-200 text-slate-700 uppercase">
-                              Inactif
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="py-2 px-3 text-slate-700">{p.category}</td>
-                      <td className="py-2 px-3">
-                        <span className="bg-slate-100 text-slate-800 px-1.5 py-0.5 rounded font-semibold text-pos-badge">
-                          {p.size_label || 'Pièce'}
-                        </span>
-                      </td>
-                      <td className="py-2 px-3 font-mono text-pos-badge text-slate-700">{p.barcode || '—'}</td>
-                      <td className="py-2 px-3 text-right font-mono text-slate-700 tabular-nums">{formatMoney(p.cost_reference)}</td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-emerald-800 tabular-nums">{formatMoney(p.retail_price)}</td>
-                      <td className="py-2 px-3 text-right font-mono text-blue-800 tabular-nums">{formatMoney(p.wholesale_price)}</td>
-                      <td className="py-2 px-3 text-center">
-                        <span className={`px-2 py-0.5 rounded font-bold font-mono text-pos-badge ${
-                          p.stock_quantity <= p.low_stock_threshold ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-800'
-                        }`}>
-                          {p.stock_quantity}
-                        </span>
-                      </td>
-                      <td className="py-2 px-3 text-right whitespace-nowrap space-x-1.5">
-                        <button
-                          onClick={() => {
-                            setFamilyToEdit(null);
-                            setProductToEdit(p);
-                            setIsCreateProductOpen(true);
-                          }}
-                          className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg text-pos-badge inline-flex items-center gap-1 transition-colors"
-                        >
-                          <Edit2 className="w-3 h-3 text-slate-500" />
-                          Modifier Article
-                        </button>
-                        <button
-                          onClick={() => handleDeleteProduct(p)}
-                          className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors inline-flex items-center"
-                          title="Supprimer l'article"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {products.length === 0 ? (
+                <table className="w-full text-left border-collapse text-xs min-w-[750px]">
+                  <thead className="sticky top-0 bg-surface-container-high text-on-surface-variant font-semibold uppercase tracking-wider text-[11px] z-10 select-none border-b border-surface-container-highest/80">
                     <tr>
-                      <td colSpan={9} className="p-8 text-center text-slate-600">
-                        Aucun produit dans le catalogue. Cliquez sur « + Nouvel Article » ci-dessus pour en créer un.
-                      </td>
+                      <th className="py-3 px-3.5">Désignation</th>
+                      <th className="py-3 px-3">Catégorie</th>
+                      <th className="py-3 px-3">Format</th>
+                      <th className="py-3 px-3">Code-barres</th>
+                      <th className="py-3 px-3 text-right">Coût Réf.</th>
+                      <th className="py-3 px-3 text-right">Prix Détail (TTC)</th>
+                      <th className="py-3 px-3 text-right">Prix Gros (TTC)</th>
+                      <th className="py-3 px-3 text-center">Stock</th>
+                      <th className="py-3 px-3.5 text-right">Actions</th>
                     </tr>
-                  ) : filteredProducts.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} className="p-8 text-center text-slate-600">
-                        Aucun résultat pour cette recherche
-                      </td>
-                    </tr>
-                  ) : null}
+                  </thead>
+                  <tbody className="divide-y divide-surface-container-highest/40 text-on-surface">
+                    {filteredProducts.map(p => (
+                      <tr 
+                        key={p.id} 
+                        className={`hover:bg-surface-container-high/40 transition-colors ${
+                          p.active === 0 ? "opacity-60 bg-surface-container-low/40" : ""
+                        }`}
+                      >
+                        <td className="py-2.5 px-3.5 font-bold text-on-surface">
+                          <div className="flex items-center gap-1.5">
+                            <span>{p.name}</span>
+                            {p.active === 0 && (
+                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-surface-container-highest text-on-surface-variant uppercase">
+                                Inactif
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-on-surface-variant">{p.category}</td>
+                        <td className="py-2.5 px-3">
+                          <span className="bg-surface-container-high/60 text-on-surface px-2 py-0.5 rounded text-[11px] font-semibold border border-surface-container-highest/40">
+                            {p.size_label || 'Pièce'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono text-[11px] text-on-surface-variant">{p.barcode || '—'}</td>
+                        <td className="py-2.5 px-3 text-right font-mono text-on-surface-variant tabular-nums">{formatMoney(p.cost_reference)}</td>
+                        <td className="py-2.5 px-3 text-right font-headline font-bold text-primary tabular-nums">{formatMoney(p.retail_price)}</td>
+                        <td className="py-2.5 px-3 text-right font-headline font-bold text-secondary tabular-nums">{formatMoney(p.wholesale_price)}</td>
+                        <td className="py-2.5 px-3 text-center">
+                          <span className={`px-2 py-0.5 rounded-full font-bold font-mono text-xs ${
+                            p.stock_quantity <= 0
+                              ? 'bg-error-container text-on-error-container'
+                              : p.stock_quantity <= p.low_stock_threshold
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                              : 'bg-primary/10 text-primary border border-primary/20'
+                          }`}>
+                            {p.stock_quantity}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3.5 text-right whitespace-nowrap space-x-1.5">
+                          <button
+                            onClick={() => {
+                              setFamilyToEdit(null);
+                              setProductToEdit(p);
+                              setIsCreateProductOpen(true);
+                            }}
+                            className="px-2.5 py-1 bg-surface-container-high hover:bg-surface-bright text-on-surface font-semibold rounded-lg text-xs inline-flex items-center gap-1 transition-colors border border-surface-container-highest/60"
+                          >
+                            <Edit2 className="w-3 h-3 text-on-surface-variant" />
+                            Modifier
+                          </button>
+                          <button
+                            onClick={() => handleDeleteProduct(p)}
+                            className="p-1.5 text-on-surface-variant hover:text-error hover:bg-error-container/40 rounded-lg transition-colors inline-flex items-center"
+                            title="Supprimer l'article"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                    {products.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="p-8 text-center text-on-surface-variant">
+                          Aucun produit dans le catalogue. Cliquez sur « + Nouvel Article » ci-dessus pour en créer un.
+                        </td>
+                      </tr>
+                    ) : filteredProducts.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="p-8 text-center text-on-surface-variant">
+                          Aucun résultat pour cette recherche
+                        </td>
+                      </tr>
+                    ) : null}
                   </tbody>
                 </table>
               </div>
@@ -3545,15 +3666,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         {/* 8b. COMMERCIAL_PAPER TAB */}
         {activeTab === 'COMMERCIAL_PAPER' && (
           <CommercialPaperView
-            customers={customers}
-            suppliers={suppliers}
-            onRefreshData={onRefreshData}
-          />
-        )}
-
-        {/* 8c. WITHHOLDING TAB */}
-        {activeTab === 'WITHHOLDING' && (
-          <WithholdingView
             customers={customers}
             suppliers={suppliers}
             onRefreshData={onRefreshData}

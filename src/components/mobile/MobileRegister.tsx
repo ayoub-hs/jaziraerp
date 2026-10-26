@@ -26,7 +26,7 @@ import {
   PauseCircle,
   MoreHorizontal,
   Copy,
-  BookOpen
+  Package
 } from 'lucide-react';
 import type { 
   Product, 
@@ -835,10 +835,10 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
               </button>
               <button
                 onClick={() => setIsSchoolBundleOpen(true)}
-                className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
-                title="Packs & Listes Scolaires"
+                className="px-2.5 py-1.5 bg-surface-container hover:bg-surface-container-high border border-outline-variant/30 text-primary rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
+                title="Packs & Lots Promotionnels"
               >
-                <BookOpen className="w-4 h-4" />
+                <Package className="w-4 h-4" />
               </button>
               <button
                 onClick={() => setIsQuickAddOpen(true)}
@@ -1629,10 +1629,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
               <div className="flex items-center justify-between gap-2 text-xs text-slate-600 flex-wrap">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="font-semibold text-slate-700">Articles ({totals.itemCount} / {totals.totalPieces} pcs):</span>
-                  <span className="font-mono">{formatMoney(totals.subtotalHT)} HT</span>
-                  <span className="text-slate-600">|</span>
-                  <span>TVA:</span>
-                  <span className="font-mono">{formatMoney(totals.tvaAmount)}</span>
+                  <span className="font-mono">{formatMoney(totals.rawTotalTTC)}</span>
                   {totals.totalDiscount > 0 && (
                     <>
                       <span className="text-slate-600">|</span>

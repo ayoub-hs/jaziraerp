@@ -51,4 +51,6 @@ Reason about the whole system before editing: who calls this, what data it touch
 - Database migrations: `ensureColumn()` must run before `db.exec(schemaSql)` so added columns exist prior to SQLite creating indexes on them.
 - Native build: On Node v24+, compile `sqlite3.c` with `-O1` (not `-O3`) to prevent GCC memory exhaustion on 8GB hosts.
 - POS Quantity Steppers: Native browser spin arrows on `input[type="number"]` are disabled in `src/index.css` via `::-webkit-inner-spin-button` and `-moz-appearance: textfield` to prevent accidental spin drift and ensure cashiers strictly use tactile +/- buttons.
+- Blind Cash Count Invariant: In `SessionModal` (closing mode), theoretical expected cash and discrepancies must remain strictly hidden until the session is closed to comply with blind audit integrity; only the counted cash total from denomination steppers is displayed prior to closing.
+- Modal Close Buttons: All modal dismiss/close buttons must maintain `min-w-[44px]` and `min-h-[44px]` touch targets with contrast >= 4.5:1.
 

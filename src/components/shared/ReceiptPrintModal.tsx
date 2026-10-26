@@ -259,14 +259,6 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
 
               {/* Totals */}
               <div className="py-2 border-b border-dashed border-black space-y-0.5 text-xs">
-                <div className="flex justify-between">
-                  <span>Total HT:</span>
-                  <span>{formatMoney(sale.subtotal_ht)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>TVA (19%):</span>
-                  <span>{formatMoney(sale.tva_amount)}</span>
-                </div>
                 {(sale.total_discount || 0) > 0 && (
                   <div className="flex justify-between text-emerald-800 font-medium">
                     <span>Remise globale:</span>
@@ -274,7 +266,7 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
                   </div>
                 )}
                 <div className="flex justify-between font-bold text-xs pt-1">
-                  <span>TOTAL TTC:</span>
+                  <span>TOTAL NET:</span>
                   <span>{formatMoney(sale.total_ttc)}</span>
                 </div>
               </div>
