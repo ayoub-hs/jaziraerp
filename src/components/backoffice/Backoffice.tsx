@@ -31,7 +31,10 @@ import {
   BarChart3,
   Calculator,
   ShoppingBag,
-  X
+  X,
+  Landmark,
+  FileCheck,
+  UserCheck
 } from 'lucide-react';
 import type { 
   Product, 
@@ -74,6 +77,9 @@ import { BatchDetailModal } from './BatchDetailModal.js';
 import { OrdersTab } from './OrdersTab.js';
 import { PreparationSlipModal } from './PreparationSlipModal.js';
 import { OrderConversionModal } from './OrderConversionModal.js';
+import { WithholdingView } from './WithholdingView.js';
+import { CommercialPaperView } from './CommercialPaperView.js';
+import { CashiersView } from './CashiersView.js';
 import { printZReportThermal } from '../../services/hardware/zReportPrinter.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
 import type { ZReportSessionData } from '../../services/hardware/escpos.js';
@@ -99,6 +105,9 @@ type BackofficeTab =
   | 'CUSTOMERS' 
   | 'SUPPLIERS' 
   | 'CONTAINERS' 
+  | 'COMMERCIAL_PAPER'
+  | 'WITHHOLDING'
+  | 'CASHIERS'
   | 'SESSIONS' 
   | 'ACCOUNTING'
   | 'REPORTS'
@@ -954,6 +963,33 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           >
             <Box className="w-4 h-4" />
             <span>Consignes</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('COMMERCIAL_PAPER')}
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
+              activeTab === 'COMMERCIAL_PAPER' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
+            }`}
+          >
+            <Landmark className="w-4 h-4" />
+            <span>Effets (Chèques/Traites)</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('WITHHOLDING')}
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
+              activeTab === 'WITHHOLDING' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
+            }`}
+          >
+            <FileCheck className="w-4 h-4" />
+            <span>Retenue TEJ</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('CASHIERS')}
+            className={`flex items-center gap-2 px-3 py-2 rounded-lg transition-colors whitespace-nowrap ${
+              activeTab === 'CASHIERS' ? 'bg-emerald-700 text-white shadow-sm' : 'hover:bg-slate-800'
+            }`}
+          >
+            <UserCheck className="w-4 h-4" />
+            <span>Caissiers</span>
           </button>
           <button
             onClick={() => setActiveTab('SESSIONS')}
@@ -3243,6 +3279,27 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             </div>
           </div>
         )}
+
+        {/* 8b. COMMERCIAL_PAPER TAB */}
+        {activeTab === 'COMMERCIAL_PAPER' && (
+          <CommercialPaperView
+            customers={customers}
+            suppliers={suppliers}
+            onRefreshData={onRefreshData}
+          />
+        )}
+
+        {/* 8c. WITHHOLDING TAB */}
+        {activeTab === 'WITHHOLDING' && (
+          <WithholdingView
+            customers={customers}
+            suppliers={suppliers}
+            onRefreshData={onRefreshData}
+          />
+        )}
+
+        {/* 8d. CASHIERS TAB */}
+        {activeTab === 'CASHIERS' && <CashiersView />}
 
         {/* 9. REPORTS TAB */}
         {activeTab === 'REPORTS' && <ReportsTab />}

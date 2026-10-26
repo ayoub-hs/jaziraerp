@@ -4,7 +4,7 @@ import type { RegisterSession } from '../../types/index.js';
 import { formatMoney, roundMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
-import { printZReportThermal } from '../../services/hardware/zReportPrinter.js';
+import { printZReportThermal, printXReportThermal } from '../../services/hardware/zReportPrinter.js';
 import type { ZReportSessionData } from '../../services/hardware/escpos.js';
 import { heldCartsService } from '../../services/heldCartsService.js';
 import { syncManager } from '../../services/syncManager.js';
@@ -53,6 +53,8 @@ export const SessionModal: React.FC<SessionModalProps> = ({
   // Post-close Z-report display and reprint state
   const [closedReportData, setClosedReportData] = useState<ZReportSessionData | null>(null);
   const [printFeedback, setPrintFeedback] = useState<string | null>(null);
+  const [isPrintingXReport, setIsPrintingXReport] = useState(false);
+  const [xReportFeedback, setXReportFeedback] = useState<string | null>(null);
 
   useBackButton(() => {
     onClose();
@@ -283,6 +285,34 @@ export const SessionModal: React.FC<SessionModalProps> = ({
       setError(err.message || 'Erreur lors de la clôture de la session');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handlePrintXReport = async () => {
+    const targetSessionId = selectedSessionToCloseId || activeSession?.id;
+    if (!targetSessionId) return;
+
+    setIsPrintingXReport(true);
+    setXReportFeedback(null);
+    try {
+      const res = await fetch(`/api/register/sessions/${targetSessionId}/report-x`);
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.error || 'Erreur lors de la génération du Rapport X');
+      }
+      const xData = await res.json();
+      const printRes = await printXReportThermal(xData);
+      if (printRes.success) {
+        setXReportFeedback('Rapport X imprimé avec succès !');
+      } else {
+        setXReportFeedback(printRes.error || 'Impression Rapport X effectuée.');
+      }
+      setTimeout(() => setXReportFeedback(null), 4000);
+    } catch (err: any) {
+      setXReportFeedback(err.message || 'Échec de l\'impression du Rapport X');
+      setTimeout(() => setXReportFeedback(null), 4000);
+    } finally {
+      setIsPrintingXReport(false);
     }
   };
 
@@ -596,19 +626,37 @@ export const SessionModal: React.FC<SessionModalProps> = ({
 
               {/* Summary Box (Blind cash count: opening cash only, expected cash hidden until closed) */}
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2 text-xs">
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between items-center text-slate-600">
                   <span>Session:</span>
                   <span className="font-bold text-slate-900 font-mono">
                     {(openSessions.find(s => s.id === selectedSessionToCloseId) || activeSession)?.session_number} (
                     {(openSessions.find(s => s.id === selectedSessionToCloseId) || activeSession)?.counter_name})
                   </span>
                 </div>
-                <div className="flex justify-between text-slate-600">
+                <div className="flex justify-between items-center text-slate-600">
                   <span>Fond de caisse initial :</span>
                   <span className="font-bold text-slate-900 font-mono">
                     {formatMoney((openSessions.find(s => s.id === selectedSessionToCloseId) || activeSession)?.opening_cash)}
                   </span>
                 </div>
+                <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
+                  <span className="text-slate-600">Situation provisoire :</span>
+                  <button
+                    type="button"
+                    onClick={handlePrintXReport}
+                    disabled={isPrintingXReport}
+                    className="flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold border border-sky-200 rounded-lg transition-colors"
+                    title="Imprimer un rapport X de situation intermédiaire sans clôturer la caisse"
+                  >
+                    <Printer className={`w-3.5 h-3.5 ${isPrintingXReport ? 'animate-spin' : ''}`} />
+                    <span>{isPrintingXReport ? 'Impression...' : 'Imprimer Rapport X'}</span>
+                  </button>
+                </div>
+                {xReportFeedback && (
+                  <p className="text-xs text-sky-700 bg-sky-100/60 p-1.5 rounded font-semibold text-center">
+                    {xReportFeedback}
+                  </p>
+                )}
               </div>
 
               <div>

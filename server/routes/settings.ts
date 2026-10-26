@@ -137,3 +137,95 @@ settingsRouter.put('/shop', (req: Request, res: Response) => {
 
   res.json(getShopSettingsFromDb(db));
 });
+
+// GET /api/settings/storage - get external backup storage config
+settingsRouter.get('/storage', (req: Request, res: Response) => {
+  const db = getDb();
+  const pathRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
+  const autoBackupRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auto_backup_on_z_report'").get();
+  res.json({
+    external_backup_path: pathRow?.value || '',
+    auto_backup_on_z_report: autoBackupRow?.value === '1' || autoBackupRow?.value === 'true' ? '1' : '0'
+  });
+});
+
+// PUT /api/settings/storage - update external backup storage config
+settingsRouter.put('/storage', (req: Request, res: Response) => {
+  const db = getDb();
+  const { external_backup_path, auto_backup_on_z_report } = req.body || {};
+  const stmt = db.prepare(`
+    INSERT INTO settings (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `);
+  if (typeof external_backup_path === 'string') {
+    stmt.run('external_backup_path', external_backup_path.trim());
+  }
+  if (auto_backup_on_z_report !== undefined) {
+    stmt.run('auto_backup_on_z_report', auto_backup_on_z_report === '1' || auto_backup_on_z_report === true ? '1' : '0');
+  }
+  const pathRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
+  const autoBackupRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auto_backup_on_z_report'").get();
+  res.json({
+    external_backup_path: pathRow?.value || '',
+    auto_backup_on_z_report: autoBackupRow?.value || '0'
+  });
+});
+
+// GET /api/settings/commercial-paper-layout - get calibration offsets
+settingsRouter.get('/commercial-paper-layout', (req: Request, res: Response) => {
+  const db = getDb();
+  const rows: any[] = db.prepare(`
+    SELECT key, value FROM settings WHERE key IN (
+      'check_print_offset_x_mm', 'check_print_offset_y_mm',
+      'traite_print_offset_x_mm', 'traite_print_offset_y_mm',
+      'check_default_city'
+    )
+  `).all();
+  const result: Record<string, string> = {
+    check_print_offset_x_mm: '0',
+    check_print_offset_y_mm: '0',
+    traite_print_offset_x_mm: '0',
+    traite_print_offset_y_mm: '0',
+    check_default_city: 'Sfax'
+  };
+  for (const r of rows) {
+    result[r.key] = r.value || '';
+  }
+  res.json(result);
+});
+
+// PUT /api/settings/commercial-paper-layout - update calibration offsets
+settingsRouter.put('/commercial-paper-layout', (req: Request, res: Response) => {
+  const db = getDb();
+  const body = req.body || {};
+  const allowed = ['check_print_offset_x_mm', 'check_print_offset_y_mm', 'traite_print_offset_x_mm', 'traite_print_offset_y_mm', 'check_default_city'];
+  const stmt = db.prepare(`
+    INSERT INTO settings (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `);
+  for (const k of allowed) {
+    if (k in body && typeof body[k] === 'string') {
+      stmt.run(k, body[k].trim());
+    } else if (k in body && typeof body[k] === 'number') {
+      stmt.run(k, String(body[k]));
+    }
+  }
+  const rows: any[] = db.prepare(`
+    SELECT key, value FROM settings WHERE key IN (
+      'check_print_offset_x_mm', 'check_print_offset_y_mm',
+      'traite_print_offset_x_mm', 'traite_print_offset_y_mm',
+      'check_default_city'
+    )
+  `).all();
+  const result: Record<string, string> = {
+    check_print_offset_x_mm: '0',
+    check_print_offset_y_mm: '0',
+    traite_print_offset_x_mm: '0',
+    traite_print_offset_y_mm: '0',
+    check_default_city: 'Sfax'
+  };
+  for (const r of rows) {
+    result[r.key] = r.value || '';
+  }
+  res.json(result);
+});

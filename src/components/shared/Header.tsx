@@ -17,9 +17,10 @@ import {
   X,
   MoreVertical,
   ArrowLeft,
-  Check
+  Check,
+  User
 } from 'lucide-react';
-import type { RegisterSession } from '../../types/index.js';
+import type { RegisterSession, Cashier } from '../../types/index.js';
 import { syncManager, type SyncState } from '../../services/syncManager.js';
 import type { PendingSyncItem } from '../../db/clientDb.js';
 import { formatMoney } from '../../utils/formatters.js';
@@ -33,6 +34,8 @@ interface HeaderProps {
   currentView: 'DESKTOP_POS' | 'MOBILE_REGISTER' | 'BACKOFFICE';
   onSelectView: (view: 'DESKTOP_POS' | 'MOBILE_REGISTER' | 'BACKOFFICE') => void;
   activeSession: RegisterSession | null;
+  currentCashier?: Cashier | null;
+  onOpenCashierSwitch?: () => void;
   syncState: SyncState;
   pendingSyncCount: number;
   reviewSyncCount?: number;
@@ -50,6 +53,8 @@ export const Header: React.FC<HeaderProps> = ({
   currentView,
   onSelectView,
   activeSession,
+  currentCashier,
+  onOpenCashierSwitch,
   syncState,
   pendingSyncCount,
   reviewSyncCount = 0,
@@ -262,6 +267,19 @@ export const Header: React.FC<HeaderProps> = ({
                 ))}
               </div>
               <div className="p-1 space-y-0.5">
+                {onOpenCashierSwitch && (
+                  <button
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      onOpenCashierSwitch();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-800 font-semibold text-slate-200 transition-colors text-left"
+                  >
+                    <User className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>Caissier : {currentCashier ? currentCashier.name : 'Sélectionner...'}</span>
+                  </button>
+                )}
+
                 <button
                   onClick={() => {
                     setIsMobileMenuOpen(false);
@@ -477,6 +495,21 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <Unlock className="w-3.5 h-3.5" />
               Open Session
+            </button>
+          )}
+
+          {/* Active Cashier Badge & Quick Switcher */}
+          {onOpenCashierSwitch && (
+            <button
+              type="button"
+              onClick={onOpenCashierSwitch}
+              className="flex items-center gap-1.5 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 hover:border-slate-600 px-2.5 py-1 rounded-lg text-xs transition-colors shrink-0"
+              title="Changer de caissier (Code PIN)"
+            >
+              <User className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="font-semibold text-slate-200 truncate max-w-[110px]">
+                {currentCashier ? currentCashier.name : 'Caissier'}
+              </span>
             </button>
           )}
 

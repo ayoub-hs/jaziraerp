@@ -6,6 +6,8 @@ export interface SalePaymentInput {
   total_discount?: number | null;
   cash_paid?: number | null;
   cash_tendered?: number | null;
+  check_paid?: number | null;
+  card_paid?: number | null;
   wallet_paid?: number | null;
   credit_amount?: number | null;
 }
@@ -15,6 +17,8 @@ export interface SalePaymentResult {
   error?: string;
   cash_paid: number;
   cash_tendered: number;
+  check_paid: number;
+  card_paid: number;
   wallet_paid: number;
   credit_amount: number;
   change_given: number;
@@ -34,7 +38,7 @@ function toFiniteNumber(value: unknown, field: string): { ok: boolean; value: nu
 /**
  * Shared payment validation for online sales and offline sync flush.
  * - All amounts must be finite and non-negative.
- * - cash_paid + wallet_paid + credit_amount must equal total_ttc.
+ * - cash_paid + check_paid + card_paid + wallet_paid + credit_amount must equal total_ttc.
  * - cash_tendered must cover cash_paid (defaults to cash_paid when absent = exact tender).
  * - change_given is always computed server-side as cash_tendered - cash_paid, never trusted.
  * - total_discount must be finite and between 0 and the subtotal.
@@ -45,6 +49,8 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     error,
     cash_paid: 0,
     cash_tendered: 0,
+    check_paid: 0,
+    card_paid: 0,
     wallet_paid: 0,
     credit_amount: 0,
     change_given: 0
@@ -58,6 +64,10 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
   if (!discountRes.ok) return fail(discountRes.error!);
   const cashRes = toFiniteNumber(input.cash_paid ?? 0, 'cash_paid');
   if (!cashRes.ok) return fail(cashRes.error!);
+  const checkRes = toFiniteNumber(input.check_paid ?? 0, 'check_paid');
+  if (!checkRes.ok) return fail(checkRes.error!);
+  const cardRes = toFiniteNumber(input.card_paid ?? 0, 'card_paid');
+  if (!cardRes.ok) return fail(cardRes.error!);
   const walletRes = toFiniteNumber(input.wallet_paid ?? 0, 'wallet_paid');
   if (!walletRes.ok) return fail(walletRes.error!);
   const creditRes = toFiniteNumber(input.credit_amount ?? 0, 'credit_amount');
@@ -76,6 +86,8 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
   const subtotal = round3(subtotalRes.value);
   const totalDiscount = round3(discountRes.value);
   const cashPaid = round3(cashRes.value);
+  const checkPaid = round3(checkRes.value);
+  const cardPaid = round3(cardRes.value);
   const walletPaid = round3(walletRes.value);
   const creditAmount = round3(creditRes.value);
   const cashTendered = round3(tenderedRes.value);
@@ -86,6 +98,8 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     ['total_discount', totalDiscount],
     ['cash_paid', cashPaid],
     ['cash_tendered', cashTendered],
+    ['check_paid', checkPaid],
+    ['card_paid', cardPaid],
     ['wallet_paid', walletPaid],
     ['credit_amount', creditAmount]
   ] as const) {
@@ -96,10 +110,10 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     return fail(`total_discount (${totalDiscount} DT) cannot exceed subtotal (${subtotal} DT)`);
   }
 
-  const paidSum = round3(cashPaid + walletPaid + creditAmount);
+  const paidSum = round3(cashPaid + checkPaid + cardPaid + walletPaid + creditAmount);
   if (Math.abs(paidSum - total) > 0.0005) {
     return fail(
-      `Payment total (${paidSum} DT) does not equal sale total (${total} DT). Cash: ${cashPaid}, Wallet: ${walletPaid}, Credit: ${creditAmount}`
+      `Payment total (${paidSum} DT) does not equal sale total (${total} DT). Cash: ${cashPaid}, Chèque: ${checkPaid}, Carte: ${cardPaid}, Wallet: ${walletPaid}, Credit: ${creditAmount}`
     );
   }
 
@@ -111,6 +125,8 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     ok: true,
     cash_paid: cashPaid,
     cash_tendered: cashTendered,
+    check_paid: checkPaid,
+    card_paid: cardPaid,
     wallet_paid: walletPaid,
     credit_amount: creditAmount,
     change_given: round3(cashTendered - cashPaid)

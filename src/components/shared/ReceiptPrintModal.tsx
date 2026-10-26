@@ -84,6 +84,8 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
             total_ttc: totalTTC,
             total_discount: p.total_discount || 0,
             cash_paid: p.cash_paid || 0,
+            check_paid: p.check_paid || 0,
+            card_paid: p.card_paid || 0,
             wallet_paid: p.wallet_paid || 0,
             credit_amount: p.credit_amount || 0,
             change_given: p.change_given || 0,

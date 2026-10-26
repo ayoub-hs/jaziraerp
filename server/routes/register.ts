@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3 } from '../utils/money.js';
-import { calculateSessionExpectedCash } from '../services/registerService.js';
+import { calculateSessionExpectedCash, calculateSessionReportX } from '../services/registerService.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
@@ -344,6 +344,20 @@ registerRouter.post('/close', (req: Request, res: Response) => {
 
   const closedSession = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(session_id) as any;
   const movements = db.prepare('SELECT * FROM register_cash_movements WHERE session_id = ? ORDER BY date ASC').all(session_id);
+
+  // Auto-backup on Rapport Z to external disk if enabled
+  try {
+    const autoBackupRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auto_backup_on_z_report'").get();
+    const externalPathRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
+    if (autoBackupRow?.value === '1' && externalPathRow?.value && String(externalPathRow.value).trim().length > 0) {
+      import('../services/backupService.js').then(({ backupService }) => {
+        backupService.createExternalBackup(String(externalPathRow.value).trim()).catch(err => {
+          console.warn('[Z-Report Auto Backup] External backup warning:', err.message);
+        });
+      }).catch(() => {});
+    }
+  } catch {}
+
   res.json({
     ...closedSession,
     movements,
@@ -407,3 +421,15 @@ const handleGetSessionById = (req: Request, res: Response) => {
 
 registerRouter.get('/sessions/:id', handleGetSessionById);
 registerRouter.get('/session/:id', handleGetSessionById);
+
+// GET /api/register/sessions/:id/report-x - interim read-only audit snapshot (Rapport X)
+registerRouter.get('/sessions/:id/report-x', (req: Request, res: Response) => {
+  const db = getDb();
+  try {
+    const reportX = calculateSessionReportX(db, req.params.id);
+    res.json(reportX);
+  } catch (err: any) {
+    res.status(404).json({ error: err.message || 'Session not found' });
+  }
+});
+

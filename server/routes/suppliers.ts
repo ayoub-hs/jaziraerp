@@ -100,7 +100,7 @@ suppliersRouter.get('/:id', (req: Request, res: Response) => {
 
 // POST /api/suppliers - create supplier
 suppliersRouter.post('/', (req: Request, res: Response) => {
-  const { name, phone = null, address = null } = req.body;
+  const { name, phone = null, address = null, matricule_fiscal = null, email = null } = req.body;
 
   if (!name) {
     res.status(400).json({ error: 'Supplier name is required.' });
@@ -112,9 +112,18 @@ suppliersRouter.post('/', (req: Request, res: Response) => {
   const now = new Date().toISOString();
 
   db.prepare(`
-    INSERT INTO suppliers (id, name, phone, address, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(id, name.trim(), phone, address, now, now);
+    INSERT INTO suppliers (id, name, phone, address, matricule_fiscal, email, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    id,
+    name.trim(),
+    phone ? String(phone).trim() : null,
+    address ? String(address).trim() : null,
+    matricule_fiscal ? String(matricule_fiscal).trim() : null,
+    email ? String(email).trim() : null,
+    now,
+    now
+  );
 
   const created = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(id);
   res.status(201).json(created);
@@ -122,7 +131,7 @@ suppliersRouter.post('/', (req: Request, res: Response) => {
 
 // PUT /api/suppliers/:id - update supplier
 suppliersRouter.put('/:id', (req: Request, res: Response) => {
-  const { name, phone, address } = req.body;
+  const { name, phone, address, matricule_fiscal, email } = req.body;
   const db = getDb();
 
   const existing: any = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(req.params.id);
@@ -135,14 +144,18 @@ suppliersRouter.put('/:id', (req: Request, res: Response) => {
   db.prepare(`
     UPDATE suppliers
     SET name = COALESCE(?, name),
-        phone = COALESCE(?, phone),
-        address = COALESCE(?, address),
+        phone = ?,
+        address = ?,
+        matricule_fiscal = ?,
+        email = ?,
         updated_at = ?
     WHERE id = ?
   `).run(
     name !== undefined ? name.trim() : null,
-    phone !== undefined ? phone : null,
-    address !== undefined ? address : null,
+    phone !== undefined ? (phone ? String(phone).trim() : null) : existing.phone,
+    address !== undefined ? (address ? String(address).trim() : null) : existing.address,
+    matricule_fiscal !== undefined ? (matricule_fiscal ? String(matricule_fiscal).trim() : null) : existing.matricule_fiscal,
+    email !== undefined ? (email ? String(email).trim() : null) : existing.email,
     now,
     req.params.id
   );

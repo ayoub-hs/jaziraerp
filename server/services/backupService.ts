@@ -58,6 +58,77 @@ export class BackupService {
   }
 
   /**
+   * Tests whether an external directory path exists, is writable, and inspects free disk space.
+   */
+  public testDirectoryAccess(targetDir: string): { ok: boolean; path: string; writable: boolean; free_bytes?: number; error?: string } {
+    try {
+      const cleanPath = path.resolve(String(targetDir).trim());
+      if (!fs.existsSync(cleanPath)) {
+        fs.mkdirSync(cleanPath, { recursive: true });
+      }
+
+      // Test write permission with temporary probe file
+      const probeFile = path.join(cleanPath, `.probe-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.tmp`);
+      fs.writeFileSync(probeFile, 'test-write-access');
+      fs.unlinkSync(probeFile);
+
+      let freeBytes: number | undefined;
+      try {
+        if (typeof (fs as any).statfsSync === 'function') {
+          const stats = (fs as any).statfsSync(cleanPath);
+          freeBytes = Number(stats.bavail) * Number(stats.bsize);
+        }
+      } catch {}
+
+      return {
+        ok: true,
+        path: cleanPath,
+        writable: true,
+        free_bytes: freeBytes
+      };
+    } catch (err: any) {
+      return {
+        ok: false,
+        path: targetDir,
+        writable: false,
+        error: err.message || 'Permission refusée ou chemin invalide'
+      };
+    }
+  }
+
+  /**
+   * Creates an online SQLite database snapshot directly into a specified external storage directory.
+   */
+  public async createExternalBackup(targetDir: string): Promise<BackupMetadata> {
+    const test = this.testDirectoryAccess(targetDir);
+    if (!test.ok || !test.writable) {
+      throw new Error(`Le dossier externe est inaccessible ou protégé en écriture: ${test.error || 'Erreur d\'accès'}`);
+    }
+
+    const cleanPath = test.path;
+    const db = getDb();
+
+    const now = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const timestamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
+    const filename = `backup-external-${timestamp}.sqlite`;
+    const destPath = path.join(cleanPath, filename);
+
+    if (typeof (db as any).backup === 'function') {
+      await (db as any).backup(destPath);
+    } else {
+      db.prepare(`VACUUM INTO ?`).run(destPath);
+    }
+
+    const stat = fs.statSync(destPath);
+    return {
+      filename,
+      size_bytes: stat.size,
+      created_at: stat.mtime.toISOString()
+    };
+  }
+
+  /**
    * Lists all existing backup files sorted by creation date (newest first).
    */
   public listBackups(): BackupMetadata[] {

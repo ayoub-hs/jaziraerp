@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Settings, Save, CheckCircle2, AlertCircle, RefreshCw, Store, KeyRound } from 'lucide-react';
+import { Settings, Save, CheckCircle2, AlertCircle, RefreshCw, Store, KeyRound, HardDrive, FolderCheck, DownloadCloud } from 'lucide-react';
 import { getShopInfo, setCachedShopInfo, type ShopInfo } from '../../services/shopInfo.js';
 import { AuthCredentialsModal } from '../shared/AuthCredentialsModal.js';
 import { authService } from '../../services/authService.js';
@@ -22,10 +22,30 @@ export const ShopSettingsPanel: React.FC = () => {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAuthConfigured, setIsAuthConfigured] = useState<boolean>(authService.isConfigured());
 
+  // External Storage Backup config
+  const [externalBackupPath, setExternalBackupPath] = useState('');
+  const [autoBackupOnZ, setAutoBackupOnZ] = useState(false);
+  const [testingPath, setTestingPath] = useState(false);
+  const [savingStorage, setSavingStorage] = useState(false);
+  const [backingUpNow, setBackingUpNow] = useState(false);
+  const [storageStatusMsg, setStorageStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
   useEffect(() => {
     loadSettings();
+    loadStorageSettings();
     authService.syncStatus().then(st => setIsAuthConfigured(st.configured));
   }, []);
+
+  const loadStorageSettings = async () => {
+    try {
+      const res = await fetch('/api/settings/storage');
+      if (res.ok) {
+        const data = await res.json();
+        setExternalBackupPath(data.external_backup_path || '');
+        setAutoBackupOnZ(data.auto_backup_on_z_report === '1');
+      }
+    } catch {}
+  };
 
   const loadSettings = async () => {
     try {
@@ -110,6 +130,77 @@ export const ShopSettingsPanel: React.FC = () => {
     } finally {
       isSavingRef.current = false;
       setIsSaving(false);
+    }
+  };
+
+  const handleTestPath = async () => {
+    if (!externalBackupPath.trim()) {
+      setStorageStatusMsg({ type: 'error', text: 'Veuillez saisir un chemin de dossier.' });
+      return;
+    }
+    setTestingPath(true);
+    setStorageStatusMsg(null);
+    try {
+      const res = await fetch('/api/backups/test-path', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: externalBackupPath.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.accessible) {
+        throw new Error(data.error || 'Dossier inaccessible en écriture.');
+      }
+      setStorageStatusMsg({ type: 'success', text: 'Accès en écriture validé avec succès !' });
+    } catch (err: any) {
+      setStorageStatusMsg({ type: 'error', text: err.message || 'Échec du test d\'accès.' });
+    } finally {
+      setTestingPath(false);
+    }
+  };
+
+  const handleSaveStorage = async () => {
+    setSavingStorage(true);
+    setStorageStatusMsg(null);
+    try {
+      const res = await fetch('/api/settings/storage', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          external_backup_path: externalBackupPath.trim(),
+          auto_backup_on_z_report: autoBackupOnZ ? '1' : '0'
+        })
+      });
+      if (!res.ok) throw new Error('Échec d\'enregistrement');
+      setStorageStatusMsg({ type: 'success', text: 'Paramètres de sauvegarde externe enregistrés.' });
+      setTimeout(() => setStorageStatusMsg(null), 3500);
+    } catch (err: any) {
+      setStorageStatusMsg({ type: 'error', text: err.message || 'Erreur enregistrement.' });
+    } finally {
+      setSavingStorage(false);
+    }
+  };
+
+  const handleManualBackupNow = async () => {
+    if (!externalBackupPath.trim()) {
+      setStorageStatusMsg({ type: 'error', text: 'Veuillez configurer un chemin de destination.' });
+      return;
+    }
+    setBackingUpNow(true);
+    setStorageStatusMsg(null);
+    try {
+      const res = await fetch('/api/backups/external', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ destination_dir: externalBackupPath.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur lors de la sauvegarde');
+      setStorageStatusMsg({ type: 'success', text: `Sauvegarde réussie : ${data.backup?.filename || 'OK'}` });
+      setTimeout(() => setStorageStatusMsg(null), 4000);
+    } catch (err: any) {
+      setStorageStatusMsg({ type: 'error', text: err.message || 'Échec de sauvegarde' });
+    } finally {
+      setBackingUpNow(false);
     }
   };
 
@@ -347,6 +438,102 @@ export const ShopSettingsPanel: React.FC = () => {
             <KeyRound className="w-3.5 h-3.5 text-blue-400" />
             <span>{isAuthConfigured ? 'Modifier le code PIN / MDP' : 'Configurer le code PIN'}</span>
           </button>
+        </div>
+      </div>
+
+      {/* External Storage & Auto-Backup */}
+      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-xl bg-purple-50 border border-purple-200 flex items-center justify-center text-purple-600">
+            <HardDrive className="w-6 h-6" />
+          </div>
+          <div>
+            <h2 className="text-base font-black text-slate-900">Disque Externe & Sauvegarde Automatique</h2>
+            <p className="text-xs text-slate-600 font-medium mt-0.5">
+              Sauvegardes exportées vers un disque dur externe ou une clé USB montée localement.
+            </p>
+          </div>
+        </div>
+
+        {storageStatusMsg && (
+          <div
+            className={`p-3 rounded-xl border flex items-center gap-2 text-xs font-semibold ${
+              storageStatusMsg.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-rose-50 border-rose-200 text-rose-800'
+            }`}
+          >
+            {storageStatusMsg.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            )}
+            <span>{storageStatusMsg.text}</span>
+          </div>
+        )}
+
+        <div className="space-y-3 pt-2 border-t border-slate-100">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              Chemin du dossier externe (point de montage USB / Disque)
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={externalBackupPath}
+                onChange={e => setExternalBackupPath(e.target.value)}
+                placeholder="/media/cyberhero/USB_BACKUP/jazira_backups"
+                className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-500 text-xs font-mono font-semibold text-slate-900 bg-white"
+              />
+              <button
+                type="button"
+                onClick={handleTestPath}
+                disabled={testingPath || !externalBackupPath.trim()}
+                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 disabled:opacity-50 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors"
+              >
+                <FolderCheck className="w-4 h-4 text-purple-600" />
+                <span>{testingPath ? 'Test...' : 'Tester accès'}</span>
+              </button>
+            </div>
+            <p className="text-pos-badge text-slate-500 mt-1">
+              Spécifiez un répertoire accessible en écriture par le serveur (ex: <code>/media/...</code> ou <code>/mnt/...</code>).
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 pt-2">
+            <input
+              type="checkbox"
+              id="autoBackupOnZ"
+              checked={autoBackupOnZ}
+              onChange={e => setAutoBackupOnZ(e.target.checked)}
+              className="w-4 h-4 text-purple-600 rounded border-slate-300 focus:ring-purple-500"
+            />
+            <label htmlFor="autoBackupOnZ" className="text-xs font-bold text-slate-700 cursor-pointer">
+              Déclencher automatiquement une copie externe à chaque clôture de caisse (Rapport Z)
+            </label>
+          </div>
+
+          <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+            <button
+              type="button"
+              onClick={handleManualBackupNow}
+              disabled={backingUpNow || !externalBackupPath.trim()}
+              className="flex items-center gap-2 px-4 py-2 bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 disabled:opacity-50 rounded-xl text-xs font-bold transition-colors"
+            >
+              <DownloadCloud className="w-4 h-4" />
+              <span>{backingUpNow ? 'Sauvegarde en cours...' : 'Sauvegarder immédiatement sur le disque'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSaveStorage}
+              disabled={savingStorage}
+              className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white disabled:opacity-50 rounded-xl text-xs font-bold transition-colors shadow-sm"
+            >
+              <Save className="w-4 h-4" />
+              <span>{savingStorage ? 'Enregistrement...' : 'Enregistrer la destination'}</span>
+            </button>
+          </div>
         </div>
       </div>
 

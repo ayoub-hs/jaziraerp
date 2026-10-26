@@ -100,6 +100,8 @@ customersRouter.post('/', (req: Request, res: Response) => {
     name,
     phone = null,
     address = null,
+    matricule_fiscal = null,
+    email = null,
     type = 'RETAIL',
     reseller_discount_percent = 0,
     wallet_balance = 0,
@@ -135,9 +137,22 @@ customersRouter.post('/', (req: Request, res: Response) => {
 
   const createTx = db.transaction(() => {
     db.prepare(`
-      INSERT INTO customers (id, name, phone, address, type, reseller_discount_percent, wallet_balance, credit_limit, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, name.trim(), phone, address, type, discount, wallet, creditLimitVal, now, now);
+      INSERT INTO customers (id, name, phone, address, matricule_fiscal, email, type, reseller_discount_percent, wallet_balance, credit_limit, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      name.trim(),
+      phone ? String(phone).trim() : null,
+      address ? String(address).trim() : null,
+      matricule_fiscal ? String(matricule_fiscal).trim() : null,
+      email ? String(email).trim() : null,
+      type,
+      discount,
+      wallet,
+      creditLimitVal,
+      now,
+      now
+    );
 
     // Opening wallet balance is store credit, not register cash: log it as
     // TOP_UP "Solde initial" so the statement ledger reconciles. No cash movement.
@@ -156,7 +171,7 @@ customersRouter.post('/', (req: Request, res: Response) => {
 
 // PUT /api/customers/:id - update customer info
 customersRouter.put('/:id', (req: Request, res: Response) => {
-  const { name, phone, address, type, reseller_discount_percent, credit_limit } = req.body;
+  const { name, phone, address, matricule_fiscal, email, type, reseller_discount_percent, credit_limit } = req.body;
   const db = getDb();
 
   const existing: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
@@ -185,6 +200,8 @@ customersRouter.put('/:id', (req: Request, res: Response) => {
     SET name = COALESCE(?, name),
         phone = ?,
         address = ?,
+        matricule_fiscal = ?,
+        email = ?,
         type = COALESCE(?, type),
         reseller_discount_percent = COALESCE(?, reseller_discount_percent),
         credit_limit = ?,
@@ -194,6 +211,8 @@ customersRouter.put('/:id', (req: Request, res: Response) => {
     name !== undefined ? name.trim() : null,
     phone !== undefined ? (phone ? String(phone).trim() : null) : existing.phone,
     address !== undefined ? (address ? String(address).trim() : null) : existing.address,
+    matricule_fiscal !== undefined ? (matricule_fiscal ? String(matricule_fiscal).trim() : null) : existing.matricule_fiscal,
+    email !== undefined ? (email ? String(email).trim() : null) : existing.email,
     type !== undefined ? type : null,
     reseller_discount_percent !== undefined ? Number(reseller_discount_percent) : null,
     creditLimitVal,

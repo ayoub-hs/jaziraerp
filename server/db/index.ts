@@ -43,7 +43,11 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('raw_materials', 'active', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('customers', 'active', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('customers', 'credit_limit', 'REAL DEFAULT NULL');
+  ensureColumn('customers', 'matricule_fiscal', 'TEXT');
+  ensureColumn('customers', 'email', 'TEXT');
   ensureColumn('suppliers', 'active', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('suppliers', 'matricule_fiscal', 'TEXT');
+  ensureColumn('suppliers', 'email', 'TEXT');
   ensureColumn('container_types', 'active', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('sale_items', 'catalog_unit_price', 'REAL');
   ensureColumn('register_cash_movements', 'expense_id', 'TEXT REFERENCES general_expenses(id) ON DELETE SET NULL');
@@ -53,6 +57,13 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('products', 'publisher', 'TEXT');
   ensureColumn('products', 'is_service', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('production_batches', 'batch_volume', 'REAL');
+  ensureColumn('sales', 'check_paid', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'card_paid', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'check_number', 'TEXT');
+  ensureColumn('sales', 'check_bank', 'TEXT');
+  ensureColumn('sales', 'card_reference', 'TEXT');
+  ensureColumn('sales', 'cashier_id', 'TEXT');
+  ensureColumn('sales', 'cashier_name', 'TEXT');
 
   // Execute schema initialization
   const schemaPath = path.join(__dirname, 'schema.sql');
@@ -208,8 +219,15 @@ export function getDb(customPath?: string): DatabaseType {
     }
     // Always ensure the dedicated 'Livraison' counter exists idempotently
     db.prepare("INSERT OR IGNORE INTO counters (id, name, is_active, created_at) VALUES ('counter-delivery', 'Livraison', 1, ?)").run(now);
+
+    const cashierCount: any = db.prepare('SELECT COUNT(*) as count FROM cashiers').get();
+    if (cashierCount && cashierCount.count === 0) {
+      const insertCashier = db.prepare('INSERT OR IGNORE INTO cashiers (id, name, pin, role, active, created_at) VALUES (?, ?, ?, ?, 1, ?)');
+      insertCashier.run('cashier-1', 'Caissier Principal', '1234', 'CASHIER', now);
+      insertCashier.run('cashier-admin', 'Administrateur', '0000', 'ADMIN', now);
+    }
   } catch {
-    // Ignore if counters table not yet created
+    // Ignore if counters or cashiers table not yet created
   }
 
   if (!customPath) {

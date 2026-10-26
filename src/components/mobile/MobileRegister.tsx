@@ -1832,7 +1832,13 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             cash_paid: tender.cash_paid,
             cash_tendered: tender.cash_tendered !== undefined ? tender.cash_tendered : tender.cash_paid,
             wallet_paid: tender.wallet_paid,
-            credit_amount: tender.credit_amount
+            credit_amount: tender.credit_amount,
+            check_paid: tender.check_paid || 0,
+            card_paid: tender.card_paid || 0,
+            check_number: tender.check_number || null,
+            check_bank: tender.check_bank || null,
+            check_due_date: tender.check_due_date || null,
+            card_reference: tender.card_reference || null
           };
           const result = await onProcessSale(payload);
           onRefreshData();

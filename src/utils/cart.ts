@@ -125,24 +125,40 @@ export function buildPaymentPayload(
   totalTTC: number,
   cashTendered: number,
   wallet: number = 0,
-  credit: number = 0
-): { cash_paid: number; cash_tendered: number; wallet_paid: number; credit_amount: number } {
+  credit: number = 0,
+  check: number = 0,
+  card: number = 0
+): {
+  cash_paid: number;
+  cash_tendered: number;
+  wallet_paid: number;
+  credit_amount: number;
+  check_paid?: number;
+  card_paid?: number;
+} {
   const total = roundMoney(Math.max(0, totalTTC || 0));
   const walletPaid = roundMoney(Math.max(0, wallet || 0));
   const creditAmount = roundMoney(Math.max(0, credit || 0));
+  const checkPaid = roundMoney(Math.max(0, check || 0));
+  const cardPaid = roundMoney(Math.max(0, card || 0));
   const tendered = roundMoney(Math.max(0, cashTendered || 0));
-  const applied = roundMoney(Math.max(0, total - walletPaid - creditAmount));
-  return {
+  const applied = roundMoney(Math.max(0, total - walletPaid - creditAmount - checkPaid - cardPaid));
+  const payload: any = {
     cash_paid: roundMoney(Math.min(applied, tendered)),
     cash_tendered: tendered,
     wallet_paid: walletPaid,
     credit_amount: creditAmount
   };
+  if (checkPaid > 0) payload.check_paid = checkPaid;
+  if (cardPaid > 0) payload.card_paid = cardPaid;
+  return payload;
 }
 
 export interface SplitPaymentOptions {
   rawCashString?: string;
   highChangeConfirmed?: boolean;
+  checkPaid?: number;
+  cardPaid?: number;
 }
 
 export interface SplitPaymentResult {
@@ -166,6 +182,8 @@ export function validateSplitPayment(
   const cash = roundMoney(Math.max(0, cashPaid || 0));
   const wallet = roundMoney(Math.max(0, walletPaid || 0));
   const credit = roundMoney(Math.max(0, creditAmount || 0));
+  const check = roundMoney(Math.max(0, options?.checkPaid || 0));
+  const card = roundMoney(Math.max(0, options?.cardPaid || 0));
 
   // 1. Guard against barcode scanned into cash input: integer part > 7 digits
   const rawCashStr = options?.rawCashString !== undefined
@@ -210,11 +228,11 @@ export function validateSplitPayment(
     return { valid: false, error: 'Cannot issue credit ticket for anonymous customer', changeDue: 0 };
   }
 
-  const nonCashTotal = roundMoney(wallet + credit);
+  const nonCashTotal = roundMoney(wallet + credit + check + card);
   if (nonCashTotal > totalTTC) {
     return {
       valid: false,
-      error: 'Wallet and credit amount cannot exceed total purchase amount',
+      error: 'Les paiements non-espèces (chèque, carte, portefeuille, crédit) ne peuvent excéder le total.',
       changeDue: 0
     };
   }

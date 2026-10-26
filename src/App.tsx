@@ -4,7 +4,8 @@ import type {
   ProductFamily, 
   Customer, 
   ContainerType, 
-  RegisterSession 
+  RegisterSession,
+  Cashier
 } from './types/index.js';
 import { syncManager, type SyncState } from './services/syncManager.js';
 import { newRequestId } from './services/idempotency.js';
@@ -14,6 +15,7 @@ import { DesktopPos } from './components/desktop/DesktopPos.js';
 import { MobileRegister } from './components/mobile/MobileRegister.js';
 import { Backoffice } from './components/backoffice/Backoffice.js';
 import { SessionModal } from './components/shared/SessionModal.js';
+import { CashierSwitchModal } from './components/shared/CashierSwitchModal.js';
 import { CashMovementModal } from './components/shared/CashMovementModal.js';
 import { ReceiptPrintModal } from './components/shared/ReceiptPrintModal.js';
 import { InvoicePrintModal } from './components/shared/InvoicePrintModal.js';
@@ -53,6 +55,15 @@ export default function App() {
   const [printInvoiceSaleId, setPrintInvoiceSaleId] = useState<string | null>(null);
   const [printDeliveryNoteSaleId, setPrintDeliveryNoteSaleId] = useState<string | null>(null);
   const [isLocked, setIsLocked] = useState<boolean>(authService.isLocked());
+  const [currentCashier, setCurrentCashier] = useState<Cashier | null>(() => {
+    try {
+      const saved = localStorage.getItem('aljazira_current_cashier');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [isCashierSwitchOpen, setIsCashierSwitchOpen] = useState(false);
   const [pwaUpdateReload, setPwaUpdateReload] = useState<(() => void) | null>(null);
   // Native mobile only: no same-origin server until the cashier saves its URL.
   const [serverUrl, setServerUrl] = useState<string>(() => getServerUrl());
@@ -92,6 +103,21 @@ export default function App() {
   useEffect(() => {
     loadAllData();
     fetchShopInfo();
+    fetch('/api/cashiers')
+      .then(r => r.json())
+      .then(cashiers => {
+        if (Array.isArray(cashiers) && cashiers.length > 0) {
+          setCurrentCashier(prev => {
+            if (prev) return prev;
+            const active = cashiers.find((c: any) => c.active !== 0) || cashiers[0];
+            try {
+              localStorage.setItem('aljazira_current_cashier', JSON.stringify(active));
+            } catch {}
+            return active;
+          });
+        }
+      })
+      .catch(() => {});
   }, []);
 
   // Responsive default view detection (if mobile screen on load, default to MOBILE_REGISTER)
@@ -255,6 +281,7 @@ export default function App() {
       ...saleData,
       session_id: activeSession.id,
       register_session_id: activeSession.id,
+      cashier_id: currentCashier?.id || null,
       client_request_id: clientRequestId
     };
 
@@ -355,6 +382,8 @@ export default function App() {
         currentView={currentView}
         onSelectView={setCurrentView}
         activeSession={activeSession}
+        currentCashier={currentCashier}
+        onOpenCashierSwitch={() => setIsCashierSwitchOpen(true)}
         openSessions={openSessions}
         onSelectSession={sess => setActiveSession(sess)}
         syncState={syncState}
@@ -441,6 +470,19 @@ export default function App() {
         onSessionUpdated={loadAllData}
         currentView={currentView}
         onSelectSession={sess => setActiveSession(sess)}
+      />
+
+      {/* Cashier Quick Switch Modal (PIN profile switcher) */}
+      <CashierSwitchModal
+        isOpen={isCashierSwitchOpen}
+        onClose={() => setIsCashierSwitchOpen(false)}
+        currentCashier={currentCashier}
+        onSelectCashier={c => {
+          setCurrentCashier(c);
+          try {
+            localStorage.setItem('aljazira_current_cashier', JSON.stringify(c));
+          } catch {}
+        }}
       />
 
       {/* Cash Movement Modal (Float / Expense) */}

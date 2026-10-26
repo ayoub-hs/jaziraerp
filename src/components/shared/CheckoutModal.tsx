@@ -11,7 +11,9 @@ import {
   AlertCircle,
   Package,
   Tag,
-  Truck
+  Truck,
+  Landmark,
+  Layers
 } from 'lucide-react';
 import type { Customer, CartItem, RegisterSession } from '../../types/index.js';
 import { calculateCartTotals, validateSplitPayment, buildPaymentPayload, calculateContainersNeeded } from '../../utils/cart.js';
@@ -35,6 +37,12 @@ interface CheckoutModalProps {
     cash_tendered: number;
     wallet_paid: number;
     credit_amount: number;
+    check_paid?: number;
+    card_paid?: number;
+    check_number?: string;
+    check_bank?: string;
+    check_due_date?: string;
+    card_reference?: string;
     total_discount?: number;
   }) => Promise<{ sale_id: string; receipt_number: string } | null>;
   onPrintReceipt: (saleId: string) => void;
@@ -62,9 +70,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const totals = calculateCartTotals(items, saleDiscount);
   const totalTTC = totals.totalTTC;
 
+  const [paymentMode, setPaymentMode] = useState<'CASH' | 'CHECK' | 'CARD' | 'SPLIT'>('CASH');
   const [cashPaid, setCashPaid] = useState<string>('');
   const [walletPaid, setWalletPaid] = useState<string>('');
   const [creditAmount, setCreditAmount] = useState<string>('');
+  const [checkPaid, setCheckPaid] = useState<string>('0.000');
+  const [checkNumber, setCheckNumber] = useState<string>('');
+  const [checkBank, setCheckBank] = useState<string>('');
+  const [checkDueDate, setCheckDueDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [cardPaid, setCardPaid] = useState<string>('0.000');
+  const [cardReference, setCardReference] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [changeDue, setChangeDue] = useState<number>(0);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -80,9 +95,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   // Initialize tender when modal opens & auto-focus
   useEffect(() => {
     if (isOpen) {
+      setPaymentMode('CASH');
       setCashPaid(totalTTC.toFixed(3));
       setWalletPaid('0.000');
       setCreditAmount('0.000');
+      setCheckPaid('0.000');
+      setCheckNumber('');
+      setCheckBank('');
+      setCheckDueDate(new Date().toISOString().split('T')[0]);
+      setCardPaid('0.000');
+      setCardReference('');
       setValidationError(null);
       setScannerError(null);
       setChangeDue(0);
@@ -134,10 +156,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     const cash = parseFloat(cashPaid) || 0;
     const wallet = parseFloat(walletPaid) || 0;
     const credit = parseFloat(creditAmount) || 0;
+    const check = parseFloat(checkPaid) || 0;
+    const card = parseFloat(cardPaid) || 0;
 
     const res = validateSplitPayment(totalTTC, cash, wallet, credit, customer, {
       rawCashString: cashPaid,
-      highChangeConfirmed
+      highChangeConfirmed,
+      checkPaid: check,
+      cardPaid: card
     });
     if (!res.valid) {
       setValidationError(res.error || 'Invalid payment amounts');
@@ -146,11 +172,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setValidationError(null);
       setChangeDue(res.changeDue);
     }
-  }, [cashPaid, walletPaid, creditAmount, totalTTC, customer, isOpen, completedSale, highChangeConfirmed, scannerError]);
+  }, [cashPaid, walletPaid, creditAmount, checkPaid, cardPaid, totalTTC, customer, isOpen, completedSale, highChangeConfirmed, scannerError]);
 
   // Dynamic banknote options for quick cash tender
-  const currentWallet = parseFloat(walletPaid) || 0;
-  const cashRemaining = Math.max(0, roundMoney(totalTTC - currentWallet));
+  const nonCashPaidSoFar = (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0);
+  const cashRemaining = Math.max(0, roundMoney(totalTTC - nonCashPaidSoFar));
 
   const quickCashOptions = useMemo(() => {
     if (cashRemaining <= 0) return [];
@@ -214,9 +240,33 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     };
     window.addEventListener('keydown', handleModalKeyDown);
     return () => window.removeEventListener('keydown', handleModalKeyDown);
-  }, [isOpen, completedSale, validationError, activeSession, cashPaid, walletPaid, creditAmount, totalTTC, highChangeConfirmed]);
+  }, [isOpen, completedSale, validationError, activeSession, cashPaid, walletPaid, creditAmount, checkPaid, cardPaid, totalTTC, highChangeConfirmed]);
 
   if (!isOpen) return null;
+
+  const handleSelectPaymentMode = (mode: 'CASH' | 'CHECK' | 'CARD' | 'SPLIT') => {
+    setPaymentMode(mode);
+    setValidationError(null);
+    if (mode === 'CASH') {
+      setCashPaid(totalTTC.toFixed(3));
+      setCheckPaid('0.000');
+      setCardPaid('0.000');
+      setWalletPaid('0.000');
+      setCreditAmount('0.000');
+    } else if (mode === 'CHECK') {
+      setCheckPaid(totalTTC.toFixed(3));
+      setCashPaid('0.000');
+      setCardPaid('0.000');
+      setWalletPaid('0.000');
+      setCreditAmount('0.000');
+    } else if (mode === 'CARD') {
+      setCardPaid(totalTTC.toFixed(3));
+      setCashPaid('0.000');
+      setCheckPaid('0.000');
+      setWalletPaid('0.000');
+      setCreditAmount('0.000');
+    }
+  };
 
   const handleQuickCash = (amount: number) => {
     setCashPaid(amount.toFixed(3));
@@ -243,8 +293,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   const handleApplyCredit = () => {
     if (!customer) return;
-    const currentW = parseFloat(walletPaid) || 0;
-    const remaining = Math.max(0, roundMoney(totalTTC - currentW));
+    const otherNonCash = (parseFloat(walletPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0);
+    const remaining = Math.max(0, roundMoney(totalTTC - otherNonCash));
     setCreditAmount(remaining.toFixed(3));
     setCashPaid('0.000');
     setHighChangeConfirmed(false);
@@ -268,10 +318,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
     const wallet = parseFloat(walletPaid) || 0;
     const credit = parseFloat(creditAmount) || 0;
+    const check = parseFloat(checkPaid) || 0;
+    const card = parseFloat(cardPaid) || 0;
 
     const res = validateSplitPayment(totalTTC, cash, wallet, credit, customer, {
       rawCashString: cashPaid,
-      highChangeConfirmed
+      highChangeConfirmed,
+      checkPaid: check,
+      cardPaid: card
     });
     if (!res.valid) {
       setValidationError(res.error || 'Validation failed');
@@ -286,9 +340,13 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
-      const payload = buildPaymentPayload(totalTTC, cash, wallet, credit);
+      const payload = buildPaymentPayload(totalTTC, cash, wallet, credit, check, card);
       const result = await onCompleteSale({
         ...payload,
+        check_number: check > 0 ? checkNumber.trim() || undefined : undefined,
+        check_bank: check > 0 ? checkBank.trim() || undefined : undefined,
+        check_due_date: check > 0 ? checkDueDate || undefined : undefined,
+        card_reference: card > 0 ? cardReference.trim() || undefined : undefined,
         total_discount: saleDiscount || 0
       });
       if (result) {
@@ -577,77 +635,253 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 );
               })()}
 
-              {/* Quick Cash Buttons */}
+              {/* Payment Mode Selector Tabs */}
               <div>
                 <label className="text-pos-caption font-bold text-slate-700 mb-1.5 block">
-                  Espèces rapides
+                  Mode de règlement
                 </label>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      const currentWallet = parseFloat(walletPaid) || 0;
-                      const remaining = Math.max(0, roundMoney(totalTTC - currentWallet));
-                      setCashPaid(remaining.toFixed(3));
-                      setCreditAmount('0.000');
-                    }}
-                    className="py-2.5 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg text-sm font-bold border border-emerald-200 transition-colors shadow-xs min-h-[44px]"
+                    onClick={() => handleSelectPaymentMode('CASH')}
+                    className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
+                      paymentMode === 'CASH'
+                        ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
                   >
-                    Exact {(parseFloat(walletPaid) || 0) > 0 ? `(${formatMoney(Math.max(0, roundMoney(totalTTC - (parseFloat(walletPaid) || 0))))})` : ''}
+                    <Banknote className="w-4 h-4" />
+                    <span>Espèces</span>
                   </button>
-                  {quickCashOptions.map(amount => (
-                    <button
-                      key={amount}
-                      type="button"
-                      onClick={() => handleQuickCash(amount)}
-                      className="py-2.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-sm font-bold border border-slate-200 transition-colors min-h-[44px]"
-                    >
-                      {amount} DT
-                    </button>
-                  ))}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPaymentMode('CHECK')}
+                    className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
+                      paymentMode === 'CHECK'
+                        ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    <Landmark className="w-4 h-4" />
+                    <span>Chèque</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPaymentMode('CARD')}
+                    className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
+                      paymentMode === 'CARD'
+                        ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    <span>Carte CB</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPaymentMode('SPLIT')}
+                    className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
+                      paymentMode === 'SPLIT'
+                        ? 'bg-emerald-700 text-white border-emerald-800 shadow-sm'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
+                    }`}
+                  >
+                    <Layers className="w-4 h-4" />
+                    <span>Mixte</span>
+                  </button>
                 </div>
               </div>
 
-              {/* Split Tender Inputs */}
-              <div className="space-y-3">
-                {/* Cash Tender */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                      <Banknote className="w-4 h-4 text-emerald-600" />
-                      Espèces reçues (DT) — Entrée pour valider
+              {/* Cash Section: visible when CASH or SPLIT */}
+              {(paymentMode === 'CASH' || paymentMode === 'SPLIT') && (
+                <div className="space-y-2">
+                  <label className="text-pos-caption font-bold text-slate-700 block">
+                    Espèces rapides
+                  </label>
+                  <div className="grid grid-cols-4 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const currentWallet = parseFloat(walletPaid) || 0;
+                        const otherNonCash = currentWallet + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0) + (parseFloat(creditAmount) || 0);
+                        const remaining = Math.max(0, roundMoney(totalTTC - otherNonCash));
+                        setCashPaid(remaining.toFixed(3));
+                      }}
+                      className="py-2.5 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg text-sm font-bold border border-emerald-200 transition-colors shadow-xs min-h-[44px]"
+                    >
+                      Exact {nonCashPaidSoFar > 0 ? `(${formatMoney(cashRemaining)})` : ''}
+                    </button>
+                    {quickCashOptions.map(amount => (
+                      <button
+                        key={amount}
+                        type="button"
+                        onClick={() => handleQuickCash(amount)}
+                        className="py-2.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-sm font-bold border border-slate-200 transition-colors min-h-[44px]"
+                      >
+                        {amount} DT
+                      </button>
+                    ))}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                        <Banknote className="w-4 h-4 text-emerald-600" />
+                        Espèces reçues (DT) — Entrée pour valider
+                      </span>
+                      {customer && ((parseFloat(walletPaid) || 0) > 0 || (parseFloat(creditAmount) || 0) > 0) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const currentWallet = parseFloat(walletPaid) || 0;
+                            const remaining = Math.max(0, roundMoney(totalTTC - currentWallet));
+                            setCashPaid(remaining.toFixed(3));
+                            setCreditAmount('0.000');
+                          }}
+                          className="text-xs font-bold text-emerald-700 bg-emerald-100 hover:bg-emerald-200 px-2 py-0.5 rounded transition-colors"
+                        >
+                          Payer le reste ({formatMoney(Math.max(0, roundMoney(totalTTC - (parseFloat(walletPaid) || 0))))})
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      ref={cashInputRef}
+                      type="number"
+                      step="0.001"
+                      min="0"
+                      value={cashPaid}
+                      onFocus={e => e.target.select()}
+                      onChange={e => {
+                        setCashPaid(e.target.value);
+                        setHighChangeConfirmed(false);
+                        if (scannerError) setScannerError(null);
+                      }}
+                      className="w-full text-pos-input font-bold font-mono px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                      placeholder="0.000"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Check Section: visible when CHECK or SPLIT */}
+              {(paymentMode === 'CHECK' || paymentMode === 'SPLIT') && (
+                <div className="bg-sky-50/70 border border-sky-200 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-sky-950 flex items-center gap-1.5">
+                      <Landmark className="w-4 h-4 text-sky-600" />
+                      Règlement par Chèque
                     </span>
-                    {customer && ((parseFloat(walletPaid) || 0) > 0 || (parseFloat(creditAmount) || 0) > 0) && (
+                    {paymentMode === 'SPLIT' && (
                       <button
                         type="button"
                         onClick={() => {
-                          const currentWallet = parseFloat(walletPaid) || 0;
-                          const remaining = Math.max(0, roundMoney(totalTTC - currentWallet));
-                          setCashPaid(remaining.toFixed(3));
-                          setCreditAmount('0.000');
+                          const other = (parseFloat(cashPaid) || 0) + (parseFloat(cardPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
+                          setCheckPaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
                         }}
-                        className="text-xs font-bold text-emerald-700 bg-emerald-100 hover:bg-emerald-200 px-2 py-0.5 rounded transition-colors"
+                        className="text-xs font-bold text-sky-700 bg-sky-100 hover:bg-sky-200 px-2 py-0.5 rounded transition-colors"
                       >
-                        Payer le reste ({formatMoney(Math.max(0, roundMoney(totalTTC - (parseFloat(walletPaid) || 0))))})
+                        Solde restant
                       </button>
                     )}
                   </div>
-                  <input
-                    ref={cashInputRef}
-                    type="number"
-                    step="0.001"
-                    min="0"
-                    value={cashPaid}
-                    onFocus={e => e.target.select()}
-                    onChange={e => {
-                      setCashPaid(e.target.value);
-                      setHighChangeConfirmed(false);
-                      if (scannerError) setScannerError(null);
-                    }}
-                    className="w-full text-pos-input font-bold font-mono px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                    placeholder="0.000"
-                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-pos-caption font-bold text-slate-700 block mb-0.5">Montant chèque (DT)</label>
+                      <input
+                        type="number"
+                        step="0.001"
+                        min="0"
+                        value={checkPaid}
+                        onFocus={e => e.target.select()}
+                        onChange={e => setCheckPaid(e.target.value)}
+                        className="w-full text-base font-bold font-mono px-3 py-1.5 border border-sky-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none bg-white"
+                        placeholder="0.000"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-pos-caption font-bold text-slate-700 block mb-0.5">N° de chèque</label>
+                      <input
+                        type="text"
+                        value={checkNumber}
+                        onChange={e => setCheckNumber(e.target.value)}
+                        className="w-full text-sm font-semibold px-3 py-1.5 border border-sky-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none bg-white"
+                        placeholder="ex: 1234567"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-pos-caption font-bold text-slate-700 block mb-0.5">Banque émettrice</label>
+                      <input
+                        type="text"
+                        value={checkBank}
+                        onChange={e => setCheckBank(e.target.value)}
+                        className="w-full text-sm font-semibold px-3 py-1.5 border border-sky-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none bg-white"
+                        placeholder="ex: BIAT, BNA, Attijari..."
+                      />
+                    </div>
+                    <div>
+                      <label className="text-pos-caption font-bold text-slate-700 block mb-0.5">Date d'échéance</label>
+                      <input
+                        type="date"
+                        value={checkDueDate}
+                        onChange={e => setCheckDueDate(e.target.value)}
+                        className="w-full text-sm font-semibold px-3 py-1.5 border border-sky-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:outline-none bg-white"
+                      />
+                    </div>
+                  </div>
                 </div>
+              )}
+
+              {/* Card Section: visible when CARD or SPLIT */}
+              {(paymentMode === 'CARD' || paymentMode === 'SPLIT') && (
+                <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+                      <CreditCard className="w-4 h-4 text-indigo-600" />
+                      Règlement par Carte Bancaire (TPE)
+                    </span>
+                    {paymentMode === 'SPLIT' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const other = (parseFloat(cashPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
+                          setCardPaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
+                        }}
+                        className="text-xs font-bold text-indigo-700 bg-indigo-100 hover:bg-indigo-200 px-2 py-0.5 rounded transition-colors"
+                      >
+                        Solde restant
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-pos-caption font-bold text-slate-700 block mb-0.5">Montant carte (DT)</label>
+                      <input
+                        type="number"
+                        step="0.001"
+                        min="0"
+                        value={cardPaid}
+                        onFocus={e => e.target.select()}
+                        onChange={e => setCardPaid(e.target.value)}
+                        className="w-full text-base font-bold font-mono px-3 py-1.5 border border-indigo-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white"
+                        placeholder="0.000"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-pos-caption font-bold text-slate-700 block mb-0.5">Réf. transaction / TPE (optionnel)</label>
+                      <input
+                        type="text"
+                        value={cardReference}
+                        onChange={e => setCardReference(e.target.value)}
+                        className="w-full text-sm font-semibold px-3 py-1.5 border border-indigo-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:outline-none bg-white"
+                        placeholder="ex: AUT-987654"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Split Tender Inputs (Wallet and Credit) */}
+              <div className="space-y-3">
 
                 {/* Customer Wallet */}
                 {customer && (

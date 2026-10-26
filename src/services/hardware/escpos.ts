@@ -271,15 +271,21 @@ export interface ZReportSessionData {
   printed_at?: string;
 }
 
+export interface ZReportOptions {
+  isXReport?: boolean;
+}
+
 /**
- * Formats a thermal Z-Report (clôture de caisse) slip for 58mm or 80mm printers.
+ * Formats a thermal Z-Report (clôture de caisse) or X-Report (situation provisoire) slip for 58mm or 80mm printers.
  * Built ONLY from figures registerService already returns.
  */
 export function formatZReport(
   sessionData: ZReportSessionData,
   width: 58 | 80 = 58,
-  shopInfo?: EscPosShopInfo
+  shopInfo?: EscPosShopInfo,
+  options?: ZReportOptions
 ): Uint8Array {
+  const isX = Boolean(options?.isXReport);
   const currentShop = getShopInfo();
   const info = {
     name: shopInfo?.name !== undefined ? shopInfo.name : currentShop.shop_name,
@@ -320,7 +326,7 @@ export function formatZReport(
   // Title
   builder
     .bold(true)
-    .line('RAPPORT Z - CLOTURE DE CAISSE')
+    .line(isX ? 'RAPPORT X - SITUATION PROVISOIRE' : 'RAPPORT Z - CLOTURE DE CAISSE')
     .bold(false)
     .divider('-');
 
@@ -331,7 +337,7 @@ export function formatZReport(
     .twoColumns('Session N:', sessionData.session_number)
     .twoColumns('Caisse:', sessionData.counter_name)
     .twoColumns('Ouverture:', formatDateTime(sessionData.opened_at))
-    .twoColumns('Cloture:', sessionData.closed_at ? formatDateTime(sessionData.closed_at) : 'En cours')
+    .twoColumns('Cloture:', isX ? 'En cours (Rapport X)' : (sessionData.closed_at ? formatDateTime(sessionData.closed_at) : 'En cours'))
     .twoColumns('Imprime le:', formatDateTime(printedTime))
     .divider('-');
 
@@ -409,4 +415,16 @@ export function formatZReport(
 
   return builder.toUint8Array();
 }
+
+/**
+ * Convenience helper to format an interim Rapport X (non-closing read-only audit).
+ */
+export function formatXReport(
+  sessionData: ZReportSessionData,
+  width: 58 | 80 = 58,
+  shopInfo?: EscPosShopInfo
+): Uint8Array {
+  return formatZReport(sessionData, width, shopInfo, { isXReport: true });
+}
+
 
