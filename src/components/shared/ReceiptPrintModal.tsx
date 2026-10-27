@@ -171,25 +171,27 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:static print:overflow-visible">
-      <div className="my-auto bg-white rounded-2xl shadow-2xl max-w-sm w-full max-h-[calc(100dvh-1rem)] overflow-hidden flex flex-col border border-slate-200 print:border-none print:shadow-none print:w-auto print:max-w-none print:overflow-visible print:h-auto print:max-h-none">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200 print:p-0 print:bg-white print:static print:overflow-visible">
+      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full max-h-[calc(100dvh-1rem)] overflow-hidden flex flex-col border border-surface-container-highest/60 text-on-surface print:border-none print:shadow-none print:w-auto print:max-w-none print:overflow-visible print:h-auto print:max-h-none">
         {/* Header */}
-        <div className="shrink-0 bg-slate-900 text-white px-4 py-3 flex items-center justify-between print:hidden">
+        <div className="shrink-0 bg-surface-container-low text-on-surface px-4 py-3 flex items-center justify-between border-b border-surface-container-highest/60 print:hidden">
           <div className="flex items-center gap-2">
-            <Printer className="w-4 h-4 text-emerald-400" />
-            <span className="text-sm font-bold">Ticket Thermique 58mm</span>
+            <div className="w-7 h-7 rounded-lg bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
+              <Printer className="w-3.5 h-3.5" />
+            </div>
+            <span className="text-sm font-headline font-bold text-on-surface">Ticket Thermique 58mm</span>
           </div>
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-slate-800 transition-colors"
+            className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Receipt Container */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 bg-slate-100 flex justify-center print:p-0 print:bg-white print:m-0 print:overflow-visible">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 bg-surface-container-lowest flex justify-center print:p-0 print:bg-white print:m-0 print:overflow-visible">
           {loading || !sale ? (
             <div className="py-12 text-center text-xs text-slate-500">Chargement du ticket...</div>
           ) : (
@@ -315,9 +317,9 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="shrink-0 p-3 sm:p-4 bg-white border-t border-slate-200 flex flex-col gap-2 print:hidden">
+        <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex flex-col gap-2 print:hidden">
           {printFeedback && (
-            <div className="text-center text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 py-1.5 px-3 rounded-lg">
+            <div className="text-center text-xs font-bold text-primary bg-primary/15 border border-primary/30 py-1.5 px-3 rounded-xl shadow-xs">
               ✓ {printFeedback}
             </div>
           )}
@@ -325,14 +327,14 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 min-h-[44px] py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors"
+              className="flex-1 min-h-[44px] py-2.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold rounded-xl text-xs transition-colors"
             >
               Fermer
             </button>
             <button
               type="button"
               onClick={handlePrint}
-              className="flex-1 min-h-[44px] py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs shadow transition-colors flex items-center justify-center gap-1.5"
+              className="flex-1 min-h-[44px] py-2.5 bg-primary hover:opacity-90 text-slate-950 font-bold rounded-xl text-xs shadow transition-colors flex items-center justify-center gap-1.5"
             >
               <Printer className="w-3.5 h-3.5" />
               Imprimer (58mm)

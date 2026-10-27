@@ -86,10 +86,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const cashInputRef = useRef<HTMLInputElement>(null);
   const startNextSaleBtnRef = useRef<HTMLButtonElement>(null);
   const [completedSale, setCompletedSale] = useState<{ sale_id: string; receipt_number: string } | null>(null);
+  const [autoAdvanceSeconds, setAutoAdvanceSeconds] = useState<number | null>(null);
   const [isPrintingDirect, setIsPrintingDirect] = useState(false);
   const [printSuccessMessage, setPrintSuccessMessage] = useState<string | null>(null);
   const [highChangeConfirmed, setHighChangeConfirmed] = useState<boolean>(false);
   const [scannerError, setScannerError] = useState<string | null>(null);
+
+  const handleDone = () => {
+    setAutoAdvanceSeconds(null);
+    onSaleDone?.();
+    onClose();
+  };
 
   // Initialize tender when modal opens & auto-focus
   useEffect(() => {
@@ -110,6 +117,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setIsSubmitting(false);
       isSubmittingRef.current = false;
       setCompletedSale(null);
+      setAutoAdvanceSeconds(null);
       setHighChangeConfirmed(false);
       setTimeout(() => {
         cashInputRef.current?.focus();
@@ -127,13 +135,28 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
   }, [completedSale]);
 
+  // Auto-refresh countdown after completed sale (3 seconds)
+  useEffect(() => {
+    if (!completedSale || autoAdvanceSeconds === null) return;
+
+    if (autoAdvanceSeconds <= 0) {
+      handleDone();
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setAutoAdvanceSeconds(prev => (prev !== null && prev > 1 ? prev - 1 : 0));
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [completedSale, autoAdvanceSeconds]);
+
   // Handle hardware / gesture back button
   useEffect(() => {
     if (!isOpen) return;
     return registerBackHandler(() => {
       if (completedSale) {
-        onSaleDone?.();
-        onClose();
+        handleDone();
       } else {
         onClose();
       }
@@ -203,8 +226,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
         if (completedSale) {
           e.preventDefault();
-          onSaleDone?.();
-          onClose();
+          handleDone();
         } else {
           const intPart = cashPaid.split('.')[0].replace(/^[-+]/, '').replace(/^0+/, '') || '0';
           if (intPart.length > 7) {
@@ -228,8 +250,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           }
         }
       } else if (e.key === 'Escape' && !isSubmittingRef.current) {
-        if (!completedSale) {
-          e.preventDefault();
+        e.preventDefault();
+        if (completedSale) {
+          handleDone();
+        } else {
           onClose();
         }
       }
@@ -347,6 +371,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       });
       if (result) {
         setCompletedSale(result);
+        setAutoAdvanceSeconds(3);
       }
     } catch (err: any) {
       setValidationError(err.message || 'Error processing checkout');
@@ -357,6 +382,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   };
 
   const handlePrint58mm = async () => {
+    setAutoAdvanceSeconds(null);
     if (!completedSale) return;
     setIsPrintingDirect(true);
     setPrintSuccessMessage(null);
@@ -471,7 +497,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           )}
           {completedSale && (
             <button
-              onClick={onClose}
+              onClick={handleDone}
               aria-label="Fermer"
               className="text-on-surface-variant hover:text-on-surface min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
             >
@@ -523,7 +549,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onPrintInvoice(completedSale.sale_id)}
+                  onClick={() => {
+                    setAutoAdvanceSeconds(null);
+                    onPrintInvoice(completedSale.sale_id);
+                  }}
                   className="w-full sm:w-auto flex items-center justify-center gap-2 bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/30 font-bold py-2.5 px-4 rounded-xl shadow-md transition-colors text-xs sm:text-sm"
                 >
                   <FileText className="w-4 h-4" />
@@ -532,7 +561,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 {onPrintDeliveryNote && (
                   <button
                     type="button"
-                    onClick={() => onPrintDeliveryNote(completedSale.sale_id)}
+                    onClick={() => {
+                      setAutoAdvanceSeconds(null);
+                      onPrintDeliveryNote(completedSale.sale_id);
+                    }}
                     className="w-full sm:w-auto flex items-center justify-center gap-2 bg-tertiary/15 hover:bg-tertiary/25 text-tertiary border border-tertiary/30 font-bold py-2.5 px-4 rounded-xl shadow-md transition-colors text-xs sm:text-sm"
                   >
                     <Truck className="w-4 h-4" />
@@ -544,7 +576,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <div className="flex justify-center gap-4 text-xs pt-1">
                 <button
                   type="button"
-                  onClick={() => onPrintReceipt(completedSale.sale_id)}
+                  onClick={() => {
+                    setAutoAdvanceSeconds(null);
+                    onPrintReceipt(completedSale.sale_id);
+                  }}
                   className="text-on-surface-variant hover:text-on-surface underline text-xs"
                 >
                   Aperçu écran du ticket
@@ -554,13 +589,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <div className="pt-2">
                 <button
                   ref={startNextSaleBtnRef}
-                  onClick={() => {
-                    onSaleDone?.();
-                    onClose();
-                  }}
-                  className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary font-headline font-bold text-sm shadow-[0_0_20px_rgba(78,222,163,0.35)] transition-all active:scale-[0.98]"
+                  onClick={handleDone}
+                  className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary font-headline font-bold text-sm shadow-[0_0_20px_rgba(78,222,163,0.35)] transition-all active:scale-[0.98] min-h-[44px] inline-flex items-center justify-center gap-2"
                 >
-                  Nouvelle Vente (Entrée)
+                  <span>Nouvelle Vente (Entrée)</span>
+                  {autoAdvanceSeconds !== null && (
+                    <span className="text-xs bg-slate-950/20 px-2 py-0.5 rounded-full font-mono">
+                      {autoAdvanceSeconds}s
+                    </span>
+                  )}
                 </button>
               </div>
             </div>

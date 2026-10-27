@@ -117,14 +117,26 @@ export const CashMovementModal: React.FC<CashMovementModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto">
-      <div className="my-auto bg-white rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden border border-slate-200">
-        <div className="shrink-0 bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-          <h2 className="text-base font-bold">Mouvement de Caisse (Entrée / Sortie)</h2>
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
+      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface">
+        <div className="shrink-0 bg-surface-container-low text-on-surface px-5 py-4 flex items-center justify-between border-b border-surface-container-highest/60">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-[0_0_12px_rgba(78,222,163,0.15)]">
+              {type === 'CASH_OUT' ? (
+                <ArrowUpRight className="w-4 h-4 text-[#ffb4ab]" />
+              ) : (
+                <ArrowDownRight className="w-4 h-4 text-primary" />
+              )}
+            </div>
+            <div>
+              <h2 className="text-base font-headline font-bold text-on-surface">Mouvement de Caisse</h2>
+              <p className="text-[11px] text-on-surface-variant">Entrée / Sortie d'espèces en caisse</p>
+            </div>
+          </div>
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-slate-800 transition-colors"
+            className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -133,35 +145,35 @@ export const CashMovementModal: React.FC<CashMovementModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
           <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
             {/* Movement Type Tabs */}
-            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+            <div className="grid grid-cols-2 gap-2 p-1 bg-surface-container-low rounded-xl border border-surface-container-highest/40">
               <button
                 type="button"
                 onClick={() => setType('CASH_OUT')}
                 className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
                   type === 'CASH_OUT'
-                    ? 'bg-white text-rose-700 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-error-container/20 text-[#ffb4ab] border border-error/30 shadow-xs'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/50'
                 }`}
               >
                 <ArrowUpRight className="w-4 h-4" />
-                Décaissement (Dépense / Retrait)
+                Décaissement (Dépense)
               </button>
               <button
                 type="button"
                 onClick={() => setType('CASH_IN')}
                 className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
                   type === 'CASH_IN'
-                    ? 'bg-white text-emerald-700 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-primary/15 text-primary border border-primary/30 shadow-xs'
+                    : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/50'
                 }`}
               >
                 <ArrowDownRight className="w-4 h-4" />
-                Encaissement (Ajout fond de caisse)
+                Encaissement (Ajout)
               </button>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
                 Montant (DT) *
               </label>
               <input
@@ -173,13 +185,13 @@ export const CashMovementModal: React.FC<CashMovementModalProps> = ({
                 value={amount}
                 onChange={e => setAmount(e.target.value)}
                 placeholder="10.000"
-                className="w-full text-pos-input font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                className="w-full text-pos-input font-bold font-mono px-3 py-2 bg-surface-container-lowest border border-surface-container-highest rounded-xl text-on-surface placeholder:text-on-surface-variant/40 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Motif / Justificatif de dépense *
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                Motif / Justificatif *
               </label>
               <input
                 type="text"
@@ -187,33 +199,33 @@ export const CashMovementModal: React.FC<CashMovementModalProps> = ({
                 value={reason}
                 onChange={e => setReason(e.target.value)}
                 placeholder={type === 'CASH_OUT' ? 'ex. Café, fournitures, entretien...' : 'ex. Ajout de 50 DT en monnaie...'}
-                className="w-full text-sm px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                className="w-full text-sm px-3 py-2 bg-surface-container-lowest border border-surface-container-highest rounded-xl text-on-surface placeholder:text-on-surface-variant/40 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
               />
             </div>
 
             {error && (
-              <div className="flex items-center gap-2 text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl text-xs font-semibold">
+              <div className="flex items-center gap-2 text-error bg-error-container/20 border border-error/30 px-3 py-2 rounded-xl text-xs font-semibold">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
           </div>
 
-          <div className="shrink-0 p-3 sm:p-4 bg-slate-50 border-t border-slate-200 flex gap-3">
+          <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex gap-3">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 min-h-[44px] py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm transition-colors"
+              className="flex-1 min-h-[44px] py-2.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold rounded-xl text-sm transition-colors"
             >
               Annuler
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className={`flex-1 min-h-[44px] py-2.5 text-white font-bold rounded-xl text-sm shadow transition-colors ${
+              className={`flex-1 min-h-[44px] py-2.5 font-bold rounded-xl text-sm shadow transition-colors ${
                 type === 'CASH_OUT'
-                  ? 'bg-rose-700 hover:bg-rose-800'
-                  : 'bg-emerald-700 hover:bg-emerald-800'
+                  ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                  : 'bg-primary hover:opacity-90 text-slate-950'
               }`}
             >
               {submitting

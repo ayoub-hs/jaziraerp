@@ -110,18 +110,23 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-slate-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-md p-4 animate-in fade-in duration-200">
+      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-surface-container-highest/60 text-on-surface">
         {/* Header */}
-        <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <User className="w-5 h-5 text-emerald-400" />
-            <h2 className="text-base font-bold">Changement Rapide de Caissier</h2>
+        <div className="bg-surface-container-low text-on-surface px-5 py-4 flex items-center justify-between border-b border-surface-container-highest/60">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-[0_0_12px_rgba(78,222,163,0.15)]">
+              <User className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-headline font-bold text-on-surface">Changement de Caissier</h2>
+              <p className="text-[11px] text-on-surface-variant">Basculer rapidement de profil de caisse</p>
+            </div>
           </div>
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
+            className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -131,7 +136,7 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
         <div className="p-5 space-y-4">
           {/* Cashier profile selector */}
           <div>
-            <label className="text-xs font-bold text-slate-700 block mb-1.5">
+            <label className="text-xs font-bold text-on-surface-variant block mb-1.5">
               Sélectionnez le caissier :
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -148,21 +153,21 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
                     }}
                     className={`min-h-[48px] p-2.5 rounded-xl border text-left transition-all flex items-center justify-between ${
                       isSelected
-                        ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold shadow-xs'
-                        : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                        ? 'bg-primary/15 border-primary/40 text-on-surface font-bold shadow-xs'
+                        : 'bg-surface-container-low border-surface-container-highest/40 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
                     }`}
                   >
                     <div className="truncate">
                       <div className="text-xs font-bold truncate">{c.name}</div>
-                      <div className="text-pos-badge text-slate-500 font-mono">{c.role}</div>
+                      <div className="text-pos-badge text-on-surface-variant/70 font-mono">{c.role}</div>
                     </div>
-                    {isSelected && <Check className="w-4 h-4 text-emerald-600 shrink-0" />}
+                    {isSelected && <Check className="w-4 h-4 text-primary shrink-0" />}
                   </button>
                 );
               })}
             </div>
             {cashiers.length === 0 && (
-              <p className="text-xs text-slate-500 italic text-center py-2">
+              <p className="text-xs text-on-surface-variant italic text-center py-2">
                 Aucun profil de caissier enregistré dans les paramètres.
               </p>
             )}
@@ -170,7 +175,7 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
 
           {/* PIN display dots */}
           <div className="text-center py-1">
-            <span className="text-xs font-bold text-slate-600 block mb-1">
+            <span className="text-xs font-bold text-on-surface-variant block mb-1">
               Code PIN (4 chiffres)
             </span>
             <div className="flex justify-center gap-3">
@@ -179,8 +184,8 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
                   key={i}
                   className={`w-4 h-4 rounded-full border-2 transition-all ${
                     pin.length > i
-                      ? 'bg-emerald-600 border-emerald-600 scale-110'
-                      : 'border-slate-300 bg-slate-50'
+                      ? 'bg-primary border-primary scale-110 shadow-[0_0_8px_rgba(78,222,163,0.4)]'
+                      : 'border-surface-container-highest bg-surface-container-lowest'
                   }`}
                 />
               ))}
@@ -188,7 +193,7 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
           </div>
 
           {error && (
-            <div className="flex items-center gap-1.5 p-2 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-xs font-semibold">
+            <div className="flex items-center gap-1.5 p-2 bg-error-container/20 border border-error/30 text-error rounded-xl text-xs font-semibold">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -201,7 +206,7 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
                 key={digit}
                 type="button"
                 onClick={() => handleKeyClick(digit)}
-                className="min-h-[50px] bg-slate-100 hover:bg-slate-200 active:bg-slate-300 rounded-xl text-lg font-bold text-slate-800 transition-colors shadow-xs"
+                className="min-h-[50px] bg-surface-container-high hover:bg-surface-container-highest active:bg-surface-container-low rounded-xl text-lg font-bold text-on-surface transition-colors shadow-xs border border-surface-container-highest/40"
               >
                 {digit}
               </button>
@@ -209,21 +214,21 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
             <button
               type="button"
               onClick={handleClear}
-              className="min-h-[50px] bg-slate-200 hover:bg-slate-300 active:bg-slate-400 rounded-xl text-xs font-extrabold text-slate-700 transition-colors"
+              className="min-h-[50px] bg-surface-container-low hover:bg-surface-container-high active:bg-surface-container-lowest rounded-xl text-xs font-extrabold text-on-surface-variant transition-colors border border-surface-container-highest/40"
             >
               C
             </button>
             <button
               type="button"
               onClick={() => handleKeyClick('0')}
-              className="min-h-[50px] bg-slate-100 hover:bg-slate-200 active:bg-slate-300 rounded-xl text-lg font-bold text-slate-800 transition-colors shadow-xs"
+              className="min-h-[50px] bg-surface-container-high hover:bg-surface-container-highest active:bg-surface-container-low rounded-xl text-lg font-bold text-on-surface transition-colors shadow-xs border border-surface-container-highest/40"
             >
               0
             </button>
             <button
               type="button"
               onClick={handleBackspace}
-              className="min-h-[50px] bg-slate-200 hover:bg-slate-300 active:bg-slate-400 rounded-xl text-xs font-extrabold text-slate-700 transition-colors"
+              className="min-h-[50px] bg-surface-container-low hover:bg-surface-container-high active:bg-surface-container-lowest rounded-xl text-xs font-extrabold text-on-surface-variant transition-colors border border-surface-container-highest/40"
             >
               ⌫
             </button>
@@ -233,7 +238,7 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
             type="button"
             disabled={loading || pin.length < 4 || !selectedCashier}
             onClick={handleVerifyAndSwitch}
-            className="w-full min-h-[50px] bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-sm"
+            className="w-full min-h-[50px] bg-primary hover:opacity-90 disabled:bg-surface-container-high disabled:text-on-surface-variant/40 text-slate-950 font-headline font-bold rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-sm"
           >
             <KeyRound className="w-4 h-4" />
             <span>{loading ? 'Vérification...' : 'Valider et basculer'}</span>

@@ -1393,8 +1393,15 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         }}
         onSaleDone={() => {
           setCart([]);
+          setSelectedCustomer(null);
           setSaleDiscount(0);
+          setSearchQuery('');
+          setPriceWarning(null);
           onRefreshData();
+          setTimeout(() => {
+            searchInputRef.current?.focus();
+            searchInputRef.current?.select();
+          }, 60);
         }}
         items={cart}
         customer={selectedCustomer}

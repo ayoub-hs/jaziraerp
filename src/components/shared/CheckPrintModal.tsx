@@ -83,58 +83,58 @@ export const CheckPrintModal: React.FC<CheckPrintModalProps> = ({
   // Physical Tunisian check slip dimensions: 175mm x 80mm
   // In screen preview, scale 1mm = 3.78px approx (or proportional CSS)
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full p-6 space-y-4 my-auto border border-slate-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-md p-4 overflow-y-auto animate-in fade-in duration-200">
+      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-4xl w-full p-6 space-y-4 my-auto border border-surface-container-highest/60 text-on-surface">
         {/* Modal Header */}
-        <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+        <div className="flex items-center justify-between pb-3 border-b border-surface-container-highest/60">
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-              <Printer className="w-5 h-5 text-emerald-600" />
+            <h2 className="text-base sm:text-lg font-headline font-bold text-on-surface flex items-center gap-2">
+              <Printer className="w-5 h-5 text-primary" />
               <span>Impression et Calibrage — {paper.type === 'CHEQUE' ? 'Chèque' : 'Traite'} N° {paper.paper_number}</span>
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-on-surface-variant">
               Ajustement millimétrique X/Y pour alignement précis sur le carnet physique (Format standard 175mm x 80mm).
             </p>
           </div>
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+            className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Calibration Toolbar */}
-        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-4 flex-wrap">
             <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-700">Décalage X (mm) :</span>
+              <span className="font-bold text-on-surface-variant">Décalage X (mm) :</span>
               <input
                 type="number"
                 step="0.5"
                 value={offsetX}
                 onChange={e => setOffsetX(parseFloat(e.target.value) || 0)}
-                className="w-16 px-2 py-1 bg-white border border-slate-300 rounded-lg text-center font-mono font-bold"
+                className="w-16 px-2 py-1 bg-surface-container-lowest border border-surface-container-highest text-on-surface rounded-lg text-center font-mono font-bold focus:border-primary focus:outline-none"
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-700">Décalage Y (mm) :</span>
+              <span className="font-bold text-on-surface-variant">Décalage Y (mm) :</span>
               <input
                 type="number"
                 step="0.5"
                 value={offsetY}
                 onChange={e => setOffsetY(parseFloat(e.target.value) || 0)}
-                className="w-16 px-2 py-1 bg-white border border-slate-300 rounded-lg text-center font-mono font-bold"
+                className="w-16 px-2 py-1 bg-surface-container-lowest border border-surface-container-highest text-on-surface rounded-lg text-center font-mono font-bold focus:border-primary focus:outline-none"
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="font-bold text-slate-700">Lieu d'émission :</span>
+              <span className="font-bold text-on-surface-variant">Lieu d'émission :</span>
               <input
                 type="text"
                 value={city}
                 onChange={e => setCity(e.target.value)}
-                className="w-24 px-2 py-1 bg-white border border-slate-300 rounded-lg font-semibold"
+                className="w-24 px-2 py-1 bg-surface-container-lowest border border-surface-container-highest text-on-surface rounded-lg font-semibold focus:border-primary focus:outline-none"
               />
             </div>
           </div>
@@ -144,15 +144,15 @@ export const CheckPrintModal: React.FC<CheckPrintModalProps> = ({
               type="button"
               onClick={handleSaveCalibration}
               disabled={savingSettings}
-              className="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold rounded-lg transition-colors flex items-center gap-1.5"
+              className="px-3 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold rounded-lg transition-colors flex items-center gap-1.5 min-h-[36px]"
             >
-              <Sliders className="w-3.5 h-3.5" />
+              <Sliders className="w-3.5 h-3.5 text-primary" />
               <span>{savingSettings ? 'Enregistrement...' : saveSuccess ? '✓ Enregistré' : 'Sauvegarder Réglages'}</span>
             </button>
             <button
               type="button"
               onClick={handlePrint}
-              className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg transition-colors shadow flex items-center gap-1.5"
+              className="px-4 py-1.5 bg-primary hover:opacity-90 text-slate-950 font-bold rounded-lg transition-colors shadow flex items-center gap-1.5 min-h-[36px]"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimer sur Chèque</span>
@@ -161,7 +161,7 @@ export const CheckPrintModal: React.FC<CheckPrintModalProps> = ({
         </div>
 
         {/* Physical Check Mockup / Printable Container */}
-        <div className="overflow-x-auto flex justify-center py-4 bg-slate-100 rounded-2xl border border-slate-200">
+        <div className="overflow-x-auto flex justify-center py-4 bg-surface-container-lowest rounded-2xl border border-surface-container-highest/60">
           <div
             id="printable-check-slip"
             className="printable-slip bg-white border-2 border-dashed border-slate-400 shadow-md relative select-none"
