@@ -18,3 +18,7 @@ docs/audit-ui-2026-10/screenshots/*.png
 .env.*.local
 !.env.example
 stitch_omnipos_dynamic_checkout_system/
+test-results/
+playwright-report/
+cypress/screenshots/
+cypress/videos/

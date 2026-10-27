@@ -1928,13 +1928,13 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
       />
 
       {/* FIXED BOTTOM NAVIGATION BAR (4 TABS) */}
-      <nav className="fixed bottom-0 inset-x-0 bg-slate-900 border-t border-slate-800 grid grid-cols-4 h-[calc(var(--nav-h)+var(--sab))] pb-[var(--sab)] z-30 select-none">
+      <nav className="fixed bottom-0 inset-x-0 bg-surface-container-low border-t border-surface-container-highest/60 grid grid-cols-4 h-[calc(var(--nav-h)+var(--sab))] pb-[var(--sab)] z-30 select-none">
         <button
           onClick={() => setActiveTab('REGISTER')}
           className={`flex flex-col items-center justify-center gap-1 min-h-[48px] py-1.5 w-full transition-colors border-t-2 ${
             activeTab === 'REGISTER'
-              ? 'border-emerald-400 text-emerald-400 font-black'
-              : 'border-transparent text-slate-400 hover:text-white font-bold'
+              ? 'border-primary text-primary font-black'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface font-bold'
           }`}
         >
           <ShoppingCart className="w-4 h-4 shrink-0" />
@@ -1945,8 +1945,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           onClick={() => setActiveTab('LOOKUP')}
           className={`flex flex-col items-center justify-center gap-1 min-h-[48px] py-1.5 w-full transition-colors border-t-2 ${
             activeTab === 'LOOKUP'
-              ? 'border-emerald-400 text-emerald-400 font-black'
-              : 'border-transparent text-slate-400 hover:text-white font-bold'
+              ? 'border-primary text-primary font-black'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface font-bold'
           }`}
         >
           <Search className="w-4 h-4 shrink-0" />
@@ -1957,8 +1957,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           onClick={() => setActiveTab('QUICK_EDIT')}
           className={`flex flex-col items-center justify-center gap-1 min-h-[48px] py-1.5 w-full transition-colors border-t-2 ${
             activeTab === 'QUICK_EDIT'
-              ? 'border-emerald-400 text-emerald-400 font-black'
-              : 'border-transparent text-slate-400 hover:text-white font-bold'
+              ? 'border-primary text-primary font-black'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface font-bold'
           }`}
         >
           <Edit3 className="w-4 h-4 shrink-0" />
@@ -1969,8 +1969,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           onClick={() => setActiveTab('CUSTOMERS')}
           className={`flex flex-col items-center justify-center gap-1 min-h-[48px] py-1.5 w-full transition-colors border-t-2 ${
             activeTab === 'CUSTOMERS'
-              ? 'border-emerald-400 text-emerald-400 font-black'
-              : 'border-transparent text-slate-400 hover:text-white font-bold'
+              ? 'border-primary text-primary font-black'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface font-bold'
           }`}
         >
           <Users className="w-4 h-4 shrink-0" />
