@@ -141,7 +141,7 @@ describe('SessionModal Z-Report Thermal Slip', () => {
     // Verify summary screen is shown with reprint button and reveals expected cash
     expect(screen.getByText(/Session de caisse clôturée avec succès/i)).toBeTruthy();
     expect(screen.getByText(/Imprimante thermique hors ligne/i)).toBeTruthy();
-    expect(screen.getByText(/Espèces attendues:/i)).toBeTruthy();
+    expect(screen.getAllByText(/Espèces attendues:/i).length).toBeGreaterThanOrEqual(1);
 
     const reprintBtn = screen.getByRole('button', { name: /Réimprimer Rapport Z/i });
     expect(reprintBtn).toBeTruthy();
@@ -269,6 +269,113 @@ describe('SessionModal Z-Report Thermal Slip', () => {
     // Verify Z-report display shows warning of forced closure
     await waitFor(() => {
       expect(screen.getByText(/Clôture forcée avec synchronisation en attente/i)).toBeTruthy();
+    });
+  });
+
+  it('OPEN mode disables already-open counters and selects an available unopened counter', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/register/counters')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([
+            { id: 'c-1', name: 'Countertop' },
+            { id: 'c-2', name: 'Caisse 2' }
+          ])
+        });
+      }
+      if (url.includes('/api/register/open-sessions')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([
+            {
+              id: 'ses-1',
+              session_number: 'SES-001',
+              counter_name: 'Countertop',
+              opened_at: '2026-10-10T08:00:00Z',
+              opening_cash: 100,
+              expected_cash: 100
+            }
+          ])
+        });
+      }
+      return Promise.reject(new Error(`Unhandled: ${url}`));
+    });
+
+    render(
+      <SessionModal
+        isOpen={true}
+        onClose={vi.fn()}
+        mode="OPEN"
+        activeSession={null}
+        onSessionUpdated={vi.fn()}
+      />
+    );
+
+    // Wait for counters to load: Caisse 2 should be selected because Countertop is open
+    await waitFor(() => {
+      const select = screen.getByRole('combobox') as HTMLSelectElement;
+      expect(select.value).toBe('Caisse 2');
+    });
+
+    // Option Countertop should be disabled
+    const options = screen.getAllByRole('option') as HTMLOptionElement[];
+    const countertopOpt = options.find(o => o.value === 'Countertop');
+    expect(countertopOpt?.disabled).toBe(true);
+    expect(countertopOpt?.textContent).toContain('Session déjà ouverte');
+
+    // Option Caisse 2 should NOT be disabled
+    const caisse2Opt = options.find(o => o.value === 'Caisse 2');
+    expect(caisse2Opt?.disabled).toBe(false);
+  });
+
+  it('OPEN mode shows warning banner when all counters are already open', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/register/counters')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([
+            { id: 'c-1', name: 'Countertop' }
+          ])
+        });
+      }
+      if (url.includes('/api/register/open-sessions')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([
+            {
+              id: 'ses-1',
+              session_number: 'SES-001',
+              counter_name: 'Countertop',
+              opened_at: '2026-10-10T08:00:00Z',
+              opening_cash: 100,
+              expected_cash: 100
+            }
+          ])
+        });
+      }
+      return Promise.reject(new Error(`Unhandled: ${url}`));
+    });
+
+    render(
+      <SessionModal
+        isOpen={true}
+        onClose={vi.fn()}
+        mode="OPEN"
+        activeSession={null}
+        onSessionUpdated={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Toutes les caisses existantes sont actuellement ouvertes/i)).toBeTruthy();
+    });
+
+    // Submitting form should be blocked with error message
+    const submitBtn = screen.getByRole('button', { name: /Ouvrir la session/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/La caisse « Countertop » a déjà une session ouverte/i)).toBeTruthy();
     });
   });
 });

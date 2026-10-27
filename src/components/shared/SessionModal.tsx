@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Lock, Unlock, AlertTriangle, AlertCircle, CheckCircle, Printer, Store, DollarSign, Coins, Banknote } from 'lucide-react';
 import type { RegisterSession } from '../../types/index.js';
-import { formatMoney, roundMoney } from '../../utils/formatters.js';
+import { formatMoney, roundMoney, formatDateTime } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { printZReportThermal, printXReportThermal } from '../../services/hardware/zReportPrinter.js';
@@ -64,6 +64,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
 
   // Post-close Z-report display and reprint state
   const [closedReportData, setClosedReportData] = useState<ZReportSessionData | null>(null);
+  const [xReportData, setXReportData] = useState<ZReportSessionData | null>(null);
   const [printFeedback, setPrintFeedback] = useState<string | null>(null);
   const [isPrintingXReport, setIsPrintingXReport] = useState(false);
   const [xReportFeedback, setXReportFeedback] = useState<string | null>(null);
@@ -124,7 +125,9 @@ export const SessionModal: React.FC<SessionModalProps> = ({
       setIsAddingCounter(false);
       setNewCounterName('');
       setClosedReportData(null);
+      setXReportData(null);
       setPrintFeedback(null);
+      setXReportFeedback(null);
       setSyncOverrideText('');
       setCounts({ b50: 0, b20: 0, b10: 0, b5: 0, c2: 0, c1: 0, c05: 0, cCent: 0 });
 
@@ -132,49 +135,48 @@ export const SessionModal: React.FC<SessionModalProps> = ({
         syncManager.getPendingCount().then(setPendingSyncCount).catch(() => setPendingSyncCount(0));
       }
 
-      // Load registered counters
-      fetch('/api/register/counters')
-        .then(res => res.json())
-        .then((data: any[]) => {
-          if (Array.isArray(data) && data.length > 0) {
-            setCounters(data);
-            if (mode === 'OPEN') {
-              const defaultCounter = currentView === 'MOBILE_REGISTER' ? 'Mobile Register' : 'Countertop';
-              const exists = data.some(c => c.name === defaultCounter);
-              if (exists) {
-                setCounterName(defaultCounter);
-              } else if (data[0]) {
-                setCounterName(data[0].name);
-              }
-            }
-          }
-        })
-        .catch(err => console.warn('Could not fetch counters:', err));
+      // Load registered counters and open sessions concurrently
+      Promise.all([
+        fetch('/api/register/counters').then(res => res.json()).catch(() => []),
+        fetch('/api/register/open-sessions').then(res => res.json()).catch(() => [])
+      ]).then(([counterData, sessionData]: [any[], RegisterSession[]]) => {
+        const countersList = Array.isArray(counterData) ? counterData : [];
+        const sessionsList = Array.isArray(sessionData) ? sessionData : [];
 
-      if (mode === 'OPEN') {
-        const defaultCounter = currentView === 'MOBILE_REGISTER' ? 'Mobile Register' : 'Countertop';
-        setCounterName(defaultCounter);
-        setOpeningCash(defaultCounter === 'Mobile Register' ? '0.000' : '100.000');
-      }
+        setCounters(countersList);
+        setOpenSessions(sessionsList);
 
-      // Always load all open sessions to provide full visibility and selection
-      fetch('/api/register/open-sessions')
-        .then(res => res.json())
-        .then((sessions: RegisterSession[]) => {
-          if (Array.isArray(sessions)) {
-            setOpenSessions(sessions);
-            if (mode === 'CLOSE') {
-              const initialTarget = (activeSession && sessions.some(s => s.id === activeSession.id))
-                ? activeSession.id
-                : (sessions[0]?.id || '');
-              setSelectedSessionToCloseId(initialTarget);
-              if (initialTarget) {
-                loadSessionDetails(initialTarget);
-              }
-            }
+        const openCounterNames = new Set(sessionsList.map(s => s.counter_name));
+
+        if (mode === 'OPEN') {
+          const preferredDefault = currentView === 'MOBILE_REGISTER' ? 'Mobile Register' : 'Countertop';
+          const available = countersList.find(c => !openCounterNames.has(c.name));
+
+          if (!openCounterNames.has(preferredDefault) && countersList.some(c => c.name === preferredDefault)) {
+            setCounterName(preferredDefault);
+            setOpeningCash(preferredDefault === 'Mobile Register' ? '0.000' : '100.000');
+          } else if (available) {
+            setCounterName(available.name);
+            setOpeningCash(available.name === 'Mobile Register' ? '0.000' : '100.000');
+          } else if (countersList.length > 0) {
+            setCounterName(countersList[0].name);
+            setOpeningCash('100.000');
+          } else {
+            setCounterName('Countertop');
+            setOpeningCash('100.000');
           }
-        })
-        .catch(err => console.warn('Could not fetch open sessions list:', err));
+        } else if (mode === 'CLOSE') {
+          const initialTarget = (activeSession && sessionsList.some(s => s.id === activeSession.id))
+            ? activeSession.id
+            : (sessionsList[0]?.id || '');
+          setSelectedSessionToCloseId(initialTarget);
+          if (initialTarget) {
+            loadSessionDetails(initialTarget);
+          }
+        }
+      }).catch(err => {
+        console.warn('Could not fetch counters/open sessions:', err);
+      });
 
       if (mode === 'CLOSE' && activeSession) {
         setSelectedSessionToCloseId(activeSession.id);
@@ -204,6 +206,12 @@ export const SessionModal: React.FC<SessionModalProps> = ({
     const floatVal = parseFloat(openingCash);
     if (isNaN(floatVal) || floatVal < 0) {
       setError('Le fond de caisse initial doit être supérieur ou égal à 0');
+      return;
+    }
+
+    const openCounterNames = new Set(openSessions.map(s => s.counter_name));
+    if (openCounterNames.has(counterName)) {
+      setError(`La caisse « ${counterName} » a déjà une session ouverte. Veuillez clôturer la session active ou choisir/créer une autre caisse.`);
       return;
     }
 
@@ -339,6 +347,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
         throw new Error(errData.error || 'Erreur lors de la génération du Rapport X');
       }
       const xData = await res.json();
+      setXReportData(xData);
       const printRes = await printXReportThermal(xData);
       if (printRes.success) {
         setXReportFeedback('Rapport X imprimé avec succès !');
@@ -510,6 +519,18 @@ export const SessionModal: React.FC<SessionModalProps> = ({
         ) : mode === 'OPEN' ? (
           <form onSubmit={handleOpenSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
+              {openSessions.length > 0 && counters.length > 0 && counters.every(c => openSessions.some(s => s.counter_name === c.name)) && (
+                <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-2.5 text-xs text-amber-200">
+                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold">Toutes les caisses existantes sont actuellement ouvertes.</span>
+                    <p className="text-[11px] text-amber-300/80 mt-0.5">
+                      Pour ouvrir une autre caisse, cliquez sur « + Ajouter une nouvelle caisse » ci-dessous, ou clôturez une session active depuis l'onglet Clôturer.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block text-xs font-bold text-on-surface-variant mb-1 uppercase tracking-wider">
                   Nom de la caisse / Poste *
@@ -528,13 +549,35 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                       }}
                       className="w-full text-xs font-semibold px-3 py-2.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary focus:outline-none"
                     >
-                      {counters.map(c => (
-                        <option key={c.id} value={c.name} className="bg-surface-container text-on-surface">{c.name}</option>
-                      ))}
+                      {counters.map(c => {
+                        const isAlreadyOpen = openSessions.some(s => s.counter_name === c.name);
+                        return (
+                          <option
+                            key={c.id}
+                            value={c.name}
+                            disabled={isAlreadyOpen}
+                            className={`bg-surface-container ${isAlreadyOpen ? 'text-on-surface-variant/50' : 'text-on-surface'}`}
+                          >
+                            {c.name} {isAlreadyOpen ? '— (Session déjà ouverte)' : ''}
+                          </option>
+                        );
+                      })}
                       {counters.length === 0 && (
                         <>
-                          <option value="Countertop" className="bg-surface-container text-on-surface">Caisse principale (Comptoir)</option>
-                          <option value="Mobile Register" className="bg-surface-container text-on-surface">Caisse mobile (Téléphone / PWA)</option>
+                          <option
+                            value="Countertop"
+                            disabled={openSessions.some(s => s.counter_name === 'Countertop')}
+                            className="bg-surface-container text-on-surface"
+                          >
+                            Caisse principale (Comptoir) {openSessions.some(s => s.counter_name === 'Countertop') ? '— (Session déjà ouverte)' : ''}
+                          </option>
+                          <option
+                            value="Mobile Register"
+                            disabled={openSessions.some(s => s.counter_name === 'Mobile Register')}
+                            className="bg-surface-container text-on-surface"
+                          >
+                            Caisse mobile (Téléphone / PWA) {openSessions.some(s => s.counter_name === 'Mobile Register') ? '— (Session déjà ouverte)' : ''}
+                          </option>
                         </>
                       )}
                       <option value="__NEW__" className="bg-surface-container text-primary font-bold">+ Ajouter une nouvelle caisse...</option>
@@ -932,6 +975,93 @@ export const SessionModal: React.FC<SessionModalProps> = ({
             </div>
           </form>
         )}
+
+        {/* Isolated 58mm Thermal Slip for Browser Print Fallback */}
+        {(closedReportData || xReportData) && (() => {
+          const rep = closedReportData || xReportData;
+          if (!rep) return null;
+          const isX = !closedReportData && !!xReportData;
+          return (
+            <div
+              className="printable-receipt hidden print:block bg-white text-black p-2 font-mono text-xs w-[58mm] max-w-[58mm]"
+              style={{ fontFamily: 'Courier, monospace' }}
+            >
+              <div className="text-center pb-2 border-b border-dashed border-black">
+                <div className="font-bold text-sm uppercase">Société Al Jazira SHSP</div>
+                <div className="text-xs">Détergents & Produits d'Hygiène</div>
+                <div className="text-xs">Tél: 20 000 000 / 71 000 000</div>
+              </div>
+
+              <div className="text-center py-2 border-b border-dashed border-black font-bold text-xs uppercase">
+                {isX ? 'RAPPORT X - SITUATION PROVISOIRE' : 'RAPPORT Z - CLOTURE DE CAISSE'}
+              </div>
+
+              <div className="py-2 border-b border-dashed border-black text-xs space-y-0.5">
+                <div className="flex justify-between">
+                  <span>Session N°:</span>
+                  <span className="font-bold">{rep.session_number}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Caisse:</span>
+                  <span>{rep.counter_name}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Ouverture:</span>
+                  <span>{formatDateTime(rep.opened_at)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Clôture:</span>
+                  <span>{isX ? 'En cours (Rapport X)' : (rep.closed_at ? formatDateTime(rep.closed_at) : 'En cours')}</span>
+                </div>
+              </div>
+
+              <div className="py-2 border-b border-dashed border-black text-xs space-y-0.5">
+                <div className="flex justify-between">
+                  <span>Fond initial:</span>
+                  <span>{formatMoney(rep.opening_cash)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Ventes espèces:</span>
+                  <span>{formatMoney(rep.cash_sales)}</span>
+                </div>
+                {Number(rep.cash_refunds) > 0 && (
+                  <div className="flex justify-between text-black">
+                    <span>Remboursements esp.:</span>
+                    <span>-{formatMoney(rep.cash_refunds)}</span>
+                  </div>
+                )}
+                {(Number(rep.cash_in) > 0 || Number(rep.cash_out) > 0) && (
+                  <div className="flex justify-between">
+                    <span>Mouvements In / Out:</span>
+                    <span>+{formatMoney(rep.cash_in)} / -{formatMoney(rep.cash_out)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between pt-1 border-t border-dashed border-black">
+                  <span>Espèces attendues:</span>
+                  <span className="font-bold">{formatMoney(rep.expected_cash)}</span>
+                </div>
+                <div className="flex justify-between font-bold">
+                  <span>Espèces comptées:</span>
+                  <span>{formatMoney(rep.counted_cash ?? (rep as any).closing_cash_counted ?? 0)}</span>
+                </div>
+                <div className="flex justify-between font-bold pt-1 border-t border-dashed border-black">
+                  <span>Écart / Variance:</span>
+                  <span>{formatMoney(rep.variance ?? (rep as any).difference ?? 0)}</span>
+                </div>
+              </div>
+
+              {(rep.sync_override || (rep.notes && rep.notes.includes('Clôturer quand même'))) && (
+                <div className="py-2 border-b border-dashed border-black text-center font-bold text-xs uppercase">
+                  * CLOTURE FORCEE (SYNCHRO EN ATTENTE) *
+                </div>
+              )}
+
+              <div className="text-center pt-2 text-[10px]">
+                Edité le {formatDateTime(new Date().toISOString())}
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
