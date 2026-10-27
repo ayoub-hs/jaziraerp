@@ -115,22 +115,22 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-150">
-      <div className="my-auto bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden border border-slate-200">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-150">
+      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-4xl w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface">
         {/* Modal Header */}
-        <div className="bg-slate-900 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
+        <div className="bg-surface-container-low text-on-surface px-5 py-3.5 flex items-center justify-between shrink-0 border-b border-surface-container-highest/60">
           <div className="flex items-center gap-2.5">
-            <div className="p-1.5 bg-emerald-500/20 text-emerald-400 rounded-lg">
+            <div className="p-1.5 bg-primary/15 text-primary rounded-lg border border-primary/20">
               <HelpCircle className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-bold text-white">Vérification Prix & Stock</h2>
-                <span className="text-xs bg-slate-800 text-slate-300 px-2 py-0.5 rounded font-mono border border-slate-700">
+                <h2 className="text-base font-headline font-bold text-on-surface">Vérification Prix & Stock</h2>
+                <span className="text-xs bg-surface-container-high text-on-surface-variant px-2 py-0.5 rounded font-mono border border-surface-container-highest">
                   F3 / Ctrl+L / Esc
                 </span>
               </div>
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-on-surface-variant">
                 Consultez instantanément les prix détaillés, remises et stocks sans modifier le panier en cours.
               </p>
             </div>
@@ -138,16 +138,16 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-xl hover:bg-surface-container-high transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Search Bar & Customer Context Indicator */}
-        <div className="p-4 bg-slate-50 border-b border-slate-200 space-y-3 shrink-0">
+        <div className="p-4 bg-surface-container-low border-b border-surface-container-highest/60 space-y-3 shrink-0">
           <div className="relative">
-            <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-3" />
+            <Search className="w-5 h-5 text-on-surface-variant/70 absolute left-3.5 top-3" />
             <input
               ref={inputRef}
               autoFocus
@@ -156,7 +156,7 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
               placeholder="Scanner un code-barres ou saisir le nom/référence du produit... [Esc pour fermer]"
-              className="w-full pl-11 pr-10 py-2.5 text-sm font-medium border-2 border-slate-300 rounded-xl focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 focus:outline-none transition-all"
+              className="w-full pl-11 pr-10 py-2.5 text-sm font-medium bg-surface-container-high border border-surface-container-highest text-on-surface placeholder:text-on-surface-variant/50 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all"
             />
             {searchQuery && (
               <button
@@ -164,7 +164,7 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
                   setSearchQuery('');
                   inputRef.current?.focus();
                 }}
-                className="absolute right-3 top-3 text-slate-400 hover:text-slate-600 p-0.5 rounded"
+                className="absolute right-3 top-3 text-on-surface-variant hover:text-on-surface p-0.5 rounded"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -173,17 +173,17 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
 
           {/* Customer Context Alert if customer is loaded */}
           {customer && (
-            <div className="flex items-center justify-between text-xs bg-indigo-50 border border-indigo-200 text-indigo-900 px-3.5 py-2 rounded-xl">
+            <div className="flex items-center justify-between text-xs bg-secondary/15 border border-secondary/30 text-on-surface px-3.5 py-2 rounded-xl">
               <div className="flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-indigo-600 shrink-0" />
+                <UserCheck className="w-4 h-4 text-secondary shrink-0" />
                 <span>
                   <strong>Client en cours :</strong> {customer.name}{' '}
-                  <span className="font-semibold text-indigo-700">
+                  <span className="font-semibold text-secondary">
                     ({customer.type === 'RESELLER' ? `Revendeur -${customer.reseller_discount_percent}%` : customer.type === 'WHOLESALE' ? 'Grossiste' : 'Détail'})
                   </span>
                 </span>
               </div>
-              <span className="text-xs font-medium text-indigo-600 hidden sm:inline">
+              <span className="text-xs font-medium text-on-surface-variant hidden sm:inline">
                 Les prix effectifs ci-dessous sont ajustés pour ce client
               </span>
             </div>
@@ -191,12 +191,12 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
         </div>
 
         {/* Results List */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 divide-y divide-slate-100">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 divide-y divide-surface-container-highest/40">
           {filteredProducts.length === 0 ? (
             <div className="py-16 text-center space-y-2">
-              <Package className="w-12 h-12 text-slate-300 mx-auto" />
-              <p className="text-sm font-bold text-slate-600">Aucun produit trouvé</p>
-              <p className="text-xs text-slate-600">
+              <Package className="w-12 h-12 text-on-surface-variant/40 mx-auto" />
+              <p className="text-sm font-bold text-on-surface">Aucun produit trouvé</p>
+              <p className="text-xs text-on-surface-variant">
                 Vérifiez le code-barres ou modifiez les termes de recherche.
               </p>
             </div>
@@ -218,22 +218,22 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
                     <div>
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-xs font-bold uppercase tracking-wider bg-slate-100 text-slate-700 px-2 py-0.5 rounded">
+                        <span className="text-xs font-bold uppercase tracking-wider bg-surface-container-high text-on-surface-variant border border-surface-container-highest px-2 py-0.5 rounded">
                           {product.category || 'Général'}
                         </span>
                         {product.size_label && (
-                          <span className="text-xs font-extrabold bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded">
+                          <span className="text-xs font-extrabold bg-secondary/15 text-secondary border border-secondary/30 px-2 py-0.5 rounded">
                             {product.size_label}
                           </span>
                         )}
                         {product.barcode && (
-                          <span className="text-xs font-mono text-slate-600 flex items-center gap-1 bg-slate-50 border border-slate-200 px-2 py-0.5 rounded">
-                            <BarcodeIcon className="w-3 h-3 text-slate-400" />
+                          <span className="text-xs font-mono text-on-surface flex items-center gap-1 bg-surface-container-high border border-surface-container-highest px-2 py-0.5 rounded">
+                            <BarcodeIcon className="w-3 h-3 text-on-surface-variant" />
                             {product.barcode}
                           </span>
                         )}
                       </div>
-                      <h3 className="text-base font-bold text-slate-900 mt-1">
+                      <h3 className="text-base font-headline font-bold text-on-surface mt-1">
                         {product.name}
                       </h3>
                     </div>
@@ -243,30 +243,30 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
                       <div
                         className={`px-3 py-1.5 rounded-xl border flex items-center gap-1.5 text-xs font-bold ${
                           isRupture
-                            ? 'bg-rose-50 border-rose-200 text-rose-700'
+                            ? 'bg-error-container/20 border-error/30 text-error'
                             : isLowStock
-                            ? 'bg-amber-50 border-amber-200 text-amber-800'
-                            : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            ? 'bg-tertiary/15 border-tertiary/30 text-tertiary'
+                            : 'bg-primary/15 border-primary/30 text-primary'
                         }`}
                       >
                         {isRupture ? (
                           <>
-                            <AlertTriangle className="w-4 h-4 text-rose-600" />
+                            <AlertTriangle className="w-4 h-4 text-error" />
                             <span>Rupture de stock (0)</span>
                           </>
                         ) : isLowStock ? (
                           <>
-                            <AlertTriangle className="w-4 h-4 text-amber-600" />
+                            <AlertTriangle className="w-4 h-4 text-tertiary" />
                             <span>Stock faible ({product.stock_quantity})</span>
                           </>
                         ) : (
                           <>
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                            <CheckCircle2 className="w-4 h-4 text-primary" />
                             <span>En stock ({product.stock_quantity})</span>
                           </>
                         )}
                       </div>
-                      <span className="text-xs text-slate-500 font-mono hidden sm:inline" title="Stock magasin / dépôt">
+                      <span className="text-xs text-on-surface-variant font-mono hidden sm:inline" title="Stock magasin / dépôt">
                         (Dépôt : {product.stock_quantity})
                       </span>
                     </div>
@@ -278,18 +278,18 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
                     <div
                       className={`p-2.5 rounded-xl border transition-all ${
                         !customer || customer.type === 'RETAIL'
-                          ? 'bg-emerald-50/70 border-emerald-300 ring-1 ring-emerald-200'
-                          : 'bg-white border-slate-200'
+                          ? 'bg-primary/15 border-primary/40 ring-1 ring-primary/30'
+                          : 'bg-surface-container-low border-surface-container-highest/60'
                       }`}
                     >
-                      <div className="text-xs font-bold text-slate-600 uppercase">
+                      <div className="text-xs font-bold text-on-surface-variant uppercase">
                         Prix Détail (TTC)
                       </div>
-                      <div className="text-2xl font-black text-slate-900 font-mono mt-0.5">
+                      <div className="text-2xl font-black text-primary font-mono mt-0.5">
                         {formatMoney(product.retail_price)}
                       </div>
                       {(!customer || customer.type === 'RETAIL') && (
-                        <span className="text-xs font-semibold text-emerald-700 flex items-center gap-0.5 mt-0.5">
+                        <span className="text-xs font-semibold text-primary flex items-center gap-0.5 mt-0.5">
                           ✓ Tarif appliqué
                         </span>
                       )}
@@ -299,18 +299,18 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
                     <div
                       className={`p-2.5 rounded-xl border transition-all ${
                         customer?.type === 'WHOLESALE'
-                          ? 'bg-blue-50/70 border-blue-300 ring-1 ring-blue-200'
-                          : 'bg-white border-slate-200'
+                          ? 'bg-secondary/15 border-secondary/40 ring-1 ring-secondary/30'
+                          : 'bg-surface-container-low border-surface-container-highest/60'
                       }`}
                     >
-                      <div className="text-xs font-bold text-slate-600 uppercase">
+                      <div className="text-xs font-bold text-on-surface-variant uppercase">
                         Prix Gros (TTC)
                       </div>
-                      <div className="text-xl font-black text-slate-900 font-mono mt-0.5">
+                      <div className="text-xl font-black text-secondary font-mono mt-0.5">
                         {formatMoney(product.wholesale_price)}
                       </div>
                       {customer?.type === 'WHOLESALE' && (
-                        <span className="text-xs font-semibold text-blue-700 flex items-center gap-0.5 mt-0.5">
+                        <span className="text-xs font-semibold text-secondary flex items-center gap-0.5 mt-0.5">
                           ✓ Tarif appliqué
                         </span>
                       )}
@@ -318,44 +318,44 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
 
                     {/* Customer Reseller Price if customer is RESELLER */}
                     {customer?.type === 'RESELLER' ? (
-                      <div className="col-span-2 p-2.5 rounded-xl border bg-purple-50/70 border-purple-300 ring-1 ring-purple-200">
+                      <div className="col-span-2 p-2.5 rounded-xl border bg-secondary/15 border-secondary/40 ring-1 ring-secondary/30">
                         <div className="flex items-center justify-between">
-                          <div className="text-xs font-bold text-purple-700 uppercase">
+                          <div className="text-xs font-bold text-secondary uppercase">
                             Tarif Revendeur Client (-{customer.reseller_discount_percent}%)
                           </div>
-                          <span className="text-xs font-bold text-purple-700">
+                          <span className="text-xs font-bold text-secondary">
                             ✓ Appliqué
                           </span>
                         </div>
-                        <div className="text-xl font-black text-purple-900 font-mono mt-0.5">
+                        <div className="text-xl font-black text-on-surface font-mono mt-0.5">
                           {formatMoney(effectivePrice)}
                         </div>
-                        <div className="text-xs text-purple-700 mt-0.5">
+                        <div className="text-xs text-on-surface-variant mt-0.5">
                           Calculé sur base gros {formatMoney(product.wholesale_price)}
                         </div>
                       </div>
                     ) : (
                       /* Standard Reseller Tiers */
-                      <div className="col-span-2 p-2.5 rounded-xl border bg-slate-50 border-slate-200">
-                        <div className="text-xs font-bold text-slate-600 uppercase mb-1">
+                      <div className="col-span-2 p-2.5 rounded-xl border bg-surface-container-low border-surface-container-highest/60">
+                        <div className="text-xs font-bold text-on-surface-variant uppercase mb-1">
                           Barème Revendeurs (Gros remise)
                         </div>
                         <div className="grid grid-cols-3 gap-1.5 text-center">
-                          <div className="bg-white p-1 rounded-lg border border-slate-200">
-                            <span className="text-xs text-slate-600 block font-medium">-5%</span>
-                            <span className="text-base font-bold text-slate-800 font-mono">
+                          <div className="bg-surface-container-high p-1 rounded-lg border border-surface-container-highest text-on-surface">
+                            <span className="text-xs text-on-surface-variant block font-medium">-5%</span>
+                            <span className="text-base font-bold text-on-surface font-mono">
                               {formatMoney(resellerMinus5)}
                             </span>
                           </div>
-                          <div className="bg-white p-1 rounded-lg border border-slate-200">
-                            <span className="text-xs text-slate-600 block font-medium">-10%</span>
-                            <span className="text-base font-bold text-slate-800 font-mono">
+                          <div className="bg-surface-container-high p-1 rounded-lg border border-surface-container-highest text-on-surface">
+                            <span className="text-xs text-on-surface-variant block font-medium">-10%</span>
+                            <span className="text-base font-bold text-on-surface font-mono">
                               {formatMoney(resellerMinus10)}
                             </span>
                           </div>
-                          <div className="bg-white p-1 rounded-lg border border-slate-200">
-                            <span className="text-xs text-slate-600 block font-medium">-15%</span>
-                            <span className="text-base font-bold text-slate-800 font-mono">
+                          <div className="bg-surface-container-high p-1 rounded-lg border border-surface-container-highest text-on-surface">
+                            <span className="text-xs text-on-surface-variant block font-medium">-15%</span>
+                            <span className="text-base font-bold text-on-surface font-mono">
                               {formatMoney(resellerMinus15)}
                             </span>
                           </div>
@@ -366,9 +366,9 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
 
                   {/* Pack Sizes available */}
                   {product.pack_sizes && product.pack_sizes.length > 0 && (
-                    <div className="bg-slate-50/80 p-3 rounded-xl border border-slate-200 space-y-2">
-                      <div className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                        <Layers className="w-3.5 h-3.5 text-slate-500" />
+                    <div className="bg-surface-container-low p-3 rounded-xl border border-surface-container-highest/60 space-y-2">
+                      <div className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                        <Layers className="w-3.5 h-3.5 text-secondary" />
                         <span>Conditionnements & Packs disponibles :</span>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
@@ -377,22 +377,22 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
                           return (
                             <div
                               key={ps.id}
-                              className="bg-white p-2.5 rounded-lg border border-slate-200 flex items-center justify-between gap-2 shadow-sm"
+                              className="bg-surface-container-high p-2.5 rounded-lg border border-surface-container-highest flex items-center justify-between gap-2 shadow-sm text-on-surface"
                             >
                               <div>
-                                <div className="font-bold text-xs text-slate-900">
+                                <div className="font-bold text-xs text-on-surface">
                                   {ps.pack_label || `Pack ×${ps.multiplier}`}
                                 </div>
-                                <div className="text-xs font-mono text-emerald-700 font-bold">
+                                <div className="text-xs font-mono text-primary font-bold">
                                   {formatMoney(packPrice)}
                                   {ps.price_override != null && (!customer || customer.type === 'RETAIL') && (
-                                    <span className="ml-1 text-xs text-emerald-700 bg-emerald-50 px-1 rounded font-sans">
+                                    <span className="ml-1 text-xs text-primary bg-primary/15 border border-primary/20 px-1 rounded font-sans">
                                       promo
                                     </span>
                                   )}
                                 </div>
                                 {ps.barcode && (
-                                  <div className="text-xs font-mono text-slate-500">
+                                  <div className="text-xs font-mono text-on-surface-variant">
                                     {ps.barcode}
                                   </div>
                                 )}
@@ -404,7 +404,7 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
                                     onAddToCart(product, ps.multiplier, ps.pack_label, ps);
                                     onClose();
                                   }}
-                                  className="px-2.5 py-1 text-xs bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-lg transition-colors shrink-0"
+                                  className="px-2.5 py-1 text-xs bg-secondary hover:bg-secondary/90 text-on-secondary font-bold rounded-lg transition-colors shrink-0"
                                 >
                                   Ajouter {ps.pack_label}
                                 </button>
@@ -425,7 +425,7 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
                           onAddToCart(product, 1, undefined, null);
                           onClose();
                         }}
-                        className="min-h-[44px] flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-4 py-2 rounded-xl text-xs sm:text-sm shadow-sm transition-colors"
+                        className="min-h-[44px] flex items-center gap-1.5 bg-primary hover:bg-primary/90 text-on-primary font-headline font-bold px-4 py-2 rounded-xl text-xs sm:text-sm shadow-[0_0_20px_rgba(78,222,163,0.25)] transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Ajouter au panier ({formatMoney(effectivePrice)})</span>
@@ -439,13 +439,13 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="shrink-0 p-3 sm:p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-600">
+        <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex items-center justify-between text-xs text-on-surface-variant">
           <div className="flex items-center gap-1">
-            <span>Appuyez sur <kbd className="px-1.5 py-0.5 bg-white border border-slate-300 rounded text-xs font-mono font-bold text-slate-700">Échap</kbd> pour revenir au panier</span>
+            <span>Appuyez sur <kbd className="px-1.5 py-0.5 bg-surface-container-high border border-surface-container-highest rounded text-xs font-mono font-bold text-on-surface">Échap</kbd> pour revenir au panier</span>
           </div>
           <button
             onClick={onClose}
-            className="min-h-[44px] px-5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-xl text-xs sm:text-sm transition-colors"
+            className="min-h-[44px] px-5 py-2 bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest/60 font-bold rounded-xl text-xs sm:text-sm transition-colors"
           >
             Fermer
           </button>

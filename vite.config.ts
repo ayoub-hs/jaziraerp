@@ -58,6 +58,7 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     fileParallelism: false,
+    maxWorkers: 1,
     include: ['server/**/*.test.ts', 'src/**/*.test.ts', 'src/**/*.test.tsx', 'tests/**/*.test.ts'],
     env: {
       DATABASE_PATH: path.join(os.tmpdir(), 'erp-test.sqlite'),
