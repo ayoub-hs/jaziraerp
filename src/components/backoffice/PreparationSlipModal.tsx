@@ -79,7 +79,7 @@ export const PreparationSlipModal: React.FC<PreparationSlipModalProps> = ({
 
         {/* Printable Preparation Slip Area */}
         <div className="flex-1 min-h-0 overflow-y-auto p-6 sm:p-8 bg-white print:p-0 print:overflow-visible">
-          <div className="max-w-2xl mx-auto space-y-6 text-slate-900">
+          <div className="printable-slip max-w-2xl mx-auto space-y-6 text-slate-900">
             {/* Header */}
             <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
               <div>

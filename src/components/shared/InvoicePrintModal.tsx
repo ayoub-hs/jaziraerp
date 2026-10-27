@@ -209,7 +209,7 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
               Aucun détail de facture disponible.
             </div>
           ) : (
-            <div className="bg-white p-4 sm:p-8 shadow-md border border-slate-300 w-full max-w-2xl text-slate-800 text-xs flex flex-col justify-between min-h-[700px] print:w-full print:max-w-none print:shadow-none print:border-none print:p-0">
+            <div className="printable-invoice bg-white p-4 sm:p-8 shadow-md border border-slate-300 w-full max-w-2xl text-slate-800 text-xs flex flex-col justify-between min-h-[700px] print:w-full print:max-w-none print:shadow-none print:border-none print:p-0">
               <div>
                 {/* Header */}
                 <div className="flex justify-between items-start border-b border-slate-200 pb-6 mb-6">

@@ -164,7 +164,7 @@ export const CheckPrintModal: React.FC<CheckPrintModalProps> = ({
         <div className="overflow-x-auto flex justify-center py-4 bg-slate-100 rounded-2xl border border-slate-200">
           <div
             id="printable-check-slip"
-            className="bg-white border-2 border-dashed border-slate-400 shadow-md relative select-none"
+            className="printable-slip bg-white border-2 border-dashed border-slate-400 shadow-md relative select-none"
             style={{
               width: '175mm',
               height: '80mm',

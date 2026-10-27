@@ -29,38 +29,44 @@ export function roundMoney(amount: number): number {
 }
 
 /**
- * Formats an ISO or SQLite date string (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss) into readable local date.
+ * Formats an ISO or SQLite date string (YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss) into DD/MM/YYYY format.
  */
 export function formatDate(dateStr: string | null | undefined): string {
   if (!dateStr) return '';
   try {
-    const d = new Date(dateStr);
+    const trimmed = String(dateStr).trim();
+    // Fast path for YYYY-MM-DD without time to avoid any timezone shifting
+    const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch && !trimmed.includes(':')) {
+      const [, y, m, d] = isoMatch;
+      return `${d}/${m}/${y}`;
+    }
+    const d = new Date(trimmed);
     if (isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString('fr-TN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    });
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const year = d.getFullYear();
+    return `${day}/${month}/${year}`;
   } catch {
     return dateStr;
   }
 }
 
 /**
- * Formats an ISO or SQLite date string into readable local date and time.
+ * Formats an ISO or SQLite date string into DD/MM/YYYY HH:mm format.
  */
 export function formatDateTime(dateStr: string | null | undefined): string {
   if (!dateStr) return '';
   try {
-    const d = new Date(dateStr);
+    const trimmed = String(dateStr).trim();
+    const d = new Date(trimmed);
     if (isNaN(d.getTime())) return dateStr;
-    return d.toLocaleDateString('fr-TN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit'
-    });
+    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, '0');
+    const year = d.getFullYear();
+    const hours = String(d.getHours()).padStart(2, '0');
+    const minutes = String(d.getMinutes()).padStart(2, '0');
+    return `${day}/${month}/${year} ${hours}:${minutes}`;
   } catch {
     return dateStr;
   }

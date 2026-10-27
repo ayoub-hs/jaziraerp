@@ -113,7 +113,7 @@ export const BarcodeLabelPrinter: React.FC<BarcodeLabelPrinterProps> = ({
           {selectedProduct ? (
             <div
               ref={containerRef}
-              className="grid grid-cols-2 sm:grid-cols-3 gap-3 w-full max-w-xl print:m-0 print:p-0"
+              className="printable-barcode grid grid-cols-2 sm:grid-cols-3 gap-3 w-full max-w-xl print:m-0 print:p-0"
             >
               {Array.from({ length: copies }).map((_, idx) => (
                 <div

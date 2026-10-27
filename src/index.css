@@ -57,28 +57,79 @@ html, body, #root {
   display: none !important;
 }
 
-/* Print Media Styles */
+/* Professional Print Media Styles */
 @media print {
+  @page {
+    margin: 8mm;
+    size: auto;
+  }
+
   html, body, #root {
     height: auto !important;
     overflow: visible !important;
-  }
-
-  /* Hide standard page UI */
-  body > #root > div > header,
-  body > #root > div > main,
-  .no-print,
-  .print\:hidden {
-    display: none !important;
-  }
-
-  body {
     background: #ffffff !important;
     color: #000000 !important;
-    margin: 0 !important;
-    padding: 0 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  /* Isolate printable areas: hide everything by default */
+  body * {
+    visibility: hidden;
+  }
+
+  /* Expose only designated printable elements and their children */
+  .printable-document,
+  .printable-document *,
+  .printable-receipt,
+  .printable-receipt *,
+  .printable-invoice,
+  .printable-invoice *,
+  .printable-delivery-note,
+  .printable-delivery-note *,
+  .printable-statement,
+  .printable-statement *,
+  .printable-slip,
+  .printable-slip *,
+  .printable-barcode,
+  .printable-barcode * {
+    visibility: visible !important;
+  }
+
+  /* Reset modal fixed backdrops and blurred overlays during print */
+  .fixed,
+  [class*="backdrop-blur"] {
+    position: static !important;
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+    max-height: none !important;
+    height: auto !important;
+  }
+
+  /* Full Page A4 Print Documents (Invoices, Delivery Notes, Statements, Slips) */
+  .printable-document,
+  .printable-invoice,
+  .printable-delivery-note,
+  .printable-statement,
+  .printable-slip {
+    display: block !important;
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    border: none !important;
+    box-shadow: none !important;
   }
 
   /* 58mm Thermal Receipt isolation */
@@ -97,10 +148,25 @@ html, body, #root {
     color: #000000 !important;
   }
 
-  /* Clean page margins for thermal paper */
-  @page {
-    margin: 0;
-    size: auto;
+  /* Barcode Label Sheets */
+  .printable-barcode {
+    display: block !important;
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  /* Hide print buttons, headers, and UI elements */
+  .no-print,
+  .print\:hidden,
+  button,
+  header {
+    display: none !important;
   }
 }
 

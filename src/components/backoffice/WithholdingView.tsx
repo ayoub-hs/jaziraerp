@@ -378,7 +378,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
             </div>
 
             {/* Official Tunisian Certificate Template */}
-            <div className="border border-slate-800 p-6 space-y-4 text-xs font-serif bg-white" id="official-cert-print">
+            <div className="printable-document border border-slate-800 p-6 space-y-4 text-xs font-serif bg-white" id="official-cert-print">
               <div className="text-center space-y-1">
                 <h2 className="text-sm font-bold tracking-widest uppercase">RÉPUBLIQUE TUNISIENNE</h2>
                 <h3 className="text-xs font-semibold">MINISTÈRE DES FINANCES — DIRECTION GÉNÉRALE DES IMPÔTS</h3>

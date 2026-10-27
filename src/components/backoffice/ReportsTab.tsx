@@ -15,10 +15,17 @@ import {
   TrendingUp,
   PieChart
 } from 'lucide-react';
-import { formatMoney } from '../../utils/formatters.js';
+import { formatMoney, formatDate, formatDateTime } from '../../utils/formatters.js';
 import { exportToCsv } from '../../utils/csv.js';
 
 type ReportType = 'SALES_CUSTOMER' | 'SALES_REGISTER' | 'DEBT_PAYMENTS' | 'INVENTORY_VALUATION';
+
+const toLocalISOString = (d: Date): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
 
 export const ReportsTab: React.FC = () => {
   const [activeReport, setActiveReport] = useState<ReportType>('SALES_CUSTOMER');
@@ -27,9 +34,9 @@ export const ReportsTab: React.FC = () => {
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() - 30);
-    return d.toISOString().slice(0, 10);
+    return toLocalISOString(d);
   });
-  const [endDate, setEndDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [endDate, setEndDate] = useState(() => toLocalISOString(new Date()));
 
   // Search filter inside table
   const [searchFilter, setSearchFilter] = useState('');
@@ -77,32 +84,31 @@ export const ReportsTab: React.FC = () => {
 
   const handleQuickDate = (type: 'TODAY' | 'LAST_7' | 'THIS_MONTH' | 'LAST_30' | 'THIS_YEAR' | 'ALL_TIME') => {
     const now = new Date();
+    const todayStr = toLocalISOString(now);
     if (type === 'TODAY') {
-      const todayStr = now.toISOString().slice(0, 10);
       setStartDate(todayStr);
       setEndDate(todayStr);
     } else if (type === 'LAST_7') {
       const d = new Date();
       d.setDate(d.getDate() - 7);
-      setStartDate(d.toISOString().slice(0, 10));
-      setEndDate(now.toISOString().slice(0, 10));
+      setStartDate(toLocalISOString(d));
+      setEndDate(todayStr);
     } else if (type === 'THIS_MONTH') {
-      const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
-      const todayStr = now.toISOString().slice(0, 10);
+      const firstDay = toLocalISOString(new Date(now.getFullYear(), now.getMonth(), 1));
       setStartDate(firstDay);
       setEndDate(todayStr);
     } else if (type === 'LAST_30') {
       const d = new Date();
       d.setDate(d.getDate() - 30);
-      setStartDate(d.toISOString().slice(0, 10));
-      setEndDate(now.toISOString().slice(0, 10));
+      setStartDate(toLocalISOString(d));
+      setEndDate(todayStr);
     } else if (type === 'THIS_YEAR') {
-      const firstDay = new Date(now.getFullYear(), 0, 1).toISOString().slice(0, 10);
+      const firstDay = toLocalISOString(new Date(now.getFullYear(), 0, 1));
       setStartDate(firstDay);
-      setEndDate(now.toISOString().slice(0, 10));
+      setEndDate(todayStr);
     } else if (type === 'ALL_TIME') {
-      setStartDate('2025-01-01');
-      setEndDate(now.toISOString().slice(0, 10));
+      setStartDate('2020-01-01');
+      setEndDate(todayStr);
     }
   };
 
@@ -933,7 +939,7 @@ export const ReportsTab: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-surface-container-highest/40 text-on-surface">
                 {(salesByCustomerData?.customer_sales || [])
-                  .filter((c: any) => !searchFilter || c.customer_name.toLowerCase().includes(searchFilter.toLowerCase()) || (c.customer_phone && c.customer_phone.includes(searchFilter)))
+                  .filter((c: any) => !searchFilter || (c.customer_name || '').toLowerCase().includes(searchFilter.toLowerCase()) || ((c.customer_phone || '').includes(searchFilter)))
                   .map((c: any) => (
                     <tr key={c.customer_id} className="hover:bg-surface-container-high/40 transition-colors">
                       <td className="py-2.5 px-3.5 font-bold text-on-surface">{c.customer_name}</td>
@@ -968,9 +974,9 @@ export const ReportsTab: React.FC = () => {
               <thead className="sticky top-0 bg-surface-container-high text-on-surface-variant z-10 shadow-xs border-b border-surface-container-highest/80 select-none">
                 <tr className="font-semibold uppercase tracking-wider text-[11px]">
                   <th className="py-3 px-3.5">Caisse / Poste</th>
-                  <th className="py-3 px-3 text-center">Nb Sessions</th>
+                  <th className="py-3 px-3 text-center">Sessions</th>
                   <th className="py-3 px-3 text-center">Nb Ventes</th>
-                  <th className="py-3 px-3 text-right">Total Brut</th>
+                  <th className="py-3 px-3 text-right">Volume Brut</th>
                   <th className="py-3 px-3 text-right text-rose-400">Remboursé</th>
                   <th className="py-3 px-3 text-right font-bold text-primary">Volume Net</th>
                   <th className="py-3 px-3 text-right text-emerald-400">Espèces</th>
@@ -980,7 +986,7 @@ export const ReportsTab: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-surface-container-highest/40 text-on-surface">
                 {(salesByRegisterData?.register_sales || [])
-                  .filter((r: any) => !searchFilter || r.counter_name.toLowerCase().includes(searchFilter.toLowerCase()))
+                  .filter((r: any) => !searchFilter || (r.counter_name || '').toLowerCase().includes(searchFilter.toLowerCase()))
                   .map((r: any) => (
                     <tr key={r.counter_name} className="hover:bg-surface-container-high/40 transition-colors">
                       <td className="py-2.5 px-3.5 font-bold text-on-surface">{r.counter_name}</td>
@@ -1022,10 +1028,10 @@ export const ReportsTab: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-surface-container-highest/40 text-on-surface">
                 {(debtPaymentsData?.payments || [])
-                  .filter((p: any) => !searchFilter || p.customer_name.toLowerCase().includes(searchFilter.toLowerCase()) || (p.notes && p.notes.toLowerCase().includes(searchFilter.toLowerCase())))
+                  .filter((p: any) => !searchFilter || (p.customer_name || '').toLowerCase().includes(searchFilter.toLowerCase()) || ((p.notes || '').toLowerCase().includes(searchFilter.toLowerCase())))
                   .map((p: any) => (
                     <tr key={p.id} className="hover:bg-surface-container-high/40 transition-colors">
-                      <td className="py-2.5 px-3.5 font-mono text-on-surface-variant">{new Date(p.date).toLocaleString()}</td>
+                      <td className="py-2.5 px-3.5 font-mono text-on-surface-variant">{formatDateTime(p.date)}</td>
                       <td className="py-2.5 px-3 font-bold text-on-surface">{p.customer_name}</td>
                       <td className="py-2.5 px-3 font-mono text-on-surface-variant">{p.customer_phone || '—'}</td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-primary tabular-nums">{formatMoney(p.amount)}</td>
@@ -1068,7 +1074,7 @@ export const ReportsTab: React.FC = () => {
               <tbody className="divide-y divide-surface-container-highest/40 text-on-surface">
                 {/* Finished Products */}
                 {(inventoryValuationData?.products || [])
-                  .filter((p: any) => !searchFilter || p.name.toLowerCase().includes(searchFilter.toLowerCase()) || p.category.toLowerCase().includes(searchFilter.toLowerCase()))
+                  .filter((p: any) => !searchFilter || (p.name || '').toLowerCase().includes(searchFilter.toLowerCase()) || ((p.category || '').toLowerCase().includes(searchFilter.toLowerCase())))
                   .map((p: any) => (
                     <tr key={`p-${p.id}`} className="hover:bg-surface-container-high/40 transition-colors">
                       <td className="py-2.5 px-3.5 font-bold text-on-surface">{p.name} {p.size_label && `(${p.size_label})`}</td>
@@ -1088,7 +1094,7 @@ export const ReportsTab: React.FC = () => {
 
                 {/* Raw Materials */}
                 {(inventoryValuationData?.materials || [])
-                  .filter((m: any) => !searchFilter || m.name.toLowerCase().includes(searchFilter.toLowerCase()) || m.category.toLowerCase().includes(searchFilter.toLowerCase()))
+                  .filter((m: any) => !searchFilter || (m.name || '').toLowerCase().includes(searchFilter.toLowerCase()) || ((m.category || '').toLowerCase().includes(searchFilter.toLowerCase())))
                   .map((m: any) => (
                     <tr key={`m-${m.id}`} className="hover:bg-surface-container-high/40 bg-surface-container-low/50 transition-colors">
                       <td className="py-2.5 px-3.5 font-bold text-on-surface">{m.name}</td>

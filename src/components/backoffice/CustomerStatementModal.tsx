@@ -402,7 +402,7 @@ export const CustomerStatementModal: React.FC<CustomerStatementModalProps> = ({
         </div>
 
         {/* Dedicated A4 Print Layout - Visible ONLY in Print */}
-        <div className="hidden print:block print:w-full print:p-8 text-slate-900 text-xs font-sans">
+        <div className="printable-statement hidden print:block print:w-full print:p-8 text-slate-900 text-xs font-sans">
           {/* Shop Header */}
           <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4 mb-4">
             <div>
