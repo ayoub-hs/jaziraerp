@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS products (
     retail_price REAL NOT NULL DEFAULT 0 CHECK (retail_price >= 0),   -- in TND (3 decimals)
     wholesale_price REAL NOT NULL DEFAULT 0 CHECK (wholesale_price >= 0), -- in TND (3 decimals)
     container_type_id TEXT REFERENCES container_types(id),
+    image_url TEXT,
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -577,6 +578,9 @@ CREATE TABLE IF NOT EXISTS cashiers (
     name TEXT NOT NULL,
     pin TEXT NOT NULL,
     role TEXT NOT NULL CHECK (role IN ('CASHIER', 'MANAGER', 'ADMIN')),
+    shift_start_time TEXT,
+    shift_end_time TEXT,
+    auto_shift INTEGER NOT NULL DEFAULT 0,
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
     created_at TEXT NOT NULL
 );

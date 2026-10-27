@@ -353,19 +353,19 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   return (
     <div className="space-y-5">
       {/* Top Header */}
-      <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-surface-container p-5 rounded-2xl border border-surface-container-highest/60 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600">
+          <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
             <ShoppingBag className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-black text-slate-900">Commandes Clients</h1>
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
+              <h1 className="text-xl font-black text-on-surface">Commandes Clients</h1>
+              <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold border border-amber-500/30">
                 {pendingCount} en attente
               </span>
             </div>
-            <p className="text-xs text-slate-500 font-medium mt-0.5">
+            <p className="text-xs text-on-surface-variant font-medium mt-0.5">
               Prise de commande, préparation, livraison et conversion en vente comptoir/livraison.
             </p>
           </div>
@@ -376,7 +376,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
             type="button"
             onClick={loadOrders}
             disabled={isLoading}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high rounded-xl transition-colors"
             title="Rafraîchir"
           >
             <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
@@ -384,7 +384,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
           <button
             type="button"
             onClick={openNewOrderModal}
-            className="min-h-[44px] flex items-center gap-2 px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-colors shadow-sm"
+            className="min-h-[44px] flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-bold transition-colors shadow-sm"
           >
             <Plus className="w-4 h-4" />
             <span>Nouvelle commande</span>
@@ -394,15 +394,15 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
 
       {/* Notifications */}
       {error && (
-        <div className="p-4 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl flex items-center justify-between gap-2 text-xs">
+        <div className="p-4 bg-rose-500/10 border border-rose-500/20 text-rose-300 rounded-xl flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
             <span className="font-semibold">{error}</span>
           </div>
           <button
             type="button"
             onClick={() => setError(null)}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-rose-600 hover:text-rose-800"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-rose-400 hover:text-rose-200"
           >
             <X className="w-4 h-4" />
           </button>
@@ -410,15 +410,15 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       )}
 
       {successMsg && (
-        <div className="p-4 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl flex items-center justify-between gap-2 text-xs">
+        <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 rounded-xl flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
             <span className="font-semibold">{successMsg}</span>
           </div>
           <button
             type="button"
             onClick={() => setSuccessMsg(null)}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-emerald-600 hover:text-emerald-800"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-emerald-400 hover:text-emerald-200"
           >
             <X className="w-4 h-4" />
           </button>
@@ -442,8 +442,8 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
             onClick={() => setStatusFilter(tab.key as any)}
             className={`min-h-[44px] px-3.5 py-2 rounded-xl transition-colors whitespace-nowrap ${
               statusFilter === tab.key
-                ? 'bg-slate-900 text-white shadow-sm'
-                : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+                ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high border border-surface-container-highest/60'
             }`}
           >
             {tab.label}
@@ -452,11 +452,11 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       </div>
 
       {/* Orders List Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="bg-surface-container rounded-2xl border border-surface-container-highest/60 shadow-sm overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider">
+              <tr className="bg-surface-container-high border-b border-surface-container-highest/60 text-on-surface-variant font-bold uppercase tracking-wider">
                 <th className="py-3 px-4">N° Commande</th>
                 <th className="py-3 px-4">Client / Contact</th>
                 <th className="py-3 px-4">Zone & Adresse</th>
@@ -465,41 +465,41 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-surface-container-highest/40">
               {filteredOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-slate-400 font-medium">
+                  <td colSpan={6} className="py-12 text-center text-on-surface-variant font-medium">
                     {isLoading ? 'Chargement des commandes...' : 'Aucune commande trouvée.'}
                   </td>
                 </tr>
               ) : (
                 filteredOrders.map(order => (
-                  <tr key={order.id} className="hover:bg-slate-50/50 transition-colors">
+                  <tr key={order.id} className="hover:bg-surface-container-high/40 transition-colors">
                     <td className="py-3.5 px-4">
-                      <div className="font-mono font-bold text-slate-900">{order.order_number}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
+                      <div className="font-mono font-bold text-on-surface">{order.order_number}</div>
+                      <div className="text-[11px] text-on-surface-variant mt-0.5">
                         {formatDateTime(order.created_at)}
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
-                      <div className="font-bold text-slate-900">
+                      <div className="font-bold text-on-surface">
                         {order.customer_name || order.guest_name || 'Client de passage'}
                       </div>
-                      <div className="font-mono text-slate-500 text-[11px] mt-0.5">
+                      <div className="font-mono text-on-surface-variant text-[11px] mt-0.5">
                         {order.phone}
                       </div>
                     </td>
                     <td className="py-3.5 px-4 max-w-xs">
-                      <div className="font-bold text-slate-800">{order.delivery_zone_name || 'Zone'}</div>
-                      <div className="text-slate-500 text-[11px] truncate mt-0.5" title={order.delivery_address}>
+                      <div className="font-bold text-on-surface">{order.delivery_zone_name || 'Zone'}</div>
+                      <div className="text-on-surface-variant text-[11px] truncate mt-0.5" title={order.delivery_address}>
                         {order.delivery_address}
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
-                      <div className="font-mono font-bold text-slate-900 text-sm">
+                      <div className="font-mono font-bold text-on-surface text-sm">
                         {formatMoney(order.total_ttc)} DT
                       </div>
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-on-surface-variant">
                         dont {formatMoney(order.delivery_fee)} DT livraison
                       </div>
                     </td>
@@ -513,7 +513,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           <button
                             type="button"
                             onClick={() => onPrintPreparationSlip(order)}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high rounded-lg transition-colors"
                             title="Fiche de préparation"
                             aria-label="Fiche de préparation"
                           >
@@ -527,7 +527,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           <button
                             type="button"
                             onClick={() => openEditModal(order)}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high rounded-lg transition-colors"
                             title="Modifier la commande"
                             aria-label="Modifier"
                           >
@@ -541,7 +541,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           <button
                             type="button"
                             onClick={() => handleStatusTransition(order.id, 'CONFIRMED')}
-                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded-lg font-bold transition-colors"
+                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 rounded-lg font-bold transition-colors"
                             aria-label="Confirmer la commande"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -553,7 +553,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           <button
                             type="button"
                             onClick={() => handleStatusTransition(order.id, 'PREPARING')}
-                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded-lg font-bold transition-colors"
+                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20 rounded-lg font-bold transition-colors"
                             aria-label="Préparer la commande"
                           >
                             <Package className="w-3.5 h-3.5" />
@@ -565,7 +565,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           <button
                             type="button"
                             onClick={() => handleStatusTransition(order.id, 'OUT_FOR_DELIVERY')}
-                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-purple-50 text-purple-700 hover:bg-purple-100 rounded-lg font-bold transition-colors"
+                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-purple-500/10 text-purple-400 hover:bg-purple-500/20 rounded-lg font-bold transition-colors"
                             aria-label="Expédier la commande"
                           >
                             <Truck className="w-3.5 h-3.5" />
@@ -578,7 +578,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           <button
                             type="button"
                             onClick={() => onConvertOrder(order)}
-                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-sm transition-colors"
+                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold shadow-sm transition-colors"
                             aria-label="Convertir en vente"
                           >
                             <DollarSign className="w-3.5 h-3.5" />
@@ -594,7 +594,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                               setCancellingOrder(order);
                               setCancellationReason('');
                             }}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors font-bold"
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-lg transition-colors font-bold"
                             title="Annuler la commande"
                             aria-label="Annuler la commande"
                           >
@@ -614,18 +614,18 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
 
       {/* Create / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
-            <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/50">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 animate-in fade-in zoom-in-95 duration-150">
+            <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-high/50">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center">
                   <ShoppingBag className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-slate-900">
+                  <h3 className="text-sm font-black text-on-surface">
                     {editingOrder ? `Modifier Commande ${editingOrder.order_number}` : 'Nouvelle Commande Client'}
                   </h3>
-                  <p className="text-pos-badge text-slate-600">
+                  <p className="text-pos-badge text-on-surface-variant">
                     {editingOrder ? 'Modification des articles et de la livraison' : 'Prise de commande comptoir ou livraison'}
                   </p>
                 </div>
@@ -634,7 +634,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                 type="button"
                 onClick={() => setIsModalOpen(false)}
                 aria-label="Fermer"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-100 transition-colors"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-high transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -643,25 +643,25 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
             <form onSubmit={handleSubmitOrder} className="flex-1 min-h-0 flex flex-col">
               <div className="p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
                 {/* Customer Picker / Guest Toggle */}
-                <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
+                <div className="bg-surface-container-high p-3.5 rounded-xl border border-surface-container-highest/60 space-y-3">
                   <div className="flex items-center gap-4">
-                    <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+                    <label className="flex items-center gap-2 cursor-pointer font-bold text-on-surface">
                       <input
                         type="radio"
                         name="customerMode"
                         checked={!isGuest}
                         onChange={() => setIsGuest(false)}
-                        className="text-amber-600 focus:ring-amber-500"
+                        className="text-amber-500 focus:ring-amber-500"
                       />
                       <span>Client Répertoire</span>
                     </label>
-                    <label className="flex items-center gap-2 cursor-pointer font-bold text-slate-800">
+                    <label className="flex items-center gap-2 cursor-pointer font-bold text-on-surface">
                       <input
                         type="radio"
                         name="customerMode"
                         checked={isGuest}
                         onChange={() => setIsGuest(true)}
-                        className="text-amber-600 focus:ring-amber-500"
+                        className="text-amber-500 focus:ring-amber-500"
                       />
                       <span>Client de passage (Invité)</span>
                     </label>
@@ -669,7 +669,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
 
                   {!isGuest ? (
                     <div>
-                      <label htmlFor="order-customer-select" className="block font-bold text-slate-700 mb-1">
+                      <label htmlFor="order-customer-select" className="block font-bold text-on-surface-variant mb-1">
                         Sélectionner le Client *
                       </label>
                       <select
@@ -677,7 +677,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                         aria-label="Client"
                         value={customerId}
                         onChange={e => handleCustomerChange(e.target.value)}
-                        className="w-full font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-white"
+                        className="w-full font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-surface-container-high text-on-surface"
                       >
                         {customers.map(c => (
                           <option key={c.id} value={c.id}>
@@ -689,7 +689,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                   ) : (
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label htmlFor="order-guest-name" className="block font-bold text-slate-700 mb-1">
+                        <label htmlFor="order-guest-name" className="block font-bold text-on-surface-variant mb-1">
                           Nom du client invité *
                         </label>
                         <input
@@ -699,11 +699,11 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           placeholder="ex. Ahmed Trabelsi"
                           value={guestName}
                           onChange={e => setGuestName(e.target.value)}
-                          className="w-full font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-white"
+                          className="w-full font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-surface-container-high text-on-surface"
                         />
                       </div>
                       <div>
-                        <label htmlFor="order-phone" className="block font-bold text-slate-700 mb-1">
+                        <label htmlFor="order-phone" className="block font-bold text-on-surface-variant mb-1">
                           Téléphone (8 chiffres) *
                         </label>
                         <input
@@ -713,7 +713,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           placeholder="ex. 98123456"
                           value={phone}
                           onChange={e => setPhone(e.target.value)}
-                          className="w-full font-mono font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-white"
+                          className="w-full font-mono font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-surface-container-high text-on-surface"
                         />
                       </div>
                     </div>
@@ -723,14 +723,14 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                 {/* Zone & Delivery Address */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="order-zone-select" className="block font-bold text-slate-700 mb-1">
+                    <label htmlFor="order-zone-select" className="block font-bold text-on-surface-variant mb-1">
                       Zone de Livraison *
                     </label>
                     <select
                       id="order-zone-select"
                       value={deliveryZoneId}
                       onChange={e => setDeliveryZoneId(e.target.value)}
-                      className="w-full font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-white"
+                      className="w-full font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-surface-container-high text-on-surface"
                     >
                       {zones.map(z => (
                         <option key={z.id} value={z.id}>
@@ -741,7 +741,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                   </div>
 
                   <div>
-                    <label htmlFor="order-address" className="block font-bold text-slate-700 mb-1">
+                    <label htmlFor="order-address" className="block font-bold text-on-surface-variant mb-1">
                       Adresse de Livraison *
                     </label>
                     <input
@@ -751,7 +751,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                       placeholder="ex. Route Houmt Souk km 2, Midoun"
                       value={deliveryAddress}
                       onChange={e => setDeliveryAddress(e.target.value)}
-                      className="w-full font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none"
+                      className="w-full font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-surface-container-high text-on-surface"
                     />
                   </div>
                 </div>
@@ -772,14 +772,14 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                   </div>
 
                   <div>
-                    <label htmlFor="order-payment-pref" className="block font-bold text-slate-700 mb-1">
+                    <label htmlFor="order-payment-pref" className="block font-bold text-on-surface-variant mb-1">
                       Préférence de Paiement
                     </label>
                     <select
                       id="order-payment-pref"
                       value={paymentPreference}
                       onChange={e => setPaymentPreference(e.target.value)}
-                      className="w-full font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-white"
+                      className="w-full font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-surface-container-high text-on-surface"
                     >
                       <option value="CASH">Espèces</option>
                       <option value="CHECK">Chèque</option>
@@ -792,15 +792,15 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                 </div>
 
                 {/* Items Section */}
-                <div className="space-y-2 pt-2 border-t border-slate-100">
+                <div className="space-y-2 pt-2 border-t border-surface-container-highest/60">
                   <div className="flex items-center justify-between">
-                    <label className="block font-black text-slate-800 uppercase tracking-wider text-[11px]">
+                    <label className="block font-black text-on-surface uppercase tracking-wider text-[11px]">
                       Articles de la Commande *
                     </label>
                     <button
                       type="button"
                       onClick={handleAddItem}
-                      className="min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 text-amber-700 hover:bg-amber-50 font-bold rounded-lg transition-colors"
+                      className="min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 text-amber-400 hover:bg-amber-500/10 font-bold rounded-lg transition-colors"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Ajouter un article</span>
@@ -811,11 +811,11 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                     {orderItems.map((item, idx) => {
                       const prod = products.find(p => p.id === item.product_id);
                       return (
-                        <div key={idx} className="flex items-center gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200">
+                        <div key={idx} className="flex items-center gap-2 bg-surface-container-high p-2 rounded-xl border border-surface-container-highest/60">
                           <select
                             value={item.product_id}
                             onChange={e => handleItemChange(idx, 'product_id', e.target.value)}
-                            className="flex-1 font-semibold px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                            className="flex-1 font-semibold px-2 py-2 border border-surface-container-highest/60 rounded-lg text-xs bg-surface-container text-on-surface"
                           >
                             {products.map(p => (
                               <option key={p.id} value={p.id}>
@@ -831,9 +831,9 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                               step="any"
                               value={item.quantity}
                               onChange={e => handleItemChange(idx, 'quantity', e.target.value)}
-                              className="w-20 font-bold font-mono px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white text-center"
+                              className="w-20 font-bold font-mono px-2 py-2 border border-surface-container-highest/60 rounded-lg text-xs bg-surface-container text-on-surface text-center"
                             />
-                            <span className="text-[11px] text-slate-500 font-semibold px-1">
+                            <span className="text-[11px] text-on-surface-variant font-semibold px-1">
                               {prod?.size_label === 'Piece' ? 'pcs' : 'L'}
                             </span>
                           </div>
@@ -841,7 +841,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           <button
                             type="button"
                             onClick={() => handleRemoveItem(idx)}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-rose-600 hover:text-rose-800 hover:bg-rose-50 rounded-lg transition-colors"
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-lg transition-colors"
                             aria-label="Supprimer la ligne"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -854,7 +854,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
 
                 {/* Notes */}
                 <div>
-                  <label htmlFor="order-notes" className="block font-bold text-slate-700 mb-1">
+                  <label htmlFor="order-notes" className="block font-bold text-on-surface-variant mb-1">
                     Notes & Instructions
                   </label>
                   <textarea
@@ -863,24 +863,24 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                     placeholder="Instructions particulières de livraison ou préparation..."
                     value={notes}
                     onChange={e => setNotes(e.target.value)}
-                    className="w-full font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none"
+                    className="w-full font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none bg-surface-container-high text-on-surface"
                   />
                 </div>
               </div>
 
               {/* Modal Footer */}
-              <div className="shrink-0 flex gap-2.5 px-5 py-3 border-t border-slate-100 bg-slate-50/50">
+              <div className="shrink-0 flex gap-2.5 px-5 py-3 border-t border-surface-container-highest/60 bg-surface-container-high/50">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="flex-1 min-h-[44px] py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors"
+                  className="flex-1 min-h-[44px] py-2.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface-variant font-bold rounded-xl transition-colors"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex-1 min-h-[44px] py-2.5 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
+                  className="flex-1 min-h-[44px] py-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
                 >
                   <span>
                     {isSubmitting 
@@ -896,20 +896,20 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
 
       {/* Cancel Order Modal */}
       {cancellingOrder && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4 border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center gap-3 text-rose-600">
-              <div className="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4 border border-surface-container-highest/60 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center gap-3 text-rose-400">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/10 flex items-center justify-center">
                 <XCircle className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-sm font-black text-slate-900">Annuler la Commande</h3>
-                <p className="text-[11px] text-slate-500 font-mono">{cancellingOrder.order_number}</p>
+                <h3 className="text-sm font-black text-on-surface">Annuler la Commande</h3>
+                <p className="text-[11px] text-on-surface-variant font-mono">{cancellingOrder.order_number}</p>
               </div>
             </div>
 
             <div>
-              <label htmlFor="cancel-reason" className="block font-bold text-slate-700 text-xs mb-1">
+              <label htmlFor="cancel-reason" className="block font-bold text-on-surface-variant text-xs mb-1">
                 Motif d'annulation *
               </label>
               <textarea
@@ -919,7 +919,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                 placeholder="Raison obligatoire (ex. client indisponible, erreur d'adresse, désistement)..."
                 value={cancellationReason}
                 onChange={e => setCancellationReason(e.target.value)}
-                className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-rose-500 outline-none"
+                className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-rose-500 outline-none bg-surface-container-high text-on-surface"
               />
             </div>
 
@@ -927,7 +927,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
               <button
                 type="button"
                 onClick={() => setCancellingOrder(null)}
-                className="flex-1 min-h-[44px] py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors"
+                className="flex-1 min-h-[44px] py-2.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface-variant font-bold rounded-xl text-xs transition-colors"
               >
                 Retour
               </button>
@@ -935,7 +935,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                 type="button"
                 onClick={handleConfirmCancel}
                 disabled={isCancelling || !cancellationReason.trim()}
-                className="flex-1 min-h-[44px] py-2.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center"
+                className="flex-1 min-h-[44px] py-2.5 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center"
               >
                 <span>{isCancelling ? 'Annulation...' : "Confirmer l'annulation"}</span>
               </button>

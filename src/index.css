@@ -90,9 +90,10 @@ html, body, #root {
   .printable-statement,
   .printable-statement *,
   .printable-slip,
-  .printable-slip *,
   .printable-barcode,
-  .printable-barcode * {
+  .printable-barcode *,
+  .printable-z-report,
+  .printable-z-report * {
     visibility: visible !important;
   }
 
@@ -133,7 +134,8 @@ html, body, #root {
   }
 
   /* 58mm Thermal Receipt isolation */
-  .printable-receipt {
+  .printable-receipt,
+  .printable-z-report {
     display: block !important;
     position: absolute !important;
     left: 0 !important;

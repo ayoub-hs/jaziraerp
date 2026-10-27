@@ -58,6 +58,59 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   return settings;
 }
 
+const GENERAL_SETTINGS_DEFAULTS: Record<string, string> = {
+  default_delivery_fee: '5.000',
+  service_price_copy_bw: '0.100',
+  service_price_copy_color: '0.500',
+  service_price_print_bw: '0.150',
+  service_price_print_color: '0.600',
+  service_price_plastif: '1.000',
+  service_price_reliure: '1.500'
+};
+
+// GET /api/settings - general settings key-value map
+settingsRouter.get('/', (req: Request, res: Response) => {
+  const db = getDb();
+  const rows: any[] = db.prepare('SELECT key, value FROM settings').all();
+  const result: Record<string, string> = { ...GENERAL_SETTINGS_DEFAULTS };
+  for (const row of rows) {
+    result[row.key] = row.value || '';
+  }
+  res.json(result);
+});
+
+// POST/PUT /api/settings - update general key-value settings
+const handleSettingsUpdate = (req: Request, res: Response) => {
+  const db = getDb();
+  const body = req.body;
+  if (!body || typeof body !== 'object') {
+    res.status(400).json({ error: 'Request body must be an object' });
+    return;
+  }
+  const stmt = db.prepare(`
+    INSERT INTO settings (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `);
+  const updateTx = db.transaction((entries: [string, any][]) => {
+    for (const [k, v] of entries) {
+      if (typeof v === 'string' || typeof v === 'number') {
+        stmt.run(k, String(v).trim());
+      }
+    }
+  });
+  updateTx(Object.entries(body));
+
+  const rows: any[] = db.prepare('SELECT key, value FROM settings').all();
+  const result: Record<string, string> = { ...GENERAL_SETTINGS_DEFAULTS };
+  for (const row of rows) {
+    result[row.key] = row.value || '';
+  }
+  res.json(result);
+};
+
+settingsRouter.post('/', handleSettingsUpdate);
+settingsRouter.put('/', handleSettingsUpdate);
+
 // GET /api/settings/shop - returns the 5 shop settings values
 settingsRouter.get('/shop', (req: Request, res: Response) => {
   const db = getDb();

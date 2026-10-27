@@ -12,8 +12,8 @@ cashiersRouter.get('/', (req: Request, res: Response) => {
     const db = getDb();
     const { all } = req.query;
     const query = all === '1'
-      ? "SELECT id, name, role, active, (pin IS NOT NULL AND pin != '') AS has_pin, created_at FROM cashiers ORDER BY name ASC"
-      : "SELECT id, name, role, active, (pin IS NOT NULL AND pin != '') AS has_pin, created_at FROM cashiers WHERE active = 1 ORDER BY name ASC";
+      ? "SELECT id, name, role, shift_start_time, shift_end_time, auto_shift, active, (pin IS NOT NULL AND pin != '') AS has_pin, created_at FROM cashiers ORDER BY name ASC"
+      : "SELECT id, name, role, shift_start_time, shift_end_time, auto_shift, active, (pin IS NOT NULL AND pin != '') AS has_pin, created_at FROM cashiers WHERE active = 1 ORDER BY name ASC";
     const cashiers = db.prepare(query).all();
     res.json(cashiers);
   } catch (err: any) {
@@ -21,10 +21,55 @@ cashiersRouter.get('/', (req: Request, res: Response) => {
   }
 });
 
+// GET /api/cashiers/active-scheduled - find cashier scheduled for current shift time
+cashiersRouter.get('/active-scheduled', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const cashiers: any[] = db.prepare(`
+      SELECT id, name, role, shift_start_time, shift_end_time, auto_shift, active,
+             (pin IS NOT NULL AND pin != '') AS has_pin, created_at
+      FROM cashiers
+      WHERE active = 1 AND auto_shift = 1 AND shift_start_time IS NOT NULL AND shift_end_time IS NOT NULL
+    `).all();
+
+    const tunisTime = new Intl.DateTimeFormat('fr-FR', {
+      timeZone: 'Africa/Tunis',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).format(new Date());
+
+    let matchedCashier = null;
+    for (const c of cashiers) {
+      const start = c.shift_start_time;
+      const end = c.shift_end_time;
+      if (start <= end) {
+        if (tunisTime >= start && tunisTime < end) {
+          matchedCashier = c;
+          break;
+        }
+      } else {
+        // Overnight shift (e.g. 22:00 to 06:00)
+        if (tunisTime >= start || tunisTime < end) {
+          matchedCashier = c;
+          break;
+        }
+      }
+    }
+
+    res.json({
+      current_time: tunisTime,
+      scheduled: matchedCashier
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors de la recherche du caissier planifié.' });
+  }
+});
+
 // POST /api/cashiers - create a new cashier
 cashiersRouter.post('/', (req: Request, res: Response) => {
   try {
-    const { name, pin, role = 'CASHIER' } = req.body;
+    const { name, pin, role = 'CASHIER', shift_start_time, shift_end_time, auto_shift } = req.body;
 
     if (!name || String(name).trim().length === 0) {
       res.status(400).json({ error: 'Le nom du caissier est obligatoire.' });
@@ -48,11 +93,20 @@ cashiersRouter.post('/', (req: Request, res: Response) => {
     const now = new Date().toISOString();
 
     db.prepare(`
-      INSERT INTO cashiers (id, name, pin, role, active, created_at)
-      VALUES (?, ?, ?, ?, 1, ?)
-    `).run(id, String(name).trim(), pinStr, role, now);
+      INSERT INTO cashiers (id, name, pin, role, shift_start_time, shift_end_time, auto_shift, active, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+    `).run(
+      id,
+      String(name).trim(),
+      pinStr,
+      role,
+      shift_start_time ? String(shift_start_time).trim() : null,
+      shift_end_time ? String(shift_end_time).trim() : null,
+      auto_shift ? 1 : 0,
+      now
+    );
 
-    const created = db.prepare("SELECT id, name, role, active, (pin IS NOT NULL AND pin != '') AS has_pin, created_at FROM cashiers WHERE id = ?").get(id);
+    const created = db.prepare("SELECT id, name, role, shift_start_time, shift_end_time, auto_shift, active, (pin IS NOT NULL AND pin != '') AS has_pin, created_at FROM cashiers WHERE id = ?").get(id);
     res.status(201).json(created);
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Erreur lors de la création du caissier.' });
@@ -62,7 +116,7 @@ cashiersRouter.post('/', (req: Request, res: Response) => {
 // PUT /api/cashiers/:id - update cashier or reset PIN
 cashiersRouter.put('/:id', (req: Request, res: Response) => {
   try {
-    const { name, pin, role, active } = req.body;
+    const { name, pin, role, active, shift_start_time, shift_end_time, auto_shift } = req.body;
     const db = getDb();
 
     const existing: any = db.prepare('SELECT * FROM cashiers WHERE id = ?').get(req.params.id);
@@ -84,17 +138,23 @@ cashiersRouter.put('/:id', (req: Request, res: Response) => {
     const roleVal = role && ['CASHIER', 'MANAGER', 'ADMIN'].includes(role) ? role : existing.role;
     const activeVal = active !== undefined ? (active ? 1 : 0) : existing.active;
     const nameVal = name !== undefined && String(name).trim().length > 0 ? String(name).trim() : existing.name;
+    const shiftStartVal = shift_start_time !== undefined ? (shift_start_time ? String(shift_start_time).trim() : null) : existing.shift_start_time;
+    const shiftEndVal = shift_end_time !== undefined ? (shift_end_time ? String(shift_end_time).trim() : null) : existing.shift_end_time;
+    const autoShiftVal = auto_shift !== undefined ? (auto_shift ? 1 : 0) : existing.auto_shift;
 
     db.prepare(`
       UPDATE cashiers
       SET name = ?,
           pin = ?,
           role = ?,
+          shift_start_time = ?,
+          shift_end_time = ?,
+          auto_shift = ?,
           active = ?
       WHERE id = ?
-    `).run(nameVal, pinVal, roleVal, activeVal, req.params.id);
+    `).run(nameVal, pinVal, roleVal, shiftStartVal, shiftEndVal, autoShiftVal, activeVal, req.params.id);
 
-    const updated = db.prepare("SELECT id, name, role, active, (pin IS NOT NULL AND pin != '') AS has_pin, created_at FROM cashiers WHERE id = ?").get(req.params.id);
+    const updated = db.prepare("SELECT id, name, role, shift_start_time, shift_end_time, auto_shift, active, (pin IS NOT NULL AND pin != '') AS has_pin, created_at FROM cashiers WHERE id = ?").get(req.params.id);
     res.json(updated);
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Erreur lors de la mise à jour du caissier.' });
@@ -275,4 +335,81 @@ cashiersRouter.get('/audit-sales', handleCashierAuditSales);
 
 // GET /api/cashiers/audit/sales-breakdown - alias for frontend CashiersView
 cashiersRouter.get('/audit/sales-breakdown', handleCashierAuditSales);
+
+// GET /api/cashiers/:id/history - full detailed history of sessions, sales, and lifetime KPIs
+cashiersRouter.get('/:id/history', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const cashier: any = db.prepare(`
+      SELECT id, name, role, shift_start_time, shift_end_time, auto_shift, active,
+             (pin IS NOT NULL AND pin != '') AS has_pin, created_at
+      FROM cashiers WHERE id = ?
+    `).get(req.params.id);
+
+    if (!cashier) {
+      res.status(404).json({ error: 'Caissier introuvable.' });
+      return;
+    }
+
+    const sessions: any[] = db.prepare(`
+      SELECT id, session_number, counter_name, opened_at, closed_at, initial_cash, closing_cash, cash_discrepancy, status, notes
+      FROM register_sessions
+      WHERE cashier_id = ?
+      ORDER BY opened_at DESC
+      LIMIT 50
+    `).all(req.params.id);
+
+    const sales: any[] = db.prepare(`
+      SELECT s.id, s.receipt_number, s.date, s.created_at, s.customer_id, s.total_amount,
+             s.payment_method, s.cashier_name, c.name as customer_name
+      FROM sales s
+      LEFT JOIN customers c ON s.customer_id = c.id
+      WHERE s.cashier_id = ?
+      ORDER BY s.created_at DESC
+      LIMIT 50
+    `).all(req.params.id);
+
+    const salesStats: any = db.prepare(`
+      SELECT COUNT(*) as total_tickets, COALESCE(SUM(total_amount), 0) as total_sales_amount
+      FROM sales
+      WHERE cashier_id = ?
+    `).get(req.params.id);
+
+    const sessionsStats: any = db.prepare(`
+      SELECT COUNT(*) as total_sessions, COALESCE(SUM(cash_discrepancy), 0) as total_discrepancy
+      FROM register_sessions
+      WHERE cashier_id = ?
+    `).get(req.params.id);
+
+    const totalTickets = Number(salesStats?.total_tickets || 0);
+    const totalSalesAmount = round3(Number(salesStats?.total_sales_amount || 0));
+    const avgTicket = totalTickets > 0 ? round3(totalSalesAmount / totalTickets) : 0;
+    const totalDiscrepancy = round3(Number(sessionsStats?.total_discrepancy || 0));
+    const totalSessions = Number(sessionsStats?.total_sessions || 0);
+
+    res.json({
+      cashier,
+      kpis: {
+        total_tickets: totalTickets,
+        total_sales_amount: totalSalesAmount,
+        avg_ticket: avgTicket,
+        total_discrepancy: totalDiscrepancy,
+        total_sessions: totalSessions
+      },
+      sessions: sessions.map(s => ({
+        ...s,
+        initial_cash: round3(Number(s.initial_cash || 0)),
+        closing_cash: s.closing_cash !== null ? round3(Number(s.closing_cash || 0)) : null,
+        cash_discrepancy: s.cash_discrepancy !== null ? round3(Number(s.cash_discrepancy || 0)) : null
+      })),
+      sales: sales.map(s => ({
+        ...s,
+        total_amount: round3(Number(s.total_amount || 0))
+      }))
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors de la récupération de l\'historique du caissier.' });
+  }
+});
+
 

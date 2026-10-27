@@ -56,6 +56,7 @@ export interface Product {
   retail_price: number;
   wholesale_price: number;
   container_type_id?: string | null;
+  image_url?: string | null;
   active: number;
   is_low_stock?: number;
   pack_sizes?: PackSize[];
@@ -352,6 +353,9 @@ export interface Cashier {
   name: string;
   pin?: string;
   role: 'CASHIER' | 'MANAGER' | 'ADMIN';
+  shift_start_time?: string | null;
+  shift_end_time?: string | null;
+  auto_shift?: number | boolean;
   active: number;
   has_pin?: number | boolean;
   created_at: string;

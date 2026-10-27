@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Copy, Plus, Minus, Printer, FileText, Check } from 'lucide-react';
 import type { CartItem } from '../../types/index.js';
 import { roundMoney, formatMoney } from '../../utils/formatters.js';
@@ -34,11 +34,28 @@ export const QuickCopyModal: React.FC<QuickCopyModalProps> = ({
 }) => {
   useModalScanPause(isOpen);
 
+  const [presets, setPresets] = useState<ServicePreset[]>(PRESETS);
   const [selectedPreset, setSelectedPreset] = useState<ServicePreset>(PRESETS[0]);
   const [pages, setPages] = useState<number>(1);
   const [isRectoVerso, setIsRectoVerso] = useState<boolean>(false);
   const [unitPrice, setUnitPrice] = useState<number>(PRESETS[0].defaultPrice);
   const [customName, setCustomName] = useState<string>('');
+  const [isSavingDefault, setIsSavingDefault] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    fetch('/api/settings')
+      .then(res => res.json())
+      .then((data: any) => {
+        if (!data) return;
+        setPresets(prev => prev.map(p => {
+          const key = `service_price_${p.id}`;
+          const val = parseFloat(data[key]);
+          return !isNaN(val) && val >= 0 ? { ...p, defaultPrice: val } : p;
+        }));
+      })
+      .catch(() => {});
+  }, [isOpen]);
 
   useBackButton(() => {
     onClose();
@@ -50,6 +67,21 @@ export const QuickCopyModal: React.FC<QuickCopyModalProps> = ({
   const handleSelectPreset = (preset: ServicePreset) => {
     setSelectedPreset(preset);
     setUnitPrice(preset.defaultPrice);
+  };
+
+  const handleSaveDefaultPrice = async () => {
+    try {
+      const key = `service_price_${selectedPreset.id}`;
+      await fetch('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ [key]: unitPrice.toFixed(3) })
+      });
+      setPresets(prev => prev.map(p => p.id === selectedPreset.id ? { ...p, defaultPrice: unitPrice } : p));
+      setSelectedPreset(prev => ({ ...prev, defaultPrice: unitPrice }));
+      setIsSavingDefault(true);
+      setTimeout(() => setIsSavingDefault(false), 2000);
+    } catch {}
   };
 
   const handleAddPages = (delta: number) => {
@@ -113,7 +145,7 @@ export const QuickCopyModal: React.FC<QuickCopyModalProps> = ({
                 Type de service
               </label>
               <div className="grid grid-cols-2 gap-2">
-                {PRESETS.map((preset) => {
+                {presets.map((preset) => {
                   const isSelected = selectedPreset.id === preset.id;
                   return (
                     <button
@@ -221,9 +253,19 @@ export const QuickCopyModal: React.FC<QuickCopyModalProps> = ({
             {/* Unit Price Adjustment */}
             <div className="grid grid-cols-2 gap-3 pt-1">
               <div>
-                <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1">
-                  Prix unitaire (DT)
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider">
+                    Prix unitaire (DT)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleSaveDefaultPrice}
+                    className="text-[10px] font-semibold text-secondary hover:underline cursor-pointer"
+                    title="Enregistrer ce prix comme nouveau tarif par défaut pour ce service"
+                  >
+                    {isSavingDefault ? 'Enregistré !' : 'Définir par défaut'}
+                  </button>
+                </div>
                 <input
                   type="number"
                   step="0.005"

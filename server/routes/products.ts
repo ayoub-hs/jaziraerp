@@ -983,8 +983,8 @@ productsRouter.post('/', (req: Request, res: Response) => {
       id, family_id, name, size_label, size_volume, barcode,
       isbn, author, publisher, is_service,
       stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price,
-      container_type_id, active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      container_type_id, image_url, active, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
   `);
 
   try {
@@ -1006,6 +1006,7 @@ productsRouter.post('/', (req: Request, res: Response) => {
         round3(parsedRetail),
         round3(parsedWholesale),
         container_type_id || null,
+        req.body.image_url ? String(req.body.image_url) : null,
         now,
         now
       );
@@ -1137,6 +1138,7 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
             wholesale_price = COALESCE(?, wholesale_price),
             cost_reference = COALESCE(?, cost_reference),
             container_type_id = ?,
+            image_url = CASE WHEN ? = 1 THEN ? ELSE image_url END,
             active = COALESCE(?, active),
             updated_at = ?
         WHERE id = ?
@@ -1155,6 +1157,8 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
         validWholesale !== undefined ? round3(validWholesale) : null,
         validCost !== undefined ? round3(validCost) : null,
         container_type_id !== undefined ? (container_type_id || null) : existing.container_type_id,
+        req.body.image_url !== undefined ? 1 : 0,
+        req.body.image_url !== undefined ? (req.body.image_url || null) : null,
         active !== undefined ? Number(active) : null,
         now,
         req.params.id

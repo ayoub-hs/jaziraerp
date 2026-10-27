@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, ArrowDownRight, ArrowUpRight, AlertCircle, Check } from 'lucide-react';
 import type { RegisterSession } from '../../types/index.js';
 import { syncManager } from '../../services/syncManager.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
+import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 
 interface CashMovementModalProps {
   isOpen: boolean;
@@ -27,6 +28,35 @@ export const CashMovementModal: React.FC<CashMovementModalProps> = ({
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [recentMovements, setRecentMovements] = useState<any[]>([]);
+  const [loadingMovements, setLoadingMovements] = useState(false);
+
+  const fetchMovements = async () => {
+    if (!activeSession?.id) return;
+    setLoadingMovements(true);
+    try {
+      const res = await fetch(`/api/register/session/${activeSession.id}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.movements)) {
+          setRecentMovements([...data.movements].reverse().slice(0, 10));
+        }
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingMovements(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      setAmount('');
+      setReason('');
+      setError(null);
+      fetchMovements();
+    }
+  }, [isOpen, activeSession?.id]);
 
   useBackButton(() => {
     onClose();
@@ -72,6 +102,8 @@ export const CashMovementModal: React.FC<CashMovementModalProps> = ({
       try {
         await syncManager.queueOfflineAction('CASH_MOVEMENT', movementPayload, clientRequestId);
         clearRequestKey();
+        setAmount('');
+        setReason('');
         onSuccess();
         onClose();
         return;
@@ -95,6 +127,8 @@ export const CashMovementModal: React.FC<CashMovementModalProps> = ({
       }
 
       clearRequestKey();
+      setAmount('');
+      setReason('');
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -209,6 +243,69 @@ export const CashMovementModal: React.FC<CashMovementModalProps> = ({
                 <span>{error}</span>
               </div>
             )}
+
+            {/* Recent Cash Movements for Active Session */}
+            <div className="pt-2 border-t border-surface-container-highest/40">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">
+                  Mouvements récents de la session
+                </span>
+                {recentMovements.length > 0 && (
+                  <span className="text-[11px] text-on-surface-variant font-mono">
+                    {recentMovements.length} mouvement(s)
+                  </span>
+                )}
+              </div>
+
+              {loadingMovements ? (
+                <div className="text-center py-3 text-xs text-on-surface-variant animate-pulse">
+                  Chargement des mouvements...
+                </div>
+              ) : recentMovements.length === 0 ? (
+                <div className="text-center py-3 text-xs text-on-surface-variant/70 italic bg-surface-container-lowest/50 rounded-xl border border-surface-container-highest/20">
+                  Aucun mouvement enregistré pour cette session.
+                </div>
+              ) : (
+                <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                  {recentMovements.map((mov) => {
+                    const isOut = mov.type === 'CASH_OUT';
+                    return (
+                      <div
+                        key={mov.id}
+                        className="flex items-center justify-between p-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/40 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className={`shrink-0 px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                              isOut
+                                ? 'bg-error-container/30 text-[#ffb4ab]'
+                                : 'bg-primary/20 text-primary'
+                            }`}
+                          >
+                            {isOut ? 'SORTIE' : 'ENTRÉE'}
+                          </span>
+                          <span className="truncate text-on-surface font-medium" title={mov.reason}>
+                            {mov.reason}
+                          </span>
+                        </div>
+                        <div className="text-right shrink-0 pl-2">
+                          <div
+                            className={`font-mono font-bold ${
+                              isOut ? 'text-[#ffb4ab]' : 'text-primary'
+                            }`}
+                          >
+                            {isOut ? '-' : '+'}{formatMoney(mov.amount)}
+                          </div>
+                          <div className="text-[10px] text-on-surface-variant/60 font-mono">
+                            {formatDateTime(mov.date || mov.created_at)}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex gap-3">

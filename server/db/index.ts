@@ -65,6 +65,10 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('sales', 'card_reference', 'TEXT');
   ensureColumn('sales', 'cashier_id', 'TEXT');
   ensureColumn('sales', 'cashier_name', 'TEXT');
+  ensureColumn('products', 'image_url', 'TEXT');
+  ensureColumn('cashiers', 'shift_start_time', 'TEXT');
+  ensureColumn('cashiers', 'shift_end_time', 'TEXT');
+  ensureColumn('cashiers', 'auto_shift', 'INTEGER NOT NULL DEFAULT 0');
 
   // Execute schema initialization
   const schemaPath = path.join(__dirname, 'schema.sql');

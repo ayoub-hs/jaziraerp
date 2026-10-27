@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Package, AlertCircle, Plus, Edit2, Trash2 } from 'lucide-react';
+import { X, Package, AlertCircle, Plus, Edit2, Trash2, Camera, Upload, Image as ImageIcon } from 'lucide-react';
 import type { Product, ProductFamily, Formulation, ContainerType, PackSize, ProductPackagingItem } from '../../types/index.js';
 import { formatMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
@@ -80,6 +80,9 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   const [stockQuantity, setStockQuantity] = useState('0');
   const [lowStockThreshold, setLowStockThreshold] = useState('5');
   const [containerTypeId, setContainerTypeId] = useState('');
+  const [imageUrl, setImageUrl] = useState<string>('');
+  const [imageUploading, setImageUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Packaging BOM lines & volume scaling
   const [sizeVolume, setSizeVolume] = useState('');
@@ -265,6 +268,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       setContainerTypeId(productToEdit.container_type_id || '');
       setSelectedFamilyId(productToEdit.family_id || '');
       setSkuActive(productToEdit.active !== 0);
+      setImageUrl(productToEdit.image_url || '');
       setPendingPacks([]);
       setPackError(null);
 
@@ -303,6 +307,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       setFamilyType('MANUFACTURED');
       setFormulationId('');
       setSkuName('');
+      setImageUrl('');
       setSizeLabel('1L');
       setSizeVolume('');
       setPackagingLines([]);
@@ -328,6 +333,63 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       setPackError(null);
     }
   }, [familyToEdit, productToEdit, isOpen]);
+
+  const compressImage = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = (event) => {
+        const img = new Image();
+        img.src = event.target?.result as string;
+        img.onload = () => {
+          const MAX_WIDTH = 400;
+          const MAX_HEIGHT = 400;
+          let width = img.width;
+          let height = img.height;
+
+          if (width > height) {
+            if (width > MAX_WIDTH) {
+              height = Math.round((height * MAX_WIDTH) / width);
+              width = MAX_WIDTH;
+            }
+          } else {
+            if (height > MAX_HEIGHT) {
+              width = Math.round((width * MAX_HEIGHT) / height);
+              height = MAX_HEIGHT;
+            }
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(event.target?.result as string);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.72);
+          resolve(compressed);
+        };
+        img.onerror = (err) => reject(err);
+      };
+      reader.onerror = (err) => reject(err);
+    });
+  };
+
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setImageUploading(true);
+      const compressed = await compressImage(file);
+      setImageUrl(compressed);
+    } catch {
+      setError("Erreur lors de la compression de l'image.");
+    } finally {
+      setImageUploading(false);
+    }
+  };
 
   // Pack size actions
   const handleAddPack = async () => {
@@ -572,6 +634,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
             stock_quantity: parseFloat(stockQuantity) || 0,
             low_stock_threshold: parseFloat(lowStockThreshold) || 5,
             container_type_id: containerTypeId || null,
+            image_url: imageUrl || null,
             active: skuActive ? 1 : 0
           })
         });
@@ -642,6 +705,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
           stock_quantity: parseFloat(stockQuantity) || 0,
           low_stock_threshold: parseFloat(lowStockThreshold) || 5,
           container_type_id: containerTypeId || null,
+          image_url: imageUrl || null,
           packaging_items: isManufactured && packagingLines.length > 0 ? packagingLines.map(l => ({
             material_id: l.material_id,
             quantity_per_unit: l.quantity_per_unit
@@ -743,14 +807,14 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
 
         {/* Mode Toggle Tabs (only in create mode) */}
         {!familyToEdit && !productToEdit && (
-          <div className="shrink-0 flex border-b border-slate-200 px-5 pt-3 gap-3 bg-slate-50/30 text-xs font-bold">
+          <div className="shrink-0 flex border-b border-surface-container-highest/60 px-5 pt-3 gap-3 bg-surface-container-high/40 text-xs font-bold">
             <button
               type="button"
               onClick={() => setMode('NEW_FAMILY')}
               className={`pb-2.5 border-b-2 transition-colors ${
                 mode === 'NEW_FAMILY'
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-on-surface-variant hover:text-on-surface'
               }`}
             >
               1. Nouvelle famille + Premier article
@@ -766,8 +830,8 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                 }}
                 className={`pb-2.5 border-b-2 transition-colors ${
                   mode === 'EXISTING_FAMILY'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                    ? 'border-primary text-primary'
+                    : 'border-transparent text-on-surface-variant hover:text-on-surface'
                 }`}
               >
                 2. Ajouter format/article à une famille existante
@@ -780,7 +844,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center gap-2">
+            <div className="p-3 bg-error-container/20 border border-error/30 text-error rounded-xl text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -788,13 +852,13 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
 
           {/* Section A: Product Family */}
           {(!productToEdit && (familyToEdit || mode === 'NEW_FAMILY')) && (
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3">
-              <h4 className="text-xs font-black uppercase text-slate-500 tracking-wider">
+            <div className="p-4 bg-surface-container-high rounded-xl border border-surface-container-highest/60 space-y-3">
+              <h4 className="text-xs font-black uppercase text-primary tracking-wider">
                 Détails de la famille de produits
               </h4>
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
                     Nom de la famille *
                   </label>
                   <input
@@ -803,7 +867,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     placeholder="ex: Eau de Javel, Liquide Vaisselle, Dégraissant Sol..."
                     value={familyName}
                     onChange={e => setFamilyName(e.target.value)}
-                    className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface placeholder:text-outline-variant/60"
+                    className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface placeholder:text-outline-variant/60"
                   />
                 </div>
 
@@ -959,6 +1023,61 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     </label>
                   </div>
                 )}
+
+                {/* Photo de l'article */}
+                <div className="col-span-2 flex items-center gap-4 p-3 bg-surface-container rounded-xl border border-surface-container-highest/60">
+                  <div className="relative w-20 h-20 rounded-xl overflow-hidden bg-surface-container-low border border-surface-container-highest/80 flex items-center justify-center shrink-0">
+                    {imageUrl ? (
+                      <img
+                        src={imageUrl}
+                        alt="Aperçu"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center justify-center text-on-surface-variant/40">
+                        <ImageIcon className="w-8 h-8" />
+                        <span className="text-[10px] mt-1 font-medium">Aucune photo</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex-1 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-on-surface">Photo de l'article</span>
+                      {imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setImageUrl('')}
+                          className="text-xs text-error hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Supprimer
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-on-surface-variant leading-tight">
+                      Téléchargez une photo. Compression automatique intégrée (max 400x400 ~20 Ko).
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="file"
+                        ref={fileInputRef}
+                        accept="image/*"
+                        onChange={handleImageChange}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={imageUploading}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="px-3 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface rounded-lg text-xs font-semibold flex items-center gap-1.5 border border-surface-container-highest/80 cursor-pointer transition-colors min-h-[36px]"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-primary" />
+                        <span>{imageUploading ? 'Compression...' : imageUrl ? 'Changer la photo' : 'Ajouter une photo'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
 
                 <div>
                   <label className="block text-xs font-bold text-on-surface-variant mb-1">

@@ -123,11 +123,9 @@ export const Header: React.FC<HeaderProps> = ({
     fetch('/api/hardware/printer/status')
       .then(res => res.json())
       .then(data => {
-        if (data.connected) {
-          setPrinterHardwareInfo(data);
-        }
+        setPrinterHardwareInfo(data);
       })
-      .catch(() => {});
+      .catch(() => setPrinterHardwareInfo({ connected: false }));
 
     return () => {
       unsubUsb();

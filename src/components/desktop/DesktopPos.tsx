@@ -27,7 +27,8 @@ import {
   BookOpen,
   Banknote,
   Printer,
-  RefreshCw
+  RefreshCw,
+  Truck
 } from 'lucide-react';
 import type { 
   Product, 
@@ -91,6 +92,73 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [saleDiscount, setSaleDiscount] = useState<number>(0);
   const [editingOptionsItemId, setEditingOptionsItemId] = useState<string | null>(null);
+  const [defaultDeliveryFee, setDefaultDeliveryFee] = useState<number>(7.0);
+
+  // Live Hardware State
+  const [printerConnected, setPrinterConnected] = useState<boolean | null>(null);
+  const [drawerConnected, setDrawerConnected] = useState<boolean | null>(null);
+  const [isScannerPaused, setIsScannerPaused] = useState<boolean>(scannerService.isPaused());
+
+  useEffect(() => {
+    fetch('/api/settings')
+      .then(res => res.json())
+      .then(data => {
+        if (data?.default_delivery_fee) {
+          const parsed = parseFloat(data.default_delivery_fee);
+          if (!isNaN(parsed) && parsed >= 0) {
+            setDefaultDeliveryFee(parsed);
+          }
+        }
+      })
+      .catch(() => {});
+
+    const checkHardware = () => {
+      fetch('/api/hardware/printer/status')
+        .then(res => res.json())
+        .then(d => setPrinterConnected(!!d?.connected))
+        .catch(() => setPrinterConnected(false));
+
+      fetch('/api/hardware/drawer/status')
+        .then(res => res.json())
+        .then(d => setDrawerConnected(!!d?.connected))
+        .catch(() => setDrawerConnected(false));
+
+      setIsScannerPaused(scannerService.isPaused());
+    };
+
+    checkHardware();
+    const interval = setInterval(checkHardware, 8000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Delivery fee helpers
+  const deliveryItem = cart.find(i => i.name === 'Frais de livraison' || (i as any).is_delivery_fee);
+  const isDeliveryActive = !!deliveryItem;
+  const deliveryFeeInput = deliveryItem ? deliveryItem.unit_price : defaultDeliveryFee;
+
+  const handleToggleDelivery = (checked: boolean) => {
+    if (checked) {
+      const fee = defaultDeliveryFee > 0 ? defaultDeliveryFee : 7.0;
+      const newDeliveryItem: CartItem = {
+        cart_item_id: `delivery-${Date.now()}`,
+        product_id: 'quick-delivery-fee',
+        name: 'Frais de livraison',
+        size_label: '',
+        barcode: '',
+        quantity: 1,
+        unit_price: fee,
+        is_quick_add: true,
+        pack_multiplier: 1
+      };
+      setCart(prev => [...prev.filter(i => i.name !== 'Frais de livraison'), newDeliveryItem]);
+    } else {
+      setCart(prev => prev.filter(i => i.name !== 'Frais de livraison'));
+    }
+  };
+
+  const handleUpdateDeliveryFee = (fee: number) => {
+    setCart(prev => prev.map(i => i.name === 'Frais de livraison' ? { ...i, unit_price: fee } : i));
+  };
 
   // Search & Filter
   const [searchQuery, setSearchQuery] = useState('');
@@ -615,9 +683,18 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
             </div>
 
             {/* Laser Scanner Active Badge */}
-            <div className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-container-lowest text-primary border border-surface-container-high shadow-xs shrink-0">
-              <BarcodeIcon className="w-4 h-4 animate-pulse text-primary" />
-              <span className="text-[10px] uppercase tracking-wider font-bold">Scanner Actif</span>
+            <div
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border shadow-xs shrink-0 ${
+                !isScannerPaused
+                  ? 'bg-surface-container-lowest text-primary border-surface-container-high'
+                  : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+              }`}
+              title={!isScannerPaused ? 'Scanner code-barres USB actif' : 'Scanner code-barres en pause'}
+            >
+              <BarcodeIcon className={`w-4 h-4 ${!isScannerPaused ? 'animate-pulse text-primary' : 'text-amber-400'}`} />
+              <span className="text-[10px] uppercase tracking-wider font-bold">
+                {!isScannerPaused ? 'Scanner Actif' : 'Scanner en Pause'}
+              </span>
             </div>
 
             {/* Camera Scan Button */}
@@ -709,7 +786,16 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                 <div>
                   {/* Visual card header */}
                   <div className="relative w-full h-24 rounded-lg overflow-hidden mb-2.5 bg-surface-container-lowest flex items-center justify-center border border-surface-container-highest/40">
-                    <Package className="w-8 h-8 text-on-surface-variant/30 group-hover:scale-110 group-hover:text-primary transition-all duration-300" />
+                    {group.products.find(p => p.image_url)?.image_url ? (
+                      <img
+                        src={group.products.find(p => p.image_url)!.image_url!}
+                        alt={group.familyName}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <Package className="w-8 h-8 text-on-surface-variant/30 group-hover:scale-110 group-hover:text-primary transition-all duration-300" />
+                    )}
                     <span
                       className={`absolute top-1.5 right-1.5 text-pos-badge font-bold px-2 py-0.5 rounded-full flex items-center gap-1 backdrop-blur-md ${
                         group.totalStock <= 0
@@ -772,14 +858,34 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         {/* Bottom Status strip */}
         <div className="flex items-center justify-between px-3.5 py-2 bg-surface-container border-t border-surface-container-high text-on-surface-variant text-[11px] shrink-0">
           <div className="flex items-center gap-3">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
-              <span>Tiroir caisse prêt</span>
-            </span>
+            <button
+              type="button"
+              onClick={onPopDrawer}
+              className="flex items-center gap-1.5 hover:text-on-surface transition-colors cursor-pointer"
+              title="Cliquer pour éjecter le tiroir-caisse (ou F8)"
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  drawerConnected ? 'bg-primary animate-pulse' : 'bg-amber-400'
+                }`}
+              ></span>
+              <span className={drawerConnected ? 'text-on-surface font-medium' : 'text-on-surface-variant'}>
+                {drawerConnected ? 'Tiroir caisse prêt' : 'Tiroir caisse non détecté'}
+              </span>
+            </button>
             <span>•</span>
-            <span className="flex items-center gap-1.5">
-              <Printer className="w-3.5 h-3.5 text-secondary" />
-              <span>Imprimante prête</span>
+            <span
+              className="flex items-center gap-1.5"
+              title={printerConnected ? 'Imprimante thermique connectée' : 'Imprimante thermique déconnectée'}
+            >
+              <Printer
+                className={`w-3.5 h-3.5 ${
+                  printerConnected ? 'text-secondary' : 'text-amber-400'
+                }`}
+              />
+              <span className={printerConnected ? 'text-on-surface font-medium' : 'text-on-surface-variant'}>
+                {printerConnected ? 'Imprimante prête' : 'Imprimante hors ligne'}
+              </span>
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -1235,6 +1341,35 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
               placeholder="0.000"
               className="w-24 px-2 py-0.5 text-xs text-right font-mono font-bold border border-surface-container-high rounded-lg focus:outline-none focus:border-primary bg-surface-container text-on-surface"
             />
+          </div>
+
+          {/* Delivery Fee Row */}
+          <div className="flex items-center justify-between pb-1.5 border-b border-surface-container-high/60 text-xs">
+            <label className="font-semibold text-on-surface-variant flex items-center gap-1.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={isDeliveryActive}
+                onChange={e => handleToggleDelivery(e.target.checked)}
+                className="w-4 h-4 rounded border-surface-container-highest text-primary focus:ring-primary accent-primary cursor-pointer"
+              />
+              <Truck className={`w-3.5 h-3.5 ${isDeliveryActive ? 'text-primary' : 'text-on-surface-variant'}`} />
+              <span>Livraison</span>
+            </label>
+            {isDeliveryActive && (
+              <div className="flex items-center gap-1">
+                <span className="text-[10px] text-on-surface-variant">Frais:</span>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0"
+                  value={deliveryFeeInput}
+                  onChange={e => handleUpdateDeliveryFee(parseFloat(e.target.value) || 0)}
+                  placeholder="7.000"
+                  className="w-20 px-2 py-0.5 text-xs text-right font-mono font-bold border border-surface-container-high rounded-lg focus:outline-none focus:border-primary bg-surface-container text-on-surface"
+                />
+                <span className="text-[10px] font-mono text-on-surface-variant">DT</span>
+              </div>
+            )}
           </div>
 
           {/* Subtotals */}

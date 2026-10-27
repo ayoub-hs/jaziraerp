@@ -12,10 +12,12 @@ import {
   Landmark, 
   FileText,
   X,
-  Edit2
+  Edit2,
+  Clock,
+  BarChart3
 } from 'lucide-react';
 import type { Cashier } from '../../types/index.js';
-import { formatMoney, formatDate } from '../../utils/formatters.js';
+import { formatMoney, formatDate, formatDateTime } from '../../utils/formatters.js';
 import { DateInput } from '../shared/DateInput.js';
 
 export const CashiersView: React.FC = () => {
@@ -39,6 +41,15 @@ export const CashiersView: React.FC = () => {
   const [formPin, setFormPin] = useState('');
   const [formRole, setFormRole] = useState<'CASHIER' | 'MANAGER' | 'ADMIN'>('CASHIER');
   const [formActive, setFormActive] = useState(true);
+  const [formShiftStart, setFormShiftStart] = useState('');
+  const [formShiftEnd, setFormShiftEnd] = useState('');
+  const [formAutoShift, setFormAutoShift] = useState(false);
+
+  // History modal state
+  const [historyCashier, setHistoryCashier] = useState<Cashier | null>(null);
+  const [historyData, setHistoryData] = useState<any | null>(null);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyTab, setHistoryTab] = useState<'SESSIONS' | 'SALES'>('SESSIONS');
 
   const loadData = () => {
     setLoading(true);
@@ -73,6 +84,9 @@ export const CashiersView: React.FC = () => {
     setFormPin('');
     setFormRole('CASHIER');
     setFormActive(true);
+    setFormShiftStart('');
+    setFormShiftEnd('');
+    setFormAutoShift(false);
     setIsModalOpen(true);
   };
 
@@ -82,7 +96,27 @@ export const CashiersView: React.FC = () => {
     setFormPin(''); // Keep blank unless changing
     setFormRole(c.role);
     setFormActive(c.active !== 0);
+    setFormShiftStart(c.shift_start_time || '');
+    setFormShiftEnd(c.shift_end_time || '');
+    setFormAutoShift(!!c.auto_shift);
     setIsModalOpen(true);
+  };
+
+  const handleOpenHistory = async (c: Cashier) => {
+    setHistoryCashier(c);
+    setLoadingHistory(true);
+    setHistoryData(null);
+    try {
+      const res = await fetch(`/api/cashiers/${c.id}/history`);
+      if (res.ok) {
+        const data = await res.json();
+        setHistoryData(data);
+      }
+    } catch (err) {
+      console.warn(err);
+    } finally {
+      setLoadingHistory(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -94,7 +128,10 @@ export const CashiersView: React.FC = () => {
         const body: any = {
           name: formName.trim(),
           role: formRole,
-          active: formActive ? 1 : 0
+          active: formActive ? 1 : 0,
+          shift_start_time: formShiftStart.trim() || null,
+          shift_end_time: formShiftEnd.trim() || null,
+          auto_shift: formAutoShift ? 1 : 0
         };
         if (formPin.trim()) body.pin = formPin.trim();
 
@@ -115,7 +152,10 @@ export const CashiersView: React.FC = () => {
           body: JSON.stringify({
             name: formName.trim(),
             pin: formPin.trim(),
-            role: formRole
+            role: formRole,
+            shift_start_time: formShiftStart.trim() || null,
+            shift_end_time: formShiftEnd.trim() || null,
+            auto_shift: formAutoShift ? 1 : 0
           })
         });
         if (!res.ok) throw new Error('Échec création caissier');
@@ -169,32 +209,58 @@ export const CashiersView: React.FC = () => {
           {cashiers.map(c => (
             <div
               key={c.id}
-              className={`p-4 bg-surface-container rounded-2xl border transition-all shadow-xs flex items-center justify-between ${
+              className={`p-4 bg-surface-container rounded-2xl border transition-all shadow-xs flex flex-col justify-between gap-3 ${
                 c.active ? 'border-surface-container-highest/60' : 'border-surface-container-highest/40 opacity-60 bg-surface-container-high'
               }`}
             >
               <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-on-surface text-sm">{c.name}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-pos-badge font-bold ${
-                    c.active ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-surface-container-highest text-on-surface-variant'
-                  }`}>
-                    {c.active ? 'Actif' : 'Inactif'}
-                  </span>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-on-surface text-sm">{c.name}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-pos-badge font-bold ${
+                      c.active ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-surface-container-highest text-on-surface-variant'
+                    }`}>
+                      {c.active ? 'Actif' : 'Inactif'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(c)}
+                    className="min-w-[40px] min-h-[40px] flex items-center justify-center p-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 rounded-xl transition-colors cursor-pointer"
+                    title="Modifier profil ou réinitialiser le PIN"
+                  >
+                    <Edit2 className="w-4 h-4" />
+                  </button>
                 </div>
                 <div className="text-xs text-on-surface-variant font-semibold">
                   Rôle : <span className="text-on-surface">{c.role}</span>
                 </div>
+                <div className="flex items-center gap-2 pt-1 text-[11px] text-on-surface-variant font-medium">
+                  {c.shift_start_time && c.shift_end_time ? (
+                    <span className="flex items-center gap-1 font-mono bg-surface-container-high/60 px-2 py-0.5 rounded-lg border border-surface-container-highest/40">
+                      <Clock className="w-3 h-3 text-emerald-400" />
+                      <span>{c.shift_start_time} - {c.shift_end_time}</span>
+                      {c.auto_shift ? (
+                        <span className="text-[10px] text-emerald-400 font-bold ml-1">Auto</span>
+                      ) : null}
+                    </span>
+                  ) : (
+                    <span className="text-on-surface-variant/50 italic">Aucun horaire de shift</span>
+                  )}
+                </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => handleOpenEdit(c)}
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 rounded-xl transition-colors cursor-pointer"
-                title="Modifier profil ou réinitialiser le PIN"
-              >
-                <Edit2 className="w-4 h-4" />
-              </button>
+              <div className="pt-2 border-t border-surface-container-highest/40 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => handleOpenHistory(c)}
+                  className="w-full min-h-[44px] px-3 py-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                  title="Voir les statistiques et l'historique complet"
+                >
+                  <BarChart3 className="w-4 h-4 text-primary" />
+                  <span>Historique & Statistiques</span>
+                </button>
+              </div>
             </div>
           ))}
         </div>
@@ -331,6 +397,40 @@ export const CashiersView: React.FC = () => {
                 </select>
               </div>
 
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-on-surface-variant block mb-1">Début du shift (HH:MM)</label>
+                  <input
+                    type="time"
+                    value={formShiftStart}
+                    onChange={e => setFormShiftStart(e.target.value)}
+                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-mono text-xs font-bold min-h-[44px] focus:border-primary focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-on-surface-variant block mb-1">Fin du shift (HH:MM)</label>
+                  <input
+                    type="time"
+                    value={formShiftEnd}
+                    onChange={e => setFormShiftEnd(e.target.value)}
+                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-mono text-xs font-bold min-h-[44px] focus:border-primary focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 pt-1 min-h-[44px]">
+                <input
+                  type="checkbox"
+                  id="cashier-auto-shift"
+                  checked={formAutoShift}
+                  onChange={e => setFormAutoShift(e.target.checked)}
+                  className="w-4 h-4 accent-emerald-500 rounded"
+                />
+                <label htmlFor="cashier-auto-shift" className="font-bold text-on-surface cursor-pointer">
+                  Bascule automatique selon l'horaire
+                </label>
+              </div>
+
               {editingCashier && (
                 <div className="flex items-center gap-2 pt-1 min-h-[44px]">
                   <input
@@ -362,6 +462,254 @@ export const CashiersView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Detailed Cashier History Modal */}
+      {historyCashier && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-3 sm:p-4 animate-in fade-in duration-150">
+          <div className="bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+            {/* Header */}
+            <div className="shrink-0 p-4 sm:p-5 border-b border-surface-container-highest/60 flex items-center justify-between bg-surface-container-low">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
+                  <BarChart3 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-on-surface">
+                    Historique & Performances — {historyCashier.name}
+                  </h3>
+                  <p className="text-xs text-on-surface-variant">
+                    Rôle : <span className="font-semibold text-on-surface">{historyCashier.role}</span>
+                    {historyCashier.shift_start_time && historyCashier.shift_end_time && (
+                      <span className="ml-2 font-mono">
+                        (Shift: {historyCashier.shift_start_time} - {historyCashier.shift_end_time})
+                      </span>
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setHistoryCashier(null)}
+                aria-label="Fermer"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-5">
+              {loadingHistory ? (
+                <div className="py-16 text-center text-sm text-on-surface-variant animate-pulse">
+                  Chargement des indicateurs et de l'historique du caissier...
+                </div>
+              ) : historyData ? (
+                <>
+                  {/* KPI Cards */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3.5 bg-surface-container-high rounded-xl border border-surface-container-highest/60">
+                      <div className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+                        Total Ventes
+                      </div>
+                      <div className="text-lg font-mono font-black text-primary mt-1">
+                        {formatMoney(historyData.kpis.total_revenue)}
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 bg-surface-container-high rounded-xl border border-surface-container-highest/60">
+                      <div className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+                        Nombre Tickets
+                      </div>
+                      <div className="text-lg font-mono font-black text-on-surface mt-1">
+                        {historyData.kpis.total_tickets}
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 bg-surface-container-high rounded-xl border border-surface-container-highest/60">
+                      <div className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+                        Panier Moyen
+                      </div>
+                      <div className="text-lg font-mono font-black text-emerald-400 mt-1">
+                        {formatMoney(historyData.kpis.average_basket)}
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 bg-surface-container-high rounded-xl border border-surface-container-highest/60">
+                      <div className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
+                        Écart Caisse Net
+                      </div>
+                      <div
+                        className={`text-lg font-mono font-black mt-1 ${
+                          (historyData.kpis.total_cash_discrepancy || 0) < 0
+                            ? 'text-[#ffb4ab]'
+                            : (historyData.kpis.total_cash_discrepancy || 0) > 0
+                            ? 'text-amber-400'
+                            : 'text-emerald-400'
+                        }`}
+                      >
+                        {formatMoney(historyData.kpis.total_cash_discrepancy)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Tabs */}
+                  <div className="flex border-b border-surface-container-highest/60 gap-3 text-xs font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setHistoryTab('SESSIONS')}
+                      className={`pb-2 border-b-2 transition-colors cursor-pointer ${
+                        historyTab === 'SESSIONS'
+                          ? 'border-primary text-primary'
+                          : 'border-transparent text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      Sessions de caisse ({historyData.sessions?.length || 0})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHistoryTab('SALES')}
+                      className={`pb-2 border-b-2 transition-colors cursor-pointer ${
+                        historyTab === 'SALES'
+                          ? 'border-primary text-primary'
+                          : 'border-transparent text-on-surface-variant hover:text-on-surface'
+                      }`}
+                    >
+                      Dernières ventes ({historyData.sales?.length || 0})
+                    </button>
+                  </div>
+
+                  {/* Tab content */}
+                  {historyTab === 'SESSIONS' ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-surface-container-high text-on-surface-variant uppercase font-bold text-[11px]">
+                          <tr>
+                            <th className="p-2.5">Session</th>
+                            <th className="p-2.5">Date Ouverture</th>
+                            <th className="p-2.5">Date Fermeture</th>
+                            <th className="p-2.5 text-right">Compté</th>
+                            <th className="p-2.5 text-right">Écart</th>
+                            <th className="p-2.5 text-center">Statut</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-surface-container-highest/40">
+                          {historyData.sessions && historyData.sessions.length > 0 ? (
+                            historyData.sessions.map((s: any) => (
+                              <tr key={s.id} className="hover:bg-surface-container-high/40">
+                                <td className="p-2.5 font-bold font-mono text-on-surface">
+                                  #{s.session_number}
+                                </td>
+                                <td className="p-2.5 text-on-surface-variant">
+                                  {formatDateTime(s.opened_at)}
+                                </td>
+                                <td className="p-2.5 text-on-surface-variant">
+                                  {s.closed_at ? formatDateTime(s.closed_at) : 'En cours'}
+                                </td>
+                                <td className="p-2.5 text-right font-mono font-bold text-on-surface">
+                                  {s.counted_cash !== null ? formatMoney(s.counted_cash) : '—'}
+                                </td>
+                                <td
+                                  className={`p-2.5 text-right font-mono font-bold ${
+                                    s.difference < 0
+                                      ? 'text-[#ffb4ab]'
+                                      : s.difference > 0
+                                      ? 'text-amber-400'
+                                      : 'text-emerald-400'
+                                  }`}
+                                >
+                                  {s.difference !== null ? formatMoney(s.difference) : '—'}
+                                </td>
+                                <td className="p-2.5 text-center">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                      s.status === 'OPEN'
+                                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                        : 'bg-surface-container-highest text-on-surface-variant'
+                                    }`}
+                                  >
+                                    {s.status === 'OPEN' ? 'OUVERTE' : 'CLÔTURÉE'}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))
+                          ) : (
+                            <tr>
+                              <td colSpan={6} className="p-6 text-center text-on-surface-variant italic">
+                                Aucune session enregistrée pour ce caissier.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-surface-container-high text-on-surface-variant uppercase font-bold text-[11px]">
+                          <tr>
+                            <th className="p-2.5">Ticket</th>
+                            <th className="p-2.5">Date</th>
+                            <th className="p-2.5 text-right">Total TTC</th>
+                            <th className="p-2.5 text-center">Règlement</th>
+                            <th className="p-2.5 text-center">Statut</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-surface-container-highest/40">
+                          {historyData.sales && historyData.sales.length > 0 ? (
+                            historyData.sales.map((sl: any) => (
+                              <tr key={sl.id} className="hover:bg-surface-container-high/40">
+                                <td className="p-2.5 font-bold font-mono text-on-surface">
+                                  {sl.receipt_number || sl.id.slice(0, 8)}
+                                </td>
+                                <td className="p-2.5 text-on-surface-variant font-mono">
+                                  {formatDateTime(sl.date || sl.created_at)}
+                                </td>
+                                <td className="p-2.5 text-right font-mono font-bold text-primary">
+                                  {formatMoney(sl.total_ttc)}
+                                </td>
+                                <td className="p-2.5 text-center font-semibold text-on-surface-variant">
+                                  {sl.payment_method || 'COMPTANT'}
+                                </td>
+                                <td className="p-2.5 text-center">
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                    {sl.status || 'COMPLETED'}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))
+                          ) : (
+                            <tr>
+                              <td colSpan={5} className="p-6 text-center text-on-surface-variant italic">
+                                Aucune vente enregistrée pour ce caissier.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="py-12 text-center text-sm text-error">
+                  Impossible de charger l'historique de ce caissier.
+                </div>
+              )}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="shrink-0 p-4 border-t border-surface-container-highest/60 flex justify-end bg-surface-container-low">
+              <button
+                type="button"
+                onClick={() => setHistoryCashier(null)}
+                className="min-h-[44px] px-5 py-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 font-bold rounded-xl transition-colors cursor-pointer text-xs"
+              >
+                Fermer
+              </button>
+            </div>
           </div>
         </div>
       )}
