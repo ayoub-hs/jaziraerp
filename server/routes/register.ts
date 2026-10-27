@@ -358,10 +358,32 @@ registerRouter.post('/close', (req: Request, res: Response) => {
     }
   } catch {}
 
+  const paymentsRow: any = db.prepare(`
+    SELECT
+      COUNT(*) as sales_count,
+      COALESCE(SUM(total_ttc), 0) as total_sales_ttc,
+      COALESCE(SUM(cash_paid), 0) as total_cash_paid,
+      COALESCE(SUM(check_paid), 0) as total_check_paid,
+      COALESCE(SUM(card_paid), 0) as total_card_paid,
+      COALESCE(SUM(wallet_paid), 0) as total_wallet_paid,
+      COALESCE(SUM(credit_amount), 0) as total_credit_amount
+    FROM sales
+    WHERE session_id = ? AND status != 'CANCELLED'
+  `).get(session_id);
+
   res.json({
     ...closedSession,
     movements,
-    audit_breakdown: cashAudit
+    audit_breakdown: cashAudit,
+    payments: {
+      total_sales_ttc: round3(Number(paymentsRow?.total_sales_ttc) || 0),
+      cash_paid: round3(Number(paymentsRow?.total_cash_paid) || 0),
+      check_paid: round3(Number(paymentsRow?.total_check_paid) || 0),
+      card_paid: round3(Number(paymentsRow?.total_card_paid) || 0),
+      wallet_paid: round3(Number(paymentsRow?.total_wallet_paid) || 0),
+      credit_amount: round3(Number(paymentsRow?.total_credit_amount) || 0),
+      sales_count: Number(paymentsRow?.sales_count) || 0
+    }
   });
 });
 

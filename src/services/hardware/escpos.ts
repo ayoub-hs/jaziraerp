@@ -247,6 +247,7 @@ export function buildReceiptEscPos(
 export interface ZReportSessionData {
   session_number: string;
   counter_name: string;
+  cashier_name?: string;
   opened_at: string;
   closed_at?: string | null;
   opening_cash: number;
@@ -260,6 +261,15 @@ export interface ZReportSessionData {
   counted_cash?: number | null;
   variance?: number | null;
   difference?: number | null;
+  payments?: {
+    total_sales_ttc: number;
+    cash_paid: number;
+    check_paid: number;
+    card_paid: number;
+    wallet_paid: number;
+    credit_amount: number;
+    sales_count: number;
+  };
   movements?: Array<{
     type: 'CASH_IN' | 'CASH_OUT';
     amount: number;
@@ -335,7 +345,11 @@ export function formatZReport(
   builder
     .alignLeft()
     .twoColumns('Session N:', sessionData.session_number)
-    .twoColumns('Caisse:', sessionData.counter_name)
+    .twoColumns('Caisse:', sessionData.counter_name);
+  if (sessionData.cashier_name) {
+    builder.twoColumns('Caissier:', sessionData.cashier_name);
+  }
+  builder
     .twoColumns('Ouverture:', formatDateTime(sessionData.opened_at))
     .twoColumns('Cloture:', isX ? 'En cours (Rapport X)' : (sessionData.closed_at ? formatDateTime(sessionData.closed_at) : 'En cours'))
     .twoColumns('Imprime le:', formatDateTime(printedTime))
@@ -389,8 +403,29 @@ export function formatZReport(
     .divider('-')
     .bold(true)
     .twoColumns('Ecart / Variance:', formatMoney(variance))
-    .bold(false)
-    .divider('=');
+    .bold(false);
+
+  if (sessionData.payments) {
+    builder.divider('-');
+    builder.bold(true).line('Modes de Paiement:').bold(false);
+    builder.twoColumns('Total Ventes TTC:', formatMoney(sessionData.payments.total_sales_ttc));
+    builder.twoColumns('  Especes:', formatMoney(sessionData.payments.cash_paid));
+    if (sessionData.payments.check_paid > 0) {
+      builder.twoColumns('  Cheque:', formatMoney(sessionData.payments.check_paid));
+    }
+    if (sessionData.payments.card_paid > 0) {
+      builder.twoColumns('  Carte Bancaire:', formatMoney(sessionData.payments.card_paid));
+    }
+    if (sessionData.payments.credit_amount > 0) {
+      builder.twoColumns('  Credit Client:', formatMoney(sessionData.payments.credit_amount));
+    }
+    if (sessionData.payments.wallet_paid > 0) {
+      builder.twoColumns('  Portefeuille:', formatMoney(sessionData.payments.wallet_paid));
+    }
+    builder.twoColumns('Nb Transactions:', String(sessionData.payments.sales_count));
+  }
+
+  builder.divider('=');
 
   if (sessionData.sync_override || (sessionData.notes && sessionData.notes.includes('Clôturer quand même'))) {
     builder.divider('*');

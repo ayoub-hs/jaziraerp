@@ -8,7 +8,8 @@ const MAX_LENGTHS: Record<string, number> = {
   shop_subtitle: 60,
   shop_address: 120,
   shop_phone: 30,
-  tax_id: 30
+  tax_id: 30,
+  organization_type: 50
 };
 
 const WHITELIST_KEYS = [
@@ -17,6 +18,7 @@ const WHITELIST_KEYS = [
   'shop_address',
   'shop_phone',
   'tax_id',
+  'organization_type',
   'default_retail_markup_percent',
   'default_wholesale_markup_percent'
 ] as const;
@@ -27,6 +29,7 @@ export interface ShopSettings {
   shop_address: string;
   shop_phone: string;
   tax_id: string;
+  organization_type: string;
   default_retail_markup_percent: string;
   default_wholesale_markup_percent: string;
 }
@@ -34,7 +37,7 @@ export interface ShopSettings {
 export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   const rows: any[] = db.prepare(`
     SELECT key, value FROM settings 
-    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent')
+    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'organization_type', 'default_retail_markup_percent', 'default_wholesale_markup_percent')
   `).all();
 
   const settings: ShopSettings = {
@@ -43,6 +46,7 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     shop_address: '',
     shop_phone: '',
     tax_id: '',
+    organization_type: 'DETERGENT',
     default_retail_markup_percent: '',
     default_wholesale_markup_percent: ''
   };
@@ -50,6 +54,8 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   for (const row of rows) {
     if (row.key === 'shop_name') {
       settings.shop_name = row.value || 'Société Al Jazira SHSP';
+    } else if (row.key === 'organization_type') {
+      settings.organization_type = row.value || 'DETERGENT';
     } else if (row.key in settings) {
       (settings as any)[row.key] = row.value || '';
     }

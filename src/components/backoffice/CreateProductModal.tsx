@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Package, AlertCircle, Plus, Edit2, Trash2, Camera, Upload, Image as ImageIcon } from 'lucide-react';
+import { X, Package, AlertCircle, Plus, Edit2, Trash2, Camera, Upload, Image as ImageIcon, BookOpen, Utensils, FlaskConical } from 'lucide-react';
 import type { Product, ProductFamily, Formulation, ContainerType, PackSize, ProductPackagingItem } from '../../types/index.js';
 import { formatMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { getOrganizationType, type OrganizationType } from '../../services/shopInfo.js';
 
 interface CreateProductModalProps {
   isOpen: boolean;
@@ -15,6 +16,7 @@ interface CreateProductModalProps {
   familyToEdit?: ProductFamily | null;
   productToEdit?: Product | null;
   onSwitchToEdit?: (product: Product) => void;
+  organizationType?: OrganizationType | string;
 }
 
 const DEFAULT_CATEGORIES = [
@@ -47,9 +49,22 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   containerTypes,
   familyToEdit,
   productToEdit,
-  onSwitchToEdit
+  onSwitchToEdit,
+  organizationType
 }) => {
   useModalScanPause(isOpen);
+
+  const [currentOrgType, setCurrentOrgType] = useState<string>(() => organizationType || getOrganizationType());
+  const isDetergentOrg = currentOrgType === 'DETERGENT';
+  const isLibraryOrg = currentOrgType === 'LIBRARY';
+  const isRestaurantOrg = currentOrgType === 'RESTAURANT';
+  const isGeneralOrg = currentOrgType === 'GENERAL';
+
+  useEffect(() => {
+    if (organizationType) {
+      setCurrentOrgType(organizationType);
+    }
+  }, [organizationType]);
 
   // Mode: create a brand new product family + initial SKU, or add a new SKU to an existing family
   const [mode, setMode] = useState<'NEW_FAMILY' | 'EXISTING_FAMILY'>('NEW_FAMILY');
@@ -57,7 +72,9 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   // Family fields
   const [selectedFamilyId, setSelectedFamilyId] = useState('');
   const [familyName, setFamilyName] = useState('');
-  const [familyCategory, setFamilyCategory] = useState('Detergents');
+  const [familyCategory, setFamilyCategory] = useState(() => 
+    isLibraryOrg ? 'Bureautique & Papeterie' : isRestaurantOrg ? 'Boissons' : 'Detergents'
+  );
   const [availableCategories, setAvailableCategories] = useState<string[]>(DEFAULT_CATEGORIES);
   const [isCustomCategory, setIsCustomCategory] = useState(false);
   const [customCategoryInput, setCustomCategoryInput] = useState('');
@@ -74,6 +91,8 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   const [author, setAuthor] = useState('');
   const [publisher, setPublisher] = useState('');
   const [isService, setIsService] = useState(false);
+  const [restaurantStation, setRestaurantStation] = useState('');
+  const [allowFractionalQty, setAllowFractionalQty] = useState(false);
   const [retailPrice, setRetailPrice] = useState('3.500');
   const [wholesalePrice, setWholesalePrice] = useState('2.800');
   const [costReference, setCostReference] = useState('0.000');
@@ -120,20 +139,20 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
     return true;
   }, isOpen);
 
-  // Manufacturing status & active formulation
-  const isManufactured = productToEdit
+  // Manufacturing status & active formulation (strictly active only in DETERGENT mode)
+  const isManufactured = isDetergentOrg && (productToEdit
     ? (productToEdit.product_type === 'MANUFACTURED' || families.find(f => f.id === productToEdit.family_id)?.type === 'MANUFACTURED')
     : (!familyToEdit && mode === 'EXISTING_FAMILY')
     ? (families.find(f => f.id === selectedFamilyId)?.type === 'MANUFACTURED')
-    : (familyType === 'MANUFACTURED');
+    : (familyType === 'MANUFACTURED'));
 
-  const activeFormulationId = productToEdit
+  const activeFormulationId = isDetergentOrg ? (productToEdit
     ? (families.find(f => f.id === productToEdit.family_id)?.formulation_id || '')
     : (!familyToEdit && mode === 'EXISTING_FAMILY')
     ? (families.find(f => f.id === selectedFamilyId)?.formulation_id || '')
-    : (formulationId || (formulations.length > 0 ? formulations[0].id : ''));
+    : (formulationId || (formulations.length > 0 ? formulations[0].id : ''))) : '';
 
-  const activeFormulation = formulations.find(f => f.id === activeFormulationId);
+  const activeFormulation = isDetergentOrg ? formulations.find(f => f.id === activeFormulationId) : undefined;
 
   const bulkCostPerLitre = activeFormulation
     ? ((activeFormulation as any).cost_per_liter ?? (activeFormulation as any).cost_per_unit ?? 0)
@@ -167,6 +186,9 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
         .then(res => res.ok ? res.json() : null)
         .then(data => {
           if (data) {
+            if (data.organization_type && !organizationType) {
+              setCurrentOrgType(data.organization_type);
+            }
             setRetailMarkup(data.default_retail_markup_percent ? String(data.default_retail_markup_percent) : '');
             setWholesaleMarkup(data.default_wholesale_markup_percent ? String(data.default_wholesale_markup_percent) : '');
           }
@@ -865,7 +887,15 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   <input
                     type="text"
                     required
-                    placeholder="ex: Eau de Javel, Liquide Vaisselle, Dégraissant Sol..."
+                    placeholder={
+                      isLibraryOrg
+                        ? "Rayon / Collection (ex: Littérature, Scolaire, Papeterie)..."
+                        : isRestaurantOrg
+                        ? "Catégorie (ex: Entrées, Plats chauds, Boissons, Desserts)..."
+                        : isGeneralOrg
+                        ? "Famille d'articles..."
+                        : "ex: Eau de Javel, Liquide Vaisselle, Dégraissant Sol..."
+                    }
                     value={familyName}
                     onChange={e => setFamilyName(e.target.value)}
                     className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface placeholder:text-outline-variant/60"
@@ -893,7 +923,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         type="button"
                         onClick={() => {
                           setIsCustomCategory(false);
-                          setFamilyCategory(availableCategories[0] || 'Detergents');
+                          setFamilyCategory(availableCategories[0] || (isLibraryOrg ? 'Bureautique & Papeterie' : isRestaurantOrg ? 'Boissons' : 'Detergents'));
                         }}
                         className="text-xs text-on-surface-variant hover:text-on-surface font-semibold underline"
                       >
@@ -935,21 +965,23 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
-                    Type de produit *
-                  </label>
-                  <select
-                    value={familyType}
-                    onChange={e => setFamilyType(e.target.value as any)}
-                    className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface"
-                  >
-                    <option value="MANUFACTURED" className="bg-surface-container text-on-surface">Fabriqué (Production interne)</option>
-                    <option value="RESALE" className="bg-surface-container text-on-surface">Revente (Achat fournisseur)</option>
-                  </select>
-                </div>
+                {isDetergentOrg && (
+                  <div>
+                    <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                      Type de produit *
+                    </label>
+                    <select
+                      value={familyType}
+                      onChange={e => setFamilyType(e.target.value as any)}
+                      className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface"
+                    >
+                      <option value="MANUFACTURED" className="bg-surface-container text-on-surface">Fabriqué (Production interne)</option>
+                      <option value="RESALE" className="bg-surface-container text-on-surface">Revente (Achat fournisseur)</option>
+                    </select>
+                  </div>
+                )}
 
-                {familyType === 'MANUFACTURED' && (
+                {isDetergentOrg && familyType === 'MANUFACTURED' && (
                   <div className="col-span-2">
                     <label className="block text-xs font-bold text-on-surface-variant mb-1">
                       Formulation liée (Optionnel)
@@ -1087,7 +1119,15 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   <input
                     type="text"
                     required
-                    placeholder="ex: Eau de Javel 1L"
+                    placeholder={
+                      isLibraryOrg
+                        ? "Titre du livre ou article"
+                        : isRestaurantOrg
+                        ? "Nom du plat, boisson ou menu"
+                        : isGeneralOrg
+                        ? "Nom de l'article"
+                        : "ex: Eau de Javel 1L"
+                    }
                     value={skuName}
                     onChange={e => setSkuName(e.target.value)}
                     className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface placeholder:text-outline-variant/60"
@@ -1115,7 +1155,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         type="button"
                         onClick={() => {
                           setIsCustomSize(false);
-                          setSizeLabel('1L');
+                          setSizeLabel(isLibraryOrg ? 'Piece' : isRestaurantOrg ? 'Portion' : '1L');
                         }}
                         className="text-xs text-on-surface-variant hover:text-on-surface font-semibold underline"
                       >
@@ -1129,39 +1169,64 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                       onChange={e => handleSizeSelectChange(e.target.value)}
                       className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface cursor-pointer min-h-[44px]"
                     >
-                      <optgroup label="Volumes (Liquides)" className="bg-surface-container text-on-surface">
-                        <option value="1L">1L</option>
-                        <option value="5L">5L</option>
-                        <option value="1.5L">1.5L</option>
-                        <option value="2L">2L</option>
-                        <option value="3L">3L</option>
-                        <option value="4L">4L</option>
-                        <option value="10L">10L</option>
-                        <option value="20L">20L</option>
-                        <option value="250ml">250ml</option>
-                        <option value="500ml">500ml</option>
-                        <option value="750ml">750ml</option>
-                      </optgroup>
-                      <optgroup label="Poids (Poudre / Solide)" className="bg-surface-container text-on-surface">
-                        <option value="1kg">1kg</option>
-                        <option value="2kg">2kg</option>
-                        <option value="3kg">3kg</option>
-                        <option value="5kg">5kg</option>
-                        <option value="10kg">10kg</option>
-                        <option value="25kg">25kg</option>
-                        <option value="100g">100g</option>
-                        <option value="250g">250g</option>
-                        <option value="500g">500g</option>
-                      </optgroup>
-                      <optgroup label="Unités / Conditionnements" className="bg-surface-container text-on-surface">
-                        <option value="Piece">Pièce (Unité)</option>
-                        <option value="Paquet">Paquet</option>
-                        <option value="Carton">Carton</option>
-                        <option value="Boîte">Boîte</option>
-                        <option value="Rouleau">Rouleau</option>
-                        <option value="Flacon">Flacon</option>
-                        <option value="Bidon">Bidon</option>
-                      </optgroup>
+                      {isLibraryOrg ? (
+                        <optgroup label="Formats & Unités Librairie" className="bg-surface-container text-on-surface">
+                          <option value="Piece">Pièce (Unité)</option>
+                          <option value="Exemplaire">Exemplaire</option>
+                          <option value="Livre">Livre</option>
+                          <option value="Cahier">Cahier</option>
+                          <option value="Lot">Lot</option>
+                          <option value="Paquet">Paquet</option>
+                          <option value="Boîte">Boîte</option>
+                          <option value="Carton">Carton</option>
+                        </optgroup>
+                      ) : isRestaurantOrg ? (
+                        <optgroup label="Portions Restauration" className="bg-surface-container text-on-surface">
+                          <option value="Portion">Portion / Plat</option>
+                          <option value="Piece">Pièce</option>
+                          <option value="Verre">Verre</option>
+                          <option value="Tasse">Tasse</option>
+                          <option value="Bouteille">Bouteille</option>
+                          <option value="Canette">Canette</option>
+                          <option value="Menu">Menu / Formule</option>
+                        </optgroup>
+                      ) : (
+                        <>
+                          <optgroup label="Volumes (Liquides)" className="bg-surface-container text-on-surface">
+                            <option value="1L">1L</option>
+                            <option value="5L">5L</option>
+                            <option value="1.5L">1.5L</option>
+                            <option value="2L">2L</option>
+                            <option value="3L">3L</option>
+                            <option value="4L">4L</option>
+                            <option value="10L">10L</option>
+                            <option value="20L">20L</option>
+                            <option value="250ml">250ml</option>
+                            <option value="500ml">500ml</option>
+                            <option value="750ml">750ml</option>
+                          </optgroup>
+                          <optgroup label="Poids (Poudre / Solide)" className="bg-surface-container text-on-surface">
+                            <option value="1kg">1kg</option>
+                            <option value="2kg">2kg</option>
+                            <option value="3kg">3kg</option>
+                            <option value="5kg">5kg</option>
+                            <option value="10kg">10kg</option>
+                            <option value="25kg">25kg</option>
+                            <option value="100g">100g</option>
+                            <option value="250g">250g</option>
+                            <option value="500g">500g</option>
+                          </optgroup>
+                          <optgroup label="Unités / Conditionnements" className="bg-surface-container text-on-surface">
+                            <option value="Piece">Pièce (Unité)</option>
+                            <option value="Paquet">Paquet</option>
+                            <option value="Carton">Carton</option>
+                            <option value="Boîte">Boîte</option>
+                            <option value="Rouleau">Rouleau</option>
+                            <option value="Flacon">Flacon</option>
+                            <option value="Bidon">Bidon</option>
+                          </optgroup>
+                        </>
+                      )}
                       <option value="__CUSTOM__" className="bg-surface-container text-primary font-bold">+ Autre / Saisie personnalisée...</option>
                     </select>
                   ) : (
@@ -1222,11 +1287,120 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   />
                 </div>
 
-                {/* Librairie / Papeterie / Services Metadata */}
-                <div className="col-span-2 p-3 bg-surface-container rounded-xl border border-surface-container-highest/60 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-on-surface">
-                      Spécifications Librairie & Services (Optionnel)
+                {/* Spécifications spécifiques selon le secteur */}
+                {(isLibraryOrg || isGeneralOrg) && (
+                  <div className="col-span-2 p-3 bg-surface-container rounded-xl border border-surface-container-highest/60 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                        <BookOpen className="w-3.5 h-3.5 text-primary" />
+                        Spécifications Librairie & Services (Optionnel)
+                      </span>
+                      <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-on-surface-variant">
+                        <input
+                          type="checkbox"
+                          checked={isService}
+                          onChange={e => setIsService(e.target.checked)}
+                          className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary"
+                        />
+                        <span>Article de service (sans gestion de stock)</span>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-bold text-on-surface-variant mb-1">
+                          Code ISBN (Livres)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Code ISBN"
+                          value={isbn}
+                          onChange={e => setIsbn(e.target.value)}
+                          className="w-full text-xs font-mono px-2.5 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface placeholder:text-outline-variant/60 min-h-[44px]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-on-surface-variant mb-1">
+                          Auteur
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Nom de l'auteur"
+                          value={author}
+                          onChange={e => setAuthor(e.target.value)}
+                          className="w-full text-xs px-2.5 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface placeholder:text-outline-variant/60 min-h-[44px]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-on-surface-variant mb-1">
+                          Maison d'édition
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Éditeur"
+                          value={publisher}
+                          onChange={e => setPublisher(e.target.value)}
+                          className="w-full text-xs px-2.5 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface placeholder:text-outline-variant/60 min-h-[44px]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {isRestaurantOrg && (
+                  <div className="col-span-2 p-3 bg-surface-container rounded-xl border border-surface-container-highest/60 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                        <Utensils className="w-3.5 h-3.5 text-primary" />
+                        Spécifications Restaurant & Cuisine (Optionnel)
+                      </span>
+                      <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-on-surface-variant">
+                        <input
+                          type="checkbox"
+                          checked={isService}
+                          onChange={e => setIsService(e.target.checked)}
+                          className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary"
+                        />
+                        <span>Article de service / Couvert (sans gestion de stock)</span>
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-bold text-on-surface-variant mb-1">
+                          Poste de préparation en cuisine
+                        </label>
+                        <select
+                          value={restaurantStation}
+                          onChange={e => setRestaurantStation(e.target.value)}
+                          className="w-full text-xs font-semibold px-2.5 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary outline-none bg-surface-container-high text-on-surface min-h-[44px]"
+                        >
+                          <option value="" className="bg-surface-container text-on-surface">Standard (Comptoir / Cuisine)</option>
+                          <option value="CUISINE_CHAUDE" className="bg-surface-container text-on-surface">Cuisine Chaude (Four, Grill, Plats)</option>
+                          <option value="CUISINE_FROIDE" className="bg-surface-container text-on-surface">Cuisine Froide (Entrées, Salades)</option>
+                          <option value="BAR_BOISSON" className="bg-surface-container text-on-surface">Bar & Boissons (Café, Jus, Boissons)</option>
+                          <option value="DESSERT" className="bg-surface-container text-on-surface">Desserts & Pâtisseries</option>
+                        </select>
+                      </div>
+                      <div className="flex items-center pt-5">
+                        <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-on-surface-variant">
+                          <input
+                            type="checkbox"
+                            checked={allowFractionalQty}
+                            onChange={e => setAllowFractionalQty(e.target.checked)}
+                            className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary"
+                          />
+                          <span>Vente au poids / quantité décimale (kg, L)</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {isDetergentOrg && (
+                  <div className="col-span-2 flex items-center justify-between p-2.5 bg-surface-container/60 rounded-xl border border-surface-container-highest/60">
+                    <span className="text-xs font-bold text-on-surface-variant flex items-center gap-1.5">
+                      <FlaskConical className="w-3.5 h-3.5 text-primary" />
+                      Option Service / Prestation
                     </span>
                     <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-on-surface-variant">
                       <input
@@ -1238,46 +1412,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                       <span>Article de service (sans gestion de stock)</span>
                     </label>
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div>
-                      <label className="block text-[11px] font-bold text-on-surface-variant mb-1">
-                        Code ISBN (Livres)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="ex: 9789973123456"
-                        value={isbn}
-                        onChange={e => setIsbn(e.target.value)}
-                        className="w-full text-xs font-mono px-2.5 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface placeholder:text-outline-variant/60 min-h-[44px]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-on-surface-variant mb-1">
-                        Auteur
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="ex: Victor Hugo"
-                        value={author}
-                        onChange={e => setAuthor(e.target.value)}
-                        className="w-full text-xs px-2.5 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface placeholder:text-outline-variant/60 min-h-[44px]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-on-surface-variant mb-1">
-                        Maison d'édition
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="ex: Cérès Éditions"
-                        value={publisher}
-                        onChange={e => setPublisher(e.target.value)}
-                        className="w-full text-xs px-2.5 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface placeholder:text-outline-variant/60 min-h-[44px]"
-                      />
-                    </div>
-                  </div>
-                </div>
+                )}
 
                 {/* Packaging Lines Editor (BOM) */}
                 {isManufactured && (
@@ -1548,21 +1683,23 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   />
                 </div>
 
-                <div className="col-span-2">
-                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
-                    Type de consigne / emballage (Optionnel)
-                  </label>
-                  <select
-                    value={containerTypeId}
-                    onChange={e => setContainerTypeId(e.target.value)}
-                    className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary outline-none bg-surface-container text-on-surface"
-                  >
-                    <option value="" className="bg-surface-container text-on-surface">Aucune (Emballage perdu / à usage unique)</option>
-                    {containerTypes.map(ct => (
-                      <option key={ct.id} value={ct.id} className="bg-surface-container text-on-surface">{ct.name} ({ct.capacity_liters ? `${ct.capacity_liters}L` : 'Consigné'})</option>
-                    ))}
-                  </select>
-                </div>
+                {isDetergentOrg && (
+                  <div className="col-span-2">
+                    <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                      Type de consigne / emballage (Optionnel)
+                    </label>
+                    <select
+                      value={containerTypeId}
+                      onChange={e => setContainerTypeId(e.target.value)}
+                      className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary outline-none bg-surface-container text-on-surface"
+                    >
+                      <option value="" className="bg-surface-container text-on-surface">Aucune (Emballage perdu / à usage unique)</option>
+                      {containerTypes.map(ct => (
+                        <option key={ct.id} value={ct.id} className="bg-surface-container text-on-surface">{ct.name} ({ct.capacity_liters ? `${ct.capacity_liters}L` : 'Consigné'})</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {/* Packs & Multipliers Repeater */}
                 <div className="col-span-2 pt-3 border-t border-surface-container-highest/60">

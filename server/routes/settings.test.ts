@@ -23,6 +23,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       shop_address: '',
       shop_phone: '',
       tax_id: '',
+      organization_type: 'DETERGENT',
       default_retail_markup_percent: '',
       default_wholesale_markup_percent: ''
     });
@@ -37,6 +38,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
         shop_address: '  Rue de la République, Djerba  ',
         shop_phone: '  +216 75 123 456  ',
         tax_id: '  9876543/B/N/000  ',
+        organization_type: '  LIBRARY  ',
         unknown_field: 'should be ignored',
         another_random_key: 12345
       });
@@ -48,6 +50,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       shop_address: 'Rue de la République, Djerba',
       shop_phone: '+216 75 123 456',
       tax_id: '9876543/B/N/000',
+      organization_type: 'LIBRARY',
       default_retail_markup_percent: '',
       default_wholesale_markup_percent: ''
     });
@@ -61,6 +64,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       shop_address: 'Rue de la République, Djerba',
       shop_phone: '+216 75 123 456',
       tax_id: '9876543/B/N/000',
+      organization_type: 'LIBRARY',
       default_retail_markup_percent: '',
       default_wholesale_markup_percent: ''
     });

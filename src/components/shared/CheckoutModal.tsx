@@ -372,7 +372,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       });
       if (result) {
         setCompletedSale(result);
-        setAutoAdvanceSeconds(3);
+        setAutoAdvanceSeconds(10);
       }
     } catch (err: any) {
       setValidationError(err.message || 'Error processing checkout');

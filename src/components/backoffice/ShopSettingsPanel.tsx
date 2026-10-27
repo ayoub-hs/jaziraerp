@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Settings, Save, CheckCircle2, AlertCircle, RefreshCw, Store, KeyRound, HardDrive, FolderCheck, DownloadCloud, Truck, Copy } from 'lucide-react';
+import { Settings, Save, CheckCircle2, AlertCircle, RefreshCw, Store, KeyRound, HardDrive, FolderCheck, DownloadCloud, Truck, Copy, BookOpen, Utensils, FlaskConical, ShoppingBag } from 'lucide-react';
 import { getShopInfo, setCachedShopInfo, type ShopInfo } from '../../services/shopInfo.js';
 import { AuthCredentialsModal } from '../shared/AuthCredentialsModal.js';
 import { authService } from '../../services/authService.js';
@@ -11,6 +11,7 @@ export const ShopSettingsPanel: React.FC = () => {
   const [shopAddress, setShopAddress] = useState('');
   const [shopPhone, setShopPhone] = useState('');
   const [taxId, setTaxId] = useState('');
+  const [organizationType, setOrganizationType] = useState('DETERGENT');
   const [defaultRetailMarkup, setDefaultRetailMarkup] = useState('');
   const [defaultWholesaleMarkup, setDefaultWholesaleMarkup] = useState('');
 
@@ -66,6 +67,7 @@ export const ShopSettingsPanel: React.FC = () => {
       setShopAddress(cached.shop_address);
       setShopPhone(cached.shop_phone);
       setTaxId(cached.tax_id);
+      setOrganizationType(cached.organization_type || 'DETERGENT');
       setDefaultRetailMarkup(cached.default_retail_markup_percent || '');
       setDefaultWholesaleMarkup(cached.default_wholesale_markup_percent || '');
 
@@ -77,6 +79,7 @@ export const ShopSettingsPanel: React.FC = () => {
         setShopAddress(data.shop_address);
         setShopPhone(data.shop_phone);
         setTaxId(data.tax_id);
+        setOrganizationType(data.organization_type || 'DETERGENT');
         setDefaultRetailMarkup(data.default_retail_markup_percent || '');
         setDefaultWholesaleMarkup(data.default_wholesale_markup_percent || '');
         setCachedShopInfo(data);
@@ -114,6 +117,7 @@ export const ShopSettingsPanel: React.FC = () => {
         shop_address: shopAddress,
         shop_phone: shopPhone,
         tax_id: taxId,
+        organization_type: organizationType,
         default_retail_markup_percent: defaultRetailMarkup,
         default_wholesale_markup_percent: defaultWholesaleMarkup
       };
@@ -149,6 +153,7 @@ export const ShopSettingsPanel: React.FC = () => {
       setShopAddress(saved.shop_address);
       setShopPhone(saved.shop_phone);
       setTaxId(saved.tax_id);
+      setOrganizationType(saved.organization_type || 'DETERGENT');
       setDefaultRetailMarkup(saved.default_retail_markup_percent || '');
       setDefaultWholesaleMarkup(saved.default_wholesale_markup_percent || '');
       setCachedShopInfo(saved);
@@ -285,6 +290,85 @@ export const ShopSettingsPanel: React.FC = () => {
 
       {/* Settings Form */}
       <form onSubmit={handleSave} className="bg-surface-container p-6 rounded-2xl border border-surface-container-highest/60 shadow-sm space-y-5">
+        {/* Organization Type / Business Sector */}
+        <div>
+          <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
+            Secteur d'activité / Type d'organisation *
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2">
+            {[
+              {
+                id: 'DETERGENT',
+                label: 'Fabrication & Détergents',
+                desc: 'Formules chimiques, vrac, BOM emballages, cuves et consignes de bidons.',
+                icon: FlaskConical
+              },
+              {
+                id: 'LIBRARY',
+                label: 'Librairie & Papeterie',
+                desc: 'Livres, ISBN, auteurs, éditeurs, comptoir photocopies et fournitures.',
+                icon: BookOpen
+              },
+              {
+                id: 'RESTAURANT',
+                label: 'Restaurant & Café',
+                desc: 'Service en salle & à emporter, gestion des tables et cartes de menus.',
+                icon: Utensils
+              },
+              {
+                id: 'GENERAL',
+                label: 'Commerce Général & Détail',
+                desc: 'Vente au détail et en gros standard sans modules spécifiques.',
+                icon: ShoppingBag
+              }
+            ].map(item => {
+              const IconComponent = item.icon;
+              const isSelected = organizationType === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setOrganizationType(item.id)}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                    isSelected
+                      ? 'bg-primary/10 border-primary text-on-surface shadow-[0_0_15px_rgba(16,185,129,0.15)] ring-1 ring-primary'
+                      : 'bg-surface-container-high border-surface-container-highest/60 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest/40'
+                  }`}
+                >
+                  <div className={`p-2 rounded-lg shrink-0 ${isSelected ? 'bg-primary text-slate-950 font-bold' : 'bg-surface-container text-on-surface-variant'}`}>
+                    <IconComponent className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-on-surface flex items-center justify-between">
+                      <span>{item.label}</span>
+                      {isSelected && <span className="text-[10px] font-extrabold text-primary uppercase">Actif</span>}
+                    </div>
+                    <p className="text-[11px] text-on-surface-variant mt-0.5 leading-snug">
+                      {item.desc}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          {/* Accessible Select */}
+          <select
+            aria-label="Secteur d'activité / Type d'organisation"
+            value={organizationType}
+            onChange={e => setOrganizationType(e.target.value)}
+            disabled={isLoading || isSaving}
+            className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary outline-none bg-surface-container-high text-on-surface cursor-pointer min-h-[44px]"
+          >
+            <option value="DETERGENT">Fabrication & Détergents (Formules, Emballages, Consignes)</option>
+            <option value="LIBRARY">Librairie & Papeterie (Livres, ISBN, Auteurs, Photocopies)</option>
+            <option value="RESTAURANT">Restaurant & Café (Service en salle, Tables, Menus)</option>
+            <option value="GENERAL">Commerce Général & Détail (Articles standard)</option>
+          </select>
+          <p className="text-pos-badge text-on-surface-variant/70 mt-1">
+            Adapte dynamiquement l'interface POS, les fiches articles et les onglets du Back-Office au secteur choisi.
+          </p>
+        </div>
+
         {/* Shop Name */}
         <div>
           <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
@@ -449,101 +533,116 @@ export const ShopSettingsPanel: React.FC = () => {
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-on-surface-variant mb-1">
-                Photocopie N&B (DT/page)
-              </label>
-              <input
-                type="number"
-                step="0.005"
-                min="0"
-                value={servicePriceCopyBw}
-                onChange={e => setServicePriceCopyBw(e.target.value)}
-                placeholder="0.100"
-                disabled={isLoading || isSaving}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
-              />
-            </div>
+            {/* Photocopies & Reprography are shown for Library / General, hidden for Detergent / Restaurant */}
+            {(organizationType === 'LIBRARY' || organizationType === 'GENERAL') ? (
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Photocopie N&B (DT/page)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.005"
+                    min="0"
+                    value={servicePriceCopyBw}
+                    onChange={e => setServicePriceCopyBw(e.target.value)}
+                    placeholder="0.100"
+                    disabled={isLoading || isSaving}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                  />
+                </div>
 
-            <div>
-              <label className="block text-xs font-bold text-on-surface-variant mb-1">
-                Photocopie Couleur (DT/page)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={servicePriceCopyColor}
-                onChange={e => setServicePriceCopyColor(e.target.value)}
-                placeholder="0.500"
-                disabled={isLoading || isSaving}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
-              />
-            </div>
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Photocopie Couleur (DT/page)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={servicePriceCopyColor}
+                    onChange={e => setServicePriceCopyColor(e.target.value)}
+                    placeholder="0.500"
+                    disabled={isLoading || isSaving}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                  />
+                </div>
 
-            <div>
-              <label className="block text-xs font-bold text-on-surface-variant mb-1">
-                Impression Document N&B (DT/page)
-              </label>
-              <input
-                type="number"
-                step="0.005"
-                min="0"
-                value={servicePricePrintBw}
-                onChange={e => setServicePricePrintBw(e.target.value)}
-                placeholder="0.150"
-                disabled={isLoading || isSaving}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
-              />
-            </div>
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Impression Document N&B (DT/page)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.005"
+                    min="0"
+                    value={servicePricePrintBw}
+                    onChange={e => setServicePricePrintBw(e.target.value)}
+                    placeholder="0.150"
+                    disabled={isLoading || isSaving}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                  />
+                </div>
 
-            <div>
-              <label className="block text-xs font-bold text-on-surface-variant mb-1">
-                Impression Document Couleur (DT/page)
-              </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={servicePricePrintColor}
-                onChange={e => setServicePricePrintColor(e.target.value)}
-                placeholder="0.600"
-                disabled={isLoading || isSaving}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
-              />
-            </div>
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Impression Document Couleur (DT/page)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={servicePricePrintColor}
+                    onChange={e => setServicePricePrintColor(e.target.value)}
+                    placeholder="0.600"
+                    disabled={isLoading || isSaving}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                  />
+                </div>
 
-            <div>
-              <label className="block text-xs font-bold text-on-surface-variant mb-1">
-                Plastification A4 (DT)
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                value={servicePricePlastif}
-                onChange={e => setServicePricePlastif(e.target.value)}
-                placeholder="1.000"
-                disabled={isLoading || isSaving}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
-              />
-            </div>
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Plastification A4 (DT)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={servicePricePlastif}
+                    onChange={e => setServicePricePlastif(e.target.value)}
+                    placeholder="1.000"
+                    disabled={isLoading || isSaving}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                  />
+                </div>
 
-            <div>
-              <label className="block text-xs font-bold text-on-surface-variant mb-1">
-                Reliure spirale (DT)
-              </label>
-              <input
-                type="number"
-                step="0.1"
-                min="0"
-                value={servicePriceReliure}
-                onChange={e => setServicePriceReliure(e.target.value)}
-                placeholder="2.500"
-                disabled={isLoading || isSaving}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
-              />
-            </div>
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Reliure spirale (DT)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={servicePriceReliure}
+                    onChange={e => setServicePriceReliure(e.target.value)}
+                    placeholder="2.500"
+                    disabled={isLoading || isSaving}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                  />
+                </div>
+              </>
+            ) : organizationType === 'DETERGENT' ? (
+              <div className="p-3 bg-surface-container-high rounded-xl border border-surface-container-highest/60 flex items-center gap-2 text-xs text-on-surface-variant">
+                <FlaskConical className="w-4 h-4 text-primary shrink-0" />
+                <span>Les services de photocopies et reprographie sont masqués en mode Fabrication & Détergents.</span>
+              </div>
+            ) : (
+              <div className="p-3 bg-surface-container-high rounded-xl border border-surface-container-highest/60 flex items-center gap-2 text-xs text-on-surface-variant">
+                <Utensils className="w-4 h-4 text-primary shrink-0" />
+                <span>Les services de reprographie sont masqués en mode Restaurant & Café.</span>
+              </div>
+            )}
           </div>
         </div>
 

@@ -8,6 +8,7 @@ import { printZReportThermal, printXReportThermal } from '../../services/hardwar
 import type { ZReportSessionData } from '../../services/hardware/escpos.js';
 import { heldCartsService } from '../../services/heldCartsService.js';
 import { syncManager } from '../../services/syncManager.js';
+import { getShopInfo } from '../../services/shopInfo.js';
 
 interface SessionModalProps {
   isOpen: boolean;
@@ -59,7 +60,8 @@ export const SessionModal: React.FC<SessionModalProps> = ({
     c2: 0,
     c1: 0,
     c05: 0,
-    cCent: 0
+    c02: 0,
+    c01: 0
   });
 
   // Post-close Z-report display and reprint state
@@ -68,6 +70,24 @@ export const SessionModal: React.FC<SessionModalProps> = ({
   const [printFeedback, setPrintFeedback] = useState<string | null>(null);
   const [isPrintingXReport, setIsPrintingXReport] = useState(false);
   const [xReportFeedback, setXReportFeedback] = useState<string | null>(null);
+  const [autoCloseSeconds, setAutoCloseSeconds] = useState<number | null>(null);
+
+  // Auto-close countdown after session closed (10 seconds)
+  useEffect(() => {
+    if (!closedReportData || autoCloseSeconds === null) return;
+
+    if (autoCloseSeconds <= 0) {
+      onSessionUpdated();
+      onClose();
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setAutoCloseSeconds(prev => (prev !== null && prev > 1 ? prev - 1 : 0));
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [closedReportData, autoCloseSeconds, onSessionUpdated, onClose]);
 
   useBackButton(() => {
     onClose();
@@ -83,7 +103,8 @@ export const SessionModal: React.FC<SessionModalProps> = ({
       c.c2 * 2 +
       c.c1 * 1 +
       c.c05 * 0.5 +
-      c.cCent * 0.1
+      c.c02 * 0.2 +
+      c.c01 * 0.1
     );
   };
 
@@ -105,7 +126,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
         setExpectedCash(exp);
         setClosingCountedCash('');
         setVariance(0);
-        setCounts({ b50: 0, b20: 0, b10: 0, b5: 0, c2: 0, c1: 0, c05: 0, cCent: 0 });
+        setCounts({ b50: 0, b20: 0, b10: 0, b5: 0, c2: 0, c1: 0, c05: 0, c02: 0, c01: 0 });
       })
       .catch(() => {
         const sess = openSessions.find(s => s.id === sessionId) || activeSession;
@@ -113,7 +134,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
           setExpectedCash(sess.opening_cash);
           setClosingCountedCash('');
           setVariance(0);
-          setCounts({ b50: 0, b20: 0, b10: 0, b5: 0, c2: 0, c1: 0, c05: 0, cCent: 0 });
+          setCounts({ b50: 0, b20: 0, b10: 0, b5: 0, c2: 0, c1: 0, c05: 0, c02: 0, c01: 0 });
         }
       });
   };
@@ -129,7 +150,8 @@ export const SessionModal: React.FC<SessionModalProps> = ({
       setPrintFeedback(null);
       setXReportFeedback(null);
       setSyncOverrideText('');
-      setCounts({ b50: 0, b20: 0, b10: 0, b5: 0, c2: 0, c1: 0, c05: 0, cCent: 0 });
+      setAutoCloseSeconds(null);
+      setCounts({ b50: 0, b20: 0, b10: 0, b5: 0, c2: 0, c1: 0, c05: 0, c02: 0, c01: 0 });
 
       if (mode === 'CLOSE') {
         syncManager.getPendingCount().then(setPendingSyncCount).catch(() => setPendingSyncCount(0));
@@ -309,10 +331,13 @@ export const SessionModal: React.FC<SessionModalProps> = ({
         difference: closed.difference,
         notes: closed.notes ?? finalNotes,
         sync_override: isForced,
-        movements: closed.movements || []
+        movements: closed.movements || [],
+        cashier_name: closed.cashier_name || (activeSession?.cashier_name ? String(activeSession.cashier_name) : undefined),
+        payments: closed.payments
       };
 
       setClosedReportData(zData);
+      setAutoCloseSeconds(10);
       onSessionUpdated();
 
       // Safe auto-print trigger: hardware print failures never block close
@@ -347,8 +372,30 @@ export const SessionModal: React.FC<SessionModalProps> = ({
         throw new Error(errData.error || 'Erreur lors de la génération du Rapport X');
       }
       const xData = await res.json();
-      setXReportData(xData);
-      const printRes = await printXReportThermal(xData);
+      const mappedXData: ZReportSessionData = {
+        session_number: xData.session_number,
+        counter_name: xData.counter_name,
+        opened_at: xData.opened_at,
+        closed_at: null,
+        opening_cash: xData.cash_breakdown?.opening_cash ?? xData.opening_cash ?? 0,
+        cash_sales: xData.cash_breakdown?.cash_sales ?? xData.cash_sales ?? 0,
+        cash_refunds: xData.cash_breakdown?.cash_refunds ?? xData.cash_refunds ?? 0,
+        net_sales_cash: xData.cash_breakdown?.net_sales_cash,
+        cash_in: xData.cash_breakdown?.cash_in ?? xData.cash_in ?? 0,
+        cash_out: xData.cash_breakdown?.cash_out ?? xData.cash_out ?? 0,
+        expected_cash: xData.cash_breakdown?.expected_cash ?? xData.expected_cash ?? 0,
+        closing_cash_counted: null,
+        counted_cash: null,
+        variance: null,
+        difference: null,
+        movements: xData.movements || [],
+        notes: null
+      };
+      (mappedXData as any).payments = xData.payments;
+      (mappedXData as any).cashiers = xData.cashiers;
+      setXReportData(mappedXData);
+
+      const printRes = await printXReportThermal(mappedXData);
       if (printRes.success) {
         setXReportFeedback('Rapport X imprimé avec succès !');
       } else {
@@ -364,13 +411,13 @@ export const SessionModal: React.FC<SessionModalProps> = ({
   };
 
   const totalBills = roundMoney(counts.b50 * 50 + counts.b20 * 20 + counts.b10 * 10 + counts.b5 * 5);
-  const totalCoins = roundMoney(counts.c2 * 2 + counts.c1 * 1 + counts.c05 * 0.5 + counts.cCent * 0.1);
+  const totalCoins = roundMoney(counts.c2 * 2 + counts.c1 * 1 + counts.c05 * 0.5 + counts.c02 * 0.2 + counts.c01 * 0.1);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
-      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200 print:p-0 print:bg-white print:static print:overflow-visible">
+      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface print:border-none print:shadow-none print:w-auto print:max-w-none print:overflow-visible print:h-auto print:max-h-none print:bg-white">
         {/* Header */}
-        <div className="shrink-0 bg-surface-container-low px-5 py-3.5 border-b border-surface-container-highest/60 flex items-center justify-between">
+        <div className="shrink-0 bg-surface-container-low px-5 py-3.5 border-b border-surface-container-highest/60 flex items-center justify-between print:hidden">
           <div className="flex items-center gap-3">
             <div className={`w-9 h-9 rounded-xl flex items-center justify-center ${
               closedReportData
@@ -415,7 +462,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
         </div>
 
         {closedReportData ? (
-          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden print:hidden">
             <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
               <div className="bg-primary/10 border border-primary/20 rounded-xl p-3 flex items-start gap-3">
                 <CheckCircle className="w-5 h-5 text-primary flex-shrink-0 mt-0.5" />
@@ -491,6 +538,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
               <button
                 type="button"
                 onClick={async () => {
+                  setAutoCloseSeconds(null);
                   setPrintFeedback('Impression en cours...');
                   const res = await printZReportThermal(closedReportData);
                   if (res.success) {
@@ -510,14 +558,19 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                   onSessionUpdated();
                   onClose();
                 }}
-                className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary/90 text-on-primary font-bold rounded-xl text-xs sm:text-sm transition-colors shadow-[0_0_15px_rgba(78,222,163,0.25)]"
+                className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary/90 text-on-primary font-bold rounded-xl text-xs sm:text-sm transition-colors shadow-[0_0_15px_rgba(78,222,163,0.25)] inline-flex items-center justify-center gap-2"
               >
-                Terminer & Fermer
+                <span>Terminer & Fermer</span>
+                {autoCloseSeconds !== null && (
+                  <span className="text-xs bg-slate-950/20 px-2 py-0.5 rounded-full font-mono">
+                    {autoCloseSeconds}s
+                  </span>
+                )}
               </button>
             </div>
           </div>
         ) : mode === 'OPEN' ? (
-          <form onSubmit={handleOpenSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <form onSubmit={handleOpenSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden print:hidden">
             <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
               {openSessions.length > 0 && counters.length > 0 && counters.every(c => openSessions.some(s => s.counter_name === c.name)) && (
                 <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-2.5 text-xs text-amber-200">
@@ -683,7 +736,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
             </div>
           </form>
         ) : (
-          <form onSubmit={handleCloseSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+          <form onSubmit={handleCloseSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden print:hidden">
             <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
               {heldCartsService.getHeldCartCount() > 0 && (
                 <div className="bg-tertiary/10 border border-tertiary/20 rounded-xl p-3 flex items-start gap-2.5 text-on-surface text-xs">
@@ -825,7 +878,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
 
                     {/* 2 DT */}
                     <div className="flex items-center justify-between py-1 px-2 rounded-lg bg-surface-container-low">
-                      <span className="w-12 font-bold text-xs text-on-surface">2 DT</span>
+                      <span className="w-14 font-bold text-xs text-on-surface">2 DT</span>
                       <div className="flex items-center gap-1.5">
                         <button type="button" onClick={() => adjustCount('c2', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
                         <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.c2}</span>
@@ -836,7 +889,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
 
                     {/* 1 DT */}
                     <div className="flex items-center justify-between py-1 px-2 rounded-lg bg-surface-container-low">
-                      <span className="w-12 font-bold text-xs text-on-surface">1 DT</span>
+                      <span className="w-14 font-bold text-xs text-on-surface">1 DT</span>
                       <div className="flex items-center gap-1.5">
                         <button type="button" onClick={() => adjustCount('c1', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
                         <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.c1}</span>
@@ -847,7 +900,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
 
                     {/* 0.500 DT */}
                     <div className="flex items-center justify-between py-1 px-2 rounded-lg bg-surface-container-low">
-                      <span className="w-12 font-bold text-xs text-on-surface">0.500</span>
+                      <span className="w-14 font-bold text-xs text-on-surface">0.500 DT</span>
                       <div className="flex items-center gap-1.5">
                         <button type="button" onClick={() => adjustCount('c05', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
                         <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.c05}</span>
@@ -856,15 +909,26 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                       <span className="w-16 text-right font-mono text-xs text-on-surface-variant">{formatMoney(counts.c05 * 0.5)}</span>
                     </div>
 
-                    {/* Centimes / Millimes */}
+                    {/* 0.200 DT */}
                     <div className="flex items-center justify-between py-1 px-2 rounded-lg bg-surface-container-low">
-                      <span className="w-12 font-bold text-xs text-on-surface">Mill.</span>
+                      <span className="w-14 font-bold text-xs text-on-surface">0.200 DT</span>
                       <div className="flex items-center gap-1.5">
-                        <button type="button" onClick={() => adjustCount('cCent', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
-                        <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.cCent}</span>
-                        <button type="button" onClick={() => adjustCount('cCent', 1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">+</button>
+                        <button type="button" onClick={() => adjustCount('c02', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
+                        <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.c02}</span>
+                        <button type="button" onClick={() => adjustCount('c02', 1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">+</button>
                       </div>
-                      <span className="w-16 text-right font-mono text-xs text-on-surface-variant">{formatMoney(counts.cCent * 0.1)}</span>
+                      <span className="w-16 text-right font-mono text-xs text-on-surface-variant">{formatMoney(counts.c02 * 0.2)}</span>
+                    </div>
+
+                    {/* 0.100 DT */}
+                    <div className="flex items-center justify-between py-1 px-2 rounded-lg bg-surface-container-low">
+                      <span className="w-14 font-bold text-xs text-on-surface">0.100 DT</span>
+                      <div className="flex items-center gap-1.5">
+                        <button type="button" onClick={() => adjustCount('c01', -1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">-</button>
+                        <span className="w-8 text-center font-mono font-bold text-xs text-on-surface">{counts.c01}</span>
+                        <button type="button" onClick={() => adjustCount('c01', 1)} className="w-7 h-7 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold text-sm active:scale-95 transition-all">+</button>
+                      </div>
+                      <span className="w-16 text-right font-mono text-xs text-on-surface-variant">{formatMoney(counts.c01 * 0.1)}</span>
                     </div>
                   </div>
                 </div>
@@ -981,83 +1045,239 @@ export const SessionModal: React.FC<SessionModalProps> = ({
           const rep = closedReportData || xReportData;
           if (!rep) return null;
           const isX = !closedReportData && !!xReportData;
+          const shop = getShopInfo();
           return (
             <div
-              className="printable-receipt hidden print:block bg-white text-black p-2 font-mono text-xs w-[58mm] max-w-[58mm]"
+              className="printable-receipt hidden print:block bg-white text-black p-3 font-mono text-xs w-[58mm] max-w-[58mm] mx-auto print:p-0 print:m-0 print:w-[58mm]"
               style={{ fontFamily: 'Courier, monospace' }}
             >
-              <div className="text-center pb-2 border-b border-dashed border-black">
-                <div className="font-bold text-sm uppercase">Société Al Jazira SHSP</div>
-                <div className="text-xs">Détergents & Produits d'Hygiène</div>
-                <div className="text-xs">Tél: 20 000 000 / 71 000 000</div>
+              {/* Shop Header */}
+              <div className="text-center pb-2 border-b-2 border-dashed border-black">
+                <div className="font-black text-sm uppercase tracking-wide">{shop.shop_name || 'Société Al Jazira SHSP'}</div>
+                {shop.shop_subtitle && <div className="text-[11px] font-semibold">{shop.shop_subtitle}</div>}
+                {shop.shop_address && <div className="text-[10px]">{shop.shop_address}</div>}
+                {shop.shop_phone && <div className="text-[10px]">Tél : {shop.shop_phone}</div>}
+                {shop.tax_id && (
+                  <div className="text-[10px] font-bold mt-0.5">
+                    {shop.tax_id.startsWith('MF:') ? shop.tax_id : `MF : ${shop.tax_id}`}
+                  </div>
+                )}
               </div>
 
-              <div className="text-center py-2 border-b border-dashed border-black font-bold text-xs uppercase">
-                {isX ? 'RAPPORT X - SITUATION PROVISOIRE' : 'RAPPORT Z - CLOTURE DE CAISSE'}
+              {/* Document Title */}
+              <div className="text-center py-2 border-b-2 border-dashed border-black">
+                <div className="font-black text-xs uppercase tracking-wider">
+                  {isX ? 'RAPPORT X - SITUATION PROVISOIRE' : 'RAPPORT Z - CLÔTURE DE CAISSE'}
+                </div>
+                <div className="text-[9px] uppercase tracking-widest text-black/70 mt-0.5">
+                  {isX ? 'Audit Intermédiaire Caisse' : 'Clôture Définitive Conforme NF525'}
+                </div>
               </div>
 
+              {/* Session Metadata */}
               <div className="py-2 border-b border-dashed border-black text-xs space-y-0.5">
                 <div className="flex justify-between">
-                  <span>Session N°:</span>
+                  <span>Session N° :</span>
                   <span className="font-bold">{rep.session_number}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Caisse:</span>
-                  <span>{rep.counter_name}</span>
+                  <span>Caisse :</span>
+                  <span className="font-semibold">{rep.counter_name}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span>Ouverture:</span>
+                {rep.cashier_name && (
+                  <div className="flex justify-between">
+                    <span>Caissier :</span>
+                    <span>{rep.cashier_name}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-[11px]">
+                  <span>Ouverture :</span>
                   <span>{formatDateTime(rep.opened_at)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span>Clôture:</span>
-                  <span>{isX ? 'En cours (Rapport X)' : (rep.closed_at ? formatDateTime(rep.closed_at) : 'En cours')}</span>
+                <div className="flex justify-between text-[11px]">
+                  <span>Clôture :</span>
+                  <span className="font-semibold">
+                    {isX ? 'En cours (Provisoire)' : (rep.closed_at ? formatDateTime(rep.closed_at) : 'En cours')}
+                  </span>
                 </div>
               </div>
 
+              {/* Financial Cash Breakdown */}
               <div className="py-2 border-b border-dashed border-black text-xs space-y-0.5">
+                <div className="font-bold text-center pb-0.5 text-[11px]">-- FLUX D'ESPÈCES --</div>
                 <div className="flex justify-between">
-                  <span>Fond initial:</span>
-                  <span>{formatMoney(rep.opening_cash)}</span>
+                  <span>Fond initial :</span>
+                  <span className="font-mono">{formatMoney(rep.opening_cash)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span>Ventes espèces:</span>
-                  <span>{formatMoney(rep.cash_sales)}</span>
+                <div className="flex justify-between font-semibold">
+                  <span>Ventes espèces :</span>
+                  <span className="font-mono">+{formatMoney(rep.cash_sales)}</span>
                 </div>
                 {Number(rep.cash_refunds) > 0 && (
                   <div className="flex justify-between text-black">
-                    <span>Remboursements esp.:</span>
-                    <span>-{formatMoney(rep.cash_refunds)}</span>
+                    <span>Remboursements esp. :</span>
+                    <span className="font-mono">-{formatMoney(rep.cash_refunds)}</span>
+                  </div>
+                )}
+                {Number(rep.cash_refunds) > 0 && (
+                  <div className="flex justify-between font-bold pt-0.5 border-t border-dotted border-black">
+                    <span>Ventes nettes esp. :</span>
+                    <span className="font-mono">{formatMoney(roundMoney(Number(rep.cash_sales) - Number(rep.cash_refunds)))}</span>
                   </div>
                 )}
                 {(Number(rep.cash_in) > 0 || Number(rep.cash_out) > 0) && (
-                  <div className="flex justify-between">
-                    <span>Mouvements In / Out:</span>
-                    <span>+{formatMoney(rep.cash_in)} / -{formatMoney(rep.cash_out)}</span>
+                  <div className="flex justify-between text-[11px]">
+                    <span>Mouvements In / Out :</span>
+                    <span className="font-mono">+{formatMoney(rep.cash_in)} / -{formatMoney(rep.cash_out)}</span>
                   </div>
                 )}
-                <div className="flex justify-between pt-1 border-t border-dashed border-black">
-                  <span>Espèces attendues:</span>
-                  <span className="font-bold">{formatMoney(rep.expected_cash)}</span>
-                </div>
-                <div className="flex justify-between font-bold">
-                  <span>Espèces comptées:</span>
-                  <span>{formatMoney(rep.counted_cash ?? (rep as any).closing_cash_counted ?? 0)}</span>
-                </div>
-                <div className="flex justify-between font-bold pt-1 border-t border-dashed border-black">
-                  <span>Écart / Variance:</span>
-                  <span>{formatMoney(rep.variance ?? (rep as any).difference ?? 0)}</span>
-                </div>
               </div>
 
-              {(rep.sync_override || (rep.notes && rep.notes.includes('Clôturer quand même'))) && (
-                <div className="py-2 border-b border-dashed border-black text-center font-bold text-xs uppercase">
-                  * CLOTURE FORCEE (SYNCHRO EN ATTENTE) *
+              {/* Payments Breakdown by Tender Mode */}
+              {rep.payments && (
+                <div className="py-2 border-b border-dashed border-black text-xs space-y-0.5">
+                  <div className="font-bold text-center pb-0.5 text-[11px]">-- MODES DE RÈGLEMENT --</div>
+                  <div className="flex justify-between">
+                    <span>Espèces :</span>
+                    <span className="font-mono font-semibold">{formatMoney(rep.payments.cash_paid)}</span>
+                  </div>
+                  {rep.payments.check_paid > 0 && (
+                    <div className="flex justify-between">
+                      <span>Chèque :</span>
+                      <span className="font-mono">{formatMoney(rep.payments.check_paid)}</span>
+                    </div>
+                  )}
+                  {rep.payments.card_paid > 0 && (
+                    <div className="flex justify-between">
+                      <span>Carte Bancaire :</span>
+                      <span className="font-mono">{formatMoney(rep.payments.card_paid)}</span>
+                    </div>
+                  )}
+                  {rep.payments.credit_amount > 0 && (
+                    <div className="flex justify-between">
+                      <span>Crédit Client :</span>
+                      <span className="font-mono">{formatMoney(rep.payments.credit_amount)}</span>
+                    </div>
+                  )}
+                  {rep.payments.wallet_paid > 0 && (
+                    <div className="flex justify-between">
+                      <span>Portefeuille :</span>
+                      <span className="font-mono">{formatMoney(rep.payments.wallet_paid)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between font-black pt-1 border-t border-dotted border-black">
+                    <span>TOTAL VENTES TTC :</span>
+                    <span className="font-mono">{formatMoney(rep.payments.total_sales_ttc)}</span>
+                  </div>
+                  <div className="flex justify-between text-[10px] pt-0.5 text-black/80">
+                    <span>Transactions :</span>
+                    <span>{rep.payments.sales_count} vente(s)</span>
+                  </div>
                 </div>
               )}
 
-              <div className="text-center pt-2 text-[10px]">
-                Edité le {formatDateTime(new Date().toISOString())}
+              {/* VAT Breakdown (19% TVA) */}
+              {(() => {
+                const totalTTC = rep.payments?.total_sales_ttc ?? rep.cash_sales ?? 0;
+                if (totalTTC <= 0) return null;
+                const baseHT = roundMoney(totalTTC / 1.19);
+                const tvaAmount = roundMoney(totalTTC - baseHT);
+                return (
+                  <div className="py-2 border-b border-dashed border-black text-xs space-y-0.5">
+                    <div className="font-bold text-center pb-0.5 text-[11px]">-- VENTILATION TVA (19%) --</div>
+                    <div className="flex justify-between">
+                      <span>Base Imposable HT :</span>
+                      <span className="font-mono">{formatMoney(baseHT)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>TVA 19.0% :</span>
+                      <span className="font-mono">{formatMoney(tvaAmount)}</span>
+                    </div>
+                    <div className="flex justify-between font-bold pt-0.5 border-t border-dotted border-black">
+                      <span>Total TTC :</span>
+                      <span className="font-mono">{formatMoney(totalTTC)}</span>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Cash Movements Listing */}
+              {rep.movements && rep.movements.length > 0 && (
+                <div className="py-2 border-b border-dashed border-black text-xs space-y-0.5">
+                  <div className="font-bold text-center pb-0.5 text-[11px]">-- DÉTAIL MOUVEMENTS CAISSE --</div>
+                  {rep.movements.map((m, idx) => (
+                    <div key={idx} className="flex justify-between text-[10px]">
+                      <span>{m.type === 'CASH_IN' ? '[ENTRÉE]' : '[SORTIE]'} {m.reason || 'Mvt'}</span>
+                      <span className="font-mono">{m.type === 'CASH_IN' ? '+' : '-'}{formatMoney(m.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Discrepancy & Blind Count Audit Section */}
+              <div className="py-2 border-b-2 border-dashed border-black text-xs space-y-0.5">
+                <div className="font-bold text-center pb-0.5 text-[11px]">-- AUDIT DE CLÔTURE --</div>
+                <div className="flex justify-between">
+                  <span>Espèces attendues :</span>
+                  <span className="font-mono font-bold">{formatMoney(rep.expected_cash)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Espèces comptées :</span>
+                  <span className="font-mono font-bold">
+                    {isX ? 'Provisoire (non clos)' : formatMoney(rep.counted_cash ?? (rep as any).closing_cash_counted ?? 0)}
+                  </span>
+                </div>
+                {!isX && (
+                  <div className="flex justify-between font-black pt-1 border-t border-dotted border-black text-xs">
+                    <span>ÉCART CONSTATÉ :</span>
+                    <span className="font-mono">
+                      {formatMoney(rep.variance ?? (rep as any).difference ?? 0)}
+                    </span>
+                  </div>
+                )}
+                {!isX && (
+                  <div className="text-[10px] text-right italic font-semibold">
+                    {(rep.variance ?? (rep as any).difference ?? 0) === 0
+                      ? '✓ Caisse parfaitement conforme'
+                      : (rep.variance ?? (rep as any).difference ?? 0) > 0
+                      ? '▲ Excédent de caisse'
+                      : '▼ Déficit de caisse'}
+                  </div>
+                )}
+              </div>
+
+              {/* Warning on Forced Sync Override */}
+              {(rep.sync_override || (rep.notes && rep.notes.includes('Clôturer quand même'))) && (
+                <div className="py-2 border-b border-dashed border-black text-center font-black text-xs uppercase">
+                  * CLÔTURE FORCÉE (SYNCHRO EN ATTENTE) *
+                </div>
+              )}
+
+              {/* Session Notes */}
+              {rep.notes && rep.notes.trim() && (
+                <div className="py-1.5 border-b border-dashed border-black text-xs">
+                  <span className="font-bold">Observations : </span>{rep.notes.trim()}
+                </div>
+              )}
+
+              {/* Dual Signature Lines */}
+              <div className="py-3 text-xs space-y-4">
+                <div className="grid grid-cols-2 gap-2 text-center text-[11px]">
+                  <div>
+                    <div className="font-bold mb-8">Visa Caissier</div>
+                    <div className="border-b border-dotted border-black w-4/5 mx-auto"></div>
+                  </div>
+                  <div>
+                    <div className="font-bold mb-8">Visa Responsable</div>
+                    <div className="border-b border-dotted border-black w-4/5 mx-auto"></div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Document Seal & Timestamp */}
+              <div className="text-center pt-2 text-[10px] text-black/80 space-y-0.5">
+                <div>Al Jazira SHSP ERP • Logiciel de Caisse NF525</div>
+                <div>Document édité le {formatDateTime(new Date().toISOString())}</div>
               </div>
             </div>
           );

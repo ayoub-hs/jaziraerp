@@ -151,6 +151,7 @@ export default function App() {
     }
   }, []);
 
+
   const loadAllData = async () => {
     try {
       // 1. Fetch active and open register sessions
@@ -241,6 +242,23 @@ export default function App() {
     const isOpen = Boolean(activeSession && activeSession.status === 'OPEN');
     updateRegisterSessionState(isOpen);
   }, [activeSession]);
+
+  // Window Close Guard: Prevent accidental window/tab closing while a cashier session is open
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      const hasOpenSession =
+        Boolean(activeSession && activeSession.status === 'OPEN') ||
+        (Array.isArray(openSessions) && openSessions.some(s => s.status === 'OPEN'));
+      if (hasOpenSession) {
+        e.preventDefault();
+        e.returnValue = 'Attention : Une session de caisse est toujours ouverte. Veuillez clôturer la caisse avant de quitter l\'application.';
+        return e.returnValue;
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [openSessions, activeSession]);
 
   // Handle hardware / gesture back button for App-level modals
   useBackButton(() => {

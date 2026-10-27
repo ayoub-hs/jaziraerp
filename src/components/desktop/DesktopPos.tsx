@@ -55,8 +55,10 @@ import { QuickPriceLookupModal } from '../shared/QuickPriceLookupModal.js';
 import { heldCartsService, type HeldCart, type PriceDiscrepancy } from '../../services/heldCartsService.js';
 
 import { scannerService } from '../../services/hardware/scanner.js';
+import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { BufferedNumberInput } from '../shared/BufferedNumberInput.js';
 import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
+import { getOrganizationType, subscribeShopInfo, type OrganizationType } from '../../services/shopInfo.js';
 
 interface DesktopPosProps {
   products: Product[];
@@ -199,6 +201,14 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     return () => window.removeEventListener('held-carts-changed', handleHeldChanged);
   }, []);
 
+  const [orgType, setOrgType] = useState<OrganizationType>(() => getOrganizationType());
+
+  useEffect(() => {
+    return subscribeShopInfo(info => {
+      setOrgType((info.organization_type as OrganizationType) || 'GENERAL');
+    });
+  }, []);
+
   const handleHoldCart = () => {
     if (cart.length === 0) return;
     try {
@@ -328,11 +338,21 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   // Global Keyboard Wedge Scanner Listener
   useEffect(() => {
     scannerService.start();
-    const unsubscribe = scannerService.onScan((scannedCode) => {
+    const unsubscribeScan = scannerService.onScan((scannedCode) => {
       handleBarcodeScanned(scannedCode);
     });
+    const unsubscribeInvalid = scannerService.onInvalidScan(({ barcode, error }) => {
+      playErrorBeep();
+      vibrateError();
+      setScanAlert({
+        type: 'error',
+        barcode,
+        message: error || `Code-barres invalide : "${barcode}"`
+      });
+    });
     return () => {
-      unsubscribe();
+      unsubscribeScan();
+      unsubscribeInvalid();
     };
   }, [products, selectedCustomer]);
 
@@ -370,11 +390,26 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     } else {
       playErrorBeep();
       vibrateError();
-      setScanAlert({
-        type: 'error',
-        barcode: cleanCode,
-        message: `Code-barres introuvable : "${cleanCode}"`
-      });
+      const validation = validateBarcode(cleanCode);
+      if (!validation.isValid) {
+        setScanAlert({
+          type: 'error',
+          barcode: cleanCode,
+          message: validation.error || `Code-barres invalide : "${cleanCode}"`
+        });
+      } else if (validation.isGs1 && validation.checksumValid === false) {
+        setScanAlert({
+          type: 'error',
+          barcode: cleanCode,
+          message: `Code ${validation.format} invalide (clé de contrôle erronée ou lecture incomplète)`
+        });
+      } else {
+        setScanAlert({
+          type: 'error',
+          barcode: cleanCode,
+          message: `Code-barres introuvable : "${cleanCode}"`
+        });
+      }
     }
   };
 
@@ -744,14 +779,16 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
             </button>
 
             {/* Quick Photocopies / Print Button */}
-            <button
-              onClick={() => setIsQuickCopyOpen(true)}
-              title="Photocopies & Tirages [F6]"
-              className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-tertiary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-            >
-              <Copy className="w-3.5 h-3.5 text-tertiary" />
-              <span className="hidden xl:inline">Copies [F6]</span>
-            </button>
+            {orgType !== 'DETERGENT' && orgType !== 'RESTAURANT' && (
+              <button
+                onClick={() => setIsQuickCopyOpen(true)}
+                title="Photocopies & Tirages [F6]"
+                className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-tertiary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
+              >
+                <Copy className="w-3.5 h-3.5 text-tertiary" />
+                <span className="hidden xl:inline">Copies [F6]</span>
+              </button>
+            )}
 
             {/* Quick Packs / Lots Promotionnels Button */}
             <button
@@ -942,15 +979,17 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
 
             {/* Hold, Pending Carts & Clear Action Buttons */}
             <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setIsContainerTxOpen(true)}
-                className="text-xs font-semibold text-tertiary hover:text-on-surface bg-surface-container-high hover:bg-surface-bright border border-surface-container-highest p-1.5 rounded-lg transition-colors flex items-center gap-1"
-                title="Consignes (prêts & retours)"
-              >
-                <Box className="w-3.5 h-3.5 text-tertiary" />
-                <span className="hidden 2xl:inline">Consignes</span>
-              </button>
+              {orgType !== 'LIBRARY' && orgType !== 'RESTAURANT' && (
+                <button
+                  type="button"
+                  onClick={() => setIsContainerTxOpen(true)}
+                  className="text-xs font-semibold text-tertiary hover:text-on-surface bg-surface-container-high hover:bg-surface-bright border border-surface-container-highest p-1.5 rounded-lg transition-colors flex items-center gap-1"
+                  title="Consignes (prêts & retours)"
+                >
+                  <Box className="w-3.5 h-3.5 text-tertiary" />
+                  <span className="hidden 2xl:inline">Consignes</span>
+                </button>
+              )}
               {cart.length > 0 && (
                 <button
                   type="button"

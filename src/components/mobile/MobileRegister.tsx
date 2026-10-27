@@ -51,11 +51,13 @@ import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
 import { HeldCartsModal } from '../shared/HeldCartsModal.js';
 import { heldCartsService, type HeldCart, type PriceDiscrepancy } from '../../services/heldCartsService.js';
 import { scannerService } from '../../services/hardware/scanner.js';
+import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { syncManager } from '../../services/syncManager.js';
 import { clientDb } from '../../db/clientDb.js';
 import { BufferedNumberInput } from '../shared/BufferedNumberInput.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { isFetchNetworkError } from '../../utils/networkError.js';
+import { getOrganizationType, subscribeShopInfo, type OrganizationType } from '../../services/shopInfo.js';
 
 interface MobileRegisterProps {
   products: Product[];
@@ -175,6 +177,14 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   const [containerError, setContainerError] = useState<string | null>(null);
   const isSubmittingContainerRef = useRef(false);
 
+  const [orgType, setOrgType] = useState<OrganizationType>(() => getOrganizationType());
+
+  useEffect(() => {
+    return subscribeShopInfo(info => {
+      setOrgType((info.organization_type as OrganizationType) || 'GENERAL');
+    });
+  }, []);
+
   // Camera & Scanner State
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [cameraMode, setCameraMode] = useState<'REGISTER' | 'LOOKUP' | 'QUICK_EDIT'>('REGISTER');
@@ -235,11 +245,21 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   // Global Keyboard Wedge Scanner Listener
   React.useEffect(() => {
     scannerService.start();
-    const unsubscribe = scannerService.onScan(barcode => {
+    const unsubscribeScan = scannerService.onScan(barcode => {
       handleBarcodeScanned(barcode);
     });
+    const unsubscribeInvalid = scannerService.onInvalidScan(({ barcode, error }) => {
+      playErrorBeep();
+      vibrateError();
+      setScanAlert({
+        type: 'error',
+        barcode,
+        message: error || `Code-barres invalide : "${barcode}"`
+      });
+    });
     return () => {
-      unsubscribe();
+      unsubscribeScan();
+      unsubscribeInvalid();
     };
   }, [products, selectedCustomer, activeTab]);
 
@@ -292,11 +312,26 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
       } else {
         playErrorBeep();
         vibrateError();
-        setScanAlert({
-          type: 'error',
-          barcode: cleanCode,
-          message: `Code-barres introuvable : "${cleanCode}"`
-        });
+        const validation = validateBarcode(cleanCode);
+        if (!validation.isValid) {
+          setScanAlert({
+            type: 'error',
+            barcode: cleanCode,
+            message: validation.error || `Code-barres invalide : "${cleanCode}"`
+          });
+        } else if (validation.isGs1 && validation.checksumValid === false) {
+          setScanAlert({
+            type: 'error',
+            barcode: cleanCode,
+            message: `Code ${validation.format} invalide (clé de contrôle erronée ou lecture incomplète)`
+          });
+        } else {
+          setScanAlert({
+            type: 'error',
+            barcode: cleanCode,
+            message: `Code-barres introuvable : "${cleanCode}"`
+          });
+        }
       }
     } else if (activeTab === 'LOOKUP') {
       handleLookupSearch(cleanCode);
@@ -765,7 +800,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-100 overflow-hidden relative pb-[calc(var(--nav-h)+var(--sab))]">
+    <div className="flex-1 flex flex-col bg-background text-on-surface overflow-hidden relative pb-[calc(var(--nav-h)+var(--sab))]">
       {/* Barcode Scan Notification Alert Toast */}
       {scanAlert && (
         <div
@@ -1309,15 +1344,17 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                         </button>
                       </div>
 
-                      <button
-                        onClick={() => {
-                          setSelectedCustDetails(customer);
-                          setIsContainerModalOpen(true);
-                        }}
-                        className="bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold px-2.5 py-1.5 rounded-lg text-xs shrink-0"
-                      >
-                        Bidons
-                      </button>
+                      {orgType !== 'LIBRARY' && orgType !== 'RESTAURANT' && (
+                        <button
+                          onClick={() => {
+                            setSelectedCustDetails(customer);
+                            setIsContainerModalOpen(true);
+                          }}
+                          className="bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold px-2.5 py-1.5 rounded-lg text-xs shrink-0"
+                        >
+                          Bidons
+                        </button>
+                      )}
                     </div>
 
                     {paymentMsg && selectedCustDetails?.id === customer.id && (

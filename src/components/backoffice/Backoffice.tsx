@@ -84,6 +84,7 @@ import { CashiersView } from './CashiersView.js';
 import { printZReportThermal } from '../../services/hardware/zReportPrinter.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
 import type { ZReportSessionData } from '../../services/hardware/escpos.js';
+import { getOrganizationType, subscribeShopInfo, type OrganizationType } from '../../services/shopInfo.js';
 
 interface BackofficeProps {
   products: Product[];
@@ -133,6 +134,18 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     }
     return 'CATALOG';
   });
+
+  const [orgType, setOrgType] = useState<OrganizationType>(() => getOrganizationType());
+
+  useEffect(() => {
+    return subscribeShopInfo(info => {
+      const nextType = (info.organization_type as OrganizationType) || 'GENERAL';
+      setOrgType(nextType);
+      if ((nextType === 'LIBRARY' || nextType === 'RESTAURANT') && (activeTab === 'MATERIALS' || activeTab === 'PRODUCTION' || activeTab === 'CONTAINERS')) {
+        setActiveTab('CATALOG');
+      }
+    });
+  }, [activeTab]);
 
   // Module states
   const [materials, setMaterials] = useState<RawMaterial[]>([]);
@@ -929,20 +942,24 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             <Package className="w-4 h-4" />
             <span>Catalogue & Articles</span>
           </button>
-          <button
-            onClick={() => setActiveTab('MATERIALS')}
-            className={getNavTabClass('MATERIALS')}
-          >
-            <FlaskConical className="w-4 h-4" />
-            <span>Matières Premières</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('PRODUCTION')}
-            className={getNavTabClass('PRODUCTION')}
-          >
-            <Layers className="w-4 h-4" />
-            <span>Production</span>
-          </button>
+          {orgType !== 'LIBRARY' && orgType !== 'RESTAURANT' && (
+            <>
+              <button
+                onClick={() => setActiveTab('MATERIALS')}
+                className={getNavTabClass('MATERIALS')}
+              >
+                <FlaskConical className="w-4 h-4" />
+                <span>Matières Premières</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('PRODUCTION')}
+                className={getNavTabClass('PRODUCTION')}
+              >
+                <Layers className="w-4 h-4" />
+                <span>Production</span>
+              </button>
+            </>
+          )}
           <button
             onClick={() => setActiveTab('CUSTOMERS')}
             className={getNavTabClass('CUSTOMERS')}
@@ -957,13 +974,15 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             <Truck className="w-4 h-4" />
             <span>Fournisseurs & Achats</span>
           </button>
-          <button
-            onClick={() => setActiveTab('CONTAINERS')}
-            className={getNavTabClass('CONTAINERS')}
-          >
-            <Box className="w-4 h-4" />
-            <span>Consignes</span>
-          </button>
+          {orgType !== 'LIBRARY' && orgType !== 'RESTAURANT' && (
+            <button
+              onClick={() => setActiveTab('CONTAINERS')}
+              className={getNavTabClass('CONTAINERS')}
+            >
+              <Box className="w-4 h-4" />
+              <span>Consignes</span>
+            </button>
+          )}
           <button
             onClick={() => setActiveTab('COMMERCIAL_PAPER')}
             className={getNavTabClass('COMMERCIAL_PAPER')}

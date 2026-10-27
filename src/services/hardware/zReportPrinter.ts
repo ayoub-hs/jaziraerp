@@ -47,6 +47,7 @@ export async function printZReportThermal(
     // 4. Browser print fallback if available
     if (typeof window !== 'undefined' && typeof window.print === 'function') {
       try {
+        await new Promise(r => setTimeout(r, 50));
         window.print();
         return { success: true };
       } catch (err: any) {
@@ -100,6 +101,7 @@ export async function printXReportThermal(
 
     if (typeof window !== 'undefined' && typeof window.print === 'function') {
       try {
+        await new Promise(r => setTimeout(r, 50));
         window.print();
         return { success: true };
       } catch (err: any) {

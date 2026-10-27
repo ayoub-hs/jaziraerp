@@ -33,7 +33,7 @@ describe('CheckoutModal Counter Auto-Refresh after Vente Finalisée', () => {
     status: 'OPEN'
   };
 
-  it('automatically triggers onSaleDone and onClose after 3-second countdown upon sale completion', async () => {
+  it('automatically triggers onSaleDone and onClose after 10-second countdown upon sale completion', async () => {
     const onSaleDone = vi.fn();
     const onClose = vi.fn();
     const onCompleteSale = vi.fn().mockResolvedValue({
@@ -64,24 +64,20 @@ describe('CheckoutModal Counter Auto-Refresh after Vente Finalisée', () => {
     // Sale is now completed
     expect(screen.getByText('Transaction Confirmée !')).toBeTruthy();
     expect(screen.getByText('REC-2026-0001')).toBeTruthy();
-    expect(screen.getByText(/3s/i)).toBeTruthy();
+    expect(screen.getByText(/10s/i)).toBeTruthy();
 
     expect(onSaleDone).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
 
-    // Advance 1 second -> 2s
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(screen.getByText(/2s/i)).toBeTruthy();
+    // Advance 1 second at a time down to 1s
+    for (let s = 9; s >= 1; s--) {
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(screen.getByText(new RegExp(`${s}s`, 'i'))).toBeTruthy();
+    }
 
-    // Advance 1 second -> 1s
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(screen.getByText(/1s/i)).toBeTruthy();
-
-    // Advance 1 second -> 0s -> triggers onSaleDone & onClose
+    // Advance 1 final second -> 0s -> triggers onSaleDone & onClose
     act(() => {
       vi.advanceTimersByTime(1000);
     });
@@ -228,7 +224,7 @@ describe('CheckoutModal Counter Auto-Refresh after Vente Finalisée', () => {
       fireEvent.click(payBtn);
     });
 
-    expect(screen.getByText(/3s/i)).toBeTruthy();
+    expect(screen.getByText(/10s/i)).toBeTruthy();
 
     // Click Facture (A4)
     const invoiceBtn = screen.getByRole('button', { name: /Facture \(A4\)/i });
@@ -239,7 +235,7 @@ describe('CheckoutModal Counter Auto-Refresh after Vente Finalisée', () => {
     expect(onPrintInvoice).toHaveBeenCalledWith('sale-print');
 
     // Countdown badge should now be removed
-    expect(screen.queryByText(/3s/i)).toBeNull();
+    expect(screen.queryByText(/10s/i)).toBeNull();
 
     // Advancing timers should NOT close the modal because user is printing
     act(() => {

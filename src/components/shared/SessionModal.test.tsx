@@ -378,4 +378,123 @@ describe('SessionModal Z-Report Thermal Slip', () => {
       expect(screen.getByText(/La caisse « Countertop » a déjà une session ouverte/i)).toBeTruthy();
     });
   });
+
+  it('correctly increments counted cash when 0.200 DT and 0.100 DT coin steppers are pressed', async () => {
+    render(
+      <SessionModal
+        isOpen={true}
+        onClose={vi.fn()}
+        mode="CLOSE"
+        activeSession={{
+          id: 'ses-100',
+          session_number: 'SES-20261010-0001',
+          counter_name: 'Countertop',
+          opened_at: '2026-10-10T08:00:00Z',
+          opening_cash: 100,
+          expected_cash: 250,
+          status: 'OPEN'
+        } as any}
+        onSessionUpdated={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('0.200 DT')).toBeTruthy();
+      expect(screen.getByText('0.100 DT')).toBeTruthy();
+    });
+
+    const countedInput = screen.getByPlaceholderText('0.000') as HTMLInputElement;
+    expect(countedInput.value).toBe('');
+
+    // Find the row for 0.200 DT and click +
+    const coin200Row = screen.getByText('0.200 DT').closest('div')!;
+    const plusBtn200 = coin200Row.querySelectorAll('button')[1];
+    fireEvent.click(plusBtn200);
+
+    expect(countedInput.value).toBe('0.200');
+
+    // Find the row for 0.100 DT and click + twice
+    const coin100Row = screen.getByText('0.100 DT').closest('div')!;
+    const plusBtn100 = coin100Row.querySelectorAll('button')[1];
+    fireEvent.click(plusBtn100);
+    fireEvent.click(plusBtn100);
+
+    expect(countedInput.value).toBe('0.400');
+  });
+
+  it('renders professional printable thermal receipt with shop header, VAT breakdown, and dual signatures', async () => {
+    vi.spyOn(zReportPrinter, 'printZReportThermal').mockResolvedValue({ success: true });
+    render(
+      <SessionModal
+        isOpen={true}
+        onClose={vi.fn()}
+        mode="CLOSE"
+        activeSession={{
+          id: 'ses-100',
+          session_number: 'SES-20261010-0001',
+          counter_name: 'Countertop',
+          opened_at: '2026-10-10T08:00:00Z',
+          opening_cash: 100,
+          expected_cash: 250,
+          status: 'OPEN'
+        } as any}
+        onSessionUpdated={vi.fn()}
+      />
+    );
+
+    const countedInput = screen.getByPlaceholderText('0.000') as HTMLInputElement;
+    fireEvent.change(countedInput, { target: { value: '250.000' } });
+
+    const submitBtn = screen.getByRole('button', { name: /Clôturer/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Session de caisse clôturée avec succès/i)).toBeTruthy();
+    });
+
+    // Check professional thermal receipt sections
+    expect(screen.getByText(/RAPPORT Z - CLÔTURE DE CAISSE/i)).toBeTruthy();
+    expect(screen.getByText(/VENTILATION TVA/i)).toBeTruthy();
+    expect(screen.getByText(/Visa Caissier/i)).toBeTruthy();
+    expect(screen.getByText(/Visa Responsable/i)).toBeTruthy();
+    expect(screen.getByText(/AUDIT DE CLÔTURE/i)).toBeTruthy();
+    expect(screen.getByText(/Caisse parfaitement conforme/i)).toBeTruthy();
+  });
+
+  it('allows cashier to click Terminer & Fermer button to close modal immediately after closing', async () => {
+    vi.spyOn(zReportPrinter, 'printZReportThermal').mockResolvedValue({ success: true });
+    const onClose = vi.fn();
+    render(
+      <SessionModal
+        isOpen={true}
+        onClose={onClose}
+        mode="CLOSE"
+        activeSession={{
+          id: 'ses-100',
+          session_number: 'SES-20261010-0001',
+          counter_name: 'Countertop',
+          opened_at: '2026-10-10T08:00:00Z',
+          opening_cash: 100,
+          expected_cash: 250,
+          status: 'OPEN'
+        } as any}
+        onSessionUpdated={vi.fn()}
+      />
+    );
+
+    const countedInput = screen.getByPlaceholderText('0.000') as HTMLInputElement;
+    fireEvent.change(countedInput, { target: { value: '250.000' } });
+
+    const submitBtn = screen.getByRole('button', { name: /Clôturer/i });
+    fireEvent.click(submitBtn);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Terminer & Fermer/i)).toBeTruthy();
+    });
+
+    const closeBtn = screen.getByRole('button', { name: /Terminer & Fermer/i });
+    fireEvent.click(closeBtn);
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

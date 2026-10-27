@@ -122,6 +122,7 @@ export interface RegisterSession {
   id: string;
   session_number: string;
   counter_name: string;
+  cashier_name?: string | null;
   opened_at: string;
   closed_at?: string | null;
   opening_cash: number;
