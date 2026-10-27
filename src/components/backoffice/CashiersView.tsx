@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { Cashier } from '../../types/index.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
+import { DateInput } from '../shared/DateInput.js';
 
 export const CashiersView: React.FC = () => {
   const [cashiers, setCashiers] = useState<Cashier[]>([]);
@@ -214,18 +215,20 @@ export const CashiersView: React.FC = () => {
 
           <div className="flex items-center gap-2 text-xs">
             <span className="text-on-surface-variant font-semibold">Du :</span>
-            <input
-              type="date"
+            <DateInput
               value={startDate}
-              onChange={e => setStartDate(e.target.value)}
-              className="p-2 border border-surface-container-highest/60 rounded-xl font-semibold bg-surface-container-high text-on-surface text-xs min-h-[44px]"
+              onChange={setStartDate}
+              valueFormat="ISO"
+              className="w-36 min-h-[44px]"
+              aria-label="Date de début d'audit"
             />
             <span className="text-on-surface-variant font-semibold">Au :</span>
-            <input
-              type="date"
+            <DateInput
               value={endDate}
-              onChange={e => setEndDate(e.target.value)}
-              className="p-2 border border-surface-container-highest/60 rounded-xl font-semibold bg-surface-container-high text-on-surface text-xs min-h-[44px]"
+              onChange={setEndDate}
+              valueFormat="ISO"
+              className="w-36 min-h-[44px]"
+              aria-label="Date de fin d'audit"
             />
           </div>
         </div>

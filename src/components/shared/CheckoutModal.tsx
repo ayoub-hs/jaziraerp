@@ -22,6 +22,7 @@ import { webBluetoothPrinter } from '../../services/hardware/webbluetooth.js';
 import { nativeSppPrinter } from '../../services/hardware/nativeSpp.js';
 import { registerBackHandler } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { DateInput } from './DateInput.js';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -864,11 +865,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </div>
                     <div>
                       <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Date d'échéance</label>
-                      <input
-                        type="date"
+                      <DateInput
                         value={checkDueDate}
-                        onChange={e => setCheckDueDate(e.target.value)}
-                        className="w-full text-xs font-semibold px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
+                        onChange={setCheckDueDate}
+                        valueFormat="ISO"
+                        className="w-full text-xs"
+                        aria-label="Date d'échéance du chèque"
                       />
                     </div>
                   </div>

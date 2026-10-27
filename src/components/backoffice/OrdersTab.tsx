@@ -29,6 +29,7 @@ import type {
 } from '../../types/index.js';
 import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
+import { DateInput } from '../shared/DateInput.js';
 
 interface OrdersTabProps {
   products: Product[];
@@ -758,15 +759,15 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                 {/* Date & Payment Preference */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div>
-                    <label htmlFor="order-delivery-date" className="block font-bold text-slate-700 mb-1">
+                    <label htmlFor="order-delivery-date" className="block font-bold text-on-surface-variant mb-1">
                       Date de Livraison Souhaitée
                     </label>
-                    <input
+                    <DateInput
                       id="order-delivery-date"
-                      type="date"
                       value={expectedDeliveryDate}
-                      onChange={e => setExpectedDeliveryDate(e.target.value)}
-                      className="w-full font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none"
+                      onChange={setExpectedDeliveryDate}
+                      valueFormat="ISO"
+                      className="w-full min-h-[44px]"
                     />
                   </div>
 
