@@ -150,7 +150,7 @@ export const ReportsTab: React.FC = () => {
       );
     } else if (activeReport === 'DEBT_PAYMENTS') {
       const rows = (debtPaymentsData?.payments || []).map((p: any) => [
-        new Date(p.date).toLocaleString(),
+        formatDateTime(p.date),
         p.customer_name,
         p.customer_phone || '—',
         Number(p.amount || 0).toFixed(3),

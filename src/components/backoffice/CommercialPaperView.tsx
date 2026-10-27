@@ -207,15 +207,15 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col p-4 sm:p-6 space-y-5 bg-slate-50 overflow-y-auto">
+    <div className="flex-1 flex flex-col p-4 sm:p-6 space-y-5 bg-surface overflow-y-auto">
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 flex items-center gap-2">
-            <Landmark className="w-6 h-6 text-sky-700" />
+          <h1 className="text-xl sm:text-2xl font-black text-on-surface flex items-center gap-2">
+            <Landmark className="w-6 h-6 text-sky-400" />
             <span>Gestion des Effets de Commerce (Chèques & Traites)</span>
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+          <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5">
             Suivi du portefeuille client/fournisseur, échéancier, remises en banque et impression physique calibrée.
           </p>
         </div>
@@ -223,7 +223,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
         <button
           type="button"
           onClick={() => setIsCreateModalOpen(true)}
-          className="flex items-center gap-1.5 px-3.5 py-2 bg-sky-700 hover:bg-sky-800 text-white rounded-xl text-xs font-bold transition-all shadow-md self-start sm:self-auto"
+          className="min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition-all shadow-md self-start sm:self-auto cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Nouvel Effet</span>
@@ -231,54 +231,54 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
       </div>
 
       {actionFeedback && (
-        <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold rounded-xl flex items-center gap-2 shadow-xs">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+        <div className="p-3 bg-emerald-950/40 border border-emerald-500/40 text-emerald-300 text-xs font-bold rounded-xl flex items-center gap-2 shadow-xs">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{actionFeedback}</span>
         </div>
       )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white border border-blue-200 rounded-2xl p-4 shadow-xs">
-          <span className="text-xs font-bold text-blue-700 uppercase tracking-wider block">En Portefeuille</span>
-          <span className="text-xl sm:text-2xl font-black text-slate-900 font-mono mt-1 block">
+        <div className="bg-surface-container border border-surface-container-highest/60 rounded-2xl p-4 shadow-xs">
+          <span className="text-xs font-bold text-sky-400 uppercase tracking-wider block">En Portefeuille</span>
+          <span className="text-xl sm:text-2xl font-black text-on-surface font-mono mt-1 block">
             {formatMoney(summary?.portfolio_amount || 0)}
           </span>
-          <span className="text-pos-badge text-slate-500 mt-0.5 block">{summary?.portfolio_count || 0} effet(s)</span>
+          <span className="text-pos-badge text-on-surface-variant mt-0.5 block">{summary?.portfolio_count || 0} effet(s)</span>
         </div>
-        <div className="bg-white border border-amber-200 rounded-2xl p-4 shadow-xs">
-          <span className="text-xs font-bold text-amber-700 uppercase tracking-wider block">Déposés en Banque</span>
-          <span className="text-xl sm:text-2xl font-black text-amber-600 font-mono mt-1 block">
+        <div className="bg-surface-container border border-surface-container-highest/60 rounded-2xl p-4 shadow-xs">
+          <span className="text-xs font-bold text-amber-400 uppercase tracking-wider block">Déposés en Banque</span>
+          <span className="text-xl sm:text-2xl font-black text-amber-400 font-mono mt-1 block">
             {formatMoney(summary?.deposited_amount || 0)}
           </span>
-          <span className="text-pos-badge text-slate-500 mt-0.5 block">{summary?.deposited_count || 0} effet(s)</span>
+          <span className="text-pos-badge text-on-surface-variant mt-0.5 block">{summary?.deposited_count || 0} effet(s)</span>
         </div>
-        <div className="bg-white border border-emerald-200 rounded-2xl p-4 shadow-xs">
-          <span className="text-xs font-bold text-emerald-700 uppercase tracking-wider block">Encaissés</span>
-          <span className="text-xl sm:text-2xl font-black text-emerald-600 font-mono mt-1 block">
+        <div className="bg-surface-container border border-surface-container-highest/60 rounded-2xl p-4 shadow-xs">
+          <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider block">Encaissés</span>
+          <span className="text-xl sm:text-2xl font-black text-emerald-400 font-mono mt-1 block">
             {formatMoney(summary?.cleared_amount || 0)}
           </span>
-          <span className="text-pos-badge text-slate-500 mt-0.5 block">{summary?.cleared_count || 0} effet(s)</span>
+          <span className="text-pos-badge text-on-surface-variant mt-0.5 block">{summary?.cleared_count || 0} effet(s)</span>
         </div>
-        <div className="bg-white border border-rose-200 rounded-2xl p-4 shadow-xs">
-          <span className="text-xs font-bold text-rose-700 uppercase tracking-wider block">Impayés</span>
-          <span className="text-xl sm:text-2xl font-black text-rose-600 font-mono mt-1 block">
+        <div className="bg-surface-container border border-surface-container-highest/60 rounded-2xl p-4 shadow-xs">
+          <span className="text-xs font-bold text-rose-400 uppercase tracking-wider block">Impayés</span>
+          <span className="text-xl sm:text-2xl font-black text-rose-400 font-mono mt-1 block">
             {formatMoney(summary?.bounced_amount || 0)}
           </span>
-          <span className="text-pos-badge text-slate-500 mt-0.5 block">{summary?.bounced_count || 0} effet(s)</span>
+          <span className="text-pos-badge text-on-surface-variant mt-0.5 block">{summary?.bounced_count || 0} effet(s)</span>
         </div>
       </div>
 
       {/* Filter Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+      <div className="bg-surface-container border border-surface-container-highest/60 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-xs">
         <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+          <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-3.5" />
           <input
             type="text"
             placeholder="Rechercher par N°, Tireur, Banque..."
             value={search}
             onChange={e => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-sky-500 focus:outline-none"
+            className="w-full pl-9 pr-3 py-2 text-xs bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-sky-500 focus:outline-none min-h-[44px]"
           />
         </div>
 
@@ -286,7 +286,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
           <select
             value={filterType}
             onChange={e => setFilterType(e.target.value)}
-            className="text-xs font-bold px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg outline-none"
+            className="text-xs font-bold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl outline-none min-h-[44px]"
           >
             <option value="ALL">Tous types</option>
             <option value="CHEQUE">Chèques uniquement</option>
@@ -296,7 +296,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
           <select
             value={filterDirection}
             onChange={e => setFilterDirection(e.target.value)}
-            className="text-xs font-bold px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg outline-none"
+            className="text-xs font-bold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl outline-none min-h-[44px]"
           >
             <option value="ALL">Clients & Fournisseurs</option>
             <option value="CLIENT">Reçus de Clients</option>
@@ -306,7 +306,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
           <select
             value={filterStatus}
             onChange={e => setFilterStatus(e.target.value)}
-            className="text-xs font-bold px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-lg outline-none"
+            className="text-xs font-bold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl outline-none min-h-[44px]"
           >
             <option value="ALL">Tous statuts</option>
             <option value="EN_PORTEFEUILLE">En Portefeuille</option>
@@ -319,10 +319,10 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
       </div>
 
       {/* Commercial Paper Table */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+      <div className="bg-surface-container border border-surface-container-highest/60 rounded-2xl shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider">
+            <thead className="bg-surface-container-high border-b border-surface-container-highest/60 text-on-surface-variant font-bold uppercase tracking-wider">
               <tr>
                 <th className="p-3">N° Effet</th>
                 <th className="p-3">Type</th>
@@ -334,26 +334,26 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                 <th className="p-3 text-center">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-surface-container-highest/40">
               {filtered.map(paper => (
-                <tr key={paper.id} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="p-3 font-mono font-bold text-slate-900">{paper.paper_number}</td>
+                <tr key={paper.id} className="hover:bg-surface-container-high/60 transition-colors">
+                  <td className="p-3 font-mono font-bold text-on-surface">{paper.paper_number}</td>
                   <td className="p-3">
                     <span className={`px-2 py-0.5 rounded font-bold text-pos-badge ${
-                      paper.type === 'CHEQUE' ? 'bg-indigo-50 text-indigo-700' : 'bg-purple-50 text-purple-700'
+                      paper.type === 'CHEQUE' ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
                     }`}>
                       {paper.type} [{paper.direction}]
                     </span>
                   </td>
                   <td className="p-3">
-                    <div className="font-bold text-slate-900">{paper.drawer_name}</div>
-                    <div className="text-pos-badge text-slate-500">→ {paper.payee_name}</div>
+                    <div className="font-bold text-on-surface">{paper.drawer_name}</div>
+                    <div className="text-pos-badge text-on-surface-variant">→ {paper.payee_name}</div>
                   </td>
-                  <td className="p-3 font-semibold text-slate-700">{paper.bank_name || '—'}</td>
-                  <td className="p-3 font-mono font-black text-slate-900 text-right">{formatMoney(paper.amount)}</td>
+                  <td className="p-3 font-semibold text-on-surface-variant">{paper.bank_name || '—'}</td>
+                  <td className="p-3 font-mono font-black text-on-surface text-right">{formatMoney(paper.amount)}</td>
                   <td className="p-3 whitespace-nowrap">
-                    <div className="font-semibold text-slate-700">{formatDate(paper.due_date)}</div>
-                    <div className="text-pos-badge text-slate-400">Émis : {formatDate(paper.issue_date)}</div>
+                    <div className="font-semibold text-on-surface">{formatDate(paper.due_date)}</div>
+                    <div className="text-pos-badge text-on-surface-variant">Émis : {formatDate(paper.issue_date)}</div>
                   </td>
                   <td className="p-3">{getStatusBadge(paper.status)}</td>
                   <td className="p-3">
@@ -361,10 +361,10 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setSelectedPaperForPrint(paper)}
-                        className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-colors"
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 rounded-xl transition-colors cursor-pointer"
                         title="Imprimer le chèque physique avec calibration"
                       >
-                        <Printer className="w-3.5 h-3.5" />
+                        <Printer className="w-4 h-4" />
                       </button>
 
                       <button
@@ -374,7 +374,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                           setTargetStatus(paper.status === 'EN_PORTEFEUILLE' ? 'DEPOSE' : 'ENCAISSE');
                           setTransitionBank(paper.bank_name || 'BIAT');
                         }}
-                        className="px-2 py-1 bg-sky-50 hover:bg-sky-100 text-sky-800 font-bold rounded-lg text-pos-badge transition-colors"
+                        className="min-h-[44px] px-3 py-1.5 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 font-bold rounded-xl text-pos-badge transition-colors cursor-pointer"
                       >
                         Changer statut
                       </button>
@@ -385,7 +385,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
 
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-slate-400">
+                  <td colSpan={8} className="p-8 text-center text-on-surface-variant">
                     {loading ? 'Chargement du portefeuille...' : 'Aucun effet de commerce trouvé.'}
                   </td>
                 </tr>
@@ -406,24 +406,28 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
 
       {/* Status Transition Modal */}
       {paperToTransition && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-              <h3 className="text-sm font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+          <div className="bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-surface-container-highest/60">
+              <h3 className="text-sm font-bold text-on-surface">
                 Changer le statut — {paperToTransition.paper_number}
               </h3>
-              <button onClick={() => setPaperToTransition(null)} className="p-1 rounded-lg hover:bg-slate-100">
-                <X className="w-4 h-4 text-slate-500" />
+              <button
+                type="button"
+                onClick={() => setPaperToTransition(null)}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleStatusTransitionSubmit} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Nouveau Statut *</label>
+                <label className="font-bold text-on-surface-variant block mb-1">Nouveau Statut *</label>
                 <select
                   value={targetStatus}
                   onChange={e => setTargetStatus(e.target.value)}
-                  className="w-full p-2 border border-slate-300 rounded-xl font-bold bg-white"
+                  className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-bold min-h-[44px] focus:border-sky-500 focus:outline-none"
                 >
                   <option value="EN_PORTEFEUILLE">En Portefeuille</option>
                   <option value="DEPOSE">Déposé en banque (Remise à l'encaissement)</option>
@@ -435,40 +439,40 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
 
               {targetStatus === 'DEPOSE' && (
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Banque de dépôt :</label>
+                  <label className="font-bold text-on-surface-variant block mb-1">Banque de dépôt :</label>
                   <input
                     type="text"
                     required
                     value={transitionBank}
                     onChange={e => setTransitionBank(e.target.value)}
-                    className="w-full p-2 border border-slate-300 rounded-xl font-semibold"
+                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-sky-500 focus:outline-none"
                     placeholder="ex: BIAT Agence Djerba"
                   />
                 </div>
               )}
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Date d'opération :</label>
+                <label className="font-bold text-on-surface-variant block mb-1">Date d'opération :</label>
                 <input
                   type="date"
                   required
                   value={transitionDate}
                   onChange={e => setTransitionDate(e.target.value)}
-                  className="w-full p-2 border border-slate-300 rounded-xl font-semibold"
+                  className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-sky-500 focus:outline-none"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <div className="flex justify-end gap-2 pt-3 border-t border-surface-container-highest/60">
                 <button
                   type="button"
                   onClick={() => setPaperToTransition(null)}
-                  className="px-3 py-1.5 bg-slate-100 font-bold rounded-lg text-slate-700"
+                  className="min-h-[44px] px-4 py-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 font-bold rounded-xl transition-colors cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 bg-sky-700 hover:bg-sky-800 text-white font-bold rounded-lg shadow-sm"
+                  className="min-h-[44px] px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl shadow-md transition-colors cursor-pointer"
                 >
                   Confirmer
                 </button>
@@ -480,39 +484,43 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
 
       {/* Create Paper Modal */}
       {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <h3 className="text-base font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+          <div className="bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-surface-container-highest/60">
+              <h3 className="text-base font-bold text-on-surface">
                 Enregistrer un Effet de Commerce
               </h3>
-              <button onClick={() => setIsCreateModalOpen(false)} className="p-1 rounded-lg hover:bg-slate-100">
-                <X className="w-5 h-5 text-slate-500" />
+              <button
+                type="button"
+                onClick={() => setIsCreateModalOpen(false)}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
               </button>
             </div>
 
             <form onSubmit={handleCreateSubmit} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Type d'effet *</label>
+                  <label className="font-bold text-on-surface-variant block mb-1">Type d'effet *</label>
                   <select
                     value={formType}
                     onChange={e => setFormType(e.target.value as any)}
-                    className="w-full p-2 border border-slate-300 rounded-xl font-bold bg-white"
+                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-bold min-h-[44px] focus:border-sky-500 focus:outline-none"
                   >
                     <option value="CHEQUE">Chèque Bancaire</option>
                     <option value="TRAITE">Traite (Lettre de Change)</option>
                   </select>
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Sens *</label>
+                  <label className="font-bold text-on-surface-variant block mb-1">Sens *</label>
                   <select
                     value={formDirection}
                     onChange={e => {
                       setFormDirection(e.target.value as any);
                       setFormPartyId('');
                     }}
-                    className="w-full p-2 border border-slate-300 rounded-xl font-bold bg-white"
+                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-bold min-h-[44px] focus:border-sky-500 focus:outline-none"
                   >
                     <option value="CLIENT">Reçu d'un Client</option>
                     <option value="FOURNISSEUR">Émis à un Fournisseur</option>
@@ -521,11 +529,11 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Sélectionner tiers existant :</label>
+                <label className="font-bold text-on-surface-variant block mb-1">Sélectionner tiers existant :</label>
                 <select
                   value={formPartyId}
                   onChange={e => handlePartySelect(e.target.value)}
-                  className="w-full p-2 border border-slate-300 rounded-xl font-semibold bg-white"
+                  className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-sky-500 focus:outline-none"
                 >
                   <option value="">Sélectionner dans la liste...</option>
                   {formDirection === 'CLIENT'
@@ -536,54 +544,54 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">N° de l'effet / chèque *</label>
+                  <label className="font-bold text-on-surface-variant block mb-1">N° de l'effet / chèque *</label>
                   <input
                     type="text"
                     required
                     value={formPaperNumber}
                     onChange={e => setFormPaperNumber(e.target.value)}
                     placeholder="ex: 1234567"
-                    className="w-full p-2 border border-slate-300 rounded-xl font-mono font-bold"
+                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-mono font-bold min-h-[44px] focus:border-sky-500 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Banque émettrice *</label>
+                  <label className="font-bold text-on-surface-variant block mb-1">Banque émettrice *</label>
                   <input
                     type="text"
                     required
                     value={formBankName}
                     onChange={e => setFormBankName(e.target.value)}
                     placeholder="ex: BIAT, BNA, Attijari..."
-                    className="w-full p-2 border border-slate-300 rounded-xl font-semibold"
+                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-sky-500 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Tireur (Émetteur) *</label>
+                  <label className="font-bold text-on-surface-variant block mb-1">Tireur (Émetteur) *</label>
                   <input
                     type="text"
                     required
                     value={formDrawerName}
                     onChange={e => setFormDrawerName(e.target.value)}
-                    className="w-full p-2 border border-slate-300 rounded-xl font-semibold"
+                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-sky-500 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Bénéficiaire (À l'ordre de) *</label>
+                  <label className="font-bold text-on-surface-variant block mb-1">Bénéficiaire (À l'ordre de) *</label>
                   <input
                     type="text"
                     required
                     value={formPayeeName}
                     onChange={e => setFormPayeeName(e.target.value)}
-                    className="w-full p-2 border border-slate-300 rounded-xl font-semibold"
+                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-sky-500 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Montant en Dinars (DT) *</label>
+                <label className="font-bold text-on-surface-variant block mb-1">Montant en Dinars (DT) *</label>
                 <input
                   type="number"
                   step="0.001"
@@ -592,55 +600,55 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                   value={formAmount}
                   onChange={e => setFormAmount(e.target.value)}
                   placeholder="0.000"
-                  className="w-full p-2.5 border border-slate-300 rounded-xl font-mono font-black text-lg text-slate-900"
+                  className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-mono font-black text-lg min-h-[44px] focus:border-sky-500 focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Date d'émission *</label>
+                  <label className="font-bold text-on-surface-variant block mb-1">Date d'émission *</label>
                   <input
                     type="date"
                     required
                     value={formIssueDate}
                     onChange={e => setFormIssueDate(e.target.value)}
-                    className="w-full p-2 border border-slate-300 rounded-xl font-semibold"
+                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-sky-500 focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Date d'échéance *</label>
+                  <label className="font-bold text-on-surface-variant block mb-1">Date d'échéance *</label>
                   <input
                     type="date"
                     required
                     value={formDueDate}
                     onChange={e => setFormDueDate(e.target.value)}
-                    className="w-full p-2 border border-slate-300 rounded-xl font-semibold"
+                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-sky-500 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Notes / Remarques</label>
+                <label className="font-bold text-on-surface-variant block mb-1">Notes / Remarques</label>
                 <textarea
                   rows={2}
                   value={formNotes}
                   onChange={e => setFormNotes(e.target.value)}
                   placeholder="Observations..."
-                  className="w-full p-2 border border-slate-300 rounded-xl"
+                  className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl min-h-[44px] focus:border-sky-500 focus:outline-none"
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <div className="flex justify-end gap-2 pt-3 border-t border-surface-container-highest/60">
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2 bg-slate-100 font-bold rounded-xl text-slate-700"
+                  className="min-h-[44px] px-4 py-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 font-bold rounded-xl transition-colors cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-sky-700 hover:bg-sky-800 font-bold rounded-xl text-white shadow-md"
+                  className="min-h-[44px] px-5 py-2 bg-sky-600 hover:bg-sky-700 font-bold rounded-xl text-white shadow-md transition-colors cursor-pointer"
                 >
                   Enregistrer l'Effet
                 </button>

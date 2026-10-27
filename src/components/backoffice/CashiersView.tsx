@@ -129,15 +129,15 @@ export const CashiersView: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 flex flex-col p-4 sm:p-6 space-y-5 bg-slate-50 overflow-y-auto">
+    <div className="flex-1 flex flex-col p-4 sm:p-6 space-y-5 bg-surface overflow-y-auto">
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 flex items-center gap-2">
-            <Users className="w-6 h-6 text-emerald-600" />
+          <h1 className="text-xl sm:text-2xl font-black text-on-surface flex items-center gap-2">
+            <Users className="w-6 h-6 text-emerald-500" />
             <span>Gestion des Caissiers & Audit des Ventes</span>
           </h1>
-          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+          <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5">
             Profils avec code PIN individuel, bascule rapide sans fermer la session et ventilation des encaissements par caissier.
           </p>
         </div>
@@ -145,7 +145,7 @@ export const CashiersView: React.FC = () => {
         <button
           type="button"
           onClick={handleOpenCreate}
-          className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all shadow-md self-start sm:self-auto"
+          className="min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all shadow-md self-start sm:self-auto cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Nouveau Caissier</span>
@@ -153,43 +153,43 @@ export const CashiersView: React.FC = () => {
       </div>
 
       {feedback && (
-        <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold rounded-xl flex items-center gap-2 shadow-xs">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+        <div className="p-3 bg-emerald-950/40 border border-emerald-500/40 text-emerald-300 text-xs font-bold rounded-xl flex items-center gap-2 shadow-xs">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>{feedback}</span>
         </div>
       )}
 
       {/* Cashier Profiles Card Grid */}
       <div className="space-y-3">
-        <h2 className="text-sm font-bold text-slate-800 uppercase tracking-wide">
+        <h2 className="text-sm font-bold text-on-surface-variant uppercase tracking-wide">
           Profils Caissiers Actifs
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {cashiers.map(c => (
             <div
               key={c.id}
-              className={`p-4 bg-white rounded-2xl border transition-all shadow-xs flex items-center justify-between ${
-                c.active ? 'border-slate-200' : 'border-slate-200 opacity-60 bg-slate-50'
+              className={`p-4 bg-surface-container rounded-2xl border transition-all shadow-xs flex items-center justify-between ${
+                c.active ? 'border-surface-container-highest/60' : 'border-surface-container-highest/40 opacity-60 bg-surface-container-high'
               }`}
             >
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-900 text-sm">{c.name}</span>
+                  <span className="font-bold text-on-surface text-sm">{c.name}</span>
                   <span className={`px-2 py-0.5 rounded-full text-pos-badge font-bold ${
-                    c.active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                    c.active ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-surface-container-highest text-on-surface-variant'
                   }`}>
                     {c.active ? 'Actif' : 'Inactif'}
                   </span>
                 </div>
-                <div className="text-xs text-slate-500 font-semibold">
-                  Rôle : <span className="text-slate-800">{c.role}</span>
+                <div className="text-xs text-on-surface-variant font-semibold">
+                  Rôle : <span className="text-on-surface">{c.role}</span>
                 </div>
               </div>
 
               <button
                 type="button"
                 onClick={() => handleOpenEdit(c)}
-                className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition-colors"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 rounded-xl transition-colors cursor-pointer"
                 title="Modifier profil ou réinitialiser le PIN"
               >
                 <Edit2 className="w-4 h-4" />
@@ -200,39 +200,39 @@ export const CashiersView: React.FC = () => {
       </div>
 
       {/* Audit Breakdown per Cashier Section */}
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+      <div className="bg-surface-container border border-surface-container-highest/60 rounded-2xl shadow-xs p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-surface-container-highest/60">
           <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900 flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-emerald-600" />
+            <h2 className="text-sm sm:text-base font-bold text-on-surface flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-emerald-500" />
               <span>Audit des Encaissements par Caissier</span>
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-on-surface-variant">
               Ventilation exacte des montants perçus par mode de règlement sur la période sélectionnée.
             </p>
           </div>
 
           <div className="flex items-center gap-2 text-xs">
-            <span className="text-slate-500 font-semibold">Du :</span>
+            <span className="text-on-surface-variant font-semibold">Du :</span>
             <input
               type="date"
               value={startDate}
               onChange={e => setStartDate(e.target.value)}
-              className="p-1.5 border border-slate-300 rounded-lg font-semibold bg-slate-50 text-xs"
+              className="p-2 border border-surface-container-highest/60 rounded-xl font-semibold bg-surface-container-high text-on-surface text-xs min-h-[44px]"
             />
-            <span className="text-slate-500 font-semibold">Au :</span>
+            <span className="text-on-surface-variant font-semibold">Au :</span>
             <input
               type="date"
               value={endDate}
               onChange={e => setEndDate(e.target.value)}
-              className="p-1.5 border border-slate-300 rounded-lg font-semibold bg-slate-50 text-xs"
+              className="p-2 border border-surface-container-highest/60 rounded-xl font-semibold bg-surface-container-high text-on-surface text-xs min-h-[44px]"
             />
           </div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-bold uppercase tracking-wider">
+            <thead className="bg-surface-container-high border-b border-surface-container-highest/60 text-on-surface-variant font-bold uppercase tracking-wider">
               <tr>
                 <th className="p-3">Caissier</th>
                 <th className="p-3 text-center">Tickets</th>
@@ -243,25 +243,25 @@ export const CashiersView: React.FC = () => {
                 <th className="p-3 text-right">Crédit Client</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-surface-container-highest/40">
               {auditBreakdown.map((row, idx) => (
-                <tr key={idx} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="p-3 font-bold text-slate-900 flex items-center gap-2">
+                <tr key={idx} className="hover:bg-surface-container-high/60 transition-colors">
+                  <td className="p-3 font-bold text-on-surface flex items-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
                     <span>{row.cashier_name}</span>
                   </td>
-                  <td className="p-3 text-center font-bold text-slate-700">{row.total_sales_count}</td>
-                  <td className="p-3 text-right font-mono font-black text-slate-900">{formatMoney(row.total_sales_ttc)}</td>
-                  <td className="p-3 text-right font-mono font-bold text-emerald-700">{formatMoney(row.total_cash)}</td>
-                  <td className="p-3 text-right font-mono font-bold text-sky-700">{formatMoney(row.total_check)}</td>
-                  <td className="p-3 text-right font-mono font-bold text-indigo-700">{formatMoney(row.total_card)}</td>
-                  <td className="p-3 text-right font-mono font-bold text-amber-700">{formatMoney(row.total_credit)}</td>
+                  <td className="p-3 text-center font-bold text-on-surface-variant">{row.total_sales_count}</td>
+                  <td className="p-3 text-right font-mono font-black text-on-surface">{formatMoney(row.total_sales_ttc)}</td>
+                  <td className="p-3 text-right font-mono font-bold text-emerald-400">{formatMoney(row.total_cash)}</td>
+                  <td className="p-3 text-right font-mono font-bold text-sky-400">{formatMoney(row.total_check)}</td>
+                  <td className="p-3 text-right font-mono font-bold text-indigo-400">{formatMoney(row.total_card)}</td>
+                  <td className="p-3 text-right font-mono font-bold text-amber-400">{formatMoney(row.total_credit)}</td>
                 </tr>
               ))}
 
               {auditBreakdown.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400">
+                  <td colSpan={7} className="p-8 text-center text-on-surface-variant">
                     {loading ? 'Calcul de l\'audit...' : 'Aucune vente enregistrée pour la période sélectionnée.'}
                   </td>
                 </tr>
@@ -273,32 +273,36 @@ export const CashiersView: React.FC = () => {
 
       {/* Create / Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-200">
-              <h3 className="text-sm font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
+          <div className="bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+            <div className="flex items-center justify-between pb-2 border-b border-surface-container-highest/60">
+              <h3 className="text-sm font-bold text-on-surface">
                 {editingCashier ? 'Modifier Profil Caissier' : 'Nouveau Profil Caissier'}
               </h3>
-              <button onClick={() => setIsModalOpen(false)} className="p-1 rounded-lg hover:bg-slate-100">
-                <X className="w-4 h-4 text-slate-500" />
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Nom du caissier *</label>
+                <label className="font-bold text-on-surface-variant block mb-1">Nom du caissier *</label>
                 <input
                   type="text"
                   required
                   value={formName}
                   onChange={e => setFormName(e.target.value)}
                   placeholder="ex: Ahmed Caissier"
-                  className="w-full p-2 border border-slate-300 rounded-xl font-bold"
+                  className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-bold min-h-[44px] focus:border-primary focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">
+                <label className="font-bold text-on-surface-variant block mb-1">
                   Code PIN (4 chiffres) {editingCashier ? '(Laisser vide pour ne pas modifier)' : '*'}
                 </label>
                 <input
@@ -307,16 +311,16 @@ export const CashiersView: React.FC = () => {
                   value={formPin}
                   onChange={e => setFormPin(e.target.value.replace(/\D/g, ''))}
                   placeholder="ex: 1234"
-                  className="w-full p-2 border border-slate-300 rounded-xl font-mono text-center tracking-widest text-lg font-bold"
+                  className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-mono text-center tracking-widest text-lg font-bold min-h-[44px] focus:border-primary focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-slate-700 block mb-1">Rôle *</label>
+                <label className="font-bold text-on-surface-variant block mb-1">Rôle *</label>
                 <select
                   value={formRole}
                   onChange={e => setFormRole(e.target.value as any)}
-                  className="w-full p-2 border border-slate-300 rounded-xl font-semibold bg-white"
+                  className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-primary focus:outline-none"
                 >
                   <option value="CASHIER">Caissier standard</option>
                   <option value="MANAGER">Gérant / Superviseur</option>
@@ -325,31 +329,31 @@ export const CashiersView: React.FC = () => {
               </div>
 
               {editingCashier && (
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex items-center gap-2 pt-1 min-h-[44px]">
                   <input
                     type="checkbox"
                     id="cashier-active-chk"
                     checked={formActive}
                     onChange={e => setFormActive(e.target.checked)}
-                    className="w-4 h-4 text-emerald-600 rounded"
+                    className="w-4 h-4 accent-emerald-500 rounded"
                   />
-                  <label htmlFor="cashier-active-chk" className="font-bold text-slate-700">
+                  <label htmlFor="cashier-active-chk" className="font-bold text-on-surface cursor-pointer">
                     Compte actif
                   </label>
                 </div>
               )}
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <div className="flex justify-end gap-2 pt-3 border-t border-surface-container-highest/60">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-3 py-1.5 bg-slate-100 font-bold rounded-lg text-slate-700"
+                  className="min-h-[44px] px-4 py-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 font-bold rounded-xl transition-colors cursor-pointer"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-lg shadow-sm"
+                  className="min-h-[44px] px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-sm transition-colors cursor-pointer"
                 >
                   Enregistrer
                 </button>
