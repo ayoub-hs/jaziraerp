@@ -5,6 +5,7 @@ import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { syncManager } from '../../services/syncManager.js';
 import { isFetchNetworkError } from '../../utils/networkError.js';
+import { NumericInput } from '../shared/NumericInput.js';
 
 interface ContainerTransactionModalProps {
   isOpen: boolean;
@@ -250,12 +251,13 @@ export const ContainerTransactionModal: React.FC<ContainerTransactionModalProps>
             <label className="block text-xs font-bold text-on-surface-variant mb-1">
               Nombre de contenants *
             </label>
-            <input
-              type="number"
-              min="1"
+            <NumericInput
+              min={1}
+              emptyValue={1}
+              step="1"
               required
               value={quantity}
-              onChange={e => setQuantity(Math.max(1, parseInt(e.target.value) || 1))}
+              onValueChange={n => setQuantity(Math.floor(n))}
               className="w-full text-xs font-bold font-mono px-3 py-2 bg-surface-container-lowest border border-surface-container-highest rounded-xl text-on-surface focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
             />
           </div>

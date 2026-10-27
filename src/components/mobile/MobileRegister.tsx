@@ -55,6 +55,7 @@ import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { syncManager } from '../../services/syncManager.js';
 import { clientDb } from '../../db/clientDb.js';
 import { BufferedNumberInput } from '../shared/BufferedNumberInput.js';
+import { NumericInput } from '../shared/NumericInput.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { isFetchNetworkError } from '../../utils/networkError.js';
 import { getOrganizationType, subscribeShopInfo, type OrganizationType } from '../../services/shopInfo.js';
@@ -1585,12 +1586,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
 
                         <div className="flex items-center gap-1.5">
                           <span className="text-xs font-bold text-on-surface-variant">Remise (DT):</span>
-                          <input
-                            type="number"
+                          <NumericInput
                             step="0.1"
-                            min="0"
-                            value={item.discount_amount || ''}
-                            onChange={e => handleUpdateItemDiscount(item.cart_item_id, parseFloat(e.target.value) || 0)}
+                            min={0}
+                            hideZero
+                            value={item.discount_amount || 0}
+                            onValueChange={n => handleUpdateItemDiscount(item.cart_item_id, n)}
                             placeholder="0.000"
                             className="w-20 px-2 py-1 text-xs font-mono font-bold border border-surface-container-highest rounded-lg focus:outline-none focus:border-primary bg-surface-container-lowest text-on-surface"
                           />
@@ -1678,12 +1679,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                 {/* Sale Discount Input */}
                 <div className="flex items-center gap-1 shrink-0">
                   <Tag className="w-3.5 h-3.5 text-primary" />
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.5"
-                    min="0"
-                    value={saleDiscount || ''}
-                    onChange={e => setSaleDiscount(Math.max(0, parseFloat(e.target.value) || 0))}
+                    min={0}
+                    hideZero
+                    value={saleDiscount}
+                    onValueChange={setSaleDiscount}
                     placeholder="Remise DT"
                     className="w-20 px-1.5 py-0.5 text-xs text-right font-mono font-bold border border-surface-container-highest rounded focus:outline-none focus:border-primary bg-surface-container-lowest text-on-surface"
                     title="Remise globale en Dinars"

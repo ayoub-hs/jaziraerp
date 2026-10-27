@@ -4,6 +4,7 @@ import type { CartItem } from '../../types/index.js';
 import { roundMoney, formatMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { NumericInput } from './NumericInput.js';
 
 interface QuickCopyModalProps {
   isOpen: boolean;
@@ -218,11 +219,12 @@ export const QuickCopyModal: React.FC<QuickCopyModalProps> = ({
                   <Minus className="w-5 h-5" />
                 </button>
 
-                <input
-                  type="number"
-                  min="1"
+                <NumericInput
+                  min={1}
+                  emptyValue={1}
+                  step="1"
                   value={pages}
-                  onChange={(e) => setPages(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                  onValueChange={n => setPages(Math.floor(n))}
                   className="flex-1 min-h-[48px] text-center text-2xl font-black text-on-surface bg-surface-container-high border border-surface-container-highest rounded-xl focus:ring-1 focus:ring-secondary focus:border-secondary focus:outline-none font-mono"
                 />
 
@@ -266,12 +268,11 @@ export const QuickCopyModal: React.FC<QuickCopyModalProps> = ({
                     {isSavingDefault ? 'Enregistré !' : 'Définir par défaut'}
                   </button>
                 </div>
-                <input
-                  type="number"
+                <NumericInput
                   step="0.005"
-                  min="0"
+                  min={0}
                   value={unitPrice}
-                  onChange={(e) => setUnitPrice(parseFloat(e.target.value) || 0)}
+                  onValueChange={setUnitPrice}
                   className="w-full min-h-[44px] text-sm font-semibold px-3 bg-surface-container-high border border-surface-container-highest text-on-surface rounded-xl focus:ring-1 focus:ring-secondary focus:outline-none font-mono"
                 />
               </div>

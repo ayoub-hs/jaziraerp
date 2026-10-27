@@ -126,3 +126,14 @@ export function formatToDMY(input: Date | string | null | undefined): string {
   return `${day}/${month}/${year}`;
 }
 
+/**
+ * Sanitizes numeric input strings by stripping unnatural leading zeros before digits
+ * (e.g. '05' -> '5', '007' -> '7', '-05' -> '-5'), while preserving valid zero states
+ * ('0', '0.', '0.5', '-0.5', '0.000', '') so cashiers can cleanly delete or type numbers.
+ */
+export function sanitizeNumericInput(val: string): string {
+  if (!val) return '';
+  return val.replace(/^(-?)0+(?=\d)/, '$1');
+}
+
+

@@ -40,7 +40,7 @@ import type {
   PackSize
 } from '../../types/index.js';
 import { calculateCartTotals, getProductPriceForCustomer, getProductPackPrice, calculateContainersNeeded, recalculateCartForCustomer, getPriceSourceLabel } from '../../utils/cart.js';
-import { formatMoney, roundMoney } from '../../utils/formatters.js';
+import { formatMoney, roundMoney, sanitizeNumericInput } from '../../utils/formatters.js';
 import { playBeep, playErrorBeep, vibrateError } from '../../utils/audio.js';
 import { QuickAddModal } from '../shared/QuickAddModal.js';
 import { QuickCopyModal } from '../shared/QuickCopyModal.js';
@@ -59,6 +59,63 @@ import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { BufferedNumberInput } from '../shared/BufferedNumberInput.js';
 import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
 import { getOrganizationType, subscribeShopInfo, type OrganizationType } from '../../services/shopInfo.js';
+
+const ItemDiscountInput: React.FC<{
+  currentDiscount: number;
+  onUpdate: (amount: number) => void;
+}> = ({ currentDiscount, onUpdate }) => {
+  const [val, setVal] = useState<string>(currentDiscount > 0 ? String(currentDiscount) : '');
+
+  useEffect(() => {
+    setVal(currentDiscount > 0 ? String(currentDiscount) : '');
+  }, [currentDiscount]);
+
+  return (
+    <input
+      type="number"
+      step="0.1"
+      min="0"
+      value={val}
+      onFocus={e => e.target.select()}
+      onChange={e => {
+        const sanitized = sanitizeNumericInput(e.target.value);
+        setVal(sanitized);
+        onUpdate(Math.max(0, parseFloat(sanitized) || 0));
+      }}
+      placeholder="0.000"
+      className="w-16 px-1.5 py-0.5 text-xs font-mono font-bold border border-surface-container-highest rounded focus:outline-none focus:border-primary bg-surface-container text-on-surface"
+    />
+  );
+};
+
+const DeliveryFeeInput: React.FC<{
+  currentFee: number;
+  onUpdate: (fee: number) => void;
+}> = ({ currentFee, onUpdate }) => {
+  const [val, setVal] = useState<string>(currentFee > 0 ? String(currentFee) : '');
+
+  useEffect(() => {
+    setVal(currentFee > 0 ? String(currentFee) : '');
+  }, [currentFee]);
+
+  return (
+    <input
+      type="number"
+      step="0.5"
+      min="0"
+      value={val}
+      onFocus={e => e.target.select()}
+      onChange={e => {
+        const sanitized = sanitizeNumericInput(e.target.value);
+        setVal(sanitized);
+        onUpdate(Math.max(0, parseFloat(sanitized) || 0));
+      }}
+      placeholder="7.000"
+      className="w-20 px-2 py-0.5 text-xs text-right font-mono font-bold border border-surface-container-high rounded-lg focus:outline-none focus:border-primary bg-surface-container text-on-surface"
+    />
+  );
+};
+
 
 interface DesktopPosProps {
   products: Product[];
@@ -93,7 +150,9 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   const [cart, setCart] = useState<CartItem[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [saleDiscount, setSaleDiscount] = useState<number>(0);
+  const [saleDiscountInput, setSaleDiscountInput] = useState<string>('');
   const [editingOptionsItemId, setEditingOptionsItemId] = useState<string | null>(null);
+
   const [defaultDeliveryFee, setDefaultDeliveryFee] = useState<number>(7.0);
 
   // Live Hardware State
@@ -216,6 +275,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       setCart([]);
       setSelectedCustomer(null);
       setSaleDiscount(0);
+      setSaleDiscountInput('');
       setPriceWarning(null);
     } catch (err: any) {
       alert(err.message || 'Erreur lors de la mise en attente');
@@ -226,6 +286,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     setCart(resumed.items);
     setSelectedCustomer(resumed.customer);
     setSaleDiscount(resumed.saleDiscount);
+    setSaleDiscountInput(resumed.saleDiscount ? String(resumed.saleDiscount) : '');
     if (discrepancies.length > 0) {
       const itemsList = discrepancies.map(d => `${d.productName} (${formatMoney(d.oldPrice)} → ${formatMoney(d.newPrice)})`).join(', ');
       setPriceWarning(`Attention : Le prix catalogue a changé pour : ${itemsList}`);
@@ -233,6 +294,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       setPriceWarning(null);
     }
   };
+
   const [customerSearchTerm, setCustomerSearchTerm] = useState('');
   const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState(false);
   const customerDropdownRef = useRef<HTMLDivElement>(null);
@@ -529,8 +591,10 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     if (window.confirm('Voulez-vous vraiment vider tout le panier ?')) {
       setCart([]);
       setSaleDiscount(0);
+      setSaleDiscountInput('');
     }
   };
+
 
   // Recalculate customer tier prices on cart when customer changes
   useEffect(() => {
@@ -1357,16 +1421,12 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                     )}
                     <div className="flex items-center gap-1">
                       <span className="text-pos-badge font-bold text-on-surface-variant">Remise (DT):</span>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        value={item.discount_amount || ''}
-                        onChange={e => handleUpdateItemDiscount(item.cart_item_id, parseFloat(e.target.value) || 0)}
-                        placeholder="0.000"
-                        className="w-16 px-1.5 py-0.5 text-xs font-mono font-bold border border-surface-container-highest rounded focus:outline-none focus:border-primary bg-surface-container text-on-surface"
+                      <ItemDiscountInput
+                        currentDiscount={item.discount_amount || 0}
+                        onUpdate={amount => handleUpdateItemDiscount(item.cart_item_id, amount)}
                       />
                     </div>
+
                   </div>
                   <button
                     type="button"
@@ -1401,8 +1461,13 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
               type="number"
               step="0.5"
               min="0"
-              value={saleDiscount || ''}
-              onChange={e => setSaleDiscount(Math.max(0, parseFloat(e.target.value) || 0))}
+              value={saleDiscountInput}
+              onFocus={e => e.target.select()}
+              onChange={e => {
+                const sanitized = sanitizeNumericInput(e.target.value);
+                setSaleDiscountInput(sanitized);
+                setSaleDiscount(Math.max(0, parseFloat(sanitized) || 0));
+              }}
               placeholder="0.000"
               className="w-24 px-2 py-0.5 text-xs text-right font-mono font-bold border border-surface-container-high rounded-lg focus:outline-none focus:border-primary bg-surface-container text-on-surface"
             />
@@ -1423,14 +1488,9 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
             {isDeliveryActive && (
               <div className="flex items-center gap-1">
                 <span className="text-[10px] text-on-surface-variant">Frais:</span>
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0"
-                  value={deliveryFeeInput}
-                  onChange={e => handleUpdateDeliveryFee(parseFloat(e.target.value) || 0)}
-                  placeholder="7.000"
-                  className="w-20 px-2 py-0.5 text-xs text-right font-mono font-bold border border-surface-container-high rounded-lg focus:outline-none focus:border-primary bg-surface-container text-on-surface"
+                <DeliveryFeeInput
+                  currentFee={deliveryFeeInput}
+                  onUpdate={handleUpdateDeliveryFee}
                 />
                 <span className="text-[10px] font-mono text-on-surface-variant">DT</span>
               </div>
@@ -1595,9 +1655,11 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
           setCart([]);
           setSelectedCustomer(null);
           setSaleDiscount(0);
+          setSaleDiscountInput('');
           setSearchQuery('');
           setPriceWarning(null);
           onRefreshData();
+
           setTimeout(() => {
             searchInputRef.current?.focus();
             searchInputRef.current?.select();

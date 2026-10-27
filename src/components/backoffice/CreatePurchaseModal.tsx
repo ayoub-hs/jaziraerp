@@ -3,6 +3,7 @@ import { X, ShoppingBag, Plus, Trash2, AlertCircle, CheckCircle2 } from 'lucide-
 import type { Supplier, RawMaterial, Product } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { DateInput } from '../shared/DateInput.js';
+import { NumericInput } from '../shared/NumericInput.js';
 
 export interface PurchaseLineItem {
   id: string;
@@ -391,25 +392,23 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                           </td>
 
                           <td className="p-2">
-                            <input
-                              type="number"
-                              min="0.001"
+                            <NumericInput
+                              min={0.001}
                               step="any"
                               required
                               value={item.quantity}
-                              onChange={e => handleQuantityChange(item.id, parseFloat(e.target.value) || 0)}
+                              onValueChange={n => handleQuantityChange(item.id, n)}
                               className="w-full px-2 py-1.5 border border-surface-container-highest/60 rounded-lg text-xs font-mono text-right bg-surface-container-high text-on-surface"
                             />
                           </td>
 
                           <td className="p-2">
-                            <input
-                              type="number"
-                              min="0"
+                            <NumericInput
+                              min={0}
                               step="0.001"
                               required
                               value={item.unit_cost}
-                              onChange={e => handleUnitCostChange(item.id, parseFloat(e.target.value) || 0)}
+                              onValueChange={n => handleUnitCostChange(item.id, n)}
                               className="w-full px-2 py-1.5 border border-surface-container-highest/60 rounded-lg text-xs font-mono text-right bg-surface-container-high text-on-surface"
                             />
                           </td>
@@ -476,12 +475,11 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                   Espèces versées (Comptant)
                 </label>
                 <div className="relative">
-                  <input
-                    type="number"
-                    min="0"
+                  <NumericInput
+                    min={0}
                     step="0.001"
                     value={cashPaid}
-                    onChange={e => setCashPaid(parseFloat(e.target.value) || 0)}
+                    onValueChange={setCashPaid}
                     className="w-full px-2 py-1 bg-surface-container-high border border-surface-container-highest/60 rounded-lg font-mono font-bold text-emerald-400 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                   <span className="absolute right-2 top-1 text-on-surface-variant font-mono text-xs">DT</span>

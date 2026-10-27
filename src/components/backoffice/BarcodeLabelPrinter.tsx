@@ -4,6 +4,7 @@ import type { Product } from '../../types/index.js';
 import { renderCode128Barcode } from '../../services/hardware/barcode.js';
 import { formatMoney } from '../../utils/formatters.js';
 import { getShopInfo } from '../../services/shopInfo.js';
+import { NumericInput } from '../shared/NumericInput.js';
 
 interface BarcodeLabelPrinterProps {
   isOpen: boolean;
@@ -97,12 +98,13 @@ export const BarcodeLabelPrinter: React.FC<BarcodeLabelPrinterProps> = ({
             <label className="block text-xs font-bold text-on-surface-variant mb-1">
               Nombre d'étiquettes à imprimer
             </label>
-            <input
-              type="number"
-              min="1"
-              max="200"
+            <NumericInput
+              min={1}
+              max={200}
+              emptyValue={1}
+              step="1"
               value={copies}
-              onChange={e => setCopies(Math.max(1, parseInt(e.target.value) || 1))}
+              onValueChange={n => setCopies(Math.floor(n))}
               className="w-full text-xs font-bold font-mono px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface"
             />
           </div>

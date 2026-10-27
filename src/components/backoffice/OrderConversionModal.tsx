@@ -20,6 +20,7 @@ import { formatMoney, roundMoney } from '../../utils/formatters.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { NumericInput } from '../shared/NumericInput.js';
 
 interface OrderConversionModalProps {
   isOpen: boolean;
@@ -585,13 +586,14 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                             <option key={ct.id} value={ct.id} className="bg-surface-container text-on-surface">{ct.name}</option>
                           ))}
                         </select>
-                        <input
-                          type="number"
-                          min="1"
+                        <NumericInput
+                          min={1}
+                          emptyValue={1}
+                          step="1"
                           value={c.quantity}
-                          onChange={e => {
-                            const q = parseInt(e.target.value) || 0;
-                            setContainersReturned(prev => prev.map((item, i) => i === idx ? { ...item, quantity: q } : item));
+                          onValueChange={q => {
+                            const n = Math.floor(q);
+                            setContainersReturned(prev => prev.map((item, i) => i === idx ? { ...item, quantity: n } : item));
                           }}
                           className="w-16 font-mono font-bold text-center px-2 py-1.5 border border-surface-container-highest/60 rounded-lg text-xs bg-surface-container text-on-surface"
                         />
@@ -633,13 +635,14 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                             <option key={ct.id} value={ct.id} className="bg-surface-container text-on-surface">{ct.name}</option>
                           ))}
                         </select>
-                        <input
-                          type="number"
-                          min="1"
+                        <NumericInput
+                          min={1}
+                          emptyValue={1}
+                          step="1"
                           value={c.quantity}
-                          onChange={e => {
-                            const q = parseInt(e.target.value) || 0;
-                            setContainersLoaned(prev => prev.map((item, i) => i === idx ? { ...item, quantity: q } : item));
+                          onValueChange={q => {
+                            const n = Math.floor(q);
+                            setContainersLoaned(prev => prev.map((item, i) => i === idx ? { ...item, quantity: n } : item));
                           }}
                           className="w-16 font-mono font-bold text-center px-2 py-1.5 border border-surface-container-highest/60 rounded-lg text-xs bg-surface-container text-on-surface"
                         />

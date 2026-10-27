@@ -7,6 +7,10 @@ import { installApiUrlPatch, isNativeApp } from './services/serverUrl.js';
 import { BluetoothLowEnergy } from '@capgo/capacitor-bluetooth-low-energy';
 import { Capacitor, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
 import { initBackButton } from './utils/backButton.js';
+import { installNumberInputGuards } from './utils/numberInputGuard.js';
+
+// Strip stuck leading zeros and select-on-focus for every number input
+installNumberInputGuards();
 
 // Mark document root for native-only touch and layout rules
 if (Capacitor.isNativePlatform()) {

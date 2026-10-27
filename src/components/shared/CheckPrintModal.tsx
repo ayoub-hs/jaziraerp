@@ -4,6 +4,7 @@ import type { CommercialPaper } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
+import { NumericInput } from './NumericInput.js';
 
 interface CheckPrintModalProps {
   isOpen: boolean;
@@ -110,21 +111,19 @@ export const CheckPrintModal: React.FC<CheckPrintModalProps> = ({
           <div className="flex items-center gap-4 flex-wrap">
             <div className="flex items-center gap-2">
               <span className="font-bold text-on-surface-variant">Décalage X (mm) :</span>
-              <input
-                type="number"
+              <NumericInput
                 step="0.5"
                 value={offsetX}
-                onChange={e => setOffsetX(parseFloat(e.target.value) || 0)}
+                onValueChange={setOffsetX}
                 className="w-16 px-2 py-1 bg-surface-container-lowest border border-surface-container-highest text-on-surface rounded-lg text-center font-mono font-bold focus:border-primary focus:outline-none"
               />
             </div>
             <div className="flex items-center gap-2">
               <span className="font-bold text-on-surface-variant">Décalage Y (mm) :</span>
-              <input
-                type="number"
+              <NumericInput
                 step="0.5"
                 value={offsetY}
-                onChange={e => setOffsetY(parseFloat(e.target.value) || 0)}
+                onValueChange={setOffsetY}
                 className="w-16 px-2 py-1 bg-surface-container-lowest border border-surface-container-highest text-on-surface rounded-lg text-center font-mono font-bold focus:border-primary focus:outline-none"
               />
             </div>
