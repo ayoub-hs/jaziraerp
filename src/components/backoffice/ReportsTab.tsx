@@ -15,28 +15,28 @@ import {
   TrendingUp,
   PieChart
 } from 'lucide-react';
-import { formatMoney, formatDate, formatDateTime } from '../../utils/formatters.js';
+import { formatMoney, formatDate, formatDateTime, parseDateToISO } from '../../utils/formatters.js';
 import { exportToCsv } from '../../utils/csv.js';
 
 type ReportType = 'SALES_CUSTOMER' | 'SALES_REGISTER' | 'DEBT_PAYMENTS' | 'INVENTORY_VALUATION';
 
-const toLocalISOString = (d: Date): string => {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
+const toLocalDMYString = (d: Date): string => {
   const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const y = d.getFullYear();
+  return `${day}/${m}/${y}`;
 };
 
 export const ReportsTab: React.FC = () => {
   const [activeReport, setActiveReport] = useState<ReportType>('SALES_CUSTOMER');
 
-  // Dates (default last 30 days)
+  // Dates in DD/MM/YYYY format (default last 30 days)
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() - 30);
-    return toLocalISOString(d);
+    return toLocalDMYString(d);
   });
-  const [endDate, setEndDate] = useState(() => toLocalISOString(new Date()));
+  const [endDate, setEndDate] = useState(() => toLocalDMYString(new Date()));
 
   // Search filter inside table
   const [searchFilter, setSearchFilter] = useState('');
@@ -50,25 +50,45 @@ export const ReportsTab: React.FC = () => {
   const [inventoryValuationData, setInventoryValuationData] = useState<any>(null);
 
   const fetchReportData = async () => {
+    if (activeReport !== 'INVENTORY_VALUATION') {
+      const isoStart = parseDateToISO(startDate);
+      const isoEnd = parseDateToISO(endDate);
+      if (!isoStart || !isoEnd) {
+        // While typing incomplete date, skip automatic fetch
+        return;
+      }
+    }
     setLoading(true);
     setFetchError(null);
     try {
       if (activeReport === 'SALES_CUSTOMER') {
-        const res = await fetch(`/api/reports/sales-by-customer?start_date=${startDate}&end_date=${endDate}`);
+        const res = await fetch(`/api/reports/sales-by-customer?start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`);
         if (res.ok) setSalesByCustomerData(await res.json());
-        else setFetchError(`Erreur chargement rapport (${res.status})`);
+        else {
+          const errData = await res.json().catch(() => ({}));
+          setFetchError(errData.error || `Erreur chargement rapport (${res.status})`);
+        }
       } else if (activeReport === 'SALES_REGISTER') {
-        const res = await fetch(`/api/reports/sales-by-register?start_date=${startDate}&end_date=${endDate}`);
+        const res = await fetch(`/api/reports/sales-by-register?start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`);
         if (res.ok) setSalesByRegisterData(await res.json());
-        else setFetchError(`Erreur chargement rapport (${res.status})`);
+        else {
+          const errData = await res.json().catch(() => ({}));
+          setFetchError(errData.error || `Erreur chargement rapport (${res.status})`);
+        }
       } else if (activeReport === 'DEBT_PAYMENTS') {
-        const res = await fetch(`/api/reports/customer-debt-payments?start_date=${startDate}&end_date=${endDate}`);
+        const res = await fetch(`/api/reports/customer-debt-payments?start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`);
         if (res.ok) setDebtPaymentsData(await res.json());
-        else setFetchError(`Erreur chargement rapport (${res.status})`);
+        else {
+          const errData = await res.json().catch(() => ({}));
+          setFetchError(errData.error || `Erreur chargement rapport (${res.status})`);
+        }
       } else if (activeReport === 'INVENTORY_VALUATION') {
         const res = await fetch('/api/reports/inventory-valuation');
         if (res.ok) setInventoryValuationData(await res.json());
-        else setFetchError(`Erreur chargement rapport (${res.status})`);
+        else {
+          const errData = await res.json().catch(() => ({}));
+          setFetchError(errData.error || `Erreur chargement rapport (${res.status})`);
+        }
       }
     } catch (err: any) {
       console.error('Error fetching report:', err);
@@ -84,36 +104,38 @@ export const ReportsTab: React.FC = () => {
 
   const handleQuickDate = (type: 'TODAY' | 'LAST_7' | 'THIS_MONTH' | 'LAST_30' | 'THIS_YEAR' | 'ALL_TIME') => {
     const now = new Date();
-    const todayStr = toLocalISOString(now);
+    const todayStr = toLocalDMYString(now);
     if (type === 'TODAY') {
       setStartDate(todayStr);
       setEndDate(todayStr);
     } else if (type === 'LAST_7') {
       const d = new Date();
       d.setDate(d.getDate() - 7);
-      setStartDate(toLocalISOString(d));
+      setStartDate(toLocalDMYString(d));
       setEndDate(todayStr);
     } else if (type === 'THIS_MONTH') {
-      const firstDay = toLocalISOString(new Date(now.getFullYear(), now.getMonth(), 1));
+      const firstDay = toLocalDMYString(new Date(now.getFullYear(), now.getMonth(), 1));
       setStartDate(firstDay);
       setEndDate(todayStr);
     } else if (type === 'LAST_30') {
       const d = new Date();
       d.setDate(d.getDate() - 30);
-      setStartDate(toLocalISOString(d));
+      setStartDate(toLocalDMYString(d));
       setEndDate(todayStr);
     } else if (type === 'THIS_YEAR') {
-      const firstDay = toLocalISOString(new Date(now.getFullYear(), 0, 1));
+      const firstDay = toLocalDMYString(new Date(now.getFullYear(), 0, 1));
       setStartDate(firstDay);
       setEndDate(todayStr);
     } else if (type === 'ALL_TIME') {
-      setStartDate('2020-01-01');
+      setStartDate('01/01/2020');
       setEndDate(todayStr);
     }
   };
 
   // CSV Export Dispatcher
   const handleExportCsv = () => {
+    const fileStart = startDate.replace(/\//g, '-');
+    const fileEnd = endDate.replace(/\//g, '-');
     if (activeReport === 'SALES_CUSTOMER') {
       const rows = (salesByCustomerData?.customer_sales || []).map((c: any) => [
         c.customer_name,
@@ -127,7 +149,7 @@ export const ReportsTab: React.FC = () => {
         Number(c.credit_amount || 0).toFixed(3)
       ]);
       exportToCsv(
-        `sales_by_customer_${startDate}_to_${endDate}`,
+        `sales_by_customer_${fileStart}_to_${fileEnd}`,
         ['Client', 'Téléphone', 'Nb Ventes', 'Total Brut (DT)', 'Remboursé (DT)', 'Total Net (DT)', 'Espèces (DT)', 'Portefeuille (DT)', 'Crédit (DT)'],
         rows
       );
@@ -144,7 +166,7 @@ export const ReportsTab: React.FC = () => {
         Number(r.credit_amount || 0).toFixed(3)
       ]);
       exportToCsv(
-        `sales_by_register_${startDate}_to_${endDate}`,
+        `sales_by_register_${fileStart}_to_${fileEnd}`,
         ['Caisse / Poste', 'Nb Sessions', 'Nb Ventes', 'Total Brut (DT)', 'Remboursé (DT)', 'Volume Net (DT)', 'Espèces (DT)', 'Portefeuille (DT)', 'Crédit (DT)'],
         rows
       );
@@ -158,7 +180,7 @@ export const ReportsTab: React.FC = () => {
         p.notes || '—'
       ]);
       exportToCsv(
-        `debt_payments_${startDate}_to_${endDate}`,
+        `debt_payments_${fileStart}_to_${fileEnd}`,
         ['Date', 'Client', 'Téléphone', 'Montant Réglé (DT)', 'Mode de Paiement', 'Notes'],
         rows
       );
@@ -740,22 +762,64 @@ export const ReportsTab: React.FC = () => {
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-1.5 text-on-surface font-bold text-xs uppercase tracking-wider">
               <Calendar className="w-3.5 h-3.5 text-primary" />
-              <span>Période :</span>
+              <span>Période (JJ/MM/AAAA) :</span>
             </div>
 
-            <input
-              type="date"
-              value={startDate}
-              onChange={e => setStartDate(e.target.value)}
-              className="px-2.5 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg text-xs font-mono font-semibold outline-none focus:ring-1 focus:ring-primary"
-            />
-            <span className="text-on-surface-variant font-bold">au</span>
-            <input
-              type="date"
-              value={endDate}
-              onChange={e => setEndDate(e.target.value)}
-              className="px-2.5 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg text-xs font-mono font-semibold outline-none focus:ring-1 focus:ring-primary"
-            />
+            <div className="relative flex items-center">
+              <input
+                type="text"
+                placeholder="JJ/MM/AAAA"
+                value={startDate}
+                onChange={e => setStartDate(e.target.value)}
+                maxLength={10}
+                className="w-32 px-2.5 py-1.5 pr-8 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg text-xs font-mono font-semibold outline-none focus:ring-1 focus:ring-primary text-center"
+                title="Date de début (JJ/MM/AAAA)"
+                aria-label="Date de début"
+              />
+              <label className="absolute right-2 cursor-pointer text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center" title="Choisir sur le calendrier">
+                <Calendar className="w-3.5 h-3.5" />
+                <input
+                  type="date"
+                  className="sr-only"
+                  tabIndex={-1}
+                  value={parseDateToISO(startDate) || ''}
+                  onChange={e => {
+                    if (e.target.value) {
+                      const [y, m, d] = e.target.value.split('-');
+                      setStartDate(`${d}/${m}/${y}`);
+                    }
+                  }}
+                />
+              </label>
+            </div>
+            <span className="text-on-surface-variant font-bold text-xs">au</span>
+            <div className="relative flex items-center">
+              <input
+                type="text"
+                placeholder="JJ/MM/AAAA"
+                value={endDate}
+                onChange={e => setEndDate(e.target.value)}
+                maxLength={10}
+                className="w-32 px-2.5 py-1.5 pr-8 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg text-xs font-mono font-semibold outline-none focus:ring-1 focus:ring-primary text-center"
+                title="Date de fin (JJ/MM/AAAA)"
+                aria-label="Date de fin"
+              />
+              <label className="absolute right-2 cursor-pointer text-on-surface-variant hover:text-primary transition-colors flex items-center justify-center" title="Choisir sur le calendrier">
+                <Calendar className="w-3.5 h-3.5" />
+                <input
+                  type="date"
+                  className="sr-only"
+                  tabIndex={-1}
+                  value={parseDateToISO(endDate) || ''}
+                  onChange={e => {
+                    if (e.target.value) {
+                      const [y, m, d] = e.target.value.split('-');
+                      setEndDate(`${d}/${m}/${y}`);
+                    }
+                  }}
+                />
+              </label>
+            </div>
 
             {/* Quick date presets */}
             <div className="flex flex-wrap gap-1 pl-2 border-l border-surface-container-highest/60">
@@ -817,7 +881,15 @@ export const ReportsTab: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={fetchReportData}
+              onClick={() => {
+                const isoStart = parseDateToISO(startDate);
+                const isoEnd = parseDateToISO(endDate);
+                if (!isoStart || !isoEnd) {
+                  setFetchError("Format de date invalide. Veuillez utiliser le format JJ/MM/AAAA (ex: 27/10/2026).");
+                  return;
+                }
+                fetchReportData();
+              }}
               className="p-2 rounded-xl bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface transition-colors border border-surface-container-highest/60"
               title="Actualiser"
             >

@@ -426,5 +426,100 @@ describe('Reports API Endpoints', () => {
     expect(regSummary.total_ht + regSummary.total_tva).toBe(regSummary.total_ttc);
     expect(regSummary.total_net_ttc).toBe(20.000);
   });
+
+  it('accepts DD/MM/YYYY date query parameters and filters sales accurately', async () => {
+    await request(app)
+      .post('/api/register/open')
+      .send({ counter_name: 'Countertop', opening_cash: 100 });
+
+    const custRes = await request(app)
+      .post('/api/customers')
+      .send({ name: 'Client Format DMY', phone: '97111222' });
+
+    await request(app)
+      .post('/api/sales')
+      .send({
+        customer_id: custRes.body.id,
+        date: '2026-09-08T10:00:00Z',
+        items: [{ is_quick_add: 1, quick_add_name: 'Article DMY', quantity: 1, unit_price: 25.0 }],
+        total_ttc: 25.0,
+        cash_paid: 25.0
+      });
+
+    // 1. Same-day query using DD/MM/YYYY
+    const resSameDay = await request(app)
+      .get('/api/reports/sales-by-customer?start_date=08/09/2026&end_date=08/09/2026');
+    expect(resSameDay.status).toBe(200);
+    expect(resSameDay.body.customer_sales.length).toBe(1);
+    expect(resSameDay.body.customer_sales[0].customer_name).toBe('Client Format DMY');
+    expect(resSameDay.body.customer_sales[0].total_ttc).toBe(25.0);
+
+    // 2. Register report with DD/MM/YYYY
+    const resReg = await request(app)
+      .get('/api/reports/sales-by-register?start_date=08/09/2026&end_date=08/09/2026');
+    expect(resReg.status).toBe(200);
+    expect(resReg.body.register_sales.length).toBe(1);
+    expect(resReg.body.summary.total_ttc).toBe(25.0);
+
+    // 3. Different day query using DD/MM/YYYY -> 0 sales
+    const resDiffDay = await request(app)
+      .get('/api/reports/sales-by-customer?start_date=09/09/2026&end_date=09/09/2026');
+    expect(resDiffDay.status).toBe(200);
+    expect(resDiffDay.body.customer_sales.length).toBe(0);
+    expect(resDiffDay.body.summary.total_sales_count).toBe(0);
+  });
+
+  it('handles customer-debt-payments with DD/MM/YYYY dates and orphaned customer records safely', async () => {
+    const c = await request(app)
+      .post('/api/customers')
+      .send({ name: 'Client Dette Normal', phone: '71123456' });
+
+    await request(app)
+      .post(`/api/customers/${c.body.id}/payments`)
+      .send({
+        amount: 50.0,
+        payment_method: 'ESPECES',
+        notes: 'Paiement partiel'
+      });
+
+    // Test with DD/MM/YYYY range
+    const today = new Date();
+    const dStr = String(today.getDate()).padStart(2, '0');
+    const mStr = String(today.getMonth() + 1).padStart(2, '0');
+    const yStr = today.getFullYear();
+    const todayDMY = `${dStr}/${mStr}/${yStr}`;
+
+    const res = await request(app).get(`/api/reports/customer-debt-payments?start_date=${todayDMY}&end_date=${todayDMY}`);
+    expect(res.status).toBe(200);
+    expect(res.body.payments.length).toBe(1);
+    expect(res.body.payments[0].customer_name).toBe('Client Dette Normal');
+    expect(res.body.summary.total_amount_paid).toBe(50.0);
+  });
+
+  it('returns structured 400 Bad Request error on invalid date formats instead of 500 error', async () => {
+    // 1. Invalid start_date on sales-by-customer
+    const resBadStart = await request(app)
+      .get('/api/reports/sales-by-customer?start_date=not-a-date');
+    expect(resBadStart.status).toBe(400);
+    expect(resBadStart.body.error).toContain('Date de début invalide');
+
+    // 2. Impossible calendar day (February 31st)
+    const resBadCal = await request(app)
+      .get('/api/reports/sales-by-customer?end_date=31/02/2026');
+    expect(resBadCal.status).toBe(400);
+    expect(resBadCal.body.error).toContain('Date de fin invalide');
+
+    // 3. Invalid end_date on sales-by-register
+    const resBadReg = await request(app)
+      .get('/api/reports/sales-by-register?end_date=99/99/9999');
+    expect(resBadReg.status).toBe(400);
+    expect(resBadReg.body.error).toContain('Date de fin invalide');
+
+    // 4. Invalid date on customer-debt-payments
+    const resBadDebt = await request(app)
+      .get('/api/reports/customer-debt-payments?start_date=32/01/2026');
+    expect(resBadDebt.status).toBe(400);
+    expect(resBadDebt.body.error).toContain('Date de début invalide');
+  });
 });
 

@@ -132,4 +132,46 @@ describe('ReportsTab Financial Modernization & Analytics', () => {
       expect(screen.getAllByText('Société Jazira').length).toBeGreaterThanOrEqual(1);
     });
   });
+
+  it('manages date form strictly in DD/MM/YYYY (JJ/MM/AAAA) format with presets and validation', async () => {
+    const fetchSpy = vi.fn().mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ customer_sales: [], summary: {} })
+    });
+    global.fetch = fetchSpy;
+    window.fetch = fetchSpy;
+
+    render(<ReportsTab />);
+
+    // Check placeholder / labels
+    expect(screen.getByText(/Période \(JJ\/MM\/AAAA\) :/i)).toBeTruthy();
+
+    const startInput = screen.getByLabelText(/Date de début/i) as HTMLInputElement;
+    const endInput = screen.getByLabelText(/Date de fin/i) as HTMLInputElement;
+
+    expect(startInput).toBeTruthy();
+    expect(endInput).toBeTruthy();
+    expect(startInput.placeholder).toBe('JJ/MM/AAAA');
+    expect(endInput.placeholder).toBe('JJ/MM/AAAA');
+
+    // Default dates match DD/MM/YYYY regex
+    expect(startInput.value).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+    expect(endInput.value).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+
+    // Click "Aujourd'hui" preset
+    fireEvent.click(screen.getByRole('button', { name: "Aujourd'hui" }));
+    expect(startInput.value).toBe(endInput.value);
+    expect(startInput.value).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+
+    // Click "Ce mois" preset
+    fireEvent.click(screen.getByRole('button', { name: 'Ce mois' }));
+    expect(startInput.value.startsWith('01/')).toBe(true);
+
+    // Type invalid date and click refresh button -> displays validation warning
+    fireEvent.change(startInput, { target: { value: '99/99/9999' } });
+    const refreshBtn = screen.getByTitle(/Actualiser/i);
+    fireEvent.click(refreshBtn);
+
+    expect(screen.getByText(/Format de date invalide/i)).toBeTruthy();
+  });
 });

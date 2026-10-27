@@ -71,3 +71,58 @@ export function formatDateTime(dateStr: string | null | undefined): string {
     return dateStr;
   }
 }
+
+/**
+ * Converts a DD/MM/YYYY, DD-MM-YYYY or YYYY-MM-DD input into standard YYYY-MM-DD.
+ * Returns null if input is invalid or incomplete.
+ */
+export function parseDateToISO(input: string | null | undefined): string | null {
+  if (!input) return null;
+  const trimmed = String(input).trim();
+  // 1. DD/MM/YYYY or DD-MM-YYYY
+  const dmyMatch = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(trimmed);
+  if (dmyMatch) {
+    const [, d, m, y] = dmyMatch;
+    const day = Number(d);
+    const month = Number(m);
+    const year = Number(y);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 1900 && year <= 2100) {
+      const dt = new Date(year, month - 1, day);
+      if (dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day) {
+        return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      }
+    }
+    return null;
+  }
+  // 2. YYYY-MM-DD
+  const ymdMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(trimmed);
+  if (ymdMatch) {
+    const [, y, m, d] = ymdMatch;
+    const day = Number(d);
+    const month = Number(m);
+    const year = Number(y);
+    if (month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 1900 && year <= 2100) {
+      const dt = new Date(year, month - 1, day);
+      if (dt.getFullYear() === year && dt.getMonth() === month - 1 && dt.getDate() === day) {
+        return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      }
+    }
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Formats a Date object or string into DD/MM/YYYY.
+ */
+export function formatToDMY(input: Date | string | null | undefined): string {
+  if (!input) return '';
+  if (typeof input === 'string') {
+    return formatDate(input);
+  }
+  const day = String(input.getDate()).padStart(2, '0');
+  const month = String(input.getMonth() + 1).padStart(2, '0');
+  const year = input.getFullYear();
+  return `${day}/${month}/${year}`;
+}
+

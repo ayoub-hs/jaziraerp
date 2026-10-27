@@ -75,3 +75,53 @@ export function tunisDayRangeUTC(day: string): { start: string; end: string } {
 export function isFilterDay(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value.trim());
 }
+
+/**
+ * Normalizes input date into a valid calendar day string (YYYY-MM-DD).
+ * Accepts:
+ * - "YYYY-MM-DD"
+ * - "DD/MM/YYYY" or "D/M/YYYY"
+ * - "DD-MM-YYYY"
+ * - ISO string with time "YYYY-MM-DDTHH:mm:ss..."
+ * Returns null if the value is empty, invalid, or cannot be parsed.
+ */
+export function normalizeFilterDay(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  const str = String(value).trim();
+  if (!str || str === 'null' || str === 'undefined') return null;
+
+  // 1. DD/MM/YYYY or DD-MM-YYYY
+  const dmyMatch = /^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/.exec(str);
+  if (dmyMatch) {
+    const [, dStr, mStr, yStr] = dmyMatch;
+    const d = Number(dStr);
+    const m = Number(mStr);
+    const y = Number(yStr);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 1900 && y <= 2100) {
+      const dt = new Date(y, m - 1, d);
+      if (dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d) {
+        return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      }
+    }
+    return null;
+  }
+
+  // 2. YYYY-MM-DD (optionally with trailing ISO time)
+  const ymdMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(str);
+  if (ymdMatch) {
+    const [, yStr, mStr, dStr] = ymdMatch;
+    const y = Number(yStr);
+    const m = Number(mStr);
+    const d = Number(dStr);
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31 && y >= 1900 && y <= 2100) {
+      const dt = new Date(y, m - 1, d);
+      if (dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d) {
+        return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      }
+    }
+    return null;
+  }
+
+  return null;
+}
+
