@@ -53,4 +53,6 @@ Reason about the whole system before editing: who calls this, what data it touch
 - POS Quantity Steppers: Native browser spin arrows on `input[type="number"]` are disabled in `src/index.css` via `::-webkit-inner-spin-button` and `-moz-appearance: textfield` to prevent accidental spin drift and ensure cashiers strictly use tactile +/- buttons.
 - Blind Cash Count Invariant: In `SessionModal` (closing mode), theoretical expected cash and discrepancies must remain strictly hidden until the session is closed to comply with blind audit integrity; only the counted cash total from denomination steppers is displayed prior to closing.
 - Modal Close Buttons: All modal dismiss/close buttons must maintain `min-w-[44px]` and `min-h-[44px]` touch targets with contrast >= 4.5:1.
+- SQLite Test Isolation: Vitest must run with `maxWorkers: 1` in `vite.config.ts` when using file-based test databases (`/tmp/erp-test.sqlite`) to prevent worker threads from dropping/resetting tables concurrently.
+- Document Print Isolation: Use `@media print` with `body * { visibility: hidden !important; }` and `.printable-* { visibility: visible !important; position: absolute !important; left: 0; top: 0; width: 100% !important; background: #fff !important; color: #000 !important; }` to prevent dark theme backgrounds and modal backdrops from leaking onto printed pages.
 
