@@ -58,4 +58,7 @@ Reason about the whole system before editing: who calls this, what data it touch
 - Date Filtering in SQLite: ISO timestamps (`YYYY-MM-DDTHH:mm:ss.sssZ`) compared against raw `DD/MM/YYYY` strings break lexicographical comparison in SQLite; all report filter dates must be normalized via `normalizeFilterDay()` and converted to Tunis business day UTC ranges `[start, end)` before querying.
 - SQLite Seeding & Foreign Key Cascades: `INSERT OR REPLACE INTO` triggers a `DELETE` before `INSERT`, violating foreign key constraints on child tables (`sale_items` -> `products` -> `product_families`); use `INSERT INTO ... ON CONFLICT(id) DO UPDATE SET ...` for idempotent child-safe seeding.
 - Cashier PIN Initial Onboarding: Cashier verification endpoints must handle unconfigured PINs (`pin_hash IS NULL`) gracefully by returning an explicit `needs_pin_setup` state and providing an atomic `POST /api/cashiers/set-pin` onboarding flow, while frontend fetch callers must guard against empty/non-JSON response bodies.
+- Vite Port Allocation: Port 5173 can be bound by the IDE language server bridge (returning HTTP 500 on unhandled routes); configure `vite.config.ts` with `port: 5174, strictPort: true` so E2E test runners (Playwright, Cypress) and browsers route cleanly.
+- Multi-variant Products in E2E: Products linked to multi-size families open `FamilySizesModal` ("Choisir le format") upon click; E2E flows must select a specific package format card within `.fixed.inset-0` rather than unbound global selectors to populate the cart.
+
 
