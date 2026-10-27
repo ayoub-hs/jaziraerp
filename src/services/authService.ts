@@ -101,7 +101,13 @@ export class AuthService {
 
   public isConfigured(): boolean {
     if (typeof localStorage !== 'undefined') {
-      return localStorage.getItem(STORAGE_KEYS.IS_CONFIGURED) === 'true' || Boolean(localStorage.getItem(STORAGE_KEYS.PIN_HASH));
+      const pinHash = localStorage.getItem(STORAGE_KEYS.PIN_HASH);
+      if (pinHash === 'configured_hash') {
+        localStorage.removeItem(STORAGE_KEYS.PIN_HASH);
+        localStorage.removeItem(STORAGE_KEYS.IS_CONFIGURED);
+        return false;
+      }
+      return localStorage.getItem(STORAGE_KEYS.IS_CONFIGURED) === 'true' || Boolean(pinHash);
     }
     return false;
   }
@@ -169,6 +175,10 @@ export class AuthService {
     return () => {
       this.listeners = this.listeners.filter(l => l !== fn);
     };
+  }
+
+  public setLocked(locked: boolean): void {
+    this.setLockedState(locked);
   }
 
   private setLockedState(locked: boolean): void {

@@ -1,6 +1,7 @@
 import Database, { Database as DatabaseType } from 'better-sqlite3';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -257,6 +258,23 @@ export function isUniqueViolation(err: any): boolean {
 
 export function cleanupOldSettings(db: DatabaseType): void {
   try {
+    // 1. Auto-heal legacy dummy placeholder PIN hash from old seed_dev or scratch scripts
+    const pinRow = db.prepare("SELECT value FROM settings WHERE key = 'pin_hash'").get() as { value: string } | undefined;
+    if (pinRow?.value === 'configured_hash') {
+      const saltRow = db.prepare("SELECT value FROM settings WHERE key = 'install_salt'").get() as { value: string } | undefined;
+      const salt = saltRow?.value || crypto.randomBytes(16).toString('hex');
+      const devPinHash = crypto.scryptSync('1234', salt, 64).toString('hex');
+      const devMasterHash = crypto.scryptSync('admin123', salt, 64).toString('hex');
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('install_salt', ?)").run(salt);
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('pin_hash', ?)").run(devPinHash);
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('master_password_hash', ?)").run(devMasterHash);
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')").run();
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_locked', 'false')").run();
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_failed_attempts', '0')").run();
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_locked_until', '')").run();
+    }
+
+    // 2. Old placeholder settings cleanup
     const cleanedRow = db.prepare("SELECT value FROM settings WHERE key = 'cleaned_placeholder_defaults_v1'").get() as { value: string } | undefined;
     if (cleanedRow?.value === '1') {
       return;

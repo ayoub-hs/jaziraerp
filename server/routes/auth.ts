@@ -51,6 +51,16 @@ export function verifySecret(secret: string, expectedHash: string, salt?: string
 }
 
 /**
+ * Validates whether a stored pin_hash is a genuine 128-hex scrypt hash,
+ * and not a legacy dummy placeholder or corrupted string.
+ */
+export function isValidPinHash(hash: string | undefined): boolean {
+  if (!hash) return false;
+  if (hash === 'configured_hash') return false;
+  return /^[0-9a-f]{128}$/i.test(hash);
+}
+
+/**
  * GET /api/auth/status
  * Returns current lock and configuration status.
  * Requires initial setup on first run (no default 1234/admin123 credentials).
@@ -62,7 +72,7 @@ authRouter.get('/status', (req: Request, res: Response) => {
   const lockRow = db.prepare(`SELECT value FROM settings WHERE key = 'is_locked'`).get() as { value: string } | undefined;
   const shopNameRow = db.prepare(`SELECT value FROM settings WHERE key = 'shop_name'`).get() as { value: string } | undefined;
 
-  const isConfigured = Boolean(pinHashRow?.value);
+  const isConfigured = isValidPinHash(pinHashRow?.value);
   const isLocked = lockRow ? lockRow.value === 'true' : true;
 
   res.json({
@@ -244,6 +254,12 @@ authRouter.post('/unlock', (req: Request, res: Response) => {
  */
 authRouter.post('/lock', (req: Request, res: Response) => {
   const db = getDb();
+  const pinHashRow = db.prepare(`SELECT value FROM settings WHERE key = 'pin_hash'`).get() as { value: string } | undefined;
+  if (!isValidPinHash(pinHashRow?.value)) {
+    res.status(400).json({ error: 'Cannot lock session: authentication credentials are not configured yet.' });
+    return;
+  }
+
   db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('is_locked', 'true')`).run();
   res.json({ success: true, locked: true });
 });

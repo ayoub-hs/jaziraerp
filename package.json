@@ -8,6 +8,7 @@
     "dev:client": "vite",
     "dev": "vite",
     "build": "node scripts/generate-build-id.js && tsc -b && vite build",
+    "seed": "tsx scripts/seed_dev.ts",
     "start": "tsx server/index.ts",
     "test": "vitest run",
     "test:invariants": "NODE_ENV=test tsx tests/invariants.ts"
