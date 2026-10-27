@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 import { RefundModal } from '../shared/RefundModal.js';
+import { DateInput } from '../shared/DateInput.js';
 
 interface SalesHistoryTabProps {
   onPrintReceipt: (saleId: string) => void;
@@ -157,52 +158,51 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
       </div>
 
       {/* Filter Bar */}
-      <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row gap-2.5 items-stretch md:items-center text-xs">
+      <div className="bg-surface-container p-3 rounded-2xl border border-surface-container-highest/60 shadow-sm flex flex-col md:flex-row gap-2.5 items-stretch md:items-center text-xs">
         <form onSubmit={handleSearchSubmit} className="flex-1 flex gap-2">
           <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Recherche par reçu (REC-...) ou nom client..."
               value={search}
               onChange={e => setSearch(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+              className="w-full pl-8 pr-3 py-1.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:outline-none focus:ring-1 focus:ring-primary min-h-[44px]"
             />
           </div>
           <button
             type="submit"
-            className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl"
+            className="min-h-[44px] px-4 py-1.5 bg-primary hover:bg-primary-hover text-slate-950 font-bold rounded-xl cursor-pointer"
           >
             Filtrer
           </button>
         </form>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl px-2 py-1">
-            <Calendar className="w-3 h-3 text-slate-400" />
-            <input
-              type="date"
+          <div className="flex items-center gap-1.5">
+            <DateInput
               value={fromDate}
-              onChange={e => setFromDate(e.target.value)}
-              className="bg-transparent text-slate-700 text-xs focus:outline-none"
-              title="Date de début"
+              onChange={setFromDate}
+              valueFormat="ISO"
+              className="w-32 min-h-[44px]"
+              aria-label="Date de début"
             />
-            <span className="text-slate-600">à</span>
-            <input
-              type="date"
+            <span className="text-on-surface-variant font-semibold">à</span>
+            <DateInput
               value={toDate}
-              onChange={e => setToDate(e.target.value)}
-              className="bg-transparent text-slate-700 text-xs focus:outline-none"
-              title="Date de fin"
+              onChange={setToDate}
+              valueFormat="ISO"
+              className="w-32 min-h-[44px]"
+              aria-label="Date de fin"
             />
           </div>
 
           <div className="flex items-center gap-1">
-            <Filter className="w-3 h-3 text-slate-400" />
+            <Filter className="w-3.5 h-3.5 text-on-surface-variant" />
             <select
               value={status}
               onChange={e => setStatus(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs text-slate-700 focus:outline-none focus:border-emerald-500 font-medium"
+              className="bg-surface-container-high border border-surface-container-highest/60 rounded-xl px-2.5 py-1.5 text-xs text-on-surface focus:outline-none focus:ring-1 focus:ring-primary font-medium min-h-[44px] cursor-pointer"
             >
               <option value="ALL">Tous les statuts</option>
               <option value="COMPLETED">Complétée</option>
@@ -214,18 +214,18 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
       </div>
 
       {error && (
-        <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
+        <div className="p-3 bg-error-container/40 border border-error/40 text-error text-xs rounded-xl flex items-center gap-2">
           <AlertCircle className="w-4 h-4 flex-shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {/* Sales Table */}
-      <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col max-h-[calc(100vh-280px)]">
+      <div className="bg-surface-container rounded-2xl shadow-sm border border-surface-container-highest/60 overflow-hidden flex flex-col max-h-[calc(100vh-280px)]">
         <div className="overflow-x-auto overflow-y-auto flex-1">
           <table className="w-full text-left border-collapse text-xs min-w-[760px]">
-            <thead className="sticky top-0 bg-slate-50 z-10 shadow-xs">
-              <tr className="border-b border-slate-200 font-bold text-slate-700 uppercase text-pos-caption">
+            <thead className="sticky top-0 bg-surface-container-high z-10 shadow-xs">
+              <tr className="border-b border-surface-container-highest/60 font-bold text-on-surface-variant uppercase text-pos-caption">
                 <th className="py-2.5 px-3">N° Reçu</th>
                 <th className="py-2.5 px-3">Date</th>
                 <th className="py-2.5 px-3">Client</th>
@@ -236,45 +236,45 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                 <th className="py-2.5 px-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-surface-container-highest/40">
               {sales.map(s => {
                 const isPartRefund = s.status === 'PARTIALLY_REFUNDED';
                 const isFullRefund = s.status === 'FULLY_REFUNDED';
                 return (
                   <tr 
                     key={s.id} 
-                    className="hover:bg-slate-50/80 transition-colors cursor-pointer group"
+                    className="hover:bg-surface-container-high/60 transition-colors cursor-pointer group"
                     onClick={() => handleOpenDetail(s)}
                   >
-                    <td className="py-2 px-3 font-mono font-bold text-slate-900 group-hover:text-emerald-700 text-pos-body">
+                    <td className="py-2 px-3 font-mono font-bold text-on-surface group-hover:text-primary text-pos-body">
                       {s.receipt_number}
                     </td>
-                    <td className="py-2 px-3 text-slate-600 whitespace-nowrap text-pos-body">
+                    <td className="py-2 px-3 text-on-surface-variant whitespace-nowrap text-pos-body">
                       {formatDateTime(s.date)}
                     </td>
-                    <td className="py-2 px-3 font-medium text-slate-900 text-pos-body">
-                      {s.customer_name || <span className="text-slate-600 italic">Passager</span>}
+                    <td className="py-2 px-3 font-medium text-on-surface text-pos-body">
+                      {s.customer_name || <span className="text-on-surface-variant italic">Passager</span>}
                     </td>
-                    <td className="py-2 px-3 text-slate-600 text-pos-body">
+                    <td className="py-2 px-3 text-on-surface-variant text-pos-body">
                       {s.counter_name || s.session_number || '—'}
                     </td>
-                    <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap text-pos-body tabular-nums">
+                    <td className="py-2 px-3 text-right font-mono font-bold text-on-surface whitespace-nowrap text-pos-body tabular-nums">
                       {formatMoney(s.total_ttc)}
                     </td>
-                    <td className="py-2 px-3 text-right font-mono text-pos-badge text-slate-700 whitespace-nowrap tabular-nums">
+                    <td className="py-2 px-3 text-right font-mono text-pos-badge text-on-surface-variant whitespace-nowrap tabular-nums">
                       <span>{formatMoney(s.cash_paid || 0)}</span>
-                      <span className="text-slate-600 mx-1">/</span>
-                      <span className="text-purple-800 font-bold">{formatMoney(s.wallet_paid || 0)}</span>
-                      <span className="text-slate-600 mx-1">/</span>
-                      <span className="text-amber-800 font-bold">{formatMoney(s.credit_amount || 0)}</span>
+                      <span className="text-on-surface-variant/50 mx-1">/</span>
+                      <span className="text-secondary font-bold">{formatMoney(s.wallet_paid || 0)}</span>
+                      <span className="text-on-surface-variant/50 mx-1">/</span>
+                      <span className="text-amber-400 font-bold">{formatMoney(s.credit_amount || 0)}</span>
                     </td>
                     <td className="py-2 px-3 text-center">
                       <span className={`px-2 py-0.5 rounded text-pos-badge font-bold ${
                         isFullRefund 
-                          ? 'bg-rose-100 text-rose-800' 
+                          ? 'bg-rose-950/60 text-rose-300 border border-rose-500/30' 
                           : isPartRefund 
-                            ? 'bg-amber-100 text-amber-800' 
-                            : 'bg-emerald-100 text-emerald-800'
+                            ? 'bg-amber-950/60 text-amber-300 border border-amber-500/30' 
+                            : 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/30'
                       }`}>
                         {isFullRefund ? 'Remboursé' : isPartRefund ? 'Partiel' : 'Payé'}
                       </span>
@@ -285,7 +285,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                           type="button"
                           onClick={() => onPrintReceipt(s.id)}
                           title="Réimprimer ticket thermique"
-                          className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
                         >
                           <Printer className="w-3.5 h-3.5" />
                         </button>
@@ -293,7 +293,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                           type="button"
                           onClick={() => onPrintInvoice(s.id)}
                           title="Facture A4 professionnelle"
-                          className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-sky-400 hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
                         >
                           <FileText className="w-3.5 h-3.5" />
                         </button>
@@ -302,7 +302,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                             type="button"
                             onClick={() => onPrintDeliveryNote(s.id)}
                             title="Bon de Livraison (BL)"
-                            className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors"
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-emerald-400 hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
                           >
                             <Truck className="w-3.5 h-3.5" />
                           </button>
@@ -312,10 +312,10 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                           onClick={() => setRefundModalSaleId(s.id)}
                           disabled={isFullRefund}
                           title={isFullRefund ? 'Vente déjà totalement remboursée' : 'Remboursement'}
-                          className={`p-1.5 rounded-lg transition-colors ${
+                          className={`min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 rounded-lg transition-colors ${
                             isFullRefund
-                              ? 'text-slate-300 cursor-not-allowed'
-                              : 'text-slate-500 hover:text-rose-700 hover:bg-rose-50'
+                              ? 'text-on-surface-variant/30 cursor-not-allowed'
+                              : 'text-on-surface-variant hover:text-rose-400 hover:bg-surface-container-high cursor-pointer'
                           }`}
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
@@ -324,7 +324,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                           type="button"
                           onClick={() => handleOpenDetail(s)}
                           title="Détails de la vente"
-                          className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                         </button>
@@ -338,19 +338,19 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
         </div>
 
         {sales.length === 0 && !loading && (
-          <div className="py-12 text-center text-slate-600 text-xs">
+          <div className="py-12 text-center text-on-surface-variant text-xs">
             Aucune vente trouvée avec ces filtres.
           </div>
         )}
 
         {/* Pager / Plus control */}
         {hasMore && (
-          <div className="p-3 border-t border-slate-100 bg-slate-50 text-center">
+          <div className="p-3 border-t border-surface-container-highest/60 bg-surface-container-high/50 text-center">
             <button
               type="button"
               onClick={handleLoadMore}
               disabled={loading}
-              className="px-4 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 font-bold text-slate-700 text-xs rounded-xl shadow-sm inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              className="min-h-[44px] px-4 py-1.5 bg-surface-container hover:bg-surface-container-highest border border-surface-container-highest/60 font-bold text-on-surface text-xs rounded-xl shadow-sm inline-flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Plus de ventes</span>
@@ -362,12 +362,12 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
 
       {/* Sale Detail Modal */}
       {selectedSaleId && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden">
-            <div className="shrink-0 px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-surface-container rounded-2xl shadow-xl border border-surface-container-highest/60 w-full max-w-2xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden text-on-surface">
+            <div className="shrink-0 px-5 py-4 border-b border-surface-container-highest/60 flex items-center justify-between bg-surface-container-high/50">
               <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-emerald-700" />
-                <h3 className="font-bold text-slate-900 text-sm">
+                <FileText className="w-4 h-4 text-primary" />
+                <h3 className="font-bold text-on-surface text-sm">
                   Détail Vente : {saleDetail?.receipt_number || 'Chargement...'}
                 </h3>
               </div>
@@ -375,7 +375,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                 type="button"
                 onClick={() => setSelectedSaleId(null)}
                 aria-label="Fermer"
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center text-on-surface-variant hover:text-on-surface p-1.5 rounded-lg hover:bg-surface-container-high transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -383,14 +383,14 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
 
             <div className="p-5 overflow-y-auto space-y-4 text-xs flex-1 min-h-0">
               {loadingDetail && (
-                <div className="py-8 text-center text-slate-600">
-                  <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-slate-400" />
+                <div className="py-8 text-center text-on-surface-variant">
+                  <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-primary" />
                   Chargement des lignes et remboursements...
                 </div>
               )}
 
               {detailError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl flex items-center gap-2">
+                <div className="p-3 bg-error-container/40 border border-error/40 text-error rounded-xl flex items-center gap-2">
                   <AlertCircle className="w-4 h-4" />
                   <span>{detailError}</span>
                 </div>
@@ -399,32 +399,32 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
               {saleDetail && (
                 <>
                   {/* Meta info grid */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60">
                     <div>
-                      <span className="text-pos-badge text-slate-600 block uppercase font-bold">Date</span>
-                      <span className="font-medium text-slate-700 text-pos-body">{formatDateTime(saleDetail.date)}</span>
+                      <span className="text-pos-badge text-on-surface-variant block uppercase font-bold">Date</span>
+                      <span className="font-medium text-on-surface text-pos-body">{formatDateTime(saleDetail.date)}</span>
                     </div>
                     <div>
-                      <span className="text-pos-badge text-slate-600 block uppercase font-bold">Client</span>
-                      <span className="font-medium text-slate-700 text-pos-body">{saleDetail.customer_name || 'Passager'}</span>
+                      <span className="text-pos-badge text-on-surface-variant block uppercase font-bold">Client</span>
+                      <span className="font-medium text-on-surface text-pos-body">{saleDetail.customer_name || 'Passager'}</span>
                     </div>
                     <div>
-                      <span className="text-pos-badge text-slate-600 block uppercase font-bold">Caisse</span>
-                      <span className="font-medium text-slate-700 text-pos-body">{saleDetail.session_number || '—'}</span>
+                      <span className="text-pos-badge text-on-surface-variant block uppercase font-bold">Caisse</span>
+                      <span className="font-medium text-on-surface text-pos-body">{saleDetail.session_number || '—'}</span>
                     </div>
                     <div>
-                      <span className="text-pos-badge text-slate-600 block uppercase font-bold">Statut</span>
-                      <span className="font-bold text-slate-900 text-pos-body">{saleDetail.status}</span>
+                      <span className="text-pos-badge text-on-surface-variant block uppercase font-bold">Statut</span>
+                      <span className="font-bold text-on-surface text-pos-body">{saleDetail.status}</span>
                     </div>
                   </div>
 
                   {/* Line Items Table */}
                   <div>
-                    <h4 className="font-bold text-slate-700 mb-2">Articles ({saleDetail.items?.length || 0})</h4>
-                    <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <h4 className="font-bold text-on-surface mb-2">Articles ({saleDetail.items?.length || 0})</h4>
+                    <div className="border border-surface-container-highest/60 rounded-xl overflow-hidden">
                       <table className="w-full text-left border-collapse">
                         <thead>
-                          <tr className="bg-slate-50 border-b border-slate-200 text-pos-caption uppercase font-bold text-slate-700">
+                          <tr className="bg-surface-container-high border-b border-surface-container-highest/60 text-pos-caption uppercase font-bold text-on-surface-variant">
                             <th className="py-2.5 px-3">Article</th>
                             <th className="py-2.5 px-3 text-center">Qté</th>
                             <th className="py-2.5 px-3 text-right">P.U.</th>
@@ -433,23 +433,23 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                             <th className="py-2.5 px-3 text-center">Remboursé</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-surface-container-highest/40">
                           {saleDetail.items?.map((item: any) => (
-                            <tr key={item.id} className="hover:bg-slate-50/50 transition-colors">
-                              <td className="py-2 px-3 font-medium text-slate-900 text-pos-body">
+                            <tr key={item.id} className="hover:bg-surface-container-high/50 transition-colors">
+                              <td className="py-2 px-3 font-medium text-on-surface text-pos-body">
                                 {item.catalog_product_name || item.quick_add_name || item.name || 'Article'}
                               </td>
-                              <td className="py-2 px-3 text-center font-mono text-pos-body">{item.quantity}</td>
-                              <td className="py-2 px-3 text-right font-mono text-pos-body tabular-nums">{formatMoney(item.unit_price)}</td>
-                              <td className="py-2 px-3 text-center font-mono text-pos-body">
+                              <td className="py-2 px-3 text-center font-mono text-pos-body text-on-surface">{item.quantity}</td>
+                              <td className="py-2 px-3 text-right font-mono text-pos-body tabular-nums text-on-surface">{formatMoney(item.unit_price)}</td>
+                              <td className="py-2 px-3 text-center font-mono text-pos-body text-on-surface">
                                 {item.discount_percent ? `${item.discount_percent}%` : '—'}
                               </td>
-                              <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 text-pos-body tabular-nums">
+                              <td className="py-2 px-3 text-right font-mono font-bold text-on-surface text-pos-body tabular-nums">
                                 {formatMoney(item.line_total)}
                               </td>
                               <td className="py-2 px-3 text-center font-mono text-pos-body">
                                 {item.quantity_refunded > 0 ? (
-                                  <span className="text-rose-700 font-bold">-{item.quantity_refunded}</span>
+                                  <span className="text-rose-400 font-bold">-{item.quantity_refunded}</span>
                                 ) : '0'}
                               </td>
                             </tr>
@@ -460,30 +460,30 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                   </div>
 
                   {/* Payment Breakdown */}
-                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
-                    <div className="flex justify-between font-bold text-slate-900 text-sm">
+                  <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60 space-y-1">
+                    <div className="flex justify-between font-bold text-on-surface text-sm">
                       <span>Total Net :</span>
-                      <span className="font-mono text-emerald-700">{formatMoney(saleDetail.total_ttc)}</span>
+                      <span className="font-mono text-emerald-400">{formatMoney(saleDetail.total_ttc)}</span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 pt-2 text-pos-badge border-t border-slate-200 text-slate-700">
-                      <div>Espèces: <span className="font-bold text-slate-900">{formatMoney(saleDetail.cash_paid || 0)}</span></div>
-                      <div>Portefeuille: <span className="font-bold text-purple-800">{formatMoney(saleDetail.wallet_paid || 0)}</span></div>
-                      <div>Crédit: <span className="font-bold text-amber-800">{formatMoney(saleDetail.credit_amount || 0)}</span></div>
+                    <div className="grid grid-cols-3 gap-2 pt-2 text-pos-badge border-t border-surface-container-highest/60 text-on-surface-variant">
+                      <div>Espèces: <span className="font-bold text-on-surface">{formatMoney(saleDetail.cash_paid || 0)}</span></div>
+                      <div>Portefeuille: <span className="font-bold text-secondary">{formatMoney(saleDetail.wallet_paid || 0)}</span></div>
+                      <div>Crédit: <span className="font-bold text-amber-400">{formatMoney(saleDetail.credit_amount || 0)}</span></div>
                     </div>
                   </div>
 
                   {/* Past Refunds on this sale */}
                   {saleRefunds.length > 0 && (
                     <div>
-                      <h4 className="font-bold text-rose-800 mb-2">Historique des remboursements</h4>
+                      <h4 className="font-bold text-rose-400 mb-2">Historique des remboursements</h4>
                       <div className="space-y-2">
                         {saleRefunds.map(rf => (
-                          <div key={rf.id} className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl">
-                            <div className="flex justify-between font-bold text-rose-900">
+                          <div key={rf.id} className="p-2.5 bg-rose-950/30 border border-rose-500/30 rounded-xl">
+                            <div className="flex justify-between font-bold text-rose-300">
                               <span>{rf.refund_number} ({formatDateTime(rf.date)})</span>
                               <span className="font-mono">-{formatMoney(rf.total_refunded)}</span>
                             </div>
-                            <div className="text-pos-badge text-rose-800 mt-1">
+                            <div className="text-pos-badge text-rose-400 mt-1">
                               Raison : {rf.reason || 'Retour article'} • Espèces: {formatMoney(rf.cash_refunded)} • Crédit réduit: {formatMoney(rf.credit_reduced)}
                             </div>
                           </div>
@@ -495,14 +495,14 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
               )}
             </div>
 
-            <div className="shrink-0 px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex items-center justify-between">
+            <div className="shrink-0 px-5 py-3 border-t border-surface-container-highest/60 bg-surface-container-high/50 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => {
                     if (saleDetail) onPrintReceipt(saleDetail.id);
                   }}
-                  className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
+                  className="min-h-[44px] px-3 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Imprimer Ticket</span>
@@ -512,7 +512,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                   onClick={() => {
                     if (saleDetail) onPrintInvoice(saleDetail.id);
                   }}
-                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
+                  className="min-h-[44px] px-3 py-1.5 bg-primary hover:bg-primary-hover text-slate-950 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
                 >
                   <FileText className="w-3.5 h-3.5" />
                   <span>Facture A4</span>
@@ -523,7 +523,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                     onClick={() => {
                       if (saleDetail) onPrintDeliveryNote(saleDetail.id);
                     }}
-                    className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
+                    className="min-h-[44px] px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
                   >
                     <Truck className="w-3.5 h-3.5" />
                     <span>Bon de Livraison</span>
@@ -538,7 +538,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                     onClick={() => {
                       setRefundModalSaleId(saleDetail.id);
                     }}
-                    className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm"
+                    className="min-h-[44px] px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Rembourser</span>
@@ -547,7 +547,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedSaleId(null)}
-                  className="px-3 py-1.5 bg-white border border-slate-300 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-100"
+                  className="min-h-[44px] px-4 py-1.5 bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 text-on-surface font-bold rounded-xl text-xs cursor-pointer"
                 >
                   Fermer
                 </button>

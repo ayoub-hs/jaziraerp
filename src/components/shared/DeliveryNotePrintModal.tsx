@@ -128,7 +128,7 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
               title="Basculer l'affichage des prix"
             >
               {showPrices ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-              <span>{showPrices ? 'Avec prix (TTC)' : 'Sans prix (Quantités)'}</span>
+              <span>{showPrices ? 'Avec prix (TTC)' : 'Sans prix (Quantités seules)'}</span>
             </button>
             <button
               onClick={onClose}

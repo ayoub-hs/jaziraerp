@@ -257,19 +257,19 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-xl max-w-3xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden border border-slate-200 flex flex-col">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="bg-surface-container rounded-2xl shadow-xl max-w-3xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden border border-surface-container-highest/60 flex flex-col">
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/50 shrink-0">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-low shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
               <Layers className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-slate-900">
+              <h3 className="text-sm font-black text-on-surface">
                 {formulationToEdit ? 'Modifier la Formule de Production' : 'Créer une Formule de Production'}
               </h3>
-              <p className="text-pos-badge text-slate-500">
+              <p className="text-pos-badge text-on-surface-variant">
                 {formulationToEdit ? 'Consulter, modifier les composants, simuler un lot ou supprimer la formule' : 'Définir les ingrédients, le rendement et le coût de référence'}
               </p>
             </div>
@@ -277,7 +277,7 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-high transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -287,22 +287,22 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center gap-2">
+            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {materials.length === 0 && (
-            <div className="p-3 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+            <div className="p-3 bg-amber-500/10 border border-amber-500/20 text-amber-300 rounded-xl text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
               <span>Aucune matière première trouvée. Veuillez d'abord enregistrer des matières premières ou emballages dans le module Matières pour composer cette recette.</span>
             </div>
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="md:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
                 Nom de la Formule *
               </label>
               <input
@@ -311,13 +311,13 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
                 placeholder="ex. Nettoyant Sol Lavande Standard, Javel 12°..."
                 value={name}
                 onChange={e => setName(e.target.value)}
-                className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none"
+                className="w-full text-xs font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface placeholder:text-outline-variant/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-on-surface-variant mb-1">
                   Rendement de Base *
                 </label>
                 <input
@@ -327,29 +327,29 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
                   required
                   value={baseYieldQuantity}
                   onChange={e => setBaseYieldQuantity(e.target.value)}
-                  className="w-full text-xs font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none"
+                  className="w-full text-xs font-bold font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-on-surface-variant mb-1">
                   Unité *
                 </label>
                 <select
                   value={baseYieldUnit}
                   onChange={e => setBaseYieldUnit(e.target.value)}
-                  className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none"
+                  className="w-full text-xs font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
                 >
-                  <option value="L">Litres (L)</option>
-                  <option value="kg">Kilogrammes (kg)</option>
-                  <option value="pcs">Pièces (pcs)</option>
+                  <option value="L" className="bg-surface-container text-on-surface">Litres (L)</option>
+                  <option value="kg" className="bg-surface-container text-on-surface">Kilogrammes (kg)</option>
+                  <option value="pcs" className="bg-surface-container text-on-surface">Pièces (pcs)</option>
                 </select>
               </div>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-on-surface-variant mb-1">
               Instructions de Fabrication / Notes
             </label>
             <input
@@ -357,30 +357,30 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
               placeholder="ex. Diluer le tensioactif, mélanger à 40°C, ajouter le colorant en dernier..."
               value={notes}
               onChange={e => setNotes(e.target.value)}
-              className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-purple-500 outline-none"
+              className="w-full text-xs font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface placeholder:text-outline-variant/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
             />
           </div>
 
           {/* Recipe Ingredients Table */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <label className="text-xs font-bold text-on-surface flex items-center gap-1.5">
                 <span>Ingrédients & Emballages de la Formule ({items.length})</span>
               </label>
               <button
                 type="button"
                 onClick={handleAddIngredient}
-                className="flex items-center gap-1 text-purple-700 hover:text-purple-800 text-xs font-bold bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded-lg transition-colors border border-purple-200"
+                className="flex items-center gap-1 text-primary hover:text-primary-hover text-xs font-bold bg-primary/10 hover:bg-primary/20 px-2.5 py-1 rounded-lg transition-colors border border-primary/20"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Ajouter un Ingrédient
               </button>
             </div>
 
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="border border-surface-container-highest/60 rounded-xl overflow-hidden">
               <table className="w-full text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-pos-caption font-bold text-slate-700 uppercase">
+                  <tr className="bg-surface-container-high border-b border-surface-container-highest/60 text-pos-caption font-bold text-on-surface-variant uppercase">
                     <th className="p-2.5">Matière Première / Composant</th>
                     <th className="p-2.5 w-32">Qté / Rendement de Base</th>
                     <th className="p-2.5 text-right w-24">Coût Unitaire</th>
@@ -388,7 +388,7 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
                     <th className="p-2.5 text-center w-12"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-surface-container-highest/60">
                   {items.map((item, index) => {
                     const mat = materials.find(m => m.id === item.material_id);
                     const qty = parseFloat(item.quantity_required) || 0;
@@ -396,16 +396,16 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
                     const subtotal = qty * unitCost;
 
                     return (
-                      <tr key={item.id} className="hover:bg-slate-50/50">
+                      <tr key={item.id} className="hover:bg-surface-container-high/50 transition-colors">
                         <td className="p-2">
                           <select
                             value={item.material_id}
                             onChange={e => handleUpdateItem(item.id, 'material_id', e.target.value)}
-                            className="w-full text-xs font-semibold px-2 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none"
+                            className="w-full text-xs font-semibold px-2 py-1.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
                           >
-                            <option value="">-- Choisir une matière --</option>
+                            <option value="" className="bg-surface-container text-on-surface">-- Choisir une matière --</option>
                             {materials.map(m => (
-                              <option key={m.id} value={m.id}>
+                              <option key={m.id} value={m.id} className="bg-surface-container text-on-surface">
                                 {m.name} ({m.unit}) — Stock: {m.stock_quantity}
                               </option>
                             ))}
@@ -421,19 +421,19 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
                               required
                               value={item.quantity_required}
                               onChange={e => handleUpdateItem(item.id, 'quantity_required', e.target.value)}
-                              className="w-full text-xs font-bold font-mono px-2 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none"
+                              className="w-full text-xs font-bold font-mono px-2 py-1.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
                             />
-                            <span className="text-pos-badge font-bold text-slate-600 w-8 text-left shrink-0">
+                            <span className="text-pos-badge font-bold text-on-surface-variant w-8 text-left shrink-0">
                               {mat?.unit || ''}
                             </span>
                           </div>
                         </td>
 
-                        <td className="p-2 text-right font-mono font-semibold text-slate-600">
+                        <td className="p-2 text-right font-mono font-semibold text-on-surface-variant">
                           {formatMoney(unitCost)}
                         </td>
 
-                        <td className="p-2 text-right font-mono font-bold text-slate-900">
+                        <td className="p-2 text-right font-mono font-bold text-on-surface">
                           {formatMoney(subtotal)}
                         </td>
 
@@ -442,7 +442,7 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleRemoveIngredient(item.id)}
-                              className="text-slate-600 hover:text-rose-600 p-1 transition-colors"
+                              className="text-on-surface-variant hover:text-rose-400 p-1 transition-colors"
                               title="Supprimer l'ingrédient"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -458,55 +458,55 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
           </div>
 
           {/* Live Cost Calculation Card */}
-          <div className="p-4 bg-purple-50/70 rounded-xl border border-purple-200/80 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-purple-900">
-              <Calculator className="w-5 h-5 text-purple-700" />
+          <div className="p-4 bg-surface-container-high/80 rounded-xl border border-surface-container-highest/60 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-on-surface">
+              <Calculator className="w-5 h-5 text-primary" />
               <div>
                 <span className="text-xs font-bold block">Coût Estimé de la Formule</span>
-                <span className="text-pos-badge text-purple-700">Calculé selon les derniers coûts d'achat des matières</span>
+                <span className="text-pos-badge text-on-surface-variant">Calculé selon les derniers coûts d'achat des matières</span>
               </div>
             </div>
             <div className="text-right">
-              <span className="text-pos-badge text-slate-600 block">Coût Total de Base :</span>
-              <span className="text-base font-black font-mono text-purple-950">
+              <span className="text-pos-badge text-on-surface-variant block">Coût Total de Base :</span>
+              <span className="text-base font-black font-mono text-primary">
                 {formatMoney(recipeCostSummary.totalCost)}
               </span>
-              <span className="text-pos-badge text-emerald-800 font-bold block font-mono">
+              <span className="text-pos-badge text-emerald-400 font-bold block font-mono">
                 ≈ {formatMoney(recipeCostSummary.costPerUnit)} / {baseYieldUnit}
               </span>
             </div>
           </div>
 
           {/* Batch Preview Section */}
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-3">
+          <div className="p-3 bg-surface-container-high/60 border border-surface-container-highest/60 rounded-xl flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <Eye className="w-4 h-4 text-slate-600" />
-              <span className="text-xs font-bold text-slate-700">Simuler la Production :</span>
+              <Eye className="w-4 h-4 text-on-surface-variant" />
+              <span className="text-xs font-bold text-on-surface">Simuler la Production :</span>
               <input
                 type="number"
                 min="1"
                 step="any"
                 value={previewUnits}
                 onChange={e => setPreviewUnits(e.target.value)}
-                className="w-20 px-2 py-1 text-xs font-mono font-bold border border-slate-300 rounded-lg bg-white"
+                className="w-20 px-2 py-1 text-xs font-mono font-bold border border-surface-container-highest/60 rounded-lg bg-surface-container text-on-surface"
               />
-              <span className="text-xs font-semibold text-slate-600">{baseYieldUnit}</span>
+              <span className="text-xs font-semibold text-on-surface-variant">{baseYieldUnit}</span>
             </div>
             <button
               type="button"
               onClick={handlePreviewBatch}
               disabled={isPreviewLoading}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold rounded-lg transition-colors disabled:opacity-50"
+              className="flex items-center gap-1.5 px-3 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 text-xs font-bold rounded-lg transition-colors disabled:opacity-50"
             >
-              <Play className="w-3.5 h-3.5 text-slate-700" />
+              <Play className="w-3.5 h-3.5 text-on-surface-variant" />
               {isPreviewLoading ? 'Calcul en cours...' : 'Vérifier Besoins & Stock'}
             </button>
           </div>
 
           {/* Preview Details Display */}
           {showPreviewModal && previewData && (
-            <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl space-y-2 text-xs animate-in fade-in duration-150">
-              <div className="flex justify-between items-center font-bold text-blue-900 border-b border-blue-200/60 pb-1.5">
+            <div className="p-3 bg-surface-container-high border border-surface-container-highest/60 rounded-xl space-y-2 text-xs animate-in fade-in duration-150">
+              <div className="flex justify-between items-center font-bold text-on-surface border-b border-surface-container-highest/60 pb-1.5">
                 <span>Production : {previewData.targetOutputUnits} {baseYieldUnit}</span>
                 <span>Coût Total Prévu : {formatMoney(previewData.totalBatchCost)} ({formatMoney(previewData.costPerUnit)} / {baseYieldUnit})</span>
               </div>
@@ -514,11 +514,11 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
                 {previewData.ingredients?.map((ing: any) => {
                   const isShortage = ing.remaining_stock_after_batch < 0;
                   return (
-                    <div key={ing.material_id} className="flex items-center justify-between text-pos-badge py-0.5 border-b border-blue-100">
-                      <span className="font-semibold text-slate-800">{ing.material_name}:</span>
+                    <div key={ing.material_id} className="flex items-center justify-between text-pos-badge py-0.5 border-b border-surface-container-highest/40">
+                      <span className="font-semibold text-on-surface">{ing.material_name}:</span>
                       <div className="flex items-center gap-3">
-                        <span className="font-mono text-slate-600">Requis : {ing.quantity_consumed} {ing.material_unit} ({formatMoney(ing.total_cost)})</span>
-                        <span className={`font-mono font-bold px-1 rounded ${isShortage ? 'bg-rose-100 text-rose-800' : 'bg-emerald-100 text-emerald-800'}`}>
+                        <span className="font-mono text-on-surface-variant">Requis : {ing.quantity_consumed} {ing.material_unit} ({formatMoney(ing.total_cost)})</span>
+                        <span className={`font-mono font-bold px-1 rounded ${isShortage ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
                           {isShortage ? `Manque : ${Math.abs(ing.remaining_stock_after_batch)} ${ing.material_unit}` : `Restant : ${ing.remaining_stock_after_batch} ${ing.material_unit}`}
                         </span>
                       </div>
@@ -531,15 +531,15 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
           </div>
 
           {/* Modal Footer */}
-          <div className="shrink-0 flex items-center justify-between gap-2.5 px-5 py-3 border-t border-slate-100 bg-slate-50/50">
+          <div className="shrink-0 flex items-center justify-between gap-2.5 px-5 py-3 border-t border-surface-container-highest/60 bg-surface-container-low">
             {formulationToEdit ? (
               <button
                 type="button"
                 onClick={handleDelete}
                 disabled={isDeleting}
-                className="px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                className="px-3.5 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 disabled:opacity-50"
               >
-                <Trash2 className="w-4 h-4 text-rose-600" />
+                <Trash2 className="w-4 h-4 text-rose-400" />
                 <span>{isDeleting ? 'Suppression...' : 'Supprimer la formule'}</span>
               </button>
             ) : <div />}
@@ -548,14 +548,14 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors"
+                className="px-4 py-2.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 font-bold rounded-xl text-xs transition-colors"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={isSubmitting || materials.length === 0}
-                className="px-5 py-2.5 bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
+                className="px-5 py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
               >
                 <Layers className="w-4 h-4" />
                 <span>{isSubmitting ? 'Enregistrement...' : (formulationToEdit ? 'Enregistrer' : 'Créer la formule')}</span>

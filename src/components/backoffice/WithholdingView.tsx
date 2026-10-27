@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { WithholdingCertificate, Customer, Supplier } from '../../types/index.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
+import { DateInput } from '../shared/DateInput.js';
 
 interface WithholdingViewProps {
   customers: Customer[];
@@ -457,14 +458,19 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
 
       {/* Create Certificate Modal */}
       {isCreateModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-              <h3 className="text-base font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto border border-surface-container-highest/60 text-on-surface">
+            <div className="flex items-center justify-between pb-3 border-b border-surface-container-highest/60">
+              <h3 className="text-base font-bold text-on-surface">
                 Créer un Certificat de Retenue à la Source
               </h3>
-              <button onClick={() => setIsCreateModalOpen(false)} className="p-1 rounded-lg hover:bg-slate-100">
-                <X className="w-5 h-5 text-slate-500" />
+              <button
+                type="button"
+                onClick={() => setIsCreateModalOpen(false)}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center p-1 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer"
+                aria-label="Fermer"
+              >
+                <X className="w-5 h-5" />
               </button>
             </div>
 
@@ -546,13 +552,13 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="font-bold text-slate-700 block mb-1">Date du certificat *</label>
-                  <input
-                    type="date"
+                  <label className="font-bold text-on-surface-variant block mb-1">Date du certificat *</label>
+                  <DateInput
                     required
                     value={formDate}
-                    onChange={e => setFormDate(e.target.value)}
-                    className="w-full p-2 border border-slate-300 rounded-xl font-semibold"
+                    onChange={setFormDate}
+                    valueFormat="ISO"
+                    className="w-full min-h-[44px]"
                   />
                 </div>
                 <div>
@@ -625,17 +631,17 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                 />
               </div>
 
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+              <div className="flex justify-end gap-2 pt-2 border-t border-surface-container-highest/60">
                 <button
                   type="button"
                   onClick={() => setIsCreateModalOpen(false)}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 font-bold rounded-xl text-xs text-slate-700"
+                  className="min-h-[44px] px-4 py-2 bg-surface-container-high hover:bg-surface-container-highest font-bold rounded-xl text-xs text-on-surface border border-surface-container-highest/60 cursor-pointer transition-colors"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 font-bold rounded-xl text-xs text-white shadow-md"
+                  className="min-h-[44px] px-4 py-2 bg-primary hover:bg-primary-hover font-bold rounded-xl text-xs text-slate-950 shadow-md cursor-pointer transition-colors"
                 >
                   Enregistrer Certificat
                 </button>

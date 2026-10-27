@@ -16,6 +16,7 @@ import {
 import type { CommercialPaper, Customer, Supplier } from '../../types/index.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { CheckPrintModal } from '../shared/CheckPrintModal.js';
+import { DateInput } from '../shared/DateInput.js';
 
 interface CommercialPaperViewProps {
   customers: Customer[];
@@ -223,7 +224,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
         <button
           type="button"
           onClick={() => setIsCreateModalOpen(true)}
-          className="min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold transition-all shadow-md self-start sm:self-auto cursor-pointer"
+          className="min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 bg-primary hover:bg-primary-hover text-slate-950 rounded-xl text-xs font-bold transition-all shadow-md self-start sm:self-auto cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Nouvel Effet</span>
@@ -453,12 +454,12 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
 
               <div>
                 <label className="font-bold text-on-surface-variant block mb-1">Date d'opération :</label>
-                <input
-                  type="date"
+                <DateInput
                   required
                   value={transitionDate}
-                  onChange={e => setTransitionDate(e.target.value)}
-                  className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-sky-500 focus:outline-none"
+                  onChange={setTransitionDate}
+                  valueFormat="ISO"
+                  className="w-full min-h-[44px]"
                 />
               </div>
 
@@ -472,7 +473,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] px-5 py-2 bg-sky-600 hover:bg-sky-700 text-white font-bold rounded-xl shadow-md transition-colors cursor-pointer"
+                  className="min-h-[44px] px-5 py-2 bg-primary hover:bg-primary-hover text-slate-950 font-bold rounded-xl shadow-md transition-colors cursor-pointer"
                 >
                   Confirmer
                 </button>
@@ -607,22 +608,22 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="font-bold text-on-surface-variant block mb-1">Date d'émission *</label>
-                  <input
-                    type="date"
+                  <DateInput
                     required
                     value={formIssueDate}
-                    onChange={e => setFormIssueDate(e.target.value)}
-                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-sky-500 focus:outline-none"
+                    onChange={setFormIssueDate}
+                    valueFormat="ISO"
+                    className="w-full min-h-[44px]"
                   />
                 </div>
                 <div>
                   <label className="font-bold text-on-surface-variant block mb-1">Date d'échéance *</label>
-                  <input
-                    type="date"
+                  <DateInput
                     required
                     value={formDueDate}
-                    onChange={e => setFormDueDate(e.target.value)}
-                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-sky-500 focus:outline-none"
+                    onChange={setFormDueDate}
+                    valueFormat="ISO"
+                    className="w-full min-h-[44px]"
                   />
                 </div>
               </div>
@@ -634,7 +635,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                   value={formNotes}
                   onChange={e => setFormNotes(e.target.value)}
                   placeholder="Observations..."
-                  className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl min-h-[44px] focus:border-sky-500 focus:outline-none"
+                  className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl min-h-[44px] focus:border-primary focus:outline-none"
                 />
               </div>
 
@@ -648,7 +649,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] px-5 py-2 bg-sky-600 hover:bg-sky-700 font-bold rounded-xl text-white shadow-md transition-colors cursor-pointer"
+                  className="min-h-[44px] px-5 py-2 bg-primary hover:bg-primary-hover font-bold rounded-xl text-slate-950 shadow-md transition-colors cursor-pointer"
                 >
                   Enregistrer l'Effet
                 </button>

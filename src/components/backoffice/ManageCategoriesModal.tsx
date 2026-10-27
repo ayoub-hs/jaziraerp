@@ -166,23 +166,23 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-xl max-w-xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden border border-slate-200 flex flex-col">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="bg-surface-container rounded-2xl shadow-xl max-w-xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden border border-surface-container-highest/60 flex flex-col">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between shrink-0">
+        <div className="px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-low flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
               <Layers className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-slate-900">Gestion Centrale des Catégories</h3>
-              <p className="text-pos-badge text-slate-500">Gérer les catégories avec renommage en cascade sur les familles et matières</p>
+              <h3 className="text-sm font-black text-on-surface">Gestion Centrale des Catégories</h3>
+              <p className="text-pos-badge text-on-surface-variant">Gérer les catégories avec renommage en cascade sur les familles et matières</p>
             </div>
           </div>
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-slate-200 text-slate-600 hover:text-slate-900 transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -191,22 +191,22 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
         {/* Content */}
         <div className="p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center gap-2">
+            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {successNotice && (
-            <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center gap-2">
+            <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs flex items-center gap-2">
               <Check className="w-4 h-4 shrink-0" />
               <span>{successNotice}</span>
             </div>
           )}
 
           {/* Add Category Form */}
-          <form onSubmit={handleCreateCategory} className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-            <label className="block text-pos-badge font-bold uppercase text-slate-700 tracking-wider">
+          <form onSubmit={handleCreateCategory} className="p-3 bg-surface-container-high rounded-xl border border-surface-container-highest/60 space-y-2">
+            <label className="block text-pos-badge font-bold uppercase text-on-surface-variant tracking-wider">
               Ajouter une Nouvelle Catégorie
             </label>
             <div className="flex gap-2">
@@ -216,19 +216,19 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                 placeholder="ex: Soin du linge, Désinfectants, Fragrances..."
                 value={newCatName}
                 onChange={e => setNewCatName(e.target.value)}
-                className="flex-1 text-xs font-semibold px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none bg-white"
+                className="flex-1 text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface placeholder:text-outline-variant/60"
               />
               <select
                 value={newCatType}
                 onChange={e => setNewCatType(e.target.value as any)}
-                className="text-xs font-semibold px-2.5 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none bg-white"
+                className="text-xs font-semibold px-2.5 py-2 border border-surface-container-highest/60 rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface"
               >
-                <option value="PRODUCT">Produits</option>
-                <option value="MATERIAL">Matières</option>
+                <option value="PRODUCT" className="bg-surface-container text-on-surface">Produits</option>
+                <option value="MATERIAL" className="bg-surface-container text-on-surface">Matières</option>
               </select>
               <button
                 type="submit"
-                className="px-3.5 py-2 bg-purple-700 hover:bg-purple-800 text-white font-bold rounded-lg text-xs flex items-center gap-1 shadow-sm transition-colors shrink-0"
+                className="px-3.5 py-2 bg-primary hover:bg-primary-hover text-slate-950 font-bold rounded-lg text-xs flex items-center gap-1 shadow-sm transition-colors shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Ajouter</span>
@@ -237,34 +237,34 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
           </form>
 
           {/* Categories List */}
-          <div className="border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 font-bold text-pos-caption text-slate-700 uppercase flex justify-between items-center">
+          <div className="border border-surface-container-highest/60 rounded-xl overflow-hidden">
+            <div className="px-3.5 py-2 bg-surface-container-high border-b border-surface-container-highest/60 font-bold text-pos-caption text-on-surface-variant uppercase flex justify-between items-center">
               <span>Toutes les Catégories ({categories.length})</span>
-              <span className="text-pos-badge text-slate-500 font-normal">Renommage en cascade automatique</span>
+              <span className="text-pos-badge text-on-surface-variant font-normal">Renommage en cascade automatique</span>
             </div>
 
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-surface-container-highest/60">
               {loading ? (
-                <div className="p-8 text-center text-slate-600 text-xs">Chargement des catégories...</div>
+                <div className="p-8 text-center text-on-surface-variant text-xs">Chargement des catégories...</div>
               ) : categories.length === 0 ? (
-                <div className="p-8 text-center text-slate-600 text-xs">Aucune catégorie trouvée.</div>
+                <div className="p-8 text-center text-on-surface-variant text-xs">Aucune catégorie trouvée.</div>
               ) : (
                 categories.map(cat => (
-                  <div key={cat.id || cat.name} className="p-3 hover:bg-slate-50 flex items-center justify-between gap-3 text-xs">
+                  <div key={cat.id || cat.name} className="p-3 hover:bg-surface-container-high/50 flex items-center justify-between gap-3 text-xs">
                     {editingCatName === cat.name ? (
                       <div className="flex-1 flex items-center gap-2">
                         <input
                           type="text"
                           value={renamedValue}
                           onChange={e => setRenamedValue(e.target.value)}
-                          className="flex-1 text-xs font-bold px-2.5 py-1.5 border border-purple-400 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none bg-white"
+                          className="flex-1 text-xs font-bold px-2.5 py-1.5 border border-primary rounded-lg focus:ring-2 focus:ring-primary outline-none bg-surface-container text-on-surface"
                           autoFocus
                         />
                         <button
                           type="button"
                           disabled={isRenaming}
                           onClick={() => handleSaveRename(cat.name)}
-                          className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg font-bold text-xs flex items-center gap-1 transition-colors"
+                          className="px-3 py-1.5 bg-primary hover:bg-primary-hover text-slate-950 rounded-lg font-bold text-xs flex items-center gap-1 transition-colors"
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>{isRenaming ? 'Enregistrement...' : 'Appliquer'}</span>
@@ -272,7 +272,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setEditingCatName(null)}
-                          className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-semibold text-xs transition-colors"
+                          className="px-2.5 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface rounded-lg font-semibold text-xs border border-surface-container-highest/60 transition-colors"
                         >
                           Annuler
                         </button>
@@ -280,30 +280,30 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                     ) : (
                       <>
                         <div className="flex-1 flex items-center gap-2 min-w-0">
-                          <span className="font-bold text-slate-900 truncate">{cat.name}</span>
+                          <span className="font-bold text-on-surface truncate">{cat.name}</span>
                           <span className={`px-2 py-0.5 rounded text-pos-badge font-bold shrink-0 ${
                             cat.type === 'PRODUCT'
-                              ? 'bg-blue-100 text-blue-900'
+                              ? 'bg-primary/20 text-primary'
                               : cat.type === 'MATERIAL'
-                              ? 'bg-amber-100 text-amber-900'
-                              : 'bg-purple-100 text-purple-900'
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-purple-500/20 text-purple-300'
                           }`}>
                             {cat.type === 'PRODUCT' ? 'PRODUIT' : cat.type === 'MATERIAL' ? 'MATIÈRE' : 'TOUT'}
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-3 text-slate-600 text-pos-badge shrink-0">
+                        <div className="flex items-center gap-3 text-on-surface-variant text-pos-badge shrink-0">
                           <span>
                             {cat.product_count > 0 && `${cat.product_count} produit${cat.product_count > 1 ? 's' : ''}`}
                             {cat.product_count > 0 && cat.material_count > 0 && ' • '}
                             {cat.material_count > 0 && `${cat.material_count} matière${cat.material_count > 1 ? 's' : ''}`}
-                            {cat.total_count === 0 && <span className="italic text-slate-500">Inutilisée</span>}
+                            {cat.total_count === 0 && <span className="italic text-on-surface-variant">Inutilisée</span>}
                           </span>
 
                           <button
                             type="button"
                             onClick={() => handleStartRename(cat)}
-                            className="p-1 hover:bg-purple-50 text-slate-400 hover:text-purple-600 rounded-lg transition-colors"
+                            className="p-1 hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface rounded-lg transition-colors"
                             title="Renommer en cascade"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
@@ -313,7 +313,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleDeleteCategory(cat)}
-                              className="p-1 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg transition-colors"
+                              className="p-1 hover:bg-rose-500/20 text-on-surface-variant hover:text-rose-400 rounded-lg transition-colors"
                               title="Supprimer la catégorie inutilisée"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -330,11 +330,11 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3 bg-slate-50/50 border-t border-slate-100 flex justify-end shrink-0">
+        <div className="px-5 py-3 bg-surface-container-low border-t border-surface-container-highest/60 flex justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-white border border-slate-200 text-slate-700 font-bold rounded-xl text-xs hover:bg-slate-100 transition-colors"
+            className="px-4 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface font-bold rounded-xl text-xs hover:bg-surface-container-highest transition-colors"
           >
             Fermer
           </button>

@@ -48,29 +48,29 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-100">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-surface-container-highest/60 text-on-surface animate-in fade-in zoom-in-95 duration-100">
         <div className="p-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
               <AlertTriangle className="w-5 h-5" />
             </div>
             <button
               onClick={onClose}
               disabled={isDeleting}
               aria-label="Fermer"
-              className="text-slate-600 hover:text-slate-900 min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-slate-100 transition-colors"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg text-slate-600 dark:text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
           <div>
-            <h3 className="text-base font-black text-slate-900">{title}</h3>
-            <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+            <h3 className="text-base font-black text-on-surface">{title}</h3>
+            <p className="text-xs text-on-surface-variant mt-1.5 leading-relaxed">
               {message || (
                 <>
-                  Êtes-vous sûr de vouloir supprimer {itemName ? <strong className="text-slate-800 font-bold">&quot;{itemName}&quot;</strong> : 'cet élément'} ?
+                  Êtes-vous sûr de vouloir supprimer {itemName ? <strong className="text-on-surface font-bold">&quot;{itemName}&quot;</strong> : 'cet élément'} ?
                   S'il est lié à des transactions historiques, il sera désactivé/archivé en toute sécurité.
                 </>
               )}
@@ -78,7 +78,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
           </div>
 
           {error && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-semibold">
+            <div className="p-2.5 bg-error-container/40 border border-error/40 rounded-xl text-error text-xs font-semibold">
               {error}
             </div>
           )}
@@ -88,7 +88,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={isDeleting}
-              className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors disabled:opacity-50"
+              className="flex-1 min-h-[44px] py-2.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 text-xs font-bold rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
             >
               Annuler
             </button>
@@ -96,7 +96,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
               type="button"
               onClick={handleConfirm}
               disabled={isDeleting}
-              className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5"
+              className="flex-1 min-h-[44px] py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5 cursor-pointer"
             >
               {isDeleting ? 'Suppression...' : confirmButtonText}
             </button>

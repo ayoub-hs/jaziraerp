@@ -149,19 +149,19 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-slate-200">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="bg-surface-container rounded-2xl shadow-xl w-full max-w-lg max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60">
         {/* Modal Header */}
-        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/50">
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-low">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
               <FlaskConical className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-slate-900">
+              <h3 className="text-sm font-black text-on-surface">
                 {materialToEdit ? 'Modifier la Matière / Emballage' : 'Ajouter une Matière ou Emballage'}
               </h3>
-              <p className="text-pos-badge text-slate-600">
+              <p className="text-pos-badge text-on-surface-variant">
                 {materialToEdit ? 'Mettre à jour les propriétés et coûts' : 'Enregistrer une nouvelle matière première, produit chimique ou emballage'}
               </p>
             </div>
@@ -169,7 +169,7 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-high transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -179,14 +179,14 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center gap-2">
+            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-on-surface-variant mb-1">
               Nom de la Matière *
             </label>
             <input
@@ -195,37 +195,37 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
               placeholder="ex. Acide sulfonique LABSA 96%, Flacon 1L PEHD..."
               value={name}
               onChange={e => setName(e.target.value)}
-              className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 outline-none"
+              className="w-full text-xs font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface placeholder:text-outline-variant/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
                 Catégorie *
               </label>
               <select
                 value={category}
                 onChange={e => setCategory(e.target.value)}
-                className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                className="w-full text-xs font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
               >
                 {COMMON_CATEGORIES.map(c => (
-                  <option key={c.value} value={c.value}>{c.label}</option>
+                  <option key={c.value} value={c.value} className="bg-surface-container text-on-surface">{c.label}</option>
                 ))}
               </select>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
                 Unité de Mesure *
               </label>
               <select
                 value={unit}
                 onChange={e => setUnit(e.target.value)}
-                className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                className="w-full text-xs font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
               >
                 {COMMON_UNITS.map(u => (
-                  <option key={u.value} value={u.value}>{u.label}</option>
+                  <option key={u.value} value={u.value} className="bg-surface-container text-on-surface">{u.label}</option>
                 ))}
               </select>
             </div>
@@ -233,7 +233,7 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
 
           {category === 'other' && (
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
                 Nom de la Catégorie Personnalisée *
               </label>
               <input
@@ -242,20 +242,20 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
                 placeholder="Entrez la catégorie personnalisée"
                 value={customCategory}
                 onChange={e => setCustomCategory(e.target.value)}
-                className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                className="w-full text-xs font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface placeholder:text-outline-variant/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
               />
             </div>
           )}
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
                 {materialToEdit ? 'Stock Actuel' : 'Stock Initial'}
               </label>
               {materialToEdit ? (
-                <div className="w-full text-xs font-bold font-mono px-3 py-2 border border-slate-200 rounded-xl bg-slate-50 text-slate-700 flex items-center justify-between">
+                <div className="w-full text-xs font-bold font-mono px-3 py-2 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface flex items-center justify-between">
                   <span>{stockQuantity} {unit}</span>
-                  <span className="text-pos-badge text-slate-600 font-normal">Ajuster via Inventaire</span>
+                  <span className="text-pos-badge text-on-surface-variant font-normal">Ajuster via Inventaire</span>
                 </div>
               ) : (
                 <input
@@ -264,13 +264,13 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
                   min="0"
                   value={stockQuantity}
                   onChange={e => setStockQuantity(e.target.value)}
-                  className="w-full text-xs font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                  className="w-full text-xs font-bold font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
                 />
               )}
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
                 Coût d'Achat Initial / Dernier (DT)
               </label>
               <input
@@ -279,15 +279,15 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
                 min="0"
                 value={latestPurchaseCost}
                 onChange={e => setLatestPurchaseCost(e.target.value)}
-                className="w-full text-xs font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                className="w-full text-xs font-bold font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
               />
-              <p className="text-pos-badge text-slate-600 mt-1">
+              <p className="text-pos-badge text-on-surface-variant mt-1">
                 Utilisé uniquement s'il n'y a pas d'achat cette année ; sinon le coût moyen des achats est appliqué.
               </p>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
                 Seuil d'Alerte Stock Bas
               </label>
               <input
@@ -296,41 +296,41 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
                 min="0"
                 value={lowStockThreshold}
                 onChange={e => setLowStockThreshold(e.target.value)}
-                className="w-full text-xs font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+                className="w-full text-xs font-bold font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-on-surface-variant mb-1">
               Fournisseur (Facultatif)
             </label>
             <select
               value={supplierId}
               onChange={e => setSupplierId(e.target.value)}
-              className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-none"
+              className="w-full text-xs font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
             >
-              <option value="">Aucun / Non spécifié</option>
+              <option value="" className="bg-surface-container text-on-surface">Aucun / Non spécifié</option>
               {suppliers.map(s => (
-                <option key={s.id} value={s.id}>{s.name}</option>
+                <option key={s.id} value={s.id} className="bg-surface-container text-on-surface">{s.name}</option>
               ))}
             </select>
           </div>
           </div>
 
           {/* Modal Footer */}
-          <div className="shrink-0 flex gap-2.5 px-5 py-3 border-t border-slate-100 bg-slate-50/50">
+          <div className="shrink-0 flex gap-2.5 px-5 py-3 border-t border-surface-container-highest/60 bg-surface-container-low">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors"
+              className="flex-1 py-2.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 font-bold rounded-xl text-xs transition-colors"
             >
               Annuler
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 py-2.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
+              className="flex-1 py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
             >
               <FlaskConical className="w-4 h-4" />
               <span>{isSubmitting ? 'Enregistrement...' : (materialToEdit ? 'Enregistrer' : 'Créer la matière')}</span>
