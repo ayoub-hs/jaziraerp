@@ -1360,13 +1360,22 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                         }`}
                       >
                         <td className="py-2.5 px-3.5 font-bold text-on-surface">
-                          <div className="flex items-center gap-1.5">
-                            <span>{p.name}</span>
-                            {p.active === 0 && (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-surface-container-highest text-on-surface-variant uppercase">
-                                Inactif
-                              </span>
-                            )}
+                          <div className="flex items-center gap-2">
+                            {p.image_url ? (
+                              <img
+                                src={p.image_url}
+                                alt={p.name}
+                                className="w-8 h-8 rounded-lg object-cover border border-surface-container-highest shrink-0"
+                              />
+                            ) : null}
+                            <div className="flex items-center gap-1.5">
+                              <span>{p.name}</span>
+                              {p.active === 0 && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-surface-container-highest text-on-surface-variant uppercase">
+                                  Inactif
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </td>
                         <td className="py-2.5 px-3 text-on-surface-variant">{p.category}</td>

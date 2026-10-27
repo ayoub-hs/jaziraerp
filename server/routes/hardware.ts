@@ -415,6 +415,92 @@ export function printHardwareReceipt(payload: Buffer | Uint8Array): {
 }
 
 /**
+ * Checks barcode scanner hardware status (USB HID scanner or serial wedge)
+ */
+export function checkScannerStatus(): {
+  connected: boolean;
+  device_name: string | null;
+  type: string;
+} {
+  if (process.env.HARDWARE_DISABLED === '1') {
+    return {
+      connected: false,
+      device_name: null,
+      type: 'none'
+    };
+  }
+
+  // 1. Check /sys/class/input/input*/name for scanner/barcode devices
+  try {
+    const inputDir = '/sys/class/input';
+    if (fs.existsSync(inputDir)) {
+      const entries = fs.readdirSync(inputDir);
+      const scannerKeywords = [
+        'barcode', 'scanner', 'symbol', 'zebra', 'honeywell',
+        'datalogic', 'netum', 'eyoyo', 'inateck', 'tera'
+      ];
+      for (const entry of entries) {
+        if (entry.startsWith('input')) {
+          const nameFile = path.join(inputDir, entry, 'name');
+          if (fs.existsSync(nameFile)) {
+            const devName = fs.readFileSync(nameFile, 'utf-8').trim();
+            const lower = devName.toLowerCase();
+            if (scannerKeywords.some(kw => lower.includes(kw))) {
+              return {
+                connected: true,
+                device_name: devName,
+                type: 'usb_hid'
+              };
+            }
+          }
+        }
+      }
+    }
+  } catch {}
+
+  // 2. Check /dev/input/by-id for barcode/scanner devices
+  try {
+    const byIdDir = '/dev/input/by-id';
+    if (fs.existsSync(byIdDir)) {
+      const files = fs.readdirSync(byIdDir);
+      for (const file of files) {
+        const lower = file.toLowerCase();
+        if (
+          lower.includes('barcode') ||
+          lower.includes('scanner') ||
+          lower.includes('symbol') ||
+          lower.includes('zebra') ||
+          lower.includes('honeywell') ||
+          lower.includes('datalogic') ||
+          lower.includes('netum')
+        ) {
+          return {
+            connected: true,
+            device_name: file,
+            type: 'usb_hid'
+          };
+        }
+      }
+    }
+  } catch {}
+
+  return {
+    connected: false,
+    device_name: null,
+    type: 'none'
+  };
+}
+
+/**
+ * GET /api/hardware/scanner/status
+ * Returns detected barcode scanner hardware information
+ */
+hardwareRouter.get('/scanner/status', (req: Request, res: Response) => {
+  const status = checkScannerStatus();
+  res.json(status);
+});
+
+/**
  * GET /api/hardware/printer/status
  * Returns detected printer hardware information
  */

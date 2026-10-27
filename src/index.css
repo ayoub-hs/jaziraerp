@@ -90,6 +90,7 @@ html, body, #root {
   .printable-statement,
   .printable-statement *,
   .printable-slip,
+  .printable-slip *,
   .printable-barcode,
   .printable-barcode *,
   .printable-z-report,

@@ -768,6 +768,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       setRetailPrice('3.500');
       setWholesalePrice('2.800');
       setCostReference('0.000');
+      setImageUrl('');
       setPendingPacks([]);
       onSuccess();
       onClose();

@@ -103,6 +103,26 @@ export default function App() {
   useEffect(() => {
     loadAllData();
     fetchShopInfo();
+
+    const checkScheduledCashier = () => {
+      fetch('/api/cashiers/active-scheduled')
+        .then(r => r.json())
+        .then(data => {
+          if (data?.scheduled && data.cashier) {
+            setCurrentCashier(prev => {
+              if (prev?.id === data.cashier.id) return prev;
+              try {
+                localStorage.setItem('aljazira_current_cashier', JSON.stringify(data.cashier));
+              } catch {}
+              return data.cashier;
+            });
+          }
+        })
+        .catch(() => {});
+    };
+
+    checkScheduledCashier();
+
     fetch('/api/cashiers')
       .then(r => r.json())
       .then(cashiers => {
@@ -118,6 +138,10 @@ export default function App() {
         }
       })
       .catch(() => {});
+
+    // Periodic check every 60 seconds to switch when an automatic shift begins
+    const cashierShiftInterval = setInterval(checkScheduledCashier, 60000);
+    return () => clearInterval(cashierShiftInterval);
   }, []);
 
   // Responsive default view detection (if mobile screen on load, default to MOBILE_REGISTER)

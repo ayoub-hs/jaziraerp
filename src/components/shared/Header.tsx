@@ -618,7 +618,7 @@ export const Header: React.FC<HeaderProps> = ({
               <Usb className="w-3.5 h-3.5 text-secondary" />
             )}
             <span className="hidden xl:inline">
-              {printerHardwareInfo?.connected ? 'Imprimante Prête' : usbStatus.isConnected ? 'USB Prêt' : 'Imprimante'}
+              {printerHardwareInfo?.connected ? 'Imprimante Prête' : usbStatus.isConnected ? 'USB Prêt' : 'Imprimante Non Branchée'}
             </span>
           </button>
 

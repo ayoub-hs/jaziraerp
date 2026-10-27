@@ -97,6 +97,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   // Live Hardware State
   const [printerConnected, setPrinterConnected] = useState<boolean | null>(null);
   const [drawerConnected, setDrawerConnected] = useState<boolean | null>(null);
+  const [scannerHardwareConnected, setScannerHardwareConnected] = useState<boolean | null>(null);
   const [isScannerPaused, setIsScannerPaused] = useState<boolean>(scannerService.isPaused());
 
   useEffect(() => {
@@ -122,6 +123,11 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         .then(res => res.json())
         .then(d => setDrawerConnected(!!d?.connected))
         .catch(() => setDrawerConnected(false));
+
+      fetch('/api/hardware/scanner/status')
+        .then(res => res.json())
+        .then(d => setScannerHardwareConnected(!!d?.connected))
+        .catch(() => setScannerHardwareConnected(false));
 
       setIsScannerPaused(scannerService.isPaused());
     };
@@ -685,15 +691,35 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
             {/* Laser Scanner Active Badge */}
             <div
               className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border shadow-xs shrink-0 ${
-                !isScannerPaused
-                  ? 'bg-surface-container-lowest text-primary border-surface-container-high'
-                  : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                scannerHardwareConnected
+                  ? !isScannerPaused
+                    ? 'bg-surface-container-lowest text-primary border-surface-container-high'
+                    : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                  : 'bg-surface-container text-on-surface-variant border-surface-container-high'
               }`}
-              title={!isScannerPaused ? 'Scanner code-barres USB actif' : 'Scanner code-barres en pause'}
+              title={
+                scannerHardwareConnected
+                  ? !isScannerPaused
+                    ? 'Scanner code-barres USB matériel branché et actif'
+                    : 'Scanner code-barres en pause'
+                  : 'Scanner USB non branché (saisie manuelle ou caméra active)'
+              }
             >
-              <BarcodeIcon className={`w-4 h-4 ${!isScannerPaused ? 'animate-pulse text-primary' : 'text-amber-400'}`} />
+              <BarcodeIcon
+                className={`w-4 h-4 ${
+                  scannerHardwareConnected
+                    ? !isScannerPaused
+                      ? 'animate-pulse text-primary'
+                      : 'text-amber-400'
+                    : 'text-on-surface-variant/60'
+                }`}
+              />
               <span className="text-[10px] uppercase tracking-wider font-bold">
-                {!isScannerPaused ? 'Scanner Actif' : 'Scanner en Pause'}
+                {scannerHardwareConnected
+                  ? !isScannerPaused
+                    ? 'Scanner Branché'
+                    : 'Scanner en Pause'
+                  : 'Scanner Non Branché'}
               </span>
             </div>
 
@@ -862,29 +888,29 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
               type="button"
               onClick={onPopDrawer}
               className="flex items-center gap-1.5 hover:text-on-surface transition-colors cursor-pointer"
-              title="Cliquer pour éjecter le tiroir-caisse (ou F8)"
+              title={drawerConnected ? "Cliquer pour éjecter le tiroir-caisse (ou F8)" : "Tiroir-caisse non branché"}
             >
               <span
                 className={`w-2 h-2 rounded-full ${
-                  drawerConnected ? 'bg-primary animate-pulse' : 'bg-amber-400'
+                  drawerConnected ? 'bg-primary animate-pulse' : 'bg-surface-container-highest border border-on-surface-variant/40'
                 }`}
               ></span>
               <span className={drawerConnected ? 'text-on-surface font-medium' : 'text-on-surface-variant'}>
-                {drawerConnected ? 'Tiroir caisse prêt' : 'Tiroir caisse non détecté'}
+                {drawerConnected ? 'Tiroir caisse prêt' : 'Tiroir caisse non branché'}
               </span>
             </button>
             <span>•</span>
             <span
               className="flex items-center gap-1.5"
-              title={printerConnected ? 'Imprimante thermique connectée' : 'Imprimante thermique déconnectée'}
+              title={printerConnected ? 'Imprimante thermique connectée' : 'Imprimante thermique non branchée'}
             >
               <Printer
                 className={`w-3.5 h-3.5 ${
-                  printerConnected ? 'text-secondary' : 'text-amber-400'
+                  printerConnected ? 'text-secondary' : 'text-on-surface-variant/60'
                 }`}
               />
               <span className={printerConnected ? 'text-on-surface font-medium' : 'text-on-surface-variant'}>
-                {printerConnected ? 'Imprimante prête' : 'Imprimante hors ligne'}
+                {printerConnected ? 'Imprimante prête' : 'Imprimante non branchée'}
               </span>
             </span>
           </div>

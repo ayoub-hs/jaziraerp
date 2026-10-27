@@ -57,33 +57,33 @@ export const BarcodeLabelPrinter: React.FC<BarcodeLabelPrinterProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:static print:overflow-visible">
-      <div className="bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col border border-slate-200 print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:static print:overflow-visible">
+      <div className="bg-surface-container rounded-2xl shadow-xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col border border-surface-container-highest/60 text-on-surface print:bg-white print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none">
         {/* Modal Header */}
-        <div className="shrink-0 bg-slate-900 text-white px-6 py-4 flex items-center justify-between print:hidden">
+        <div className="shrink-0 bg-surface-container-high text-on-surface px-6 py-4 flex items-center justify-between border-b border-surface-container-highest/60 print:hidden">
           <div className="flex items-center gap-2">
-            <BarcodeIcon className="w-5 h-5 text-emerald-400" />
+            <BarcodeIcon className="w-5 h-5 text-primary" />
             <h2 className="text-base font-bold">Imprimer les Étiquettes Code-barres Code-128</h2>
           </div>
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-highest transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Configuration Bar */}
-        <div className="shrink-0 p-4 bg-slate-50 border-b border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3 print:hidden">
+        <div className="shrink-0 p-4 bg-surface-container-high/60 border-b border-surface-container-highest/60 grid grid-cols-1 sm:grid-cols-2 gap-3 print:hidden">
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-on-surface-variant mb-1">
               Sélectionner l'article *
             </label>
             <select
               value={selectedProductId}
               onChange={e => setSelectedProductId(e.target.value)}
-              className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+              className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface"
             >
               {products.map(p => (
                 <option key={p.id} value={p.id}>
@@ -94,7 +94,7 @@ export const BarcodeLabelPrinter: React.FC<BarcodeLabelPrinterProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1">
+            <label className="block text-xs font-bold text-on-surface-variant mb-1">
               Nombre d'étiquettes à imprimer
             </label>
             <input
@@ -103,13 +103,13 @@ export const BarcodeLabelPrinter: React.FC<BarcodeLabelPrinterProps> = ({
               max="200"
               value={copies}
               onChange={e => setCopies(Math.max(1, parseInt(e.target.value) || 1))}
-              className="w-full text-xs font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+              className="w-full text-xs font-bold font-mono px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface"
             />
           </div>
         </div>
 
         {/* Printable Label Grid Preview */}
-        <div className="p-6 overflow-y-auto flex-1 min-h-0 bg-slate-100 flex justify-center">
+        <div className="p-6 overflow-y-auto flex-1 min-h-0 bg-surface-container-lowest flex justify-center">
           {selectedProduct ? (
             <div
               ref={containerRef}
@@ -146,25 +146,25 @@ export const BarcodeLabelPrinter: React.FC<BarcodeLabelPrinterProps> = ({
               ))}
             </div>
           ) : (
-            <div className="py-12 text-center text-xs text-slate-600">
+            <div className="py-12 text-center text-xs text-on-surface-variant">
               Sélectionnez un article ci-dessus pour générer les étiquettes.
             </div>
           )}
         </div>
 
         {/* Modal Actions */}
-        <div className="shrink-0 p-4 bg-white border-t border-slate-200 flex justify-end gap-3 print:hidden">
+        <div className="shrink-0 p-4 bg-surface-container border-t border-surface-container-highest/60 flex justify-end gap-3 print:hidden">
           <button
             type="button"
             onClick={onClose}
-            className="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors"
+            className="py-2.5 px-4 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold rounded-xl text-xs transition-colors cursor-pointer min-h-[44px]"
           >
             Annuler
           </button>
           <button
             type="button"
             onClick={handlePrint}
-            className="py-2.5 px-5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl text-xs shadow transition-colors flex items-center gap-2"
+            className="py-2.5 px-5 bg-primary hover:bg-primary-hover text-on-primary font-bold rounded-xl text-xs shadow transition-colors flex items-center gap-2 cursor-pointer min-h-[44px]"
           >
             <Printer className="w-4 h-4" />
             Imprimer {copies} étiquettes

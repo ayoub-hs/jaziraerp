@@ -43,24 +43,24 @@ export const PreparationSlipModal: React.FC<PreparationSlipModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:static print:overflow-visible">
+      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-3xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface animate-in fade-in zoom-in-95 duration-150 print:bg-white print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none">
         {/* Modal Controls (Hidden in Print) */}
-        <div className="shrink-0 flex items-center justify-between px-5 py-3 border-b border-slate-100 bg-slate-50/50 print:hidden">
+        <div className="shrink-0 flex items-center justify-between px-5 py-3 border-b border-surface-container-highest/60 bg-surface-container-high print:hidden">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-primary/20 text-primary flex items-center justify-center">
               <ClipboardList className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-slate-900">Fiche de Préparation</h3>
-              <p className="text-[11px] font-mono text-slate-500">{order.order_number}</p>
+              <h3 className="text-sm font-black text-on-surface">Fiche de Préparation</h3>
+              <p className="text-[11px] font-mono text-on-surface-variant">{order.order_number}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handlePrint}
-              className="min-h-[44px] flex items-center gap-2 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-colors shadow-sm"
+              className="min-h-[44px] flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary rounded-xl text-xs font-bold transition-colors shadow-sm cursor-pointer"
               aria-label="Imprimer la fiche"
             >
               <Printer className="w-4 h-4" />
@@ -70,7 +70,7 @@ export const PreparationSlipModal: React.FC<PreparationSlipModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Fermer"
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-100 transition-colors"
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-highest transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -78,8 +78,8 @@ export const PreparationSlipModal: React.FC<PreparationSlipModalProps> = ({
         </div>
 
         {/* Printable Preparation Slip Area */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-6 sm:p-8 bg-white print:p-0 print:overflow-visible">
-          <div className="printable-slip max-w-2xl mx-auto space-y-6 text-slate-900">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 bg-surface-container-lowest flex justify-center print:p-0 print:bg-white print:overflow-visible">
+          <div className="printable-slip max-w-2xl w-full bg-white p-6 sm:p-8 rounded-xl border border-slate-300 shadow-md space-y-6 text-slate-900 print:w-full print:max-w-none print:shadow-none print:border-none print:p-0">
             {/* Header */}
             <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
               <div>
