@@ -31,20 +31,23 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [isSetupMode, setIsSetupMode] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
       setPin('');
       setError(null);
       setSelectedCashier(currentCashier);
+      setIsSetupMode(Boolean(currentCashier && (currentCashier.has_pin === 0 || currentCashier.has_pin === false)));
       fetch('/api/cashiers')
-        .then(res => res.json())
+        .then(res => res.json().catch(() => []))
         .then(data => {
           if (Array.isArray(data)) {
             const active = data.filter((c: Cashier) => c.active !== 0);
             setCashiers(active);
             if (!currentCashier && active.length > 0) {
               setSelectedCashier(active[0]);
+              setIsSetupMode(active[0].has_pin === 0 || active[0].has_pin === false);
             }
           }
         })
@@ -85,17 +88,47 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
     setLoading(true);
     setError(null);
     try {
+      // 1. If in PIN setup mode, create/set the PIN first
+      if (isSetupMode) {
+        const res = await fetch('/api/cashiers/set-pin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            cashier_id: selectedCashier.id,
+            id: selectedCashier.id,
+            pin: pin
+          })
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.error || 'Impossible de configurer le code PIN.');
+        }
+
+        onSelectCashier(data.cashier || { ...selectedCashier, has_pin: 1 });
+        onClose();
+        return;
+      }
+
+      // 2. Normal PIN verification
       const res = await fetch('/api/cashiers/verify-pin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          cashier_id: selectedCashier.id,
           id: selectedCashier.id,
           pin: pin
         })
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (data.needs_pin_setup) {
+          setIsSetupMode(true);
+          setError("Ce caissier n'a pas encore de code PIN. Veuillez définir un code PIN à 4 chiffres.");
+          setPin('');
+          return;
+        }
         throw new Error(data.error || 'Code PIN invalide.');
       }
 
@@ -150,6 +183,7 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
                       setSelectedCashier(c);
                       setPin('');
                       setError(null);
+                      setIsSetupMode(c.has_pin === 0 || c.has_pin === false);
                     }}
                     className={`min-h-[48px] p-2.5 rounded-xl border text-left transition-all flex items-center justify-between ${
                       isSelected
@@ -159,7 +193,9 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
                   >
                     <div className="truncate">
                       <div className="text-xs font-bold truncate">{c.name}</div>
-                      <div className="text-pos-badge text-on-surface-variant/70 font-mono">{c.role}</div>
+                      <div className="text-pos-badge text-on-surface-variant/70 font-mono">
+                        {c.role} {c.has_pin === 0 || c.has_pin === false ? '• Sans PIN' : ''}
+                      </div>
                     </div>
                     {isSelected && <Check className="w-4 h-4 text-primary shrink-0" />}
                   </button>
@@ -176,8 +212,13 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
           {/* PIN display dots */}
           <div className="text-center py-1">
             <span className="text-xs font-bold text-on-surface-variant block mb-1">
-              Code PIN (4 chiffres)
+              {isSetupMode ? 'Définir un nouveau code PIN (4 chiffres)' : 'Code PIN (4 chiffres)'}
             </span>
+            {isSetupMode && (
+              <span className="inline-block px-2 py-0.5 mb-1.5 text-[10px] font-bold rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                Profil sans code PIN — Initialisation requise
+              </span>
+            )}
             <div className="flex justify-center gap-3">
               {[0, 1, 2, 3].map(i => (
                 <div
@@ -241,7 +282,11 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
             className="w-full min-h-[50px] bg-primary hover:opacity-90 disabled:bg-surface-container-high disabled:text-on-surface-variant/40 text-slate-950 font-headline font-bold rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-sm"
           >
             <KeyRound className="w-4 h-4" />
-            <span>{loading ? 'Vérification...' : 'Valider et basculer'}</span>
+            <span>
+              {loading
+                ? (isSetupMode ? 'Configuration...' : 'Vérification...')
+                : (isSetupMode ? 'Créer le code PIN et basculer' : 'Valider et basculer')}
+            </span>
           </button>
         </div>
       </div>

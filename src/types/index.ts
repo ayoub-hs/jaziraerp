@@ -353,6 +353,7 @@ export interface Cashier {
   pin?: string;
   role: 'CASHIER' | 'MANAGER' | 'ADMIN';
   active: number;
+  has_pin?: number | boolean;
   created_at: string;
 }
 

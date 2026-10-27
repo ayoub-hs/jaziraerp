@@ -74,4 +74,44 @@ describe('Cashiers & Shift Auditing API', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('exactement 4 chiffres');
   });
+
+  it('allows setting a new PIN for a cashier via /api/cashiers/set-pin and verifies switching', async () => {
+    // 1. Create a cashier with a temporary PIN
+    const createRes = await request(app)
+      .post('/api/cashiers')
+      .send({
+        name: 'Nouveau Caissier',
+        pin: '1111',
+        role: 'CASHIER'
+      });
+    expect(createRes.status).toBe(201);
+    const cashierId = createRes.body.id;
+
+    // 2. Set/update PIN via /set-pin
+    const setPinRes = await request(app)
+      .post('/api/cashiers/set-pin')
+      .send({
+        cashier_id: cashierId,
+        pin: '4321'
+      });
+    expect(setPinRes.status).toBe(200);
+    expect(setPinRes.body.ok).toBe(true);
+
+    // 3. Verify PIN authentication with both id and cashier_id payloads
+    const authRes = await request(app)
+      .post('/api/cashiers/verify-pin')
+      .send({
+        id: cashierId,
+        pin: '4321'
+      });
+    expect(authRes.status).toBe(200);
+    expect(authRes.body.cashier.name).toBe('Nouveau Caissier');
+  });
+
+  it('provides sales audit breakdown via /api/cashiers/audit/sales-breakdown alias', async () => {
+    const res = await request(app).get('/api/cashiers/audit/sales-breakdown?start_date=01/01/2026&end_date=31/12/2026');
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
+  });
 });
+

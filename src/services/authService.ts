@@ -243,7 +243,7 @@ export class AuthService {
     try {
       const res = await fetch('/api/auth/status');
       if (res.ok) {
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (data.locked && !this.locked) {
           this.setLockedState(true);
         }
@@ -294,7 +294,7 @@ export class AuthService {
         });
 
         if (res.ok) {
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           // Cache salted PBKDF2 locally so offline unlock works
           if (typeof localStorage !== 'undefined') {
             if (data.shop_name) {
