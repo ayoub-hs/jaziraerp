@@ -53,7 +53,11 @@ export function seedDevDatabase(targetDbPath?: string) {
     { id: 'cat-resale-goods', name: 'Articles de Revente' },
   ];
   for (const c of categories) {
-    db.prepare(`INSERT OR REPLACE INTO categories (id, name, type, created_at) VALUES (?, ?, 'PRODUCT', ?)`).run(c.id, c.name, now);
+    db.prepare(`
+      INSERT INTO categories (id, name, type, created_at)
+      VALUES (?, ?, 'PRODUCT', ?)
+      ON CONFLICT(id) DO UPDATE SET name = excluded.name, type = excluded.type
+    `).run(c.id, c.name, now);
   }
 
   // Containers
@@ -63,7 +67,15 @@ export function seedDevDatabase(targetDbPath?: string) {
     { id: 'ct-3', name: 'Fût Métallique Industriel 200L', capacity: 200.0, stock: 12 },
   ];
   for (const ct of containers) {
-    db.prepare(`INSERT OR REPLACE INTO container_types (id, name, capacity_liters, stock_quantity, active, created_at) VALUES (?, ?, ?, ?, 1, ?)`).run(ct.id, ct.name, ct.capacity, ct.stock, now);
+    db.prepare(`
+      INSERT INTO container_types (id, name, capacity_liters, stock_quantity, active, created_at)
+      VALUES (?, ?, ?, ?, 1, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        capacity_liters = excluded.capacity_liters,
+        stock_quantity = excluded.stock_quantity,
+        active = 1
+    `).run(ct.id, ct.name, ct.capacity, ct.stock, now);
   }
 
   // Product Families
@@ -80,7 +92,16 @@ export function seedDevDatabase(targetDbPath?: string) {
     { id: 'fam-degraissant', name: 'Dégraissant Universel Cuisine Multi-Surfaces', cat: 'cat-detergents', type: 'MANUFACTURED' },
   ];
   for (const f of families) {
-    db.prepare(`INSERT OR REPLACE INTO product_families (id, name, category, type, active, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)`).run(f.id, f.name, f.cat, f.type, now, now);
+    db.prepare(`
+      INSERT INTO product_families (id, name, category, type, active, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        category = excluded.category,
+        type = excluded.type,
+        active = excluded.active,
+        updated_at = excluded.updated_at
+    `).run(f.id, f.name, f.cat, f.type, now, now);
   }
 
   // 40 Realistic Products
@@ -129,18 +150,37 @@ export function seedDevDatabase(targetDbPath?: string) {
 
   for (const p of productList) {
     db.prepare(`
-      INSERT OR REPLACE INTO products (id, family_id, name, size_label, barcode, stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price, container_type_id, active, created_at, updated_at)
+      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price, container_type_id, active, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        family_id = excluded.family_id,
+        name = excluded.name,
+        size_label = excluded.size_label,
+        barcode = excluded.barcode,
+        stock_quantity = excluded.stock_quantity,
+        low_stock_threshold = excluded.low_stock_threshold,
+        cost_reference = excluded.cost_reference,
+        retail_price = excluded.retail_price,
+        wholesale_price = excluded.wholesale_price,
+        container_type_id = excluded.container_type_id,
+        active = 1,
+        updated_at = excluded.updated_at
     `).run(p.id, p.fam, p.name, p.size, p.bar, p.stock, p.low, p.cost, p.retail, p.wholesale, p.ct, now, now);
   }
 
   // Pack sizes
   db.prepare(`
-    INSERT OR REPLACE INTO product_pack_sizes (id, product_id, pack_label, multiplier, price_override, barcode)
+    INSERT INTO product_pack_sizes (id, product_id, pack_label, multiplier, price_override, barcode)
     VALUES 
       ('pack-1-6', 'prod-01', 'Carton de 6 bouteilles', 6, 13.500, '619100000001-6'),
       ('pack-1-12', 'prod-01', 'Carton de 12 bouteilles', 12, 26.000, '619100000001-12'),
       ('pack-5-12', 'prod-05', 'Carton de 12 bidons 1L', 12, 35.000, '619100000005-12')
+    ON CONFLICT(id) DO UPDATE SET
+      product_id = excluded.product_id,
+      pack_label = excluded.pack_label,
+      multiplier = excluded.multiplier,
+      price_override = excluded.price_override,
+      barcode = excluded.barcode
   `).run();
 
   // Customers
@@ -155,68 +195,146 @@ export function seedDevDatabase(targetDbPath?: string) {
 
   for (const c of customersList) {
     db.prepare(`
-      INSERT OR REPLACE INTO customers (id, name, phone, address, type, reseller_discount_percent, wallet_balance, active, created_at, updated_at)
+      INSERT INTO customers (id, name, phone, address, type, reseller_discount_percent, wallet_balance, active, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        phone = excluded.phone,
+        address = excluded.address,
+        type = excluded.type,
+        reseller_discount_percent = excluded.reseller_discount_percent,
+        wallet_balance = excluded.wallet_balance,
+        active = 1,
+        updated_at = excluded.updated_at
     `).run(c.id, c.name, c.phone, c.addr, c.type, c.discount, c.wallet, now, now);
   }
 
   // Debt ticket
   db.prepare(`
-    INSERT OR REPLACE INTO customer_debt_tickets (id, ticket_number, customer_id, sale_id, date, total_amount, remaining_amount, status, created_at, updated_at)
+    INSERT INTO customer_debt_tickets (id, ticket_number, customer_id, sale_id, date, total_amount, remaining_amount, status, created_at, updated_at)
     VALUES ('ticket-debt-1', 'CR-202610-001', 'cust-1', NULL, ?, 450.000, 280.000, 'PARTIALLY_PAID', ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      ticket_number = excluded.ticket_number,
+      customer_id = excluded.customer_id,
+      total_amount = excluded.total_amount,
+      remaining_amount = excluded.remaining_amount,
+      status = excluded.status,
+      updated_at = excluded.updated_at
   `).run(yesterday, yesterday, now);
 
   // Suppliers & Purchases
   db.prepare(`
-    INSERT OR REPLACE INTO suppliers (id, name, phone, address, active, created_at, updated_at)
+    INSERT INTO suppliers (id, name, phone, address, active, created_at, updated_at)
     VALUES 
       ('sup-1', 'Fournisseur Plastique & Emballage Tunis', '+216 71 888 999', 'Z.I. Ben Arous', 1, ?, ?),
       ('sup-2', 'Chimie Industrielle Du Sud Sfax', '+216 74 222 333', 'Route de Gabès km 3, Sfax', 1, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      phone = excluded.phone,
+      address = excluded.address,
+      active = 1,
+      updated_at = excluded.updated_at
   `).run(now, now, now, now);
 
   db.prepare(`
-    INSERT OR REPLACE INTO purchases (id, purchase_number, supplier_id, date, total_amount, payment_status, notes, created_at)
+    INSERT INTO purchases (id, purchase_number, supplier_id, date, total_amount, payment_status, notes, created_at)
     VALUES ('pur-1', 'ACH-202610-001', 'sup-1', ?, 1200.000, 'CREDIT', 'Facture emballages bidons 5L et fûts 20L', ?)
+    ON CONFLICT(id) DO UPDATE SET
+      purchase_number = excluded.purchase_number,
+      supplier_id = excluded.supplier_id,
+      date = excluded.date,
+      total_amount = excluded.total_amount,
+      payment_status = excluded.payment_status,
+      notes = excluded.notes
   `).run(yesterday, yesterday);
 
   db.prepare(`
-    INSERT OR REPLACE INTO supplier_debt_tickets (id, ticket_number, supplier_id, purchase_id, date, total_amount, remaining_amount, status, created_at, updated_at)
+    INSERT INTO supplier_debt_tickets (id, ticket_number, supplier_id, purchase_id, date, total_amount, remaining_amount, status, created_at, updated_at)
     VALUES ('sup-ticket-1', 'DET-FOURN-001', 'sup-1', 'pur-1', ?, 1200.000, 600.000, 'PARTIALLY_PAID', ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      ticket_number = excluded.ticket_number,
+      supplier_id = excluded.supplier_id,
+      purchase_id = excluded.purchase_id,
+      total_amount = excluded.total_amount,
+      remaining_amount = excluded.remaining_amount,
+      status = excluded.status,
+      updated_at = excluded.updated_at
   `).run(yesterday, yesterday, now);
 
   // Raw Materials
   db.prepare(`
-    INSERT OR REPLACE INTO raw_materials (id, name, category, unit, stock_quantity, latest_supplier_id, latest_purchase_cost, low_stock_threshold, active, created_at, updated_at)
+    INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_supplier_id, latest_purchase_cost, low_stock_threshold, active, created_at, updated_at)
     VALUES 
       ('mat-1', 'Tensioactif SLES 70% Sulfat', 'surfactant', 'kg', 450.0, 'sup-2', 3.800, 50.0, 1, ?, ?),
       ('mat-2', 'Parfum Citron Concentré Huileux', 'fragrance', 'L', 28.0, 'sup-2', 42.000, 5.0, 1, ?, ?),
       ('mat-3', 'Flacon PEHD Blanc 1L avec Poignée', 'bottle', 'pcs', 1200.0, 'sup-1', 0.450, 200.0, 1, ?, ?),
       ('mat-4', 'Bouchon Sécurité Enfant 28mm Rouge', 'cap', 'pcs', 2500.0, 'sup-1', 0.080, 500.0, 1, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      category = excluded.category,
+      unit = excluded.unit,
+      stock_quantity = excluded.stock_quantity,
+      latest_supplier_id = excluded.latest_supplier_id,
+      latest_purchase_cost = excluded.latest_purchase_cost,
+      low_stock_threshold = excluded.low_stock_threshold,
+      active = 1,
+      updated_at = excluded.updated_at
   `).run(now, now, now, now, now, now, now, now);
 
   // Formulations
   db.prepare(`
-    INSERT OR REPLACE INTO formulations (id, name, notes, base_yield_quantity, base_yield_unit, created_at, updated_at)
+    INSERT INTO formulations (id, name, notes, base_yield_quantity, base_yield_unit, created_at, updated_at)
     VALUES ('form-1', 'Formule Liquide Vaisselle Standard 1000L', 'Recette certifiée pH neutre', 1000.0, 'L', ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      notes = excluded.notes,
+      base_yield_quantity = excluded.base_yield_quantity,
+      base_yield_unit = excluded.base_yield_unit,
+      updated_at = excluded.updated_at
   `).run(now, now);
 
   // Register Sessions (Closed session from yesterday, and 1 open session)
   db.prepare(`
-    INSERT OR REPLACE INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, closed_at, counted_cash, expected_cash, difference, status, notes)
+    INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, closed_at, counted_cash, expected_cash, difference, status, notes)
     VALUES ('sess-closed-1', 'SESS-20261009-001', 'Countertop', ?, 200.000, ?, 480.000, 480.000, 0.000, 'CLOSED', 'Session clôturée avec succès')
+    ON CONFLICT(id) DO UPDATE SET
+      session_number = excluded.session_number,
+      counter_name = excluded.counter_name,
+      opened_at = excluded.opened_at,
+      opening_cash = excluded.opening_cash,
+      closed_at = excluded.closed_at,
+      counted_cash = excluded.counted_cash,
+      expected_cash = excluded.expected_cash,
+      difference = excluded.difference,
+      status = excluded.status,
+      notes = excluded.notes
   `).run(yesterday, yesterday);
 
   db.prepare(`
-    INSERT OR REPLACE INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, closed_at, counted_cash, expected_cash, difference, status, notes)
+    INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, closed_at, counted_cash, expected_cash, difference, status, notes)
     VALUES ('sess-counter-1', 'SESS-20261010-001', 'Countertop', ?, 150.000, NULL, NULL, 150.000, 0, 'OPEN', 'Ouverture caisse comptoir')
+    ON CONFLICT(id) DO UPDATE SET
+      session_number = excluded.session_number,
+      counter_name = excluded.counter_name,
+      opened_at = excluded.opened_at,
+      opening_cash = excluded.opening_cash,
+      expected_cash = excluded.expected_cash,
+      status = excluded.status,
+      notes = excluded.notes
   `).run(now);
 
   // Cash movements
   db.prepare(`
-    INSERT OR REPLACE INTO register_cash_movements (id, session_id, date, type, amount, reason, created_at)
+    INSERT INTO register_cash_movements (id, session_id, date, type, amount, reason, created_at)
     VALUES 
       ('mov-1', 'sess-counter-1', ?, 'CASH_IN', 50.000, 'Appoint monnaie supplémentaire', ?),
       ('mov-2', 'sess-counter-1', ?, 'CASH_OUT', 20.000, 'Achat fournitures d entretien', ?)
+    ON CONFLICT(id) DO UPDATE SET
+      session_id = excluded.session_id,
+      date = excluded.date,
+      type = excluded.type,
+      amount = excluded.amount,
+      reason = excluded.reason
   `).run(now, now, now, now);
 
   // Completed Sales across past 3 days for rich reports
@@ -229,8 +347,20 @@ export function seedDevDatabase(targetDbPath?: string) {
 
   for (const s of salesData) {
     db.prepare(`
-      INSERT OR REPLACE INTO sales (id, receipt_number, session_id, date, customer_id, subtotal_ht, tva_rate, tva_amount, total_ttc, total_discount, cash_paid, wallet_paid, credit_amount, change_given, status, created_at)
+      INSERT INTO sales (id, receipt_number, session_id, date, customer_id, subtotal_ht, tva_rate, tva_amount, total_ttc, total_discount, cash_paid, wallet_paid, credit_amount, change_given, status, created_at)
       VALUES (?, ?, ?, ?, ?, ?, 0.19, ?, ?, 0, ?, ?, ?, 0, 'COMPLETED', ?)
+      ON CONFLICT(id) DO UPDATE SET
+        receipt_number = excluded.receipt_number,
+        session_id = excluded.session_id,
+        date = excluded.date,
+        customer_id = excluded.customer_id,
+        subtotal_ht = excluded.subtotal_ht,
+        tva_amount = excluded.tva_amount,
+        total_ttc = excluded.total_ttc,
+        cash_paid = excluded.cash_paid,
+        wallet_paid = excluded.wallet_paid,
+        credit_amount = excluded.credit_amount,
+        status = excluded.status
     `).run(
       s.id, s.rec, s.sess, s.date, s.cust,
       s.total, 0, s.total,
@@ -240,19 +370,28 @@ export function seedDevDatabase(targetDbPath?: string) {
 
   // Sale items
   db.prepare(`
-    INSERT OR REPLACE INTO sale_items (id, sale_id, product_id, is_quick_add, quick_add_name, pack_size_id, pack_multiplier, quantity, quantity_refunded, base_stock_deducted, unit_price, catalog_unit_price, discount_amount, line_total)
+    INSERT INTO sale_items (id, sale_id, product_id, is_quick_add, quick_add_name, pack_size_id, pack_multiplier, quantity, quantity_refunded, base_stock_deducted, unit_price, catalog_unit_price, discount_amount, line_total)
     VALUES 
       ('si-1', 'sale-1', 'prod-01', 0, NULL, NULL, 1, 5, 0, 5, 2.400, 2.400, 0, 12.000),
       ('si-2', 'sale-1', 'prod-02', 0, NULL, NULL, 1, 10, 0, 10, 5.800, 5.800, 0, 58.000),
       ('si-3', 'sale-2', 'prod-05', 0, NULL, NULL, 1, 10, 0, 10, 3.100, 3.100, 0, 31.000),
       ('si-4', 'sale-3', 'prod-07', 0, NULL, NULL, 1, 20, 0, 20, 9.800, 9.800, 0, 196.000),
       ('si-5', 'sale-4', 'prod-09', 0, NULL, NULL, 1, 10, 0, 10, 2.900, 2.900, 0, 29.000)
+    ON CONFLICT(id) DO UPDATE SET
+      sale_id = excluded.sale_id,
+      product_id = excluded.product_id,
+      quantity = excluded.quantity,
+      unit_price = excluded.unit_price,
+      line_total = excluded.line_total
   `).run();
 
   // Delivery Note
   db.prepare(`
-    INSERT OR REPLACE INTO delivery_notes (id, sale_id, number, created_at)
+    INSERT INTO delivery_notes (id, sale_id, number, created_at)
     VALUES ('dn-1', 'sale-1', 'BL-202610-0001', ?)
+    ON CONFLICT(id) DO UPDATE SET
+      sale_id = excluded.sale_id,
+      number = excluded.number
   `).run(twoDaysAgo);
 
   db.close();
