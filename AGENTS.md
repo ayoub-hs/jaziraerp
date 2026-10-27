@@ -55,4 +55,5 @@ Reason about the whole system before editing: who calls this, what data it touch
 - Modal Close Buttons: All modal dismiss/close buttons must maintain `min-w-[44px]` and `min-h-[44px]` touch targets with contrast >= 4.5:1.
 - SQLite Test Isolation: Vitest must run with `maxWorkers: 1` in `vite.config.ts` when using file-based test databases (`/tmp/erp-test.sqlite`) to prevent worker threads from dropping/resetting tables concurrently.
 - Document Print Isolation: Use `@media print` with `body * { visibility: hidden !important; }` and `.printable-* { visibility: visible !important; position: absolute !important; left: 0; top: 0; width: 100% !important; background: #fff !important; color: #000 !important; }` to prevent dark theme backgrounds and modal backdrops from leaking onto printed pages.
+- Date Filtering in SQLite: ISO timestamps (`YYYY-MM-DDTHH:mm:ss.sssZ`) compared against raw `DD/MM/YYYY` strings break lexicographical comparison in SQLite; all report filter dates must be normalized via `normalizeFilterDay()` and converted to Tunis business day UTC ranges `[start, end)` before querying.
 
