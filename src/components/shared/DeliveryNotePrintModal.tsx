@@ -103,22 +103,27 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:static print:overflow-visible">
-      <div className="my-auto bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden flex flex-col border border-slate-200 max-h-[calc(100dvh-1rem)] print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none print:overflow-visible print:h-auto">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200 print:p-0 print:bg-white print:static print:overflow-visible">
+      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden flex flex-col border border-surface-container-highest/60 text-on-surface max-h-[calc(100dvh-1rem)] print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none print:overflow-visible print:h-auto">
         {/* Modal Toolbar */}
-        <div className="shrink-0 bg-slate-900 text-white px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between print:hidden">
-          <div className="flex items-center gap-2">
-            <Truck className="w-5 h-5 text-emerald-400" />
-            <h2 className="text-base font-bold">Bon de Livraison (BL)</h2>
+        <div className="shrink-0 bg-surface-container-low text-on-surface px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between border-b border-surface-container-highest/60 print:hidden">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-tertiary/15 border border-tertiary/30 flex items-center justify-center text-tertiary">
+              <Truck className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-headline font-bold text-on-surface">Bon de Livraison (BL)</h2>
+              <p className="text-[11px] text-on-surface-variant">Bordereau de livraison matériel</p>
+            </div>
           </div>
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setShowPrices(!showPrices)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors border ${
                 showPrices
-                  ? 'bg-blue-600/30 text-blue-200 border border-blue-500/40 hover:bg-blue-600/40'
-                  : 'bg-amber-600/30 text-amber-200 border border-amber-500/40 hover:bg-amber-600/40'
+                  ? 'bg-secondary/15 text-secondary border-secondary/30'
+                  : 'bg-tertiary/15 text-tertiary border-tertiary/30'
               }`}
               title="Basculer l'affichage des prix"
             >
@@ -128,7 +133,7 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
             <button
               onClick={onClose}
               aria-label="Fermer"
-              className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-slate-800 transition-colors"
+              className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -136,7 +141,7 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
         </div>
 
         {/* Printable Page Content */}
-        <div className="flex-1 min-h-0 p-4 sm:p-8 overflow-y-auto bg-slate-100 flex flex-col items-center print:p-0 print:bg-white print:overflow-visible">
+        <div className="flex-1 min-h-0 p-4 sm:p-8 overflow-y-auto bg-surface-container-lowest flex flex-col items-center print:p-0 print:bg-white print:overflow-visible">
           {error && (
             <div className="w-full max-w-2xl mb-4 bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-xl flex items-center justify-between gap-3 text-xs print:hidden">
               <div className="flex items-center gap-2">
@@ -161,7 +166,7 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
               Aucun détail de vente à afficher.
             </div>
           ) : (
-            <div className="bg-white p-4 sm:p-8 shadow-md border border-slate-300 w-full max-w-2xl text-slate-800 text-xs flex flex-col justify-between min-h-[700px] print:w-full print:max-w-none print:shadow-none print:border-none print:p-0">
+            <div className="printable-delivery-note bg-white p-4 sm:p-8 shadow-md border border-slate-300 w-full max-w-2xl text-slate-800 text-xs flex flex-col justify-between min-h-[700px] print:w-full print:max-w-none print:shadow-none print:border-none print:p-0">
               <div>
                 {/* Header */}
                 <div className="flex justify-between items-start border-b border-slate-200 pb-6 mb-6">
@@ -230,10 +235,8 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
                       <th className="py-2 px-2 text-center">Quantité</th>
                       {showPrices && (
                         <>
-                          <th className="py-2 px-2 text-right">P.U. HT</th>
-                          <th className="py-2 px-2 text-center">TVA</th>
-                          <th className="py-2 px-2 text-right">Total HT</th>
-                          <th className="py-2 px-2 text-right">Total TTC</th>
+                          <th className="py-2 px-2 text-right">P.U. (DT)</th>
+                          <th className="py-2 px-2 text-right">Total (DT)</th>
                         </>
                       )}
                     </tr>
@@ -241,10 +244,7 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
                   <tbody className="divide-y divide-slate-200">
                     {sale.items?.map(item => {
                       const name = item.description || item.name || (item as any).catalog_product_name || (item as any).quick_add_name || 'Article';
-                      const lineTTC = item.total_line ?? (item as any).line_total ?? (item.quantity * item.unit_price);
-                      const tax = calculateTaxBreakdown(lineTTC, 0.19);
-                      const lineHT = tax.subtotalHT;
-                      const unitHT = Math.round((lineHT / (item.quantity || 1)) * 1000) / 1000;
+                      const lineTotal = item.total_line ?? (item as any).line_total ?? (item.quantity * item.unit_price);
                       return (
                         <tr key={item.id} className="text-xs">
                           <td className="py-2 px-2 font-medium text-slate-900">
@@ -258,11 +258,9 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
                           </td>
                           {showPrices && (
                             <>
-                              <td className="py-2 px-2 text-right font-mono">{formatMoney(unitHT)}</td>
-                              <td className="py-2 px-2 text-center">19%</td>
-                              <td className="py-2 px-2 text-right font-mono">{formatMoney(lineHT)}</td>
+                              <td className="py-2 px-2 text-right font-mono">{formatMoney(item.unit_price)}</td>
                               <td className="py-2 px-2 text-right font-mono font-bold text-slate-900">
-                                {formatMoney(lineTTC)}
+                                {formatMoney(lineTotal)}
                               </td>
                             </>
                           )}
@@ -278,14 +276,6 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
                 {showPrices && (
                   <div className="flex justify-end mb-6">
                     <div className="w-1/2 space-y-1.5 text-xs">
-                      <div className="flex justify-between text-slate-600">
-                        <span>Total Brut HT:</span>
-                        <span className="font-mono">{formatMoney(sale.subtotal_ht)}</span>
-                      </div>
-                      <div className="flex justify-between text-slate-600">
-                        <span>TVA (19%):</span>
-                        <span className="font-mono">{formatMoney(sale.tva_amount)}</span>
-                      </div>
                       {(sale.total_discount || 0) > 0 && (
                         <div className="flex justify-between text-emerald-700 font-medium">
                           <span>Remise globale:</span>
@@ -294,7 +284,7 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
                       )}
                       <div className="flex justify-between text-sm font-black text-slate-900 pt-2 border-t-2 border-slate-800">
                         <span>TOTAL TTC:</span>
-                        <span className="font-mono text-base text-emerald-700">
+                        <span className="font-mono text-base text-blue-700">
                           {formatMoney(sale.total_ttc)}
                         </span>
                       </div>
@@ -324,15 +314,15 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
         </div>
 
         {/* Modal Actions */}
-        <div className="shrink-0 p-3 sm:p-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 print:hidden">
-          <div className="text-xs text-slate-600">
-            Mode actif: <span className="font-semibold text-slate-800">{showPrices ? 'Avec prix et totaux TTC' : 'Quantités seules (sans prix)'}</span>
+        <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 print:hidden">
+          <div className="text-xs text-on-surface-variant">
+            Mode actif: <span className="font-semibold text-on-surface">{showPrices ? 'Avec prix et totaux TTC' : 'Quantités seules (sans prix)'}</span>
           </div>
           <div className="flex gap-3">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs sm:text-sm transition-colors"
+              className="min-h-[44px] py-2.5 px-4 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold rounded-xl text-xs sm:text-sm transition-colors"
             >
               Fermer
             </button>
@@ -340,7 +330,7 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
               type="button"
               onClick={handlePrint}
               disabled={!deliveryNote?.number || loading}
-              className="min-h-[44px] py-2.5 px-5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-emerald-700 text-white font-bold rounded-xl text-xs sm:text-sm shadow transition-colors flex items-center justify-center gap-2"
+              className="min-h-[44px] py-2.5 px-5 bg-primary hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-bold rounded-xl text-xs sm:text-sm shadow transition-colors flex items-center justify-center gap-2"
             >
               <Printer className="w-4 h-4" />
               Imprimer Bon de Livraison

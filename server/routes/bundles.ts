@@ -243,13 +243,13 @@ bundlesRouter.put('/:id', (req: Request, res: Response) => {
       db.prepare(`
         UPDATE product_bundles
         SET name = COALESCE(?, name),
-            description = COALESCE(?, description),
+            description = ?,
             price = COALESCE(?, price),
             active = COALESCE(?, active)
         WHERE id = ?
       `).run(
         name !== undefined ? name.trim() : null,
-        description !== undefined ? String(description).trim() : null,
+        description !== undefined ? (description ? String(description).trim() : null) : existing.description,
         validPrice !== undefined ? round3(validPrice) : null,
         active !== undefined ? Number(active) : null,
         req.params.id

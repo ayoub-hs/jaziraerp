@@ -17,9 +17,11 @@ import {
   X,
   MoreVertical,
   ArrowLeft,
-  Check
+  Check,
+  User,
+  Clock
 } from 'lucide-react';
-import type { RegisterSession } from '../../types/index.js';
+import type { RegisterSession, Cashier } from '../../types/index.js';
 import { syncManager, type SyncState } from '../../services/syncManager.js';
 import type { PendingSyncItem } from '../../db/clientDb.js';
 import { formatMoney } from '../../utils/formatters.js';
@@ -33,6 +35,8 @@ interface HeaderProps {
   currentView: 'DESKTOP_POS' | 'MOBILE_REGISTER' | 'BACKOFFICE';
   onSelectView: (view: 'DESKTOP_POS' | 'MOBILE_REGISTER' | 'BACKOFFICE') => void;
   activeSession: RegisterSession | null;
+  currentCashier?: Cashier | null;
+  onOpenCashierSwitch?: () => void;
   syncState: SyncState;
   pendingSyncCount: number;
   reviewSyncCount?: number;
@@ -50,6 +54,8 @@ export const Header: React.FC<HeaderProps> = ({
   currentView,
   onSelectView,
   activeSession,
+  currentCashier,
+  onOpenCashierSwitch,
   syncState,
   pendingSyncCount,
   reviewSyncCount = 0,
@@ -76,6 +82,14 @@ export const Header: React.FC<HeaderProps> = ({
   const [reviewItems, setReviewItems] = useState<PendingSyncItem[]>([]);
   const [isRetryingReview, setIsRetryingReview] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [currentTime, setCurrentTime] = useState(() => new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     authService.syncStatus().then(st => setIsAuthConfigured(st.configured));
@@ -109,11 +123,9 @@ export const Header: React.FC<HeaderProps> = ({
     fetch('/api/hardware/printer/status')
       .then(res => res.json())
       .then(data => {
-        if (data.connected) {
-          setPrinterHardwareInfo(data);
-        }
+        setPrinterHardwareInfo(data);
       })
-      .catch(() => {});
+      .catch(() => setPrinterHardwareInfo({ connected: false }));
 
     return () => {
       unsubUsb();
@@ -167,14 +179,14 @@ export const Header: React.FC<HeaderProps> = ({
     }
   };
   return (
-    <header className="bg-slate-900 text-white shadow-md select-none sticky top-0 z-30 shrink-0 pt-[var(--sat)]">
+    <header className="bg-surface-container-low text-on-surface border-b border-surface-container-highest/60 shadow-lg select-none sticky top-0 z-30 shrink-0 pt-[var(--sat)] backdrop-blur-xl">
       {/* Compact Mobile Header (<640px only) */}
       <div className="flex sm:hidden w-full px-3 h-14 max-h-[56px] items-center justify-between gap-2 relative">
         {/* [back to register when in Backoffice | logo/short company name] */}
         {currentView === 'BACKOFFICE' && (
           <button
             onClick={() => onSelectView('MOBILE_REGISTER')}
-            className="flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-emerald-700 text-white text-sm font-bold shrink-0"
+            className="flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-primary-container text-on-primary-container text-sm font-bold shrink-0 shadow-md"
             aria-label="Retour à la caisse"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -182,10 +194,10 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         )}
         <div className={`${currentView === 'BACKOFFICE' ? 'hidden' : 'flex'} items-center gap-2 min-w-0 shrink`}>
-          <div className="w-7 h-7 rounded-lg bg-emerald-700 flex items-center justify-center font-black text-sm text-white shadow-inner shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center font-black font-headline text-sm shadow-[0_0_10px_rgba(16,185,129,0.3)] shrink-0">
             J
           </div>
-          <span className="text-sm font-bold tracking-tight text-white truncate whitespace-nowrap">
+          <span className="text-sm font-bold font-headline tracking-tight text-on-surface truncate whitespace-nowrap">
             Al Jazira
           </span>
         </div>
@@ -194,27 +206,27 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="min-w-0 flex-1 flex justify-center px-1">
           {activeSession && activeSession.status === 'OPEN' ? (
             <div
-              className="flex items-center gap-1.5 bg-slate-800 border border-slate-700 px-2 py-1 rounded-lg text-xs max-w-full"
+              className="flex items-center gap-1.5 bg-surface-container border border-surface-container-high px-2.5 py-1 rounded-lg text-xs max-w-full"
               title={activeSession.session_number}
             >
-              <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
-              <span className="font-semibold text-emerald-400 truncate whitespace-nowrap">
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-primary animate-pulse shrink-0"></span>
+              <span className="font-semibold text-primary truncate whitespace-nowrap">
                 {activeSession.counter_name}
               </span>
             </div>
           ) : openSessions && openSessions.length > 0 ? (
             <div
-              className="flex items-center gap-1 bg-amber-950/40 border border-amber-500/40 px-2 py-1 rounded-lg text-xs max-w-full"
+              className="flex items-center gap-1 bg-tertiary-container/20 border border-tertiary-container/40 px-2 py-1 rounded-lg text-xs max-w-full"
               title={openSessions[0].session_number}
             >
-              <span className="text-amber-300 font-medium truncate whitespace-nowrap">
+              <span className="text-tertiary font-medium truncate whitespace-nowrap">
                 {openSessions[0].counter_name}
               </span>
             </div>
           ) : (
             <button
               onClick={onOpenSessionModal}
-              className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-2.5 py-1 rounded-lg text-xs truncate whitespace-nowrap"
+              className="bg-tertiary-container hover:bg-tertiary text-on-tertiary font-bold px-2.5 py-1 rounded-lg text-xs truncate whitespace-nowrap shadow-sm"
             >
               Ouvrir
             </button>
@@ -224,7 +236,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* [⋮ menu] (44px target) */}
         <button
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-          className="w-11 h-11 flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
+          className="w-11 h-11 flex items-center justify-center rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-colors shrink-0"
           title="Menu des options"
           aria-label="Menu"
         >
@@ -235,12 +247,12 @@ export const Header: React.FC<HeaderProps> = ({
         {isMobileMenuOpen && (
           <>
             <div
-              className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs"
+              className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs"
               onClick={() => setIsMobileMenuOpen(false)}
             />
-            <div className="absolute top-full right-2 mt-1 z-50 w-64 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl py-1.5 text-xs text-slate-200 divide-y divide-slate-800 animate-in fade-in slide-in-from-top-2 duration-150">
+            <div className="absolute top-full right-2 mt-1 z-50 w-64 bg-surface-container-high border border-surface-container-highest rounded-2xl shadow-2xl py-1.5 text-xs text-on-surface divide-y divide-surface-container-highest animate-in fade-in slide-in-from-top-2 duration-150">
               <div className="p-1 space-y-0.5">
-                <p className="px-3 pt-1 pb-0.5 text-pos-badge font-bold uppercase tracking-wide text-slate-400">Aller à</p>
+                <p className="px-3 pt-1 pb-0.5 text-pos-badge font-bold uppercase tracking-wide text-on-surface-variant">Aller à</p>
                 {([
                   ['MOBILE_REGISTER', 'Caisse'],
                   ['DESKTOP_POS', 'Comptoir'],
@@ -252,24 +264,37 @@ export const Header: React.FC<HeaderProps> = ({
                       setIsMobileMenuOpen(false);
                       onSelectView(view);
                     }}
-                    className={`w-full flex items-center justify-between gap-2.5 px-3 min-h-[44px] rounded-xl hover:bg-slate-800 font-semibold text-left transition-colors ${
-                      currentView === view ? 'text-emerald-400' : 'text-slate-200'
+                    className={`w-full flex items-center justify-between gap-2.5 px-3 min-h-[44px] rounded-xl hover:bg-surface-container font-semibold text-left transition-colors ${
+                      currentView === view ? 'text-primary bg-surface-container' : 'text-on-surface'
                     }`}
                   >
                     <span>{label}</span>
-                    {currentView === view && <Check className="w-4 h-4 shrink-0" />}
+                    {currentView === view && <Check className="w-4 h-4 shrink-0 text-primary" />}
                   </button>
                 ))}
               </div>
               <div className="p-1 space-y-0.5">
+                {onOpenCashierSwitch && (
+                  <button
+                    onClick={() => {
+                      setIsMobileMenuOpen(false);
+                      onOpenCashierSwitch();
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-surface-container font-semibold text-on-surface transition-colors text-left"
+                  >
+                    <User className="w-4 h-4 text-primary shrink-0" />
+                    <span>Caissier : {currentCashier ? currentCashier.name : 'Sélectionner...'}</span>
+                  </button>
+                )}
+
                 <button
                   onClick={() => {
                     setIsMobileMenuOpen(false);
                     onOpenCashMovement();
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-800 font-semibold text-slate-200 transition-colors text-left"
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-surface-container font-semibold text-on-surface transition-colors text-left"
                 >
-                  <DollarSign className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <DollarSign className="w-4 h-4 text-primary shrink-0" />
                   <span>Mouvement de caisse</span>
                 </button>
 
@@ -282,9 +307,9 @@ export const Header: React.FC<HeaderProps> = ({
                       onOpenSessionModal();
                     }
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-800 font-semibold text-slate-200 transition-colors text-left"
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-surface-container font-semibold text-on-surface transition-colors text-left"
                 >
-                  <Archive className="w-4 h-4 text-rose-400 shrink-0" />
+                  <Archive className="w-4 h-4 text-error shrink-0" />
                   <span>{activeSession?.status === 'OPEN' ? 'Clôturer la caisse' : 'Ouvrir la caisse'}</span>
                 </button>
 
@@ -293,9 +318,9 @@ export const Header: React.FC<HeaderProps> = ({
                     setIsMobileMenuOpen(false);
                     handleDrawerClick();
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-800 font-semibold text-slate-200 transition-colors text-left"
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-surface-container font-semibold text-on-surface transition-colors text-left"
                 >
-                  <Archive className="w-4 h-4 text-amber-400 shrink-0" />
+                  <Archive className="w-4 h-4 text-tertiary shrink-0" />
                   <span>Ouvrir le tiroir</span>
                 </button>
 
@@ -304,9 +329,9 @@ export const Header: React.FC<HeaderProps> = ({
                     setIsMobileMenuOpen(false);
                     handlePrintClick();
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-800 font-semibold text-slate-200 transition-colors text-left"
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-surface-container font-semibold text-on-surface transition-colors text-left"
                 >
-                  <Printer className="w-4 h-4 text-blue-400 shrink-0" />
+                  <Printer className="w-4 h-4 text-secondary shrink-0" />
                   <span>Imprimante</span>
                 </button>
 
@@ -319,9 +344,9 @@ export const Header: React.FC<HeaderProps> = ({
                       onLockSession();
                     }
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-800 font-semibold text-slate-200 transition-colors text-left"
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-surface-container font-semibold text-on-surface transition-colors text-left"
                 >
-                  <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+                  <Lock className="w-4 h-4 text-tertiary shrink-0" />
                   <span>Verrouiller</span>
                 </button>
 
@@ -330,28 +355,28 @@ export const Header: React.FC<HeaderProps> = ({
                     setIsMobileMenuOpen(false);
                     onSelectView('BACKOFFICE');
                   }}
-                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-slate-800 font-semibold text-slate-200 transition-colors text-left"
+                  className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-surface-container font-semibold text-on-surface transition-colors text-left"
                 >
-                  <Settings className="w-4 h-4 text-slate-400 shrink-0" />
+                  <Settings className="w-4 h-4 text-on-surface-variant shrink-0" />
                   <span>Paramètres</span>
                 </button>
               </div>
 
-              <div className="p-2.5 flex items-center justify-between text-pos-badge text-slate-400">
+              <div className="p-2.5 flex items-center justify-between text-pos-badge text-on-surface-variant">
                 <span>Statut Sync:</span>
                 <button
                   onClick={() => {
                     setIsMobileMenuOpen(false);
                     onManualSync();
                   }}
-                  className="flex items-center gap-1 font-bold text-slate-300 hover:text-white"
+                  className="flex items-center gap-1 font-bold text-on-surface hover:text-primary transition-colors"
                 >
                   {syncState === 'ONLINE_SYNCED' ? (
-                    <span className="text-emerald-400">En ligne</span>
+                    <span className="text-primary">En ligne</span>
                   ) : syncState === 'SYNCING' ? (
-                    <span className="text-blue-400">Sync...</span>
+                    <span className="text-secondary">Sync...</span>
                   ) : (
-                    <span className="text-amber-400">Hors ligne ({pendingSyncCount})</span>
+                    <span className="text-tertiary">Hors ligne ({pendingSyncCount})</span>
                   )}
                 </button>
               </div>
@@ -361,67 +386,73 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Desktop / Tablet Header (>=640px) */}
-      <div className="hidden sm:flex w-full px-3 sm:px-4 py-1.5 items-center justify-between gap-2 overflow-x-auto">
+      <div className="hidden sm:flex w-full px-4 py-2.5 items-center justify-between gap-3 overflow-x-auto">
         {/* Brand & View Switcher */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-700 flex items-center justify-center font-black text-lg text-white shadow-inner">
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center font-black font-headline text-base shadow-[0_0_16px_rgba(16,185,129,0.3)] ring-1 ring-primary/30">
               J
             </div>
             <div>
-              <h1 className="text-base sm:text-lg font-bold tracking-tight text-white leading-tight">
-                Al Jazira SHSP
+              <h1 className="text-base font-bold font-headline tracking-tight text-on-surface leading-tight">
+                Al Jazira
               </h1>
-              <p className="text-xs text-slate-400 font-medium">
-                Detergents & Hygiène ERP
+              <p className="text-[10px] text-primary uppercase font-bold tracking-widest leading-none">
+                POS Suite
               </p>
             </div>
           </div>
 
           {/* Nav Tabs */}
-          <nav className="flex items-center bg-slate-800 p-0.5 rounded-lg text-xs font-semibold ml-2">
+          <nav className="flex items-center bg-surface-container p-1 rounded-xl text-xs font-semibold ml-2 border border-surface-container-high shadow-inner">
             <button
               onClick={() => onSelectView('DESKTOP_POS')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all btn-tactile ${
                 currentView === 'DESKTOP_POS'
-                  ? 'bg-emerald-700 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-primary-container text-on-primary-container shadow-[0_0_20px_0_rgba(16,185,129,0.25)] font-bold'
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
               }`}
             >
               <Monitor className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Countertop</span>
+              <span className="hidden sm:inline">Comptoir de Vente</span>
             </button>
             <button
               onClick={() => onSelectView('MOBILE_REGISTER')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all btn-tactile ${
                 currentView === 'MOBILE_REGISTER'
-                  ? 'bg-emerald-700 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-primary-container text-on-primary-container shadow-[0_0_20px_0_rgba(16,185,129,0.25)] font-bold'
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
               }`}
             >
               <Smartphone className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Mobile</span>
+              <span className="hidden sm:inline">Caisse Mobile</span>
             </button>
             <button
               onClick={() => onSelectView('BACKOFFICE')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md transition-colors ${
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-all btn-tactile ${
                 currentView === 'BACKOFFICE'
-                  ? 'bg-emerald-700 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-primary-container text-on-primary-container shadow-[0_0_20px_0_rgba(16,185,129,0.25)] font-bold'
+                  : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
               }`}
             >
               <Settings className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Backoffice</span>
+              <span className="hidden sm:inline">Back-Office & Stocks</span>
             </button>
           </nav>
         </div>
 
-        {/* Center/Right: Session Status, Sync Badge, Cash Actions */}
+        {/* Center/Right: Session Status, Clock, Cashier, Sync Badge, Hardware Actions */}
         <div className="flex items-center gap-2 sm:gap-2.5 flex-nowrap shrink-0">
+          {/* Real-time Clock */}
+          <div className="hidden lg:flex items-center gap-1.5 text-on-surface-variant text-xs font-mono font-medium px-2.5 py-1 rounded-lg bg-surface-container border border-surface-container-high">
+            <Clock className="w-3.5 h-3.5 text-primary" />
+            <span>{currentTime}</span>
+          </div>
+
           {/* Active Session Badge & Switcher */}
           {activeSession && activeSession.status === 'OPEN' ? (
-            <div className="flex items-center gap-2 bg-slate-800/80 border border-slate-700 px-2.5 py-1 rounded-lg text-xs" title={activeSession.session_number}>
-              <span className="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <div className="flex items-center gap-2 bg-surface-container border border-surface-container-high px-2.5 py-1 rounded-lg text-xs" title={activeSession.session_number}>
+              <span className="inline-block w-2 h-2 rounded-full bg-primary-container animate-pulse ring-2 ring-primary/20"></span>
               {openSessions && openSessions.length > 1 ? (
                 <select
                   value={activeSession.id}
@@ -429,42 +460,42 @@ export const Header: React.FC<HeaderProps> = ({
                     const target = openSessions.find(s => s.id === e.target.value);
                     if (target && onSelectSession) onSelectSession(target);
                   }}
-                  className="bg-slate-900 text-emerald-400 font-semibold text-xs border border-slate-600 rounded px-1.5 py-0.5 outline-none cursor-pointer hover:border-emerald-500"
+                  className="bg-surface-container-lowest text-primary font-semibold text-xs border border-surface-container-highest rounded px-1.5 py-0.5 outline-none cursor-pointer"
                   title={activeSession.session_number}
                 >
                   {openSessions.map(s => (
-                    <option key={s.id} value={s.id} title={s.session_number}>
+                    <option key={s.id} value={s.id} title={s.session_number} className="bg-surface-container text-on-surface">
                       {s.counter_name}
                     </option>
                   ))}
                 </select>
               ) : (
-                <span className="font-medium text-slate-200" title={activeSession.session_number}>
+                <span className="font-semibold text-on-surface" title={activeSession.session_number}>
                   {activeSession.counter_name}
                 </span>
               )}
             </div>
           ) : openSessions && openSessions.length > 0 ? (
-            <div className="flex items-center gap-1.5 bg-amber-950/40 border border-amber-500/40 px-2 py-1 rounded-lg text-xs">
-              <span className="text-amber-300 font-medium hidden sm:inline">Caisse dispo:</span>
+            <div className="flex items-center gap-1.5 bg-tertiary-container/20 border border-tertiary-container/40 px-2 py-1 rounded-lg text-xs">
+              <span className="text-tertiary font-medium hidden sm:inline">Caisse dispo:</span>
               <select
                 defaultValue=""
                 onChange={(e) => {
                   const target = openSessions.find(s => s.id === e.target.value);
                   if (target && onSelectSession) onSelectSession(target);
                 }}
-                className="bg-slate-900 text-amber-300 font-semibold text-xs border border-amber-600/50 rounded px-1.5 py-0.5 outline-none cursor-pointer"
+                className="bg-surface-container-lowest text-tertiary font-semibold text-xs border border-tertiary-container/50 rounded px-1.5 py-0.5 outline-none cursor-pointer"
               >
-                <option value="" disabled>Sélectionner caisse...</option>
+                <option value="" disabled className="bg-surface-container text-on-surface">Sélectionner caisse...</option>
                 {openSessions.map(s => (
-                  <option key={s.id} value={s.id} title={s.session_number}>
+                  <option key={s.id} value={s.id} title={s.session_number} className="bg-surface-container text-on-surface">
                     {s.counter_name}
                   </option>
                 ))}
               </select>
               <button
                 onClick={onOpenSessionModal}
-                className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-2 py-0.5 rounded text-xs ml-1"
+                className="bg-tertiary-container hover:bg-tertiary text-on-tertiary font-bold px-2 py-0.5 rounded text-xs ml-1 shadow-sm"
                 title="Ouvrir une nouvelle session"
               >
                 +
@@ -473,53 +504,73 @@ export const Header: React.FC<HeaderProps> = ({
           ) : (
             <button
               onClick={onOpenSessionModal}
-              className="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-3 py-1 rounded-lg text-xs shadow-sm transition-all"
+              className="flex items-center gap-1.5 bg-tertiary-container hover:bg-tertiary text-on-tertiary font-bold px-3 py-1 rounded-lg text-xs shadow-[0_0_12px_rgba(245,158,11,0.25)] transition-all"
             >
               <Unlock className="w-3.5 h-3.5" />
-              Open Session
+              Ouvrir Caisse
+            </button>
+          )}
+
+          {/* Active Cashier Badge & Quick Switcher */}
+          {onOpenCashierSwitch && (
+            <button
+              type="button"
+              onClick={onOpenCashierSwitch}
+              className="flex items-center gap-2 bg-surface-container hover:bg-surface-container-high border border-surface-container-high px-2.5 py-1 rounded-lg text-xs transition-colors shrink-0"
+              title="Changer de caissier (Code PIN)"
+            >
+              <div className="w-6 h-6 rounded-full bg-secondary-container text-secondary flex items-center justify-center font-bold text-[10px] ring-1 ring-secondary/40">
+                {currentCashier ? currentCashier.name.slice(0, 2).toUpperCase() : 'OP'}
+              </div>
+              <div className="flex flex-col text-left hidden md:flex">
+                <span className="font-semibold text-on-surface leading-tight text-xs truncate max-w-[100px]">
+                  {currentCashier ? currentCashier.name : 'Caissier'}
+                </span>
+                <span className="text-[10px] text-on-surface-variant leading-none">Opérateur</span>
+              </div>
             </button>
           )}
 
           {/* Sync Status Badge */}
           <div
             onClick={onManualSync}
-            title="Click to trigger manual synchronization"
-            className="cursor-pointer flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs border font-medium transition-colors"
+            title="Cliquez pour synchroniser manuellement"
+            className="cursor-pointer flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-all"
             style={{
               backgroundColor:
                 syncState === 'ONLINE_SYNCED'
-                  ? 'rgba(16, 185, 129, 0.1)'
+                  ? 'rgba(16, 185, 129, 0.15)'
                   : syncState === 'SYNCING'
-                  ? 'rgba(59, 130, 246, 0.1)'
-                  : 'rgba(245, 158, 11, 0.1)',
+                  ? 'rgba(99, 102, 241, 0.15)'
+                  : 'rgba(245, 158, 11, 0.15)',
               borderColor:
                 syncState === 'ONLINE_SYNCED'
                   ? 'rgba(16, 185, 129, 0.4)'
                   : syncState === 'SYNCING'
-                  ? 'rgba(59, 130, 246, 0.4)'
+                  ? 'rgba(99, 102, 241, 0.4)'
                   : 'rgba(245, 158, 11, 0.4)',
               color:
                 syncState === 'ONLINE_SYNCED'
-                  ? '#34d399'
+                  ? '#4edea3'
                   : syncState === 'SYNCING'
-                  ? '#60a5fa'
-                  : '#fbbf24'
+                  ? '#c0c1ff'
+                  : '#ffb95f'
             }}
           >
             {syncState === 'ONLINE_SYNCED' ? (
               <>
-                <Wifi className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Online</span>
+                <span className="w-2 h-2 rounded-full bg-primary ring-2 ring-primary/30 animate-pulse"></span>
+                <span className="font-medium">En ligne</span>
               </>
             ) : syncState === 'SYNCING' ? (
               <>
-                <RefreshCw className="w-3.5 h-3.5 text-blue-400 animate-spin" />
-                <span>Syncing...</span>
+                <RefreshCw className="w-3.5 h-3.5 text-secondary animate-spin" />
+                <span className="font-medium">Sync...</span>
               </>
             ) : (
               <>
-                <WifiOff className="w-3.5 h-3.5 text-amber-400" />
-                <span>Offline ({pendingSyncCount})</span>
+                <WifiOff className="w-3.5 h-3.5 text-tertiary" />
+                <span className="font-medium">Hors ligne ({pendingSyncCount})</span>
               </>
             )}
           </div>
@@ -534,10 +585,10 @@ export const Header: React.FC<HeaderProps> = ({
                 setReviewItems(items);
                 setIsReviewModalOpen(true);
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30 transition-colors shrink-0"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-error-container/30 text-error border border-error/40 hover:bg-error-container/50 transition-colors shrink-0"
               title="Cliquer pour afficher les opérations nécessitant une vérification"
             >
-              <AlertCircle className="w-3.5 h-3.5 text-rose-400" />
+              <AlertCircle className="w-3.5 h-3.5 text-error" />
               <span>{reviewSyncCount} à vérifier</span>
             </button>
           )}
@@ -553,21 +604,21 @@ export const Header: React.FC<HeaderProps> = ({
                 ? `Connecté: ${usbStatus.deviceName}`
                 : 'Connecter l\'imprimante thermique USB 58mm (H313 POS)'
             }
-            className={`flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors ${
               printCooldown ? 'opacity-50 cursor-not-allowed ' : ''
             }${
               printerHardwareInfo?.connected || usbStatus.isConnected
-                ? 'bg-emerald-950/60 border-emerald-600 text-emerald-400 shadow-[0_0_10px_rgba(16,185,129,0.2)]'
-                : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                ? 'bg-primary/10 border-primary/40 text-primary shadow-[0_0_12px_rgba(16,185,129,0.2)]'
+                : 'bg-surface-container border-surface-container-high text-on-surface-variant hover:text-on-surface'
             }`}
           >
             {(printerHardwareInfo?.connected || usbStatus.isConnected) ? (
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span className="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
             ) : (
-              <Usb className="w-3.5 h-3.5 text-blue-400" />
+              <Usb className="w-3.5 h-3.5 text-secondary" />
             )}
-            <span className="hidden lg:inline">
-              {printerHardwareInfo?.connected ? 'Imprimante Prête' : usbStatus.isConnected ? 'USB Prêt' : 'Imprimante'}
+            <span className="hidden xl:inline">
+              {printerHardwareInfo?.connected ? 'Imprimante Prête' : usbStatus.isConnected ? 'USB Prêt' : 'Imprimante Non Branchée'}
             </span>
           </button>
 
@@ -578,9 +629,6 @@ export const Header: React.FC<HeaderProps> = ({
                 const anyConnected = btStatus.isConnected || sppStatus.isConnected;
                 if (!anyConnected) {
                   try {
-                    // Classic SPP first: bonded serial printers (MPT-II) connect
-                    // deterministically with no scan. Only fall back to the BLE
-                    // shim when there is nothing bonded to try.
                     if (sppStatus.isSupported) {
                       try {
                         await nativeSppPrinter.autoConnect();
@@ -609,16 +657,16 @@ export const Header: React.FC<HeaderProps> = ({
               }
               className={`flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold border transition-colors ${
                 btStatus.isConnected || sppStatus.isConnected
-                  ? 'bg-emerald-950/60 border-emerald-600 text-emerald-400'
-                  : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'
+                  ? 'bg-primary/10 border-primary/40 text-primary'
+                  : 'bg-surface-container border-surface-container-high text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              <Bluetooth className="w-3.5 h-3.5 text-indigo-400" />
-              <span className="hidden lg:inline">{btStatus.isConnected || sppStatus.isConnected ? 'BT Prêt' : 'Associer BT'}</span>
+              <Bluetooth className="w-3.5 h-3.5 text-secondary" />
+              <span className="hidden xl:inline">{btStatus.isConnected || sppStatus.isConnected ? 'BT Prêt' : 'Associer BT'}</span>
             </button>
           )}
 
-          {/* Quick Drawer & Cash Movement Actions */}
+          {/* Quick Drawer Action */}
           <button
             disabled={drawerCooldown || drawerKicking}
             onClick={handleDrawerClick}
@@ -633,16 +681,16 @@ export const Header: React.FC<HeaderProps> = ({
               drawerCooldown ? 'opacity-50 cursor-not-allowed ' : ''
             }${
               drawerKicking
-                ? 'bg-amber-500 text-slate-950 border-amber-400 font-bold scale-95 shadow-md'
+                ? 'bg-tertiary text-on-tertiary border-tertiary-container font-bold scale-95 shadow-md'
                 : serialPortInfo
-                ? 'bg-slate-800 hover:bg-slate-700 text-amber-300 border-amber-500/40 hover:text-white'
-                : 'bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border-slate-700'
+                ? 'bg-surface-container hover:bg-surface-container-high text-tertiary border-tertiary-container/40 hover:text-on-surface'
+                : 'bg-surface-container hover:bg-surface-container-high text-on-surface border-surface-container-high'
             }`}
           >
-            <Archive className={`w-3.5 h-3.5 text-amber-400 ${drawerKicking ? 'animate-bounce' : ''}`} />
+            <Archive className={`w-3.5 h-3.5 text-tertiary ${drawerKicking ? 'animate-bounce' : ''}`} />
             <span className="hidden md:inline">{drawerKicking ? 'Ouvert !' : 'Tiroir'}</span>
             {serialPortInfo && !drawerKicking && (
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" title={`Connected on ${serialPortInfo}`} />
+              <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" title={`Connected on ${serialPortInfo}`} />
             )}
           </button>
 
@@ -651,16 +699,16 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 onClick={onOpenCashMovement}
                 title="Mouvement de caisse (Entrée / Sortie)"
-                className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-700 transition-colors"
+                className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-on-surface px-2.5 py-1 rounded-lg text-xs font-semibold border border-surface-container-high transition-colors"
               >
-                <DollarSign className="w-3.5 h-3.5 text-emerald-400" />
+                <DollarSign className="w-3.5 h-3.5 text-primary" />
                 <span className="hidden md:inline">Mouvement</span>
               </button>
 
               <button
                 onClick={onCloseSessionModal}
                 title="Clôturer la session de caisse et auditer les espèces"
-                className="flex items-center gap-1 bg-rose-900/40 hover:bg-rose-900/60 text-rose-300 hover:text-rose-100 px-2 sm:px-2.5 py-1 rounded-lg text-xs font-semibold border border-rose-800/60 transition-colors"
+                className="flex items-center gap-1 bg-error-container/20 hover:bg-error-container/40 text-error px-2.5 py-1 rounded-lg text-xs font-semibold border border-error/40 transition-colors"
               >
                 <Archive className="w-3.5 h-3.5" />
                 <span className="inline">Clôturer</span>
@@ -677,11 +725,11 @@ export const Header: React.FC<HeaderProps> = ({
                 onLockSession();
               }
             }}
-            title={isAuthConfigured ? "Lock Counter (Requires PIN to unlock)" : "Configurer le code PIN pour verrouiller"}
-            className="flex items-center gap-1 bg-slate-800 hover:bg-slate-700 text-amber-300 hover:text-amber-200 px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-700 transition-colors"
+            title={isAuthConfigured ? "Verrouiller Caisse (Code PIN requis)" : "Configurer le code PIN pour verrouiller"}
+            className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-tertiary hover:text-on-surface px-2.5 py-1 rounded-lg text-xs font-semibold border border-surface-container-high transition-colors"
           >
-            <Lock className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Lock</span>
+            <Lock className="w-3.5 h-3.5 text-tertiary" />
+            <span className="hidden md:inline">Verrouiller</span>
           </button>
         </div>
       </div>

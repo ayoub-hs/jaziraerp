@@ -279,6 +279,13 @@ describe('Cart Utilities', () => {
       expect(res.valid).toBe(true);
       expect(res.changeDue).toBe(0);
     });
+
+    it('rejects cash change on a transaction that issues customer credit', () => {
+      // Total 20 DT: Credit 10 DT, Cash tendered 15 DT (excess 5 DT)
+      const res = validateSplitPayment(20.000, 15.000, 0, 10.000, customerWithWallet);
+      expect(res.valid).toBe(false);
+      expect(res.error).toContain('Impossible de rendre de la monnaie');
+    });
   });
 
   describe('buildPaymentPayload', () => {

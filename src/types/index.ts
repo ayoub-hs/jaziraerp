@@ -5,6 +5,8 @@ export interface Customer {
   name: string;
   phone?: string | null;
   address?: string | null;
+  matricule_fiscal?: string | null;
+  email?: string | null;
   type: CustomerType;
   reseller_discount_percent: number;
   wallet_balance: number;
@@ -54,6 +56,7 @@ export interface Product {
   retail_price: number;
   wholesale_price: number;
   container_type_id?: string | null;
+  image_url?: string | null;
   active: number;
   is_low_stock?: number;
   pack_sizes?: PackSize[];
@@ -119,6 +122,7 @@ export interface RegisterSession {
   id: string;
   session_number: string;
   counter_name: string;
+  cashier_name?: string | null;
   opened_at: string;
   closed_at?: string | null;
   opening_cash: number;
@@ -226,6 +230,8 @@ export interface Supplier {
   phone?: string | null;
   address?: string | null;
   tax_id?: string | null;
+  matricule_fiscal?: string | null;
+  email?: string | null;
   total_debt?: number;
 }
 
@@ -243,9 +249,16 @@ export interface SaleSummary {
   total_ttc: number;
   total_discount?: number;
   cash_paid: number;
+  check_paid?: number;
+  card_paid?: number;
   wallet_paid: number;
   credit_amount: number;
   change_given?: number;
+  check_number?: string | null;
+  check_bank?: string | null;
+  card_reference?: string | null;
+  cashier_id?: string | null;
+  cashier_name?: string | null;
   status: 'COMPLETED' | 'PARTIALLY_REFUNDED' | 'FULLY_REFUNDED';
   items?: Array<{
     id: string;
@@ -335,4 +348,75 @@ export interface ClientOrder {
 }
 
 export const DELIVERY_FEE_LINE_NAME = 'Frais de livraison';
+
+export interface Cashier {
+  id: string;
+  name: string;
+  pin?: string;
+  role: 'CASHIER' | 'MANAGER' | 'ADMIN';
+  shift_start_time?: string | null;
+  shift_end_time?: string | null;
+  auto_shift?: number | boolean;
+  active: number;
+  has_pin?: number | boolean;
+  created_at: string;
+}
+
+export type CommercialPaperType = 'CHEQUE' | 'TRAITE';
+export type CommercialPaperDirection = 'RECEIVED' | 'ISSUED';
+export type CommercialPaperStatus = 'EN_PORTEFEUILLE' | 'DEPOSE' | 'ENCAISSE' | 'IMPAYE' | 'ANNULE';
+
+export interface CommercialPaper {
+  id: string;
+  paper_number: string;
+  type: CommercialPaperType;
+  direction: CommercialPaperDirection;
+  bank_name: string;
+  agency?: string | null;
+  amount: number;
+  amount_words: string;
+  drawer_name: string;
+  payee_name: string;
+  issue_date: string;
+  due_date?: string | null;
+  status: CommercialPaperStatus;
+  deposit_date?: string | null;
+  deposit_bank?: string | null;
+  clearance_date?: string | null;
+  sale_id?: string | null;
+  purchase_id?: string | null;
+  customer_id?: string | null;
+  supplier_id?: string | null;
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type WithholdingDirection = 'RECEIVED' | 'ISSUED';
+export type WithholdingPartyType = 'CUSTOMER' | 'SUPPLIER';
+export type WithholdingStatus = 'DRAFT' | 'VALIDATED' | 'DECLARED' | 'CANCELLED';
+
+export interface WithholdingCertificate {
+  id: string;
+  certificate_number: string;
+  direction: WithholdingDirection;
+  party_type: WithholdingPartyType;
+  party_id?: string | null;
+  party_name: string;
+  party_tax_id?: string | null;
+  party_address?: string | null;
+  party_email?: string | null;
+  invoice_reference?: string | null;
+  operation_date: string;
+  gross_amount: number;
+  rate_percent: number;
+  withheld_amount: number;
+  net_amount: number;
+  amount_words: string;
+  status: WithholdingStatus;
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 

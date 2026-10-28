@@ -249,5 +249,15 @@ describe('ESC/POS Thermal & Drawer Kick Hardware Service', () => {
       expect(text).toContain('CLOTURE FORCEE');
       expect(text).toContain('Synchro en attente');
     });
+
+    it('formats Rapport X with interim header and open session status', () => {
+      const bytes = formatZReport(mockZSessionData, 58, undefined, { isXReport: true });
+      const text = new TextDecoder().decode(bytes);
+
+      expect(text).toContain('RAPPORT X - SITUATION PROVISOIRE');
+      expect(text).toContain('En cours (Rapport X)');
+      expect(text).toContain('SES-20261010-0042');
+    });
   });
 });
+

@@ -70,3 +70,51 @@ backupRouter.post('/restore', async (req: Request, res: Response) => {
     res.status(status).json({ error: msg });
   }
 });
+
+/**
+ * POST /api/backups/test-path
+ * Tests external directory access and write permissions
+ */
+backupRouter.post('/test-path', (req: Request, res: Response) => {
+  const { path: targetPath } = req.body;
+  if (!targetPath || String(targetPath).trim().length === 0) {
+    res.status(400).json({ error: 'Le chemin du dossier externe est obligatoire.' });
+    return;
+  }
+
+  const result = backupService.testDirectoryAccess(String(targetPath).trim());
+  res.json(result);
+});
+
+/**
+ * POST /api/backups/external
+ * Create an immediate snapshot on the external disk
+ */
+backupRouter.post('/external', async (req: Request, res: Response) => {
+  try {
+    let targetPath = req.body.path;
+    if (!targetPath || String(targetPath).trim().length === 0) {
+      // Fallback to configured setting
+      const db = (await import('../db/index.js')).getDb();
+      const row: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
+      targetPath = row?.value;
+    }
+
+    if (!targetPath || String(targetPath).trim().length === 0) {
+      res.status(400).json({ error: 'Aucun chemin de disque externe configuré ou spécifié.' });
+      return;
+    }
+
+    const backup = await backupService.createExternalBackup(String(targetPath).trim());
+    res.status(201).json({
+      ok: true,
+      backup,
+      target_dir: targetPath,
+      message: `Sauvegarde externe réussie dans ${targetPath}`
+    });
+  } catch (err: any) {
+    console.error('[BackupRoute] External backup error:', err);
+    res.status(500).json({ error: err.message || 'Échec de la sauvegarde sur le disque externe' });
+  }
+});
+

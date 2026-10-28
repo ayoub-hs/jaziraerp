@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS products (
     retail_price REAL NOT NULL DEFAULT 0 CHECK (retail_price >= 0),   -- in TND (3 decimals)
     wholesale_price REAL NOT NULL DEFAULT 0 CHECK (wholesale_price >= 0), -- in TND (3 decimals)
     container_type_id TEXT REFERENCES container_types(id),
+    image_url TEXT,
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -161,6 +162,8 @@ CREATE TABLE IF NOT EXISTS customers (
     name TEXT NOT NULL,
     phone TEXT,
     address TEXT,
+    matricule_fiscal TEXT,
+    email TEXT,
     type TEXT NOT NULL CHECK (type IN ('RETAIL', 'WHOLESALE', 'RESELLER')),
     reseller_discount_percent REAL NOT NULL DEFAULT 0,
     wallet_balance REAL NOT NULL DEFAULT 0 CHECK (wallet_balance >= 0), -- in TND (3 decimals)
@@ -217,6 +220,8 @@ CREATE TABLE IF NOT EXISTS suppliers (
     name TEXT NOT NULL,
     phone TEXT,
     address TEXT,
+    matricule_fiscal TEXT,
+    email TEXT,
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -357,9 +362,16 @@ CREATE TABLE IF NOT EXISTS sales (
     total_ttc REAL NOT NULL,
     total_discount REAL NOT NULL DEFAULT 0,
     cash_paid REAL NOT NULL DEFAULT 0,
+    check_paid REAL NOT NULL DEFAULT 0,
+    card_paid REAL NOT NULL DEFAULT 0,
     wallet_paid REAL NOT NULL DEFAULT 0,
     credit_amount REAL NOT NULL DEFAULT 0,
     change_given REAL NOT NULL DEFAULT 0,
+    check_number TEXT,
+    check_bank TEXT,
+    card_reference TEXT,
+    cashier_id TEXT,
+    cashier_name TEXT,
     status TEXT NOT NULL CHECK (status IN ('COMPLETED', 'PARTIALLY_REFUNDED', 'FULLY_REFUNDED')),
     synced_from_client_id TEXT,
     created_at TEXT NOT NULL
@@ -559,4 +571,81 @@ CREATE TABLE IF NOT EXISTS product_bundle_items (
 
 CREATE INDEX IF NOT EXISTS idx_bundle_items_bundle ON product_bundle_items(bundle_id);
 CREATE INDEX IF NOT EXISTS idx_products_isbn ON products(isbn);
+
+-- 17. Cashiers & Pos Operators
+CREATE TABLE IF NOT EXISTS cashiers (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    pin TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('CASHIER', 'MANAGER', 'ADMIN')),
+    shift_start_time TEXT,
+    shift_end_time TEXT,
+    auto_shift INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO cashiers (id, name, pin, role, active, created_at)
+VALUES 
+    ('cashier-1', 'Caissier Principal', '1234', 'CASHIER', 1, '2026-01-01T00:00:00.000Z'),
+    ('cashier-admin', 'Administrateur', '0000', 'ADMIN', 1, '2026-01-01T00:00:00.000Z');
+
+-- 18. Commercial Paper (Chèques & Traites Bancaires)
+CREATE TABLE IF NOT EXISTS commercial_paper (
+    id TEXT PRIMARY KEY,
+    paper_number TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('CHEQUE', 'TRAITE')),
+    direction TEXT NOT NULL CHECK (direction IN ('RECEIVED', 'ISSUED')),
+    bank_name TEXT NOT NULL,
+    agency TEXT,
+    amount REAL NOT NULL CHECK (amount > 0),
+    amount_words TEXT NOT NULL,
+    drawer_name TEXT NOT NULL,
+    payee_name TEXT NOT NULL,
+    issue_date TEXT NOT NULL,
+    due_date TEXT,
+    status TEXT NOT NULL CHECK (status IN ('EN_PORTEFEUILLE', 'DEPOSE', 'ENCAISSE', 'IMPAYE', 'ANNULE')),
+    deposit_date TEXT,
+    deposit_bank TEXT,
+    clearance_date TEXT,
+    sale_id TEXT REFERENCES sales(id) ON DELETE SET NULL,
+    purchase_id TEXT REFERENCES purchases(id) ON DELETE SET NULL,
+    customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
+    supplier_id TEXT REFERENCES suppliers(id) ON DELETE SET NULL,
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_commercial_paper_status ON commercial_paper(status);
+CREATE INDEX IF NOT EXISTS idx_commercial_paper_due_date ON commercial_paper(due_date);
+CREATE INDEX IF NOT EXISTS idx_commercial_paper_direction ON commercial_paper(direction);
+
+-- 19. Plateforme TEJ & Fiscal Withholding Certificates (Retenue à la Source)
+CREATE TABLE IF NOT EXISTS withholding_certificates (
+    id TEXT PRIMARY KEY,
+    certificate_number TEXT UNIQUE NOT NULL,
+    direction TEXT NOT NULL CHECK (direction IN ('RECEIVED', 'ISSUED')),
+    party_type TEXT NOT NULL CHECK (party_type IN ('CUSTOMER', 'SUPPLIER')),
+    party_id TEXT,
+    party_name TEXT NOT NULL,
+    party_tax_id TEXT,
+    party_address TEXT,
+    party_email TEXT,
+    invoice_reference TEXT,
+    operation_date TEXT NOT NULL,
+    gross_amount REAL NOT NULL CHECK (gross_amount > 0),
+    rate_percent REAL NOT NULL CHECK (rate_percent IN (1.5, 5, 10, 15)),
+    withheld_amount REAL NOT NULL CHECK (withheld_amount >= 0),
+    net_amount REAL NOT NULL CHECK (net_amount >= 0),
+    amount_words TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('DRAFT', 'VALIDATED', 'DECLARED', 'CANCELLED')),
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_withholding_status ON withholding_certificates(status);
+CREATE INDEX IF NOT EXISTS idx_withholding_date ON withholding_certificates(operation_date);
+
 

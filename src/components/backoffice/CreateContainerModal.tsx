@@ -85,19 +85,19 @@ export const CreateContainerModal: React.FC<CreateContainerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-slate-200">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="bg-surface-container rounded-2xl shadow-xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60">
         {/* Header */}
-        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/50">
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-low">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
               <Box className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-slate-900">
+              <h3 className="text-sm font-black text-on-surface">
                 {containerTypeToEdit ? 'Modifier le Type de Contenant' : 'Ajouter un Type de Contenant Consigné'}
               </h3>
-              <p className="text-pos-badge text-slate-600">
+              <p className="text-pos-badge text-on-surface-variant">
                 {containerTypeToEdit ? 'Mettre à jour les spécifications et le stock' : 'Enregistrer un bidon, casier ou fût consigné'}
               </p>
             </div>
@@ -105,7 +105,7 @@ export const CreateContainerModal: React.FC<CreateContainerModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-high transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -115,27 +115,27 @@ export const CreateContainerModal: React.FC<CreateContainerModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="p-5 space-y-3.5 text-xs flex-1 min-h-0 overflow-y-auto">
             {error && (
-              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl flex items-center gap-2">
+              <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
               </div>
             )}
 
             <div>
-              <label className="block font-bold text-slate-700 mb-1">Nom du Contenant *</label>
+              <label className="block font-bold text-on-surface-variant mb-1">Nom du Contenant *</label>
               <input
                 type="text"
                 required
                 placeholder="ex. Bidon 5L Consigné, Fût 200L Plastique..."
                 value={name}
                 onChange={e => setName(e.target.value)}
-                className="w-full font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none"
+                className="w-full font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface placeholder:text-outline-variant/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Capacité (Litres)</label>
+                <label className="block font-bold text-on-surface-variant mb-1">Capacité (Litres)</label>
                 <input
                   type="number"
                   step="any"
@@ -143,37 +143,37 @@ export const CreateContainerModal: React.FC<CreateContainerModalProps> = ({
                   placeholder="5"
                   value={capacityLiters}
                   onChange={e => setCapacityLiters(e.target.value)}
-                  className="w-full font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none"
+                  className="w-full font-bold font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
                 />
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Stock Initial Magasin</label>
+                <label className="block font-bold text-on-surface-variant mb-1">Stock Initial Magasin</label>
                 <input
                   type="number"
                   step="1"
                   min="0"
                   value={stockQuantity}
                   onChange={e => setStockQuantity(e.target.value)}
-                  className="w-full font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 outline-none"
+                  className="w-full font-bold font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
                 />
               </div>
             </div>
           </div>
 
           {/* Footer */}
-          <div className="shrink-0 flex gap-2.5 px-5 py-3 border-t border-slate-100 bg-slate-50/50">
+          <div className="shrink-0 flex gap-2.5 px-5 py-3 border-t border-surface-container-highest/60 bg-surface-container-low">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors"
+              className="flex-1 py-2.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 font-bold rounded-xl transition-colors"
             >
               Annuler
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 py-2.5 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
+              className="flex-1 py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
             >
               <Box className="w-4 h-4" />
               <span>{isSubmitting ? 'Enregistrement...' : (containerTypeToEdit ? 'Enregistrer' : 'Créer le contenant')}</span>

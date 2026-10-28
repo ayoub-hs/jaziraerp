@@ -247,6 +247,7 @@ export function buildReceiptEscPos(
 export interface ZReportSessionData {
   session_number: string;
   counter_name: string;
+  cashier_name?: string;
   opened_at: string;
   closed_at?: string | null;
   opening_cash: number;
@@ -260,6 +261,15 @@ export interface ZReportSessionData {
   counted_cash?: number | null;
   variance?: number | null;
   difference?: number | null;
+  payments?: {
+    total_sales_ttc: number;
+    cash_paid: number;
+    check_paid: number;
+    card_paid: number;
+    wallet_paid: number;
+    credit_amount: number;
+    sales_count: number;
+  };
   movements?: Array<{
     type: 'CASH_IN' | 'CASH_OUT';
     amount: number;
@@ -271,15 +281,21 @@ export interface ZReportSessionData {
   printed_at?: string;
 }
 
+export interface ZReportOptions {
+  isXReport?: boolean;
+}
+
 /**
- * Formats a thermal Z-Report (clôture de caisse) slip for 58mm or 80mm printers.
+ * Formats a thermal Z-Report (clôture de caisse) or X-Report (situation provisoire) slip for 58mm or 80mm printers.
  * Built ONLY from figures registerService already returns.
  */
 export function formatZReport(
   sessionData: ZReportSessionData,
   width: 58 | 80 = 58,
-  shopInfo?: EscPosShopInfo
+  shopInfo?: EscPosShopInfo,
+  options?: ZReportOptions
 ): Uint8Array {
+  const isX = Boolean(options?.isXReport);
   const currentShop = getShopInfo();
   const info = {
     name: shopInfo?.name !== undefined ? shopInfo.name : currentShop.shop_name,
@@ -320,7 +336,7 @@ export function formatZReport(
   // Title
   builder
     .bold(true)
-    .line('RAPPORT Z - CLOTURE DE CAISSE')
+    .line(isX ? 'RAPPORT X - SITUATION PROVISOIRE' : 'RAPPORT Z - CLOTURE DE CAISSE')
     .bold(false)
     .divider('-');
 
@@ -329,9 +345,13 @@ export function formatZReport(
   builder
     .alignLeft()
     .twoColumns('Session N:', sessionData.session_number)
-    .twoColumns('Caisse:', sessionData.counter_name)
+    .twoColumns('Caisse:', sessionData.counter_name);
+  if (sessionData.cashier_name) {
+    builder.twoColumns('Caissier:', sessionData.cashier_name);
+  }
+  builder
     .twoColumns('Ouverture:', formatDateTime(sessionData.opened_at))
-    .twoColumns('Cloture:', sessionData.closed_at ? formatDateTime(sessionData.closed_at) : 'En cours')
+    .twoColumns('Cloture:', isX ? 'En cours (Rapport X)' : (sessionData.closed_at ? formatDateTime(sessionData.closed_at) : 'En cours'))
     .twoColumns('Imprime le:', formatDateTime(printedTime))
     .divider('-');
 
@@ -383,8 +403,29 @@ export function formatZReport(
     .divider('-')
     .bold(true)
     .twoColumns('Ecart / Variance:', formatMoney(variance))
-    .bold(false)
-    .divider('=');
+    .bold(false);
+
+  if (sessionData.payments) {
+    builder.divider('-');
+    builder.bold(true).line('Modes de Paiement:').bold(false);
+    builder.twoColumns('Total Ventes TTC:', formatMoney(sessionData.payments.total_sales_ttc));
+    builder.twoColumns('  Especes:', formatMoney(sessionData.payments.cash_paid));
+    if (sessionData.payments.check_paid > 0) {
+      builder.twoColumns('  Cheque:', formatMoney(sessionData.payments.check_paid));
+    }
+    if (sessionData.payments.card_paid > 0) {
+      builder.twoColumns('  Carte Bancaire:', formatMoney(sessionData.payments.card_paid));
+    }
+    if (sessionData.payments.credit_amount > 0) {
+      builder.twoColumns('  Credit Client:', formatMoney(sessionData.payments.credit_amount));
+    }
+    if (sessionData.payments.wallet_paid > 0) {
+      builder.twoColumns('  Portefeuille:', formatMoney(sessionData.payments.wallet_paid));
+    }
+    builder.twoColumns('Nb Transactions:', String(sessionData.payments.sales_count));
+  }
+
+  builder.divider('=');
 
   if (sessionData.sync_override || (sessionData.notes && sessionData.notes.includes('Clôturer quand même'))) {
     builder.divider('*');
@@ -409,4 +450,16 @@ export function formatZReport(
 
   return builder.toUint8Array();
 }
+
+/**
+ * Convenience helper to format an interim Rapport X (non-closing read-only audit).
+ */
+export function formatXReport(
+  sessionData: ZReportSessionData,
+  width: 58 | 80 = 58,
+  shopInfo?: EscPosShopInfo
+): Uint8Array {
+  return formatZReport(sessionData, width, shopInfo, { isXReport: true });
+}
+
 

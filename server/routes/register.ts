@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3 } from '../utils/money.js';
-import { calculateSessionExpectedCash } from '../services/registerService.js';
+import { calculateSessionExpectedCash, calculateSessionReportX } from '../services/registerService.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
@@ -344,10 +344,46 @@ registerRouter.post('/close', (req: Request, res: Response) => {
 
   const closedSession = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(session_id) as any;
   const movements = db.prepare('SELECT * FROM register_cash_movements WHERE session_id = ? ORDER BY date ASC').all(session_id);
+
+  // Auto-backup on Rapport Z to external disk if enabled
+  try {
+    const autoBackupRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auto_backup_on_z_report'").get();
+    const externalPathRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
+    if (autoBackupRow?.value === '1' && externalPathRow?.value && String(externalPathRow.value).trim().length > 0) {
+      import('../services/backupService.js').then(({ backupService }) => {
+        backupService.createExternalBackup(String(externalPathRow.value).trim()).catch(err => {
+          console.warn('[Z-Report Auto Backup] External backup warning:', err.message);
+        });
+      }).catch(() => {});
+    }
+  } catch {}
+
+  const paymentsRow: any = db.prepare(`
+    SELECT
+      COUNT(*) as sales_count,
+      COALESCE(SUM(total_ttc), 0) as total_sales_ttc,
+      COALESCE(SUM(cash_paid), 0) as total_cash_paid,
+      COALESCE(SUM(check_paid), 0) as total_check_paid,
+      COALESCE(SUM(card_paid), 0) as total_card_paid,
+      COALESCE(SUM(wallet_paid), 0) as total_wallet_paid,
+      COALESCE(SUM(credit_amount), 0) as total_credit_amount
+    FROM sales
+    WHERE session_id = ? AND status != 'CANCELLED'
+  `).get(session_id);
+
   res.json({
     ...closedSession,
     movements,
-    audit_breakdown: cashAudit
+    audit_breakdown: cashAudit,
+    payments: {
+      total_sales_ttc: round3(Number(paymentsRow?.total_sales_ttc) || 0),
+      cash_paid: round3(Number(paymentsRow?.total_cash_paid) || 0),
+      check_paid: round3(Number(paymentsRow?.total_check_paid) || 0),
+      card_paid: round3(Number(paymentsRow?.total_card_paid) || 0),
+      wallet_paid: round3(Number(paymentsRow?.total_wallet_paid) || 0),
+      credit_amount: round3(Number(paymentsRow?.total_credit_amount) || 0),
+      sales_count: Number(paymentsRow?.sales_count) || 0
+    }
   });
 });
 
@@ -407,3 +443,15 @@ const handleGetSessionById = (req: Request, res: Response) => {
 
 registerRouter.get('/sessions/:id', handleGetSessionById);
 registerRouter.get('/session/:id', handleGetSessionById);
+
+// GET /api/register/sessions/:id/report-x - interim read-only audit snapshot (Rapport X)
+registerRouter.get('/sessions/:id/report-x', (req: Request, res: Response) => {
+  const db = getDb();
+  try {
+    const reportX = calculateSessionReportX(db, req.params.id);
+    res.json(reportX);
+  } catch (err: any) {
+    res.status(404).json({ error: err.message || 'Session not found' });
+  }
+});
+

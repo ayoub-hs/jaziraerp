@@ -232,6 +232,7 @@ productsRouter.get('/', (req: Request, res: Response) => {
 productsRouter.get('/isbn/:isbn', (req: Request, res: Response) => {
   const db = getDb();
   const isbn = req.params.isbn.trim();
+  const rawIsbn = isbn.replace(/[-\s]/g, '');
   const product: any = db.prepare(`
     SELECT p.*, pf.name as family_name, pf.category as category, pf.type as product_type,
       pf.formulation_id, ct.name as container_type_name,
@@ -239,8 +240,8 @@ productsRouter.get('/isbn/:isbn', (req: Request, res: Response) => {
     FROM products p
     JOIN product_families pf ON p.family_id = pf.id
     LEFT JOIN container_types ct ON p.container_type_id = ct.id
-    WHERE (p.isbn = ? OR p.barcode = ?) AND p.active = 1
-  `).get(isbn, isbn);
+    WHERE (p.isbn = ? OR p.barcode = ? OR REPLACE(REPLACE(COALESCE(p.isbn, ''), '-', ''), ' ', '') = ?) AND p.active = 1
+  `).get(isbn, isbn, rawIsbn);
 
   if (!product) {
     res.status(404).json({ error: 'Article ou livre introuvable pour cet ISBN.' });
@@ -258,6 +259,7 @@ productsRouter.get('/isbn/:isbn', (req: Request, res: Response) => {
 productsRouter.get('/lookup/:barcode', (req: Request, res: Response) => {
   const db = getDb();
   const barcode = req.params.barcode.trim();
+  const rawBarcode = barcode.replace(/[-\s]/g, '');
 
   // 1. Direct SKU or ISBN match
   const product: any = db.prepare(`
@@ -267,8 +269,8 @@ productsRouter.get('/lookup/:barcode', (req: Request, res: Response) => {
     FROM products p
     JOIN product_families pf ON p.family_id = pf.id
     LEFT JOIN container_types ct ON p.container_type_id = ct.id
-    WHERE (p.barcode = ? OR p.isbn = ?) AND p.active = 1
-  `).get(barcode, barcode);
+    WHERE (p.barcode = ? OR p.isbn = ? OR REPLACE(REPLACE(COALESCE(p.isbn, ''), '-', ''), ' ', '') = ?) AND p.active = 1
+  `).get(barcode, barcode, rawBarcode);
 
   if (product) {
     const packSizes = db.prepare(`
@@ -981,8 +983,8 @@ productsRouter.post('/', (req: Request, res: Response) => {
       id, family_id, name, size_label, size_volume, barcode,
       isbn, author, publisher, is_service,
       stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price,
-      container_type_id, active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      container_type_id, image_url, active, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
   `);
 
   try {
@@ -1004,6 +1006,7 @@ productsRouter.post('/', (req: Request, res: Response) => {
         round3(parsedRetail),
         round3(parsedWholesale),
         container_type_id || null,
+        req.body.image_url ? String(req.body.image_url) : null,
         now,
         now
       );
@@ -1125,16 +1128,17 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
             size_label = COALESCE(?, size_label),
             size_volume = COALESCE(?, size_volume),
             barcode = COALESCE(?, barcode),
-            isbn = COALESCE(?, isbn),
-            author = COALESCE(?, author),
-            publisher = COALESCE(?, publisher),
+            isbn = ?,
+            author = ?,
+            publisher = ?,
             is_service = COALESCE(?, is_service),
             stock_quantity = COALESCE(?, stock_quantity),
             low_stock_threshold = COALESCE(?, low_stock_threshold),
             retail_price = COALESCE(?, retail_price),
             wholesale_price = COALESCE(?, wholesale_price),
             cost_reference = COALESCE(?, cost_reference),
-            container_type_id = COALESCE(?, container_type_id),
+            container_type_id = ?,
+            image_url = CASE WHEN ? = 1 THEN ? ELSE image_url END,
             active = COALESCE(?, active),
             updated_at = ?
         WHERE id = ?
@@ -1143,16 +1147,18 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
         size_label !== undefined ? size_label.trim() : null,
         validSizeVolume !== undefined ? validSizeVolume : null,
         barcode !== undefined ? barcode.trim() : null,
-        isbn !== undefined ? (isbn ? String(isbn).trim() : null) : null,
-        author !== undefined ? (author ? String(author).trim() : null) : null,
-        publisher !== undefined ? (publisher ? String(publisher).trim() : null) : null,
+        isbn !== undefined ? (isbn ? String(isbn).trim() : null) : existing.isbn,
+        author !== undefined ? (author ? String(author).trim() : null) : existing.author,
+        publisher !== undefined ? (publisher ? String(publisher).trim() : null) : existing.publisher,
         is_service !== undefined ? (is_service ? 1 : 0) : null,
         validStock !== undefined ? validStock : null,
         validThreshold !== undefined ? validThreshold : null,
         validRetail !== undefined ? round3(validRetail) : null,
         validWholesale !== undefined ? round3(validWholesale) : null,
         validCost !== undefined ? round3(validCost) : null,
-        container_type_id !== undefined ? container_type_id : null,
+        container_type_id !== undefined ? (container_type_id || null) : existing.container_type_id,
+        req.body.image_url !== undefined ? 1 : 0,
+        req.body.image_url !== undefined ? (req.body.image_url || null) : null,
         active !== undefined ? Number(active) : null,
         now,
         req.params.id

@@ -8,10 +8,13 @@
     "dev:client": "vite",
     "dev": "vite",
     "build": "node scripts/generate-build-id.js && tsc -b && vite build",
+    "seed": "tsx scripts/seed_dev.ts",
     "start": "tsx server/index.ts",
     "test": "vitest run",
-    "test:invariants": "NODE_ENV=test tsx tests/invariants.ts",
-    "seed": "tsx scripts/seed.ts"
+    "seed:realistic": "tsx scripts/seed.ts",
+    "test:e2e": "playwright test",
+    "test:cypress": "cypress run",
+    "test:invariants": "NODE_ENV=test tsx tests/invariants.ts"
   },
   "dependencies": {
     "@capacitor/android": "^8.5.2",
@@ -30,6 +33,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "@testing-library/react": "^16.3.3",
     "@types/better-sqlite3": "^7.6.12",
     "@types/cors": "^2.8.17",
@@ -41,6 +45,7 @@
     "@types/supertest": "^7.2.1",
     "@vitejs/plugin-react": "^4.3.4",
     "autoprefixer": "^10.4.20",
+    "cypress": "^16.2.0",
     "jsdom": "^30.1.2",
     "postcss": "^8.5.2",
     "supertest": "^7.2.2",

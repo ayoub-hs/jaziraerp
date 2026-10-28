@@ -204,23 +204,23 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
               )}
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Nom de l'Entreprise / Boutique</label>
+                <label className="block font-bold text-slate-900 mb-1">Nom de l'Entreprise / Boutique</label>
                 <input
                   type="text"
                   required
                   value={shopName}
                   onChange={e => setShopName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-semibold"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                 />
               </div>
 
               <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3">
-                <span className="font-black text-slate-700 block uppercase tracking-wider text-pos-badge">
+                <span className="font-black text-slate-900 block uppercase tracking-wider text-pos-badge">
                   1. Code PIN Caisse (4 Chiffres)
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1 text-xs">Code PIN (4 chiffres) *</label>
+                    <label className="block font-bold text-slate-800 mb-1 text-xs">Code PIN (4 chiffres) *</label>
                     <input
                       type="password"
                       maxLength={4}
@@ -229,11 +229,11 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                       placeholder="ex. 1234"
                       value={setupPin}
                       onChange={e => setSetupPin(e.target.value.replace(/\D/g, ''))}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-center tracking-widest text-sm font-bold"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-center tracking-widest text-sm font-black text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1 text-xs">Confirmer le PIN *</label>
+                    <label className="block font-bold text-slate-800 mb-1 text-xs">Confirmer le PIN *</label>
                     <input
                       type="password"
                       maxLength={4}
@@ -242,37 +242,37 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                       placeholder="ex. 1234"
                       value={confirmSetupPin}
                       onChange={e => setConfirmSetupPin(e.target.value.replace(/\D/g, ''))}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-center tracking-widest text-sm font-bold"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-center tracking-widest text-sm font-black text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                     />
                   </div>
                 </div>
               </div>
 
               <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3">
-                <span className="font-black text-slate-700 block uppercase tracking-wider text-pos-badge">
+                <span className="font-black text-slate-900 block uppercase tracking-wider text-pos-badge">
                   2. Mot de Passe Maître (Récupération & Admin)
                 </span>
                 <div className="space-y-2">
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1 text-xs">Mot de passe maître *</label>
+                    <label className="block font-bold text-slate-800 mb-1 text-xs">Mot de passe maître *</label>
                     <input
                       type="password"
                       required
                       placeholder="Au moins 4 caractères"
                       value={setupPassword}
                       onChange={e => setSetupPassword(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1 text-xs">Confirmer le mot de passe maître *</label>
+                    <label className="block font-bold text-slate-800 mb-1 text-xs">Confirmer le mot de passe maître *</label>
                     <input
                       type="password"
                       required
                       placeholder="Ressaisir le mot de passe maître"
                       value={confirmSetupPassword}
                       onChange={e => setConfirmSetupPassword(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                     />
                   </div>
                 </div>
@@ -307,7 +307,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
 
               {/* Current Credential */}
               <div>
-                <label className="block font-bold text-slate-700 mb-1">
+                <label className="block font-bold text-slate-900 mb-1">
                   Code PIN ou mot de passe maître actuel *
                 </label>
                 <input
@@ -316,7 +316,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                   placeholder="Saisir le PIN ou mot de passe actuel pour autoriser"
                   value={currentSecret}
                   onChange={e => setCurrentSecret(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                 />
               </div>
 
@@ -349,7 +349,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
               {changeType === 'PIN' ? (
                 <div className="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200/80">
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1 text-xs">Nouveau code PIN (4 chiffres) *</label>
+                    <label className="block font-bold text-slate-800 mb-1 text-xs">Nouveau code PIN (4 chiffres) *</label>
                     <input
                       type="password"
                       maxLength={4}
@@ -358,11 +358,11 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                       placeholder="ex. 5678"
                       value={newPin}
                       onChange={e => setNewPin(e.target.value.replace(/\D/g, ''))}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-center tracking-widest text-sm font-bold"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-center tracking-widest text-sm font-black text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1 text-xs">Confirmer le nouveau PIN *</label>
+                    <label className="block font-bold text-slate-800 mb-1 text-xs">Confirmer le nouveau PIN *</label>
                     <input
                       type="password"
                       maxLength={4}
@@ -371,32 +371,32 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                       placeholder="ex. 5678"
                       value={confirmNewPin}
                       onChange={e => setConfirmNewPin(e.target.value.replace(/\D/g, ''))}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-center tracking-widest text-sm font-bold"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-center tracking-widest text-sm font-black text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                     />
                   </div>
                 </div>
               ) : (
                 <div className="space-y-2 p-3 bg-slate-50 rounded-xl border border-slate-200/80">
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1 text-xs">Nouveau mot de passe maître *</label>
+                    <label className="block font-bold text-slate-800 mb-1 text-xs">Nouveau mot de passe maître *</label>
                     <input
                       type="password"
                       required
                       placeholder="Au moins 4 caractères"
                       value={newPassword}
                       onChange={e => setNewPassword(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1 text-xs">Confirmer le nouveau mot de passe *</label>
+                    <label className="block font-bold text-slate-800 mb-1 text-xs">Confirmer le nouveau mot de passe *</label>
                     <input
                       type="password"
                       required
                       placeholder="Ressaisir le nouveau mot de passe"
                       value={confirmNewPassword}
                       onChange={e => setConfirmNewPassword(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
                     />
                   </div>
                 </div>

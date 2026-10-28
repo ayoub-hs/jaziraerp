@@ -4,12 +4,16 @@
  * typing characters very rapidly (< 50ms per key) and terminating with 'Enter'.
  */
 
+import { validateBarcode, type BarcodeValidationResult } from '../../utils/barcodeValidator.js';
+
 export type BarcodeScanHandler = (barcode: string) => void;
+export type BarcodeErrorHandler = (event: { barcode: string; error: string }) => void;
 
 export class KeyboardWedgeScanner {
   private buffer: string = '';
   private lastKeyTime: number = 0;
   private listeners: BarcodeScanHandler[] = [];
+  private invalidListeners: BarcodeErrorHandler[] = [];
   private isListening: boolean = false;
   private maxIntervalMs: number = 60; // Max ms between keystrokes for hardware scanner
   private minBarcodeLength: number = 3;
@@ -73,6 +77,13 @@ export class KeyboardWedgeScanner {
     };
   }
 
+  public onInvalidScan(callback: BarcodeErrorHandler): () => void {
+    this.invalidListeners.push(callback);
+    return () => {
+      this.invalidListeners = this.invalidListeners.filter(l => l !== callback);
+    };
+  }
+
   public handleKeyDown(e: KeyboardEvent): void {
     if (this.isPaused()) {
       this.buffer = '';
@@ -108,7 +119,12 @@ export class KeyboardWedgeScanner {
       if (this.buffer.length >= this.minBarcodeLength) {
         const barcode = this.buffer.trim();
         this.buffer = '';
-        this.notify(barcode);
+        const validation = validateBarcode(barcode);
+        if (validation.isValid) {
+          this.notify(barcode);
+        } else {
+          this.notifyInvalid(barcode, validation.error || 'Code-barres invalide');
+        }
         e.preventDefault();
       }
       this.buffer = '';
@@ -129,7 +145,13 @@ export class KeyboardWedgeScanner {
       return;
     }
     if (barcode && barcode.length >= this.minBarcodeLength) {
-      this.notify(barcode.trim());
+      const clean = barcode.trim();
+      const validation = validateBarcode(clean);
+      if (validation.isValid) {
+        this.notify(clean);
+      } else {
+        this.notifyInvalid(clean, validation.error || 'Code-barres invalide');
+      }
     }
   }
 
@@ -139,6 +161,16 @@ export class KeyboardWedgeScanner {
         listener(barcode);
       } catch (err) {
         console.warn('[Scanner] Error in listener callback:', err);
+      }
+    }
+  }
+
+  private notifyInvalid(barcode: string, error: string): void {
+    for (const listener of this.invalidListeners) {
+      try {
+        listener({ barcode, error });
+      } catch (err) {
+        console.warn('[Scanner] Error in invalid listener callback:', err);
       }
     }
   }

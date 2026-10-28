@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Settings, Save, CheckCircle2, AlertCircle, RefreshCw, Store, KeyRound } from 'lucide-react';
+import { Settings, Save, CheckCircle2, AlertCircle, RefreshCw, Store, KeyRound, HardDrive, FolderCheck, DownloadCloud, Truck, Copy, BookOpen, Utensils, FlaskConical, ShoppingBag } from 'lucide-react';
 import { getShopInfo, setCachedShopInfo, type ShopInfo } from '../../services/shopInfo.js';
 import { AuthCredentialsModal } from '../shared/AuthCredentialsModal.js';
 import { authService } from '../../services/authService.js';
@@ -11,8 +11,18 @@ export const ShopSettingsPanel: React.FC = () => {
   const [shopAddress, setShopAddress] = useState('');
   const [shopPhone, setShopPhone] = useState('');
   const [taxId, setTaxId] = useState('');
+  const [organizationType, setOrganizationType] = useState('DETERGENT');
   const [defaultRetailMarkup, setDefaultRetailMarkup] = useState('');
   const [defaultWholesaleMarkup, setDefaultWholesaleMarkup] = useState('');
+
+  // Service & Delivery Presets
+  const [defaultDeliveryFee, setDefaultDeliveryFee] = useState('7.000');
+  const [servicePriceCopyBw, setServicePriceCopyBw] = useState('0.100');
+  const [servicePriceCopyColor, setServicePriceCopyColor] = useState('0.500');
+  const [servicePricePrintBw, setServicePricePrintBw] = useState('0.150');
+  const [servicePricePrintColor, setServicePricePrintColor] = useState('0.600');
+  const [servicePricePlastif, setServicePricePlastif] = useState('1.000');
+  const [servicePriceReliure, setServicePriceReliure] = useState('2.500');
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -22,10 +32,30 @@ export const ShopSettingsPanel: React.FC = () => {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAuthConfigured, setIsAuthConfigured] = useState<boolean>(authService.isConfigured());
 
+  // External Storage Backup config
+  const [externalBackupPath, setExternalBackupPath] = useState('');
+  const [autoBackupOnZ, setAutoBackupOnZ] = useState(false);
+  const [testingPath, setTestingPath] = useState(false);
+  const [savingStorage, setSavingStorage] = useState(false);
+  const [backingUpNow, setBackingUpNow] = useState(false);
+  const [storageStatusMsg, setStorageStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
   useEffect(() => {
     loadSettings();
+    loadStorageSettings();
     authService.syncStatus().then(st => setIsAuthConfigured(st.configured));
   }, []);
+
+  const loadStorageSettings = async () => {
+    try {
+      const res = await fetch('/api/settings/storage');
+      if (res.ok) {
+        const data = await res.json();
+        setExternalBackupPath(data.external_backup_path || '');
+        setAutoBackupOnZ(data.auto_backup_on_z_report === '1');
+      }
+    } catch {}
+  };
 
   const loadSettings = async () => {
     try {
@@ -37,6 +67,7 @@ export const ShopSettingsPanel: React.FC = () => {
       setShopAddress(cached.shop_address);
       setShopPhone(cached.shop_phone);
       setTaxId(cached.tax_id);
+      setOrganizationType(cached.organization_type || 'DETERGENT');
       setDefaultRetailMarkup(cached.default_retail_markup_percent || '');
       setDefaultWholesaleMarkup(cached.default_wholesale_markup_percent || '');
 
@@ -48,9 +79,22 @@ export const ShopSettingsPanel: React.FC = () => {
         setShopAddress(data.shop_address);
         setShopPhone(data.shop_phone);
         setTaxId(data.tax_id);
+        setOrganizationType(data.organization_type || 'DETERGENT');
         setDefaultRetailMarkup(data.default_retail_markup_percent || '');
         setDefaultWholesaleMarkup(data.default_wholesale_markup_percent || '');
         setCachedShopInfo(data);
+      }
+
+      const settingsRes = await fetch('/api/settings');
+      if (settingsRes.ok) {
+        const setts = await settingsRes.json();
+        if (setts.default_delivery_fee !== undefined) setDefaultDeliveryFee(String(setts.default_delivery_fee));
+        if (setts.service_price_copy_bw !== undefined) setServicePriceCopyBw(String(setts.service_price_copy_bw));
+        if (setts.service_price_copy_color !== undefined) setServicePriceCopyColor(String(setts.service_price_copy_color));
+        if (setts.service_price_print_bw !== undefined) setServicePricePrintBw(String(setts.service_price_print_bw));
+        if (setts.service_price_print_color !== undefined) setServicePricePrintColor(String(setts.service_price_print_color));
+        if (setts.service_price_plastif !== undefined) setServicePricePlastif(String(setts.service_price_plastif));
+        if (setts.service_price_reliure !== undefined) setServicePriceReliure(String(setts.service_price_reliure));
       }
     } catch (err: any) {
       console.warn('[ShopSettingsPanel] Failed to load settings from server:', err);
@@ -73,6 +117,7 @@ export const ShopSettingsPanel: React.FC = () => {
         shop_address: shopAddress,
         shop_phone: shopPhone,
         tax_id: taxId,
+        organization_type: organizationType,
         default_retail_markup_percent: defaultRetailMarkup,
         default_wholesale_markup_percent: defaultWholesaleMarkup
       };
@@ -88,12 +133,27 @@ export const ShopSettingsPanel: React.FC = () => {
         throw new Error(err.error || 'Erreur lors de la sauvegarde des paramètres');
       }
 
+      await fetch('/api/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          default_delivery_fee: defaultDeliveryFee,
+          service_price_copy_bw: servicePriceCopyBw,
+          service_price_copy_color: servicePriceCopyColor,
+          service_price_print_bw: servicePricePrintBw,
+          service_price_print_color: servicePricePrintColor,
+          service_price_plastif: servicePricePlastif,
+          service_price_reliure: servicePriceReliure
+        })
+      });
+
       const saved: ShopInfo = await res.json();
       setShopName(saved.shop_name);
       setShopSubtitle(saved.shop_subtitle);
       setShopAddress(saved.shop_address);
       setShopPhone(saved.shop_phone);
       setTaxId(saved.tax_id);
+      setOrganizationType(saved.organization_type || 'DETERGENT');
       setDefaultRetailMarkup(saved.default_retail_markup_percent || '');
       setDefaultWholesaleMarkup(saved.default_wholesale_markup_percent || '');
       setCachedShopInfo(saved);
@@ -113,17 +173,88 @@ export const ShopSettingsPanel: React.FC = () => {
     }
   };
 
+  const handleTestPath = async () => {
+    if (!externalBackupPath.trim()) {
+      setStorageStatusMsg({ type: 'error', text: 'Veuillez saisir un chemin de dossier.' });
+      return;
+    }
+    setTestingPath(true);
+    setStorageStatusMsg(null);
+    try {
+      const res = await fetch('/api/backups/test-path', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: externalBackupPath.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.accessible) {
+        throw new Error(data.error || 'Dossier inaccessible en écriture.');
+      }
+      setStorageStatusMsg({ type: 'success', text: 'Accès en écriture validé avec succès !' });
+    } catch (err: any) {
+      setStorageStatusMsg({ type: 'error', text: err.message || 'Échec du test d\'accès.' });
+    } finally {
+      setTestingPath(false);
+    }
+  };
+
+  const handleSaveStorage = async () => {
+    setSavingStorage(true);
+    setStorageStatusMsg(null);
+    try {
+      const res = await fetch('/api/settings/storage', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          external_backup_path: externalBackupPath.trim(),
+          auto_backup_on_z_report: autoBackupOnZ ? '1' : '0'
+        })
+      });
+      if (!res.ok) throw new Error('Échec d\'enregistrement');
+      setStorageStatusMsg({ type: 'success', text: 'Paramètres de sauvegarde externe enregistrés.' });
+      setTimeout(() => setStorageStatusMsg(null), 3500);
+    } catch (err: any) {
+      setStorageStatusMsg({ type: 'error', text: err.message || 'Erreur enregistrement.' });
+    } finally {
+      setSavingStorage(false);
+    }
+  };
+
+  const handleManualBackupNow = async () => {
+    if (!externalBackupPath.trim()) {
+      setStorageStatusMsg({ type: 'error', text: 'Veuillez configurer un chemin de destination.' });
+      return;
+    }
+    setBackingUpNow(true);
+    setStorageStatusMsg(null);
+    try {
+      const res = await fetch('/api/backups/external', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ destination_dir: externalBackupPath.trim() })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Erreur lors de la sauvegarde');
+      setStorageStatusMsg({ type: 'success', text: `Sauvegarde réussie : ${data.backup?.filename || 'OK'}` });
+      setTimeout(() => setStorageStatusMsg(null), 4000);
+    } catch (err: any) {
+      setStorageStatusMsg({ type: 'error', text: err.message || 'Échec de sauvegarde' });
+    } finally {
+      setBackingUpNow(false);
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-3xl">
       {/* Header */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between">
+      <div className="bg-surface-container p-6 rounded-2xl border border-surface-container-highest/60 shadow-sm flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+          <div className="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
             <Store className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-xl font-black text-slate-900">Paramètres de l'entreprise</h1>
-            <p className="text-xs text-slate-500 font-medium mt-0.5">
+            <h1 className="text-xl font-black text-on-surface">Paramètres de l'entreprise</h1>
+            <p className="text-xs text-on-surface-variant font-medium mt-0.5">
               Coordonnées et mentions légales figurant sur les reçus thermiques et factures A4.
             </p>
           </div>
@@ -132,7 +263,7 @@ export const ShopSettingsPanel: React.FC = () => {
           type="button"
           onClick={loadSettings}
           disabled={isLoading || isSaving}
-          className="p-2 text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high rounded-xl transition-colors cursor-pointer"
           title="Rafraîchir"
         >
           <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
@@ -142,26 +273,105 @@ export const ShopSettingsPanel: React.FC = () => {
       {/* Status Notifications */}
       {statusMsg && (
         <div
-          className={`p-4 rounded-xl border flex items-center gap-2 text-sm ${
+          className={`p-4 rounded-xl border flex items-center gap-2 text-sm font-semibold ${
             statusMsg.type === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-              : 'bg-rose-50 border-rose-200 text-rose-800'
+              ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+              : 'bg-error-container/20 border-error/30 text-error'
           }`}
         >
           {statusMsg.type === 'success' ? (
-            <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
+            <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-400" />
           ) : (
-            <AlertCircle className="w-5 h-5 shrink-0 text-rose-600" />
+            <AlertCircle className="w-5 h-5 shrink-0 text-error" />
           )}
-          <span className="font-semibold">{statusMsg.text}</span>
+          <span>{statusMsg.text}</span>
         </div>
       )}
 
       {/* Settings Form */}
-      <form onSubmit={handleSave} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-5">
+      <form onSubmit={handleSave} className="bg-surface-container p-6 rounded-2xl border border-surface-container-highest/60 shadow-sm space-y-5">
+        {/* Organization Type / Business Sector */}
+        <div>
+          <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
+            Secteur d'activité / Type d'organisation *
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2">
+            {[
+              {
+                id: 'DETERGENT',
+                label: 'Fabrication & Détergents',
+                desc: 'Formules chimiques, vrac, BOM emballages, cuves et consignes de bidons.',
+                icon: FlaskConical
+              },
+              {
+                id: 'LIBRARY',
+                label: 'Librairie & Papeterie',
+                desc: 'Livres, ISBN, auteurs, éditeurs, comptoir photocopies et fournitures.',
+                icon: BookOpen
+              },
+              {
+                id: 'RESTAURANT',
+                label: 'Restaurant & Café',
+                desc: 'Service en salle & à emporter, gestion des tables et cartes de menus.',
+                icon: Utensils
+              },
+              {
+                id: 'GENERAL',
+                label: 'Commerce Général & Détail',
+                desc: 'Vente au détail et en gros standard sans modules spécifiques.',
+                icon: ShoppingBag
+              }
+            ].map(item => {
+              const IconComponent = item.icon;
+              const isSelected = organizationType === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setOrganizationType(item.id)}
+                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
+                    isSelected
+                      ? 'bg-primary/10 border-primary text-on-surface shadow-[0_0_15px_rgba(16,185,129,0.15)] ring-1 ring-primary'
+                      : 'bg-surface-container-high border-surface-container-highest/60 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest/40'
+                  }`}
+                >
+                  <div className={`p-2 rounded-lg shrink-0 ${isSelected ? 'bg-primary text-slate-950 font-bold' : 'bg-surface-container text-on-surface-variant'}`}>
+                    <IconComponent className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-on-surface flex items-center justify-between">
+                      <span>{item.label}</span>
+                      {isSelected && <span className="text-[10px] font-extrabold text-primary uppercase">Actif</span>}
+                    </div>
+                    <p className="text-[11px] text-on-surface-variant mt-0.5 leading-snug">
+                      {item.desc}
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          {/* Accessible Select */}
+          <select
+            aria-label="Secteur d'activité / Type d'organisation"
+            value={organizationType}
+            onChange={e => setOrganizationType(e.target.value)}
+            disabled={isLoading || isSaving}
+            className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary outline-none bg-surface-container-high text-on-surface cursor-pointer min-h-[44px]"
+          >
+            <option value="DETERGENT">Fabrication & Détergents (Formules, Emballages, Consignes)</option>
+            <option value="LIBRARY">Librairie & Papeterie (Livres, ISBN, Auteurs, Photocopies)</option>
+            <option value="RESTAURANT">Restaurant & Café (Service en salle, Tables, Menus)</option>
+            <option value="GENERAL">Commerce Général & Détail (Articles standard)</option>
+          </select>
+          <p className="text-pos-badge text-on-surface-variant/70 mt-1">
+            Adapte dynamiquement l'interface POS, les fiches articles et les onglets du Back-Office au secteur choisi.
+          </p>
+        </div>
+
         {/* Shop Name */}
         <div>
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+          <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
             Nom de l'entreprise *
           </label>
           <input
@@ -172,14 +382,14 @@ export const ShopSettingsPanel: React.FC = () => {
             onChange={e => setShopName(e.target.value)}
             placeholder="Société Al Jazira SHSP"
             disabled={isLoading || isSaving}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-semibold text-slate-900 bg-white disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
           />
-          <p className="text-pos-badge text-slate-600 mt-1">Affiché en en-tête principal (max 60 caractères).</p>
+          <p className="text-pos-badge text-on-surface-variant/70 mt-1">Affiché en en-tête principal (max 60 caractères).</p>
         </div>
 
         {/* Shop Subtitle */}
         <div>
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+          <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
             Sous-titre
           </label>
           <input
@@ -189,14 +399,14 @@ export const ShopSettingsPanel: React.FC = () => {
             onChange={e => setShopSubtitle(e.target.value)}
             placeholder="Détergents & Hygiène"
             disabled={isLoading || isSaving}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-semibold text-slate-900 bg-white disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
           />
-          <p className="text-pos-badge text-slate-600 mt-1">Activité ou slogan, affiché sous le nom (max 60 caractères).</p>
+          <p className="text-pos-badge text-on-surface-variant/70 mt-1">Activité ou slogan, affiché sous le nom (max 60 caractères).</p>
         </div>
 
         {/* Address */}
         <div>
-          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+          <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
             Adresse
           </label>
           <input
@@ -206,16 +416,16 @@ export const ShopSettingsPanel: React.FC = () => {
             onChange={e => setShopAddress(e.target.value)}
             placeholder="Rue …, El May, Djerba"
             disabled={isLoading || isSaving}
-            className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-semibold text-slate-900 bg-white disabled:bg-slate-50"
+            className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
           />
-          <p className="text-pos-badge text-slate-600 mt-1">Adresse physique complète (max 120 caractères). Si vide, non imprimée.</p>
+          <p className="text-pos-badge text-on-surface-variant/70 mt-1">Adresse physique complète (max 120 caractères). Si vide, non imprimée.</p>
         </div>
 
         {/* Grid: Phone & Tax ID */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {/* Phone */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+            <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
               Téléphone
             </label>
             <input
@@ -225,14 +435,14 @@ export const ShopSettingsPanel: React.FC = () => {
               onChange={e => setShopPhone(e.target.value)}
               placeholder="+216 …"
               disabled={isLoading || isSaving}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-semibold text-slate-900 bg-white disabled:bg-slate-50"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
             />
-            <p className="text-pos-badge text-slate-600 mt-1">Numéro de contact (max 30 caractères). Si vide, non imprimé.</p>
+            <p className="text-pos-badge text-on-surface-variant/70 mt-1">Numéro de contact (max 30 caractères). Si vide, non imprimé.</p>
           </div>
 
           {/* Tax ID */}
           <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+            <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
               Matricule fiscal (MF)
             </label>
             <input
@@ -242,23 +452,23 @@ export const ShopSettingsPanel: React.FC = () => {
               onChange={e => setTaxId(e.target.value)}
               placeholder="0000000/A/M/000"
               disabled={isLoading || isSaving}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono font-semibold text-slate-900 bg-white disabled:bg-slate-50"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
             />
-            <p className="text-pos-badge text-slate-600 mt-1">Identifiant fiscal légal (max 30 caractères).</p>
+            <p className="text-pos-badge text-on-surface-variant/70 mt-1">Identifiant fiscal légal (max 30 caractères).</p>
           </div>
         </div>
 
         {/* Default Markups for Pricing Suggestions */}
-        <div className="pt-3 border-t border-slate-100">
-          <h2 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+        <div className="pt-3 border-t border-surface-container-highest/40">
+          <h2 className="text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-2">
             Marges par défaut (%)
           </h2>
-          <p className="text-pos-badge text-slate-600 mb-3">
+          <p className="text-pos-badge text-on-surface-variant/70 mb-3">
             Pourcentages de marge utilisés pour suggérer les prix de vente dans le formulaire de création de produit. Laisser vide si aucune suggestion par défaut.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
                 Marge détail par défaut (%)
               </label>
               <input
@@ -270,12 +480,12 @@ export const ShopSettingsPanel: React.FC = () => {
                 onChange={e => setDefaultRetailMarkup(e.target.value)}
                 placeholder="ex: 30"
                 disabled={isLoading || isSaving}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono font-semibold text-slate-900 bg-white disabled:bg-slate-50"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
               />
-              <p className="text-pos-badge text-slate-600 mt-1">Entre 0 et 1000 % (ex: 30 pour 30%).</p>
+              <p className="text-pos-badge text-on-surface-variant/70 mt-1">Entre 0 et 1000 % (ex: 30 pour 30%).</p>
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
                 Marge gros par défaut (%)
               </label>
               <input
@@ -287,19 +497,161 @@ export const ShopSettingsPanel: React.FC = () => {
                 onChange={e => setDefaultWholesaleMarkup(e.target.value)}
                 placeholder="ex: 20"
                 disabled={isLoading || isSaving}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm font-mono font-semibold text-slate-900 bg-white disabled:bg-slate-50"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
               />
-              <p className="text-pos-badge text-slate-600 mt-1">Entre 0 et 1000 % (ex: 20 pour 20%).</p>
+              <p className="text-pos-badge text-on-surface-variant/70 mt-1">Entre 0 et 1000 % (ex: 20 pour 20%).</p>
             </div>
           </div>
         </div>
 
+        {/* Tarifs des Services & Frais de Livraison */}
+        <div className="pt-4 border-t border-surface-container-highest/40 space-y-3">
+          <div className="flex items-center gap-2">
+            <Copy className="w-4 h-4 text-primary" />
+            <h2 className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">
+              Tarifs des Services Rapides & Frais de Livraison
+            </h2>
+          </div>
+          <p className="text-pos-badge text-on-surface-variant/70">
+            Tarifs par défaut configurés pour le module de caisse, copies, reliures et livraisons.
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                Frais de livraison standard (DT)
+              </label>
+              <input
+                type="number"
+                step="0.5"
+                min="0"
+                value={defaultDeliveryFee}
+                onChange={e => setDefaultDeliveryFee(e.target.value)}
+                placeholder="7.000"
+                disabled={isLoading || isSaving}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+              />
+            </div>
+
+            {/* Photocopies & Reprography are shown for Library / General, hidden for Detergent / Restaurant */}
+            {(organizationType === 'LIBRARY' || organizationType === 'GENERAL') ? (
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Photocopie N&B (DT/page)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.005"
+                    min="0"
+                    value={servicePriceCopyBw}
+                    onChange={e => setServicePriceCopyBw(e.target.value)}
+                    placeholder="0.100"
+                    disabled={isLoading || isSaving}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Photocopie Couleur (DT/page)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={servicePriceCopyColor}
+                    onChange={e => setServicePriceCopyColor(e.target.value)}
+                    placeholder="0.500"
+                    disabled={isLoading || isSaving}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Impression Document N&B (DT/page)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.005"
+                    min="0"
+                    value={servicePricePrintBw}
+                    onChange={e => setServicePricePrintBw(e.target.value)}
+                    placeholder="0.150"
+                    disabled={isLoading || isSaving}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Impression Document Couleur (DT/page)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={servicePricePrintColor}
+                    onChange={e => setServicePricePrintColor(e.target.value)}
+                    placeholder="0.600"
+                    disabled={isLoading || isSaving}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Plastification A4 (DT)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={servicePricePlastif}
+                    onChange={e => setServicePricePlastif(e.target.value)}
+                    placeholder="1.000"
+                    disabled={isLoading || isSaving}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Reliure spirale (DT)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    value={servicePriceReliure}
+                    onChange={e => setServicePriceReliure(e.target.value)}
+                    placeholder="2.500"
+                    disabled={isLoading || isSaving}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                  />
+                </div>
+              </>
+            ) : organizationType === 'DETERGENT' ? (
+              <div className="p-3 bg-surface-container-high rounded-xl border border-surface-container-highest/60 flex items-center gap-2 text-xs text-on-surface-variant">
+                <FlaskConical className="w-4 h-4 text-primary shrink-0" />
+                <span>Les services de photocopies et reprographie sont masqués en mode Fabrication & Détergents.</span>
+              </div>
+            ) : (
+              <div className="p-3 bg-surface-container-high rounded-xl border border-surface-container-highest/60 flex items-center gap-2 text-xs text-on-surface-variant">
+                <Utensils className="w-4 h-4 text-primary shrink-0" />
+                <span>Les services de reprographie sont masqués en mode Restaurant & Café.</span>
+              </div>
+            )}
+          </div>
+        </div>
+
         {/* Actions */}
-        <div className="pt-3 border-t border-slate-100 flex items-center justify-end">
+        <div className="pt-3 border-t border-surface-container-highest/40 flex items-center justify-end">
           <button
             type="submit"
             disabled={isLoading || isSaving}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-bold text-sm shadow-sm transition-all active:scale-95"
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold text-sm shadow-sm transition-all active:scale-95 cursor-pointer min-h-[44px]"
           >
             {isSaving ? (
               <RefreshCw className="w-4 h-4 animate-spin" />
@@ -315,25 +667,25 @@ export const ShopSettingsPanel: React.FC = () => {
       <DeliveryZonesSettings />
 
       {/* Security Section */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+      <div className="bg-surface-container p-6 rounded-2xl border border-surface-container-highest/60 shadow-sm space-y-4">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600">
+          <div className="w-12 h-12 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary">
             <KeyRound className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="text-base font-black text-slate-900">Sécurité</h2>
-            <p className="text-xs text-slate-600 font-medium mt-0.5">
+            <h2 className="text-base font-black text-on-surface">Sécurité</h2>
+            <p className="text-xs text-on-surface-variant font-medium mt-0.5">
               Code PIN de déverrouillage de caisse et mot de passe principal administrateur.
             </p>
           </div>
         </div>
 
-        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+        <div className="flex items-center justify-between pt-2 border-t border-surface-container-highest/40">
           <div>
-            <div className="text-xs font-bold text-slate-700">
+            <div className="text-xs font-bold text-on-surface">
               {isAuthConfigured ? 'Sécurité configurée' : 'Sécurité non configurée'}
             </div>
-            <p className="text-pos-badge text-slate-600 mt-0.5">
+            <p className="text-pos-badge text-on-surface-variant/70 mt-0.5">
               {isAuthConfigured
                 ? 'Le code PIN et le mot de passe principal sont actifs.'
                 : 'Définissez un code PIN pour verrouiller l\'accès à la caisse.'}
@@ -342,11 +694,107 @@ export const ShopSettingsPanel: React.FC = () => {
           <button
             type="button"
             onClick={() => setIsAuthModalOpen(true)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition-colors shadow-sm"
+            className="flex items-center gap-1.5 px-4 py-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 rounded-xl text-xs font-bold transition-colors shadow-sm cursor-pointer min-h-[44px]"
           >
-            <KeyRound className="w-3.5 h-3.5 text-blue-400" />
+            <KeyRound className="w-3.5 h-3.5 text-primary" />
             <span>{isAuthConfigured ? 'Modifier le code PIN / MDP' : 'Configurer le code PIN'}</span>
           </button>
+        </div>
+      </div>
+
+      {/* External Storage & Auto-Backup */}
+      <div className="bg-surface-container p-6 rounded-2xl border border-surface-container-highest/60 shadow-sm space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-xl bg-secondary/15 border border-secondary/30 flex items-center justify-center text-secondary">
+            <HardDrive className="w-6 h-6" />
+          </div>
+          <div>
+            <h2 className="text-base font-black text-on-surface">Disque Externe & Sauvegarde Automatique</h2>
+            <p className="text-xs text-on-surface-variant font-medium mt-0.5">
+              Sauvegardes exportées vers un disque dur externe ou une clé USB montée localement.
+            </p>
+          </div>
+        </div>
+
+        {storageStatusMsg && (
+          <div
+            className={`p-3 rounded-xl border flex items-center gap-2 text-xs font-semibold ${
+              storageStatusMsg.type === 'success'
+                ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+                : 'bg-error-container/20 border-error/30 text-error'
+            }`}
+          >
+            {storageStatusMsg.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0 text-error" />
+            )}
+            <span>{storageStatusMsg.text}</span>
+          </div>
+        )}
+
+        <div className="space-y-3 pt-2 border-t border-surface-container-highest/40">
+          <div>
+            <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
+              Chemin du dossier externe (point de montage USB / Disque)
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={externalBackupPath}
+                onChange={e => setExternalBackupPath(e.target.value)}
+                placeholder="/media/cyberhero/USB_BACKUP/jazira_backups"
+                className="flex-1 px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-xs font-mono font-semibold text-on-surface bg-surface-container-high"
+              />
+              <button
+                type="button"
+                onClick={handleTestPath}
+                disabled={testingPath || !externalBackupPath.trim()}
+                className="px-4 py-2.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 disabled:opacity-50 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer min-h-[44px]"
+              >
+                <FolderCheck className="w-4 h-4 text-primary" />
+                <span>{testingPath ? 'Test...' : 'Tester accès'}</span>
+              </button>
+            </div>
+            <p className="text-pos-badge text-on-surface-variant/60 mt-1">
+              Spécifiez un répertoire accessible en écriture par le serveur (ex: <code>/media/...</code> ou <code>/mnt/...</code>).
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 pt-2 min-h-[44px]">
+            <input
+              type="checkbox"
+              id="autoBackupOnZ"
+              checked={autoBackupOnZ}
+              onChange={e => setAutoBackupOnZ(e.target.checked)}
+              className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary accent-primary"
+            />
+            <label htmlFor="autoBackupOnZ" className="text-xs font-bold text-on-surface cursor-pointer">
+              Déclencher automatiquement une copie externe à chaque clôture de caisse (Rapport Z)
+            </label>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 pt-3 border-t border-surface-container-highest/40">
+            <button
+              type="button"
+              onClick={handleManualBackupNow}
+              disabled={backingUpNow || !externalBackupPath.trim()}
+              className="flex items-center justify-center gap-2 px-4 py-2 bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 text-on-surface disabled:opacity-50 rounded-xl text-xs font-bold transition-colors cursor-pointer min-h-[44px]"
+            >
+              <DownloadCloud className="w-4 h-4 text-primary" />
+              <span>{backingUpNow ? 'Sauvegarde en cours...' : 'Sauvegarder immédiatement sur le disque'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSaveStorage}
+              disabled={savingStorage}
+              className="flex items-center justify-center gap-2 px-4 py-2 bg-primary hover:bg-primary-hover text-slate-950 disabled:opacity-50 rounded-xl text-xs font-bold transition-colors shadow-sm cursor-pointer min-h-[44px]"
+            >
+              <Save className="w-4 h-4" />
+              <span>{savingStorage ? 'Enregistrement...' : 'Enregistrer la destination'}</span>
+            </button>
+          </div>
         </div>
       </div>
 

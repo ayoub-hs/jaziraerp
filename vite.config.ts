@@ -46,7 +46,8 @@ export default defineConfig({
     }
   ],
   server: {
-    port: 5173,
+    port: 5174,
+    strictPort: true,
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:3000',
@@ -58,6 +59,7 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     fileParallelism: false,
+    maxWorkers: 1,
     include: ['server/**/*.test.ts', 'src/**/*.test.ts', 'src/**/*.test.tsx', 'tests/**/*.test.ts'],
     env: {
       DATABASE_PATH: path.join(os.tmpdir(), 'erp-test.sqlite'),

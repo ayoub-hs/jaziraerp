@@ -94,6 +94,8 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
             total_ttc: totalTTC,
             total_discount: p.total_discount || 0,
             cash_paid: p.cash_paid || 0,
+            check_paid: p.check_paid || 0,
+            card_paid: p.card_paid || 0,
             wallet_paid: p.wallet_paid || 0,
             credit_amount: p.credit_amount || 0,
             change_given: p.change_given || 0,
@@ -148,25 +150,30 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:static print:overflow-visible">
-      <div className="my-auto bg-white rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden flex flex-col border border-slate-200 max-h-[calc(100dvh-1rem)] print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none print:overflow-visible print:h-auto">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200 print:p-0 print:bg-white print:static print:overflow-visible">
+      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-3xl w-full overflow-hidden flex flex-col border border-surface-container-highest/60 text-on-surface max-h-[calc(100dvh-1rem)] print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none print:overflow-visible print:h-auto">
         {/* Modal Toolbar */}
-        <div className="shrink-0 bg-slate-900 text-white px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between print:hidden">
-          <div className="flex items-center gap-2">
-            <FileText className="w-5 h-5 text-blue-400" />
-            <h2 className="text-base font-bold">Aperçu de la Facture A4</h2>
+        <div className="shrink-0 bg-surface-container-low text-on-surface px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between border-b border-surface-container-highest/60 print:hidden">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-secondary/15 border border-secondary/30 flex items-center justify-center text-secondary">
+              <FileText className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-headline font-bold text-on-surface">Aperçu de la Facture A4</h2>
+              <p className="text-[11px] text-on-surface-variant">Document commercial officiel</p>
+            </div>
           </div>
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-slate-800 transition-colors"
+            className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Invoice Page (A4 Aspect) */}
-        <div className="flex-1 min-h-0 p-4 sm:p-8 overflow-y-auto bg-slate-100 flex flex-col items-center print:p-0 print:bg-white print:overflow-visible">
+        <div className="flex-1 min-h-0 p-4 sm:p-8 overflow-y-auto bg-surface-container-lowest flex flex-col items-center print:p-0 print:bg-white print:overflow-visible">
           {!shop.tax_id && !loading && !error && (
             <div className="w-full max-w-2xl print:hidden mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-2 shadow-sm">
               <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
@@ -207,7 +214,7 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
               Aucun détail de facture disponible.
             </div>
           ) : (
-            <div className="bg-white p-4 sm:p-8 shadow-md border border-slate-300 w-full max-w-2xl text-slate-800 text-xs flex flex-col justify-between min-h-[700px] print:w-full print:max-w-none print:shadow-none print:border-none print:p-0">
+            <div className="printable-invoice bg-white p-4 sm:p-8 shadow-md border border-slate-300 w-full max-w-2xl text-slate-800 text-xs flex flex-col justify-between min-h-[700px] print:w-full print:max-w-none print:shadow-none print:border-none print:p-0">
               <div>
                 {/* Header */}
                 <div className="flex justify-between items-start border-b border-slate-200 pb-6 mb-6">
@@ -257,19 +264,14 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
                     <tr className="border-b-2 border-slate-300 text-slate-600 text-xs uppercase">
                       <th className="py-2 px-2">Désignation</th>
                       <th className="py-2 px-2 text-center">Qté</th>
-                      <th className="py-2 px-2 text-right">P.U. HT</th>
-                      <th className="py-2 px-2 text-center">TVA</th>
-                      <th className="py-2 px-2 text-right">Total HT</th>
-                      <th className="py-2 px-2 text-right">Total TTC</th>
+                      <th className="py-2 px-2 text-right">P.U. (DT)</th>
+                      <th className="py-2 px-2 text-right">Total (DT)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {sale.items?.map(item => {
                       const name = item.description || item.name || (item as any).catalog_product_name || (item as any).quick_add_name || 'Article';
-                      const lineTTC = item.total_line ?? (item as any).line_total ?? (item.quantity * item.unit_price);
-                      const tax = calculateTaxBreakdown(lineTTC, 0.19);
-                      const lineHT = tax.subtotalHT;
-                      const unitHT = Math.round((lineHT / (item.quantity || 1)) * 1000) / 1000;
+                      const lineTotal = item.total_line ?? (item as any).line_total ?? (item.quantity * item.unit_price);
                       return (
                         <tr key={item.id} className="text-xs">
                           <td className="py-2 px-2 font-medium text-slate-900">
@@ -281,11 +283,9 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
                             )}
                           </td>
                           <td className="py-2 px-2 text-center font-mono">{item.quantity}</td>
-                          <td className="py-2 px-2 text-right font-mono">{formatMoney(unitHT)}</td>
-                          <td className="py-2 px-2 text-center">19%</td>
-                          <td className="py-2 px-2 text-right font-mono">{formatMoney(lineHT)}</td>
+                          <td className="py-2 px-2 text-right font-mono">{formatMoney(item.unit_price)}</td>
                           <td className="py-2 px-2 text-right font-mono font-bold text-slate-900">
-                            {formatMoney(lineTTC)}
+                            {formatMoney(lineTotal)}
                           </td>
                         </tr>
                       );
@@ -307,14 +307,6 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
 
                   {/* Summary Numbers */}
                   <div className="w-1/2 space-y-1.5 text-xs">
-                    <div className="flex justify-between text-slate-600">
-                      <span>Total Brut HT:</span>
-                      <span className="font-mono">{formatMoney(sale.subtotal_ht)}</span>
-                    </div>
-                    <div className="flex justify-between text-slate-600">
-                      <span>TVA (19%):</span>
-                      <span className="font-mono">{formatMoney(sale.tva_amount)}</span>
-                    </div>
                     {(sale.total_discount || 0) > 0 && (
                       <div className="flex justify-between text-emerald-700 font-medium">
                         <span>Remise globale:</span>
@@ -322,7 +314,7 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
                       </div>
                     )}
                     <div className="flex justify-between text-sm font-black text-slate-900 pt-2 border-t-2 border-slate-800">
-                      <span>NET À PAYER TTC:</span>
+                      <span>NET À PAYER :</span>
                       <span className="font-mono text-base text-blue-700">
                         {formatMoney(sale.total_ttc)}
                       </span>
@@ -335,11 +327,11 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
         </div>
 
         {/* Modal Actions */}
-        <div className="shrink-0 p-3 sm:p-4 bg-white border-t border-slate-200 flex justify-end gap-3 print:hidden">
+        <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex justify-end gap-3 print:hidden">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs sm:text-sm transition-colors"
+            className="min-h-[44px] py-2.5 px-4 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold rounded-xl text-xs sm:text-sm transition-colors"
           >
             Fermer
           </button>
@@ -347,7 +339,7 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
             type="button"
             onClick={handlePrint}
             disabled={!sale || loading || Boolean(error)}
-            className="min-h-[44px] py-2.5 px-5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-blue-600 text-white font-bold rounded-xl text-xs sm:text-sm shadow transition-colors flex items-center gap-2"
+            className="min-h-[44px] py-2.5 px-5 bg-secondary hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-bold rounded-xl text-xs sm:text-sm shadow transition-colors flex items-center gap-2"
           >
             <Printer className="w-4 h-4" />
             Imprimer Facture A4

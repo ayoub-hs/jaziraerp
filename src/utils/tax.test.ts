@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { roundMoney, formatMoney, formatMoneyRaw } from './formatters.js';
+import { roundMoney, formatMoney, formatMoneyRaw, formatDate, formatDateTime } from './formatters.js';
 import { calculateTaxBreakdown as clientCalculateTaxBreakdown } from './tax.js';
 import { calculateTaxBreakdown as serverCalculateTaxBreakdown } from '../../server/utils/money.js';
 
@@ -45,5 +45,15 @@ describe('Frontend Currency & Tax Breakdown Utilities (Item 19)', () => {
       // Verify HT + TVA === TTC
       expect(roundMoney(clientResult.subtotalHT + clientResult.tvaAmount)).toBe(clientResult.totalTTC);
     }
+  });
+
+  it('formatDate strictly formats in DD/MM/YYYY and formatDateTime in DD/MM/YYYY HH:mm', () => {
+    expect(formatDate('2026-10-27')).toBe('27/10/2026');
+    expect(formatDate('2026-01-05')).toBe('05/01/2026');
+    expect(formatDate(null)).toBe('');
+    expect(formatDate(undefined)).toBe('');
+
+    const formatted = formatDateTime('2026-10-27T14:05:00');
+    expect(formatted).toMatch(/^27\/10\/2026 \d{2}:\d{2}$/);
   });
 });

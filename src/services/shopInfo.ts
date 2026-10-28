@@ -1,11 +1,14 @@
 import { authService } from './authService.js';
 
+export type OrganizationType = 'DETERGENT' | 'LIBRARY' | 'RESTAURANT' | 'GENERAL';
+
 export interface ShopInfo {
   shop_name: string;
   shop_subtitle: string;
   shop_address: string;
   shop_phone: string;
   tax_id: string;
+  organization_type?: OrganizationType | string;
   default_retail_markup_percent?: string;
   default_wholesale_markup_percent?: string;
 }
@@ -18,9 +21,27 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   shop_address: '',
   shop_phone: '',
   tax_id: '',
+  organization_type: 'DETERGENT',
   default_retail_markup_percent: '',
   default_wholesale_markup_percent: ''
 };
+
+const shopInfoListeners = new Set<(info: ShopInfo) => void>();
+
+export function subscribeShopInfo(callback: (info: ShopInfo) => void): () => void {
+  shopInfoListeners.add(callback);
+  return () => {
+    shopInfoListeners.delete(callback);
+  };
+}
+
+export function getOrganizationType(): OrganizationType {
+  const org = getShopInfo().organization_type;
+  if (org === 'LIBRARY' || org === 'RESTAURANT' || org === 'GENERAL' || org === 'DETERGENT') {
+    return org;
+  }
+  return 'DETERGENT';
+}
 
 /**
  * Returns current shop info synchronously from localStorage cache,
@@ -38,6 +59,7 @@ export function getShopInfo(): ShopInfo {
           shop_address: parsed.shop_address || '',
           shop_phone: parsed.shop_phone || '',
           tax_id: parsed.tax_id || '',
+          organization_type: parsed.organization_type || 'DETERGENT',
           default_retail_markup_percent: parsed.default_retail_markup_percent ?? '',
           default_wholesale_markup_percent: parsed.default_wholesale_markup_percent ?? ''
         };
@@ -60,6 +82,7 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     shop_address: info.shop_address !== undefined ? info.shop_address : current.shop_address,
     shop_phone: info.shop_phone !== undefined ? info.shop_phone : current.shop_phone,
     tax_id: info.tax_id !== undefined ? info.tax_id : current.tax_id,
+    organization_type: info.organization_type !== undefined ? info.organization_type : current.organization_type,
     default_retail_markup_percent: info.default_retail_markup_percent !== undefined ? info.default_retail_markup_percent : current.default_retail_markup_percent,
     default_wholesale_markup_percent: info.default_wholesale_markup_percent !== undefined ? info.default_wholesale_markup_percent : current.default_wholesale_markup_percent
   };
@@ -74,6 +97,18 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
 
   if (updated.shop_name) {
     authService.setShopName(updated.shop_name);
+  }
+
+  shopInfoListeners.forEach(listener => {
+    try {
+      listener(updated);
+    } catch (e) {
+      console.warn('[ShopInfo] Listener error:', e);
+    }
+  });
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('shop-info-updated', { detail: updated }));
   }
 }
 

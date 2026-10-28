@@ -299,18 +299,18 @@ export const RefundModal: React.FC<RefundModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 m-0 z-50 flex items-center justify-center bg-slate-900/60 p-2 sm:p-4 overflow-y-auto">
-      <div className="my-auto bg-white rounded-xl shadow-2xl max-w-xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-slate-200">
+    <div className="fixed inset-0 m-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-150">
+      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface">
         {/* Header */}
-        <div className="shrink-0 bg-slate-900 text-white px-4 py-3 sm:px-6 sm:py-4 flex items-center justify-between">
+        <div className="shrink-0 bg-surface-container-low text-on-surface px-4 py-3 sm:px-6 sm:py-4 flex items-center justify-between border-b border-surface-container-highest/60">
           <div className="flex items-center gap-2">
-            <RotateCcw className="w-5 h-5 text-amber-400" />
-            <h2 className="text-base font-bold">Retours & Remboursements Partiels</h2>
+            <RotateCcw className="w-5 h-5 text-tertiary" />
+            <h2 className="text-base font-headline font-bold text-on-surface">Retours & Remboursements Partiels</h2>
           </div>
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-xl hover:bg-surface-container-high transition-colors shrink-0 cursor-pointer"
             title="Fermer"
           >
             <X className="w-5 h-5" />
@@ -320,15 +320,15 @@ export const RefundModal: React.FC<RefundModalProps> = ({
         {success ? (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <div className="flex-1 min-h-0 overflow-y-auto p-6 space-y-4 text-center py-8">
-              <CheckCircle className="w-12 h-12 text-emerald-500 mx-auto" />
-              <h3 className="text-lg font-bold text-slate-800">Remboursement Validé</h3>
-              <p className="text-sm text-slate-600">{success}</p>
+              <CheckCircle className="w-12 h-12 text-primary mx-auto" />
+              <h3 className="text-lg font-headline font-bold text-on-surface">Remboursement Validé</h3>
+              <p className="text-sm text-on-surface-variant">{success}</p>
             </div>
-            <div className="shrink-0 p-3 sm:p-4 bg-slate-50 border-t border-slate-200 flex justify-end">
+            <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex justify-end">
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[44px] py-2.5 px-5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm transition-colors"
+                className="min-h-[44px] py-2.5 px-5 bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest/60 font-bold rounded-xl text-sm transition-colors"
               >
                 Fermer
               </button>
@@ -338,21 +338,21 @@ export const RefundModal: React.FC<RefundModalProps> = ({
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 space-y-4">
               <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <Search className="w-4 h-4 text-on-surface-variant/70 absolute left-3.5 top-3" />
                 <input
                   type="text"
                   placeholder="Filtrer les reçus récents..."
                   value={searchReceipt}
                   onChange={e => setSearchReceipt(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  className="w-full pl-9 pr-3 py-2 text-sm bg-surface-container-high border border-surface-container-highest text-on-surface placeholder:text-on-surface-variant/50 rounded-xl focus:ring-1 focus:ring-primary focus:border-primary focus:outline-none"
                 />
               </div>
 
               <div>
-                <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
+                <h3 className="text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-2">
                   Sélectionner une vente récente à rembourser
                 </h3>
-                <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl max-h-60 overflow-y-auto">
+                <div className="divide-y divide-surface-container-highest/50 border border-surface-container-highest/60 rounded-xl max-h-60 overflow-y-auto bg-surface-container-low">
                   {recentSales
                     .filter(s =>
                       s.receipt_number.toLowerCase().includes(searchReceipt.toLowerCase()) ||
@@ -362,22 +362,24 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                       <div
                         key={sale.id}
                         onClick={() => handleSelectSale(sale)}
-                        className="p-3 hover:bg-slate-50 cursor-pointer flex items-center justify-between transition-colors"
+                        className="p-3 hover:bg-surface-container-high/60 cursor-pointer flex items-center justify-between transition-colors"
                       >
                         <div>
-                          <div className="font-bold text-sm text-slate-900 font-mono">
+                          <div className="font-bold text-sm text-on-surface font-mono">
                             {sale.receipt_number}
                           </div>
-                          <div className="text-xs text-slate-500">
+                          <div className="text-xs text-on-surface-variant">
                             {sale.customer_name || 'Passager'} • {formatDateTime(sale.date)}
                           </div>
                         </div>
                         <div className="text-right">
-                          <div className="font-bold text-sm text-slate-900 font-mono">
+                          <div className="font-bold text-sm text-primary font-mono">
                             {formatMoney(sale.total_ttc)}
                           </div>
-                          <span className={`text-xs font-bold px-2 py-0.5 rounded ${
-                            sale.status === 'COMPLETED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded border ${
+                            sale.status === 'COMPLETED'
+                              ? 'bg-primary/15 text-primary border-primary/30'
+                              : 'bg-tertiary/15 text-tertiary border-tertiary/30'
                           }`}>
                             {sale.status}
                           </span>
@@ -385,7 +387,7 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                       </div>
                     ))}
                   {recentSales.length === 0 && (
-                    <div className="p-4 text-center text-xs text-slate-500">
+                    <div className="p-4 text-center text-xs text-on-surface-variant">
                       Aucune vente récente trouvée
                     </div>
                   )}
@@ -393,11 +395,11 @@ export const RefundModal: React.FC<RefundModalProps> = ({
               </div>
             </div>
 
-            <div className="shrink-0 p-3 sm:p-4 bg-slate-50 border-t border-slate-200 flex justify-end">
+            <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex justify-end">
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[44px] py-2.5 px-5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm transition-colors"
+                className="min-h-[44px] py-2.5 px-5 bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest/60 font-bold rounded-xl text-sm transition-colors"
               >
                 Fermer
               </button>
@@ -407,14 +409,14 @@ export const RefundModal: React.FC<RefundModalProps> = ({
           <form onSubmit={handleProcessRefund} className="flex-1 min-h-0 flex flex-col overflow-hidden">
             <div className="flex-1 min-h-0 overflow-y-auto p-5 sm:p-6 space-y-4">
               {/* Selected Sale Overview */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex justify-between items-center text-xs">
+              <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 flex justify-between items-center text-xs">
                 <div>
-                  <span className="font-bold text-slate-900 font-mono">{selectedSale.receipt_number}</span>
-                  <div className="text-slate-500">
+                  <span className="font-bold text-on-surface font-mono">{selectedSale.receipt_number}</span>
+                  <div className="text-on-surface-variant">
                     {selectedSale.customer_name || 'Passager'} • {formatDateTime(selectedSale.date)}
                   </div>
                   {(selectedSale as any).debt_ticket && (
-                    <div className="text-xs font-semibold text-amber-800 mt-0.5">
+                    <div className="text-xs font-semibold text-tertiary mt-0.5">
                       Dette liée : {formatMoney((selectedSale as any).debt_ticket.remaining_amount)} restants / {formatMoney((selectedSale as any).debt_ticket.total_amount)}
                     </div>
                   )}
@@ -422,7 +424,7 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedSale(null)}
-                  className="text-emerald-700 hover:text-emerald-900 font-bold underline text-xs"
+                  className="text-primary hover:text-primary/80 font-bold underline text-xs"
                 >
                   Changer de ticket
                 </button>
@@ -430,20 +432,20 @@ export const RefundModal: React.FC<RefundModalProps> = ({
 
               {/* Prior Refunds for this Sale */}
               {saleRefunds.length > 0 && (
-                <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3 space-y-2">
-                  <h4 className="text-xs font-bold text-amber-950 uppercase tracking-wider">
+                <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 space-y-2">
+                  <h4 className="text-xs font-bold text-tertiary uppercase tracking-wider">
                     Remboursements antérieurs pour ce ticket ({saleRefunds.length})
                   </h4>
                   <div className="space-y-1.5 max-h-32 overflow-y-auto">
                     {saleRefunds.map((rf: any) => (
-                      <div key={rf.id} className="text-xs bg-white p-2 rounded-lg border border-amber-100 flex justify-between items-center">
+                      <div key={rf.id} className="text-xs bg-surface-container-high p-2 rounded-lg border border-surface-container-highest/60 flex justify-between items-center text-on-surface">
                         <div>
-                          <span className="font-bold text-slate-800">
+                          <span className="font-bold text-primary">
                             {formatMoney(rf.total_refunded ?? rf.refund_amount ?? 0)}
-                          </span> via <span className="font-semibold text-slate-600">{rf.refund_method || ((Number(rf.credit_reduced) || 0) > 0 ? 'CREDIT_REDUCTION' : ((Number(rf.wallet_refunded) || 0) > 0 ? 'WALLET' : 'CASH'))}</span>
-                          <div className="text-slate-600 text-xs">{rf.reason || 'Aucun motif spécifié'} • {formatDateTime(rf.created_at)}</div>
+                          </span> via <span className="font-semibold text-on-surface-variant">{rf.refund_method || ((Number(rf.credit_reduced) || 0) > 0 ? 'CREDIT_REDUCTION' : ((Number(rf.wallet_refunded) || 0) > 0 ? 'WALLET' : 'CASH'))}</span>
+                          <div className="text-on-surface-variant/80 text-xs">{rf.reason || 'Aucun motif spécifié'} • {formatDateTime(rf.created_at)}</div>
                         </div>
-                        <span className="text-xs font-bold px-2 py-0.5 bg-amber-100 text-amber-950 rounded">
+                        <span className="text-xs font-bold px-2 py-0.5 bg-tertiary/15 text-tertiary border border-tertiary/30 rounded">
                           {rf.status || 'COMPLETED'}
                         </span>
                       </div>
@@ -454,7 +456,7 @@ export const RefundModal: React.FC<RefundModalProps> = ({
 
               {/* Choose Line Item */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1">
                   Sélectionner l'article à retourner *
                 </label>
                 <select
@@ -473,12 +475,12 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                       }
                     }
                   }}
-                  className="w-full text-sm font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  className="w-full text-sm font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest text-on-surface rounded-xl focus:ring-1 focus:ring-primary focus:border-primary focus:outline-none"
                 >
                   {selectedSale.items?.map(item => {
                     const remaining = (item.quantity || 0) - (item.quantity_refunded ?? item.refunded_quantity ?? 0);
                     return (
-                      <option key={item.id} value={item.id} disabled={remaining <= 0}>
+                      <option key={item.id} value={item.id} disabled={remaining <= 0} className="bg-surface-container text-on-surface">
                         {item.description} — {formatMoney(item.unit_price)} (Acheté : {item.quantity}, Restant : {remaining})
                       </option>
                     );
@@ -488,7 +490,7 @@ export const RefundModal: React.FC<RefundModalProps> = ({
 
               {/* Quantity */}
               <div>
-                <label htmlFor="refund-quantity" className="block text-xs font-bold text-slate-700 mb-1">
+                <label htmlFor="refund-quantity" className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1">
                   Quantité à rembourser *
                 </label>
                 <input
@@ -499,18 +501,18 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                   min="0.001"
                   value={refundQuantity}
                   onChange={e => setRefundQuantity(e.target.value)}
-                  className="w-full text-sm font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  className="w-full text-sm font-bold font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest text-on-surface rounded-xl focus:ring-1 focus:ring-primary focus:border-primary focus:outline-none"
                 />
               </div>
 
               {/* Split Payout Section */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
+              <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3.5 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                  <span className="text-xs font-bold text-on-surface uppercase tracking-wider">
                     Répartition du remboursement
                   </span>
                   {previewData && (
-                    <span className="text-xs font-bold font-mono text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
+                    <span className="text-xs font-bold font-mono text-primary bg-primary/15 border border-primary/30 px-2 py-0.5 rounded">
                       Total : {formatMoney(previewData.total_refunded)}
                     </span>
                   )}
@@ -520,10 +522,10 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                   {/* Credit Reduction */}
                   <div>
                     <div className="flex justify-between items-center mb-1">
-                      <label htmlFor="split-credit" className="text-xs font-bold text-slate-700">
+                      <label htmlFor="split-credit" className="text-xs font-bold text-on-surface-variant">
                         Réduction de dette
                       </label>
-                      <span className="text-xs text-slate-500 font-mono">
+                      <span className="text-xs text-on-surface-variant/70 font-mono">
                         Max: {formatMoney(maxDebtCap)}
                       </span>
                     </div>
@@ -535,8 +537,10 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                       min="0"
                       value={splitCredit}
                       onChange={e => setSplitCredit(e.target.value)}
-                      className={`w-full text-xs font-bold font-mono px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none ${
-                        isCreditOverCap ? 'border-rose-400 bg-rose-50 text-rose-900' : 'border-slate-300 bg-white'
+                      className={`w-full text-xs font-bold font-mono px-2.5 py-1.5 border rounded-lg focus:ring-1 focus:ring-primary focus:outline-none ${
+                        isCreditOverCap
+                          ? 'border-error bg-error-container/20 text-error'
+                          : 'border-surface-container-highest bg-surface-container-high text-on-surface'
                       }`}
                     />
                   </div>
@@ -544,10 +548,10 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                   {/* Cash Payout */}
                   <div>
                     <div className="flex justify-between items-center mb-1">
-                      <label htmlFor="split-cash" className="text-xs font-bold text-slate-700">
+                      <label htmlFor="split-cash" className="text-xs font-bold text-on-surface-variant">
                         Espèces
                       </label>
-                      <span className="text-xs text-slate-500 font-mono">
+                      <span className="text-xs text-on-surface-variant/70 font-mono">
                         Max: {formatMoney(maxCashCap)}
                       </span>
                     </div>
@@ -559,8 +563,10 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                       min="0"
                       value={splitCash}
                       onChange={e => setSplitCash(e.target.value)}
-                      className={`w-full text-xs font-bold font-mono px-2.5 py-1.5 border rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none ${
-                        isCashOverCap ? 'border-rose-400 bg-rose-50 text-rose-900' : 'border-slate-300 bg-white'
+                      className={`w-full text-xs font-bold font-mono px-2.5 py-1.5 border rounded-lg focus:ring-1 focus:ring-primary focus:outline-none ${
+                        isCashOverCap
+                          ? 'border-error bg-error-container/20 text-error'
+                          : 'border-surface-container-highest bg-surface-container-high text-on-surface'
                       }`}
                     />
                   </div>
@@ -568,10 +574,10 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                   {/* Wallet Credit */}
                   <div>
                     <div className="flex justify-between items-center mb-1">
-                      <label htmlFor="split-wallet" className="text-xs font-bold text-slate-700">
+                      <label htmlFor="split-wallet" className="text-xs font-bold text-on-surface-variant">
                         Portefeuille (Avoir)
                       </label>
-                      <span className="text-xs text-slate-500 font-mono">
+                      <span className="text-xs text-on-surface-variant/70 font-mono">
                         Max: {formatMoney(maxWalletCap)}
                       </span>
                     </div>
@@ -584,28 +590,28 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                       disabled={!selectedSale?.customer_id}
                       value={splitWallet}
                       onChange={e => setSplitWallet(e.target.value)}
-                      className="w-full text-xs font-bold font-mono px-2.5 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white disabled:bg-slate-100 disabled:text-slate-400"
+                      className="w-full text-xs font-bold font-mono px-2.5 py-1.5 border border-surface-container-highest rounded-lg focus:ring-1 focus:ring-primary focus:outline-none bg-surface-container-high text-on-surface disabled:opacity-40 disabled:cursor-not-allowed"
                     />
                   </div>
                 </div>
 
                 {/* Live Split Balance Warning */}
                 {previewData && (
-                  <div className="text-xs flex items-center justify-between pt-1 border-t border-slate-200">
-                    <span className="text-slate-600">Total ventilé :</span>
-                    <span className={`font-mono font-bold ${isTotalBalanced ? 'text-emerald-700' : 'text-rose-600'}`}>
+                  <div className="text-xs flex items-center justify-between pt-1 border-t border-surface-container-highest/60">
+                    <span className="text-on-surface-variant">Total ventilé :</span>
+                    <span className={`font-mono font-bold ${isTotalBalanced ? 'text-primary' : 'text-error'}`}>
                       {sumSplit.toFixed(3)} DT {isTotalBalanced ? '✓' : `(Différence : ${(sumSplit - expectedTotal).toFixed(3)} DT)`}
                     </span>
                   </div>
                 )}
 
                 {isCashOverCap && (
-                  <p className="text-xs text-rose-600 font-semibold">
+                  <p className="text-xs text-error font-semibold">
                     Le montant en espèces ({numCash.toFixed(3)} DT) dépasse la capacité d'espèces de la vente ({maxCashCap.toFixed(3)} DT).
                   </p>
                 )}
                 {isCreditOverCap && (
-                  <p className="text-xs text-rose-600 font-semibold">
+                  <p className="text-xs text-error font-semibold">
                     La réduction de dette ({numCredit.toFixed(3)} DT) dépasse la dette ouverte ({maxDebtCap.toFixed(3)} DT).
                   </p>
                 )}
@@ -615,18 +621,18 @@ export const RefundModal: React.FC<RefundModalProps> = ({
               {numCash > 0 && (
                 <div>
                   {openSessions.length === 0 ? (
-                    <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 text-rose-800 text-xs font-semibold">
-                      <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                    <div className="p-3 bg-error-container/20 border border-error/30 rounded-xl flex items-center gap-2 text-error text-xs font-semibold">
+                      <AlertCircle className="w-4 h-4 shrink-0" />
                       <span>La caisse est fermée. Une session de caisse ouverte est obligatoire pour effectuer un remboursement en espèces.</span>
                     </div>
                   ) : openSessions.length === 1 ? (
-                    <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs flex items-center justify-between">
-                      <span className="font-semibold text-slate-600">Caisse de remboursement (espèces) :</span>
-                      <span className="font-bold text-slate-900 font-mono">{openSessions[0].counter_name} ({openSessions[0].session_number})</span>
+                    <div className="p-2.5 bg-surface-container-low border border-surface-container-highest/60 rounded-xl text-xs flex items-center justify-between">
+                      <span className="font-semibold text-on-surface-variant">Caisse de remboursement (espèces) :</span>
+                      <span className="font-bold text-on-surface font-mono">{openSessions[0].counter_name} ({openSessions[0].session_number})</span>
                     </div>
                   ) : (
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                      <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1">
                         Caisse effectuant le remboursement en espèces *
                       </label>
                       <select
@@ -635,15 +641,15 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                           setSelectedSessionId(e.target.value);
                           setSessionTouched(true);
                         }}
-                        className="w-full text-sm font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-white"
+                        className="w-full text-sm font-semibold px-3 py-2 border border-surface-container-highest rounded-xl focus:ring-1 focus:ring-primary focus:outline-none bg-surface-container-high text-on-surface"
                       >
                         {openSessions.map(s => (
-                          <option key={s.id} value={s.id}>
+                          <option key={s.id} value={s.id} className="bg-surface-container text-on-surface">
                             {s.counter_name} — Session {s.session_number} ({formatMoney(s.opening_cash)})
                           </option>
                         ))}
                       </select>
-                      <p className="text-xs text-slate-600 mt-1">
+                      <p className="text-xs text-on-surface-variant mt-1">
                         Plusieurs caisses sont ouvertes. Choisissez la session de caisse qui décaisse le montant.
                       </p>
                     </div>
@@ -653,37 +659,37 @@ export const RefundModal: React.FC<RefundModalProps> = ({
 
               {/* Return Reason */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1">
                   Motif du retour
                 </label>
                 <input
                   type="text"
                   value={reason}
                   onChange={e => setReason(e.target.value)}
-                  className="w-full text-sm px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  className="w-full text-sm px-3 py-2 bg-surface-container-high border border-surface-container-highest text-on-surface rounded-xl focus:ring-1 focus:ring-primary focus:border-primary focus:outline-none"
                 />
               </div>
 
               {error && (
-                <div className="flex items-center gap-2 text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl text-xs font-semibold">
+                <div className="flex items-center gap-2 text-error bg-error-container/20 border border-error/30 px-3 py-2 rounded-xl text-xs font-semibold">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{error}</span>
                 </div>
               )}
             </div>
 
-            <div className="shrink-0 p-3 sm:p-4 bg-slate-50 border-t border-slate-200 flex gap-3">
+            <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex gap-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 min-h-[44px] py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-sm transition-colors"
+                className="flex-1 min-h-[44px] py-2.5 bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest/60 font-bold rounded-xl text-sm transition-colors"
               >
                 Annuler
               </button>
               <button
                 type="submit"
                 disabled={isSubmitDisabled}
-                className="flex-1 min-h-[44px] py-2.5 bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-amber-950 font-bold rounded-xl text-sm shadow transition-colors flex items-center justify-center"
+                className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary/90 text-on-primary font-headline font-bold rounded-xl text-sm shadow-[0_0_20px_rgba(78,222,163,0.25)] transition-colors flex items-center justify-center disabled:opacity-50"
               >
                 {isSubmitting ? 'Traitement...' : 'Confirmer le Remboursement & Réintégrer Stock'}
               </button>

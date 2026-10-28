@@ -73,3 +73,95 @@ export function calculateSessionExpectedCash(db: any, sessionId: string): Sessio
     expected_cash: expectedCash
   };
 }
+
+export interface SessionReportX {
+  session_id: string;
+  session_number: string;
+  counter_name: string;
+  opened_at: string;
+  status: string;
+  cash_breakdown: SessionCashBreakdown;
+  payments: {
+    total_sales_ttc: number;
+    cash_paid: number;
+    check_paid: number;
+    card_paid: number;
+    wallet_paid: number;
+    credit_amount: number;
+    sales_count: number;
+  };
+  cashiers: Array<{
+    cashier_name: string;
+    sales_count: number;
+    total_sales: number;
+    cash_paid: number;
+  }>;
+  movements: any[];
+  printed_at: string;
+}
+
+export function calculateSessionReportX(db: any, sessionId: string): SessionReportX {
+  const session: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId);
+  if (!session) {
+    throw new Error(`Register session not found: ${sessionId}`);
+  }
+
+  const cashBreakdown = calculateSessionExpectedCash(db, sessionId);
+
+  const paymentsRow: any = db.prepare(`
+    SELECT
+      COUNT(*) as sales_count,
+      COALESCE(SUM(total_ttc), 0) as total_sales_ttc,
+      COALESCE(SUM(cash_paid), 0) as total_cash_paid,
+      COALESCE(SUM(check_paid), 0) as total_check_paid,
+      COALESCE(SUM(card_paid), 0) as total_card_paid,
+      COALESCE(SUM(wallet_paid), 0) as total_wallet_paid,
+      COALESCE(SUM(credit_amount), 0) as total_credit_amount
+    FROM sales
+    WHERE session_id = ? AND status != 'CANCELLED'
+  `).get(sessionId);
+
+  const cashiersRows: any[] = db.prepare(`
+    SELECT
+      COALESCE(cashier_name, 'Non assigné') as cashier_name,
+      COUNT(*) as sales_count,
+      COALESCE(SUM(total_ttc), 0) as total_sales,
+      COALESCE(SUM(cash_paid), 0) as cash_paid
+    FROM sales
+    WHERE session_id = ? AND status != 'CANCELLED'
+    GROUP BY cashier_name
+    ORDER BY total_sales DESC
+  `).all(sessionId);
+
+  const movements: any[] = db.prepare(`
+    SELECT * FROM register_cash_movements
+    WHERE session_id = ?
+    ORDER BY date ASC
+  `).all(sessionId);
+
+  return {
+    session_id: sessionId,
+    session_number: session.session_number,
+    counter_name: session.counter_name,
+    opened_at: session.opened_at,
+    status: session.status,
+    cash_breakdown: cashBreakdown,
+    payments: {
+      total_sales_ttc: round3(Number(paymentsRow?.total_sales_ttc) || 0),
+      cash_paid: round3(Number(paymentsRow?.total_cash_paid) || 0),
+      check_paid: round3(Number(paymentsRow?.total_check_paid) || 0),
+      card_paid: round3(Number(paymentsRow?.total_card_paid) || 0),
+      wallet_paid: round3(Number(paymentsRow?.total_wallet_paid) || 0),
+      credit_amount: round3(Number(paymentsRow?.total_credit_amount) || 0),
+      sales_count: Number(paymentsRow?.sales_count) || 0
+    },
+    cashiers: cashiersRows.map(r => ({
+      cashier_name: r.cashier_name,
+      sales_count: Number(r.sales_count),
+      total_sales: round3(Number(r.total_sales)),
+      cash_paid: round3(Number(r.cash_paid))
+    })),
+    movements,
+    printed_at: new Date().toISOString()
+  };
+}

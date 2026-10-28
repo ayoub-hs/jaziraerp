@@ -106,25 +106,25 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
       }}
     >
       <div
-        className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full flex flex-col border border-slate-200 max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden"
+        className="bg-surface-container rounded-2xl shadow-2xl max-w-3xl w-full flex flex-col border border-surface-container-highest/60 max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between shrink-0">
+        <div className="bg-surface-container-high text-on-surface px-6 py-4 flex items-center justify-between shrink-0 border-b border-surface-container-highest/60">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-600/30 border border-emerald-400/40 flex items-center justify-center text-emerald-400">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
               <ShoppingBag className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base font-black">Détail de l'Achat</h2>
+                <h2 className="text-base font-black text-on-surface">Détail de l'Achat</h2>
                 {purchase && (
-                  <span className="font-mono text-xs font-bold text-slate-300">
+                  <span className="font-mono text-xs font-bold text-on-surface-variant">
                     #{purchase.purchase_number}
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-600 mt-0.5">
+              <p className="text-xs text-on-surface-variant mt-0.5">
                 {purchase?.supplier_name || 'Chargement fournisseur...'}
               </p>
             </div>
@@ -135,7 +135,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
               type="button"
               onClick={loadPurchaseDetail}
               disabled={isLoading}
-              className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+              className="p-1.5 text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-highest transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
               title="Actualiser"
             >
               <RefreshCw className={`w-4 h-4 ${isLoading ? 'animate-spin' : ''}`} />
@@ -144,7 +144,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Fermer"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-highest transition-colors"
               title="Fermer (Échap)"
             >
               <X className="w-5 h-5" />
@@ -155,40 +155,40 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center gap-2 text-rose-800 text-xs font-semibold">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+            <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-center gap-2 text-rose-300 text-xs font-semibold">
+              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
               <span>{error}</span>
             </div>
           )}
 
           {isLoading ? (
             <div className="py-16 text-center">
-              <RefreshCw className="w-8 h-8 text-emerald-600 animate-spin mx-auto mb-2" />
-              <p className="text-sm font-semibold text-slate-500">Chargement des détails de l'achat...</p>
+              <RefreshCw className="w-8 h-8 text-emerald-400 animate-spin mx-auto mb-2" />
+              <p className="text-sm font-semibold text-on-surface-variant">Chargement des détails de l'achat...</p>
             </div>
           ) : !purchase ? (
-            <div className="py-16 text-center text-slate-600">
+            <div className="py-16 text-center text-on-surface-variant">
               <p className="text-sm font-semibold">Aucun détail disponible.</p>
             </div>
           ) : (
             <>
               {/* Summary Cards */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-surface-container-high p-4 rounded-xl border border-surface-container-highest/60">
                 <div>
-                  <span className="text-pos-badge font-bold text-slate-700 uppercase tracking-wider block">Date</span>
-                  <div className="flex items-center gap-1 mt-0.5 text-xs font-semibold text-slate-800">
-                    <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                  <span className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block">Date</span>
+                  <div className="flex items-center gap-1 mt-0.5 text-xs font-semibold text-on-surface">
+                    <Calendar className="w-3.5 h-3.5 text-on-surface-variant" />
                     <span>{formatDate(purchase.date)}</span>
                   </div>
                 </div>
 
                 <div>
-                  <span className="text-pos-badge font-bold text-slate-700 uppercase tracking-wider block">Statut Paiement</span>
+                  <span className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block">Statut Paiement</span>
                   <span
                     className={`inline-block mt-0.5 px-2 py-0.5 text-pos-badge font-bold rounded-md ${
                       isPaid
-                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
-                        : 'bg-amber-100 text-amber-900 border border-amber-200'
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                        : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
                     }`}
                   >
                     {isPaid ? 'PAYÉ COMPTANT' : 'CRÉDIT / DETTE'}
@@ -196,50 +196,50 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                 </div>
 
                 <div>
-                  <span className="text-pos-badge font-bold text-slate-700 uppercase tracking-wider block">Acompte Versé</span>
-                  <span className="text-sm font-black font-mono text-emerald-700 mt-0.5 block">
-                    {formatMoney(downPayment)}
+                  <span className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block">Acompte Versé</span>
+                  <span className="text-sm font-black font-mono text-emerald-400 mt-0.5 block">
+                    {formatMoney(downPayment)} DT
                   </span>
                 </div>
 
                 <div>
-                  <span className="text-pos-badge font-bold text-slate-700 uppercase tracking-wider block">Dette Restante</span>
+                  <span className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block">Dette Restante</span>
                   <span
                     className={`text-sm font-black font-mono mt-0.5 block ${
-                      remainingDebt > 0 ? 'text-rose-700' : 'text-slate-700'
+                      remainingDebt > 0 ? 'text-rose-400' : 'text-on-surface-variant'
                     }`}
                   >
-                    {formatMoney(remainingDebt)}
+                    {formatMoney(remainingDebt)} DT
                   </span>
                 </div>
               </div>
 
               {/* Supplier & Notes info */}
-              <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 px-1 text-xs">
-                <div className="flex items-center gap-1.5 text-slate-600">
-                  <Truck className="w-4 h-4 text-slate-400" />
-                  <span>Fournisseur: <strong className="text-slate-900">{purchase.supplier_name}</strong></span>
+              <div className="flex flex-col sm:row justify-between sm:items-center gap-2 px-1 text-xs">
+                <div className="flex items-center gap-1.5 text-on-surface-variant">
+                  <Truck className="w-4 h-4 text-on-surface-variant" />
+                  <span>Fournisseur: <strong className="text-on-surface">{purchase.supplier_name}</strong></span>
                 </div>
                 {purchase.notes && (
-                  <div className="text-slate-500 italic max-w-md truncate">
+                  <div className="text-on-surface-variant italic max-w-md truncate">
                     Note: "{purchase.notes}"
                   </div>
                 )}
               </div>
 
               {/* Line Items Table */}
-              <div className="border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                <div className="px-4 py-2.5 bg-slate-100/70 border-b border-slate-200 flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+              <div className="border border-surface-container-highest/60 rounded-xl overflow-hidden shadow-2xs">
+                <div className="px-4 py-2.5 bg-surface-container-high border-b border-surface-container-highest/60 flex items-center justify-between">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-on-surface">
                     Articles Achetés ({purchase.items?.length || 0})
                   </h3>
-                  <span className="text-xs font-bold text-slate-500">
-                    Total: <strong className="text-slate-900 font-mono text-sm">{formatMoney(purchase.total_amount)}</strong>
+                  <span className="text-xs font-bold text-on-surface-variant">
+                    Total: <strong className="text-on-surface font-mono text-sm">{formatMoney(purchase.total_amount)} DT</strong>
                   </span>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-pos-body min-w-[600px]">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-bold uppercase tracking-wider text-pos-caption">
+                    <thead className="bg-surface-container-high/80 border-b border-surface-container-highest/60 text-on-surface-variant font-bold uppercase tracking-wider text-pos-caption">
                       <tr>
                         <th className="py-2.5 px-3">Article / Désignation</th>
                         <th className="py-2.5 px-3">Type</th>
@@ -248,39 +248,39 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                         <th className="py-2.5 px-3 text-right">Total HT (DT)</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-surface-container-highest/40">
                       {purchase.items?.map((item) => (
-                        <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                          <td className="py-2 px-3 font-semibold text-slate-900 text-pos-body">
+                        <tr key={item.id} className="hover:bg-surface-container-high/40 transition-colors">
+                          <td className="py-2 px-3 font-semibold text-on-surface text-pos-body">
                             {item.item_name}
                             {item.item_category_or_size && (
-                              <span className="text-pos-badge text-slate-600 font-normal ml-1.5">
+                              <span className="text-pos-badge text-on-surface-variant font-normal ml-1.5">
                                 ({item.item_category_or_size})
                               </span>
                             )}
                           </td>
                           <td className="py-2 px-3">
-                            <span className="px-1.5 py-0.5 text-pos-badge font-bold rounded bg-slate-100 text-slate-700">
+                            <span className="px-1.5 py-0.5 text-pos-badge font-bold rounded bg-surface-container-high text-on-surface-variant">
                               {item.item_type === 'RAW_MATERIAL' ? 'Matière première' : 'Produit fini'}
                             </span>
                           </td>
-                          <td className="py-2 px-3 text-right font-mono font-semibold text-slate-800 text-pos-body">
+                          <td className="py-2 px-3 text-right font-mono font-semibold text-on-surface text-pos-body">
                             {item.quantity} {item.material_unit || 'u'}
                           </td>
-                          <td className="py-2 px-3 text-right font-mono font-semibold text-slate-700 text-pos-body">
+                          <td className="py-2 px-3 text-right font-mono font-semibold text-on-surface text-pos-body">
                             {formatMoney(item.unit_cost)}
                           </td>
-                          <td className="py-2 px-3 text-right font-mono font-bold text-slate-900 text-pos-body">
+                          <td className="py-2 px-3 text-right font-mono font-bold text-on-surface text-pos-body">
                             {formatMoney(item.total_cost)}
                           </td>
                         </tr>
                       ))}
                     </tbody>
-                    <tfoot className="bg-slate-50 font-bold border-t border-slate-200 text-xs">
+                    <tfoot className="bg-surface-container-high font-bold border-t border-surface-container-highest/60 text-xs">
                       <tr>
-                        <td colSpan={4} className="py-2.5 px-3 text-right text-slate-700">Total Achat :</td>
-                        <td className="py-2.5 px-3 text-right font-mono font-black text-slate-900">
-                          {formatMoney(purchase.total_amount)}
+                        <td colSpan={4} className="py-2.5 px-3 text-right text-on-surface-variant">Total Achat :</td>
+                        <td className="py-2.5 px-3 text-right font-mono font-black text-on-surface">
+                          {formatMoney(purchase.total_amount)} DT
                         </td>
                       </tr>
                     </tfoot>
@@ -292,12 +292,12 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="bg-slate-50 border-t border-slate-200 px-6 py-3 flex items-center justify-between text-xs text-slate-500 shrink-0">
+        <div className="bg-surface-container-high border-t border-surface-container-highest/60 px-6 py-3 flex items-center justify-between text-xs text-on-surface-variant shrink-0">
           <span>{purchase?.items?.length || 0} ligne(s) d'achat</span>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 font-bold rounded-xl border border-slate-200 shadow-2xs transition-colors"
+            className="px-4 py-2 bg-surface-container hover:bg-surface-container-highest text-on-surface font-bold rounded-xl border border-surface-container-highest/60 shadow-2xs transition-colors min-h-[44px]"
           >
             Fermer
           </button>

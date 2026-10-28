@@ -101,7 +101,13 @@ export class AuthService {
 
   public isConfigured(): boolean {
     if (typeof localStorage !== 'undefined') {
-      return localStorage.getItem(STORAGE_KEYS.IS_CONFIGURED) === 'true' || Boolean(localStorage.getItem(STORAGE_KEYS.PIN_HASH));
+      const pinHash = localStorage.getItem(STORAGE_KEYS.PIN_HASH);
+      if (pinHash === 'configured_hash') {
+        localStorage.removeItem(STORAGE_KEYS.PIN_HASH);
+        localStorage.removeItem(STORAGE_KEYS.IS_CONFIGURED);
+        return false;
+      }
+      return localStorage.getItem(STORAGE_KEYS.IS_CONFIGURED) === 'true' || Boolean(pinHash);
     }
     return false;
   }
@@ -171,6 +177,10 @@ export class AuthService {
     };
   }
 
+  public setLocked(locked: boolean): void {
+    this.setLockedState(locked);
+  }
+
   private setLockedState(locked: boolean): void {
     this.locked = locked;
     if (typeof localStorage !== 'undefined') {
@@ -233,7 +243,7 @@ export class AuthService {
     try {
       const res = await fetch('/api/auth/status');
       if (res.ok) {
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (data.locked && !this.locked) {
           this.setLockedState(true);
         }
@@ -284,7 +294,7 @@ export class AuthService {
         });
 
         if (res.ok) {
-          const data = await res.json();
+          const data = await res.json().catch(() => ({}));
           // Cache salted PBKDF2 locally so offline unlock works
           if (typeof localStorage !== 'undefined') {
             if (data.shop_name) {

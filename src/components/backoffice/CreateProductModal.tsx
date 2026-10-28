@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Package, AlertCircle, Plus, Edit2, Trash2 } from 'lucide-react';
+import { X, Package, AlertCircle, Plus, Edit2, Trash2, Camera, Upload, Image as ImageIcon, BookOpen, Utensils, FlaskConical } from 'lucide-react';
 import type { Product, ProductFamily, Formulation, ContainerType, PackSize, ProductPackagingItem } from '../../types/index.js';
 import { formatMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { getOrganizationType, type OrganizationType } from '../../services/shopInfo.js';
 
 interface CreateProductModalProps {
   isOpen: boolean;
@@ -15,19 +16,19 @@ interface CreateProductModalProps {
   familyToEdit?: ProductFamily | null;
   productToEdit?: Product | null;
   onSwitchToEdit?: (product: Product) => void;
+  organizationType?: OrganizationType | string;
 }
 
 const DEFAULT_CATEGORIES = [
-  'Detergents',
-  'Hygiene',
-  'Auto',
-  'Papier',
-  'Papeterie',
-  'Fournitures Scolaires',
-  'Livres & Manuels',
-  'Bureautique',
-  'Services Copie/Impression',
-  'Resale Goods'
+  'Alimentation & Épicerie',
+  'Boissons',
+  'Entretien & Ménage',
+  'Hygiène & Beauté',
+  'Électronique & Accessoires',
+  'Boutique & Revente',
+  'Bureautique & Papeterie',
+  'Emballage & Conditionnement',
+  'Divers'
 ];
 
 const STANDARD_SIZE_UNITS = [
@@ -48,9 +49,22 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   containerTypes,
   familyToEdit,
   productToEdit,
-  onSwitchToEdit
+  onSwitchToEdit,
+  organizationType
 }) => {
   useModalScanPause(isOpen);
+
+  const [currentOrgType, setCurrentOrgType] = useState<string>(() => organizationType || getOrganizationType());
+  const isDetergentOrg = currentOrgType === 'DETERGENT';
+  const isLibraryOrg = currentOrgType === 'LIBRARY';
+  const isRestaurantOrg = currentOrgType === 'RESTAURANT';
+  const isGeneralOrg = currentOrgType === 'GENERAL';
+
+  useEffect(() => {
+    if (organizationType) {
+      setCurrentOrgType(organizationType);
+    }
+  }, [organizationType]);
 
   // Mode: create a brand new product family + initial SKU, or add a new SKU to an existing family
   const [mode, setMode] = useState<'NEW_FAMILY' | 'EXISTING_FAMILY'>('NEW_FAMILY');
@@ -58,7 +72,9 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   // Family fields
   const [selectedFamilyId, setSelectedFamilyId] = useState('');
   const [familyName, setFamilyName] = useState('');
-  const [familyCategory, setFamilyCategory] = useState('Detergents');
+  const [familyCategory, setFamilyCategory] = useState(() => 
+    isLibraryOrg ? 'Bureautique & Papeterie' : isRestaurantOrg ? 'Boissons' : 'Detergents'
+  );
   const [availableCategories, setAvailableCategories] = useState<string[]>(DEFAULT_CATEGORIES);
   const [isCustomCategory, setIsCustomCategory] = useState(false);
   const [customCategoryInput, setCustomCategoryInput] = useState('');
@@ -75,12 +91,17 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   const [author, setAuthor] = useState('');
   const [publisher, setPublisher] = useState('');
   const [isService, setIsService] = useState(false);
+  const [restaurantStation, setRestaurantStation] = useState('');
+  const [allowFractionalQty, setAllowFractionalQty] = useState(false);
   const [retailPrice, setRetailPrice] = useState('3.500');
   const [wholesalePrice, setWholesalePrice] = useState('2.800');
   const [costReference, setCostReference] = useState('0.000');
   const [stockQuantity, setStockQuantity] = useState('0');
   const [lowStockThreshold, setLowStockThreshold] = useState('5');
   const [containerTypeId, setContainerTypeId] = useState('');
+  const [imageUrl, setImageUrl] = useState<string>('');
+  const [imageUploading, setImageUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Packaging BOM lines & volume scaling
   const [sizeVolume, setSizeVolume] = useState('');
@@ -118,20 +139,20 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
     return true;
   }, isOpen);
 
-  // Manufacturing status & active formulation
-  const isManufactured = productToEdit
+  // Manufacturing status & active formulation (strictly active only in DETERGENT mode)
+  const isManufactured = isDetergentOrg && (productToEdit
     ? (productToEdit.product_type === 'MANUFACTURED' || families.find(f => f.id === productToEdit.family_id)?.type === 'MANUFACTURED')
     : (!familyToEdit && mode === 'EXISTING_FAMILY')
     ? (families.find(f => f.id === selectedFamilyId)?.type === 'MANUFACTURED')
-    : (familyType === 'MANUFACTURED');
+    : (familyType === 'MANUFACTURED'));
 
-  const activeFormulationId = productToEdit
+  const activeFormulationId = isDetergentOrg ? (productToEdit
     ? (families.find(f => f.id === productToEdit.family_id)?.formulation_id || '')
     : (!familyToEdit && mode === 'EXISTING_FAMILY')
     ? (families.find(f => f.id === selectedFamilyId)?.formulation_id || '')
-    : (formulationId || (formulations.length > 0 ? formulations[0].id : ''));
+    : (formulationId || (formulations.length > 0 ? formulations[0].id : ''))) : '';
 
-  const activeFormulation = formulations.find(f => f.id === activeFormulationId);
+  const activeFormulation = isDetergentOrg ? formulations.find(f => f.id === activeFormulationId) : undefined;
 
   const bulkCostPerLitre = activeFormulation
     ? ((activeFormulation as any).cost_per_liter ?? (activeFormulation as any).cost_per_unit ?? 0)
@@ -165,6 +186,9 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
         .then(res => res.ok ? res.json() : null)
         .then(data => {
           if (data) {
+            if (data.organization_type && !organizationType) {
+              setCurrentOrgType(data.organization_type);
+            }
             setRetailMarkup(data.default_retail_markup_percent ? String(data.default_retail_markup_percent) : '');
             setWholesaleMarkup(data.default_wholesale_markup_percent ? String(data.default_wholesale_markup_percent) : '');
           }
@@ -266,6 +290,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       setContainerTypeId(productToEdit.container_type_id || '');
       setSelectedFamilyId(productToEdit.family_id || '');
       setSkuActive(productToEdit.active !== 0);
+      setImageUrl(productToEdit.image_url || '');
       setPendingPacks([]);
       setPackError(null);
 
@@ -304,6 +329,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       setFamilyType('MANUFACTURED');
       setFormulationId('');
       setSkuName('');
+      setImageUrl('');
       setSizeLabel('1L');
       setSizeVolume('');
       setPackagingLines([]);
@@ -329,6 +355,63 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       setPackError(null);
     }
   }, [familyToEdit, productToEdit, isOpen]);
+
+  const compressImage = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = (event) => {
+        const img = new Image();
+        img.src = event.target?.result as string;
+        img.onload = () => {
+          const MAX_WIDTH = 400;
+          const MAX_HEIGHT = 400;
+          let width = img.width;
+          let height = img.height;
+
+          if (width > height) {
+            if (width > MAX_WIDTH) {
+              height = Math.round((height * MAX_WIDTH) / width);
+              width = MAX_WIDTH;
+            }
+          } else {
+            if (height > MAX_HEIGHT) {
+              width = Math.round((width * MAX_HEIGHT) / height);
+              height = MAX_HEIGHT;
+            }
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(event.target?.result as string);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.72);
+          resolve(compressed);
+        };
+        img.onerror = (err) => reject(err);
+      };
+      reader.onerror = (err) => reject(err);
+    });
+  };
+
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setImageUploading(true);
+      const compressed = await compressImage(file);
+      setImageUrl(compressed);
+    } catch {
+      setError("Erreur lors de la compression de l'image.");
+    } finally {
+      setImageUploading(false);
+    }
+  };
 
   // Pack size actions
   const handleAddPack = async () => {
@@ -573,6 +656,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
             stock_quantity: parseFloat(stockQuantity) || 0,
             low_stock_threshold: parseFloat(lowStockThreshold) || 5,
             container_type_id: containerTypeId || null,
+            image_url: imageUrl || null,
             active: skuActive ? 1 : 0
           })
         });
@@ -643,6 +727,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
           stock_quantity: parseFloat(stockQuantity) || 0,
           low_stock_threshold: parseFloat(lowStockThreshold) || 5,
           container_type_id: containerTypeId || null,
+          image_url: imageUrl || null,
           packaging_items: isManufactured && packagingLines.length > 0 ? packagingLines.map(l => ({
             material_id: l.material_id,
             quantity_per_unit: l.quantity_per_unit
@@ -705,6 +790,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       setRetailPrice('3.500');
       setWholesalePrice('2.800');
       setCostReference('0.000');
+      setImageUrl('');
       setPendingPacks([]);
       onSuccess();
       onClose();
@@ -717,18 +803,18 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface animate-in fade-in zoom-in-95 duration-150">
         {/* Modal Header */}
-        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/50">
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-high/50">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-primary/20 text-primary flex items-center justify-center">
               {familyToEdit || productToEdit ? <Edit2 className="w-4 h-4" /> : <Package className="w-4 h-4" />}
             </div>
             <div>
-              <h3 className="text-sm font-black text-slate-900">
+              <h3 className="text-sm font-black text-on-surface">
                 {familyToEdit ? `Modifier la famille : ${familyToEdit.name}` : productToEdit ? `Modifier l'article : ${productToEdit.name}` : 'Ajouter Famille & Article (SKU)'}
               </h3>
-              <p className="text-pos-badge text-slate-600">
+              <p className="text-pos-badge text-on-surface-variant">
                 {familyToEdit ? 'Modifier la catégorie, le type de fabrication ou la formule liée' : productToEdit ? 'Mettre à jour le code-barres, les prix, le conditionnement et le stock' : 'Configurer la famille de produit, déclinaisons, codes-barres et tarifs'}
               </p>
             </div>
@@ -736,7 +822,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 dark:text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-high transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -744,14 +830,14 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
 
         {/* Mode Toggle Tabs (only in create mode) */}
         {!familyToEdit && !productToEdit && (
-          <div className="shrink-0 flex border-b border-slate-200 px-5 pt-3 gap-3 bg-slate-50/30 text-xs font-bold">
+          <div className="shrink-0 flex border-b border-surface-container-highest/60 px-5 pt-3 gap-3 bg-surface-container-high/40 text-xs font-bold">
             <button
               type="button"
               onClick={() => setMode('NEW_FAMILY')}
               className={`pb-2.5 border-b-2 transition-colors ${
                 mode === 'NEW_FAMILY'
-                  ? 'border-blue-600 text-blue-600'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-on-surface-variant hover:text-on-surface'
               }`}
             >
               1. Nouvelle famille + Premier article
@@ -767,8 +853,8 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                 }}
                 className={`pb-2.5 border-b-2 transition-colors ${
                   mode === 'EXISTING_FAMILY'
-                    ? 'border-blue-600 text-blue-600'
-                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                    ? 'border-primary text-primary'
+                    : 'border-transparent text-on-surface-variant hover:text-on-surface'
                 }`}
               >
                 2. Ajouter format/article à une famille existante
@@ -781,7 +867,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center gap-2">
+            <div className="p-3 bg-error-container/20 border border-error/30 text-error rounded-xl text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -789,28 +875,36 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
 
           {/* Section A: Product Family */}
           {(!productToEdit && (familyToEdit || mode === 'NEW_FAMILY')) && (
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3">
-              <h4 className="text-xs font-black uppercase text-slate-500 tracking-wider">
+            <div className="p-4 bg-surface-container-high rounded-xl border border-surface-container-highest/60 space-y-3">
+              <h4 className="text-xs font-black uppercase text-primary tracking-wider">
                 Détails de la famille de produits
               </h4>
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
                     Nom de la famille *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="ex: Eau de Javel, Liquide Vaisselle, Dégraissant Sol..."
+                    placeholder={
+                      isLibraryOrg
+                        ? "Rayon / Collection (ex: Littérature, Scolaire, Papeterie)..."
+                        : isRestaurantOrg
+                        ? "Catégorie (ex: Entrées, Plats chauds, Boissons, Desserts)..."
+                        : isGeneralOrg
+                        ? "Famille d'articles..."
+                        : "ex: Eau de Javel, Liquide Vaisselle, Dégraissant Sol..."
+                    }
                     value={familyName}
                     onChange={e => setFamilyName(e.target.value)}
-                    className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                    className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface placeholder:text-outline-variant/60"
                   />
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-bold text-slate-700">
+                    <label className="block text-xs font-bold text-on-surface-variant">
                       Catégorie *
                     </label>
                     {!isCustomCategory ? (
@@ -820,7 +914,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                           setIsCustomCategory(true);
                           setCustomCategoryInput('');
                         }}
-                        className="text-xs text-blue-600 hover:text-blue-800 font-semibold underline"
+                        className="text-xs text-primary hover:text-primary-hover font-semibold underline"
                       >
                         + Saisir autre
                       </button>
@@ -829,9 +923,9 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         type="button"
                         onClick={() => {
                           setIsCustomCategory(false);
-                          setFamilyCategory(availableCategories[0] || 'Detergents');
+                          setFamilyCategory(availableCategories[0] || (isLibraryOrg ? 'Bureautique & Papeterie' : isRestaurantOrg ? 'Boissons' : 'Detergents'));
                         }}
-                        className="text-xs text-slate-500 hover:text-slate-700 font-semibold underline"
+                        className="text-xs text-on-surface-variant hover:text-on-surface font-semibold underline"
                       >
                         Choisir liste
                       </button>
@@ -848,12 +942,12 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                           setFamilyCategory(e.target.value);
                         }
                       }}
-                      className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white cursor-pointer"
+                      className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface cursor-pointer"
                     >
                       {availableCategories.map(cat => (
-                        <option key={cat} value={cat}>{cat}</option>
+                        <option key={cat} value={cat} className="bg-surface-container text-on-surface">{cat}</option>
                       ))}
-                      <option value="__NEW__">+ Nouvelle catégorie...</option>
+                      <option value="__NEW__" className="bg-surface-container text-primary font-bold">+ Nouvelle catégorie...</option>
                     </select>
                   ) : (
                     <input
@@ -865,39 +959,41 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         setCustomCategoryInput(e.target.value);
                         setFamilyCategory(e.target.value);
                       }}
-                      className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                      className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface placeholder:text-outline-variant/60"
                       autoFocus
                     />
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Type de produit *
-                  </label>
-                  <select
-                    value={familyType}
-                    onChange={e => setFamilyType(e.target.value as any)}
-                    className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white"
-                  >
-                    <option value="MANUFACTURED">Fabriqué (Production interne)</option>
-                    <option value="RESALE">Revente (Achat fournisseur)</option>
-                  </select>
-                </div>
+                {isDetergentOrg && (
+                  <div>
+                    <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                      Type de produit *
+                    </label>
+                    <select
+                      value={familyType}
+                      onChange={e => setFamilyType(e.target.value as any)}
+                      className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface"
+                    >
+                      <option value="MANUFACTURED" className="bg-surface-container text-on-surface">Fabriqué (Production interne)</option>
+                      <option value="RESALE" className="bg-surface-container text-on-surface">Revente (Achat fournisseur)</option>
+                    </select>
+                  </div>
+                )}
 
-                {familyType === 'MANUFACTURED' && (
+                {isDetergentOrg && familyType === 'MANUFACTURED' && (
                   <div className="col-span-2">
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                    <label className="block text-xs font-bold text-on-surface-variant mb-1">
                       Formulation liée (Optionnel)
                     </label>
                     <select
                       value={formulationId}
                       onChange={e => setFormulationId(e.target.value)}
-                      className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                      className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface"
                     >
-                      <option value="">Aucune / Lier plus tard</option>
+                      <option value="" className="bg-surface-container text-on-surface">Aucune / Lier plus tard</option>
                       {formulations.map(f => (
-                        <option key={f.id} value={f.id}>{f.name}</option>
+                        <option key={f.id} value={f.id} className="bg-surface-container text-on-surface">{f.name}</option>
                       ))}
                     </select>
                   </div>
@@ -910,9 +1006,9 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         type="checkbox"
                         checked={familyActive}
                         onChange={e => setFamilyActive(e.target.checked)}
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4"
+                        className="rounded border-surface-container-highest text-primary focus:ring-primary w-4 h-4"
                       />
-                      <span className="text-xs font-bold text-slate-700">Actif (Famille active)</span>
+                      <span className="text-xs font-bold text-on-surface">Actif (Famille active)</span>
                     </label>
                   </div>
                 )}
@@ -922,18 +1018,18 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
 
           {/* Existing Family selector (only in create mode when mode === EXISTING_FAMILY) */}
           {!familyToEdit && !productToEdit && mode === 'EXISTING_FAMILY' && (
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200/80 space-y-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+            <div className="p-4 bg-surface-container-high rounded-xl border border-surface-container-highest/60 space-y-2">
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
                 Sélectionner une famille existante *
               </label>
               <select
                 required
                 value={selectedFamilyId}
                 onChange={e => setSelectedFamilyId(e.target.value)}
-                className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface"
               >
                 {families.map(f => (
-                  <option key={f.id} value={f.id}>{f.name} ({f.category})</option>
+                  <option key={f.id} value={f.id} className="bg-surface-container text-on-surface">{f.name} ({f.category})</option>
                 ))}
               </select>
             </div>
@@ -941,8 +1037,8 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
 
           {/* Section B: Size Variant / SKU (rendered in create mode OR SKU edit mode) */}
           {!familyToEdit && (
-            <div className="p-4 bg-blue-50/40 rounded-xl border border-blue-200/60 space-y-3">
-              <h4 className="text-xs font-black uppercase text-blue-900 tracking-wider">
+            <div className="p-4 bg-surface-container-high rounded-xl border border-surface-container-highest/60 space-y-3">
+              <h4 className="text-xs font-black uppercase text-primary tracking-wider">
                 Article & Format (SKU)
               </h4>
 
@@ -954,30 +1050,93 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         type="checkbox"
                         checked={skuActive}
                         onChange={e => setSkuActive(e.target.checked)}
-                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4"
+                        className="rounded border-surface-container-highest text-primary focus:ring-primary w-4 h-4"
                       />
-                      <span className="text-xs font-bold text-slate-700">Actif (SKU actif pour la vente et le stock)</span>
+                      <span className="text-xs font-bold text-on-surface">Actif (SKU actif pour la vente et le stock)</span>
                     </label>
                   </div>
                 )}
 
+                {/* Photo de l'article */}
+                <div className="col-span-2 flex items-center gap-4 p-3 bg-surface-container rounded-xl border border-surface-container-highest/60">
+                  <div className="relative w-20 h-20 rounded-xl overflow-hidden bg-surface-container-low border border-surface-container-highest/80 flex items-center justify-center shrink-0">
+                    {imageUrl ? (
+                      <img
+                        src={imageUrl}
+                        alt="Aperçu"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center justify-center text-on-surface-variant/40">
+                        <ImageIcon className="w-8 h-8" />
+                        <span className="text-[10px] mt-1 font-medium">Aucune photo</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex-1 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-on-surface">Photo de l'article</span>
+                      {imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setImageUrl('')}
+                          className="text-xs text-error hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Supprimer
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-on-surface-variant leading-tight">
+                      Téléchargez une photo. Compression automatique intégrée (max 400x400 ~20 Ko).
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="file"
+                        ref={fileInputRef}
+                        accept="image/*"
+                        onChange={handleImageChange}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        disabled={imageUploading}
+                        onClick={() => fileInputRef.current?.click()}
+                        className="px-3 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface rounded-lg text-xs font-semibold flex items-center gap-1.5 border border-surface-container-highest/80 cursor-pointer transition-colors min-h-[36px]"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-primary" />
+                        <span>{imageUploading ? 'Compression...' : imageUrl ? 'Changer la photo' : 'Ajouter une photo'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
                     Nom de l'article *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="ex: Eau de Javel 1L"
+                    placeholder={
+                      isLibraryOrg
+                        ? "Titre du livre ou article"
+                        : isRestaurantOrg
+                        ? "Nom du plat, boisson ou menu"
+                        : isGeneralOrg
+                        ? "Nom de l'article"
+                        : "ex: Eau de Javel 1L"
+                    }
                     value={skuName}
                     onChange={e => setSkuName(e.target.value)}
-                    className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                    className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface placeholder:text-outline-variant/60"
                   />
                 </div>
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-bold text-slate-700">
+                    <label className="block text-xs font-bold text-on-surface-variant">
                       Unité / Format *
                     </label>
                     {!isCustomSize ? (
@@ -987,7 +1146,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                           setIsCustomSize(true);
                           setCustomSizeInput('');
                         }}
-                        className="text-xs text-blue-600 hover:text-blue-800 font-semibold underline"
+                        className="text-xs text-primary hover:text-primary-hover font-semibold underline"
                       >
                         + Autre format
                       </button>
@@ -996,9 +1155,9 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         type="button"
                         onClick={() => {
                           setIsCustomSize(false);
-                          setSizeLabel('1L');
+                          setSizeLabel(isLibraryOrg ? 'Piece' : isRestaurantOrg ? 'Portion' : '1L');
                         }}
-                        className="text-xs text-slate-500 hover:text-slate-700 font-semibold underline"
+                        className="text-xs text-on-surface-variant hover:text-on-surface font-semibold underline"
                       >
                         Choisir liste
                       </button>
@@ -1008,42 +1167,67 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     <select
                       value={sizeLabel}
                       onChange={e => handleSizeSelectChange(e.target.value)}
-                      className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white cursor-pointer min-h-[44px]"
+                      className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface cursor-pointer min-h-[44px]"
                     >
-                      <optgroup label="Volumes (Liquides)">
-                        <option value="1L">1L</option>
-                        <option value="5L">5L</option>
-                        <option value="1.5L">1.5L</option>
-                        <option value="2L">2L</option>
-                        <option value="3L">3L</option>
-                        <option value="4L">4L</option>
-                        <option value="10L">10L</option>
-                        <option value="20L">20L</option>
-                        <option value="250ml">250ml</option>
-                        <option value="500ml">500ml</option>
-                        <option value="750ml">750ml</option>
-                      </optgroup>
-                      <optgroup label="Poids (Poudre / Solide)">
-                        <option value="1kg">1kg</option>
-                        <option value="2kg">2kg</option>
-                        <option value="3kg">3kg</option>
-                        <option value="5kg">5kg</option>
-                        <option value="10kg">10kg</option>
-                        <option value="25kg">25kg</option>
-                        <option value="100g">100g</option>
-                        <option value="250g">250g</option>
-                        <option value="500g">500g</option>
-                      </optgroup>
-                      <optgroup label="Unités / Conditionnements">
-                        <option value="Piece">Pièce (Unité)</option>
-                        <option value="Paquet">Paquet</option>
-                        <option value="Carton">Carton</option>
-                        <option value="Boîte">Boîte</option>
-                        <option value="Rouleau">Rouleau</option>
-                        <option value="Flacon">Flacon</option>
-                        <option value="Bidon">Bidon</option>
-                      </optgroup>
-                      <option value="__CUSTOM__">+ Autre / Saisie personnalisée...</option>
+                      {isLibraryOrg ? (
+                        <optgroup label="Formats & Unités Librairie" className="bg-surface-container text-on-surface">
+                          <option value="Piece">Pièce (Unité)</option>
+                          <option value="Exemplaire">Exemplaire</option>
+                          <option value="Livre">Livre</option>
+                          <option value="Cahier">Cahier</option>
+                          <option value="Lot">Lot</option>
+                          <option value="Paquet">Paquet</option>
+                          <option value="Boîte">Boîte</option>
+                          <option value="Carton">Carton</option>
+                        </optgroup>
+                      ) : isRestaurantOrg ? (
+                        <optgroup label="Portions Restauration" className="bg-surface-container text-on-surface">
+                          <option value="Portion">Portion / Plat</option>
+                          <option value="Piece">Pièce</option>
+                          <option value="Verre">Verre</option>
+                          <option value="Tasse">Tasse</option>
+                          <option value="Bouteille">Bouteille</option>
+                          <option value="Canette">Canette</option>
+                          <option value="Menu">Menu / Formule</option>
+                        </optgroup>
+                      ) : (
+                        <>
+                          <optgroup label="Volumes (Liquides)" className="bg-surface-container text-on-surface">
+                            <option value="1L">1L</option>
+                            <option value="5L">5L</option>
+                            <option value="1.5L">1.5L</option>
+                            <option value="2L">2L</option>
+                            <option value="3L">3L</option>
+                            <option value="4L">4L</option>
+                            <option value="10L">10L</option>
+                            <option value="20L">20L</option>
+                            <option value="250ml">250ml</option>
+                            <option value="500ml">500ml</option>
+                            <option value="750ml">750ml</option>
+                          </optgroup>
+                          <optgroup label="Poids (Poudre / Solide)" className="bg-surface-container text-on-surface">
+                            <option value="1kg">1kg</option>
+                            <option value="2kg">2kg</option>
+                            <option value="3kg">3kg</option>
+                            <option value="5kg">5kg</option>
+                            <option value="10kg">10kg</option>
+                            <option value="25kg">25kg</option>
+                            <option value="100g">100g</option>
+                            <option value="250g">250g</option>
+                            <option value="500g">500g</option>
+                          </optgroup>
+                          <optgroup label="Unités / Conditionnements" className="bg-surface-container text-on-surface">
+                            <option value="Piece">Pièce (Unité)</option>
+                            <option value="Paquet">Paquet</option>
+                            <option value="Carton">Carton</option>
+                            <option value="Boîte">Boîte</option>
+                            <option value="Rouleau">Rouleau</option>
+                            <option value="Flacon">Flacon</option>
+                            <option value="Bidon">Bidon</option>
+                          </optgroup>
+                        </>
+                      )}
+                      <option value="__CUSTOM__" className="bg-surface-container text-primary font-bold">+ Autre / Saisie personnalisée...</option>
                     </select>
                   ) : (
                     <input
@@ -1055,7 +1239,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         setCustomSizeInput(e.target.value);
                         handleSizeSelectChange(e.target.value);
                       }}
-                      className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white min-h-[44px]"
+                      className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface placeholder:text-outline-variant/60 min-h-[44px]"
                       autoFocus
                     />
                   )}
@@ -1064,11 +1248,11 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                 {isManufactured && (
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <label htmlFor="size-volume-input" className="block text-xs font-bold text-slate-700">
+                      <label htmlFor="size-volume-input" className="block text-xs font-bold text-on-surface-variant">
                         Volume / Poids unitaire (L ou kg) *
                       </label>
                       {productToEdit && (productToEdit.size_volume === null || productToEdit.size_volume === undefined) && !hasValidVolume && (
-                        <span className="text-pos-badge font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
+                        <span className="text-pos-badge font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
                           ⚠️ Size manquante
                         </span>
                       )}
@@ -1082,16 +1266,16 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                       placeholder="ex: 1.5 pour 1.5L, 2.0 pour 2L"
                       value={sizeVolume}
                       onChange={e => setSizeVolume(e.target.value)}
-                      className={`w-full text-xs font-mono font-semibold px-3 py-2 border rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white min-h-[44px] ${!hasValidVolume ? 'border-amber-400 bg-amber-50/20' : 'border-slate-300'}`}
+                      className={`w-full text-xs font-mono font-semibold px-3 py-2 border rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface min-h-[44px] ${!hasValidVolume ? 'border-amber-500/60 bg-amber-500/10' : 'border-surface-container-highest/60'}`}
                     />
-                    <span className="text-pos-badge text-slate-500">
+                    <span className="text-pos-badge text-on-surface-variant">
                       Multiplicateur chimique pour la formule vrac.
                     </span>
                   </div>
                 )}
 
                 <div className="col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
                     Code-barres (Optionnel — auto-généré si vide)
                   </label>
                   <input
@@ -1099,81 +1283,151 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     placeholder="Laisser vide pour génération automatique Code-128..."
                     value={barcode}
                     onChange={e => setBarcode(e.target.value)}
-                    className="w-full text-xs font-mono font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white min-h-[44px]"
+                    className="w-full text-xs font-mono font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface placeholder:text-outline-variant/60 min-h-[44px]"
                   />
                 </div>
 
-                {/* Librairie / Papeterie / Services Metadata */}
-                <div className="col-span-2 p-3 bg-indigo-50/50 rounded-xl border border-indigo-100 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-indigo-900">
-                      Spécifications Librairie & Services (Optionnel)
+                {/* Spécifications spécifiques selon le secteur */}
+                {(isLibraryOrg || isGeneralOrg) && (
+                  <div className="col-span-2 p-3 bg-surface-container rounded-xl border border-surface-container-highest/60 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                        <BookOpen className="w-3.5 h-3.5 text-primary" />
+                        Spécifications Librairie & Services (Optionnel)
+                      </span>
+                      <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-on-surface-variant">
+                        <input
+                          type="checkbox"
+                          checked={isService}
+                          onChange={e => setIsService(e.target.checked)}
+                          className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary"
+                        />
+                        <span>Article de service (sans gestion de stock)</span>
+                      </label>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-bold text-on-surface-variant mb-1">
+                          Code ISBN (Livres)
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Code ISBN"
+                          value={isbn}
+                          onChange={e => setIsbn(e.target.value)}
+                          className="w-full text-xs font-mono px-2.5 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface placeholder:text-outline-variant/60 min-h-[44px]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-on-surface-variant mb-1">
+                          Auteur
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Nom de l'auteur"
+                          value={author}
+                          onChange={e => setAuthor(e.target.value)}
+                          className="w-full text-xs px-2.5 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface placeholder:text-outline-variant/60 min-h-[44px]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-on-surface-variant mb-1">
+                          Maison d'édition
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="Éditeur"
+                          value={publisher}
+                          onChange={e => setPublisher(e.target.value)}
+                          className="w-full text-xs px-2.5 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container-high text-on-surface placeholder:text-outline-variant/60 min-h-[44px]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {isRestaurantOrg && (
+                  <div className="col-span-2 p-3 bg-surface-container rounded-xl border border-surface-container-highest/60 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                        <Utensils className="w-3.5 h-3.5 text-primary" />
+                        Spécifications Restaurant & Cuisine (Optionnel)
+                      </span>
+                      <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-on-surface-variant">
+                        <input
+                          type="checkbox"
+                          checked={isService}
+                          onChange={e => setIsService(e.target.checked)}
+                          className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary"
+                        />
+                        <span>Article de service / Couvert (sans gestion de stock)</span>
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-bold text-on-surface-variant mb-1">
+                          Poste de préparation en cuisine
+                        </label>
+                        <select
+                          value={restaurantStation}
+                          onChange={e => setRestaurantStation(e.target.value)}
+                          className="w-full text-xs font-semibold px-2.5 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary outline-none bg-surface-container-high text-on-surface min-h-[44px]"
+                        >
+                          <option value="" className="bg-surface-container text-on-surface">Standard (Comptoir / Cuisine)</option>
+                          <option value="CUISINE_CHAUDE" className="bg-surface-container text-on-surface">Cuisine Chaude (Four, Grill, Plats)</option>
+                          <option value="CUISINE_FROIDE" className="bg-surface-container text-on-surface">Cuisine Froide (Entrées, Salades)</option>
+                          <option value="BAR_BOISSON" className="bg-surface-container text-on-surface">Bar & Boissons (Café, Jus, Boissons)</option>
+                          <option value="DESSERT" className="bg-surface-container text-on-surface">Desserts & Pâtisseries</option>
+                        </select>
+                      </div>
+                      <div className="flex items-center pt-5">
+                        <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-on-surface-variant">
+                          <input
+                            type="checkbox"
+                            checked={allowFractionalQty}
+                            onChange={e => setAllowFractionalQty(e.target.checked)}
+                            className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary"
+                          />
+                          <span>Vente au poids / quantité décimale (kg, L)</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {isDetergentOrg && (
+                  <div className="col-span-2 flex items-center justify-between p-2.5 bg-surface-container/60 rounded-xl border border-surface-container-highest/60">
+                    <span className="text-xs font-bold text-on-surface-variant flex items-center gap-1.5">
+                      <FlaskConical className="w-3.5 h-3.5 text-primary" />
+                      Option Service / Prestation
                     </span>
-                    <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-on-surface-variant">
                       <input
                         type="checkbox"
                         checked={isService}
                         onChange={e => setIsService(e.target.checked)}
-                        className="w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
+                        className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary"
                       />
                       <span>Article de service (sans gestion de stock)</span>
                     </label>
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                        Code ISBN (Livres)
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="ex: 9789973123456"
-                        value={isbn}
-                        onChange={e => setIsbn(e.target.value)}
-                        className="w-full text-xs font-mono px-2.5 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white min-h-[44px]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                        Auteur
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="ex: Victor Hugo"
-                        value={author}
-                        onChange={e => setAuthor(e.target.value)}
-                        className="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white min-h-[44px]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                        Maison d'édition
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="ex: Cérès Éditions"
-                        value={publisher}
-                        onChange={e => setPublisher(e.target.value)}
-                        className="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none bg-white min-h-[44px]"
-                      />
-                    </div>
-                  </div>
-                </div>
+                )}
 
                 {/* Packaging Lines Editor (BOM) */}
                 {isManufactured && (
-                  <div className="col-span-2 p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3">
+                  <div className="col-span-2 p-3.5 bg-surface-container rounded-xl border border-surface-container-highest/60 space-y-3">
                     <div className="flex items-center justify-between">
                       <div>
-                        <h5 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                          <Package className="w-3.5 h-3.5 text-blue-600" />
+                        <h5 className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                          <Package className="w-3.5 h-3.5 text-primary" />
                           Emballage spécifique de l'article (BOM)
                         </h5>
-                        <p className="text-pos-badge text-slate-500">
+                        <p className="text-pos-badge text-on-surface-variant">
                           Articles d'emballage consommés par unité produite (bouteille, bouchon, étiquette...)
                         </p>
                       </div>
-                      <span className="text-pos-badge font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800">
+                      <span className="text-pos-badge font-bold px-2 py-0.5 rounded bg-primary/20 text-primary">
                         {packagingLines.length} article{packagingLines.length > 1 ? 's' : ''}
                       </span>
                     </div>
@@ -1181,17 +1435,17 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     {packagingLines.length > 0 ? (
                       <div className="space-y-1.5 max-h-40 overflow-y-auto">
                         {packagingLines.map((line, idx) => (
-                          <div key={line.id || `pkg-${idx}`} className="flex items-center justify-between p-2 bg-white rounded-lg border border-slate-200 text-xs min-h-[44px]">
+                          <div key={line.id || `pkg-${idx}`} className="flex items-center justify-between p-2 bg-surface-container-high rounded-lg border border-surface-container-highest/60 text-xs min-h-[44px]">
                             <div className="flex-1 min-w-0 pr-2">
-                              <span className="font-bold text-slate-800 truncate block">{line.material_name}</span>
-                              <span className="text-pos-badge text-slate-500 font-mono">
+                              <span className="font-bold text-on-surface truncate block">{line.material_name}</span>
+                              <span className="text-pos-badge text-on-surface-variant font-mono">
                                 {line.quantity_per_unit} × {(line.unit_cost || 0).toFixed(3)} DT = {(line.quantity_per_unit * (line.unit_cost || 0)).toFixed(3)} DT
                               </span>
                             </div>
                             <button
                               type="button"
                               onClick={() => handleDeletePackagingLine(line)}
-                              className="p-2 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
+                              className="p-2 text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-lg transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
                               title="Supprimer cet emballage"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -1200,22 +1454,22 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         ))}
                       </div>
                     ) : (
-                      <div className="text-center py-2.5 text-pos-badge text-slate-500 italic bg-white rounded-lg border border-dashed border-slate-200">
+                      <div className="text-center py-2.5 text-pos-badge text-on-surface-variant italic bg-surface-container-high rounded-lg border border-dashed border-surface-container-highest/60">
                         Aucun emballage spécifique (produit vendu en vrac ou emballage standard).
                       </div>
                     )}
 
                     {/* Add packaging line form */}
-                    <div className="flex flex-col sm:flex-row items-center gap-2 pt-2 border-t border-slate-200">
+                    <div className="flex flex-col sm:flex-row items-center gap-2 pt-2 border-t border-surface-container-highest/60">
                       <select
                         aria-label="Sélectionner un article d'emballage"
                         value={selectedPackagingMaterialId}
                         onChange={e => setSelectedPackagingMaterialId(e.target.value)}
-                        className="w-full sm:flex-1 text-xs font-semibold px-2.5 py-2 border border-slate-300 rounded-lg bg-white outline-none focus:ring-2 focus:ring-blue-500 min-h-[44px]"
+                        className="w-full sm:flex-1 text-xs font-semibold px-2.5 py-2 border border-surface-container-highest/60 rounded-lg bg-surface-container-high text-on-surface outline-none focus:border-primary min-h-[44px]"
                       >
-                        <option value="">+ Choisir un article d'emballage...</option>
+                        <option value="" className="bg-surface-container text-on-surface">+ Choisir un article d'emballage...</option>
                         {availableMaterials.map(m => (
-                          <option key={m.id} value={m.id}>
+                          <option key={m.id} value={m.id} className="bg-surface-container text-on-surface">
                             {m.name} ({(m.latest_purchase_cost || 0).toFixed(3)} DT)
                           </option>
                         ))}
@@ -1229,14 +1483,14 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                           value={newPackagingQty}
                           onChange={e => setNewPackagingQty(e.target.value)}
                           placeholder="Qté"
-                          className="w-20 text-xs font-bold font-mono px-2 py-2 border border-slate-300 rounded-lg bg-white text-center outline-none focus:ring-2 focus:ring-blue-500 min-h-[44px]"
+                          className="w-20 text-xs font-bold font-mono px-2 py-2 border border-surface-container-highest/60 rounded-lg bg-surface-container-high text-on-surface text-center outline-none focus:border-primary min-h-[44px]"
                         />
                         <button
                           type="button"
                           onClick={handleAddPackagingLine}
                           disabled={!selectedPackagingMaterialId}
                           aria-label="Ajouter cet emballage"
-                          className="px-3 py-2 bg-blue-600 text-white font-bold text-xs rounded-lg hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 transition-colors flex items-center gap-1 shrink-0 min-h-[44px] cursor-pointer disabled:cursor-not-allowed"
+                          className="px-3 py-2 bg-primary text-slate-950 font-bold text-xs rounded-lg hover:bg-primary-hover disabled:opacity-40 transition-colors flex items-center gap-1 shrink-0 min-h-[44px] cursor-pointer disabled:cursor-not-allowed"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           Ajouter
@@ -1248,39 +1502,39 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
 
                 {/* Live Unit Cost Calculation Display (Read-Only) */}
                 {isManufactured && (
-                  <div className="col-span-2 p-3 bg-blue-50 border border-blue-200 rounded-xl space-y-2">
+                  <div className="col-span-2 p-3 bg-primary/10 border border-primary/20 rounded-xl space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-black text-blue-950 uppercase tracking-wide">
+                      <span className="text-xs font-black text-on-surface uppercase tracking-wide">
                         Coût de revient unitaire calculé (Direct)
                       </span>
-                      <span className="text-sm font-black font-mono text-blue-700" data-testid="live-unit-cost-display">
+                      <span className="text-sm font-black font-mono text-primary" data-testid="live-unit-cost-display">
                         {hasValidVolume && calculatedLiveUnitCost !== null
                           ? `${calculatedLiveUnitCost.toFixed(3)} DT`
                           : '—'}
                       </span>
                     </div>
-                    <div className="text-pos-badge text-blue-900 grid grid-cols-2 gap-2 pt-1 border-t border-blue-200/60">
+                    <div className="text-pos-badge text-on-surface-variant grid grid-cols-2 gap-2 pt-1 border-t border-primary/20">
                       <div>
                         Formule vrac : {hasValidVolume && bulkPart !== null ? (
-                          <span className="font-mono font-bold">{parsedVol} L × {bulkCostPerLitre.toFixed(3)} = {bulkPart.toFixed(3)} DT</span>
+                          <span className="font-mono font-bold text-on-surface">{parsedVol} L × {bulkCostPerLitre.toFixed(3)} = {bulkPart.toFixed(3)} DT</span>
                         ) : (
-                          <span className="font-semibold text-amber-800">Taille manquante</span>
+                          <span className="font-semibold text-amber-300">Taille manquante</span>
                         )}
                       </div>
                       <div>
-                        Emballages ({packagingLines.length}) : <span className="font-mono font-bold">{packagingPart.toFixed(3)} DT</span>
+                        Emballages ({packagingLines.length}) : <span className="font-mono font-bold text-on-surface">{packagingPart.toFixed(3)} DT</span>
                       </div>
                     </div>
                   </div>
                 )}
 
-                <div className="col-span-2 p-3 bg-white rounded-xl border border-blue-200 space-y-3">
+                <div className="col-span-2 p-3 bg-surface-container-high rounded-xl border border-surface-container-highest/60 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700">
+                      <label className="block text-xs font-bold text-on-surface">
                         Coût de référence (DT)
                       </label>
-                      <span className="text-pos-badge text-slate-600">
+                      <span className="text-pos-badge text-on-surface-variant">
                         {isManufactured ? 'Calculé automatiquement selon formule et emballages' : "Coût d'achat ou de revient unitaire (DT)"}
                       </span>
                     </div>
@@ -1293,29 +1547,29 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         onChange={e => setCostReference(e.target.value)}
                         readOnly={isManufactured}
                         placeholder={isManufactured ? "—" : "0.000"}
-                        className={`w-full text-xs font-bold font-mono px-2.5 py-1.5 border border-slate-300 rounded-lg outline-none text-right min-h-[44px] ${isManufactured ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : 'bg-white focus:ring-2 focus:ring-blue-500'}`}
+                        className={`w-full text-xs font-bold font-mono px-2.5 py-1.5 border border-surface-container-highest/60 rounded-lg outline-none text-right min-h-[44px] ${isManufactured ? 'bg-surface-container text-on-surface-variant cursor-not-allowed' : 'bg-surface-container text-on-surface focus:border-primary'}`}
                       />
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-surface-container-highest/60">
                     {/* Wholesale */}
-                    <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200/80 space-y-2">
+                    <div className="p-2.5 bg-surface-container rounded-lg border border-surface-container-highest/60 space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-800">Prix de Gros (DT) *</span>
+                        <span className="text-xs font-bold text-on-surface">Prix de Gros (DT) *</span>
                         <button
                           type="button"
                           onClick={handleSuggestWholesale}
                           disabled={!canSuggestWholesale}
                           title={wholesaleHint}
-                          className="px-2.5 py-1 text-xs font-bold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500 transition-colors shadow-sm cursor-pointer disabled:cursor-not-allowed"
+                          className="px-2.5 py-1 text-xs font-bold rounded-lg bg-primary text-slate-950 hover:bg-primary-hover disabled:opacity-40 transition-colors shadow-sm cursor-pointer disabled:cursor-not-allowed"
                         >
                           Suggérer
                         </button>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-pos-badge font-semibold text-slate-600 mb-0.5">
+                          <label className="block text-pos-badge font-semibold text-on-surface-variant mb-0.5">
                             Marge Gros (%)
                           </label>
                           <input
@@ -1326,11 +1580,11 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                             value={wholesaleMarkup}
                             onChange={e => setWholesaleMarkup(e.target.value)}
                             placeholder="ex: 20"
-                            className="w-full text-xs font-mono font-semibold px-2 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                            className="w-full text-xs font-mono font-semibold px-2 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary outline-none bg-surface-container-high text-on-surface"
                           />
                         </div>
                         <div>
-                          <label className="block text-pos-badge font-semibold text-slate-600 mb-0.5">
+                          <label className="block text-pos-badge font-semibold text-on-surface-variant mb-0.5">
                             Prix Gros (DT) *
                           </label>
                           <input
@@ -1340,32 +1594,32 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                             required
                             value={wholesalePrice}
                             onChange={e => setWholesalePrice(e.target.value)}
-                            className="w-full text-xs font-bold font-mono px-2 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                            className="w-full text-xs font-bold font-mono px-2 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary outline-none bg-surface-container-high text-on-surface"
                           />
                         </div>
                       </div>
                       {!canSuggestWholesale && (
-                        <p className="text-pos-badge text-slate-600 italic">{wholesaleHint}</p>
+                        <p className="text-pos-badge text-on-surface-variant italic">{wholesaleHint}</p>
                       )}
                     </div>
 
                     {/* Retail */}
-                    <div className="p-2.5 bg-slate-50 rounded-lg border border-slate-200/80 space-y-2">
+                    <div className="p-2.5 bg-surface-container rounded-lg border border-surface-container-highest/60 space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-800">Prix de Détail (DT) *</span>
+                        <span className="text-xs font-bold text-on-surface">Prix de Détail (DT) *</span>
                         <button
                           type="button"
                           onClick={handleSuggestRetail}
                           disabled={!canSuggestRetail}
                           title={retailHint}
-                          className="px-2.5 py-1 text-xs font-bold rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-500 transition-colors shadow-sm cursor-pointer disabled:cursor-not-allowed"
+                          className="px-2.5 py-1 text-xs font-bold rounded-lg bg-primary text-slate-950 hover:bg-primary-hover disabled:opacity-40 transition-colors shadow-sm cursor-pointer disabled:cursor-not-allowed"
                         >
                           Suggérer
                         </button>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         <div>
-                          <label className="block text-pos-badge font-semibold text-slate-600 mb-0.5">
+                          <label className="block text-pos-badge font-semibold text-on-surface-variant mb-0.5">
                             Marge Détail (%)
                           </label>
                           <input
@@ -1376,11 +1630,11 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                             value={retailMarkup}
                             onChange={e => setRetailMarkup(e.target.value)}
                             placeholder="ex: 30"
-                            className="w-full text-xs font-mono font-semibold px-2 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                            className="w-full text-xs font-mono font-semibold px-2 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary outline-none bg-surface-container-high text-on-surface"
                           />
                         </div>
                         <div>
-                          <label className="block text-pos-badge font-semibold text-slate-600 mb-0.5">
+                          <label className="block text-pos-badge font-semibold text-on-surface-variant mb-0.5">
                             Prix Détail (DT) *
                           </label>
                           <input
@@ -1390,19 +1644,19 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                             required
                             value={retailPrice}
                             onChange={e => setRetailPrice(e.target.value)}
-                            className="w-full text-xs font-bold font-mono px-2 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                            className="w-full text-xs font-bold font-mono px-2 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary outline-none bg-surface-container-high text-on-surface"
                           />
                         </div>
                       </div>
                       {!canSuggestRetail && (
-                        <p className="text-pos-badge text-slate-600 italic">{retailHint}</p>
+                        <p className="text-pos-badge text-on-surface-variant italic">{retailHint}</p>
                       )}
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
                     Stock initial
                   </label>
                   <input
@@ -1411,12 +1665,12 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     min="0"
                     value={stockQuantity}
                     onChange={e => setStockQuantity(e.target.value)}
-                    className="w-full text-xs font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                    className="w-full text-xs font-bold font-mono px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary outline-none bg-surface-container text-on-surface"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
                     Seuil d'alerte stock
                   </label>
                   <input
@@ -1425,37 +1679,39 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     min="0"
                     value={lowStockThreshold}
                     onChange={e => setLowStockThreshold(e.target.value)}
-                    className="w-full text-xs font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white"
+                    className="w-full text-xs font-bold font-mono px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary outline-none bg-surface-container text-on-surface"
                   />
                 </div>
 
-                <div className="col-span-2">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Type de consigne / emballage (Optionnel)
-                  </label>
-                  <select
-                    value={containerTypeId}
-                    onChange={e => setContainerTypeId(e.target.value)}
-                    className="w-full text-xs font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none bg-white"
-                  >
-                    <option value="">Aucune (Emballage perdu / à usage unique)</option>
-                    {containerTypes.map(ct => (
-                      <option key={ct.id} value={ct.id}>{ct.name} ({ct.capacity_liters ? `${ct.capacity_liters}L` : 'Consigné'})</option>
-                    ))}
-                  </select>
-                </div>
+                {isDetergentOrg && (
+                  <div className="col-span-2">
+                    <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                      Type de consigne / emballage (Optionnel)
+                    </label>
+                    <select
+                      value={containerTypeId}
+                      onChange={e => setContainerTypeId(e.target.value)}
+                      className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary outline-none bg-surface-container text-on-surface"
+                    >
+                      <option value="" className="bg-surface-container text-on-surface">Aucune (Emballage perdu / à usage unique)</option>
+                      {containerTypes.map(ct => (
+                        <option key={ct.id} value={ct.id} className="bg-surface-container text-on-surface">{ct.name} ({ct.capacity_liters ? `${ct.capacity_liters}L` : 'Consigné'})</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {/* Packs & Multipliers Repeater */}
-                <div className="col-span-2 pt-3 border-t border-slate-200">
+                <div className="col-span-2 pt-3 border-t border-surface-container-highest/60">
                   <div className="flex items-center justify-between mb-2">
                     <div>
-                      <h4 className="text-xs font-bold text-slate-800">Conditionnements / Packs (Multiplicateurs)</h4>
-                      <p className="text-pos-badge text-slate-600">Packs de pièces partageant le stock de base (ex: Carton de 12 pcs)</p>
+                      <h4 className="text-xs font-bold text-on-surface">Conditionnements / Packs (Multiplicateurs)</h4>
+                      <p className="text-pos-badge text-on-surface-variant">Packs de pièces partageant le stock de base (ex: Carton de 12 pcs)</p>
                     </div>
                   </div>
 
                   {packError && (
-                    <div className="p-2 mb-2 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-1.5">
+                    <div className="p-2 mb-2 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl flex items-center gap-1.5">
                       <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                       <span>{packError}</span>
                     </div>
@@ -1463,10 +1719,10 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
 
                   {/* List of packs */}
                   {((productToEdit ? existingPacks : pendingPacks).length > 0) && (
-                    <div className="mb-3 border border-slate-200 rounded-xl overflow-hidden">
+                    <div className="mb-3 border border-surface-container-highest/60 rounded-xl overflow-hidden">
                       <table className="w-full text-left border-collapse text-xs">
                         <thead>
-                          <tr className="bg-slate-50 text-pos-caption uppercase font-bold text-slate-700 border-b border-slate-200">
+                          <tr className="bg-surface-container-high text-pos-caption uppercase font-bold text-on-surface-variant border-b border-surface-container-highest/60">
                             <th className="p-2">Libellé</th>
                             <th className="p-2 text-center">Multiplicateur</th>
                             <th className="p-2 text-right">Prix Pack</th>
@@ -1474,30 +1730,30 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                             <th className="p-2 text-right">Action</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-surface-container-highest/60">
                           {(productToEdit ? existingPacks : pendingPacks).map((p: any) => {
                             const unitP = parseFloat(retailPrice) || 0;
                             const calcPrice = p.price_override !== null && p.price_override !== undefined
                               ? p.price_override
                               : unitP * p.multiplier;
                             return (
-                              <tr key={p.id} className="hover:bg-slate-50/50">
-                                <td className="p-2 font-bold text-slate-800">{p.pack_label}</td>
-                                <td className="p-2 text-center font-mono">×{p.multiplier}</td>
-                                <td className="p-2 text-right font-mono font-bold text-slate-900">
+                              <tr key={p.id} className="hover:bg-surface-container-high/50">
+                                <td className="p-2 font-bold text-on-surface">{p.pack_label}</td>
+                                <td className="p-2 text-center font-mono text-on-surface">×{p.multiplier}</td>
+                                <td className="p-2 text-right font-mono font-bold text-on-surface">
                                   {formatMoney(calcPrice)}
                                   {p.price_override !== null && p.price_override !== undefined ? (
-                                    <span className="text-pos-badge text-blue-600 block">(forfaitaire)</span>
+                                    <span className="text-pos-badge text-primary block">(forfaitaire)</span>
                                   ) : (
-                                    <span className="text-pos-badge text-slate-600 block">(auto)</span>
+                                    <span className="text-pos-badge text-on-surface-variant block">(auto)</span>
                                   )}
                                 </td>
-                                <td className="p-2 font-mono text-xs text-slate-600">{p.barcode || '—'}</td>
+                                <td className="p-2 font-mono text-xs text-on-surface-variant">{p.barcode || '—'}</td>
                                 <td className="p-2 text-right">
                                   <button
                                     type="button"
                                     onClick={() => handleDeletePack(p.id)}
-                                    className="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors"
+                                    className="p-1 text-on-surface-variant hover:text-rose-400 rounded-lg hover:bg-rose-500/10 transition-colors"
                                     title="Supprimer ce pack"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -1512,36 +1768,36 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   )}
 
                   {/* Add pack row */}
-                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200 text-xs items-end">
+                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 bg-surface-container-high p-2.5 rounded-xl border border-surface-container-highest/60 text-xs items-end">
                     <div className="sm:col-span-2">
-                      <label className="block text-pos-badge font-bold text-slate-700 mb-0.5">Libellé Pack *</label>
+                      <label className="block text-pos-badge font-bold text-on-surface-variant mb-0.5">Libellé Pack *</label>
                       <input
                         type="text"
                         placeholder="ex: Carton de 12"
                         value={newPackLabel}
                         onChange={e => setNewPackLabel(e.target.value)}
-                        className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs outline-none focus:border-blue-500"
+                        className="w-full px-2.5 py-1.5 bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-lg text-xs outline-none focus:border-primary"
                       />
                     </div>
                     <div>
-                      <label className="block text-pos-badge font-bold text-slate-700 mb-0.5">Mult. (≥ 2) *</label>
+                      <label className="block text-pos-badge font-bold text-on-surface-variant mb-0.5">Mult. (≥ 2) *</label>
                       <input
                         type="number"
                         min="2"
                         value={newPackMultiplier}
                         onChange={e => setNewPackMultiplier(e.target.value)}
-                        className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-center outline-none focus:border-blue-500"
+                        className="w-full px-2 py-1.5 bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-lg text-xs font-mono text-center outline-none focus:border-primary"
                       />
                     </div>
                     <div>
-                      <label className="block text-pos-badge font-bold text-slate-700 mb-0.5">Prix Spécifique (DT)</label>
+                      <label className="block text-pos-badge font-bold text-on-surface-variant mb-0.5">Prix Spécifique (DT)</label>
                       <input
                         type="number"
                         step="0.001"
                         placeholder="Auto"
                         value={newPackPriceOverride}
                         onChange={e => setNewPackPriceOverride(e.target.value)}
-                        className="w-full px-2 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono text-right outline-none focus:border-blue-500"
+                        className="w-full px-2 py-1.5 bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-lg text-xs font-mono text-right outline-none focus:border-primary"
                       />
                     </div>
                     <div>
@@ -1549,7 +1805,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         type="button"
                         onClick={handleAddPack}
                         disabled={isAddingPack}
-                        className="w-full py-1.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-bold rounded-lg text-xs flex items-center justify-center gap-1 shadow-sm transition-colors"
+                        className="w-full py-1.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-lg text-xs flex items-center justify-center gap-1 shadow-sm transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Ajouter</span>
@@ -1564,18 +1820,18 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
           </div>
 
           {/* Modal Footer */}
-          <div className="shrink-0 flex gap-2.5 px-5 py-3 border-t border-slate-100 bg-slate-50/50">
+          <div className="shrink-0 flex gap-2.5 px-5 py-3 border-t border-surface-container-highest/60 bg-surface-container-high/50">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors"
+              className="flex-1 min-h-[44px] py-2.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 font-bold rounded-xl text-xs transition-colors cursor-pointer"
             >
               Annuler
             </button>
             <button
               type="submit"
               disabled={isSubmitting || (isManufactured && !hasValidVolume)}
-              className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
+              className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >
               {familyToEdit || productToEdit ? <Edit2 className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
               <span>

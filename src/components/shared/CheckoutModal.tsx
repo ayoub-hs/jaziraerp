@@ -4,14 +4,15 @@ import {
   CheckCircle, 
   Printer, 
   FileText, 
-  RotateCcw, 
   Wallet, 
   CreditCard, 
   Banknote, 
   AlertCircle,
   Package,
   Tag,
-  Truck
+  Truck,
+  Landmark,
+  Layers
 } from 'lucide-react';
 import type { Customer, CartItem, RegisterSession } from '../../types/index.js';
 import { calculateCartTotals, validateSplitPayment, buildPaymentPayload, calculateContainersNeeded } from '../../utils/cart.js';
@@ -21,6 +22,7 @@ import { webBluetoothPrinter } from '../../services/hardware/webbluetooth.js';
 import { nativeSppPrinter } from '../../services/hardware/nativeSpp.js';
 import { registerBackHandler } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { DateInput } from './DateInput.js';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -35,6 +37,12 @@ interface CheckoutModalProps {
     cash_tendered: number;
     wallet_paid: number;
     credit_amount: number;
+    check_paid?: number;
+    card_paid?: number;
+    check_number?: string;
+    check_bank?: string;
+    check_due_date?: string;
+    card_reference?: string;
     total_discount?: number;
   }) => Promise<{ sale_id: string; receipt_number: string } | null>;
   onPrintReceipt: (saleId: string) => void;
@@ -62,9 +70,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const totals = calculateCartTotals(items, saleDiscount);
   const totalTTC = totals.totalTTC;
 
+  const [paymentMode, setPaymentMode] = useState<'CASH' | 'CHECK' | 'CARD' | 'SPLIT'>('CASH');
   const [cashPaid, setCashPaid] = useState<string>('');
   const [walletPaid, setWalletPaid] = useState<string>('');
   const [creditAmount, setCreditAmount] = useState<string>('');
+  const [checkPaid, setCheckPaid] = useState<string>('0.000');
+  const [checkNumber, setCheckNumber] = useState<string>('');
+  const [checkBank, setCheckBank] = useState<string>('');
+  const [checkDueDate, setCheckDueDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [cardPaid, setCardPaid] = useState<string>('0.000');
+  const [cardReference, setCardReference] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [changeDue, setChangeDue] = useState<number>(0);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
@@ -72,23 +87,38 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const cashInputRef = useRef<HTMLInputElement>(null);
   const startNextSaleBtnRef = useRef<HTMLButtonElement>(null);
   const [completedSale, setCompletedSale] = useState<{ sale_id: string; receipt_number: string } | null>(null);
+  const [autoAdvanceSeconds, setAutoAdvanceSeconds] = useState<number | null>(null);
   const [isPrintingDirect, setIsPrintingDirect] = useState(false);
   const [printSuccessMessage, setPrintSuccessMessage] = useState<string | null>(null);
   const [highChangeConfirmed, setHighChangeConfirmed] = useState<boolean>(false);
   const [scannerError, setScannerError] = useState<string | null>(null);
 
+  const handleDone = () => {
+    setAutoAdvanceSeconds(null);
+    onSaleDone?.();
+    onClose();
+  };
+
   // Initialize tender when modal opens & auto-focus
   useEffect(() => {
     if (isOpen) {
+      setPaymentMode('CASH');
       setCashPaid(totalTTC.toFixed(3));
       setWalletPaid('0.000');
       setCreditAmount('0.000');
+      setCheckPaid('0.000');
+      setCheckNumber('');
+      setCheckBank('');
+      setCheckDueDate(new Date().toISOString().split('T')[0]);
+      setCardPaid('0.000');
+      setCardReference('');
       setValidationError(null);
       setScannerError(null);
       setChangeDue(0);
       setIsSubmitting(false);
       isSubmittingRef.current = false;
       setCompletedSale(null);
+      setAutoAdvanceSeconds(null);
       setHighChangeConfirmed(false);
       setTimeout(() => {
         cashInputRef.current?.focus();
@@ -106,15 +136,29 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
   }, [completedSale]);
 
+  // Auto-refresh countdown after completed sale (3 seconds)
+  useEffect(() => {
+    if (!completedSale || autoAdvanceSeconds === null) return;
+
+    if (autoAdvanceSeconds <= 0) {
+      handleDone();
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      setAutoAdvanceSeconds(prev => (prev !== null && prev > 1 ? prev - 1 : 0));
+    }, 1000);
+
+    return () => clearTimeout(timer);
+  }, [completedSale, autoAdvanceSeconds]);
+
   // Handle hardware / gesture back button
   useEffect(() => {
     if (!isOpen) return;
     return registerBackHandler(() => {
       if (completedSale) {
-        onSaleDone?.();
-        onClose();
+        handleDone();
       } else {
-        // During active checkout: close modal and preserve cart
         onClose();
       }
       return true;
@@ -134,10 +178,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     const cash = parseFloat(cashPaid) || 0;
     const wallet = parseFloat(walletPaid) || 0;
     const credit = parseFloat(creditAmount) || 0;
+    const check = parseFloat(checkPaid) || 0;
+    const card = parseFloat(cardPaid) || 0;
 
     const res = validateSplitPayment(totalTTC, cash, wallet, credit, customer, {
       rawCashString: cashPaid,
-      highChangeConfirmed
+      highChangeConfirmed,
+      checkPaid: check,
+      cardPaid: card
     });
     if (!res.valid) {
       setValidationError(res.error || 'Invalid payment amounts');
@@ -146,11 +194,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setValidationError(null);
       setChangeDue(res.changeDue);
     }
-  }, [cashPaid, walletPaid, creditAmount, totalTTC, customer, isOpen, completedSale, highChangeConfirmed, scannerError]);
+  }, [cashPaid, walletPaid, creditAmount, checkPaid, cardPaid, totalTTC, customer, isOpen, completedSale, highChangeConfirmed, scannerError]);
 
   // Dynamic banknote options for quick cash tender
-  const currentWallet = parseFloat(walletPaid) || 0;
-  const cashRemaining = Math.max(0, roundMoney(totalTTC - currentWallet));
+  const nonCashPaidSoFar = (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0);
+  const cashRemaining = Math.max(0, roundMoney(totalTTC - nonCashPaidSoFar));
 
   const quickCashOptions = useMemo(() => {
     if (cashRemaining <= 0) return [];
@@ -179,10 +227,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
         if (completedSale) {
           e.preventDefault();
-          onSaleDone?.();
-          onClose();
+          handleDone();
         } else {
-          // Guard: if integer part has > 7 digits, clear input, preventDefault, show error, do not submit
           const intPart = cashPaid.split('.')[0].replace(/^[-+]/, '').replace(/^0+/, '') || '0';
           if (intPart.length > 7) {
             e.preventDefault();
@@ -192,7 +238,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             return;
           }
 
-          // Guard: if cash exceeds maxAllowedCash
           const cash = parseFloat(cashPaid) || 0;
           if (cash > Math.max(100 * totalTTC, 1000)) {
             e.preventDefault();
@@ -206,17 +251,43 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           }
         }
       } else if (e.key === 'Escape' && !isSubmittingRef.current) {
-        if (!completedSale) {
-          e.preventDefault();
+        e.preventDefault();
+        if (completedSale) {
+          handleDone();
+        } else {
           onClose();
         }
       }
     };
     window.addEventListener('keydown', handleModalKeyDown);
     return () => window.removeEventListener('keydown', handleModalKeyDown);
-  }, [isOpen, completedSale, validationError, activeSession, cashPaid, walletPaid, creditAmount, totalTTC, highChangeConfirmed]);
+  }, [isOpen, completedSale, validationError, activeSession, cashPaid, walletPaid, creditAmount, checkPaid, cardPaid, totalTTC, highChangeConfirmed]);
 
   if (!isOpen) return null;
+
+  const handleSelectPaymentMode = (mode: 'CASH' | 'CHECK' | 'CARD' | 'SPLIT') => {
+    setPaymentMode(mode);
+    setValidationError(null);
+    if (mode === 'CASH') {
+      setCashPaid(totalTTC.toFixed(3));
+      setCheckPaid('0.000');
+      setCardPaid('0.000');
+      setWalletPaid('0.000');
+      setCreditAmount('0.000');
+    } else if (mode === 'CHECK') {
+      setCheckPaid(totalTTC.toFixed(3));
+      setCashPaid('0.000');
+      setCardPaid('0.000');
+      setWalletPaid('0.000');
+      setCreditAmount('0.000');
+    } else if (mode === 'CARD') {
+      setCardPaid(totalTTC.toFixed(3));
+      setCashPaid('0.000');
+      setCheckPaid('0.000');
+      setWalletPaid('0.000');
+      setCreditAmount('0.000');
+    }
+  };
 
   const handleQuickCash = (amount: number) => {
     setCashPaid(amount.toFixed(3));
@@ -243,8 +314,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   const handleApplyCredit = () => {
     if (!customer) return;
-    const currentW = parseFloat(walletPaid) || 0;
-    const remaining = Math.max(0, roundMoney(totalTTC - currentW));
+    const otherNonCash = (parseFloat(walletPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0);
+    const remaining = Math.max(0, roundMoney(totalTTC - otherNonCash));
     setCreditAmount(remaining.toFixed(3));
     setCashPaid('0.000');
     setHighChangeConfirmed(false);
@@ -268,10 +339,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
     const wallet = parseFloat(walletPaid) || 0;
     const credit = parseFloat(creditAmount) || 0;
+    const check = parseFloat(checkPaid) || 0;
+    const card = parseFloat(cardPaid) || 0;
 
     const res = validateSplitPayment(totalTTC, cash, wallet, credit, customer, {
       rawCashString: cashPaid,
-      highChangeConfirmed
+      highChangeConfirmed,
+      checkPaid: check,
+      cardPaid: card
     });
     if (!res.valid) {
       setValidationError(res.error || 'Validation failed');
@@ -286,13 +361,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
-      const payload = buildPaymentPayload(totalTTC, cash, wallet, credit);
+      const payload = buildPaymentPayload(totalTTC, cash, wallet, credit, check, card);
       const result = await onCompleteSale({
         ...payload,
+        check_number: check > 0 ? checkNumber.trim() || undefined : undefined,
+        check_bank: check > 0 ? checkBank.trim() || undefined : undefined,
+        check_due_date: check > 0 ? checkDueDate || undefined : undefined,
+        card_reference: card > 0 ? cardReference.trim() || undefined : undefined,
         total_discount: saleDiscount || 0
       });
       if (result) {
         setCompletedSale(result);
+        setAutoAdvanceSeconds(10);
       }
     } catch (err: any) {
       setValidationError(err.message || 'Error processing checkout');
@@ -303,6 +383,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   };
 
   const handlePrint58mm = async () => {
+    setAutoAdvanceSeconds(null);
     if (!completedSale) return;
     setIsPrintingDirect(true);
     setPrintSuccessMessage(null);
@@ -316,7 +397,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         date: new Date().toISOString(),
         customer_name: customer?.name || 'Client Passager',
         subtotal_ht: totals.subtotalHT,
-        tva_amount: totals.tvaAmount,
+        tva_amount: 0,
         total_ttc: totals.totalTTC,
         total_discount: saleDiscount || 0,
         cash_paid: tender.cash_paid,
@@ -384,33 +465,32 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setIsPrintingDirect(false);
     }
 
-    // Fallback: If hardware printer call didn't succeed, open preview modal
     onPrintReceipt(completedSale.sale_id || completedSale.receipt_number);
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col border border-slate-200 my-auto max-h-[95dvh]">
+    <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
+      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col border border-surface-container-highest/60 my-auto max-h-[95dvh] text-on-surface">
         {/* Header */}
-        <div className="sticky top-0 z-10 bg-slate-900 text-white px-4 py-2.5 sm:px-5 sm:py-3.5 flex items-center justify-between shrink-0">
+        <div className="sticky top-0 z-10 bg-surface-container-low px-4 py-3 sm:px-5 sm:py-3.5 flex items-center justify-between shrink-0 border-b border-surface-container-highest/60">
           <div>
-            <h2 className="text-base sm:text-lg font-bold">
-              {completedSale ? 'Vente finalisée' : 'Encaisser'}
+            <h2 className="text-sm sm:text-base font-headline font-bold text-on-surface">
+              {completedSale ? 'Vente Finalisée' : 'Encaisser la Vente'}
             </h2>
-            <p className="text-xs text-slate-600">
-              {customer ? `${customer.name} (${customer.type})` : 'Client Passager'}
+            <p className="text-[11px] text-on-surface-variant">
+              {customer ? `${customer.name} (${customer.type})` : 'Client Passager (Comptoir)'}
             </p>
           </div>
           {!completedSale && (
             <div className="flex items-center gap-3">
               <div className="text-right">
-                <span className="text-pos-badge text-slate-600 uppercase tracking-wider block font-semibold leading-none">TOTAL À PAYER</span>
-                <span className="text-xl sm:text-2xl font-black text-emerald-400 font-mono leading-tight">{formatMoney(totalTTC)}</span>
+                <span className="text-[10px] text-on-surface-variant uppercase tracking-wider block font-semibold leading-none">TOTAL À PAYER</span>
+                <span className="text-xl sm:text-2xl font-headline font-black text-primary font-mono leading-tight">{formatMoney(totalTTC)}</span>
               </div>
               <button
                 onClick={onClose}
                 aria-label="Fermer"
-                className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-slate-800 transition-colors"
+                className="text-on-surface-variant hover:text-on-surface min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -418,9 +498,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           )}
           {completedSale && (
             <button
-              onClick={onClose}
+              onClick={handleDone}
               aria-label="Fermer"
-              className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-slate-800 transition-colors"
+              className="text-on-surface-variant hover:text-on-surface min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -428,60 +508,65 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         </div>
 
         {/* Content */}
-        <div className="p-5 flex-1 overflow-y-auto space-y-4">
+        <div className="p-4 sm:p-5 flex-1 overflow-y-auto space-y-4">
           {completedSale ? (
             <div className="text-center py-6 space-y-4">
-              <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
+              <div className="w-16 h-16 bg-primary/15 text-primary border border-primary/20 rounded-full flex items-center justify-center mx-auto shadow-[0_0_20px_rgba(78,222,163,0.25)]">
                 <CheckCircle className="w-10 h-10" />
               </div>
-              <h3 className="text-xl font-bold text-slate-800">
-                Transaction réussie !
-              </h3>
-              <p className="text-sm font-semibold text-slate-500">
-                N° Reçu : <span className="text-slate-900 font-mono">{completedSale.receipt_number}</span>
-              </p>
+              <div>
+                <h3 className="text-xl font-headline font-bold text-on-surface">
+                  Transaction Confirmée !
+                </h3>
+                <p className="text-xs text-on-surface-variant mt-1">
+                  N° Reçu : <span className="text-primary font-mono font-bold">{completedSale.receipt_number}</span>
+                </p>
+              </div>
+
               {changeDue > 0 && (
-                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 inline-block">
-                  <span className="text-xs font-semibold text-emerald-800 uppercase block">Monnaie rendue</span>
-                  <span className="text-2xl font-black text-emerald-700">{formatMoney(changeDue)}</span>
+                <div className="bg-primary/10 border border-primary/20 rounded-xl p-3 inline-block">
+                  <span className="text-[10px] font-bold text-primary uppercase block tracking-wider">Monnaie à rendre</span>
+                  <span className="text-2xl font-headline font-black text-primary font-mono">{formatMoney(changeDue)}</span>
                 </div>
               )}
 
               {printSuccessMessage && (
                 <div className="block">
-                  <span className="inline-block bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold py-2 px-4 rounded-xl animate-pulse shadow-sm">
+                  <span className="inline-block bg-primary/15 border border-primary/30 text-primary text-xs font-bold py-2 px-4 rounded-xl shadow-sm">
                     ✓ {printSuccessMessage}
                   </span>
                 </div>
               )}
 
-              <div className="pt-4 flex flex-col sm:flex-row gap-3 justify-center items-center">
+              <div className="pt-3 flex flex-col sm:flex-row gap-2.5 justify-center items-center">
                 <button
                   type="button"
                   onClick={handlePrint58mm}
                   disabled={isPrintingDirect}
-                  className={`flex items-center justify-center gap-2 font-bold py-2.5 px-4 rounded-xl shadow transition-colors ${
-                    printSuccessMessage
-                      ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
-                      : 'bg-slate-800 hover:bg-slate-900 text-white'
-                  }`}
+                  className="w-full sm:w-auto flex items-center justify-center gap-2 font-bold py-2.5 px-4 rounded-xl shadow-md transition-colors bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest/60 text-xs sm:text-sm"
                 >
-                  <Printer className={`w-4 h-4 ${isPrintingDirect ? 'animate-spin' : ''}`} />
-                  {isPrintingDirect ? 'Impression...' : printSuccessMessage ? 'Imprimé !' : 'Imprimer ticket 58mm'}
+                  <Printer className={`w-4 h-4 text-primary ${isPrintingDirect ? 'animate-spin' : ''}`} />
+                  {isPrintingDirect ? 'Impression...' : printSuccessMessage ? 'Imprimé !' : 'Ticket thermique (58mm)'}
                 </button>
                 <button
                   type="button"
-                  onClick={() => onPrintInvoice(completedSale.sale_id)}
-                  className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl shadow transition-colors"
+                  onClick={() => {
+                    setAutoAdvanceSeconds(null);
+                    onPrintInvoice(completedSale.sale_id);
+                  }}
+                  className="w-full sm:w-auto flex items-center justify-center gap-2 bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/30 font-bold py-2.5 px-4 rounded-xl shadow-md transition-colors text-xs sm:text-sm"
                 >
                   <FileText className="w-4 h-4" />
-                  Imprimer facture A4
+                  Facture (A4)
                 </button>
                 {onPrintDeliveryNote && (
                   <button
                     type="button"
-                    onClick={() => onPrintDeliveryNote(completedSale.sale_id)}
-                    className="flex items-center justify-center gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 px-4 rounded-xl shadow transition-colors"
+                    onClick={() => {
+                      setAutoAdvanceSeconds(null);
+                      onPrintDeliveryNote(completedSale.sale_id);
+                    }}
+                    className="w-full sm:w-auto flex items-center justify-center gap-2 bg-tertiary/15 hover:bg-tertiary/25 text-tertiary border border-tertiary/30 font-bold py-2.5 px-4 rounded-xl shadow-md transition-colors text-xs sm:text-sm"
                   >
                     <Truck className="w-4 h-4" />
                     Bon de Livraison (BL)
@@ -492,50 +577,55 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               <div className="flex justify-center gap-4 text-xs pt-1">
                 <button
                   type="button"
-                  onClick={() => onPrintReceipt(completedSale.sale_id)}
-                  className="text-slate-600 hover:text-slate-600 underline"
+                  onClick={() => {
+                    setAutoAdvanceSeconds(null);
+                    onPrintReceipt(completedSale.sale_id);
+                  }}
+                  className="text-on-surface-variant hover:text-on-surface underline text-xs"
                 >
-                  Aperçu du ticket
+                  Aperçu écran du ticket
                 </button>
               </div>
 
               <div className="pt-2">
                 <button
                   ref={startNextSaleBtnRef}
-                  onClick={() => {
-                    onSaleDone?.();
-                    onClose();
-                  }}
-                  className="text-slate-600 hover:text-slate-900 font-semibold text-sm underline focus:ring-2 focus:ring-emerald-500 rounded px-2 py-1"
+                  onClick={handleDone}
+                  className="px-6 py-2.5 rounded-xl bg-primary hover:bg-primary/90 text-on-primary font-headline font-bold text-sm shadow-[0_0_20px_rgba(78,222,163,0.35)] transition-all active:scale-[0.98] min-h-[44px] inline-flex items-center justify-center gap-2"
                 >
-                  Nouvelle vente (Entrée)
+                  <span>Nouvelle Vente (Entrée)</span>
+                  {autoAdvanceSeconds !== null && (
+                    <span className="text-xs bg-slate-950/20 px-2 py-0.5 rounded-full font-mono">
+                      {autoAdvanceSeconds}s
+                    </span>
+                  )}
                 </button>
               </div>
             </div>
           ) : (
             <>
               {/* Total Due Banner */}
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 sm:p-4 flex items-center justify-between">
+              <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3.5 sm:p-4 flex items-center justify-between">
                 <div>
-                  <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">
-                    Total à payer (TTC)
+                  <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">
+                    Total Net à Payer
                   </span>
-                  <div className="text-4xl font-black text-slate-900 tracking-tight font-mono">
+                  <div className="text-3xl sm:text-4xl font-headline font-black text-primary tracking-tight font-mono">
                     {formatMoney(totalTTC)}
                   </div>
                 </div>
-                <div className="text-right text-xs text-slate-500">
-                  <div>Total HT : {formatMoney(totals.subtotalHT)}</div>
-                  <div>TVA (19%) : {formatMoney(totals.tvaAmount)}</div>
+                <div className="text-right">
+                  <span className="text-[10px] font-semibold text-on-surface-variant block uppercase tracking-wider">Articles au panier</span>
+                  <span className="text-xs font-mono font-bold text-on-surface">{totals.itemCount} réf. ({totals.totalPieces} pcs)</span>
                 </div>
               </div>
 
               {/* Closed Register Notice */}
               {activeSession !== undefined && (!activeSession || activeSession.status !== 'OPEN') && (
-                <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold gap-2">
+                <div className="bg-tertiary/10 border border-tertiary/20 text-on-surface rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold gap-2">
                   <div className="flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Caisse fermée — Session obligatoire pour finaliser la vente.</span>
+                    <AlertCircle className="w-4 h-4 text-tertiary shrink-0" />
+                    <span className="text-tertiary">Caisse fermée — Session obligatoire pour finaliser la vente.</span>
                   </div>
                   {onOpenSessionModal && (
                     <button
@@ -544,7 +634,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         onClose();
                         onOpenSessionModal();
                       }}
-                      className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-2.5 py-1 rounded-lg text-xs shrink-0 transition-colors shadow-xs"
+                      className="bg-tertiary hover:bg-tertiary/90 text-on-tertiary font-bold px-2.5 py-1 rounded-lg text-xs shrink-0 transition-colors shadow-xs"
                     >
                       Ouvrir la caisse
                     </button>
@@ -554,12 +644,12 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               {/* Discount Summary if applied */}
               {totals.totalDiscount > 0 && (
-                <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-3 py-2 flex items-center justify-between text-xs font-bold">
-                  <span className="flex items-center gap-1.5">
-                    <Tag className="w-3.5 h-3.5 text-amber-600" />
-                    Remises appliquées (Articles + Vente) :
+                <div className="bg-tertiary/10 border border-tertiary/20 text-on-surface rounded-xl px-3 py-2 flex items-center justify-between text-xs font-bold">
+                  <span className="flex items-center gap-1.5 text-tertiary">
+                    <Tag className="w-3.5 h-3.5" />
+                    Remises déduites :
                   </span>
-                  <span className="font-mono text-amber-700">-{formatMoney(totals.totalDiscount)}</span>
+                  <span className="font-mono text-tertiary">-{formatMoney(totals.totalDiscount)}</span>
                 </div>
               )}
 
@@ -568,100 +658,289 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 const totalLoaned = items.filter(i => i.loan_container).reduce((sum, i) => sum + calculateContainersNeeded(i.quantity, i.pack_multiplier, i.size_label, i.container_capacity_liters, i.name), 0);
                 if (totalLoaned <= 0) return null;
                 return (
-                  <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
-                    <Package className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="bg-primary/10 border border-primary/20 text-on-surface rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
+                    <Package className="w-4 h-4 text-primary shrink-0" />
                     <span>
-                      <strong>Consignes prêtées ({totalLoaned} pcs)</strong> enregistrées pour le client <strong>{customer ? customer.name : 'Passager'}</strong>.
+                      <strong className="text-primary">Consignes prêtées ({totalLoaned} pcs)</strong> enregistrées pour <strong>{customer ? customer.name : 'Passager'}</strong>.
                     </span>
                   </div>
                 );
               })()}
 
-              {/* Quick Cash Buttons */}
+              {/* Payment Mode Selector Tabs */}
               <div>
-                <label className="text-pos-caption font-bold text-slate-700 mb-1.5 block">
-                  Espèces rapides
+                <label className="text-[10px] font-bold text-on-surface-variant mb-1.5 block uppercase tracking-wider">
+                  Mode de règlement
                 </label>
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      const currentWallet = parseFloat(walletPaid) || 0;
-                      const remaining = Math.max(0, roundMoney(totalTTC - currentWallet));
-                      setCashPaid(remaining.toFixed(3));
-                      setCreditAmount('0.000');
-                    }}
-                    className="py-2.5 px-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg text-sm font-bold border border-emerald-200 transition-colors shadow-xs min-h-[44px]"
+                    onClick={() => handleSelectPaymentMode('CASH')}
+                    className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
+                      paymentMode === 'CASH'
+                        ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
+                        : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                    }`}
                   >
-                    Exact {(parseFloat(walletPaid) || 0) > 0 ? `(${formatMoney(Math.max(0, roundMoney(totalTTC - (parseFloat(walletPaid) || 0))))})` : ''}
+                    <Banknote className="w-4 h-4" />
+                    <span>Espèces</span>
                   </button>
-                  {quickCashOptions.map(amount => (
-                    <button
-                      key={amount}
-                      type="button"
-                      onClick={() => handleQuickCash(amount)}
-                      className="py-2.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-sm font-bold border border-slate-200 transition-colors min-h-[44px]"
-                    >
-                      {amount} DT
-                    </button>
-                  ))}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPaymentMode('CHECK')}
+                    className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
+                      paymentMode === 'CHECK'
+                        ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
+                        : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                    }`}
+                  >
+                    <Landmark className="w-4 h-4" />
+                    <span>Chèque</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPaymentMode('CARD')}
+                    className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
+                      paymentMode === 'CARD'
+                        ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
+                        : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                    }`}
+                  >
+                    <CreditCard className="w-4 h-4" />
+                    <span>Carte CB</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPaymentMode('SPLIT')}
+                    className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
+                      paymentMode === 'SPLIT'
+                        ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
+                        : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                    }`}
+                  >
+                    <Layers className="w-4 h-4" />
+                    <span>Mixte</span>
+                  </button>
                 </div>
               </div>
 
-              {/* Split Tender Inputs */}
-              <div className="space-y-3">
-                {/* Cash Tender */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                      <Banknote className="w-4 h-4 text-emerald-600" />
-                      Espèces reçues (DT) — Entrée pour valider
+              {/* Cash Section: visible when CASH or SPLIT */}
+              {(paymentMode === 'CASH' || paymentMode === 'SPLIT') && (
+                <div className="space-y-2">
+                  <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">
+                    Espèces rapides (Billets)
+                  </label>
+                  <div className="grid grid-cols-4 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const currentWallet = parseFloat(walletPaid) || 0;
+                        const otherNonCash = currentWallet + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0);
+                        const remaining = Math.max(0, roundMoney(totalTTC - otherNonCash));
+                        setCashPaid(remaining.toFixed(3));
+                        setCreditAmount('0.000');
+                        setHighChangeConfirmed(false);
+                      }}
+                      className="py-2 px-2 bg-primary/10 hover:bg-primary/20 text-primary rounded-xl text-xs sm:text-sm font-bold border border-primary/25 transition-colors shadow-xs min-h-[40px]"
+                    >
+                      Exact {nonCashPaidSoFar > 0 ? `(${formatMoney(cashRemaining)})` : ''}
+                    </button>
+                    {quickCashOptions.map(amount => (
+                      <button
+                        key={amount}
+                        type="button"
+                        onClick={() => handleQuickCash(amount)}
+                        className="py-2 px-2 bg-surface-container-high hover:bg-surface-bright text-on-surface rounded-xl text-xs sm:text-sm font-bold border border-surface-container-highest/60 transition-colors min-h-[40px]"
+                      >
+                        {amount} DT
+                      </button>
+                    ))}
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-bold text-on-surface-variant flex items-center gap-1.5 uppercase tracking-wider text-[10px]">
+                        <Banknote className="w-4 h-4 text-primary" />
+                        Espèces reçues (DT) — Entrée pour valider
+                      </span>
+                      {customer && ((parseFloat(walletPaid) || 0) > 0 || (parseFloat(creditAmount) || 0) > 0) && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const currentWallet = parseFloat(walletPaid) || 0;
+                            const remaining = Math.max(0, roundMoney(totalTTC - currentWallet));
+                            setCashPaid(remaining.toFixed(3));
+                            setCreditAmount('0.000');
+                          }}
+                          className="text-[10px] font-bold text-primary bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded transition-colors"
+                        >
+                          Payer le reste ({formatMoney(Math.max(0, roundMoney(totalTTC - (parseFloat(walletPaid) || 0))))})
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      ref={cashInputRef}
+                      type="number"
+                      step="0.001"
+                      min="0"
+                      value={cashPaid}
+                      onFocus={e => e.target.select()}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setCashPaid(val);
+                        setHighChangeConfirmed(false);
+                        if (scannerError) setScannerError(null);
+
+                        const numericCash = parseFloat(val) || 0;
+                        const currentCredit = parseFloat(creditAmount) || 0;
+                        if (paymentMode === 'CASH') {
+                          if (currentCredit > 0) setCreditAmount('0.000');
+                        } else if (currentCredit > 0) {
+                          const otherNonCash = (parseFloat(walletPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0);
+                          const remainingForCredit = Math.max(0, roundMoney(totalTTC - otherNonCash - numericCash));
+                          setCreditAmount(remainingForCredit.toFixed(3));
+                        }
+                      }}
+                      className="w-full text-base sm:text-lg font-bold font-mono px-3.5 py-2.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary focus:outline-none"
+                      placeholder="0.000"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Check Section: visible when CHECK or SPLIT */}
+              {(paymentMode === 'CHECK' || paymentMode === 'SPLIT') && (
+                <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                      <Landmark className="w-4 h-4 text-secondary" />
+                      Règlement par Chèque
                     </span>
-                    {customer && ((parseFloat(walletPaid) || 0) > 0 || (parseFloat(creditAmount) || 0) > 0) && (
+                    {paymentMode === 'SPLIT' && (
                       <button
                         type="button"
                         onClick={() => {
-                          const currentWallet = parseFloat(walletPaid) || 0;
-                          const remaining = Math.max(0, roundMoney(totalTTC - currentWallet));
-                          setCashPaid(remaining.toFixed(3));
-                          setCreditAmount('0.000');
+                          const other = (parseFloat(cashPaid) || 0) + (parseFloat(cardPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
+                          setCheckPaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
                         }}
-                        className="text-xs font-bold text-emerald-700 bg-emerald-100 hover:bg-emerald-200 px-2 py-0.5 rounded transition-colors"
+                        className="text-[10px] font-bold text-secondary bg-secondary/15 hover:bg-secondary/25 px-2 py-0.5 rounded transition-colors"
                       >
-                        Payer le reste ({formatMoney(Math.max(0, roundMoney(totalTTC - (parseFloat(walletPaid) || 0))))})
+                        Solde restant
                       </button>
                     )}
                   </div>
-                  <input
-                    ref={cashInputRef}
-                    type="number"
-                    step="0.001"
-                    min="0"
-                    value={cashPaid}
-                    onFocus={e => e.target.select()}
-                    onChange={e => {
-                      setCashPaid(e.target.value);
-                      setHighChangeConfirmed(false);
-                      if (scannerError) setScannerError(null);
-                    }}
-                    className="w-full text-pos-input font-bold font-mono px-3.5 py-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                    placeholder="0.000"
-                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant chèque (DT)</label>
+                      <input
+                        type="number"
+                        step="0.001"
+                        min="0"
+                        value={checkPaid}
+                        onFocus={e => e.target.select()}
+                        onChange={e => setCheckPaid(e.target.value)}
+                        className="w-full text-xs font-bold font-mono px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
+                        placeholder="0.000"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">N° de chèque</label>
+                      <input
+                        type="text"
+                        value={checkNumber}
+                        onChange={e => setCheckNumber(e.target.value)}
+                        className="w-full text-xs font-semibold px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
+                        placeholder="ex: 1234567"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque émettrice</label>
+                      <input
+                        type="text"
+                        value={checkBank}
+                        onChange={e => setCheckBank(e.target.value)}
+                        className="w-full text-xs font-semibold px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
+                        placeholder="ex: BIAT, BNA, Attijari..."
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Date d'échéance</label>
+                      <DateInput
+                        value={checkDueDate}
+                        onChange={setCheckDueDate}
+                        valueFormat="ISO"
+                        className="w-full text-xs"
+                        aria-label="Date d'échéance du chèque"
+                      />
+                    </div>
+                  </div>
                 </div>
+              )}
 
+              {/* Card Section: visible when CARD or SPLIT */}
+              {(paymentMode === 'CARD' || paymentMode === 'SPLIT') && (
+                <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                      <CreditCard className="w-4 h-4 text-primary" />
+                      Règlement par Carte Bancaire (TPE)
+                    </span>
+                    {paymentMode === 'SPLIT' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const other = (parseFloat(cashPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
+                          setCardPaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
+                        }}
+                        className="text-[10px] font-bold text-primary bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded transition-colors"
+                      >
+                        Solde restant
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant carte (DT)</label>
+                      <input
+                        type="number"
+                        step="0.001"
+                        min="0"
+                        value={cardPaid}
+                        onFocus={e => e.target.select()}
+                        onChange={e => setCardPaid(e.target.value)}
+                        className="w-full text-xs font-bold font-mono px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
+                        placeholder="0.000"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Réf. transaction / TPE (optionnel)</label>
+                      <input
+                        type="text"
+                        value={cardReference}
+                        onChange={e => setCardReference(e.target.value)}
+                        className="w-full text-xs font-semibold px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
+                        placeholder="ex: AUT-987654"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Split Tender Inputs (Wallet and Credit) */}
+              <div className="space-y-3">
                 {/* Customer Wallet */}
                 {customer && (
-                  <div className="bg-purple-50/60 border border-purple-200/80 rounded-xl p-3">
+                  <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-purple-900 flex items-center gap-1.5">
-                        <Wallet className="w-4 h-4 text-purple-600" />
+                      <span className="text-xs font-bold text-secondary flex items-center gap-1.5">
+                        <Wallet className="w-4 h-4" />
                         Paiement par solde (Solde : {formatMoney(customer.wallet_balance)})
                       </span>
                       {customer.wallet_balance > 0 && (
                         <button
                           type="button"
                           onClick={handleApplyMaxWallet}
-                          className="text-xs font-bold text-purple-700 bg-purple-100 hover:bg-purple-200 px-2 py-0.5 rounded transition-colors"
+                          className="text-[10px] font-bold text-secondary bg-secondary/15 hover:bg-secondary/25 px-2 py-0.5 rounded transition-colors"
                         >
                           Max
                         </button>
@@ -676,7 +955,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       value={walletPaid}
                       onFocus={e => e.target.select()}
                       onChange={e => setWalletPaid(e.target.value)}
-                      className="w-full text-base font-bold font-mono px-3 py-1.5 border border-purple-200 rounded-lg focus:ring-2 focus:ring-purple-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                      className="w-full text-xs font-bold font-mono px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none disabled:opacity-50"
                       placeholder="0.000"
                     />
                   </div>
@@ -684,16 +963,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
                 {/* Credit Ticket */}
                 {customer && (
-                  <div className="bg-amber-50/60 border border-amber-200/80 rounded-xl p-3">
+                  <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3">
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
-                        <CreditCard className="w-4 h-4 text-amber-600" />
+                      <span className="text-xs font-bold text-tertiary flex items-center gap-1.5">
+                        <CreditCard className="w-4 h-4" />
                         Crédit client (DT)
                       </span>
                       <button
                         type="button"
                         onClick={handleApplyCredit}
-                        className="text-xs font-bold text-amber-700 bg-amber-100 hover:bg-amber-200 px-2 py-0.5 rounded transition-colors"
+                        className="text-[10px] font-bold text-tertiary bg-tertiary/15 hover:bg-tertiary/25 px-2 py-0.5 rounded transition-colors"
                       >
                         {(parseFloat(walletPaid) || 0) > 0
                           ? `Reporter reste (${formatMoney(Math.max(0, roundMoney(totalTTC - (parseFloat(walletPaid) || 0))))})`
@@ -707,7 +986,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       value={creditAmount}
                       onFocus={e => e.target.select()}
                       onChange={e => setCreditAmount(e.target.value)}
-                      className="w-full text-base font-bold font-mono px-3 py-1.5 border border-amber-200 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none"
+                      className="w-full text-xs font-bold font-mono px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-tertiary focus:outline-none"
                       placeholder="0.000"
                     />
                   </div>
@@ -715,30 +994,30 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               </div>
 
               {/* Change Due Display */}
-              <div className="flex items-center justify-between bg-emerald-50/80 border border-emerald-200 rounded-xl px-4 py-3">
-                <span className="text-sm font-bold text-emerald-900">
+              <div className="flex items-center justify-between bg-primary/10 border border-primary/20 rounded-xl px-4 py-3">
+                <span className="text-xs font-bold text-primary uppercase tracking-wider">
                   Monnaie à rendre :
                 </span>
-                <span className="text-2xl font-black text-emerald-700 font-mono">
+                <span className="text-2xl font-headline font-black text-primary font-mono">
                   {formatMoney(changeDue)}
                 </span>
               </div>
 
               {/* High Change Due Confirmation */}
               {changeDue > 500 && (
-                <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-pos-caption text-amber-900 flex items-center justify-between gap-2">
+                <div className="bg-tertiary/10 border border-tertiary/20 rounded-xl p-3 text-on-surface text-xs flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+                    <AlertCircle className="w-5 h-5 text-tertiary shrink-0" />
                     <span>
-                      <strong>Rendu de monnaie élevé ({formatMoney(changeDue)} &gt; 500 DT)</strong> : veuillez confirmer ce montant.
+                      <strong className="text-tertiary">Rendu de monnaie élevé ({formatMoney(changeDue)} &gt; 500 DT)</strong> : veuillez confirmer ce montant.
                     </span>
                   </div>
-                  <label className="flex items-center gap-1.5 font-bold cursor-pointer bg-white px-2.5 py-1.5 rounded-lg border border-amber-300 shadow-xs shrink-0 select-none hover:bg-amber-100/50">
+                  <label className="flex items-center gap-1.5 font-bold cursor-pointer bg-surface-container-high px-2.5 py-1.5 rounded-lg border border-surface-container-highest shrink-0 select-none hover:bg-surface-bright">
                     <input
                       type="checkbox"
                       checked={highChangeConfirmed}
                       onChange={e => setHighChangeConfirmed(e.target.checked)}
-                      className="w-4 h-4 text-amber-600 rounded"
+                      className="w-4 h-4 text-tertiary rounded"
                     />
                     <span>Confirmer</span>
                   </label>
@@ -747,7 +1026,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               {/* Validation Error */}
               {validationError && (
-                <div className="flex items-center gap-2 text-rose-700 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl text-xs font-semibold">
+                <div className="flex items-center gap-2 text-rose-400 bg-rose-500/10 border border-rose-500/20 px-3 py-2 rounded-xl text-xs font-semibold">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{validationError}</span>
                 </div>
@@ -758,11 +1037,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
         {/* Sticky Footer for Active Checkout */}
         {!completedSale && (
-          <div className="sticky bottom-0 z-10 bg-white border-t border-slate-200 p-4 flex gap-3 shrink-0">
+          <div className="sticky bottom-0 z-10 bg-surface-container-low border-t border-surface-container-highest/60 p-4 flex gap-3 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors"
+              className="flex-1 py-3 bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold rounded-xl transition-colors border border-surface-container-highest/60 text-xs sm:text-sm"
             >
               Annuler
             </button>
@@ -770,7 +1049,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               type="button"
               disabled={Boolean(validationError) || isSubmitting || (activeSession !== undefined && (!activeSession || activeSession.status !== 'OPEN'))}
               onClick={handleSubmit}
-              className="flex-[2] py-3.5 min-h-[52px] bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 disabled:text-slate-500 text-white font-extrabold rounded-xl shadow-lg transition-all text-lg flex items-center justify-center gap-2"
+              className="flex-[2] py-3.5 min-h-[50px] bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:hover:bg-primary text-on-primary font-headline font-extrabold rounded-xl shadow-[0_0_24px_rgba(78,222,163,0.35)] transition-all text-sm sm:text-base flex items-center justify-center gap-2 active:scale-[0.99]"
             >
               {isSubmitting
                 ? 'Traitement...'

@@ -26,6 +26,9 @@ import { versionRouter } from './routes/version.js';
 import { deliveryZonesRouter } from './routes/deliveryZones.js';
 import { clientOrdersRouter } from './routes/clientOrders.js';
 import { bundlesRouter } from './routes/bundles.js';
+import { withholdingRouter } from './routes/withholding.js';
+import { commercialPaperRouter } from './routes/commercialPaper.js';
+import { cashiersRouter } from './routes/cashiers.js';
 import { swaggerRouter } from './routes/swagger.js';
 import { backupService } from './services/backupService.js';
 
@@ -96,6 +99,9 @@ app.use('/api/version', versionRouter);
 app.use('/api/delivery-zones', deliveryZonesRouter);
 app.use('/api/orders', clientOrdersRouter);
 app.use('/api/bundles', bundlesRouter);
+app.use('/api/withholding', withholdingRouter);
+app.use('/api/commercial-paper', commercialPaperRouter);
+app.use('/api/cashiers', cashiersRouter);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

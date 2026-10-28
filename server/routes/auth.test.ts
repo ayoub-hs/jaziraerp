@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
-import { hashSecret, verifySecret, getInstallSalt } from './auth.js';
+import { hashSecret, verifySecret, getInstallSalt, isValidPinHash } from './auth.js';
 
 describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () => {
   beforeEach(() => {
@@ -39,6 +39,31 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
       .post('/api/auth/unlock')
       .send({ pin: '1234' });
 
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/not configured/i);
+  });
+
+  it('isValidPinHash strictly validates 128-hex scrypt hashes and rejects placeholders', () => {
+    expect(isValidPinHash(undefined)).toBe(false);
+    expect(isValidPinHash('')).toBe(false);
+    expect(isValidPinHash('configured_hash')).toBe(false);
+    expect(isValidPinHash('1234')).toBe(false);
+    expect(isValidPinHash('a'.repeat(64))).toBe(false);
+    expect(isValidPinHash('a'.repeat(128))).toBe(true);
+    expect(isValidPinHash('0123456789abcdef'.repeat(8))).toBe(true);
+  });
+
+  it('GET /api/auth/status treats dummy configured_hash as unconfigured', async () => {
+    const db = getDb();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('pin_hash', 'configured_hash')").run();
+
+    const res = await request(app).get('/api/auth/status');
+    expect(res.status).toBe(200);
+    expect(res.body.configured).toBe(false);
+  });
+
+  it('POST /api/auth/lock rejects locking session when unconfigured', async () => {
+    const res = await request(app).post('/api/auth/lock');
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/not configured/i);
   });

@@ -7,12 +7,21 @@ import {
   findSerialPort,
   kickSerialDrawer,
   checkPrinterStatus,
+  checkScannerStatus,
   printHardwareReceipt
 } from './hardware.js';
 
 describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
   beforeEach(() => {
     resetTestDb();
+  });
+
+  it('GET /api/hardware/scanner/status returns barcode scanner status', async () => {
+    const res = await request(app).get('/api/hardware/scanner/status');
+    expect(res.status).toBe(200);
+    expect(typeof res.body.connected).toBe('boolean');
+    expect('device_name' in res.body).toBe(true);
+    expect('type' in res.body).toBe(true);
   });
 
   it('GET /api/hardware/drawer/status returns detected serial port status', async () => {

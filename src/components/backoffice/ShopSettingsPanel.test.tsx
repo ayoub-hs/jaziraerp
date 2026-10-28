@@ -91,4 +91,23 @@ describe('ShopSettingsPanel', () => {
       expect(screen.getByText('Modifier le code PIN / MDP')).toBeTruthy();
     });
   });
+
+  it('renders sector options and updates organization_type', async () => {
+    render(<ShopSettingsPanel />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Fabrication & Détergents')).toBeTruthy();
+      expect(screen.getByText('Librairie & Papeterie')).toBeTruthy();
+      expect(screen.getByText('Restaurant & Café')).toBeTruthy();
+      expect(screen.getByText('Commerce Général & Détail')).toBeTruthy();
+    });
+
+    // Select Library
+    fireEvent.click(screen.getByText('Librairie & Papeterie'));
+    expect(screen.getByText(/Photocopie N&B/i)).toBeTruthy();
+
+    // Select Restaurant
+    fireEvent.click(screen.getByText('Restaurant & Café'));
+    expect(screen.getByText(/masqués en mode Restaurant/i)).toBeTruthy();
+  });
 });

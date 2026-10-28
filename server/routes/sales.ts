@@ -303,8 +303,15 @@ salesRouter.post('/', (req: Request, res: Response) => {
     total_discount = 0,
     cash_tendered = undefined,
     cash_paid = 0,
+    check_paid = 0,
+    card_paid = 0,
     wallet_paid = 0,
-    credit_amount = 0
+    credit_amount = 0,
+    check_number = null,
+    check_bank = null,
+    card_reference = null,
+    cashier_id = null,
+    cashier_name = null
   } = req.body;
 
   const rawSessionId = directSessionId || register_session_id || null;
@@ -348,8 +355,15 @@ salesRouter.post('/', (req: Request, res: Response) => {
       total_discount,
       cash_paid,
       cash_tendered,
+      check_paid,
+      card_paid,
       wallet_paid,
       credit_amount,
+      check_number,
+      check_bank,
+      card_reference,
+      cashier_id,
+      cashier_name,
       request_id: requestId
     });
     res.status(201).json(result);

@@ -1,6 +1,7 @@
 import Database, { Database as DatabaseType } from 'better-sqlite3';
 import fs from 'fs';
 import path from 'path';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -43,7 +44,11 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('raw_materials', 'active', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('customers', 'active', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('customers', 'credit_limit', 'REAL DEFAULT NULL');
+  ensureColumn('customers', 'matricule_fiscal', 'TEXT');
+  ensureColumn('customers', 'email', 'TEXT');
   ensureColumn('suppliers', 'active', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('suppliers', 'matricule_fiscal', 'TEXT');
+  ensureColumn('suppliers', 'email', 'TEXT');
   ensureColumn('container_types', 'active', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('sale_items', 'catalog_unit_price', 'REAL');
   ensureColumn('register_cash_movements', 'expense_id', 'TEXT REFERENCES general_expenses(id) ON DELETE SET NULL');
@@ -53,6 +58,17 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('products', 'publisher', 'TEXT');
   ensureColumn('products', 'is_service', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('production_batches', 'batch_volume', 'REAL');
+  ensureColumn('sales', 'check_paid', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'card_paid', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'check_number', 'TEXT');
+  ensureColumn('sales', 'check_bank', 'TEXT');
+  ensureColumn('sales', 'card_reference', 'TEXT');
+  ensureColumn('sales', 'cashier_id', 'TEXT');
+  ensureColumn('sales', 'cashier_name', 'TEXT');
+  ensureColumn('products', 'image_url', 'TEXT');
+  ensureColumn('cashiers', 'shift_start_time', 'TEXT');
+  ensureColumn('cashiers', 'shift_end_time', 'TEXT');
+  ensureColumn('cashiers', 'auto_shift', 'INTEGER NOT NULL DEFAULT 0');
 
   // Execute schema initialization
   const schemaPath = path.join(__dirname, 'schema.sql');
@@ -208,8 +224,15 @@ export function getDb(customPath?: string): DatabaseType {
     }
     // Always ensure the dedicated 'Livraison' counter exists idempotently
     db.prepare("INSERT OR IGNORE INTO counters (id, name, is_active, created_at) VALUES ('counter-delivery', 'Livraison', 1, ?)").run(now);
+
+    const cashierCount: any = db.prepare('SELECT COUNT(*) as count FROM cashiers').get();
+    if (cashierCount && cashierCount.count === 0) {
+      const insertCashier = db.prepare('INSERT OR IGNORE INTO cashiers (id, name, pin, role, active, created_at) VALUES (?, ?, ?, ?, 1, ?)');
+      insertCashier.run('cashier-1', 'Caissier Principal', '1234', 'CASHIER', now);
+      insertCashier.run('cashier-admin', 'Administrateur', '0000', 'ADMIN', now);
+    }
   } catch {
-    // Ignore if counters table not yet created
+    // Ignore if counters or cashiers table not yet created
   }
 
   if (!customPath) {
@@ -239,6 +262,23 @@ export function isUniqueViolation(err: any): boolean {
 
 export function cleanupOldSettings(db: DatabaseType): void {
   try {
+    // 1. Auto-heal legacy dummy placeholder PIN hash from old seed_dev or scratch scripts
+    const pinRow = db.prepare("SELECT value FROM settings WHERE key = 'pin_hash'").get() as { value: string } | undefined;
+    if (pinRow?.value === 'configured_hash') {
+      const saltRow = db.prepare("SELECT value FROM settings WHERE key = 'install_salt'").get() as { value: string } | undefined;
+      const salt = saltRow?.value || crypto.randomBytes(16).toString('hex');
+      const devPinHash = crypto.scryptSync('1234', salt, 64).toString('hex');
+      const devMasterHash = crypto.scryptSync('admin123', salt, 64).toString('hex');
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('install_salt', ?)").run(salt);
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('pin_hash', ?)").run(devPinHash);
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('master_password_hash', ?)").run(devMasterHash);
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')").run();
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_locked', 'false')").run();
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_failed_attempts', '0')").run();
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_locked_until', '')").run();
+    }
+
+    // 2. Old placeholder settings cleanup
     const cleanedRow = db.prepare("SELECT value FROM settings WHERE key = 'cleaned_placeholder_defaults_v1'").get() as { value: string } | undefined;
     if (cleanedRow?.value === '1') {
       return;

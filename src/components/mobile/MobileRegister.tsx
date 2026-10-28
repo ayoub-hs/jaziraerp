@@ -26,7 +26,7 @@ import {
   PauseCircle,
   MoreHorizontal,
   Copy,
-  BookOpen
+  Package
 } from 'lucide-react';
 import type { 
   Product, 
@@ -51,11 +51,14 @@ import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
 import { HeldCartsModal } from '../shared/HeldCartsModal.js';
 import { heldCartsService, type HeldCart, type PriceDiscrepancy } from '../../services/heldCartsService.js';
 import { scannerService } from '../../services/hardware/scanner.js';
+import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { syncManager } from '../../services/syncManager.js';
 import { clientDb } from '../../db/clientDb.js';
 import { BufferedNumberInput } from '../shared/BufferedNumberInput.js';
+import { NumericInput } from '../shared/NumericInput.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { isFetchNetworkError } from '../../utils/networkError.js';
+import { getOrganizationType, subscribeShopInfo, type OrganizationType } from '../../services/shopInfo.js';
 
 interface MobileRegisterProps {
   products: Product[];
@@ -175,6 +178,14 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   const [containerError, setContainerError] = useState<string | null>(null);
   const isSubmittingContainerRef = useRef(false);
 
+  const [orgType, setOrgType] = useState<OrganizationType>(() => getOrganizationType());
+
+  useEffect(() => {
+    return subscribeShopInfo(info => {
+      setOrgType((info.organization_type as OrganizationType) || 'GENERAL');
+    });
+  }, []);
+
   // Camera & Scanner State
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [cameraMode, setCameraMode] = useState<'REGISTER' | 'LOOKUP' | 'QUICK_EDIT'>('REGISTER');
@@ -235,11 +246,21 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   // Global Keyboard Wedge Scanner Listener
   React.useEffect(() => {
     scannerService.start();
-    const unsubscribe = scannerService.onScan(barcode => {
+    const unsubscribeScan = scannerService.onScan(barcode => {
       handleBarcodeScanned(barcode);
     });
+    const unsubscribeInvalid = scannerService.onInvalidScan(({ barcode, error }) => {
+      playErrorBeep();
+      vibrateError();
+      setScanAlert({
+        type: 'error',
+        barcode,
+        message: error || `Code-barres invalide : "${barcode}"`
+      });
+    });
     return () => {
-      unsubscribe();
+      unsubscribeScan();
+      unsubscribeInvalid();
     };
   }, [products, selectedCustomer, activeTab]);
 
@@ -292,11 +313,26 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
       } else {
         playErrorBeep();
         vibrateError();
-        setScanAlert({
-          type: 'error',
-          barcode: cleanCode,
-          message: `Code-barres introuvable : "${cleanCode}"`
-        });
+        const validation = validateBarcode(cleanCode);
+        if (!validation.isValid) {
+          setScanAlert({
+            type: 'error',
+            barcode: cleanCode,
+            message: validation.error || `Code-barres invalide : "${cleanCode}"`
+          });
+        } else if (validation.isGs1 && validation.checksumValid === false) {
+          setScanAlert({
+            type: 'error',
+            barcode: cleanCode,
+            message: `Code ${validation.format} invalide (clé de contrôle erronée ou lecture incomplète)`
+          });
+        } else {
+          setScanAlert({
+            type: 'error',
+            barcode: cleanCode,
+            message: `Code-barres introuvable : "${cleanCode}"`
+          });
+        }
       }
     } else if (activeTab === 'LOOKUP') {
       handleLookupSearch(cleanCode);
@@ -407,7 +443,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
     }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      return p.name.toLowerCase().includes(q) || p.barcode?.toLowerCase().includes(q);
+      const rawQ = q.replace(/[-\s]/g, '');
+      const matchName = p.name.toLowerCase().includes(q);
+      const matchBarcode = p.barcode?.toLowerCase().includes(q);
+      const matchIsbn = (p.isbn && (p.isbn.toLowerCase().includes(q) || p.isbn.replace(/[-\s]/g, '').includes(rawQ)));
+      const matchAuthor = p.author?.toLowerCase().includes(q);
+      return matchName || matchBarcode || Boolean(matchIsbn) || Boolean(matchAuthor);
     }
     return true;
   });
@@ -416,6 +457,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
     if (e.key === 'Enter') {
       const q = searchQuery.trim();
       if (!q) return;
+      const rawQ = q.replace(/[-\s]/g, '').toLowerCase();
 
       let matchedProduct: Product | undefined;
       let matchedPackSize: PackSize | undefined;
@@ -423,11 +465,13 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
       let packLabel: string | undefined;
 
       for (const p of products) {
-        if (p.barcode && p.barcode.toLowerCase() === q.toLowerCase()) {
+        const rawBarcode = p.barcode?.replace(/[-\s]/g, '').toLowerCase();
+        const rawIsbn = p.isbn?.replace(/[-\s]/g, '').toLowerCase();
+        if ((rawBarcode && rawBarcode === rawQ) || (rawIsbn && rawIsbn === rawQ)) {
           matchedProduct = p;
           break;
         }
-        const ps = p.pack_sizes?.find(s => s.barcode && s.barcode.toLowerCase() === q.toLowerCase());
+        const ps = p.pack_sizes?.find(s => s.barcode && s.barcode.replace(/[-\s]/g, '').toLowerCase() === rawQ);
         if (ps) {
           matchedProduct = p;
           matchedPackSize = ps;
@@ -757,7 +801,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-slate-100 overflow-hidden relative pb-[calc(var(--nav-h)+var(--sab))]">
+    <div className="flex-1 flex flex-col bg-background text-on-surface overflow-hidden relative pb-[calc(var(--nav-h)+var(--sab))]">
       {/* Barcode Scan Notification Alert Toast */}
       {scanAlert && (
         <div
@@ -794,10 +838,10 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
       {activeTab === 'REGISTER' && (
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Top Filter Bar */}
-          <div className="p-3 bg-white border-b border-slate-200 space-y-2">
+          <div className="p-3 bg-surface-container border-b border-surface-container-highest/60 space-y-2">
             <div className="flex gap-2">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-2.5" />
                 <input
                   type="text"
                   placeholder="Rechercher des produits..."
@@ -805,7 +849,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                   onChange={e => setSearchQuery(e.target.value)}
                   onKeyDown={handleSearchKeyDown}
                   data-scanner-input="true"
-                  className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  className="w-full pl-9 pr-3 py-1.5 text-xs border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
                 />
               </div>
               <button
@@ -813,35 +857,35 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                   setCameraMode('REGISTER');
                   setIsCameraOpen(true);
                 }}
-                className="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl flex items-center justify-center shrink-0 text-slate-700 min-h-[44px] min-w-[44px]"
+                className="px-2.5 py-1.5 bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 rounded-xl flex items-center justify-center shrink-0 text-on-surface min-h-[44px] min-w-[44px]"
                 title="Scanner code-barres caméra"
               >
                 <Camera className="w-4 h-4" />
               </button>
               <button
                 onClick={() => setIsQuickCopyOpen(true)}
-                className="px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
+                className="px-2.5 py-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 text-indigo-400 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
                 title="Photocopies & Tirages"
               >
                 <Copy className="w-4 h-4" />
               </button>
               <button
                 onClick={() => setIsSchoolBundleOpen(true)}
-                className="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
-                title="Packs & Listes Scolaires"
+                className="px-2.5 py-1.5 bg-surface-container hover:bg-surface-container-high border border-surface-container-highest/60 text-primary rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
+                title="Packs & Lots Promotionnels"
               >
-                <BookOpen className="w-4 h-4" />
+                <Package className="w-4 h-4" />
               </button>
               <button
                 onClick={() => setIsQuickAddOpen(true)}
-                className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
+                className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
                 title="Quick-add uncataloged product"
               >
                 <Tag className="w-4 h-4 text-emerald-400" />
               </button>
               <button
                 onClick={() => setIsRefundOpen(true)}
-                className="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
+                className="px-2.5 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-400 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
                 title="Remboursement / Retour"
               >
                 <RotateCcw className="w-4 h-4" />
@@ -857,7 +901,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                     const c = customers.find(c => c.id === e.target.value) || null;
                     setSelectedCustomer(c);
                   }}
-                  className="w-full text-xs font-semibold px-2.5 py-1.5 border border-slate-300 rounded-xl bg-slate-50 text-slate-800 focus:ring-2 focus:ring-emerald-500 focus:outline-none truncate"
+                  className="w-full text-xs font-semibold px-2.5 py-1.5 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface focus:ring-2 focus:ring-emerald-500 focus:outline-none truncate"
                 >
                   <option value="">Client : Passager (Comptant)</option>
                   {customers.map(c => (
@@ -869,7 +913,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
               </div>
               <button
                 onClick={() => setIsCreateCustomerOpen(true)}
-                className="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-700 rounded-xl text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"
+                className="px-2.5 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 rounded-xl text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"
                 title="Créer un nouveau client"
               >
                 <UserPlus className="w-3.5 h-3.5" />
@@ -885,8 +929,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                   onClick={() => setSelectedCategory(cat)}
                   className={`px-3 py-1 rounded-lg font-semibold whitespace-nowrap text-xs transition-colors ${
                     selectedCategory === cat
-                      ? 'bg-emerald-700 text-white shadow-sm'
-                      : 'bg-slate-100 text-slate-700'
+                      ? 'bg-primary text-on-primary shadow-sm'
+                      : 'bg-surface-container-high text-on-surface-variant'
                   }`}
                 >
                   {cat}
@@ -904,36 +948,36 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
               <div
                 key={group.familyKey}
                 onClick={() => handleFamilyTileClick(group)}
-                className="bg-white p-3 rounded-xl border border-slate-200 flex flex-col justify-between shadow-sm active:bg-slate-50 transition-colors cursor-pointer"
+                className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60 flex flex-col justify-between shadow-sm active:bg-surface-container-high transition-colors cursor-pointer"
               >
                 <div>
                   <div className="flex items-center justify-end gap-1 mb-1 min-h-[20px]">
                     {group.products.length > 1 ? (
-                      <span className="text-pos-badge font-extrabold bg-emerald-50 text-emerald-800 px-1.5 py-0.5 rounded border border-emerald-200">
+                      <span className="text-pos-badge font-extrabold bg-emerald-500/10 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/20">
                         {group.products.length} tailles
                       </span>
                     ) : (
                       group.products[0]?.size_label && (
-                        <span className="text-pos-badge font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded">
+                        <span className="text-pos-badge font-bold bg-surface-container-high text-on-surface-variant px-1.5 py-0.5 rounded">
                           {group.products[0].size_label}
                         </span>
                       )
                     )}
                   </div>
-                  <h3 className="text-sm font-bold text-slate-900 line-clamp-2">
+                  <h3 className="text-sm font-bold text-on-surface line-clamp-2">
                     {group.familyName}
                   </h3>
                 </div>
 
-                <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between">
-                  <span className="text-pos-price font-bold text-emerald-700 font-mono">
+                <div className="mt-2.5 pt-2 border-t border-surface-container-highest/60 flex items-center justify-between">
+                  <span className="text-pos-price font-bold text-emerald-400 font-mono">
                     {group.products.length > 1 ? `dès ${formatMoney(group.minPrice)}` : formatMoney(group.minPrice)}
                   </span>
                   <span
                     className={`text-pos-badge font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 ${
                       group.hasLowStock
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-slate-100 text-slate-600'
+                        ? 'bg-amber-500/20 text-amber-300'
+                        : 'bg-surface-container-high text-on-surface-variant'
                     }`}
                   >
                     {group.hasLowStock && <AlertTriangle className="w-2.5 h-2.5" />}
@@ -1024,17 +1068,17 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
       {/* 2. PRICE LOOKUP TAB */}
       {activeTab === 'LOOKUP' && (
         <div className="flex-1 p-4 overflow-y-auto space-y-4">
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
-            <h2 className="text-sm font-bold text-slate-900 mb-2">Price & Aisle Lookup</h2>
+          <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-surface-container-highest/60">
+            <h2 className="text-sm font-bold text-on-surface mb-2">Price & Aisle Lookup</h2>
             <div className="flex gap-2">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-3" />
                 <input
                   type="text"
                   placeholder="Scan barcode or type name..."
                   value={lookupQuery}
                   onChange={e => handleLookupSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
                 />
               </div>
               <button
@@ -1042,7 +1086,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                   setCameraMode('LOOKUP');
                   setIsCameraOpen(true);
                 }}
-                className="px-3 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl flex items-center justify-center shrink-0 text-slate-700"
+                className="px-3 bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 rounded-xl flex items-center justify-center shrink-0 text-on-surface"
                 title="Scan Barcode with Camera"
               >
                 <Camera className="w-5 h-5" />
@@ -1051,48 +1095,48 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           </div>
 
           {lookupProduct ? (
-            <div className="bg-white p-5 rounded-2xl shadow-md border border-emerald-500 space-y-4">
+            <div className="bg-surface-container p-5 rounded-2xl shadow-md border border-emerald-500/50 space-y-4">
               <div className="flex justify-between items-start">
                 <div>
-                  <span className="text-xs font-bold text-slate-600 uppercase">
+                  <span className="text-xs font-bold text-on-surface-variant uppercase">
                     {lookupProduct.category}
                   </span>
-                  <h3 className="text-lg font-black text-slate-900 mt-0.5">
+                  <h3 className="text-lg font-black text-on-surface mt-0.5">
                     {lookupProduct.name}
                   </h3>
-                  <p className="text-xs text-slate-500 font-mono mt-1">
+                  <p className="text-xs text-on-surface-variant font-mono mt-1">
                     Barcode: {lookupProduct.barcode || 'N/A'}
                   </p>
                 </div>
                 {lookupProduct.size_label && (
-                  <span className="bg-slate-100 text-slate-800 text-xs font-extrabold px-2 py-1 rounded-lg">
+                  <span className="bg-surface-container-high text-on-surface text-xs font-extrabold px-2 py-1 rounded-lg">
                     {lookupProduct.size_label}
                   </span>
                 )}
               </div>
 
               <div className="grid grid-cols-2 gap-3 pt-2">
-                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <span className="text-xs text-slate-500 font-bold uppercase">Prix Détail (TTC)</span>
-                  <div className="text-xl font-black text-emerald-700 font-mono mt-0.5">
-                    {formatMoney(lookupProduct.retail_price)}
+                <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60">
+                  <span className="text-xs text-on-surface-variant font-bold uppercase">Prix Détail (TTC)</span>
+                  <div className="text-xl font-black text-emerald-400 font-mono mt-0.5">
+                    {formatMoney(lookupProduct.retail_price)} DT
                   </div>
                 </div>
 
-                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200">
-                  <span className="text-xs text-slate-500 font-bold uppercase">Prix Gros (TTC)</span>
-                  <div className="text-xl font-black text-blue-700 font-mono mt-0.5">
-                    {formatMoney(lookupProduct.wholesale_price)}
+                <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60">
+                  <span className="text-xs text-on-surface-variant font-bold uppercase">Prix Gros (TTC)</span>
+                  <div className="text-xl font-black text-blue-400 font-mono mt-0.5">
+                    {formatMoney(lookupProduct.wholesale_price)} DT
                   </div>
                 </div>
               </div>
 
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex justify-between items-center text-xs">
-                <span className="font-bold text-slate-700">Stock en Rayon / Magasin:</span>
+              <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60 flex justify-between items-center text-xs">
+                <span className="font-bold text-on-surface">Stock en Rayon / Magasin:</span>
                 <span className={`font-black font-mono px-2 py-0.5 rounded ${
                   lookupProduct.stock_quantity <= lookupProduct.low_stock_threshold
-                    ? 'bg-amber-100 text-amber-800'
-                    : 'bg-emerald-100 text-emerald-800'
+                    ? 'bg-amber-500/20 text-amber-300'
+                    : 'bg-emerald-500/20 text-emerald-300'
                 }`}>
                   {lookupProduct.stock_quantity} {lookupProduct.size_label || 'unités'}
                 </span>
@@ -1105,22 +1149,22 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                   setActiveTab('REGISTER');
                   setIsCartDrawerOpen(true);
                 }}
-                className="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-colors text-sm"
+                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-colors text-sm"
               >
                 <Plus className="w-4 h-4" />
                 Ajouter au Panier & Voir Caisse
               </button>
             </div>
           ) : lookupNotFound && lookupQuery ? (
-            <div className="bg-rose-50 border-2 border-rose-200 p-6 rounded-2xl text-center space-y-2 animate-in fade-in">
-              <AlertCircle className="w-8 h-8 text-rose-500 mx-auto" />
-              <h3 className="font-bold text-sm text-rose-900">Produit introuvable</h3>
-              <p className="text-xs text-rose-700 font-mono">
+            <div className="bg-rose-500/10 border-2 border-rose-500/20 p-6 rounded-2xl text-center space-y-2 animate-in fade-in">
+              <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
+              <h3 className="font-bold text-sm text-rose-300">Produit introuvable</h3>
+              <p className="text-xs text-rose-400/90 font-mono">
                 "{lookupQuery}" ne correspond à aucun code-barres ou article du catalogue
               </p>
             </div>
           ) : (
-            <div className="py-16 text-center text-slate-600 text-xs">
+            <div className="py-16 text-center text-on-surface-variant text-xs">
               Scan barcode to view product details instantly without touching cart.
             </div>
           )}
@@ -1130,17 +1174,17 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
       {/* 3. QUICK-EDIT TAB */}
       {activeTab === 'QUICK_EDIT' && (
         <div className="flex-1 p-4 overflow-y-auto space-y-4">
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
-            <h2 className="text-sm font-bold text-slate-900 mb-2">In-Aisle Price & Stock Quick-Edit</h2>
+          <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-surface-container-highest/60">
+            <h2 className="text-sm font-bold text-on-surface mb-2">In-Aisle Price & Stock Quick-Edit</h2>
             <div className="flex gap-2">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-3" />
                 <input
                   type="text"
                   placeholder="Scan barcode to edit..."
                   value={editQuery}
                   onChange={e => handleEditSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  className="w-full pl-9 pr-3 py-2 text-sm border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
                 />
               </div>
               <button
@@ -1148,7 +1192,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                   setCameraMode('QUICK_EDIT');
                   setIsCameraOpen(true);
                 }}
-                className="px-3 bg-slate-100 hover:bg-slate-200 border border-slate-300 rounded-xl flex items-center justify-center shrink-0 text-slate-700"
+                className="px-3 bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 rounded-xl flex items-center justify-center shrink-0 text-on-surface"
                 title="Scan Barcode with Camera"
               >
                 <Camera className="w-5 h-5" />
@@ -1157,12 +1201,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           </div>
 
           {editProduct && (
-            <div className="bg-white p-5 rounded-2xl shadow-md border border-slate-200 space-y-4">
-              <h3 className="font-bold text-slate-900 text-sm">{editProduct.name}</h3>
+            <div className="bg-surface-container p-5 rounded-2xl shadow-md border border-surface-container-highest/60 space-y-4">
+              <h3 className="font-bold text-on-surface text-sm">{editProduct.name}</h3>
 
               <div className="space-y-3">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
                     Prix Détail (TTC en DT)
                   </label>
                   <input
@@ -1170,12 +1214,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                     step="0.001"
                     value={editRetailPrice}
                     onChange={e => setEditRetailPrice(e.target.value)}
-                    className="w-full text-base font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    className="w-full text-base font-bold font-mono px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
                     Prix Gros (TTC en DT)
                   </label>
                   <input
@@ -1183,12 +1227,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                     step="0.001"
                     value={editWholesalePrice}
                     onChange={e => setEditWholesalePrice(e.target.value)}
-                    className="w-full text-base font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    className="w-full text-base font-bold font-mono px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
                     Stock en Magasin
                   </label>
                   <input
@@ -1196,21 +1240,21 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                     step="1"
                     value={editStock}
                     onChange={e => setEditStock(e.target.value)}
-                    className="w-full text-base font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    className="w-full text-base font-bold font-mono px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
                   />
                 </div>
               </div>
 
               {editSuccessMsg && (
-                <div className="p-2.5 bg-emerald-50 text-emerald-800 rounded-xl text-xs font-bold flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 shrink-0 text-emerald-600" />
+                <div className="p-2.5 bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 rounded-xl text-xs font-bold flex items-center gap-2">
+                  <CheckCircle className="w-4 h-4 shrink-0 text-emerald-400" />
                   <span>{editSuccessMsg}</span>
                 </div>
               )}
 
               {editErrorMsg && (
-                <div className="p-2.5 bg-rose-50 text-rose-800 border border-rose-200 rounded-xl text-xs font-bold flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                <div className="p-2.5 bg-rose-500/10 text-rose-300 border border-rose-500/20 rounded-xl text-xs font-bold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
                   <span>{editErrorMsg}</span>
                 </div>
               )}
@@ -1218,7 +1262,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
               <button
                 onClick={handleSaveQuickEdit}
                 disabled={isSubmittingQuickEdit}
-                className="w-full py-3 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-bold rounded-xl shadow text-sm transition-colors"
+                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-xl shadow text-sm transition-colors"
               >
                 {isSubmittingQuickEdit ? 'Saving...' : 'Save & Update'}
               </button>
@@ -1230,25 +1274,25 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
       {/* 4. CUSTOMERS & DEBT TAB */}
       {activeTab === 'CUSTOMERS' && (
         <div className="flex-1 p-4 overflow-y-auto space-y-4">
-          <div className="bg-white p-4 rounded-2xl shadow-sm border border-slate-200">
+          <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-surface-container-highest/60">
             <div className="flex items-center justify-between mb-2">
-              <h2 className="text-sm font-bold text-slate-900">Customers & Debt Ledger</h2>
+              <h2 className="text-sm font-bold text-on-surface">Clients & Registre des Dettes</h2>
               <button
                 onClick={() => setIsCreateCustomerOpen(true)}
-                className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm transition-colors"
+                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm transition-colors"
               >
                 <UserPlus className="w-3.5 h-3.5" />
                 <span>+ Client</span>
               </button>
             </div>
             <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+              <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-3" />
               <input
                 type="text"
-                placeholder="Search customers..."
+                placeholder="Rechercher un client..."
                 value={custSearch}
                 onChange={e => setCustSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                className="w-full pl-9 pr-3 py-2 text-sm border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
               />
             </div>
           </div>
@@ -1261,25 +1305,25 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                 return (
                   <div
                     key={customer.id}
-                    className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-3"
+                    className="bg-surface-container p-4 rounded-2xl border border-surface-container-highest/60 shadow-sm space-y-3"
                   >
                     <div className="flex justify-between items-start">
                       <div>
-                        <h3 className="font-bold text-slate-900 text-sm">{customer.name}</h3>
-                        <span className="text-xs font-bold text-slate-500 uppercase">
+                        <h3 className="font-bold text-on-surface text-sm">{customer.name}</h3>
+                        <span className="text-xs font-bold text-on-surface-variant uppercase">
                           Tier: {customer.type}
                         </span>
                       </div>
                       <div className="text-right">
-                        <span className="text-xs text-slate-600 block font-semibold">Total Dû:</span>
-                        <span className={`text-base font-black font-mono ${hasDebt ? 'text-amber-700' : 'text-slate-600'}`}>
-                          {formatMoney(customer.total_debt)}
+                        <span className="text-xs text-on-surface-variant block font-semibold">Total Dû:</span>
+                        <span className={`text-base font-black font-mono ${hasDebt ? 'text-amber-400' : 'text-on-surface-variant'}`}>
+                          {formatMoney(customer.total_debt)} DT
                         </span>
                       </div>
                     </div>
 
                     {/* Actions */}
-                    <div className="flex gap-2 pt-2 border-t border-slate-100">
+                    <div className="flex gap-2 pt-2 border-t border-surface-container-highest/60">
                       <div className="flex-1 flex gap-1">
                         <input
                           type="number"
@@ -1290,30 +1334,32 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                             setSelectedCustDetails(customer);
                             setPaymentAmount(e.target.value);
                           }}
-                          className="w-full text-xs font-mono font-bold px-2 py-1.5 border border-slate-300 rounded-lg focus:outline-none"
+                          className="w-full text-xs font-mono font-bold px-2 py-1.5 border border-surface-container-highest/60 rounded-lg focus:outline-none bg-surface-container-high text-on-surface"
                         />
                         <button
                           disabled={isSubmittingPayment}
                           onClick={() => handleRecordCustomerPayment(customer)}
-                          className="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-bold px-3 py-1.5 rounded-lg text-xs shrink-0 transition-colors"
+                          className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold px-3 py-1.5 rounded-lg text-xs shrink-0 transition-colors"
                         >
                           {isSubmittingPayment && selectedCustDetails?.id === customer.id ? 'Paiement...' : 'Payer (FIFO)'}
                         </button>
                       </div>
 
-                      <button
-                        onClick={() => {
-                          setSelectedCustDetails(customer);
-                          setIsContainerModalOpen(true);
-                        }}
-                        className="bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-2.5 py-1.5 rounded-lg text-xs shrink-0"
-                      >
-                        Bidons
-                      </button>
+                      {orgType !== 'LIBRARY' && orgType !== 'RESTAURANT' && (
+                        <button
+                          onClick={() => {
+                            setSelectedCustDetails(customer);
+                            setIsContainerModalOpen(true);
+                          }}
+                          className="bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold px-2.5 py-1.5 rounded-lg text-xs shrink-0"
+                        >
+                          Bidons
+                        </button>
+                      )}
                     </div>
 
                     {paymentMsg && selectedCustDetails?.id === customer.id && (
-                      <p className="text-xs font-semibold text-emerald-700 bg-emerald-50 p-2 rounded-lg">
+                      <p className="text-xs font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 p-2 rounded-lg">
                         {paymentMsg}
                       </p>
                     )}
@@ -1326,13 +1372,13 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
 
       {/* PULL-UP BOTTOM SHEET CART DRAWER */}
       {isCartDrawerOpen && (
-        <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm flex flex-col justify-end">
-          <div className="bg-white rounded-t-3xl shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200">
+        <div className="fixed inset-0 z-40 bg-background/80 backdrop-blur-md flex flex-col justify-end">
+          <div className="bg-surface-container border-t border-surface-container-highest/60 rounded-t-3xl shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200 text-on-surface">
             {/* Drawer Header */}
-            <div className="px-4 py-2 bg-slate-900 text-white flex items-center justify-between shrink-0">
+            <div className="px-4 py-2.5 bg-surface-container-low text-on-surface flex items-center justify-between shrink-0 border-b border-surface-container-highest/60">
               <div>
-                <h3 className="font-bold text-sm">Panier d'achat ({totals.itemCount} articles)</h3>
-                <p className="text-xs text-slate-600">
+                <h3 className="font-headline font-bold text-sm text-on-surface">Panier d'achat ({totals.itemCount} articles)</h3>
+                <p className="text-[11px] text-on-surface-variant">
                   {selectedCustomer ? selectedCustomer.name : 'Client Passager'}
                 </p>
               </div>
@@ -1341,10 +1387,10 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                   <button
                     type="button"
                     onClick={handleHoldCart}
-                    className="min-h-[44px] text-xs font-bold text-amber-200 bg-amber-900/60 hover:bg-amber-800/80 border border-amber-600/50 px-2.5 py-1 rounded-xl flex items-center gap-1 transition-colors"
+                    className="min-h-[44px] text-xs font-bold text-tertiary bg-tertiary/15 hover:bg-tertiary/25 border border-tertiary/30 px-2.5 py-1 rounded-xl flex items-center gap-1 transition-colors"
                     title="Mettre en attente"
                   >
-                    <PauseCircle className="w-4 h-4 text-amber-400" />
+                    <PauseCircle className="w-4 h-4 text-tertiary" />
                     <span>Attente</span>
                   </button>
                 )}
@@ -1353,8 +1399,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                   onClick={() => setIsHeldCartsModalOpen(true)}
                   className={`min-h-[44px] text-xs font-bold px-2.5 py-1 rounded-xl flex items-center gap-1 transition-colors border ${
                     heldCartCount > 0
-                      ? 'bg-amber-500 text-slate-950 border-amber-400 font-extrabold'
-                      : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'
+                      ? 'bg-primary text-slate-950 border-primary font-extrabold shadow-[0_0_12px_rgba(78,222,163,0.25)]'
+                      : 'bg-surface-container-high text-on-surface-variant border-surface-container-highest hover:text-on-surface'
                   }`}
                   title="Paniers en attente"
                 >
@@ -1364,7 +1410,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                 <button
                   onClick={() => setIsCartDrawerOpen(false)}
                   aria-label="Fermer"
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-lg transition-colors"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-lg hover:bg-surface-container-high transition-colors"
                   title="Fermer le panier"
                 >
                   <X className="w-5 h-5" />
@@ -1373,15 +1419,15 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             </div>
 
             {priceWarning && (
-              <div className="mx-3 my-1.5 p-2 bg-amber-50 border border-amber-300 rounded-xl flex items-center justify-between gap-2 text-xs text-amber-900 font-semibold shadow-xs shrink-0">
+              <div className="mx-3 my-1.5 p-2 bg-tertiary/15 border border-tertiary/30 rounded-xl flex items-center justify-between gap-2 text-xs text-tertiary font-semibold shadow-xs shrink-0">
                 <div className="flex items-center gap-2 min-w-0">
-                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <AlertCircle className="w-4 h-4 text-tertiary shrink-0" />
                   <span className="truncate">{priceWarning}</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setPriceWarning(null)}
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center hover:bg-amber-100 rounded text-amber-700"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center hover:bg-tertiary/20 rounded text-tertiary"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1389,30 +1435,30 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             )}
 
             {/* Cart Items List */}
-            <div className="p-2 flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100">
+            <div className="p-2 flex-1 min-h-0 overflow-y-auto divide-y divide-surface-container-highest/40">
               {cart.map(item => (
                 <div key={item.cart_item_id} className="cart-row py-1.5 space-y-1">
                   {/* Line 1: Name + inline size/pack/loan/discount badges */}
                   <div className="flex items-start justify-between gap-1.5">
-                    <h4 className="text-pos-name font-bold text-slate-900 line-clamp-2 leading-snug flex-1" title={item.name}>
+                    <h4 className="text-pos-name font-bold text-on-surface line-clamp-2 leading-snug flex-1" title={item.name}>
                       {item.name}
                       {item.size_label && (
-                        <span className="inline-block text-pos-badge font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded ml-1.5 align-middle shrink-0">
+                        <span className="inline-block text-pos-badge font-bold bg-surface-container-high text-on-surface-variant px-1.5 py-0.5 rounded ml-1.5 align-middle shrink-0 border border-surface-container-highest/60">
                           {item.size_label}
                         </span>
                       )}
                       {item.pack_multiplier > 1 && (
-                        <span className="inline-block text-pos-badge font-bold bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded ml-1.5 align-middle shrink-0">
+                        <span className="inline-block text-pos-badge font-bold bg-secondary/15 text-secondary border border-secondary/30 px-1.5 py-0.5 rounded ml-1.5 align-middle shrink-0">
                           {item.pack_label || `x${item.pack_multiplier}`}
                         </span>
                       )}
                       {item.container_type_id && item.loan_container && (
-                        <span className="inline-block text-pos-badge font-bold bg-amber-100 text-amber-900 border border-amber-300 px-1.5 py-0.5 rounded ml-1.5 align-middle shrink-0" title="Consigne prêtée">
+                        <span className="inline-block text-pos-badge font-bold bg-tertiary/15 text-tertiary border border-tertiary/30 px-1.5 py-0.5 rounded ml-1.5 align-middle shrink-0" title="Consigne prêtée">
                           Consigne
                         </span>
                       )}
                       {(item.discount_amount || 0) > 0 && (
-                        <span className="inline-block text-pos-badge font-bold bg-rose-100 text-rose-700 border border-rose-200 px-1.5 py-0.5 rounded font-mono ml-1.5 align-middle shrink-0" title={`Remise: -${formatMoney(item.discount_amount)}`}>
+                        <span className="inline-block text-pos-badge font-bold bg-error-container/20 text-[#ffb4ab] border border-error/30 px-1.5 py-0.5 rounded font-mono ml-1.5 align-middle shrink-0" title={`Remise: -${formatMoney(item.discount_amount)}`}>
                           -{formatMoney(item.discount_amount)}
                         </span>
                       )}
@@ -1424,14 +1470,14 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                       const totalUnitsOrdered = item.quantity * (item.pack_multiplier || 1);
                       if (prod.stock_quantity <= 0) {
                         return (
-                          <span className="text-pos-badge font-bold text-rose-700 bg-rose-50 border border-rose-200 px-1.5 py-0.5 rounded shrink-0" title="Rupture de stock en magasin">
+                          <span className="text-pos-badge font-bold text-error bg-error-container/20 border border-error/30 px-1.5 py-0.5 rounded shrink-0" title="Rupture de stock en magasin">
                             Rupture
                           </span>
                         );
                       }
                       if (totalUnitsOrdered > prod.stock_quantity) {
                         return (
-                          <span className="text-pos-badge font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded shrink-0" title="Quantité supérieure au stock disponible">
+                          <span className="text-pos-badge font-bold text-tertiary bg-tertiary/15 border border-tertiary/30 px-1.5 py-0.5 rounded shrink-0" title="Quantité supérieure au stock disponible">
                             Dispo: {prod.stock_quantity}
                           </span>
                         );
@@ -1443,11 +1489,11 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                   {/* Line 2: Stepper, unit price, line total, options "...", delete */}
                   <div className="flex items-center justify-between gap-2">
                     {/* Stepper with min 44x44 targets */}
-                    <div className="flex items-center border border-slate-300 rounded-xl overflow-hidden bg-slate-50 shrink-0">
+                    <div className="flex items-center border border-surface-container-highest rounded-xl overflow-hidden bg-surface-container-lowest shrink-0">
                       <button
                         type="button"
                         onClick={() => handleUpdateQuantity(item.cart_item_id, Math.max(0, item.quantity - 1))}
-                        className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center hover:bg-slate-200 text-slate-700 font-bold text-lg select-none transition-colors"
+                        className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center hover:bg-surface-container-high text-on-surface font-bold text-lg select-none transition-colors"
                       >
                         -
                       </button>
@@ -1458,12 +1504,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                         value={item.quantity}
                         onCommit={val => handleUpdateQuantity(item.cart_item_id, val)}
                         title="Modifier la quantité"
-                        className="w-12 qty-input text-center text-pos-qty font-bold font-mono bg-white border-x border-slate-300 min-h-[44px] py-1 focus:outline-none"
+                        className="w-12 qty-input text-center text-pos-qty font-bold font-mono bg-surface-container-low border-x border-surface-container-highest min-h-[44px] py-1 text-on-surface focus:outline-none"
                       />
                       <button
                         type="button"
                         onClick={() => handleUpdateQuantity(item.cart_item_id, item.quantity + 1)}
-                        className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center hover:bg-slate-200 text-slate-700 font-bold text-lg select-none transition-colors"
+                        className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center hover:bg-surface-container-high text-on-surface font-bold text-lg select-none transition-colors"
                       >
                         +
                       </button>
@@ -1472,14 +1518,14 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                     {/* Unit price & line total (both 16px mono) */}
                     <div className="flex flex-col items-end min-w-[65px] shrink-0 leading-tight">
                       {(item.discount_amount || 0) > 0 && (
-                        <span className="text-pos-badge line-through text-slate-600 font-mono">
+                        <span className="text-pos-badge line-through text-on-surface-variant font-mono">
                           {formatMoney(item.unit_price * item.quantity)}
                         </span>
                       )}
-                      <span className="cart-line-total text-pos-price font-bold text-slate-900 font-mono">
+                      <span className="cart-line-total text-pos-price font-bold text-primary font-mono">
                         {formatMoney(Math.max(0, (item.unit_price * item.quantity) - (item.discount_amount || 0)))}
                       </span>
-                      <span className="cart-unit-price text-pos-price font-medium text-slate-500 font-mono" title="Prix unitaire">
+                      <span className="cart-unit-price text-pos-price font-medium text-on-surface-variant font-mono" title="Prix unitaire">
                         {formatMoney(item.unit_price)}
                       </span>
                     </div>
@@ -1493,8 +1539,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                         }
                         className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded-xl border transition-colors ${
                           editingOptionsItemId === item.cart_item_id
-                            ? 'bg-slate-800 text-white border-slate-800'
-                            : 'text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 border-slate-200'
+                            ? 'bg-surface-container-highest text-on-surface border-surface-container-highest'
+                            : 'text-on-surface-variant hover:text-on-surface bg-surface-container-high hover:bg-surface-container-highest border-surface-container-highest/60'
                         }`}
                         title="Options article (consigne, remise, prix unitaire)"
                       >
@@ -1506,7 +1552,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                         onClick={() =>
                           setCart(prev => prev.filter(i => i.cart_item_id !== item.cart_item_id))
                         }
-                        className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center text-slate-400 hover:text-rose-600 rounded-xl hover:bg-rose-50 transition-colors"
+                        className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center text-on-surface-variant/60 hover:text-error rounded-xl hover:bg-error-container/20 transition-colors"
                         title="Supprimer la ligne"
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1516,7 +1562,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
 
                   {/* Expanded Options Menu (behind "...") */}
                   {editingOptionsItemId === item.cart_item_id && (
-                    <div className="mt-1 p-2.5 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-xs">
+                    <div className="mt-1 p-2.5 bg-surface-container-low rounded-xl border border-surface-container-highest/60 space-y-2 text-xs text-on-surface">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         {item.container_type_id && (
                           <button
@@ -1524,12 +1570,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                             onClick={() => handleToggleContainerLoan(item.cart_item_id)}
                             className={`min-h-[44px] px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition-colors border text-xs font-bold ${
                               item.loan_container
-                                ? 'bg-amber-100 text-amber-900 border-amber-300 shadow-xs'
-                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                ? 'bg-tertiary/20 text-tertiary border-tertiary/40 shadow-xs'
+                                : 'bg-surface-container-high text-on-surface border-surface-container-highest hover:bg-surface-container-highest'
                             }`}
                             title={item.loan_container ? "Consigne prêtée (enregistrée au compte client)" : "Emballage client (pas de prêt consigne)"}
                           >
-                            <Box className="w-4 h-4 text-amber-600" />
+                            <Box className="w-4 h-4 text-tertiary" />
                             <span>
                               {item.loan_container
                                 ? `Prêt consigne (${calculateContainersNeeded(item.quantity, item.pack_multiplier, item.size_label, item.container_capacity_liters, item.name)} pcs)`
@@ -1539,29 +1585,29 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                         )}
 
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-bold text-slate-700">Remise (DT):</span>
-                          <input
-                            type="number"
+                          <span className="text-xs font-bold text-on-surface-variant">Remise (DT):</span>
+                          <NumericInput
                             step="0.1"
-                            min="0"
-                            value={item.discount_amount || ''}
-                            onChange={e => handleUpdateItemDiscount(item.cart_item_id, parseFloat(e.target.value) || 0)}
+                            min={0}
+                            hideZero
+                            value={item.discount_amount || 0}
+                            onValueChange={n => handleUpdateItemDiscount(item.cart_item_id, n)}
                             placeholder="0.000"
-                            className="w-20 px-2 py-1 text-xs font-mono font-bold border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white"
+                            className="w-20 px-2 py-1 text-xs font-mono font-bold border border-surface-container-highest rounded-lg focus:outline-none focus:border-primary bg-surface-container-lowest text-on-surface"
                           />
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200 flex-wrap">
+                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-surface-container-highest/60 flex-wrap">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-bold text-slate-700">P.U (DT):</span>
+                          <span className="text-xs font-bold text-on-surface-variant">P.U (DT):</span>
                           <BufferedNumberInput
                             step="0.001"
                             min={0}
                             displayDecimals={3}
                             value={item.unit_price}
                             onCommit={val => handleUpdateUnitPrice(item.cart_item_id, val)}
-                            className="w-24 px-2 py-1 text-xs font-mono font-bold text-emerald-700 bg-white border border-slate-300 rounded-lg focus:border-emerald-500 focus:outline-none"
+                            className="w-24 px-2 py-1 text-xs font-mono font-bold text-primary bg-surface-container-lowest border border-surface-container-highest rounded-lg focus:border-primary focus:outline-none"
                             title="Modifier le prix unitaire"
                           />
                         </div>
@@ -1597,11 +1643,11 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                                   }
                                 }
                               }}
-                              className="text-xs font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-2 py-1 outline-none cursor-pointer"
+                              className="text-xs font-bold text-secondary bg-secondary/15 border border-secondary/30 rounded-lg px-2 py-1 outline-none cursor-pointer"
                             >
-                              <option value="base">Unité (1 pc)</option>
+                              <option value="base" className="bg-surface-container text-on-surface">Unité (1 pc)</option>
                               {prod.pack_sizes.map(ps => (
-                                <option key={ps.id} value={ps.id}>
+                                <option key={ps.id} value={ps.id} className="bg-surface-container text-on-surface">
                                   {ps.pack_label || `Pack x${ps.multiplier}`}
                                 </option>
                               ))}
@@ -1616,34 +1662,31 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             </div>
 
             {/* Drawer Footer & Checkout */}
-            <div className="p-3 bg-slate-50 border-t border-slate-200 shrink-0 space-y-2">
+            <div className="p-3 bg-surface-container-low border-t border-surface-container-highest/60 shrink-0 space-y-2">
               {/* Sale Discount & Subtotals Line */}
-              <div className="flex items-center justify-between gap-2 text-xs text-slate-600 flex-wrap">
+              <div className="flex items-center justify-between gap-2 text-xs text-on-surface-variant flex-wrap">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-semibold text-slate-700">Articles ({totals.itemCount} / {totals.totalPieces} pcs):</span>
-                  <span className="font-mono">{formatMoney(totals.subtotalHT)} HT</span>
-                  <span className="text-slate-600">|</span>
-                  <span>TVA:</span>
-                  <span className="font-mono">{formatMoney(totals.tvaAmount)}</span>
+                  <span className="font-semibold text-on-surface">Articles ({totals.itemCount} / {totals.totalPieces} pcs):</span>
+                  <span className="font-mono text-on-surface">{formatMoney(totals.rawTotalTTC)}</span>
                   {totals.totalDiscount > 0 && (
                     <>
-                      <span className="text-slate-600">|</span>
-                      <span className="text-rose-600 font-semibold font-mono">-{formatMoney(totals.totalDiscount)}</span>
+                      <span className="text-on-surface-variant">|</span>
+                      <span className="text-error font-semibold font-mono">-{formatMoney(totals.totalDiscount)}</span>
                     </>
                   )}
                 </div>
 
                 {/* Sale Discount Input */}
                 <div className="flex items-center gap-1 shrink-0">
-                  <Tag className="w-3.5 h-3.5 text-emerald-600" />
-                  <input
-                    type="number"
+                  <Tag className="w-3.5 h-3.5 text-primary" />
+                  <NumericInput
                     step="0.5"
-                    min="0"
-                    value={saleDiscount || ''}
-                    onChange={e => setSaleDiscount(Math.max(0, parseFloat(e.target.value) || 0))}
+                    min={0}
+                    hideZero
+                    value={saleDiscount}
+                    onValueChange={setSaleDiscount}
                     placeholder="Remise DT"
-                    className="w-20 px-1.5 py-0.5 text-xs text-right font-mono font-bold border border-slate-300 rounded focus:outline-none focus:ring-1 focus:ring-emerald-500 bg-white"
+                    className="w-20 px-1.5 py-0.5 text-xs text-right font-mono font-bold border border-surface-container-highest rounded focus:outline-none focus:border-primary bg-surface-container-lowest text-on-surface"
                     title="Remise globale en Dinars"
                   />
                 </div>
@@ -1651,9 +1694,9 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
 
               {/* Closed Register Notice */}
               {!activeSession && (
-                <div className="p-2 bg-amber-50 border border-amber-300 rounded-xl flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 text-amber-900 font-semibold">
-                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                <div className="p-2 bg-tertiary/15 border border-tertiary/30 rounded-xl flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-1.5 text-tertiary font-semibold">
+                    <AlertCircle className="w-4 h-4 text-tertiary shrink-0" />
                     <span>Caisse fermée — Session requise</span>
                   </div>
                   <button
@@ -1662,7 +1705,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                       setIsCartDrawerOpen(false);
                       if (onOpenSessionModal) onOpenSessionModal();
                     }}
-                    className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-2.5 py-1 rounded-lg text-xs transition-colors shadow-xs"
+                    className="bg-primary hover:opacity-90 text-slate-950 font-bold px-2.5 py-1 rounded-lg text-xs transition-colors shadow-xs"
                   >
                     Ouvrir
                   </button>
@@ -1670,10 +1713,10 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
               )}
 
               {/* Compact Two-Row: TOTAL TTC Left, Encaisser Button Right */}
-              <div className="flex items-center justify-between gap-3 pt-1 border-t border-slate-200">
+              <div className="flex items-center justify-between gap-3 pt-1 border-t border-surface-container-highest/60">
                 <div className="flex flex-col">
-                  <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">TOTAL TTC</span>
-                  <span className="cart-grand-total text-pos-total font-mono text-emerald-700 leading-none">
+                  <span className="text-xs font-extrabold text-on-surface-variant uppercase tracking-wider">TOTAL TTC</span>
+                  <span className="cart-grand-total text-pos-total font-mono tabular-nums text-primary font-black leading-none">
                     {formatMoney(totals.totalTTC)}
                   </span>
                 </div>
@@ -1689,13 +1732,13 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                     setIsCartDrawerOpen(false);
                     setIsCheckoutOpen(true);
                   }}
-                  className={`flex-1 min-h-[52px] py-2 px-4 text-white font-black rounded-xl text-lg shadow-lg flex items-center justify-center transition-colors ${
+                  className={`flex-1 min-h-[52px] py-2.5 px-4 text-slate-950 font-headline font-black rounded-2xl text-lg shadow-lg flex items-center justify-center transition-all btn-tactile ${
                     !activeSession
-                      ? 'bg-amber-600 hover:bg-amber-700'
-                      : 'bg-emerald-700 hover:bg-emerald-800'
+                      ? 'bg-tertiary hover:opacity-90'
+                      : 'bg-primary hover:opacity-90 shadow-[0_0_20px_rgba(78,222,163,0.3)]'
                   }`}
                 >
-                  {!activeSession ? 'Ouvrir la caisse pour encaisser' : 'Encaisser'}
+                  {!activeSession ? 'Ouvrir la caisse' : 'Encaisser'}
                 </button>
               </div>
             </div>
@@ -1705,18 +1748,20 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
 
       {/* Container Loan Give/Return Modal */}
       {isContainerModalOpen && selectedCustDetails && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200">
+          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4 border border-surface-container-highest/60 text-on-surface">
+            <h3 className="text-sm font-headline font-bold text-on-surface">
               Gestion des Consignes — {selectedCustDetails.name}
             </h3>
 
-            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+            <div className="grid grid-cols-2 gap-2 p-1 bg-surface-container-low border border-surface-container-highest/40 rounded-xl">
               <button
                 type="button"
                 onClick={() => setContainerAction('GIVE')}
-                className={`py-1.5 rounded-lg text-xs font-bold ${
-                  containerAction === 'GIVE' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'
+                className={`py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  containerAction === 'GIVE'
+                    ? 'bg-tertiary/20 text-tertiary border border-tertiary/40 shadow-xs'
+                    : 'text-on-surface-variant hover:text-on-surface'
                 }`}
               >
                 Prêt de consigne
@@ -1724,8 +1769,10 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
               <button
                 type="button"
                 onClick={() => setContainerAction('RETURN')}
-                className={`py-1.5 rounded-lg text-xs font-bold ${
-                  containerAction === 'RETURN' ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600'
+                className={`py-1.5 rounded-lg text-xs font-bold transition-all ${
+                  containerAction === 'RETURN'
+                    ? 'bg-primary/20 text-primary border border-primary/40 shadow-xs'
+                    : 'text-on-surface-variant hover:text-on-surface'
                 }`}
               >
                 Retour de consigne
@@ -1733,15 +1780,15 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Type d'emballage / consigne</label>
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">Type d'emballage / consigne</label>
               <select
                 value={selectedContainerTypeId}
                 onChange={e => setSelectedContainerTypeId(e.target.value)}
-                className="w-full text-xs font-semibold px-2.5 py-2 border border-slate-300 rounded-xl"
+                className="w-full text-xs font-semibold px-2.5 py-2 bg-surface-container-lowest border border-surface-container-highest text-on-surface rounded-xl focus:border-primary focus:outline-none"
               >
-                <option value="">Sélectionner le type...</option>
+                <option value="" className="bg-surface-container text-on-surface">Sélectionner le type...</option>
                 {containerTypes.map(ct => (
-                  <option key={ct.id} value={ct.id}>
+                  <option key={ct.id} value={ct.id} className="bg-surface-container text-on-surface">
                     {ct.name} (Stock magasin : {ct.stock_quantity})
                   </option>
                 ))}
@@ -1749,18 +1796,18 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Quantité</label>
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">Quantité</label>
               <input
                 type="number"
                 min="1"
                 value={containerQty}
                 onChange={e => setContainerQty(e.target.value)}
-                className="w-full text-sm font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl"
+                className="w-full text-sm font-bold font-mono px-3 py-2 bg-surface-container-lowest border border-surface-container-highest text-on-surface rounded-xl focus:border-primary focus:outline-none"
               />
             </div>
 
             {containerError && (
-              <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-semibold">
+              <div className="p-2.5 bg-error-container/20 border border-error/30 text-error rounded-xl text-xs font-semibold">
                 {containerError}
               </div>
             )}
@@ -1772,7 +1819,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                   setIsContainerModalOpen(false);
                   setContainerError(null);
                 }}
-                className="flex-1 py-2 bg-slate-100 font-bold rounded-xl text-xs text-slate-700 hover:bg-slate-200 transition-colors"
+                className="flex-1 py-2 bg-surface-container-high font-bold rounded-xl text-xs text-on-surface hover:bg-surface-container-highest min-h-[44px] transition-colors"
               >
                 Annuler
               </button>
@@ -1780,7 +1827,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                 type="button"
                 disabled={isSubmittingContainer}
                 onClick={handleContainerTransaction}
-                className="flex-1 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 font-bold rounded-xl text-xs text-white transition-colors"
+                className="flex-1 py-2 bg-primary hover:opacity-90 disabled:opacity-50 font-bold rounded-xl text-xs text-slate-950 min-h-[44px] shadow transition-colors"
               >
                 {isSubmittingContainer ? 'Enregistrement...' : 'Enregistrer'}
               </button>
@@ -1794,10 +1841,18 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
         isOpen={isCheckoutOpen}
         activeSession={activeSession}
         onOpenSessionModal={onOpenSessionModal}
-        onClose={() => setIsCheckoutOpen(false)}
+        onClose={() => {
+          setIsCheckoutOpen(false);
+          onRefreshData();
+        }}
         onSaleDone={() => {
           setCart([]);
+          setSelectedCustomer(null);
+          setSelectedCustDetails(null);
           setSaleDiscount(0);
+          setSearchQuery('');
+          setPriceWarning(null);
+          onRefreshData();
         }}
         items={cart}
         customer={selectedCustomer}
@@ -1824,7 +1879,13 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             cash_paid: tender.cash_paid,
             cash_tendered: tender.cash_tendered !== undefined ? tender.cash_tendered : tender.cash_paid,
             wallet_paid: tender.wallet_paid,
-            credit_amount: tender.credit_amount
+            credit_amount: tender.credit_amount,
+            check_paid: tender.check_paid || 0,
+            card_paid: tender.card_paid || 0,
+            check_number: tender.check_number || null,
+            check_bank: tender.check_bank || null,
+            check_due_date: tender.check_due_date || null,
+            card_reference: tender.card_reference || null
           };
           const result = await onProcessSale(payload);
           onRefreshData();
@@ -1905,13 +1966,13 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
       />
 
       {/* FIXED BOTTOM NAVIGATION BAR (4 TABS) */}
-      <nav className="fixed bottom-0 inset-x-0 bg-slate-900 border-t border-slate-800 grid grid-cols-4 h-[calc(var(--nav-h)+var(--sab))] pb-[var(--sab)] z-30 select-none">
+      <nav className="fixed bottom-0 inset-x-0 bg-surface-container-low border-t border-surface-container-highest/60 grid grid-cols-4 h-[calc(var(--nav-h)+var(--sab))] pb-[var(--sab)] z-30 select-none">
         <button
           onClick={() => setActiveTab('REGISTER')}
           className={`flex flex-col items-center justify-center gap-1 min-h-[48px] py-1.5 w-full transition-colors border-t-2 ${
             activeTab === 'REGISTER'
-              ? 'border-emerald-400 text-emerald-400 font-black'
-              : 'border-transparent text-slate-400 hover:text-white font-bold'
+              ? 'border-primary text-primary font-black'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface font-bold'
           }`}
         >
           <ShoppingCart className="w-4 h-4 shrink-0" />
@@ -1922,8 +1983,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           onClick={() => setActiveTab('LOOKUP')}
           className={`flex flex-col items-center justify-center gap-1 min-h-[48px] py-1.5 w-full transition-colors border-t-2 ${
             activeTab === 'LOOKUP'
-              ? 'border-emerald-400 text-emerald-400 font-black'
-              : 'border-transparent text-slate-400 hover:text-white font-bold'
+              ? 'border-primary text-primary font-black'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface font-bold'
           }`}
         >
           <Search className="w-4 h-4 shrink-0" />
@@ -1934,8 +1995,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           onClick={() => setActiveTab('QUICK_EDIT')}
           className={`flex flex-col items-center justify-center gap-1 min-h-[48px] py-1.5 w-full transition-colors border-t-2 ${
             activeTab === 'QUICK_EDIT'
-              ? 'border-emerald-400 text-emerald-400 font-black'
-              : 'border-transparent text-slate-400 hover:text-white font-bold'
+              ? 'border-primary text-primary font-black'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface font-bold'
           }`}
         >
           <Edit3 className="w-4 h-4 shrink-0" />
@@ -1946,8 +2007,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           onClick={() => setActiveTab('CUSTOMERS')}
           className={`flex flex-col items-center justify-center gap-1 min-h-[48px] py-1.5 w-full transition-colors border-t-2 ${
             activeTab === 'CUSTOMERS'
-              ? 'border-emerald-400 text-emerald-400 font-black'
-              : 'border-transparent text-slate-400 hover:text-white font-bold'
+              ? 'border-primary text-primary font-black'
+              : 'border-transparent text-on-surface-variant hover:text-on-surface font-bold'
           }`}
         >
           <Users className="w-4 h-4 shrink-0" />

@@ -4,7 +4,8 @@ import type {
   ProductFamily, 
   Customer, 
   ContainerType, 
-  RegisterSession 
+  RegisterSession,
+  Cashier
 } from './types/index.js';
 import { syncManager, type SyncState } from './services/syncManager.js';
 import { newRequestId } from './services/idempotency.js';
@@ -14,6 +15,7 @@ import { DesktopPos } from './components/desktop/DesktopPos.js';
 import { MobileRegister } from './components/mobile/MobileRegister.js';
 import { Backoffice } from './components/backoffice/Backoffice.js';
 import { SessionModal } from './components/shared/SessionModal.js';
+import { CashierSwitchModal } from './components/shared/CashierSwitchModal.js';
 import { CashMovementModal } from './components/shared/CashMovementModal.js';
 import { ReceiptPrintModal } from './components/shared/ReceiptPrintModal.js';
 import { InvoicePrintModal } from './components/shared/InvoicePrintModal.js';
@@ -53,6 +55,15 @@ export default function App() {
   const [printInvoiceSaleId, setPrintInvoiceSaleId] = useState<string | null>(null);
   const [printDeliveryNoteSaleId, setPrintDeliveryNoteSaleId] = useState<string | null>(null);
   const [isLocked, setIsLocked] = useState<boolean>(authService.isLocked());
+  const [currentCashier, setCurrentCashier] = useState<Cashier | null>(() => {
+    try {
+      const saved = localStorage.getItem('aljazira_current_cashier');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [isCashierSwitchOpen, setIsCashierSwitchOpen] = useState(false);
   const [pwaUpdateReload, setPwaUpdateReload] = useState<(() => void) | null>(null);
   // Native mobile only: no same-origin server until the cashier saves its URL.
   const [serverUrl, setServerUrl] = useState<string>(() => getServerUrl());
@@ -92,6 +103,45 @@ export default function App() {
   useEffect(() => {
     loadAllData();
     fetchShopInfo();
+
+    const checkScheduledCashier = () => {
+      fetch('/api/cashiers/active-scheduled')
+        .then(r => r.json())
+        .then(data => {
+          if (data?.scheduled && data.cashier) {
+            setCurrentCashier(prev => {
+              if (prev?.id === data.cashier.id) return prev;
+              try {
+                localStorage.setItem('aljazira_current_cashier', JSON.stringify(data.cashier));
+              } catch {}
+              return data.cashier;
+            });
+          }
+        })
+        .catch(() => {});
+    };
+
+    checkScheduledCashier();
+
+    fetch('/api/cashiers')
+      .then(r => r.json())
+      .then(cashiers => {
+        if (Array.isArray(cashiers) && cashiers.length > 0) {
+          setCurrentCashier(prev => {
+            if (prev) return prev;
+            const active = cashiers.find((c: any) => c.active !== 0) || cashiers[0];
+            try {
+              localStorage.setItem('aljazira_current_cashier', JSON.stringify(active));
+            } catch {}
+            return active;
+          });
+        }
+      })
+      .catch(() => {});
+
+    // Periodic check every 60 seconds to switch when an automatic shift begins
+    const cashierShiftInterval = setInterval(checkScheduledCashier, 60000);
+    return () => clearInterval(cashierShiftInterval);
   }, []);
 
   // Responsive default view detection (if mobile screen on load, default to MOBILE_REGISTER)
@@ -100,6 +150,7 @@ export default function App() {
       setCurrentView('MOBILE_REGISTER');
     }
   }, []);
+
 
   const loadAllData = async () => {
     try {
@@ -192,6 +243,23 @@ export default function App() {
     updateRegisterSessionState(isOpen);
   }, [activeSession]);
 
+  // Window Close Guard: Prevent accidental window/tab closing while a cashier session is open
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      const hasOpenSession =
+        Boolean(activeSession && activeSession.status === 'OPEN') ||
+        (Array.isArray(openSessions) && openSessions.some(s => s.status === 'OPEN'));
+      if (hasOpenSession) {
+        e.preventDefault();
+        e.returnValue = 'Attention : Une session de caisse est toujours ouverte. Veuillez clôturer la caisse avant de quitter l\'application.';
+        return e.returnValue;
+      }
+    };
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [openSessions, activeSession]);
+
   // Handle hardware / gesture back button for App-level modals
   useBackButton(() => {
     if (isSessionModalOpen) {
@@ -255,6 +323,7 @@ export default function App() {
       ...saleData,
       session_id: activeSession.id,
       register_session_id: activeSession.id,
+      cashier_id: currentCashier?.id || null,
       client_request_id: clientRequestId
     };
 
@@ -327,7 +396,7 @@ export default function App() {
   };
 
   return (
-    <div className="h-dvh flex flex-col bg-slate-100 font-sans select-none antialiased print:h-auto print:overflow-visible">
+    <div className="h-dvh flex flex-col bg-surface text-on-surface font-sans select-none antialiased print:h-auto print:overflow-visible">
       {/* Diagnostics overlay (?debug=1) */}
       <DebugOverlay />
       {/* Native mobile first-launch: server URL required before anything else */}
@@ -355,6 +424,8 @@ export default function App() {
         currentView={currentView}
         onSelectView={setCurrentView}
         activeSession={activeSession}
+        currentCashier={currentCashier}
+        onOpenCashierSwitch={() => setIsCashierSwitchOpen(true)}
         openSessions={openSessions}
         onSelectSession={sess => setActiveSession(sess)}
         syncState={syncState}
@@ -435,12 +506,31 @@ export default function App() {
       {/* Session Modal (Open / Close Session) */}
       <SessionModal
         isOpen={isSessionModalOpen}
-        onClose={() => setIsSessionModalOpen(false)}
+        onClose={() => {
+          setIsSessionModalOpen(false);
+          loadAllData();
+        }}
         mode={sessionModalMode}
         activeSession={activeSession}
         onSessionUpdated={loadAllData}
         currentView={currentView}
-        onSelectSession={sess => setActiveSession(sess)}
+        onSelectSession={sess => {
+          setActiveSession(sess);
+          loadAllData();
+        }}
+      />
+
+      {/* Cashier Quick Switch Modal (PIN profile switcher) */}
+      <CashierSwitchModal
+        isOpen={isCashierSwitchOpen}
+        onClose={() => setIsCashierSwitchOpen(false)}
+        currentCashier={currentCashier}
+        onSelectCashier={c => {
+          setCurrentCashier(c);
+          try {
+            localStorage.setItem('aljazira_current_cashier', JSON.stringify(c));
+          } catch {}
+        }}
       />
 
       {/* Cash Movement Modal (Float / Expense) */}

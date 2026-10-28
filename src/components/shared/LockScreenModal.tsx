@@ -190,12 +190,14 @@ export const LockScreenModal: React.FC<LockScreenModalProps> = ({
         onClose={() => {
           setIsSetupOpen(false);
           if (!isConfigured) {
+            authService.setLocked(false);
             onUnlocked();
           }
         }}
         onSuccess={() => {
           setIsSetupOpen(false);
           setIsConfigured(true);
+          authService.setLocked(false);
           onUnlocked();
         }}
       />

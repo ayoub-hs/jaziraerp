@@ -47,6 +47,7 @@ export async function printZReportThermal(
     // 4. Browser print fallback if available
     if (typeof window !== 'undefined' && typeof window.print === 'function') {
       try {
+        await new Promise(r => setTimeout(r, 50));
         window.print();
         return { success: true };
       } catch (err: any) {
@@ -60,3 +61,58 @@ export async function printZReportThermal(
     return { success: false, error: err.message || 'Erreur impression' };
   }
 }
+
+/**
+ * Transmits a thermal X-Report (situation provisoire) to connected hardware printers.
+ */
+export async function printXReportThermal(
+  sessionData: ZReportSessionData,
+  width: 58 | 80 = 58
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const bytes = formatZReport(sessionData, width, undefined, { isXReport: true });
+
+    if (webUsbPrinter.getStatus().isConnected) {
+      try {
+        await webUsbPrinter.sendRaw(bytes);
+        return { success: true };
+      } catch (err: any) {
+        console.warn('[X-Report] WebUSB print error:', err);
+      }
+    }
+
+    if (nativeSppPrinter.getStatus().isConnected) {
+      try {
+        await nativeSppPrinter.sendRaw(bytes);
+        return { success: true };
+      } catch (err: any) {
+        console.warn('[X-Report] Native SPP print error:', err);
+      }
+    }
+
+    if (webBluetoothPrinter.getStatus().isConnected) {
+      try {
+        await webBluetoothPrinter.sendRaw(bytes);
+        return { success: true };
+      } catch (err: any) {
+        console.warn('[X-Report] WebBluetooth print error:', err);
+      }
+    }
+
+    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+      try {
+        await new Promise(r => setTimeout(r, 50));
+        window.print();
+        return { success: true };
+      } catch (err: any) {
+        console.warn('[X-Report] Window print fallback error:', err);
+      }
+    }
+
+    return { success: false, error: 'Aucune imprimante thermique connectée' };
+  } catch (err: any) {
+    console.warn('[X-Report] Print failed safely:', err);
+    return { success: false, error: err.message || 'Erreur impression' };
+  }
+}
+

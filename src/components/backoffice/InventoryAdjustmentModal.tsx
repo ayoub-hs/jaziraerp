@@ -132,25 +132,25 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden border border-slate-200 flex flex-col">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="bg-surface-container rounded-2xl shadow-xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden border border-surface-container-highest/60 flex flex-col">
         {/* Header */}
-        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/50">
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-low">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-orange-100 text-orange-700 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
               <Scale className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-slate-900">Ajustement Manuel de Stock</h3>
-              <p className="text-pos-badge text-slate-500">Enregistrer casse, perte, coulage ou inventaire physique</p>
+              <h3 className="text-sm font-black text-on-surface">Ajustement Manuel de Stock</h3>
+              <p className="text-pos-badge text-on-surface-variant">Enregistrer casse, perte, coulage ou inventaire physique</p>
             </div>
           </div>
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-high transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -158,22 +158,22 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1 min-h-0">
           {error && (
-            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl flex items-center gap-2">
+            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Type d'article *</label>
+            <label className="block font-bold text-on-surface-variant mb-1">Type d'article *</label>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setItemType('PRODUCT')}
                 className={`py-2 px-3 rounded-xl font-bold border transition-colors ${
                   itemType === 'PRODUCT'
-                    ? 'border-orange-700 bg-orange-50 text-orange-950 font-black'
-                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    ? 'border-primary bg-primary/20 text-primary font-black'
+                    : 'border-surface-container-highest/60 text-on-surface-variant hover:bg-surface-container-high'
                 }`}
               >
                 Produit Fini (Article)
@@ -183,8 +183,8 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
                 onClick={() => setItemType('RAW_MATERIAL')}
                 className={`py-2 px-3 rounded-xl font-bold border transition-colors ${
                   itemType === 'RAW_MATERIAL'
-                    ? 'border-orange-700 bg-orange-50 text-orange-950 font-black'
-                    : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                    ? 'border-primary bg-primary/20 text-primary font-black'
+                    : 'border-surface-container-highest/60 text-on-surface-variant hover:bg-surface-container-high'
                 }`}
               >
                 Matière Première / Emballage
@@ -193,21 +193,21 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
           </div>
 
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Sélectionner l'article *</label>
+            <label className="block font-bold text-on-surface-variant mb-1">Sélectionner l'article *</label>
             <select
               value={selectedItemId}
               onChange={e => setSelectedItemId(e.target.value)}
-              className="w-full font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none"
+              className="w-full font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
             >
               {itemType === 'PRODUCT' ? (
                 products.map(p => (
-                  <option key={p.id} value={p.id}>
+                  <option key={p.id} value={p.id} className="bg-surface-container text-on-surface">
                     {p.name} ({p.size_label || 'Piece'}) — Stock : {p.stock_quantity}
                   </option>
                 ))
               ) : (
                 materials.map(m => (
-                  <option key={m.id} value={m.id}>
+                  <option key={m.id} value={m.id} className="bg-surface-container text-on-surface">
                     {m.name} ({m.category || m.type}) — Stock : {m.stock_quantity} {m.unit}
                   </option>
                 ))
@@ -216,25 +216,25 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
           </div>
 
           {/* Current Stock vs Projected */}
-          <div className="p-3 bg-slate-50 rounded-xl border border-slate-200/80 grid grid-cols-3 gap-2 text-center">
+          <div className="p-3 bg-surface-container-high rounded-xl border border-surface-container-highest/60 grid grid-cols-3 gap-2 text-center">
             <div>
-              <span className="text-pos-badge text-slate-600 font-bold block uppercase">Actuel</span>
-              <span className="font-mono font-bold text-slate-800 text-sm">{currentItemInfo.currentStock}</span>
+              <span className="text-pos-badge text-on-surface-variant font-bold block uppercase">Actuel</span>
+              <span className="font-mono font-bold text-on-surface text-sm">{currentItemInfo.currentStock}</span>
             </div>
             <div>
-              <span className="text-pos-badge text-slate-600 font-bold block uppercase">Écart</span>
-              <span className={`font-mono font-bold text-sm ${parseFloat(quantityDelta) >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+              <span className="text-pos-badge text-on-surface-variant font-bold block uppercase">Écart</span>
+              <span className={`font-mono font-bold text-sm ${parseFloat(quantityDelta) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {parseFloat(quantityDelta) > 0 ? `+${quantityDelta}` : quantityDelta}
               </span>
             </div>
             <div>
-              <span className="text-pos-badge text-slate-600 font-bold block uppercase">Nouveau Stock</span>
-              <span className="font-mono font-black text-sm text-blue-700">{projectedStock}</span>
+              <span className="text-pos-badge text-on-surface-variant font-bold block uppercase">Nouveau Stock</span>
+              <span className="font-mono font-black text-sm text-primary">{projectedStock}</span>
             </div>
           </div>
 
           <div>
-            <label className="block font-bold text-slate-700 mb-1">
+            <label className="block font-bold text-on-surface-variant mb-1">
               Écart de Quantité (Négatif pour casse/perte, Positif pour surplus) *
             </label>
             <input
@@ -244,36 +244,36 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
               placeholder="-5 ou +10"
               value={quantityDelta}
               onChange={e => setQuantityDelta(e.target.value)}
-              className="w-full font-bold font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none"
+              className="w-full font-bold font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
             />
           </div>
 
           <div>
-            <label className="block font-bold text-slate-700 mb-1">Motif de l'ajustement / Remarque *</label>
+            <label className="block font-bold text-on-surface-variant mb-1">Motif de l'ajustement / Remarque *</label>
             <input
               type="text"
               required
               placeholder="ex: Sac déchiré déchargement, Casse rayon, Écart inventaire physique..."
               value={reason}
               onChange={e => setReason(e.target.value)}
-              className="w-full font-semibold px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none"
+              className="w-full font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface placeholder:text-outline-variant/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
             />
           </div>
           </div>
 
           {/* Footer */}
-          <div className="shrink-0 flex gap-2.5 px-5 py-3 border-t border-slate-100 bg-slate-50/50">
+          <div className="shrink-0 flex gap-2.5 px-5 py-3 border-t border-surface-container-highest/60 bg-surface-container-low">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors"
+              className="flex-1 py-2.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold rounded-xl border border-surface-container-highest/60 transition-colors"
             >
               Annuler
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 py-2.5 bg-orange-700 hover:bg-orange-800 disabled:opacity-50 text-white font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
+              className="flex-1 py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
             >
               <Scale className="w-4 h-4" />
               <span>{isSubmitting ? 'Ajustement...' : "Enregistrer l'Ajustement"}</span>
