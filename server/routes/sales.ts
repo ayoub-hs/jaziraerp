@@ -403,6 +403,19 @@ function generateRefundNumber(db: any): string {
   return `${prefix}${seq}`;
 }
 
+// Derive a human-readable payout method from the stored split. Kept in one
+// place so the refund list and the POST response never disagree.
+export function deriveRefundMethod(cash: number, wallet: number, credit: number): string {
+  const hasCash = Number(cash) > 0;
+  const hasWallet = Number(wallet) > 0;
+  const hasCredit = Number(credit) > 0;
+  const count = (hasCash ? 1 : 0) + (hasWallet ? 1 : 0) + (hasCredit ? 1 : 0);
+  if (count > 1) return 'MIXED';
+  if (hasCredit) return 'CREDIT_REDUCTION';
+  if (hasWallet) return 'WALLET';
+  return 'CASH';
+}
+
 // GET /api/sales/:id/refunds - list all refunds for a sale
 salesRouter.get('/:id/refunds', (req: Request, res: Response) => {
   const db = getDb();
@@ -427,20 +440,11 @@ salesRouter.get('/:id/refunds', (req: Request, res: Response) => {
     `).all(r.id);
 
     // Derive refund_method for backwards compatibility
-    let derivedMethod = 'CASH';
-    const hasCash = (Number(r.cash_refunded) || 0) > 0;
-    const hasWallet = (Number(r.wallet_refunded) || 0) > 0;
-    const hasCredit = (Number(r.credit_reduced) || 0) > 0;
-    const countMethods = (hasCash ? 1 : 0) + (hasWallet ? 1 : 0) + (hasCredit ? 1 : 0);
-    if (countMethods > 1) {
-      derivedMethod = 'MIXED';
-    } else if (hasCredit) {
-      derivedMethod = 'CREDIT_REDUCTION';
-    } else if (hasWallet) {
-      derivedMethod = 'WALLET';
-    } else if (hasCash) {
-      derivedMethod = 'CASH';
-    }
+    const derivedMethod = deriveRefundMethod(
+      Number(r.cash_refunded) || 0,
+      Number(r.wallet_refunded) || 0,
+      Number(r.credit_reduced) || 0
+    );
 
     return {
       ...r,
@@ -463,6 +467,7 @@ export interface RefundCapacities {
   prior_credit: number;
   debt_paid_on_ticket: number;
   actual_paid: number;
+  wallet_paid_remaining: number;
 }
 
 export interface RefundAllocation {
@@ -507,11 +512,29 @@ export function computeRefundCapacities(db: any, sale: any): RefundCapacities {
     debtPaidOnTicket = round3(Number(allocRow?.debt_paid) || 0);
   }
 
-  const actualPaid = round3((Number(sale.cash_paid) || 0) + (Number(sale.wallet_paid) || 0) + debtPaidOnTicket);
+  // Value actually received for this sale across every tender, plus debt paid
+  // against its ticket after the sale. Refunds are capped by money received,
+  // not by the cash portion: a cheque/card/traite/transfer sale is refundable
+  // too (paid back in cash unless the operator chooses store credit).
+  const actualPaid = round3(
+    (Number(sale.cash_paid) || 0) +
+    (Number(sale.wallet_paid) || 0) +
+    (Number(sale.check_paid) || 0) +
+    (Number(sale.card_paid) || 0) +
+    (Number(sale.traite_paid) || 0) +
+    (Number(sale.transfer_paid) || 0) +
+    debtPaidOnTicket
+  );
   const priorCashAndWallet = round3(priorCash + priorWallet);
   const maxRefundableMoney = Math.max(0, round3(actualPaid - priorCashAndWallet));
+  const walletPaidRemaining = Math.max(
+    0,
+    round3((Number(sale.wallet_paid) || 0) - priorWallet)
+  );
 
-  const maxCash = Math.max(0, round3((Number(sale.cash_paid) || 0) - priorCash));
+  // Cash can pay back any tender. The combined cash+wallet check in
+  // processRefund still prevents paying the same money twice.
+  const maxCash = maxRefundableMoney;
   const maxWallet = sale.customer_id ? maxRefundableMoney : 0;
 
   return {
@@ -523,24 +546,39 @@ export function computeRefundCapacities(db: any, sale: any): RefundCapacities {
     prior_wallet: priorWallet,
     prior_credit: priorCredit,
     debt_paid_on_ticket: debtPaidOnTicket,
-    actual_paid: actualPaid
+    actual_paid: actualPaid,
+    wallet_paid_remaining: walletPaidRemaining
   };
 }
 
+/**
+ * Debt first, then the wallet portion the customer actually spent, then cash
+ * for everything else. Any leftover falls back to wallet when the customer has
+ * an account.
+ */
 export function suggestRefundAllocation(
   totalRefunded: number,
   capacities: RefundCapacities
 ): RefundAllocation {
   const creditReduced = Math.min(totalRefunded, capacities.open_debt);
-  const remainder = round3(totalRefunded - creditReduced);
-  const cashRefunded = Math.min(remainder, capacities.max_cash);
-  const remainder2 = round3(remainder - cashRefunded);
-  const walletRefunded = Math.min(remainder2, capacities.max_wallet);
+  const afterCredit = round3(totalRefunded - creditReduced);
+
+  const walletRefunded = Math.min(
+    afterCredit,
+    capacities.wallet_paid_remaining,
+    capacities.max_wallet
+  );
+  const afterWallet = round3(afterCredit - walletRefunded);
+
+  const cashRefunded = Math.min(afterWallet, capacities.max_cash);
+  const afterCash = round3(afterWallet - cashRefunded);
+
+  const walletExtra = Math.min(afterCash, Math.max(0, round3(capacities.max_wallet - walletRefunded)));
 
   return {
     credit_reduced: round3(creditReduced),
     cash_refunded: round3(cashRefunded),
-    wallet_refunded: round3(walletRefunded)
+    wallet_refunded: round3(walletRefunded + walletExtra)
   };
 }
 
@@ -707,7 +745,6 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     session_id: directSessionId = null,
     register_session_id = null,
     items = [],
-    refund_method: reqRefundMethod = null,
     cash_refunded,
     wallet_refunded,
     credit_reduced,
@@ -759,6 +796,34 @@ export function processRefund(saleId: string, req: Request, res: Response) {
   }
 
   const now = new Date().toISOString();
+
+  // A refund cannot be dated before the sale it reverses, nor in the future,
+  // and a cash refund belongs to the session that opened before it. Same
+  // reasoning as the sale-date check (S-02): these dates feed period reports.
+  const CLOCK_SKEW_MS = 60 * 60 * 1000;
+  const refundDateMs = new Date(date).getTime();
+  if (Number.isNaN(refundDateMs)) {
+    res.status(400).json({ error: `Date de remboursement invalide: ${date}` });
+    return;
+  }
+  const saleDateMs = new Date(sale.date).getTime();
+  if (!Number.isNaN(saleDateMs) && refundDateMs < saleDateMs - CLOCK_SKEW_MS) {
+    res.status(400).json({ error: `La date de remboursement (${date}) précède la date de la vente.` });
+    return;
+  }
+  if (refundDateMs > Date.now() + CLOCK_SKEW_MS) {
+    res.status(400).json({ error: `La date de remboursement (${date}) est dans le futur.` });
+    return;
+  }
+  if (session) {
+    const sessionOpenedMs = new Date(session.opened_at).getTime();
+    if (!Number.isNaN(sessionOpenedMs) && refundDateMs < sessionOpenedMs - CLOCK_SKEW_MS) {
+      res.status(400).json({
+        error: `La date de remboursement (${date}) précède l'ouverture de la session de caisse.`
+      });
+      return;
+    }
+  }
 
   // 1. Calculate and validate item refunds with pro-rata discount allocation
   const allSaleItems: any[] = db.prepare(`
@@ -890,7 +955,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
   // Cap cash refund by cash actually tendered at checkout minus prior cash refunds
   if (cashPayout > capacities.max_cash) {
     res.status(400).json({
-      error: `Le montant remboursé en espèces (${cashPayout.toFixed(3)} DT) dépasse la capacité d'espèces de la vente (${capacities.max_cash.toFixed(3)} DT). La dette réglée hors-caisse ne peut être remboursée depuis le tiroir-caisse.`
+      error: `Le montant remboursé en espèces (${cashPayout.toFixed(3)} DT) dépasse la valeur encore remboursable de la vente (${capacities.max_cash.toFixed(3)} DT).`
     });
     return;
   }
@@ -940,6 +1005,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     cash_refunded: cashPayout,
     wallet_refunded: walletPayout,
     credit_reduced: creditReduction,
+    refund_method: deriveRefundMethod(cashPayout, walletPayout, creditReduction),
     sale_status: newSaleStatus,
     target_ticket_updated: updatedTicketStatus,
     items: processedRefundItems.map(i => ({
@@ -1062,6 +1128,32 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     db.prepare(`
       UPDATE sales SET status = ? WHERE id = ?
     `).run(newSaleStatus, sale.id);
+
+    // F. Commercial paper lifecycle. A fully refunded paper-backed sale means
+    // the cheque/traite is handed back: cancel it. A partial refund leaves the
+    // paper live (the shop may still deposit it), so record the refund on it.
+    const papers: any[] = db.prepare(`
+      SELECT id, status FROM commercial_paper
+      WHERE sale_id = ? AND status != 'ANNULE'
+    `).all(sale.id);
+    for (const paper of papers) {
+      if (newSaleStatus === 'FULLY_REFUNDED') {
+        db.prepare(`
+          UPDATE commercial_paper
+          SET status = 'ANNULE',
+              notes = COALESCE(notes, '') || ?,
+              updated_at = ?
+          WHERE id = ?
+        `).run(` | Annulé par remboursement ${refundNumber}`, now, paper.id);
+      } else {
+        db.prepare(`
+          UPDATE commercial_paper
+          SET notes = COALESCE(notes, '') || ?,
+              updated_at = ?
+          WHERE id = ?
+        `).run(` | Remboursement partiel ${refundNumber}: ${totalRefunded.toFixed(3)} DT`, now, paper.id);
+      }
+    }
 
     if (requestId) {
       completeRequest(db, requestId, {

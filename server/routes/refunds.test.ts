@@ -952,7 +952,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       expect(refundRes.body.error).toMatch(/dépasse|espèces|capacité|dette/i);
     });
 
-    it('debt paid off-store cannot be refunded as cash from the drawer; it is refunded to customer wallet', async () => {
+    it('counts debt paid after the sale as value received and can refund it in cash', async () => {
       // 1. Credit sale of 40 DT (20 bleach @ 2.000 DT)
       const saleRes = await request(app)
         .post('/api/sales')
@@ -981,33 +981,34 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       const ticket: any = db.prepare('SELECT remaining_amount FROM customer_debt_tickets WHERE sale_id = ?').get(saleId);
       expect(ticket.remaining_amount).toBe(15.000);
 
-      // 3. Customer returns all 20 units (40 DT refund). Attempting to take 25 DT cash from drawer must fail!
-      const badCashRefund = await request(app)
+      // 3. A payout larger than the refunded item total is rejected.
+      const overpay = await request(app)
+        .post(`/api/sales/${saleId}/refund`)
+        .send({
+          items: [{ sale_item_id: item.id, quantity: 20 }],
+          credit_reduced: 15.000,
+          cash_refunded: 30.000
+        });
+      expect(overpay.status).toBe(400);
+      expect(overpay.body.error).toMatch(/total ventilé|ne correspond/i);
+
+      // 4. Proper composition: 15 DT credit closes the ticket, 25 DT cash
+      // returns the payment the customer made after the sale.
+      const properRefund = await request(app)
         .post(`/api/sales/${saleId}/refund`)
         .send({
           items: [{ sale_item_id: item.id, quantity: 20 }],
           credit_reduced: 15.000,
           cash_refunded: 25.000
         });
-      expect(badCashRefund.status).toBe(400);
-      expect(badCashRefund.body.error).toMatch(/dépasse|espèces|tiroir|capacité/i);
-
-      // 4. Proper composition: credit_reduced: 15 (closes ticket), wallet_refunded: 25 (returns off-store debt pay to wallet)
-      const properRefund = await request(app)
-        .post(`/api/sales/${saleId}/refund`)
-        .send({
-          items: [{ sale_item_id: item.id, quantity: 20 }],
-          credit_reduced: 15.000,
-          wallet_refunded: 25.000
-        });
       expect(properRefund.status).toBe(201);
       expect(properRefund.body.credit_reduced).toBe(15.000);
-      expect(properRefund.body.wallet_refunded).toBe(25.000);
+      expect(properRefund.body.cash_refunded).toBe(25.000);
       expect(properRefund.body.sale_status).toBe('FULLY_REFUNDED');
 
-      // Customer wallet has 25 DT
+      // Nothing moved to the wallet: the customer was paid back in cash.
       const cust: any = db.prepare('SELECT wallet_balance FROM customers WHERE id = ?').get('cust-refund-test');
-      expect(cust.wallet_balance).toBe(25.000);
+      expect(cust.wallet_balance).toBe(0);
 
       // Ticket status is PAID (0 remaining)
       const finalTicket: any = db.prepare('SELECT remaining_amount, status FROM customer_debt_tickets WHERE sale_id = ?').get(saleId);
@@ -1277,8 +1278,8 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       const { credit_reduced, cash_refunded, wallet_refunded } = postPreviewRes.body.suggested_allocation;
       expect(credit_reduced + cash_refunded + wallet_refunded).toBeCloseTo(total, 3);
       expect(credit_reduced).toBe(20.000); // open debt was 20.000 DT
-      expect(cash_refunded).toBe(0);      // max cash was 0
-      expect(wallet_refunded).toBe(10.000); // remainder 10.000 DT within max_wallet 20.000 DT
+      expect(cash_refunded).toBe(10.000);  // debt payments count as value received
+      expect(wallet_refunded).toBe(0);     // nothing was paid from the wallet
     });
 
     it('rejects wallet refund for a walk-in sale without a customer with translated French error', async () => {
@@ -1308,6 +1309,136 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       expect(res.body.error).toContain('pas de compte client associé');
     });
   });
+
+  describe('Phase 2 audit fixes (R-01..R-04)', () => {
+    const makeSale = (over: any = {}) =>
+      request(app).post('/api/sales').send({
+        session_id: 'ses-refund-test',
+        items: [{ product_id: 'prod-bleach', quantity: 2, unit_price: 2 }],
+        cash_paid: 4,
+        ...over
+      });
+
+    it('R-01 refunds a cheque-paid sale in cash and cancels the paper', async () => {
+      const sale = await makeSale({
+        cash_paid: 0, check_paid: 4, check_number: 'CHQ-AUDIT-R1', check_bank: 'BIAT'
+      });
+      expect(sale.status).toBe(201);
+
+      const refund = await request(app)
+        .post(`/api/sales/${sale.body.id}/refund`)
+        .send({ items: sale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })) });
+
+      expect(refund.status).toBe(201);
+      expect(refund.body.cash_refunded).toBe(4);
+      expect(refund.body.total_refunded).toBe(4);
+
+      const paper: any = getDb().prepare("SELECT status, notes FROM commercial_paper WHERE sale_id = ?").get(sale.body.id);
+      expect(paper.status).toBe('ANNULE');
+      expect(paper.notes).toContain('Annulé par remboursement');
+    });
+
+    it('R-01 refunds card, virement and traite sales in cash', async () => {
+      const card = await makeSale({ cash_paid: 0, card_paid: 4 });
+      const cardRefund = await request(app).post(`/api/sales/${card.body.id}/refund`)
+        .send({ items: card.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })) });
+      expect(cardRefund.status).toBe(201);
+      expect(cardRefund.body.cash_refunded).toBe(4);
+
+      const transfer = await makeSale({ cash_paid: 0, transfer_paid: 4, transfer_reference: 'VIR-R1', transfer_bank: 'BIAT' });
+      const transferRefund = await request(app).post(`/api/sales/${transfer.body.id}/refund`)
+        .send({ items: transfer.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })) });
+      expect(transferRefund.status).toBe(201);
+      expect(transferRefund.body.cash_refunded).toBe(4);
+
+      const traite = await makeSale({
+        cash_paid: 0, customer_id: 'cust-refund-test', traite_paid: 4,
+        traite_number: 'TRT-AUDIT-R1', traite_bank: 'BIAT', traite_due_date: '2026-12-01'
+      });
+      expect(traite.status).toBe(201);
+      const traiteRefund = await request(app).post(`/api/sales/${traite.body.id}/refund`)
+        .send({ items: traite.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })) });
+      expect(traiteRefund.status).toBe(201);
+      expect(traiteRefund.body.cash_refunded).toBe(4);
+
+      const traitePaper: any = getDb().prepare("SELECT status FROM commercial_paper WHERE sale_id = ?").get(traite.body.id);
+      expect(traitePaper.status).toBe('ANNULE');
+    });
+
+    it('R-01 refunds a walk-in mixed cash + cheque sale fully in cash', async () => {
+      const sale = await makeSale({ cash_paid: 2, cash_tendered: 2, check_paid: 2, check_number: 'CHQ-AUDIT-R2', check_bank: 'BIAT' });
+      expect(sale.status).toBe(201);
+
+      const refund = await request(app).post(`/api/sales/${sale.body.id}/refund`)
+        .send({ items: sale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })) });
+      expect(refund.status).toBe(201);
+      expect(refund.body.cash_refunded).toBe(4);
+      expect(refund.body.wallet_refunded).toBe(0);
+    });
+
+    it('R-04 keeps a partially refunded cheque live and records the refund on it', async () => {
+      const sale = await makeSale({ cash_paid: 0, check_paid: 4, check_number: 'CHQ-AUDIT-R3', check_bank: 'BIAT' });
+      const firstItem = sale.body.items[0];
+
+      const refund = await request(app).post(`/api/sales/${sale.body.id}/refund`)
+        .send({ items: [{ sale_item_id: firstItem.id, quantity: 1 }] });
+      expect(refund.status).toBe(201);
+      expect(refund.body.total_refunded).toBe(2);
+
+      const paper: any = getDb().prepare("SELECT status, notes FROM commercial_paper WHERE sale_id = ?").get(sale.body.id);
+      expect(paper.status).toBe('EN_PORTEFEUILLE');
+      expect(paper.notes).toContain('Remboursement partiel');
+    });
+
+    it('R-02 rejects invalid, future and pre-sale refund dates', async () => {
+      const sale = await makeSale();
+      const item = sale.body.items[0];
+      const body = (date: string) => ({ items: [{ sale_item_id: item.id, quantity: 1 }], date });
+
+      const invalid = await request(app).post(`/api/sales/${sale.body.id}/refund`).send(body('not-a-date'));
+      expect(invalid.status).toBe(400);
+      expect(invalid.body.error).toContain('Date de remboursement invalide');
+
+      const future = await request(app).post(`/api/sales/${sale.body.id}/refund`).send(body('2099-12-31T23:00:00.000Z'));
+      expect(future.status).toBe(400);
+      expect(future.body.error).toContain('futur');
+
+      const beforeSale = await request(app)
+        .post(`/api/sales/${sale.body.id}/refund`)
+        .send(body(new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()));
+      expect(beforeSale.status).toBe(400);
+      expect(beforeSale.body.error).toContain('précède la date de la vente');
+
+      const ok = await request(app).post(`/api/sales/${sale.body.id}/refund`).send(body(new Date().toISOString()));
+      expect(ok.status).toBe(201);
+    });
+
+    it('R-03 derives refund_method in the response instead of trusting the client', async () => {
+      const sale = await makeSale({ customer_id: 'cust-refund-test' });
+      const refund = await request(app)
+        .post(`/api/sales/${sale.body.id}/refund`)
+        .send({
+          items: sale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })),
+          refund_method: 'WALLET',
+          cash_refunded: 2,
+          wallet_refunded: 2
+        });
+      expect(refund.status).toBe(201);
+      expect(refund.body.refund_method).toBe('MIXED');
+    });
+
+    it('returns the wallet-paid portion to the wallet by default (R-05 behaviour)', async () => {
+      await request(app).post('/api/customers/cust-refund-test/wallet/top-up').send({ amount: 20 });
+      const sale = await makeSale({ customer_id: 'cust-refund-test', cash_paid: 2, wallet_paid: 2 });
+      expect(sale.status).toBe(201);
+
+      const preview = await request(app).get(`/api/sales/${sale.body.id}/refund/preview`);
+      expect(preview.status).toBe(200);
+      expect(preview.body.suggested_allocation.wallet_refunded).toBe(2);
+      expect(preview.body.suggested_allocation.cash_refunded).toBe(2);
+    });
+  });
+
 });
 
 
