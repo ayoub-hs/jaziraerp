@@ -5,6 +5,7 @@ import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { NumericInput } from './NumericInput.js';
+import { TUNISIAN_BANKS } from './TraitePrintModal.js';
 
 interface CheckPrintModalProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ export const CheckPrintModal: React.FC<CheckPrintModalProps> = ({
     return false;
   }, isOpen);
 
+  const [selectedBank, setSelectedBank] = useState<string>('BIAT');
   const [offsetX, setOffsetX] = useState<number>(0);
   const [offsetY, setOffsetY] = useState<number>(0);
   const [city, setCity] = useState<string>('Sfax');
@@ -109,6 +111,26 @@ export const CheckPrintModal: React.FC<CheckPrintModalProps> = ({
         {/* Calibration Toolbar */}
         <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-4 flex-wrap">
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-on-surface-variant">Banque :</span>
+              <select
+                value={selectedBank}
+                onChange={e => {
+                  const bId = e.target.value;
+                  setSelectedBank(bId);
+                  const b = TUNISIAN_BANKS.find(item => item.id === bId);
+                  if (b) {
+                    setOffsetX(b.defaultOffsetX);
+                    setOffsetY(b.defaultOffsetY);
+                  }
+                }}
+                className="px-2 py-1 bg-surface-container-lowest border border-surface-container-highest text-on-surface rounded-lg font-semibold focus:border-primary focus:outline-none"
+              >
+                {TUNISIAN_BANKS.map(b => (
+                  <option key={b.id} value={b.id}>{b.id}</option>
+                ))}
+              </select>
+            </div>
             <div className="flex items-center gap-2">
               <span className="font-bold text-on-surface-variant">Décalage X (mm) :</span>
               <NumericInput

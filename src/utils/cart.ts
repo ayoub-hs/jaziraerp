@@ -127,7 +127,9 @@ export function buildPaymentPayload(
   wallet: number = 0,
   credit: number = 0,
   check: number = 0,
-  card: number = 0
+  card: number = 0,
+  traite: number = 0,
+  transfer: number = 0
 ): {
   cash_paid: number;
   cash_tendered: number;
@@ -135,14 +137,18 @@ export function buildPaymentPayload(
   credit_amount: number;
   check_paid?: number;
   card_paid?: number;
+  traite_paid?: number;
+  transfer_paid?: number;
 } {
   const total = roundMoney(Math.max(0, totalTTC || 0));
   const walletPaid = roundMoney(Math.max(0, wallet || 0));
   const creditAmount = roundMoney(Math.max(0, credit || 0));
   const checkPaid = roundMoney(Math.max(0, check || 0));
   const cardPaid = roundMoney(Math.max(0, card || 0));
+  const traitePaid = roundMoney(Math.max(0, traite || 0));
+  const transferPaid = roundMoney(Math.max(0, transfer || 0));
   const tendered = roundMoney(Math.max(0, cashTendered || 0));
-  const applied = roundMoney(Math.max(0, total - walletPaid - creditAmount - checkPaid - cardPaid));
+  const applied = roundMoney(Math.max(0, total - walletPaid - creditAmount - checkPaid - cardPaid - traitePaid - transferPaid));
   const payload: any = {
     cash_paid: roundMoney(Math.min(applied, tendered)),
     cash_tendered: tendered,
@@ -151,6 +157,8 @@ export function buildPaymentPayload(
   };
   if (checkPaid > 0) payload.check_paid = checkPaid;
   if (cardPaid > 0) payload.card_paid = cardPaid;
+  if (traitePaid > 0) payload.traite_paid = traitePaid;
+  if (transferPaid > 0) payload.transfer_paid = transferPaid;
   return payload;
 }
 
@@ -159,6 +167,8 @@ export interface SplitPaymentOptions {
   highChangeConfirmed?: boolean;
   checkPaid?: number;
   cardPaid?: number;
+  traitePaid?: number;
+  transferPaid?: number;
 }
 
 export interface SplitPaymentResult {
@@ -184,6 +194,8 @@ export function validateSplitPayment(
   const credit = roundMoney(Math.max(0, creditAmount || 0));
   const check = roundMoney(Math.max(0, options?.checkPaid || 0));
   const card = roundMoney(Math.max(0, options?.cardPaid || 0));
+  const traite = roundMoney(Math.max(0, options?.traitePaid || 0));
+  const transfer = roundMoney(Math.max(0, options?.transferPaid || 0));
 
   // 1. Guard against barcode scanned into cash input: integer part > 7 digits
   const rawCashStr = options?.rawCashString !== undefined
@@ -228,11 +240,16 @@ export function validateSplitPayment(
     return { valid: false, error: 'Cannot issue credit ticket for anonymous customer', changeDue: 0 };
   }
 
-  const nonCashTotal = roundMoney(wallet + credit + check + card);
+  // Traite payment validation: requires named customer (B2B rule)
+  if (traite > 0 && !customer) {
+    return { valid: false, error: 'Une traite nécessite obligatoirement la sélection d\'un client identifié (B2B).', changeDue: 0 };
+  }
+
+  const nonCashTotal = roundMoney(wallet + credit + check + card + traite + transfer);
   if (nonCashTotal > totalTTC) {
     return {
       valid: false,
-      error: 'Les paiements non-espèces (chèque, carte, portefeuille, crédit) ne peuvent excéder le total.',
+      error: 'Les paiements non-espèces (chèque, traite, virement, carte, portefeuille, crédit) ne peuvent excéder le total.',
       changeDue: 0
     };
   }

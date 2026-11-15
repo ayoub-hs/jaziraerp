@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS product_families (
 
 CREATE TABLE IF NOT EXISTS products (
     id TEXT PRIMARY KEY,
-    family_id TEXT NOT NULL REFERENCES product_families(id) ON DELETE CASCADE,
+    family_id TEXT REFERENCES product_families(id) ON DELETE SET NULL,
     name TEXT NOT NULL, -- e.g. "Dish Soap Lemon 1L"
     size_label TEXT,    -- e.g. "1L", "5L", "Piece"
     size_volume REAL,   -- numeric volume in formulation base unit (e.g. 1.5, 2.0, 1.0)
@@ -106,6 +106,8 @@ CREATE TABLE IF NOT EXISTS products (
     retail_price REAL NOT NULL DEFAULT 0 CHECK (retail_price >= 0),   -- in TND (3 decimals)
     wholesale_price REAL NOT NULL DEFAULT 0 CHECK (wholesale_price >= 0), -- in TND (3 decimals)
     container_type_id TEXT REFERENCES container_types(id),
+    category TEXT,
+    type TEXT NOT NULL DEFAULT 'RESALE',
     image_url TEXT,
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
@@ -234,6 +236,17 @@ CREATE TABLE IF NOT EXISTS purchases (
     date TEXT NOT NULL,
     total_amount REAL NOT NULL CHECK (total_amount >= 0),
     payment_status TEXT NOT NULL CHECK (payment_status IN ('PAID', 'CREDIT')),
+    payment_method TEXT NOT NULL DEFAULT 'ESPECES',
+    check_paid REAL NOT NULL DEFAULT 0,
+    traite_paid REAL NOT NULL DEFAULT 0,
+    transfer_paid REAL NOT NULL DEFAULT 0,
+    check_number TEXT,
+    check_bank TEXT,
+    traite_number TEXT,
+    traite_bank TEXT,
+    traite_due_date TEXT,
+    transfer_reference TEXT,
+    transfer_bank TEXT,
     notes TEXT,
     created_at TEXT NOT NULL
 );
@@ -366,9 +379,17 @@ CREATE TABLE IF NOT EXISTS sales (
     card_paid REAL NOT NULL DEFAULT 0,
     wallet_paid REAL NOT NULL DEFAULT 0,
     credit_amount REAL NOT NULL DEFAULT 0,
+    traite_paid REAL NOT NULL DEFAULT 0,
+    transfer_paid REAL NOT NULL DEFAULT 0,
     change_given REAL NOT NULL DEFAULT 0,
     check_number TEXT,
     check_bank TEXT,
+    traite_number TEXT,
+    traite_bank TEXT,
+    traite_due_date TEXT,
+    transfer_reference TEXT,
+    transfer_bank TEXT,
+    transfer_status TEXT NOT NULL DEFAULT 'EN_ATTENTE',
     card_reference TEXT,
     cashier_id TEXT,
     cashier_name TEXT,

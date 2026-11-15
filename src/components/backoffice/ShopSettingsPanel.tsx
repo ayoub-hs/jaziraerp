@@ -1,9 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Settings, Save, CheckCircle2, AlertCircle, RefreshCw, Store, KeyRound, HardDrive, FolderCheck, DownloadCloud, Truck, Copy, BookOpen, Utensils, FlaskConical, ShoppingBag } from 'lucide-react';
+import { Settings, Save, CheckCircle2, AlertCircle, RefreshCw, Store, KeyRound, HardDrive, FolderCheck, DownloadCloud, Truck, Copy, BookOpen, Utensils, FlaskConical, ShoppingBag, Check, Layers, Landmark, Calculator } from 'lucide-react';
 import { getShopInfo, setCachedShopInfo, type ShopInfo } from '../../services/shopInfo.js';
 import { AuthCredentialsModal } from '../shared/AuthCredentialsModal.js';
 import { authService } from '../../services/authService.js';
 import { DeliveryZonesSettings } from './DeliveryZonesSettings.js';
+import { 
+  getEnabledModules, 
+  saveEnabledModules, 
+  MODULE_PRESETS, 
+  MODULE_LABELS, 
+  ALL_MODULES, 
+  type ERPModule, 
+  type BusinessPreset 
+} from '../../services/modules.js';
 
 export const ShopSettingsPanel: React.FC = () => {
   const [shopName, setShopName] = useState('');
@@ -14,6 +23,7 @@ export const ShopSettingsPanel: React.FC = () => {
   const [organizationType, setOrganizationType] = useState('DETERGENT');
   const [defaultRetailMarkup, setDefaultRetailMarkup] = useState('');
   const [defaultWholesaleMarkup, setDefaultWholesaleMarkup] = useState('');
+  const [enabledModules, setEnabledModules] = useState<ERPModule[]>(() => getEnabledModules());
 
   // Service & Delivery Presets
   const [defaultDeliveryFee, setDefaultDeliveryFee] = useState('7.000');
@@ -82,6 +92,14 @@ export const ShopSettingsPanel: React.FC = () => {
         setOrganizationType(data.organization_type || 'DETERGENT');
         setDefaultRetailMarkup(data.default_retail_markup_percent || '');
         setDefaultWholesaleMarkup(data.default_wholesale_markup_percent || '');
+        if (data.enabled_modules) {
+          try {
+            const parsed = typeof data.enabled_modules === 'string' ? JSON.parse(data.enabled_modules) : data.enabled_modules;
+            if (Array.isArray(parsed) && parsed.length > 0) {
+              setEnabledModules(parsed as ERPModule[]);
+            }
+          } catch {}
+        }
         setCachedShopInfo(data);
       }
 
@@ -103,6 +121,28 @@ export const ShopSettingsPanel: React.FC = () => {
     }
   };
 
+  const handleApplyPreset = (preset: BusinessPreset) => {
+    const mods = MODULE_PRESETS[preset];
+    setEnabledModules(mods);
+    saveEnabledModules(mods);
+
+    if (preset === 'STORE') setOrganizationType('GENERAL');
+    else if (preset === 'MANUFACTURING') setOrganizationType('DETERGENT');
+    else if (preset === 'BOOKSHOP') setOrganizationType('LIBRARY');
+    else if (preset === 'RESELLER') setOrganizationType('GENERAL');
+    else if (preset === 'RESTAURANT') setOrganizationType('RESTAURANT');
+    else if (preset === 'ALL') setOrganizationType('DETERGENT');
+  };
+
+  const handleToggleModule = (mod: ERPModule) => {
+    setEnabledModules(prev => {
+      const exists = prev.includes(mod);
+      const updated = exists ? prev.filter(m => m !== mod) : [...prev, mod];
+      saveEnabledModules(updated);
+      return updated;
+    });
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSavingRef.current) return;
@@ -119,7 +159,8 @@ export const ShopSettingsPanel: React.FC = () => {
         tax_id: taxId,
         organization_type: organizationType,
         default_retail_markup_percent: defaultRetailMarkup,
-        default_wholesale_markup_percent: defaultWholesaleMarkup
+        default_wholesale_markup_percent: defaultWholesaleMarkup,
+        enabled_modules: JSON.stringify(enabledModules)
       };
 
       const res = await fetch('/api/settings/shop', {
@@ -290,6 +331,100 @@ export const ShopSettingsPanel: React.FC = () => {
 
       {/* Settings Form */}
       <form onSubmit={handleSave} className="bg-surface-container p-6 rounded-2xl border border-surface-container-highest/60 shadow-sm space-y-5">
+        {/* Architecture Multi-usages & Modules Applicatifs */}
+        <div className="bg-surface-container-high/60 border border-surface-container-highest/60 rounded-xl p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-container-highest/60 pb-3">
+            <div>
+              <h2 className="text-sm font-bold text-on-surface flex items-center gap-2">
+                <Layers className="w-4 h-4 text-primary" />
+                <span>Modules & Métier (Architecture Modulaire Multi-usages)</span>
+              </h2>
+              <p className="text-pos-badge text-on-surface-variant mt-0.5">
+                Activez ou désactivez les fonctionnalités selon votre activité (Boutique, Usine, Librairie, Grossiste, Restauration).
+              </p>
+            </div>
+            <span className="text-[10px] font-mono font-bold bg-primary/10 text-primary border border-primary/25 px-2 py-0.5 rounded-full">
+              {enabledModules.length} / {ALL_MODULES.length} modules actifs
+            </span>
+          </div>
+
+          {/* Quick Business Presets */}
+          <div>
+            <label className="block text-[10px] font-bold text-on-surface-variant uppercase tracking-wider mb-2">
+              Profils & Préréglages Métier Rapides
+            </label>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              {[
+                { id: 'STORE', label: 'Boutique & Détail', icon: ShoppingBag },
+                { id: 'MANUFACTURING', label: 'Fabrication & Chimie', icon: FlaskConical },
+                { id: 'BOOKSHOP', label: 'Librairie & Copie', icon: BookOpen },
+                { id: 'RESELLER', label: 'Grossiste & B2B', icon: Truck },
+                { id: 'RESTAURANT', label: 'Restauration & Café', icon: Utensils },
+                { id: 'ALL', label: 'Tous les Modules', icon: Layers }
+              ].map(preset => {
+                const IconComp = preset.icon;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleApplyPreset(preset.id as BusinessPreset)}
+                    className="p-2.5 rounded-xl border border-surface-container-highest/60 bg-surface-container hover:bg-surface-bright text-on-surface text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer group active:scale-[0.98]"
+                  >
+                    <IconComp className="w-4 h-4 text-primary group-hover:scale-110 transition-transform" />
+                    <span className="text-[11px] font-bold leading-tight">{preset.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Detailed Module Toggles */}
+          <div>
+            <label className="block text-[10px] font-bold text-on-surface-variant uppercase tracking-wider mb-2">
+              Activation Granulaire par Module
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {ALL_MODULES.map(modKey => {
+                const isEnabled = enabledModules.includes(modKey);
+                const info = MODULE_LABELS[modKey];
+                return (
+                  <div
+                    key={modKey}
+                    onClick={() => handleToggleModule(modKey)}
+                    className={`p-3 rounded-xl border flex items-start justify-between gap-3 cursor-pointer select-none transition-all ${
+                      isEnabled
+                        ? 'bg-surface-container border-primary/40 shadow-xs'
+                        : 'bg-surface-container/40 border-surface-container-highest/40 opacity-60'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-on-surface">{info.title}</span>
+                        {isEnabled && (
+                          <span className="text-[9px] font-bold bg-primary/15 text-primary px-1.5 py-0.2 rounded font-mono uppercase">
+                            Actif
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-on-surface-variant mt-0.5 leading-snug">
+                        {info.desc}
+                      </p>
+                    </div>
+                    <div className="pt-0.5 shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={isEnabled}
+                        onChange={() => {}} // Handled by container onClick
+                        className="w-4 h-4 text-primary rounded cursor-pointer accent-primary"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
         {/* Organization Type / Business Sector */}
         <div>
           <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">

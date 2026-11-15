@@ -85,6 +85,8 @@ export interface SessionReportX {
     total_sales_ttc: number;
     cash_paid: number;
     check_paid: number;
+    traite_paid: number;
+    transfer_paid: number;
     card_paid: number;
     wallet_paid: number;
     credit_amount: number;
@@ -114,6 +116,8 @@ export function calculateSessionReportX(db: any, sessionId: string): SessionRepo
       COALESCE(SUM(total_ttc), 0) as total_sales_ttc,
       COALESCE(SUM(cash_paid), 0) as total_cash_paid,
       COALESCE(SUM(check_paid), 0) as total_check_paid,
+      COALESCE(SUM(traite_paid), 0) as total_traite_paid,
+      COALESCE(SUM(transfer_paid), 0) as total_transfer_paid,
       COALESCE(SUM(card_paid), 0) as total_card_paid,
       COALESCE(SUM(wallet_paid), 0) as total_wallet_paid,
       COALESCE(SUM(credit_amount), 0) as total_credit_amount
@@ -150,6 +154,8 @@ export function calculateSessionReportX(db: any, sessionId: string): SessionRepo
       total_sales_ttc: round3(Number(paymentsRow?.total_sales_ttc) || 0),
       cash_paid: round3(Number(paymentsRow?.total_cash_paid) || 0),
       check_paid: round3(Number(paymentsRow?.total_check_paid) || 0),
+      traite_paid: round3(Number(paymentsRow?.total_traite_paid) || 0),
+      transfer_paid: round3(Number(paymentsRow?.total_transfer_paid) || 0),
       card_paid: round3(Number(paymentsRow?.total_card_paid) || 0),
       wallet_paid: round3(Number(paymentsRow?.total_wallet_paid) || 0),
       credit_amount: round3(Number(paymentsRow?.total_credit_amount) || 0),

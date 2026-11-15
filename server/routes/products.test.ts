@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { app, request, resetTestDb } from '../../tests/testApp.js';
+import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
 import { generateBarcode, isValidBarcode } from '../utils/barcode.js';
 
 describe('Products & Sizing Model Module (HTTP Routes)', () => {
@@ -658,6 +658,136 @@ describe('Products & Sizing Model Module (HTTP Routes)', () => {
     // 5. Verify no PRODUCT_EDIT inventory_adjustments were written
     const adjustments: any[] = db.prepare('SELECT * FROM inventory_adjustments WHERE product_id = ? AND reason = ?').all(prodId, 'PRODUCT_EDIT');
     expect(adjustments).toHaveLength(0);
+  });
+
+  it('creates standalone product and single variant in one transaction via new_family', async () => {
+    const res = await request(app).post('/api/products').send({
+      new_family: {
+        name: 'Stylo Bille Bleu',
+        category: 'Papeterie',
+        type: 'RESALE'
+      },
+      name: 'Stylo Bille Bleu',
+      barcode: '6199998887771',
+      retail_price: 1.200,
+      wholesale_price: 0.900,
+      stock_quantity: 50
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.name).toBe('Stylo Bille Bleu');
+    expect(res.body.barcode).toBe('6199998887771');
+    expect(res.body.family_id).toBeDefined();
+
+    const db = getDb();
+    const fam: any = db.prepare('SELECT * FROM product_families WHERE id = ?').get(res.body.family_id);
+    expect(fam).toBeDefined();
+    expect(fam.name).toBe('Stylo Bille Bleu');
+    expect(fam.type).toBe('RESALE');
+  });
+
+  it('rolls back family creation if SKU creation fails (e.g. duplicate barcode)', async () => {
+    // Seed existing product with barcode
+    const db = getDb();
+    const existingFamilyId = 'fam-dup-test';
+    db.prepare(`
+      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
+      VALUES ('${existingFamilyId}', 'Famille Test', 'Test', 'RESALE', '2026-09-07', '2026-09-07')
+    `).run();
+    db.prepare(`
+      INSERT INTO products (id, family_id, name, barcode, retail_price, wholesale_price, created_at, updated_at)
+      VALUES ('prod-dup-test', '${existingFamilyId}', 'Article Existant', '619000000001', 5.0, 4.0, '2026-09-07', '2026-09-07')
+    `).run();
+
+    const countFamBefore = (db.prepare('SELECT COUNT(*) as cnt FROM product_families').get() as any).cnt;
+
+    const res = await request(app).post('/api/products').send({
+      new_family: {
+        name: 'Famille Échouée',
+        category: 'Test',
+        type: 'RESALE'
+      },
+      name: 'Article Conflit Barcode',
+      barcode: '619000000001', // duplicate barcode
+      retail_price: 10.0,
+      wholesale_price: 8.0
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('already in use');
+
+    // Verify no orphaned family was left in the database
+    const countFamAfter = (db.prepare('SELECT COUNT(*) as cnt FROM product_families').get() as any).cnt;
+    expect(countFamAfter).toBe(countFamBefore);
+  });
+
+  it('rejects POST /api/products when both family_id and new_family are provided', async () => {
+    const res = await request(app).post('/api/products').send({
+      family_id: 'fam-cleaners',
+      new_family: {
+        name: 'Famille En Trop',
+        category: 'Test',
+        type: 'RESALE'
+      },
+      name: 'Article Invalide'
+    });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toContain('exclusifs');
+  });
+
+  it('creates standalone product without family via POST /api/products and resolves via lookup and list', async () => {
+    const db = getDb();
+    const countFamBefore = (db.prepare('SELECT COUNT(*) as cnt FROM product_families').get() as any).cnt;
+
+    // Create standalone SKU (no family_id, no new_family)
+    const res = await request(app).post('/api/products').send({
+      name: 'Eco Vaisselle Fraise',
+      category: 'Divers',
+      type: 'RESALE',
+      retail_price: 3.500,
+      wholesale_price: 2.800,
+      barcode: '619999999001',
+      stock_quantity: 15
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.id).toBeDefined();
+    expect(res.body.family_id).toBeNull();
+    expect(res.body.name).toBe('Eco Vaisselle Fraise');
+    expect(res.body.category).toBe('Divers');
+    expect(res.body.product_type).toBe('RESALE');
+    expect(res.body.retail_price).toBe(3.500);
+
+    // Verify product_families count is UNCHANGED (no dummy family created!)
+    const countFamAfter = (db.prepare('SELECT COUNT(*) as cnt FROM product_families').get() as any).cnt;
+    expect(countFamAfter).toBe(countFamBefore);
+
+    // Lookup via barcode
+    const lookupRes = await request(app).get('/api/products/lookup/619999999001');
+    expect(lookupRes.status).toBe(200);
+    expect(lookupRes.body.product.name).toBe('Eco Vaisselle Fraise');
+    expect(lookupRes.body.product.category).toBe('Divers');
+    expect(lookupRes.body.product.family_id).toBeNull();
+
+    // List via GET /api/products
+    const listRes = await request(app).get('/api/products?search=fraise');
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.length).toBe(1);
+    expect(listRes.body[0].name).toBe('Eco Vaisselle Fraise');
+    expect(listRes.body[0].category).toBe('Divers');
+    expect(listRes.body[0].family_name).toBe('Eco Vaisselle Fraise');
+
+    // Update via PUT /api/products/:id
+    const putRes = await request(app).put(`/api/products/${res.body.id}`).send({
+      name: 'Eco Vaisselle Fraise Bio',
+      category: 'Entretien & Ménage',
+      retail_price: 3.800
+    });
+    expect(putRes.status).toBe(200);
+    expect(putRes.body.name).toBe('Eco Vaisselle Fraise Bio');
+    expect(putRes.body.category).toBe('Entretien & Ménage');
+    expect(putRes.body.retail_price).toBe(3.800);
   });
 });
 

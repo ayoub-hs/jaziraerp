@@ -391,7 +391,8 @@ reportsRouter.get('/inventory-valuation', (req: Request, res: Response) => {
         SELECT 
           p.id,
           p.name,
-          pf.category,
+          COALESCE(pf.name, p.name) as family_name,
+          COALESCE(pf.category, p.category, 'General') as category,
           p.size_label,
           p.barcode,
           p.stock_quantity,
@@ -400,9 +401,9 @@ reportsRouter.get('/inventory-valuation', (req: Request, res: Response) => {
           ROUND(p.retail_price, 3) as retail_price,
           ROUND(p.stock_quantity * p.retail_price, 3) as line_retail_valuation
         FROM products p
-        JOIN product_families pf ON p.family_id = pf.id
-        WHERE p.active = 1 AND pf.active = 1
-        ORDER BY pf.category ASC, p.name ASC
+        LEFT JOIN product_families pf ON p.family_id = pf.id
+        WHERE p.active = 1 AND (p.family_id IS NULL OR pf.active = 1)
+        ORDER BY category ASC, p.name ASC
       `).all();
     }
 

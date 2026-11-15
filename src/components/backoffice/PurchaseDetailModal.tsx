@@ -24,7 +24,18 @@ interface PurchaseDetail {
   date: string;
   total_amount: number;
   payment_status: 'PAID' | 'CREDIT';
+  payment_method?: string;
   cash_paid?: number;
+  check_paid?: number;
+  traite_paid?: number;
+  transfer_paid?: number;
+  check_number?: string | null;
+  check_bank?: string | null;
+  traite_number?: string | null;
+  traite_bank?: string | null;
+  traite_due_date?: string | null;
+  transfer_reference?: string | null;
+  transfer_bank?: string | null;
   debt_remaining?: number;
   debt_amount?: number;
   notes?: string | null;
@@ -213,6 +224,31 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                   </span>
                 </div>
               </div>
+
+              {/* Payment tender details */}
+              {(purchase.payment_method || (purchase.check_paid ?? 0) > 0 || (purchase.traite_paid ?? 0) > 0 || (purchase.transfer_paid ?? 0) > 0) && (
+                <div className="bg-surface-container-high/60 p-3 rounded-xl border border-surface-container-highest/40 text-xs flex flex-wrap gap-4 items-center">
+                  <div className="flex items-center gap-1.5 text-on-surface font-semibold">
+                    <CreditCard className="w-4 h-4 text-primary" />
+                    <span>Règlement : <strong className="uppercase text-primary">{purchase.payment_method || 'CASH'}</strong></span>
+                  </div>
+                  {(purchase.check_paid ?? 0) > 0 && (
+                    <span className="text-on-surface-variant font-mono">
+                      Chèque : <strong className="text-on-surface">{formatMoney(purchase.check_paid!)} DT</strong> ({purchase.check_bank || 'BIAT'} #{purchase.check_number || '-'})
+                    </span>
+                  )}
+                  {(purchase.traite_paid ?? 0) > 0 && (
+                    <span className="text-on-surface-variant font-mono">
+                      Traite : <strong className="text-on-surface">{formatMoney(purchase.traite_paid!)} DT</strong> ({purchase.traite_bank || 'BIAT'} #{purchase.traite_number || '-'}) {purchase.traite_due_date ? `Échéance: ${formatDate(purchase.traite_due_date)}` : ''}
+                    </span>
+                  )}
+                  {(purchase.transfer_paid ?? 0) > 0 && (
+                    <span className="text-on-surface-variant font-mono">
+                      Virement : <strong className="text-on-surface">{formatMoney(purchase.transfer_paid!)} DT</strong> ({purchase.transfer_bank || 'Banque'} Réf: {purchase.transfer_reference || '-'})
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Supplier & Notes info */}
               <div className="flex flex-col sm:row justify-between sm:items-center gap-2 px-1 text-xs">

@@ -179,24 +179,27 @@ productsRouter.get('/', (req: Request, res: Response) => {
   const { category, family_id, low_stock, search, active = '1' } = req.query;
 
   let query = `
-    SELECT p.*, pf.name as family_name, pf.category as category, pf.type as product_type,
+    SELECT p.*,
+      COALESCE(pf.name, p.name) as family_name,
+      COALESCE(pf.category, p.category, 'General') as category,
+      COALESCE(pf.type, p.type, 'RESALE') as product_type,
       pf.formulation_id, ct.name as container_type_name,
       CASE WHEN p.is_service = 1 THEN 0 WHEN p.stock_quantity <= p.low_stock_threshold THEN 1 ELSE 0 END as is_low_stock
     FROM products p
-    JOIN product_families pf ON p.family_id = pf.id
+    LEFT JOIN product_families pf ON p.family_id = pf.id
     LEFT JOIN container_types ct ON p.container_type_id = ct.id
     WHERE 1=1
   `;
   const params: any[] = [];
 
   if (active === '1') {
-    query += ` AND p.active = 1 AND pf.active = 1`;
+    query += ` AND p.active = 1 AND (p.family_id IS NULL OR pf.active = 1)`;
   } else if (active === '0') {
-    query += ` AND (p.active = 0 OR pf.active = 0)`;
+    query += ` AND (p.active = 0 OR (p.family_id IS NOT NULL AND pf.active = 0))`;
   }
 
   if (category) {
-    query += ` AND LOWER(pf.category) = LOWER(?)`;
+    query += ` AND LOWER(COALESCE(pf.category, p.category, 'General')) = LOWER(?)`;
     params.push(String(category));
   }
 
@@ -210,11 +213,11 @@ productsRouter.get('/', (req: Request, res: Response) => {
   }
 
   if (search) {
-    query += ` AND (LOWER(p.name) LIKE LOWER(?) OR LOWER(p.barcode) LIKE LOWER(?) OR LOWER(pf.name) LIKE LOWER(?) OR LOWER(COALESCE(p.isbn, '')) LIKE LOWER(?) OR LOWER(COALESCE(p.author, '')) LIKE LOWER(?))`;
+    query += ` AND (LOWER(p.name) LIKE LOWER(?) OR LOWER(p.barcode) LIKE LOWER(?) OR LOWER(COALESCE(pf.name, p.name)) LIKE LOWER(?) OR LOWER(COALESCE(p.isbn, '')) LIKE LOWER(?) OR LOWER(COALESCE(p.author, '')) LIKE LOWER(?))`;
     params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
   }
 
-  query += ` ORDER BY pf.name ASC, p.size_label ASC, p.name ASC`;
+  query += ` ORDER BY COALESCE(pf.name, p.name) ASC, p.size_label ASC, p.name ASC`;
 
   const products: any[] = db.prepare(query).all(...params);
 
@@ -234,11 +237,14 @@ productsRouter.get('/isbn/:isbn', (req: Request, res: Response) => {
   const isbn = req.params.isbn.trim();
   const rawIsbn = isbn.replace(/[-\s]/g, '');
   const product: any = db.prepare(`
-    SELECT p.*, pf.name as family_name, pf.category as category, pf.type as product_type,
+    SELECT p.*,
+      COALESCE(pf.name, p.name) as family_name,
+      COALESCE(pf.category, p.category, 'General') as category,
+      COALESCE(pf.type, p.type, 'RESALE') as product_type,
       pf.formulation_id, ct.name as container_type_name,
       CASE WHEN p.is_service = 1 THEN 0 WHEN p.stock_quantity <= p.low_stock_threshold THEN 1 ELSE 0 END as is_low_stock
     FROM products p
-    JOIN product_families pf ON p.family_id = pf.id
+    LEFT JOIN product_families pf ON p.family_id = pf.id
     LEFT JOIN container_types ct ON p.container_type_id = ct.id
     WHERE (p.isbn = ? OR p.barcode = ? OR REPLACE(REPLACE(COALESCE(p.isbn, ''), '-', ''), ' ', '') = ?) AND p.active = 1
   `).get(isbn, isbn, rawIsbn);
@@ -263,11 +269,14 @@ productsRouter.get('/lookup/:barcode', (req: Request, res: Response) => {
 
   // 1. Direct SKU or ISBN match
   const product: any = db.prepare(`
-    SELECT p.*, pf.name as family_name, pf.category as category, pf.type as product_type,
+    SELECT p.*,
+      COALESCE(pf.name, p.name) as family_name,
+      COALESCE(pf.category, p.category, 'General') as category,
+      COALESCE(pf.type, p.type, 'RESALE') as product_type,
       pf.formulation_id, ct.name as container_type_name,
       CASE WHEN p.is_service = 1 THEN 0 WHEN p.stock_quantity <= p.low_stock_threshold THEN 1 ELSE 0 END as is_low_stock
     FROM products p
-    JOIN product_families pf ON p.family_id = pf.id
+    LEFT JOIN product_families pf ON p.family_id = pf.id
     LEFT JOIN container_types ct ON p.container_type_id = ct.id
     WHERE (p.barcode = ? OR p.isbn = ? OR REPLACE(REPLACE(COALESCE(p.isbn, ''), '-', ''), ' ', '') = ?) AND p.active = 1
   `).get(barcode, barcode, rawBarcode);
@@ -290,11 +299,14 @@ productsRouter.get('/lookup/:barcode', (req: Request, res: Response) => {
 
   if (packSize) {
     const parentProduct: any = db.prepare(`
-      SELECT p.*, pf.name as family_name, pf.category as category, pf.type as product_type,
+      SELECT p.*,
+        COALESCE(pf.name, p.name) as family_name,
+        COALESCE(pf.category, p.category, 'General') as category,
+        COALESCE(pf.type, p.type, 'RESALE') as product_type,
         pf.formulation_id, ct.name as container_type_name,
         CASE WHEN p.stock_quantity <= p.low_stock_threshold THEN 1 ELSE 0 END as is_low_stock
       FROM products p
-      JOIN product_families pf ON p.family_id = pf.id
+      LEFT JOIN product_families pf ON p.family_id = pf.id
       LEFT JOIN container_types ct ON p.container_type_id = ct.id
       WHERE p.id = ? AND p.active = 1
     `).get(packSize.product_id);
@@ -791,11 +803,14 @@ productsRouter.post('/preview-cost', (req: Request, res: Response) => {
 productsRouter.get('/:id', (req: Request, res: Response) => {
   const db = getDb();
   const product: any = db.prepare(`
-    SELECT p.*, pf.name as family_name, pf.category as category, pf.type as product_type,
+    SELECT p.*,
+      COALESCE(pf.name, p.name) as family_name,
+      COALESCE(pf.category, p.category, 'General') as category,
+      COALESCE(pf.type, p.type, 'RESALE') as product_type,
       pf.formulation_id, ct.name as container_type_name,
       CASE WHEN p.stock_quantity <= p.low_stock_threshold THEN 1 ELSE 0 END as is_low_stock
     FROM products p
-    JOIN product_families pf ON p.family_id = pf.id
+    LEFT JOIN product_families pf ON p.family_id = pf.id
     LEFT JOIN container_types ct ON p.container_type_id = ct.id
     WHERE p.id = ?
   `).get(req.params.id);
@@ -820,10 +835,13 @@ productsRouter.get('/:id', (req: Request, res: Response) => {
   res.json({ ...product, pack_sizes: packSizes, packaging_items: packagingItems });
 });
 
-// POST /api/products - create SKU under family
+// POST /api/products - create a SKU (variant) under an existing family (`family_id`), or a
+// standalone product together with its single variant (`new_family`) in ONE transaction, so a
+// failed variant never leaves an empty family behind.
 productsRouter.post('/', (req: Request, res: Response) => {
   const {
     family_id,
+    new_family,
     name,
     size_label = null,
     size_volume = null,
@@ -839,15 +857,67 @@ productsRouter.post('/', (req: Request, res: Response) => {
     container_type_id = null
   } = req.body;
 
-  if (!family_id) {
-    res.status(400).json({ error: 'family_id is required.' });
-    return;
-  }
-
   const db = getDb();
-  const family: any = db.prepare('SELECT * FROM product_families WHERE id = ?').get(family_id);
-  if (!family) {
-    res.status(404).json({ error: 'Product family not found' });
+  let family: any;
+  // Set when the family does not exist yet; inserted inside the creation transaction below.
+  let pendingFamily: { id: string; name: string; category: string; type: string; formulation_id: string | null } | null = null;
+
+  if (new_family !== undefined && new_family !== null) {
+    if (family_id) {
+      res.status(400).json({ error: 'family_id et new_family sont exclusifs.' });
+      return;
+    }
+    if (typeof new_family !== 'object' || Array.isArray(new_family)) {
+      res.status(400).json({ error: 'new_family doit être un objet { name?, category, type, formulation_id? }.' });
+      return;
+    }
+
+    const nfCategory = typeof new_family.category === 'string' ? new_family.category.trim() : '';
+    const nfName = (typeof new_family.name === 'string' && new_family.name.trim())
+      || (typeof name === 'string' ? name.trim() : '');
+    if (!nfName || !nfCategory || !new_family.type) {
+      res.status(400).json({ error: 'Name, category, and type (MANUFACTURED or RESALE) are required.' });
+      return;
+    }
+    if (new_family.type !== 'MANUFACTURED' && new_family.type !== 'RESALE') {
+      res.status(400).json({ error: 'Type must be MANUFACTURED or RESALE' });
+      return;
+    }
+
+    let nfFormulationId: string | null = null;
+    if (new_family.formulation_id) {
+      const formulationRow = db.prepare('SELECT id FROM formulations WHERE id = ?').get(String(new_family.formulation_id));
+      if (!formulationRow) {
+        res.status(400).json({ error: 'Formule introuvable.' });
+        return;
+      }
+      nfFormulationId = String(new_family.formulation_id);
+    }
+
+    pendingFamily = {
+      id: crypto.randomUUID(),
+      name: nfName,
+      category: nfCategory,
+      type: new_family.type,
+      formulation_id: nfFormulationId
+    };
+    family = pendingFamily;
+  } else if (family_id) {
+    family = db.prepare('SELECT * FROM product_families WHERE id = ?').get(family_id);
+    if (!family) {
+      res.status(404).json({ error: 'Product family not found' });
+      return;
+    }
+  } else {
+    // Standalone product (no family)
+    family = null;
+  }
+  const familyId: string | null = family ? family.id : null;
+  const itemCategory: string = family ? family.category : (req.body.category ? String(req.body.category).trim() : 'General');
+  const itemType: string = family ? family.type : (req.body.type === 'MANUFACTURED' ? 'MANUFACTURED' : 'RESALE');
+
+  if (!family && (!name || !name.trim())) {
+    res.status(400).json({ error: "Le nom de l'article est requis." });
     return;
   }
 
@@ -873,8 +943,8 @@ productsRouter.post('/', (req: Request, res: Response) => {
   }
 
   let parsedSizeVolume: number | null = null;
-  if (family.type === 'MANUFACTURED') {
-    if (family.formulation_id) {
+  if (itemType === 'MANUFACTURED') {
+    if (family?.formulation_id) {
       const formulation: any = db.prepare('SELECT * FROM formulations WHERE id = ?').get(family.formulation_id);
       if (formulation && ['L', 'kg', 'l'].includes(formulation.base_yield_unit)) {
         if (size_volume === undefined || size_volume === null || size_volume === '') {
@@ -896,47 +966,44 @@ productsRouter.post('/', (req: Request, res: Response) => {
 
   const finalName = name && name.trim().length > 0 
     ? name.trim() 
-    : (size_label ? `${family.name} - ${size_label}` : family.name);
+    : (size_label ? `${family?.name} - ${size_label}` : family?.name || 'Article');
 
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   const finalBarcode = barcode && barcode.trim().length > 0 ? barcode.trim() : generateBarcode();
 
-  // Auto-calculate cost reference if manufactured and formulation exists
-  let costReference = 0;
-  if (family.type === 'MANUFACTURED' && family.formulation_id) {
-    try {
-      const costInfo = calculateProductUnitCost(db, {
-        id,
-        family_id,
-        size_volume: parsedSizeVolume
-      });
-      costReference = costInfo.cost_per_finished_unit;
-    } catch {
-      costReference = 0;
+  // Resolves the stored cost reference. Runs inside the creation transaction, after the family
+  // row exists, because calculateProductUnitCost reads the family from the database.
+  const resolveExplicitCost = (): number => {
+    // Auto-calculate cost reference if manufactured and formulation exists
+    let costReference = 0;
+    if (family && family.type === 'MANUFACTURED' && family.formulation_id) {
+      try {
+        const costInfo = calculateProductUnitCost(db, {
+          id,
+          family_id: family.id,
+          size_volume: parsedSizeVolume
+        });
+        costReference = costInfo.cost_per_finished_unit;
+      } catch {
+        costReference = 0;
+      }
     }
-  }
 
-  let explicitCost: number;
-  try {
-    if (family.type === 'MANUFACTURED' && family.formulation_id && req.body.allow_cost_override !== true) {
+    if (family && family.type === 'MANUFACTURED' && family.formulation_id && req.body.allow_cost_override !== true) {
       // Modal default (e.g. 0.000) or client-sent cost is ignored for manufactured products unless explicitly overridden
-      explicitCost = costReference;
-    } else {
-      const rawCost = req.body.cost_reference !== undefined 
-        ? req.body.cost_reference 
-        : (req.body.initial_cost !== undefined ? req.body.initial_cost : costReference);
-      explicitCost = requireFiniteNonNegative(rawCost, 'coût de référence (cost_reference)', costReference);
+      return costReference;
     }
-  } catch (err: any) {
-    res.status(400).json({ error: err.message });
-    return;
-  }
+    const rawCost = req.body.cost_reference !== undefined
+      ? req.body.cost_reference
+      : (req.body.initial_cost !== undefined ? req.body.initial_cost : costReference);
+    return requireFiniteNonNegative(rawCost, 'coût de référence (cost_reference)', costReference);
+  };
 
   const rawPackagingItems = req.body.packaging_items;
   const validatedPackaging: Array<{ material_id: string; quantity_per_unit: number }> = [];
   if (Array.isArray(rawPackagingItems) && rawPackagingItems.length > 0) {
-    if (family.formulation_id) {
+    if (family?.formulation_id) {
       const formulationCost = calculateFormulationCost(db, family.formulation_id);
       const recipeHasPackaging = formulationCost.items.some(i =>
         ['bottle', 'cap', 'label', 'packaging'].includes(i.material_category)
@@ -983,15 +1050,24 @@ productsRouter.post('/', (req: Request, res: Response) => {
       id, family_id, name, size_label, size_volume, barcode,
       isbn, author, publisher, is_service,
       stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price,
-      container_type_id, image_url, active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      container_type_id, category, type, image_url, active, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
   `);
 
   try {
     const createTx = db.transaction(() => {
+      if (pendingFamily) {
+        db.prepare(`
+          INSERT INTO product_families (id, name, category, type, formulation_id, image_url, active, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, NULL, 1, ?, ?)
+        `).run(pendingFamily.id, pendingFamily.name, pendingFamily.category, pendingFamily.type, pendingFamily.formulation_id, now, now);
+      }
+
+      const explicitCost = resolveExplicitCost();
+
       insert.run(
         id,
-        family_id,
+        familyId,
         finalName,
         size_label ? size_label.trim() : null,
         parsedSizeVolume !== undefined ? parsedSizeVolume : null,
@@ -1006,6 +1082,8 @@ productsRouter.post('/', (req: Request, res: Response) => {
         round3(parsedRetail),
         round3(parsedWholesale),
         container_type_id || null,
+        itemCategory,
+        itemType,
         req.body.image_url ? String(req.body.image_url) : null,
         now,
         now
@@ -1027,7 +1105,7 @@ productsRouter.post('/', (req: Request, res: Response) => {
           insertPkg.run(crypto.randomUUID(), id, item.material_id, item.quantity_per_unit);
         }
 
-        if (family.type === 'MANUFACTURED' && family.formulation_id && req.body.allow_cost_override !== true) {
+        if (family && family.type === 'MANUFACTURED' && family.formulation_id && req.body.allow_cost_override !== true) {
           try {
             const fullCost = calculateProductUnitCost(db, id).cost_per_finished_unit;
             db.prepare('UPDATE products SET cost_reference = ? WHERE id = ?').run(fullCost, id);
@@ -1046,7 +1124,16 @@ productsRouter.post('/', (req: Request, res: Response) => {
     return;
   }
 
-  const created = db.prepare('SELECT * FROM products WHERE id = ?').get(id);
+  const created = db.prepare(`
+    SELECT p.*,
+      COALESCE(pf.name, p.name) as family_name,
+      COALESCE(pf.category, p.category, 'General') as category,
+      COALESCE(pf.type, p.type, 'RESALE') as product_type,
+      pf.formulation_id
+    FROM products p
+    LEFT JOIN product_families pf ON p.family_id = pf.id
+    WHERE p.id = ?
+  `).get(id);
   res.status(201).json(created);
 });
 
@@ -1077,7 +1164,9 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
     return;
   }
 
-  const family: any = db.prepare('SELECT * FROM product_families WHERE id = ?').get(existing.family_id);
+  const family: any = existing.family_id
+    ? db.prepare('SELECT * FROM product_families WHERE id = ?').get(existing.family_id)
+    : null;
 
   let validRetail: number | undefined;
   let validWholesale: number | undefined;
@@ -1139,6 +1228,9 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
             cost_reference = COALESCE(?, cost_reference),
             container_type_id = ?,
             image_url = CASE WHEN ? = 1 THEN ? ELSE image_url END,
+            category = COALESCE(?, category),
+            type = COALESCE(?, type),
+            family_id = CASE WHEN ? = 1 THEN ? ELSE family_id END,
             active = COALESCE(?, active),
             updated_at = ?
         WHERE id = ?
@@ -1159,6 +1251,10 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
         container_type_id !== undefined ? (container_type_id || null) : existing.container_type_id,
         req.body.image_url !== undefined ? 1 : 0,
         req.body.image_url !== undefined ? (req.body.image_url || null) : null,
+        req.body.category !== undefined ? (req.body.category ? String(req.body.category).trim() : null) : null,
+        req.body.type !== undefined ? req.body.type : null,
+        req.body.family_id !== undefined ? 1 : 0,
+        req.body.family_id !== undefined ? (req.body.family_id || null) : null,
         active !== undefined ? Number(active) : null,
         now,
         req.params.id
@@ -1186,7 +1282,16 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
     return;
   }
 
-  const updated = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
+  const updated = db.prepare(`
+    SELECT p.*,
+      COALESCE(pf.name, p.name) as family_name,
+      COALESCE(pf.category, p.category, 'General') as category,
+      COALESCE(pf.type, p.type, 'RESALE') as product_type,
+      pf.formulation_id
+    FROM products p
+    LEFT JOIN product_families pf ON p.family_id = pf.id
+    WHERE p.id = ?
+  `).get(req.params.id);
   res.json(updated);
 });
 

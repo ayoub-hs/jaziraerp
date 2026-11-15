@@ -1147,6 +1147,18 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                       <span className="font-mono">{formatMoney(rep.payments.check_paid)}</span>
                     </div>
                   )}
+                  {((rep.payments as any).traite_paid ?? 0) > 0 && (
+                    <div className="flex justify-between">
+                      <span>Traite :</span>
+                      <span className="font-mono">{formatMoney((rep.payments as any).traite_paid)}</span>
+                    </div>
+                  )}
+                  {((rep.payments as any).transfer_paid ?? 0) > 0 && (
+                    <div className="flex justify-between">
+                      <span>Virement :</span>
+                      <span className="font-mono">{formatMoney((rep.payments as any).transfer_paid)}</span>
+                    </div>
+                  )}
                   {rep.payments.card_paid > 0 && (
                     <div className="flex justify-between">
                       <span>Carte Bancaire :</span>

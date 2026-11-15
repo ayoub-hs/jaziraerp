@@ -1,9 +1,23 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { X, ShoppingBag, Plus, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { 
+  X, 
+  ShoppingBag, 
+  Plus, 
+  Trash2, 
+  AlertCircle, 
+  CheckCircle2,
+  Banknote,
+  Landmark,
+  FileCheck2,
+  ArrowRightLeft,
+  CreditCard,
+  Layers
+} from 'lucide-react';
 import type { Supplier, RawMaterial, Product } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { DateInput } from '../shared/DateInput.js';
 import { NumericInput } from '../shared/NumericInput.js';
+import { TUNISIAN_BANKS } from '../shared/TraitePrintModal.js';
 
 export interface PurchaseLineItem {
   id: string;
@@ -35,7 +49,26 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   const [supplierId, setSupplierId] = useState('');
   const [purchaseDate, setPurchaseDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [notes, setNotes] = useState('');
+  
+  // Payment Mode & Multi-Tender States
+  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CHEQUE' | 'TRAITE' | 'VIREMENT' | 'CREDIT' | 'SPLIT'>('CASH');
   const [cashPaid, setCashPaid] = useState<number>(0);
+  const [checkPaid, setCheckPaid] = useState<number>(0);
+  const [checkNumber, setCheckNumber] = useState('');
+  const [checkBank, setCheckBank] = useState('BIAT');
+  const [checkDueDate, setCheckDueDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [traitePaid, setTraitePaid] = useState<number>(0);
+  const [traiteNumber, setTraiteNumber] = useState('');
+  const [traiteBank, setTraiteBank] = useState('BIAT');
+  const [traiteDueDate, setTraiteDueDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    return d.toISOString().slice(0, 10);
+  });
+  const [transferPaid, setTransferPaid] = useState<number>(0);
+  const [transferReference, setTransferReference] = useState('');
+  const [transferBank, setTransferBank] = useState('BIAT');
+
   const [items, setItems] = useState<PurchaseLineItem[]>([
     {
       id: '1',
@@ -60,7 +93,21 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       setSupplierId(initialSupplierId || (suppliers.length > 0 ? suppliers[0].id : ''));
       setPurchaseDate(new Date().toISOString().slice(0, 10));
       setNotes('');
+      setPaymentMethod('CASH');
       setCashPaid(0);
+      setCheckPaid(0);
+      setCheckNumber('');
+      setCheckBank('BIAT');
+      setCheckDueDate(new Date().toISOString().slice(0, 10));
+      setTraitePaid(0);
+      setTraiteNumber('');
+      setTraiteBank('BIAT');
+      const d = new Date();
+      d.setDate(d.getDate() + 30);
+      setTraiteDueDate(d.toISOString().slice(0, 10));
+      setTransferPaid(0);
+      setTransferReference('');
+      setTransferBank('BIAT');
 
       // Default first row
       const firstMat = materials.length > 0 ? materials[0] : null;
@@ -85,10 +132,43 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
     }, 0);
   }, [items]);
 
+  const totalPaid = useMemo(() => {
+    return Number(cashPaid || 0) + Number(checkPaid || 0) + Number(traitePaid || 0) + Number(transferPaid || 0);
+  }, [cashPaid, checkPaid, traitePaid, transferPaid]);
+
   const remainingDebt = useMemo(() => {
-    const paid = Number(cashPaid) || 0;
-    return Math.max(0, totalAmount - paid);
-  }, [totalAmount, cashPaid]);
+    return Math.max(0, totalAmount - totalPaid);
+  }, [totalAmount, totalPaid]);
+
+  const handleSelectPaymentMethod = (m: 'CASH' | 'CHEQUE' | 'TRAITE' | 'VIREMENT' | 'CREDIT' | 'SPLIT') => {
+    setPaymentMethod(m);
+    if (m === 'CASH') {
+      setCashPaid(totalAmount);
+      setCheckPaid(0);
+      setTraitePaid(0);
+      setTransferPaid(0);
+    } else if (m === 'CHEQUE') {
+      setCheckPaid(totalAmount);
+      setCashPaid(0);
+      setTraitePaid(0);
+      setTransferPaid(0);
+    } else if (m === 'TRAITE') {
+      setTraitePaid(totalAmount);
+      setCashPaid(0);
+      setCheckPaid(0);
+      setTransferPaid(0);
+    } else if (m === 'VIREMENT') {
+      setTransferPaid(totalAmount);
+      setCashPaid(0);
+      setCheckPaid(0);
+      setTraitePaid(0);
+    } else if (m === 'CREDIT') {
+      setCashPaid(0);
+      setCheckPaid(0);
+      setTraitePaid(0);
+      setTransferPaid(0);
+    }
+  };
 
   const selectedSupplier = useMemo(() => {
     return suppliers.find(s => s.id === supplierId);
@@ -199,13 +279,31 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       }
     }
 
+    const totalPaidVal = (Number(cashPaid) || 0) + (Number(checkPaid) || 0) + (Number(traitePaid) || 0) + (Number(transferPaid) || 0);
+    if (totalPaidVal > totalAmount + 0.001) {
+      setError(`Le montant total payé (${totalPaidVal.toFixed(3)} DT) dépasse le montant total (${totalAmount.toFixed(3)} DT).`);
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const payload = {
         supplier_id: supplierId,
         date: purchaseDate ? new Date(purchaseDate).toISOString() : new Date().toISOString(),
         notes: notes.trim(),
+        payment_method: paymentMethod,
         cash_paid: Number(cashPaid) || 0,
+        check_paid: Number(checkPaid) || 0,
+        traite_paid: Number(traitePaid) || 0,
+        transfer_paid: Number(transferPaid) || 0,
+        check_number: Number(checkPaid) > 0 ? checkNumber.trim() || undefined : undefined,
+        check_bank: Number(checkPaid) > 0 ? checkBank.trim() || undefined : undefined,
+        check_due_date: Number(checkPaid) > 0 ? checkDueDate || undefined : undefined,
+        traite_number: Number(traitePaid) > 0 ? traiteNumber.trim() || undefined : undefined,
+        traite_bank: Number(traitePaid) > 0 ? traiteBank.trim() || undefined : undefined,
+        traite_due_date: Number(traitePaid) > 0 ? traiteDueDate || undefined : undefined,
+        transfer_reference: Number(transferPaid) > 0 ? transferReference.trim() || undefined : undefined,
+        transfer_bank: Number(transferPaid) > 0 ? transferBank.trim() || undefined : undefined,
         items: items.map(it => ({
           item_type: it.item_type,
           material_id: it.item_type === 'RAW_MATERIAL' ? it.item_id : null,
@@ -442,19 +540,19 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
           <div className="bg-surface-container-high border border-surface-container-highest/60 rounded-xl p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-container-highest/60 pb-3">
               <span className="font-bold text-on-surface-variant uppercase tracking-wider text-xs">
-                Règlement & Dette Fournisseur
+                Règlement Fournisseur
               </span>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setCashPaid(totalAmount)}
+                  onClick={() => handleSelectPaymentMethod('CASH')}
                   className="px-2.5 py-1 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-500/30 rounded-lg font-bold text-xs transition-colors cursor-pointer"
                 >
-                  Tout régler en espèces
+                  Tout en espèces
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCashPaid(0)}
+                  onClick={() => handleSelectPaymentMethod('CREDIT')}
                   className="px-2.5 py-1 bg-amber-950/60 hover:bg-amber-900/60 text-amber-300 border border-amber-500/30 rounded-lg font-bold text-xs transition-colors cursor-pointer"
                 >
                   À crédit total (0 DT)
@@ -462,9 +560,283 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
               </div>
             </div>
 
+            {/* Payment Method Selector */}
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+              <button
+                type="button"
+                onClick={() => handleSelectPaymentMethod('CASH')}
+                className={`py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
+                  paymentMethod === 'CASH'
+                    ? 'bg-primary text-on-primary border-primary shadow-[0_0_12px_rgba(78,222,163,0.3)]'
+                    : 'bg-surface-container hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                }`}
+              >
+                <Banknote className="w-4 h-4" />
+                <span>Espèces</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectPaymentMethod('CHEQUE')}
+                className={`py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
+                  paymentMethod === 'CHEQUE'
+                    ? 'bg-primary text-on-primary border-primary shadow-[0_0_12px_rgba(78,222,163,0.3)]'
+                    : 'bg-surface-container hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                }`}
+              >
+                <Landmark className="w-4 h-4" />
+                <span>Chèque</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectPaymentMethod('TRAITE')}
+                className={`py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
+                  paymentMethod === 'TRAITE'
+                    ? 'bg-primary text-on-primary border-primary shadow-[0_0_12px_rgba(78,222,163,0.3)]'
+                    : 'bg-surface-container hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                }`}
+              >
+                <FileCheck2 className="w-4 h-4" />
+                <span>Traite</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectPaymentMethod('VIREMENT')}
+                className={`py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
+                  paymentMethod === 'VIREMENT'
+                    ? 'bg-primary text-on-primary border-primary shadow-[0_0_12px_rgba(78,222,163,0.3)]'
+                    : 'bg-surface-container hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                }`}
+              >
+                <ArrowRightLeft className="w-4 h-4" />
+                <span>Virement</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectPaymentMethod('CREDIT')}
+                className={`py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
+                  paymentMethod === 'CREDIT'
+                    ? 'bg-primary text-on-primary border-primary shadow-[0_0_12px_rgba(78,222,163,0.3)]'
+                    : 'bg-surface-container hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                }`}
+              >
+                <CreditCard className="w-4 h-4" />
+                <span>Crédit</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSelectPaymentMethod('SPLIT')}
+                className={`py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
+                  paymentMethod === 'SPLIT'
+                    ? 'bg-primary text-on-primary border-primary shadow-[0_0_12px_rgba(78,222,163,0.3)]'
+                    : 'bg-surface-container hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                }`}
+              >
+                <Layers className="w-4 h-4" />
+                <span>Mixte</span>
+              </button>
+            </div>
+
+            {/* Check Details Section */}
+            {(paymentMethod === 'CHEQUE' || paymentMethod === 'SPLIT') && (
+              <div className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                    <Landmark className="w-3.5 h-3.5 text-secondary" />
+                    Chèque Fournisseur (Émis)
+                  </span>
+                  {paymentMethod === 'SPLIT' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const other = Number(cashPaid || 0) + Number(traitePaid || 0) + Number(transferPaid || 0);
+                        setCheckPaid(Math.max(0, totalAmount - other));
+                      }}
+                      className="text-[10px] font-bold text-secondary bg-secondary/15 hover:bg-secondary/25 px-2 py-0.5 rounded transition-colors"
+                    >
+                      Solde restant
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <div>
+                    <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant chèque</label>
+                    <NumericInput
+                      min={0}
+                      step="0.001"
+                      value={checkPaid}
+                      onValueChange={setCheckPaid}
+                      className="w-full px-2.5 py-1.5 bg-surface-container-high border border-surface-container-highest/60 rounded-lg text-xs font-mono font-bold text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">N° de chèque</label>
+                    <input
+                      type="text"
+                      value={checkNumber}
+                      onChange={e => setCheckNumber(e.target.value)}
+                      placeholder="ex: 9876543"
+                      className="w-full px-2.5 py-1.5 bg-surface-container-high border border-surface-container-highest/60 rounded-lg text-xs font-semibold text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque émettrice</label>
+                    <select
+                      value={checkBank}
+                      onChange={e => setCheckBank(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-surface-container-high border border-surface-container-highest/60 rounded-lg text-xs font-semibold text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      {TUNISIAN_BANKS.map(b => (
+                        <option key={b.id} value={b.id}>{b.name}</option>
+                      ))}
+                      <option value="Autre">Autre banque</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Échéance</label>
+                    <DateInput
+                      value={checkDueDate}
+                      onChange={setCheckDueDate}
+                      valueFormat="ISO"
+                      className="w-full text-xs"
+                      aria-label="Date d'échéance du chèque"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Traite Details Section */}
+            {(paymentMethod === 'TRAITE' || paymentMethod === 'SPLIT') && (
+              <div className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                    <FileCheck2 className="w-3.5 h-3.5 text-primary" />
+                    Traite / Lettre de Change Fournisseur (Émise)
+                  </span>
+                  {paymentMethod === 'SPLIT' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const other = Number(cashPaid || 0) + Number(checkPaid || 0) + Number(transferPaid || 0);
+                        setTraitePaid(Math.max(0, totalAmount - other));
+                      }}
+                      className="text-[10px] font-bold text-primary bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded transition-colors"
+                    >
+                      Solde restant
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <div>
+                    <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant traite</label>
+                    <NumericInput
+                      min={0}
+                      step="0.001"
+                      value={traitePaid}
+                      onValueChange={setTraitePaid}
+                      className="w-full px-2.5 py-1.5 bg-surface-container-high border border-surface-container-highest/60 rounded-lg text-xs font-mono font-bold text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">N° de traite</label>
+                    <input
+                      type="text"
+                      value={traiteNumber}
+                      onChange={e => setTraiteNumber(e.target.value)}
+                      placeholder="ex: TR-2026-001"
+                      className="w-full px-2.5 py-1.5 bg-surface-container-high border border-surface-container-highest/60 rounded-lg text-xs font-semibold text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque domiciliataire</label>
+                    <select
+                      value={traiteBank}
+                      onChange={e => setTraiteBank(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-surface-container-high border border-surface-container-highest/60 rounded-lg text-xs font-semibold text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      {TUNISIAN_BANKS.map(b => (
+                        <option key={b.id} value={b.id}>{b.name}</option>
+                      ))}
+                      <option value="Autre">Autre banque</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Échéance</label>
+                    <DateInput
+                      value={traiteDueDate}
+                      onChange={setTraiteDueDate}
+                      valueFormat="ISO"
+                      className="w-full text-xs"
+                      aria-label="Date d'échéance de la traite"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Virement Details Section */}
+            {(paymentMethod === 'VIREMENT' || paymentMethod === 'SPLIT') && (
+              <div className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                    <ArrowRightLeft className="w-3.5 h-3.5 text-primary" />
+                    Virement Bancaire Fournisseur
+                  </span>
+                  {paymentMethod === 'SPLIT' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const other = Number(cashPaid || 0) + Number(checkPaid || 0) + Number(traitePaid || 0);
+                        setTransferPaid(Math.max(0, totalAmount - other));
+                      }}
+                      className="text-[10px] font-bold text-primary bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded transition-colors"
+                    >
+                      Solde restant
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant virement</label>
+                    <NumericInput
+                      min={0}
+                      step="0.001"
+                      value={transferPaid}
+                      onValueChange={setTransferPaid}
+                      className="w-full px-2.5 py-1.5 bg-surface-container-high border border-surface-container-highest/60 rounded-lg text-xs font-mono font-bold text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Réf. transaction / ordre</label>
+                    <input
+                      type="text"
+                      value={transferReference}
+                      onChange={e => setTransferReference(e.target.value)}
+                      placeholder="ex: VIR-FOU-0042"
+                      className="w-full px-2.5 py-1.5 bg-surface-container-high border border-surface-container-highest/60 rounded-lg text-xs font-semibold text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque</label>
+                    <select
+                      value={transferBank}
+                      onChange={e => setTransferBank(e.target.value)}
+                      className="w-full px-2.5 py-1.5 bg-surface-container-high border border-surface-container-highest/60 rounded-lg text-xs font-semibold text-on-surface focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      {TUNISIAN_BANKS.map(b => (
+                        <option key={b.id} value={b.id}>{b.name}</option>
+                      ))}
+                      <option value="Autre">Autre banque</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Summary Metrics */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60">
-                <span className="text-pos-badge uppercase font-bold text-on-surface-variant block">Total Facture</span>
+                <span className="text-pos-badge uppercase font-bold text-on-surface-variant block">Total Facture Achat</span>
                 <span className="text-base font-mono font-black text-on-surface">
                   {totalAmount.toFixed(3)} <span className="text-xs font-normal text-on-surface-variant">DT</span>
                 </span>
@@ -487,7 +859,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
               </div>
 
               <div className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60">
-                <span className="text-pos-badge uppercase font-bold text-on-surface-variant block">Reste Dû (Dette)</span>
+                <span className="text-pos-badge uppercase font-bold text-on-surface-variant block">Reste Dû (Dette Fournisseur)</span>
                 <span className={`text-base font-mono font-black ${remainingDebt > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
                   {remainingDebt.toFixed(3)} <span className="text-xs font-normal text-on-surface-variant">DT</span>
                 </span>
@@ -505,7 +877,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             ) : (
               <div className="p-2.5 bg-emerald-950/30 border border-emerald-500/30 rounded-xl flex items-center gap-2 text-emerald-300 text-xs">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
-                <span>Facture entièrement réglée au comptant. Aucune dette fournisseur créée.</span>
+                <span>Facture entièrement réglée. Aucune dette fournisseur créée.</span>
               </div>
             )}
           </div>

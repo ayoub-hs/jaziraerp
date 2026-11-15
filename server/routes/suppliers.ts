@@ -7,6 +7,7 @@ import { allocateSupplierPayment } from '../services/debtService.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { requireFinitePositive, requireFiniteNonNegative, sanitizeErrorMessage } from '../utils/validation.js';
+import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 
 export const suppliersRouter = Router();
 export const purchasesRouter = Router();
@@ -248,6 +249,60 @@ const handleSupplierPayment = (req: Request, res: Response) => {
       WHERE supplier_id = ? AND status IN ('UNPAID', 'PARTIALLY_PAID')
     `).get(req.params.id);
 
+    // If payment method is CHEQUE or TRAITE, record into commercial_paper (direction ISSUED)
+    const methodUpper = String(payment_method || '').toUpperCase();
+    if (methodUpper.includes('CHEQUE') || methodUpper.includes('TRAITE')) {
+      try {
+        const paperType = methodUpper.includes('TRAITE') ? 'TRAITE' : 'CHEQUE';
+        const paperNumber = req.body.paper_number || `${paperType === 'TRAITE' ? 'TR' : 'CHQ'}-SUP-${Date.now().toString().slice(-6)}`;
+        const bankName = req.body.bank_name || 'BIAT';
+        const dueDate = req.body.due_date || date || new Date().toISOString();
+        const paperId = crypto.randomUUID();
+        let shopName = 'Al Jazira ERP';
+        try {
+          const shopRow: any = db.prepare("SELECT value FROM settings WHERE key = 'shop_name'").get();
+          if (shopRow?.value) {
+            try {
+              shopName = JSON.parse(shopRow.value);
+            } catch {
+              shopName = String(shopRow.value);
+            }
+          }
+        } catch {
+          // fallback
+        }
+        const supplierRow: any = db.prepare('SELECT name FROM suppliers WHERE id = ?').get(req.params.id);
+        const supplierName = supplierRow?.name || 'Fournisseur';
+        const nowIso = new Date().toISOString();
+
+        db.prepare(`
+          INSERT INTO commercial_paper (
+            id, paper_number, type, direction, bank_name, agency,
+            amount, amount_words, drawer_name, payee_name, issue_date, due_date,
+            status, supplier_id, notes, created_at, updated_at
+          ) VALUES (?, ?, ?, 'ISSUED', ?, ?, ?, ?, ?, ?, ?, ?, 'EN_PORTEFEUILLE', ?, ?, ?, ?)
+        `).run(
+          paperId,
+          paperNumber,
+          paperType,
+          bankName,
+          req.body.agency || null,
+          validAmount,
+          amountToFrenchWordsTND(validAmount),
+          shopName,
+          supplierName,
+          date || nowIso,
+          dueDate,
+          req.params.id,
+          notes || `Règlement dette fournisseur (${paperType})`,
+          nowIso,
+          nowIso
+        );
+      } catch (cpErr) {
+        console.warn('Failed to record commercial paper for supplier payment:', cpErr);
+      }
+    }
+
     res.status(200).json({
       success: true,
       allocated: result.amount_allocated,
@@ -343,7 +398,15 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     supplier_id,
     date = new Date().toISOString(),
     notes = '',
-    items = []
+    items = [],
+    payment_method = 'CASH',
+    check_number = null,
+    check_bank = null,
+    traite_number = null,
+    traite_bank = null,
+    traite_due_date = null,
+    transfer_reference = null,
+    transfer_bank = null
   } = req.body;
 
   let rawItems = Array.isArray(items) ? [...items] : [];
@@ -405,28 +468,56 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     });
   }
 
-  // Determine payment status & debt amount
-  let payment_status = req.body.payment_status || 'PAID';
-  const cashPaid = req.body.cash_paid !== undefined && req.body.cash_paid !== null
-    ? Number(req.body.cash_paid)
-    : null;
+  // Multi-tender calculation & validation
+  const method = String(payment_method || 'CASH').toUpperCase();
+  let cashPaid = req.body.cash_paid !== undefined && req.body.cash_paid !== null ? Number(req.body.cash_paid) : null;
+  let checkPaid = req.body.check_paid !== undefined && req.body.check_paid !== null ? Number(req.body.check_paid) : 0;
+  let traitePaid = req.body.traite_paid !== undefined && req.body.traite_paid !== null ? Number(req.body.traite_paid) : 0;
+  let transferPaid = req.body.transfer_paid !== undefined && req.body.transfer_paid !== null ? Number(req.body.transfer_paid) : 0;
 
-  if (cashPaid !== null) {
-    if (!Number.isFinite(cashPaid) || cashPaid < 0) {
-      res.status(400).json({ error: 'cash_paid must be a finite non-negative number' });
-      return;
-    }
-    // Overpay is rejected loudly: change is handed back at the counter, never
-    // silently swallowed into the ticket ledger.
-    if (round3(cashPaid) > round3(totalAmount)) {
-      res.status(400).json({ error: `cash_paid (${round3(cashPaid).toFixed(3)} DT) exceeds purchase total (${round3(totalAmount).toFixed(3)} DT). Return the change instead.` });
-      return;
-    }
-    if (cashPaid >= totalAmount) {
-      payment_status = 'PAID';
+  if (cashPaid === null) {
+    if (method === 'CASH' && checkPaid === 0 && traitePaid === 0 && transferPaid === 0) {
+      cashPaid = req.body.payment_status === 'CREDIT' ? 0 : totalAmount;
+    } else if (method === 'CHEQUE' && checkPaid === 0) {
+      checkPaid = totalAmount;
+      cashPaid = 0;
+    } else if (method === 'TRAITE' && traitePaid === 0) {
+      traitePaid = totalAmount;
+      cashPaid = 0;
+    } else if (method === 'VIREMENT' && transferPaid === 0) {
+      transferPaid = totalAmount;
+      cashPaid = 0;
+    } else if (method === 'CREDIT') {
+      cashPaid = 0;
     } else {
-      payment_status = 'CREDIT';
+      cashPaid = 0;
     }
+  }
+
+  cashPaid = round3(cashPaid || 0);
+  checkPaid = round3(checkPaid || 0);
+  traitePaid = round3(traitePaid || 0);
+  transferPaid = round3(transferPaid || 0);
+
+  if (!Number.isFinite(cashPaid) || cashPaid < 0 ||
+      !Number.isFinite(checkPaid) || checkPaid < 0 ||
+      !Number.isFinite(traitePaid) || traitePaid < 0 ||
+      !Number.isFinite(transferPaid) || transferPaid < 0) {
+    res.status(400).json({ error: 'Payment amounts must be finite non-negative numbers' });
+    return;
+  }
+
+  const totalPaid = round3(cashPaid + checkPaid + traitePaid + transferPaid);
+  if (totalPaid > round3(totalAmount)) {
+    res.status(400).json({
+      error: `Montant total payé (${totalPaid.toFixed(3)} DT) dépasse le total de l'achat (${round3(totalAmount).toFixed(3)} DT).`
+    });
+    return;
+  }
+
+  let payment_status = req.body.payment_status;
+  if (!payment_status) {
+    payment_status = totalPaid >= round3(totalAmount) ? 'PAID' : 'CREDIT';
   }
 
   if (payment_status !== 'PAID' && payment_status !== 'CREDIT') {
@@ -437,10 +528,15 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
   let createdTicket: any = null;
 
   const purchaseTx = db.transaction(() => {
-    // 1. Insert purchase record
+    // 1. Insert purchase record with multi-tender support
     db.prepare(`
-      INSERT INTO purchases (id, purchase_number, supplier_id, date, total_amount, payment_status, notes, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO purchases (
+        id, purchase_number, supplier_id, date, total_amount, payment_status, notes, created_at,
+        payment_method, check_paid, traite_paid, transfer_paid,
+        check_number, check_bank, traite_number, traite_bank, traite_due_date,
+        transfer_reference, transfer_bank
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       purchaseId,
       purchaseNumber,
@@ -449,7 +545,18 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       totalAmount,
       payment_status,
       notes,
-      now
+      now,
+      method,
+      checkPaid,
+      traitePaid,
+      transferPaid,
+      check_number ? String(check_number).trim() : null,
+      check_bank ? String(check_bank).trim() : null,
+      traite_number ? String(traite_number).trim() : null,
+      traite_bank ? String(traite_bank).trim() : null,
+      traite_due_date || null,
+      transfer_reference ? String(transfer_reference).trim() : null,
+      transfer_bank ? String(transfer_bank).trim() : null
     );
 
     // 2. Insert items and update inventory immediately (single-step stock intake)
@@ -498,13 +605,86 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       }
     }
 
-    // 3. If CREDIT purchase -> create open supplier debt ticket
+    // Retrieve shop name for commercial paper
+    let shopName = 'Al Jazira ERP';
+    try {
+      const shopRow: any = db.prepare("SELECT value FROM settings WHERE key = 'shop_name'").get();
+      if (shopRow?.value) {
+        try {
+          shopName = JSON.parse(shopRow.value);
+        } catch {
+          shopName = String(shopRow.value);
+        }
+      }
+    } catch {
+      // fallback
+    }
+
+    // 3. Record Commercial Paper for check payments (direction = ISSUED)
+    if (checkPaid > 0) {
+      const checkPaperNum = check_number ? String(check_number).trim() : `CHQ-${purchaseNumber}`;
+      const checkBankName = check_bank ? String(check_bank).trim() : 'BIAT';
+      db.prepare(`
+        INSERT INTO commercial_paper (
+          id, paper_number, type, direction, bank_name, agency,
+          amount, amount_words, drawer_name, payee_name, issue_date, due_date,
+          status, purchase_id, supplier_id, notes, created_at, updated_at
+        ) VALUES (?, ?, 'CHEQUE', 'ISSUED', ?, ?, ?, ?, ?, ?, ?, ?, 'EN_PORTEFEUILLE', ?, ?, ?, ?, ?)
+      `).run(
+        crypto.randomUUID(),
+        checkPaperNum,
+        checkBankName,
+        null,
+        checkPaid,
+        amountToFrenchWordsTND(checkPaid),
+        shopName,
+        supplier.name,
+        date,
+        date,
+        purchaseId,
+        supplier_id,
+        `Chèque émis pour achat ${purchaseNumber}`,
+        now,
+        now
+      );
+    }
+
+    // 4. Record Commercial Paper for traite payments (direction = ISSUED)
+    if (traitePaid > 0) {
+      const trPaperNum = traite_number ? String(traite_number).trim() : `TR-${purchaseNumber}`;
+      const trBankName = traite_bank ? String(traite_bank).trim() : 'BIAT';
+      const trDueDate = traite_due_date || date;
+      db.prepare(`
+        INSERT INTO commercial_paper (
+          id, paper_number, type, direction, bank_name, agency,
+          amount, amount_words, drawer_name, payee_name, issue_date, due_date,
+          status, purchase_id, supplier_id, notes, created_at, updated_at
+        ) VALUES (?, ?, 'TRAITE', 'ISSUED', ?, ?, ?, ?, ?, ?, ?, ?, 'EN_PORTEFEUILLE', ?, ?, ?, ?, ?)
+      `).run(
+        crypto.randomUUID(),
+        trPaperNum,
+        trBankName,
+        null,
+        traitePaid,
+        amountToFrenchWordsTND(traitePaid),
+        shopName,
+        supplier.name,
+        date,
+        trDueDate,
+        purchaseId,
+        supplier_id,
+        `Traite émise pour achat ${purchaseNumber}`,
+        now,
+        now
+      );
+    }
+
+    // 5. If CREDIT purchase -> create open supplier debt ticket
     if (payment_status === 'CREDIT') {
       const ticketId = crypto.randomUUID();
       const ticketNumber = generateSupplierTicketNumber(db);
-      const initialPaid = (cashPaid !== null && cashPaid > 0) ? round3(Math.min(totalAmount, cashPaid)) : 0;
-      const remainingAmount = round3(Math.max(0, totalAmount - initialPaid));
-      const initialStatus = remainingAmount === 0 ? 'PAID' : (initialPaid > 0 ? 'PARTIALLY_PAID' : 'UNPAID');
+      const remainingAmount = round3(Math.max(0, totalAmount - totalPaid));
+      const initialStatus = remainingAmount === 0 ? 'PAID' : (totalPaid > 0 ? 'PARTIALLY_PAID' : 'UNPAID');
 
       db.prepare(`
         INSERT INTO supplier_debt_tickets (
@@ -524,17 +704,18 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
         now
       );
 
-      if (initialPaid > 0) {
+      if (totalPaid > 0) {
         const paymentId = crypto.randomUUID();
         db.prepare(`
           INSERT INTO supplier_payments (id, supplier_id, date, amount, payment_method, notes, created_at)
-          VALUES (?, ?, ?, ?, 'Cash', ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
         `).run(
           paymentId,
           supplier_id,
           date,
-          initialPaid,
-          `Initial cash paid for purchase ${purchaseNumber}`,
+          totalPaid,
+          method,
+          `Paiement initial pour achat ${purchaseNumber}`,
           now
         );
 
@@ -545,7 +726,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
           crypto.randomUUID(),
           paymentId,
           ticketId,
-          initialPaid
+          totalPaid
         );
       }
 
@@ -573,14 +754,32 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     }
   }
 
-  res.status(201).json({
+  const responsePayload = {
     id: purchaseId,
     purchase_number: purchaseNumber,
     supplier_id,
     date,
     total_amount: totalAmount,
     payment_status,
+    cash_paid: cashPaid,
+    check_paid: checkPaid,
+    traite_paid: traitePaid,
+    transfer_paid: transferPaid,
     items: processedItems,
-    debt_ticket: createdTicket
-  });
+    debt_ticket: createdTicket,
+    purchase: {
+      id: purchaseId,
+      purchase_number: purchaseNumber,
+      supplier_id,
+      date,
+      total_amount: totalAmount,
+      payment_status,
+      cash_paid: cashPaid,
+      check_paid: checkPaid,
+      traite_paid: traitePaid,
+      transfer_paid: transferPaid
+    }
+  };
+
+  res.status(201).json(responsePayload);
 });

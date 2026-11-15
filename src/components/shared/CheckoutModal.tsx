@@ -12,9 +12,11 @@ import {
   Tag,
   Truck,
   Landmark,
-  Layers
+  Layers,
+  FileCheck2,
+  ArrowRightLeft
 } from 'lucide-react';
-import type { Customer, CartItem, RegisterSession } from '../../types/index.js';
+import type { Customer, CartItem, RegisterSession, CommercialPaper } from '../../types/index.js';
 import { calculateCartTotals, validateSplitPayment, buildPaymentPayload, calculateContainersNeeded } from '../../utils/cart.js';
 import { formatMoney, roundMoney } from '../../utils/formatters.js';
 import { webUsbPrinter } from '../../services/hardware/webusb.js';
@@ -23,6 +25,8 @@ import { nativeSppPrinter } from '../../services/hardware/nativeSpp.js';
 import { registerBackHandler } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { DateInput } from './DateInput.js';
+import { TUNISIAN_BANKS, TraitePrintModal } from './TraitePrintModal.js';
+import { CheckPrintModal } from './CheckPrintModal.js';
 
 interface CheckoutModalProps {
   isOpen: boolean;
@@ -39,9 +43,16 @@ interface CheckoutModalProps {
     credit_amount: number;
     check_paid?: number;
     card_paid?: number;
+    traite_paid?: number;
+    transfer_paid?: number;
     check_number?: string;
     check_bank?: string;
     check_due_date?: string;
+    traite_number?: string;
+    traite_bank?: string;
+    traite_due_date?: string;
+    transfer_reference?: string;
+    transfer_bank?: string;
     card_reference?: string;
     total_discount?: number;
   }) => Promise<{ sale_id: string; receipt_number: string } | null>;
@@ -70,14 +81,25 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const totals = calculateCartTotals(items, saleDiscount);
   const totalTTC = totals.totalTTC;
 
-  const [paymentMode, setPaymentMode] = useState<'CASH' | 'CHECK' | 'CARD' | 'SPLIT'>('CASH');
+  const [paymentMode, setPaymentMode] = useState<'CASH' | 'CHECK' | 'TRAITE' | 'TRANSFER' | 'CARD' | 'SPLIT'>('CASH');
   const [cashPaid, setCashPaid] = useState<string>('');
   const [walletPaid, setWalletPaid] = useState<string>('');
   const [creditAmount, setCreditAmount] = useState<string>('');
   const [checkPaid, setCheckPaid] = useState<string>('0.000');
   const [checkNumber, setCheckNumber] = useState<string>('');
-  const [checkBank, setCheckBank] = useState<string>('');
+  const [checkBank, setCheckBank] = useState<string>('BIAT');
   const [checkDueDate, setCheckDueDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [traitePaid, setTraitePaid] = useState<string>('0.000');
+  const [traiteNumber, setTraiteNumber] = useState<string>('');
+  const [traiteBank, setTraiteBank] = useState<string>('BIAT');
+  const [traiteDueDate, setTraiteDueDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    return d.toISOString().split('T')[0];
+  });
+  const [transferPaid, setTransferPaid] = useState<string>('0.000');
+  const [transferReference, setTransferReference] = useState<string>('');
+  const [transferBank, setTransferBank] = useState<string>('BIAT');
   const [cardPaid, setCardPaid] = useState<string>('0.000');
   const [cardReference, setCardReference] = useState<string>('');
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -92,6 +114,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [printSuccessMessage, setPrintSuccessMessage] = useState<string | null>(null);
   const [highChangeConfirmed, setHighChangeConfirmed] = useState<boolean>(false);
   const [scannerError, setScannerError] = useState<string | null>(null);
+
+  // Modals for post-sale check/traite print
+  const [isCheckPrintOpen, setIsCheckPrintOpen] = useState(false);
+  const [isTraitePrintOpen, setIsTraitePrintOpen] = useState(false);
+  const [printedPaperData, setPrintedPaperData] = useState<CommercialPaper | null>(null);
 
   const handleDone = () => {
     setAutoAdvanceSeconds(null);
@@ -108,8 +135,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setCreditAmount('0.000');
       setCheckPaid('0.000');
       setCheckNumber('');
-      setCheckBank('');
+      setCheckBank('BIAT');
       setCheckDueDate(new Date().toISOString().split('T')[0]);
+      setTraitePaid('0.000');
+      setTraiteNumber('');
+      setTraiteBank('BIAT');
+      const nextMonth = new Date();
+      nextMonth.setDate(nextMonth.getDate() + 30);
+      setTraiteDueDate(nextMonth.toISOString().split('T')[0]);
+      setTransferPaid('0.000');
+      setTransferReference('');
+      setTransferBank('BIAT');
       setCardPaid('0.000');
       setCardReference('');
       setValidationError(null);
@@ -120,6 +156,9 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setCompletedSale(null);
       setAutoAdvanceSeconds(null);
       setHighChangeConfirmed(false);
+      setIsCheckPrintOpen(false);
+      setIsTraitePrintOpen(false);
+      setPrintedPaperData(null);
       setTimeout(() => {
         cashInputRef.current?.focus();
         cashInputRef.current?.select();
@@ -156,6 +195,14 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     return registerBackHandler(() => {
+      if (isCheckPrintOpen) {
+        setIsCheckPrintOpen(false);
+        return true;
+      }
+      if (isTraitePrintOpen) {
+        setIsTraitePrintOpen(false);
+        return true;
+      }
       if (completedSale) {
         handleDone();
       } else {
@@ -163,7 +210,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       }
       return true;
     });
-  }, [isOpen, completedSale, onSaleDone, onClose]);
+  }, [isOpen, completedSale, isCheckPrintOpen, isTraitePrintOpen, onSaleDone, onClose]);
 
   // Recalculate validation & change due
   useEffect(() => {
@@ -180,12 +227,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     const credit = parseFloat(creditAmount) || 0;
     const check = parseFloat(checkPaid) || 0;
     const card = parseFloat(cardPaid) || 0;
+    const traite = parseFloat(traitePaid) || 0;
+    const transfer = parseFloat(transferPaid) || 0;
 
     const res = validateSplitPayment(totalTTC, cash, wallet, credit, customer, {
       rawCashString: cashPaid,
       highChangeConfirmed,
       checkPaid: check,
-      cardPaid: card
+      cardPaid: card,
+      traitePaid: traite,
+      transferPaid: transfer
     });
     if (!res.valid) {
       setValidationError(res.error || 'Invalid payment amounts');
@@ -194,10 +245,10 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setValidationError(null);
       setChangeDue(res.changeDue);
     }
-  }, [cashPaid, walletPaid, creditAmount, checkPaid, cardPaid, totalTTC, customer, isOpen, completedSale, highChangeConfirmed, scannerError]);
+  }, [cashPaid, walletPaid, creditAmount, checkPaid, cardPaid, traitePaid, transferPaid, totalTTC, customer, isOpen, completedSale, highChangeConfirmed, scannerError]);
 
   // Dynamic banknote options for quick cash tender
-  const nonCashPaidSoFar = (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0);
+  const nonCashPaidSoFar = (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0) + (parseFloat(traitePaid) || 0) + (parseFloat(transferPaid) || 0);
   const cashRemaining = Math.max(0, roundMoney(totalTTC - nonCashPaidSoFar));
 
   const quickCashOptions = useMemo(() => {
@@ -265,18 +316,38 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleSelectPaymentMode = (mode: 'CASH' | 'CHECK' | 'CARD' | 'SPLIT') => {
+  const handleSelectPaymentMode = (mode: 'CASH' | 'CHECK' | 'TRAITE' | 'TRANSFER' | 'CARD' | 'SPLIT') => {
     setPaymentMode(mode);
     setValidationError(null);
     if (mode === 'CASH') {
       setCashPaid(totalTTC.toFixed(3));
       setCheckPaid('0.000');
+      setTraitePaid('0.000');
+      setTransferPaid('0.000');
       setCardPaid('0.000');
       setWalletPaid('0.000');
       setCreditAmount('0.000');
     } else if (mode === 'CHECK') {
       setCheckPaid(totalTTC.toFixed(3));
       setCashPaid('0.000');
+      setTraitePaid('0.000');
+      setTransferPaid('0.000');
+      setCardPaid('0.000');
+      setWalletPaid('0.000');
+      setCreditAmount('0.000');
+    } else if (mode === 'TRAITE') {
+      setTraitePaid(totalTTC.toFixed(3));
+      setCashPaid('0.000');
+      setCheckPaid('0.000');
+      setTransferPaid('0.000');
+      setCardPaid('0.000');
+      setWalletPaid('0.000');
+      setCreditAmount('0.000');
+    } else if (mode === 'TRANSFER') {
+      setTransferPaid(totalTTC.toFixed(3));
+      setCashPaid('0.000');
+      setCheckPaid('0.000');
+      setTraitePaid('0.000');
       setCardPaid('0.000');
       setWalletPaid('0.000');
       setCreditAmount('0.000');
@@ -284,6 +355,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       setCardPaid(totalTTC.toFixed(3));
       setCashPaid('0.000');
       setCheckPaid('0.000');
+      setTraitePaid('0.000');
+      setTransferPaid('0.000');
       setWalletPaid('0.000');
       setCreditAmount('0.000');
     }
@@ -314,7 +387,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   const handleApplyCredit = () => {
     if (!customer) return;
-    const otherNonCash = (parseFloat(walletPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0);
+    const otherNonCash = (parseFloat(walletPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(traitePaid) || 0) + (parseFloat(transferPaid) || 0) + (parseFloat(cardPaid) || 0);
     const remaining = Math.max(0, roundMoney(totalTTC - otherNonCash));
     setCreditAmount(remaining.toFixed(3));
     setCashPaid('0.000');
@@ -341,12 +414,16 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     const credit = parseFloat(creditAmount) || 0;
     const check = parseFloat(checkPaid) || 0;
     const card = parseFloat(cardPaid) || 0;
+    const traite = parseFloat(traitePaid) || 0;
+    const transfer = parseFloat(transferPaid) || 0;
 
     const res = validateSplitPayment(totalTTC, cash, wallet, credit, customer, {
       rawCashString: cashPaid,
       highChangeConfirmed,
       checkPaid: check,
-      cardPaid: card
+      cardPaid: card,
+      traitePaid: traite,
+      transferPaid: transfer
     });
     if (!res.valid) {
       setValidationError(res.error || 'Validation failed');
@@ -361,12 +438,17 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     isSubmittingRef.current = true;
     setIsSubmitting(true);
     try {
-      const payload = buildPaymentPayload(totalTTC, cash, wallet, credit, check, card);
+      const payload = buildPaymentPayload(totalTTC, cash, wallet, credit, check, card, traite, transfer);
       const result = await onCompleteSale({
         ...payload,
         check_number: check > 0 ? checkNumber.trim() || undefined : undefined,
         check_bank: check > 0 ? checkBank.trim() || undefined : undefined,
         check_due_date: check > 0 ? checkDueDate || undefined : undefined,
+        traite_number: traite > 0 ? traiteNumber.trim() || undefined : undefined,
+        traite_bank: traite > 0 ? traiteBank.trim() || undefined : undefined,
+        traite_due_date: traite > 0 ? traiteDueDate || undefined : undefined,
+        transfer_reference: transfer > 0 ? transferReference.trim() || undefined : undefined,
+        transfer_bank: transfer > 0 ? transferBank.trim() || undefined : undefined,
         card_reference: card > 0 ? cardReference.trim() || undefined : undefined,
         total_discount: saleDiscount || 0
       });
@@ -466,6 +548,54 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     }
 
     onPrintReceipt(completedSale.sale_id || completedSale.receipt_number);
+  };
+
+  const handleOpenCheckPrint = () => {
+    setAutoAdvanceSeconds(null);
+    const paper: CommercialPaper = {
+      id: completedSale?.sale_id || 'new',
+      paper_number: checkNumber.trim() || 'CHQ-001',
+      type: 'CHEQUE',
+      direction: 'RECEIVED',
+      bank_name: checkBank || 'BIAT',
+      amount: parseFloat(checkPaid) || 0,
+      amount_words: '',
+      drawer_name: customer?.name || 'Client Passager',
+      payee_name: 'Al Jazira',
+      issue_date: new Date().toISOString().split('T')[0],
+      due_date: checkDueDate,
+      status: 'EN_PORTEFEUILLE',
+      sale_id: completedSale?.sale_id,
+      customer_id: customer?.id,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    };
+    setPrintedPaperData(paper);
+    setIsCheckPrintOpen(true);
+  };
+
+  const handleOpenTraitePrint = () => {
+    setAutoAdvanceSeconds(null);
+    const paper: CommercialPaper = {
+      id: completedSale?.sale_id || 'new',
+      paper_number: traiteNumber.trim() || 'TR-001',
+      type: 'TRAITE',
+      direction: 'RECEIVED',
+      bank_name: traiteBank || 'BIAT',
+      amount: parseFloat(traitePaid) || 0,
+      amount_words: '',
+      drawer_name: customer?.name || 'Client',
+      payee_name: 'Al Jazira',
+      issue_date: new Date().toISOString().split('T')[0],
+      due_date: traiteDueDate,
+      status: 'EN_PORTEFEUILLE',
+      sale_id: completedSale?.sale_id,
+      customer_id: customer?.id,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    };
+    setPrintedPaperData(paper);
+    setIsTraitePrintOpen(true);
   };
 
   return (
@@ -572,6 +702,26 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     Bon de Livraison (BL)
                   </button>
                 )}
+                {parseFloat(checkPaid) > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleOpenCheckPrint}
+                    className="w-full sm:w-auto flex items-center justify-center gap-2 bg-secondary/15 hover:bg-secondary/25 text-secondary border border-secondary/30 font-bold py-2.5 px-4 rounded-xl shadow-md transition-colors text-xs sm:text-sm"
+                  >
+                    <Landmark className="w-4 h-4" />
+                    Imprimer Chèque
+                  </button>
+                )}
+                {parseFloat(traitePaid) > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleOpenTraitePrint}
+                    className="w-full sm:w-auto flex items-center justify-center gap-2 bg-primary/15 hover:bg-primary/25 text-primary border border-primary/30 font-bold py-2.5 px-4 rounded-xl shadow-md transition-colors text-xs sm:text-sm"
+                  >
+                    <FileCheck2 className="w-4 h-4" />
+                    Imprimer Traite
+                  </button>
+                )}
               </div>
 
               <div className="flex justify-center gap-4 text-xs pt-1">
@@ -672,11 +822,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 <label className="text-[10px] font-bold text-on-surface-variant mb-1.5 block uppercase tracking-wider">
                   Mode de règlement
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                   <button
                     type="button"
                     onClick={() => handleSelectPaymentMode('CASH')}
-                    className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
+                    className={`min-h-[44px] py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
                       paymentMode === 'CASH'
                         ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
                         : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
@@ -688,7 +838,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSelectPaymentMode('CHECK')}
-                    className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
+                    className={`min-h-[44px] py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
                       paymentMode === 'CHECK'
                         ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
                         : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
@@ -699,8 +849,32 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </button>
                   <button
                     type="button"
+                    onClick={() => handleSelectPaymentMode('TRAITE')}
+                    className={`min-h-[44px] py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
+                      paymentMode === 'TRAITE'
+                        ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
+                        : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                    }`}
+                  >
+                    <FileCheck2 className="w-4 h-4" />
+                    <span>Traite</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPaymentMode('TRANSFER')}
+                    className={`min-h-[44px] py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
+                      paymentMode === 'TRANSFER'
+                        ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
+                        : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                    }`}
+                  >
+                    <ArrowRightLeft className="w-4 h-4" />
+                    <span>Virement</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => handleSelectPaymentMode('CARD')}
-                    className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
+                    className={`min-h-[44px] py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
                       paymentMode === 'CARD'
                         ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
                         : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
@@ -712,7 +886,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSelectPaymentMode('SPLIT')}
-                    className={`min-h-[44px] py-2.5 px-3 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all border ${
+                    className={`min-h-[44px] py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
                       paymentMode === 'SPLIT'
                         ? 'bg-primary text-on-primary border-primary shadow-[0_0_15px_rgba(78,222,163,0.3)]'
                         : 'bg-surface-container-low hover:bg-surface-container-high text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
@@ -735,7 +909,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       type="button"
                       onClick={() => {
                         const currentWallet = parseFloat(walletPaid) || 0;
-                        const otherNonCash = currentWallet + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0);
+                        const otherNonCash = currentWallet + (parseFloat(checkPaid) || 0) + (parseFloat(traitePaid) || 0) + (parseFloat(transferPaid) || 0) + (parseFloat(cardPaid) || 0);
                         const remaining = Math.max(0, roundMoney(totalTTC - otherNonCash));
                         setCashPaid(remaining.toFixed(3));
                         setCreditAmount('0.000');
@@ -796,7 +970,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         if (paymentMode === 'CASH') {
                           if (currentCredit > 0) setCreditAmount('0.000');
                         } else if (currentCredit > 0) {
-                          const otherNonCash = (parseFloat(walletPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0);
+                          const otherNonCash = (parseFloat(walletPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(traitePaid) || 0) + (parseFloat(transferPaid) || 0) + (parseFloat(cardPaid) || 0);
                           const remainingForCredit = Math.max(0, roundMoney(totalTTC - otherNonCash - numericCash));
                           setCreditAmount(remainingForCredit.toFixed(3));
                         }
@@ -820,7 +994,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          const other = (parseFloat(cashPaid) || 0) + (parseFloat(cardPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
+                          const other = (parseFloat(cashPaid) || 0) + (parseFloat(traitePaid) || 0) + (parseFloat(transferPaid) || 0) + (parseFloat(cardPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
                           setCheckPaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
                         }}
                         className="text-[10px] font-bold text-secondary bg-secondary/15 hover:bg-secondary/25 px-2 py-0.5 rounded transition-colors"
@@ -855,13 +1029,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                     </div>
                     <div>
                       <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque émettrice</label>
-                      <input
-                        type="text"
+                      <select
                         value={checkBank}
                         onChange={e => setCheckBank(e.target.value)}
                         className="w-full text-xs font-semibold px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
-                        placeholder="ex: BIAT, BNA, Attijari..."
-                      />
+                      >
+                        {TUNISIAN_BANKS.map(b => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                        <option value="Autre">Autre banque</option>
+                      </select>
                     </div>
                     <div>
                       <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Date d'échéance</label>
@@ -877,6 +1056,155 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                 </div>
               )}
 
+              {/* Traite Section: visible when TRAITE or SPLIT */}
+              {(paymentMode === 'TRAITE' || paymentMode === 'SPLIT') && (
+                <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                      <FileCheck2 className="w-4 h-4 text-primary" />
+                      Règlement par Traite (Lettre de Change)
+                    </span>
+                    {paymentMode === 'SPLIT' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const other = (parseFloat(cashPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0) + (parseFloat(transferPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
+                          setTraitePaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
+                        }}
+                        className="text-[10px] font-bold text-primary bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded transition-colors"
+                      >
+                        Solde restant
+                      </button>
+                    )}
+                  </div>
+                  {!customer && (
+                    <div className="bg-tertiary/10 border border-tertiary/20 text-on-surface rounded-lg p-2 flex items-center gap-2 text-xs">
+                      <AlertCircle className="w-4 h-4 text-tertiary shrink-0" />
+                      <span className="text-tertiary">
+                        <strong>Client obligatoire :</strong> La traite requiert un compte client (B2B). Veuillez sélectionner un client avant de finaliser.
+                      </span>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant traite (DT)</label>
+                      <input
+                        type="number"
+                        step="0.001"
+                        min="0"
+                        value={traitePaid}
+                        onFocus={e => e.target.select()}
+                        onChange={e => setTraitePaid(e.target.value)}
+                        className="w-full text-xs font-bold font-mono px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
+                        placeholder="0.000"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">N° de traite</label>
+                      <input
+                        type="text"
+                        value={traiteNumber}
+                        onChange={e => setTraiteNumber(e.target.value)}
+                        className="w-full text-xs font-semibold px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
+                        placeholder="ex: TR-7654321"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque tirée</label>
+                      <select
+                        value={traiteBank}
+                        onChange={e => setTraiteBank(e.target.value)}
+                        className="w-full text-xs font-semibold px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
+                      >
+                        {TUNISIAN_BANKS.map(b => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                        <option value="Autre">Autre banque</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Date d'échéance</label>
+                      <DateInput
+                        value={traiteDueDate}
+                        onChange={setTraiteDueDate}
+                        valueFormat="ISO"
+                        className="w-full text-xs"
+                        aria-label="Date d'échéance de la traite"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Transfer Section: visible when TRANSFER or SPLIT */}
+              {(paymentMode === 'TRANSFER' || paymentMode === 'SPLIT') && (
+                <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
+                      <ArrowRightLeft className="w-4 h-4 text-primary" />
+                      Règlement par Virement Bancaire
+                    </span>
+                    {paymentMode === 'SPLIT' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const other = (parseFloat(cashPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0) + (parseFloat(traitePaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
+                          setTransferPaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
+                        }}
+                        className="text-[10px] font-bold text-primary bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded transition-colors"
+                      >
+                        Solde restant
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant virement (DT)</label>
+                      <input
+                        type="number"
+                        step="0.001"
+                        min="0"
+                        value={transferPaid}
+                        onFocus={e => e.target.select()}
+                        onChange={e => setTransferPaid(e.target.value)}
+                        className="w-full text-xs font-bold font-mono px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
+                        placeholder="0.000"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Réf. virement / bordereau</label>
+                      <input
+                        type="text"
+                        value={transferReference}
+                        onChange={e => setTransferReference(e.target.value)}
+                        className="w-full text-xs font-semibold px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
+                        placeholder="ex: VIR-2026-0042"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque réceptrice / émettrice</label>
+                      <select
+                        value={transferBank}
+                        onChange={e => setTransferBank(e.target.value)}
+                        className="w-full text-xs font-semibold px-3 py-1.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-lg focus:ring-1 focus:ring-primary focus:outline-none"
+                      >
+                        {TUNISIAN_BANKS.map(b => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                        <option value="Autre">Autre banque</option>
+                      </select>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-tertiary bg-tertiary/10 border border-tertiary/20 rounded-lg p-2 font-medium">
+                    ℹ️ Statut initial : <strong>EN ATTENTE</strong>. Le montant sera validé en trésorerie dès réception sur le compte bancaire.
+                  </p>
+                </div>
+              )}
+
               {/* Card Section: visible when CARD or SPLIT */}
               {(paymentMode === 'CARD' || paymentMode === 'SPLIT') && (
                 <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 space-y-2">
@@ -889,7 +1217,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          const other = (parseFloat(cashPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
+                          const other = (parseFloat(cashPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(traitePaid) || 0) + (parseFloat(transferPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
                           setCardPaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
                         }}
                         className="text-[10px] font-bold text-primary bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded transition-colors"
@@ -1060,6 +1388,21 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
           </div>
         )}
       </div>
+
+      {isCheckPrintOpen && (
+        <CheckPrintModal
+          isOpen={isCheckPrintOpen}
+          onClose={() => setIsCheckPrintOpen(false)}
+          paper={printedPaperData}
+        />
+      )}
+      {isTraitePrintOpen && (
+        <TraitePrintModal
+          isOpen={isTraitePrintOpen}
+          onClose={() => setIsTraitePrintOpen(false)}
+          paper={printedPaperData}
+        />
+      )}
     </div>
   );
 };

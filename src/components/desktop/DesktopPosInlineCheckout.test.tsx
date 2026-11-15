@@ -1,0 +1,242 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import React from 'react';
+import { DesktopPos } from './DesktopPos.js';
+import type { Product, RegisterSession, Customer } from '../../types/index.js';
+
+describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
+  const dummyProducts: Product[] = [
+    {
+      id: 'prod-hyper-1',
+      family_id: null,
+      category: 'Droguerie',
+      name: 'Lessive Liquide 3L',
+      size_label: '3L',
+      barcode: '619123456789',
+      stock_quantity: 40,
+      low_stock_threshold: 5,
+      cost_reference: 8.000,
+      retail_price: 15.000,
+      wholesale_price: 12.000,
+      active: 1
+    },
+    {
+      id: 'prod-hyper-2',
+      family_id: null,
+      category: 'Alimentaire',
+      name: 'Huile d Olive Vierge 1L',
+      size_label: '1L',
+      barcode: '619987654321',
+      stock_quantity: 20,
+      low_stock_threshold: 4,
+      cost_reference: 18.000,
+      retail_price: 25.000,
+      wholesale_price: 22.000,
+      active: 1
+    }
+  ];
+
+  const dummySession: RegisterSession = {
+    id: 'sess-pos-101',
+    session_number: 'SES-20261108-0101',
+    counter_name: 'Caisse 01',
+    opened_at: '2026-11-08T08:00:00Z',
+    opening_cash: 150.000,
+    status: 'OPEN'
+  };
+
+  const sampleCustomer: Customer = {
+    id: 'cust-direct-1',
+    name: 'Mohamed Salah',
+    phone: '98111222',
+    type: 'RETAIL',
+    reseller_discount_percent: 0,
+    wallet_balance: 0
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('renders top hardware ribbon with CS300 scale, peripherals, and function key chips', () => {
+    render(
+      <DesktopPos
+        products={dummyProducts}
+        families={[]}
+        customers={[]}
+        containerTypes={[]}
+        activeSession={dummySession}
+        onRefreshData={vi.fn()}
+        onPopDrawer={vi.fn()}
+        onProcessSale={vi.fn()}
+        onPrintReceipt={vi.fn()}
+        onPrintInvoice={vi.fn()}
+      />
+    );
+
+    // Verify scale display
+    expect(screen.getByText(/CS300/i)).toBeTruthy();
+    expect(screen.getByText(/STABLE : 0.000 kg/i)).toBeTruthy();
+
+    // Verify peripherals badges
+    expect(screen.getByText(/TICKET 80mm/i)).toBeTruthy();
+    expect(screen.getAllByText(/TIROIR/i).length).toBeGreaterThan(0);
+
+    // Verify quick shortcut chips
+    expect(screen.getByRole('button', { name: /\[F1\] Vente/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /\[F2\] Ajout/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /\[F3\] Vérif/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /\[F4\] Client/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /\[F8\] Espèces/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /\[F9\] Carte/i })).toBeTruthy();
+  });
+
+  it('performs direct cash checkout with tender calculation and receipt printing without opening modal', async () => {
+    const handleProcessSale = vi.fn().mockResolvedValue({
+      sale_id: 'sale-hyper-001',
+      receipt_number: 'REC-20261108-0001'
+    });
+    const handlePopDrawer = vi.fn();
+    const handlePrintReceipt = vi.fn();
+
+    render(
+      <DesktopPos
+        products={dummyProducts}
+        families={[]}
+        customers={[sampleCustomer]}
+        containerTypes={[]}
+        activeSession={dummySession}
+        onRefreshData={vi.fn()}
+        onPopDrawer={handlePopDrawer}
+        onProcessSale={handleProcessSale}
+        onPrintReceipt={handlePrintReceipt}
+        onPrintInvoice={vi.fn()}
+      />
+    );
+
+    // 1. Scan item into cart (15.000 DT)
+    const searchInput = screen.getByPlaceholderText(/Rechercher des produits/i) as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: '619123456789' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+
+    // Verify item is in cart
+    expect(screen.getAllByText(/Lessive Liquide 3L/i).length).toBeGreaterThan(0);
+
+    // Verify tax breakdown
+    expect(screen.getByText(/Sous-total HT :/i)).toBeTruthy();
+    expect(screen.getByText(/TVA \(19%\) :/i)).toBeTruthy();
+
+    // 2. Click tender button "20.000 DT"
+    const tenderBtn20 = screen.getByRole('button', { name: /20\.000 DT/i });
+    fireEvent.click(tenderBtn20);
+
+    // Verify live change 5.000 is displayed in tender bar
+    expect(screen.getAllByText(/5\.000/).length).toBeGreaterThan(0);
+
+    // 3. Click giant direct validation button
+    const validateBtn = screen.getByRole('button', { name: /Valider & Encaisser/i });
+    fireEvent.click(validateBtn);
+
+    // Wait for sale processing
+    await waitFor(() => {
+      expect(handleProcessSale).toHaveBeenCalledTimes(1);
+    });
+
+    const callPayload = handleProcessSale.mock.calls[0][0];
+    expect(callPayload.total_ttc).toBe(15.000);
+    expect(callPayload.cash_paid).toBe(15.000);
+    expect(callPayload.cash_tendered).toBe(20.000);
+
+    // Verify cash drawer and receipt printing
+    expect(handlePopDrawer).toHaveBeenCalled();
+    expect(handlePrintReceipt).toHaveBeenCalledWith('sale-hyper-001');
+
+    // Verify completion notification with change
+    await waitFor(() => {
+      expect(screen.getByText(/Vente #REC-20261108-0001 validée !/i)).toBeTruthy();
+      expect(screen.getByText(/RENDU : 5\.000 DT/i)).toBeTruthy();
+    });
+
+    // Verify cart is empty
+    expect(screen.getByText(/Le ticket est vide/i)).toBeTruthy();
+  });
+
+  it('performs 1-click card (TPE) payment directly when Carte mode is selected', async () => {
+    const handleProcessSale = vi.fn().mockResolvedValue({
+      sale_id: 'sale-card-002',
+      receipt_number: 'REC-20261108-0002'
+    });
+
+    render(
+      <DesktopPos
+        products={dummyProducts}
+        families={[]}
+        customers={[]}
+        containerTypes={[]}
+        activeSession={dummySession}
+        onRefreshData={vi.fn()}
+        onPopDrawer={vi.fn()}
+        onProcessSale={handleProcessSale}
+        onPrintReceipt={vi.fn()}
+        onPrintInvoice={vi.fn()}
+      />
+    );
+
+    // Add item to cart (15.000 DT)
+    const searchInput = screen.getByPlaceholderText(/Rechercher des produits/i) as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: '619123456789' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+
+    // Switch to Card mode via button
+    const cardModeBtn = screen.getByRole('button', { name: /Carte \[F9\]/i });
+    fireEvent.click(cardModeBtn);
+
+    expect(screen.getByText(/Terminal TPE \/ Carte Bancaire/i)).toBeTruthy();
+
+    // Validate sale
+    const validateBtn = screen.getByRole('button', { name: /Valider & Encaisser/i });
+    fireEvent.click(validateBtn);
+
+    await waitFor(() => {
+      expect(handleProcessSale).toHaveBeenCalledTimes(1);
+    });
+
+    const callPayload = handleProcessSale.mock.calls[0][0];
+    expect(callPayload.total_ttc).toBe(15.000);
+    expect(callPayload.card_paid).toBe(15.000);
+    expect(callPayload.cash_paid).toBe(0);
+  });
+
+  it('opens CheckoutModal when clicking "Chèque/Traite..." button', async () => {
+    render(
+      <DesktopPos
+        products={dummyProducts}
+        families={[]}
+        customers={[]}
+        containerTypes={[]}
+        activeSession={dummySession}
+        onRefreshData={vi.fn()}
+        onPopDrawer={vi.fn()}
+        onProcessSale={vi.fn()}
+        onPrintReceipt={vi.fn()}
+        onPrintInvoice={vi.fn()}
+      />
+    );
+
+    // Add item
+    const searchInput = screen.getByPlaceholderText(/Rechercher des produits/i) as HTMLInputElement;
+    fireEvent.change(searchInput, { target: { value: '619123456789' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+
+    // Click "Chèque/Traite..."
+    const modalBtn = screen.getByRole('button', { name: /Chèque\/Traite\.\.\./i });
+    fireEvent.click(modalBtn);
+
+    // CheckoutModal should now be open
+    await waitFor(() => {
+      expect(screen.getByText(/Encaisser la Vente/i)).toBeTruthy();
+    });
+  });
+});

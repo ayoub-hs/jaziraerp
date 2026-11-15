@@ -65,10 +65,99 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('sales', 'card_reference', 'TEXT');
   ensureColumn('sales', 'cashier_id', 'TEXT');
   ensureColumn('sales', 'cashier_name', 'TEXT');
+  ensureColumn('sales', 'traite_paid', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'transfer_paid', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'traite_number', 'TEXT');
+  ensureColumn('sales', 'traite_bank', 'TEXT');
+  ensureColumn('sales', 'traite_due_date', 'TEXT');
+  ensureColumn('sales', 'transfer_reference', 'TEXT');
+  ensureColumn('sales', 'transfer_bank', 'TEXT');
+  ensureColumn('sales', 'transfer_status', "TEXT NOT NULL DEFAULT 'EN_ATTENTE'");
+  ensureColumn('purchases', 'payment_method', "TEXT NOT NULL DEFAULT 'ESPECES'");
+  ensureColumn('purchases', 'check_paid', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchases', 'traite_paid', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchases', 'transfer_paid', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchases', 'check_number', 'TEXT');
+  ensureColumn('purchases', 'check_bank', 'TEXT');
+  ensureColumn('purchases', 'traite_number', 'TEXT');
+  ensureColumn('purchases', 'traite_bank', 'TEXT');
+  ensureColumn('purchases', 'traite_due_date', 'TEXT');
+  ensureColumn('purchases', 'transfer_reference', 'TEXT');
+  ensureColumn('purchases', 'transfer_bank', 'TEXT');
   ensureColumn('products', 'image_url', 'TEXT');
+  ensureColumn('products', 'category', 'TEXT');
+  ensureColumn('products', 'type', "TEXT NOT NULL DEFAULT 'RESALE'");
   ensureColumn('cashiers', 'shift_start_time', 'TEXT');
   ensureColumn('cashiers', 'shift_end_time', 'TEXT');
   ensureColumn('cashiers', 'auto_shift', 'INTEGER NOT NULL DEFAULT 0');
+
+  // Migrate products table if family_id is currently NOT NULL
+  try {
+    const productsCols: any[] = db.prepare('PRAGMA table_info(products)').all();
+    const familyCol = productsCols.find(c => c.name === 'family_id');
+    if (familyCol && familyCol.notnull === 1) {
+      db.exec(`
+        PRAGMA foreign_keys = OFF;
+        CREATE TABLE products_new_schema (
+          id TEXT PRIMARY KEY,
+          family_id TEXT REFERENCES product_families(id) ON DELETE SET NULL,
+          name TEXT NOT NULL,
+          size_label TEXT,
+          size_volume REAL,
+          barcode TEXT UNIQUE,
+          isbn TEXT,
+          author TEXT,
+          publisher TEXT,
+          is_service INTEGER NOT NULL DEFAULT 0,
+          stock_quantity REAL NOT NULL DEFAULT 0,
+          low_stock_threshold REAL NOT NULL DEFAULT 5 CHECK (low_stock_threshold >= 0),
+          cost_reference REAL NOT NULL DEFAULT 0 CHECK (cost_reference >= 0),
+          retail_price REAL NOT NULL DEFAULT 0 CHECK (retail_price >= 0),
+          wholesale_price REAL NOT NULL DEFAULT 0 CHECK (wholesale_price >= 0),
+          container_type_id TEXT REFERENCES container_types(id),
+          category TEXT,
+          type TEXT NOT NULL DEFAULT 'RESALE',
+          image_url TEXT,
+          active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        INSERT INTO products_new_schema (
+          id, family_id, name, size_label, size_volume, barcode, isbn, author, publisher,
+          is_service, stock_quantity, low_stock_threshold, cost_reference, retail_price,
+          wholesale_price, container_type_id, category, type, image_url, active, created_at, updated_at
+        )
+        SELECT
+          p.id, p.family_id, p.name, p.size_label, p.size_volume, p.barcode, p.isbn, p.author, p.publisher,
+          p.is_service, p.stock_quantity, p.low_stock_threshold, p.cost_reference, p.retail_price,
+          p.wholesale_price, p.container_type_id,
+          COALESCE(p.category, pf.category, 'General'),
+          COALESCE(p.type, pf.type, 'RESALE'),
+          p.image_url, p.active, p.created_at, p.updated_at
+        FROM products p
+        LEFT JOIN product_families pf ON p.family_id = pf.id;
+        DROP TABLE products;
+        ALTER TABLE products_new_schema RENAME TO products;
+        CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);
+        CREATE INDEX IF NOT EXISTS idx_products_family ON products(family_id);
+        CREATE INDEX IF NOT EXISTS idx_products_isbn ON products(isbn);
+        PRAGMA foreign_keys = ON;
+      `);
+    }
+  } catch (err) {
+    console.error('Error migrating products schema:', err);
+  }
+
+  // Clean up dummy 1:1 family created for eco vaisselle fraise if it exists
+  try {
+    const dummyFam: any = db.prepare("SELECT id FROM product_families WHERE id = 'b7ae883f-a044-4a00-bb49-aafcc5fb45f1' OR name = 'eco vaisselle fraise'").get();
+    if (dummyFam) {
+      db.prepare("UPDATE products SET family_id = NULL, category = 'Divers', type = 'RESALE' WHERE family_id = ?").run(dummyFam.id);
+      db.prepare("DELETE FROM product_families WHERE id = ?").run(dummyFam.id);
+    }
+  } catch {
+    // Ignore if not present
+  }
 
   // Execute schema initialization
   const schemaPath = path.join(__dirname, 'schema.sql');

@@ -11,6 +11,7 @@ export interface ShopInfo {
   organization_type?: OrganizationType | string;
   default_retail_markup_percent?: string;
   default_wholesale_markup_percent?: string;
+  enabled_modules?: string;
 }
 
 const STORAGE_KEY = 'aljazira_shop_info';
@@ -23,7 +24,8 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   tax_id: '',
   organization_type: 'DETERGENT',
   default_retail_markup_percent: '',
-  default_wholesale_markup_percent: ''
+  default_wholesale_markup_percent: '',
+  enabled_modules: ''
 };
 
 const shopInfoListeners = new Set<(info: ShopInfo) => void>();
@@ -61,7 +63,8 @@ export function getShopInfo(): ShopInfo {
           tax_id: parsed.tax_id || '',
           organization_type: parsed.organization_type || 'DETERGENT',
           default_retail_markup_percent: parsed.default_retail_markup_percent ?? '',
-          default_wholesale_markup_percent: parsed.default_wholesale_markup_percent ?? ''
+          default_wholesale_markup_percent: parsed.default_wholesale_markup_percent ?? '',
+          enabled_modules: parsed.enabled_modules ?? ''
         };
       }
     } catch {
@@ -84,7 +87,8 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     tax_id: info.tax_id !== undefined ? info.tax_id : current.tax_id,
     organization_type: info.organization_type !== undefined ? info.organization_type : current.organization_type,
     default_retail_markup_percent: info.default_retail_markup_percent !== undefined ? info.default_retail_markup_percent : current.default_retail_markup_percent,
-    default_wholesale_markup_percent: info.default_wholesale_markup_percent !== undefined ? info.default_wholesale_markup_percent : current.default_wholesale_markup_percent
+    default_wholesale_markup_percent: info.default_wholesale_markup_percent !== undefined ? info.default_wholesale_markup_percent : current.default_wholesale_markup_percent,
+    enabled_modules: info.enabled_modules !== undefined ? info.enabled_modules : current.enabled_modules
   };
 
   if (typeof localStorage !== 'undefined') {

@@ -85,6 +85,7 @@ import { printZReportThermal } from '../../services/hardware/zReportPrinter.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
 import type { ZReportSessionData } from '../../services/hardware/escpos.js';
 import { getOrganizationType, subscribeShopInfo, type OrganizationType } from '../../services/shopInfo.js';
+import { isModuleEnabled } from '../../services/modules.js';
 
 interface BackofficeProps {
   products: Product[];
@@ -942,7 +943,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             <Package className="w-4 h-4" />
             <span>Catalogue & Articles</span>
           </button>
-          {orgType !== 'LIBRARY' && orgType !== 'RESTAURANT' && (
+          {isModuleEnabled('manufacturing') && orgType !== 'LIBRARY' && orgType !== 'RESTAURANT' && (
             <>
               <button
                 onClick={() => setActiveTab('MATERIALS')}
@@ -974,7 +975,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             <Truck className="w-4 h-4" />
             <span>Fournisseurs & Achats</span>
           </button>
-          {orgType !== 'LIBRARY' && orgType !== 'RESTAURANT' && (
+          {isModuleEnabled('manufacturing') && orgType !== 'LIBRARY' && orgType !== 'RESTAURANT' && (
             <button
               onClick={() => setActiveTab('CONTAINERS')}
               className={getNavTabClass('CONTAINERS')}
@@ -983,27 +984,33 @@ export const Backoffice: React.FC<BackofficeProps> = ({
               <span>Consignes</span>
             </button>
           )}
-          <button
-            onClick={() => setActiveTab('COMMERCIAL_PAPER')}
-            className={getNavTabClass('COMMERCIAL_PAPER')}
-          >
-            <Landmark className="w-4 h-4" />
-            <span>Effets (Chèques/Traites)</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('CASHIERS')}
-            className={getNavTabClass('CASHIERS')}
-          >
-            <UserCheck className="w-4 h-4" />
-            <span>Caissiers</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('SESSIONS')}
-            className={getNavTabClass('SESSIONS')}
-          >
-            <History className="w-4 h-4" />
-            <span>Clôtures de Caisse</span>
-          </button>
+          {isModuleEnabled('commercial_paper') && (
+            <button
+              onClick={() => setActiveTab('COMMERCIAL_PAPER')}
+              className={getNavTabClass('COMMERCIAL_PAPER')}
+            >
+              <Landmark className="w-4 h-4" />
+              <span>Effets (Chèques/Traites)</span>
+            </button>
+          )}
+          {isModuleEnabled('treasury') && (
+            <>
+              <button
+                onClick={() => setActiveTab('CASHIERS')}
+                className={getNavTabClass('CASHIERS')}
+              >
+                <UserCheck className="w-4 h-4" />
+                <span>Caissiers</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('SESSIONS')}
+                className={getNavTabClass('SESSIONS')}
+              >
+                <History className="w-4 h-4" />
+                <span>Clôtures de Caisse</span>
+              </button>
+            </>
+          )}
           <button
             onClick={() => setActiveTab('ACCOUNTING')}
             className={getNavTabClass('ACCOUNTING')}
@@ -1772,12 +1779,12 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                       {(() => {
                         const familyById = new Map((families || []).map(f => [f.id, f]));
                         const linkedProducts = products.filter(p => {
-                          const fam = familyById.get(p.family_id);
+                          const fam = p.family_id ? familyById.get(p.family_id) : undefined;
                           const isMfg = fam ? fam.type === 'MANUFACTURED' : (p.product_type === 'MANUFACTURED' || !p.product_type);
                           return isMfg && Boolean(selectedFormulationId && fam?.formulation_id === selectedFormulationId);
                         });
                         const otherMfgProducts = products.filter(p => {
-                          const fam = familyById.get(p.family_id);
+                          const fam = p.family_id ? familyById.get(p.family_id) : undefined;
                           const isMfg = fam ? fam.type === 'MANUFACTURED' : (p.product_type === 'MANUFACTURED' || !p.product_type);
                           return isMfg && (!selectedFormulationId || fam?.formulation_id !== selectedFormulationId);
                         });
@@ -1849,7 +1856,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                       if (selectedFormulationId) {
                         const familyById = new Map((families || []).map(f => [f.id, f]));
                         const hasLinked = products.some(p => {
-                          const fam = familyById.get(p.family_id);
+                          const fam = p.family_id ? familyById.get(p.family_id) : undefined;
                           return fam && fam.type === 'MANUFACTURED' && fam.formulation_id === selectedFormulationId;
                         });
                         if (!hasLinked) {

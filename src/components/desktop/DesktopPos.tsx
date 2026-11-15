@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   Search, 
   Plus, 
@@ -28,7 +28,10 @@ import {
   Banknote,
   Printer,
   RefreshCw,
-  Truck
+  Truck,
+  Image as ImageIcon,
+  Sparkles,
+  FileText
 } from 'lucide-react';
 import type { 
   Product, 
@@ -39,7 +42,7 @@ import type {
   RegisterSession,
   PackSize
 } from '../../types/index.js';
-import { calculateCartTotals, getProductPriceForCustomer, getProductPackPrice, calculateContainersNeeded, recalculateCartForCustomer, getPriceSourceLabel } from '../../utils/cart.js';
+import { calculateCartTotals, buildPaymentPayload, getProductPriceForCustomer, getProductPackPrice, calculateContainersNeeded, recalculateCartForCustomer, getPriceSourceLabel } from '../../utils/cart.js';
 import { formatMoney, roundMoney, sanitizeNumericInput } from '../../utils/formatters.js';
 import { playBeep, playErrorBeep, vibrateError } from '../../utils/audio.js';
 import { QuickAddModal } from '../shared/QuickAddModal.js';
@@ -53,12 +56,22 @@ import { ContainerTransactionModal } from '../backoffice/ContainerTransactionMod
 import { HeldCartsModal } from '../shared/HeldCartsModal.js';
 import { QuickPriceLookupModal } from '../shared/QuickPriceLookupModal.js';
 import { heldCartsService, type HeldCart, type PriceDiscrepancy } from '../../services/heldCartsService.js';
+import { isModuleEnabled } from '../../services/modules.js';
 
 import { scannerService } from '../../services/hardware/scanner.js';
 import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { BufferedNumberInput } from '../shared/BufferedNumberInput.js';
 import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
 import { getOrganizationType, subscribeShopInfo, type OrganizationType } from '../../services/shopInfo.js';
+
+const ScaleIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M12 3v18" />
+    <path d="M6 7l6-4 6 4" />
+    <path d="M3 13l3-6 3 6a3 3 0 0 1-6 0z" />
+    <path d="M15 13l3-6 3 6a3 3 0 0 1-6 0z" />
+  </svg>
+);
 
 const ItemDiscountInput: React.FC<{
   currentDiscount: number;
@@ -261,6 +274,28 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   }, []);
 
   const [orgType, setOrgType] = useState<OrganizationType>(() => getOrganizationType());
+  const [showImages, setShowImages] = useState<boolean>(() => {
+    return localStorage.getItem('jazira_pos_show_images') !== 'false';
+  });
+  const [simplePosMode, setSimplePosMode] = useState<boolean>(() => {
+    return localStorage.getItem('jazira_simple_pos_mode') === 'true';
+  });
+
+  const toggleShowImages = () => {
+    setShowImages(prev => {
+      const next = !prev;
+      localStorage.setItem('jazira_pos_show_images', String(next));
+      return next;
+    });
+  };
+
+  const toggleSimplePosMode = () => {
+    setSimplePosMode(prev => {
+      const next = !prev;
+      localStorage.setItem('jazira_simple_pos_mode', String(next));
+      return next;
+    });
+  };
 
   useEffect(() => {
     return subscribeShopInfo(info => {
@@ -298,6 +333,30 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   const [customerSearchTerm, setCustomerSearchTerm] = useState('');
   const [isCustomerDropdownOpen, setIsCustomerDropdownOpen] = useState(false);
   const customerDropdownRef = useRef<HTMLDivElement>(null);
+  const customerSearchInputRef = useRef<HTMLInputElement>(null);
+
+  // Inline Fast Checkout State (OmniPOS Hypermarket Model)
+  const [inlinePaymentMode, setInlinePaymentMode] = useState<'CASH' | 'CARD' | 'CREDIT'>('CASH');
+  const [cashTenderedInput, setCashTenderedInput] = useState<string>('');
+  const [isDirectSubmitting, setIsDirectSubmitting] = useState<boolean>(false);
+  const isDirectSubmittingRef = useRef<boolean>(false);
+  const [lastSaleNotification, setLastSaleNotification] = useState<{
+    receiptNumber: string;
+    totalTTC: number;
+    changeDue: number;
+    paymentMode: string;
+  } | null>(null);
+
+  // Live scale weight & stability
+  const [scaleNetWeight, setScaleNetWeight] = useState<number>(0.000);
+  const [isScaleStable, setIsScaleStable] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (lastSaleNotification) {
+      const timer = setTimeout(() => setLastSaleNotification(null), 6000);
+      return () => clearTimeout(timer);
+    }
+  }, [lastSaleNotification]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -326,7 +385,188 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     }
   }, [scanAlert]);
 
-  // Global POS Hotkeys (F1: Search, F2: Quick Add, F3: Price Lookup, F4: Refund, Space / F9: Checkout)
+  // Totals taking into account line discounts and global sale discount
+  const totals = calculateCartTotals(cart, saleDiscount);
+
+  const effectiveTendered = cashTenderedInput.trim() !== '' ? (parseFloat(cashTenderedInput) || 0) : totals.totalTTC;
+  const liveChangeDue = Math.max(0, roundMoney(effectiveTendered - totals.totalTTC));
+  const liveRemainingDue = Math.max(0, roundMoney(totals.totalTTC - effectiveTendered));
+
+  const quickCashOptions = useMemo(() => {
+    if (totals.totalTTC <= 0) return [];
+    const total = totals.totalTTC;
+    const options: { label: string; amount: number; change: number }[] = [];
+
+    // 1. Exact
+    options.push({
+      label: `Exact (${formatMoney(total)})`,
+      amount: total,
+      change: 0
+    });
+
+    // 2. Next whole Dinar if fractional
+    const ceilDinar = Math.ceil(total);
+    if (ceilDinar > total && ceilDinar <= total + 1) {
+      options.push({
+        label: `${ceilDinar.toFixed(3)} DT`,
+        amount: ceilDinar,
+        change: roundMoney(ceilDinar - total)
+      });
+    }
+
+    // 3. Next 5 Dinar step
+    const next5 = Math.ceil(total / 5) * 5;
+    if (next5 > total && !options.some(o => Math.abs(o.amount - next5) < 0.001)) {
+      options.push({
+        label: `${next5.toFixed(3)} DT`,
+        amount: next5,
+        change: roundMoney(next5 - total)
+      });
+    }
+
+    // 4. Next 10 Dinar step
+    const next10 = Math.ceil(total / 10) * 10;
+    if (next10 > total && !options.some(o => Math.abs(o.amount - next10) < 0.001) && options.length < 4) {
+      options.push({
+        label: `${next10.toFixed(3)} DT`,
+        amount: next10,
+        change: roundMoney(next10 - total)
+      });
+    }
+
+    // Common banknotes: 20, 50, 100
+    const notes = [20, 50, 100];
+    for (const n of notes) {
+      if (n > total && !options.some(o => Math.abs(o.amount - n) < 0.001) && options.length < 4) {
+        options.push({
+          label: `${n}.000 DT`,
+          amount: n,
+          change: roundMoney(n - total)
+        });
+      }
+    }
+
+    return options.slice(0, 4);
+  }, [totals.totalTTC]);
+
+  const handleDirectValidateSale = async () => {
+    if (isDirectSubmittingRef.current) return;
+    if (cart.length === 0) return;
+
+    if (!activeSession || activeSession.status !== 'OPEN') {
+      if (onOpenSessionModal) onOpenSessionModal();
+      return;
+    }
+
+    const total = totals.totalTTC;
+    let tenderPayload: any;
+
+    if (inlinePaymentMode === 'CASH') {
+      const cashGiven = cashTenderedInput.trim() !== '' ? (parseFloat(cashTenderedInput) || 0) : total;
+      if (cashGiven < total) {
+        setScanAlert({
+          type: 'error',
+          message: `Montant espèces insuffisant : ${formatMoney(cashGiven)} reçu pour un total de ${formatMoney(total)}.`
+        });
+        playErrorBeep();
+        return;
+      }
+      tenderPayload = buildPaymentPayload(total, cashGiven, 0, 0);
+    } else if (inlinePaymentMode === 'CARD') {
+      tenderPayload = buildPaymentPayload(total, 0, 0, 0, 0, total);
+    } else if (inlinePaymentMode === 'CREDIT') {
+      if (!selectedCustomer) {
+        setScanAlert({
+          type: 'error',
+          message: 'Veuillez sélectionner un client avec compte avant de valider une vente à crédit.'
+        });
+        playErrorBeep();
+        return;
+      }
+      tenderPayload = buildPaymentPayload(total, 0, 0, total);
+    }
+
+    isDirectSubmittingRef.current = true;
+    setIsDirectSubmitting(true);
+
+    try {
+      const salePayload = {
+        customer_id: selectedCustomer?.id || null,
+        items: cart.map(item => ({
+          product_id: item.product_id || null,
+          pack_size_id: item.selected_pack_size_id || null,
+          description: item.name,
+          quantity: item.quantity,
+          unit_price: item.unit_price,
+          pack_multiplier: item.pack_multiplier || 1,
+          is_quick_add: Boolean(item.is_quick_add),
+          discount_amount: item.discount_amount || 0,
+          container_type_id: item.container_type_id || null,
+          container_capacity_liters: item.container_capacity_liters || null,
+          loan_container: Boolean(item.loan_container)
+        })),
+        total_discount: saleDiscount,
+        subtotal_ht: totals.subtotalHT,
+        tva_amount: totals.tvaAmount,
+        total_ttc: totals.totalTTC,
+        cash_paid: tenderPayload.cash_paid,
+        cash_tendered: tenderPayload.cash_tendered !== undefined ? tenderPayload.cash_tendered : tenderPayload.cash_paid,
+        wallet_paid: tenderPayload.wallet_paid || 0,
+        credit_amount: tenderPayload.credit_amount || 0,
+        check_paid: tenderPayload.check_paid || 0,
+        card_paid: tenderPayload.card_paid || 0,
+        traite_paid: tenderPayload.traite_paid || 0,
+        transfer_paid: tenderPayload.transfer_paid || 0
+      };
+
+      const result = await onProcessSale(salePayload);
+      if (result) {
+        playBeep();
+        const change = Math.max(0, roundMoney((tenderPayload.cash_tendered || 0) - total));
+
+        // Auto pop cash drawer if cash
+        if (tenderPayload.cash_paid > 0) {
+          onPopDrawer();
+        }
+
+        // Print receipt
+        onPrintReceipt(result.sale_id);
+
+        // Notify cashier of completion with clear change
+        setLastSaleNotification({
+          receiptNumber: result.receipt_number,
+          totalTTC: total,
+          changeDue: change,
+          paymentMode: inlinePaymentMode
+        });
+
+        // Clear cart and reset state
+        setCart([]);
+        setSelectedCustomer(null);
+        setSaleDiscount(0);
+        setSaleDiscountInput('');
+        setCashTenderedInput('');
+        setPriceWarning(null);
+        onRefreshData();
+
+        setTimeout(() => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        }, 80);
+      }
+    } catch (err: any) {
+      playErrorBeep();
+      setScanAlert({
+        type: 'error',
+        message: err.message || 'Erreur lors de la validation directe de la vente'
+      });
+    } finally {
+      isDirectSubmittingRef.current = false;
+      setIsDirectSubmitting(false);
+    }
+  };
+
+  // Global POS Hotkeys (F1: Search, F2: Quick Add, F3: Price Lookup, F4: Client, F5: Refund, F8: Cash, F9: Card, F12 / Space: Checkout)
   useEffect(() => {
     const handlePosHotkeys = (e: KeyboardEvent) => {
       if (
@@ -358,6 +598,11 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         setIsPriceLookupOpen(true);
       } else if (e.key === 'F4') {
         e.preventDefault();
+        setIsCustomerDropdownOpen(true);
+        customerSearchInputRef.current?.focus();
+        customerSearchInputRef.current?.select();
+      } else if (e.key === 'F5') {
+        e.preventDefault();
         setIsRefundOpen(true);
       } else if (e.key === 'F6') {
         e.preventDefault();
@@ -365,9 +610,31 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       } else if (e.key === 'F7') {
         e.preventDefault();
         setIsSchoolBundleOpen(true);
-      } else if ((e.key === 'F9' || (e.key === ' ' && !isInput)) && cart.length > 0) {
+      } else if (e.key === 'F8') {
         e.preventDefault();
-        setIsCheckoutOpen(true);
+        setInlinePaymentMode('CASH');
+      } else if (e.key === 'F9') {
+        e.preventDefault();
+        setInlinePaymentMode('CARD');
+      } else if (e.key === 'F10') {
+        e.preventDefault();
+        if (selectedCustomer) {
+          setInlinePaymentMode('CREDIT');
+        } else {
+          setIsCustomerDropdownOpen(true);
+          customerSearchInputRef.current?.focus();
+        }
+      } else if (e.key === 'F11') {
+        e.preventDefault();
+        if (cart.length > 0) {
+          setIsCheckoutOpen(true);
+        }
+      } else if (e.key === 'F12') {
+        e.preventDefault();
+        handleDirectValidateSale();
+      } else if ((e.key === ' ' && !isInput) && cart.length > 0) {
+        e.preventDefault();
+        handleDirectValidateSale();
       } else if (e.key === '/' && !isInput) {
         e.preventDefault();
         searchInputRef.current?.focus();
@@ -388,14 +655,16 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     isContainerTxOpen,
     familyModalData.isOpen,
     isHeldCartsModalOpen,
-    isCreateCustomerOpen
+    isCreateCustomerOpen,
+    selectedCustomer,
+    inlinePaymentMode,
+    cashTenderedInput,
+    totals.totalTTC,
+    activeSession
   ]);
 
   // Extract unique categories
   const categories = ['ALL', ...Array.from(new Set(families.map(f => f.category || 'Other')))];
-
-  // Totals taking into account line discounts and global sale discount
-  const totals = calculateCartTotals(cart, saleDiscount);
 
   // Global Keyboard Wedge Scanner Listener
   useEffect(() => {
@@ -734,7 +1003,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex overflow-hidden bg-surface text-on-surface relative">
+    <div className="flex-1 min-h-0 flex flex-col overflow-hidden bg-surface text-on-surface relative">
       {/* Barcode Scan Notification Alert */}
       {scanAlert && (
         <div
@@ -764,8 +1033,138 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         </div>
       )}
 
-      {/* LEFT COLUMN: Products Browser (60% width) */}
-      <div className="w-7/12 flex flex-col border-r border-surface-container-high bg-surface-container-low overflow-hidden">
+      {/* TOP HARDWARE & FUNCTIONAL SHORTCUTS RIBBON (OmniPOS Hypermarket Model) */}
+      <div className="px-3 py-1.5 bg-surface-container border-b border-surface-container-high flex items-center justify-between gap-2 shrink-0 select-none overflow-x-auto text-xs">
+        {/* Left: Hardware Peripherals & Live Scale */}
+        <div className="flex items-center gap-3 shrink-0">
+          {/* Mettler Toledo CS300 Live Scale Indicator */}
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-surface-container-highest/60 font-mono text-[11px] shadow-xs">
+            <ScaleIcon className="w-3.5 h-3.5 text-secondary shrink-0" />
+            <span className="font-bold text-secondary">CS300</span>
+            <span className="text-on-surface-variant/60">•</span>
+            <span className="font-bold text-primary">{isScaleStable ? 'STABLE' : 'PESÉE'} : {scaleNetWeight.toFixed(3)} kg</span>
+            <span className="text-[10px] text-on-surface-variant hidden sm:inline">(Tare: 0.000)</span>
+          </div>
+
+          {/* Peripherals Status Badges */}
+          <div className="flex items-center gap-2 text-[11px]">
+            {/* Scanner Status */}
+            <div
+              className={`flex items-center gap-1 px-2 py-0.5 rounded font-semibold border ${
+                scannerHardwareConnected
+                  ? !isScannerPaused
+                    ? 'bg-primary/10 text-primary border-primary/30'
+                    : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
+                  : 'bg-surface-container-high text-on-surface-variant border-surface-container-highest'
+              }`}
+              title={scannerHardwareConnected ? (!isScannerPaused ? 'Scanner USB branché' : 'Scanner en pause') : 'Scanner déconnecté'}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${scannerHardwareConnected && !isScannerPaused ? 'bg-primary animate-pulse' : 'bg-on-surface-variant/50'}`} />
+              <span>SCAN: {scannerHardwareConnected ? (!isScannerPaused ? 'OK' : 'PAUSE') : 'DISPO'}</span>
+            </div>
+
+            {/* Printer 80mm Status */}
+            <div
+              className={`flex items-center gap-1 px-2 py-0.5 rounded font-semibold border ${
+                printerConnected
+                  ? 'bg-secondary/10 text-secondary border-secondary/30'
+                  : 'bg-surface-container-high text-on-surface-variant border-surface-container-highest'
+              }`}
+              title={printerConnected ? 'Imprimante thermique 80mm prête' : 'Imprimante non détectée'}
+            >
+              <Printer className="w-3 h-3 text-secondary" />
+              <span>TICKET 80mm</span>
+            </div>
+
+            {/* Cash Drawer Status */}
+            <div
+              onClick={onPopDrawer}
+              className={`flex items-center gap-1 px-2 py-0.5 rounded font-semibold border cursor-pointer hover:bg-surface-container-highest transition-colors ${
+                drawerConnected
+                  ? 'bg-primary/10 text-primary border-primary/30'
+                  : 'bg-surface-container-high text-on-surface-variant border-surface-container-highest'
+              }`}
+              title="Cliquer pour éjecter le tiroir-caisse"
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${drawerConnected ? 'bg-primary' : 'bg-on-surface-variant/50'}`} />
+              <span>TIROIR</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Tactile Function Key Chips */}
+        <div className="flex items-center gap-1 text-[11px] shrink-0 font-medium">
+          <button
+            type="button"
+            onClick={() => {
+              searchInputRef.current?.focus();
+              searchInputRef.current?.select();
+            }}
+            className="px-2 py-0.5 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest transition-colors"
+          >
+            <strong className="text-primary font-mono">[F1]</strong> Vente
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsQuickAddOpen(true)}
+            className="px-2 py-0.5 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest transition-colors"
+          >
+            <strong className="text-primary font-mono">[F2]</strong> Ajout
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsPriceLookupOpen(true)}
+            className="px-2 py-0.5 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest transition-colors"
+          >
+            <strong className="text-secondary font-mono">[F3]</strong> Vérif
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setIsCustomerDropdownOpen(true);
+              customerSearchInputRef.current?.focus();
+            }}
+            className="px-2 py-0.5 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest transition-colors"
+          >
+            <strong className="text-primary font-mono">[F4]</strong> Client
+          </button>
+          <button
+            type="button"
+            onClick={() => setInlinePaymentMode('CASH')}
+            className={`px-2 py-0.5 rounded border transition-colors ${
+              inlinePaymentMode === 'CASH'
+                ? 'bg-primary/20 text-primary border-primary font-bold'
+                : 'bg-surface-container-high hover:bg-surface-bright text-on-surface border-surface-container-highest'
+            }`}
+          >
+            <strong className="font-mono">[F8]</strong> Espèces
+          </button>
+          <button
+            type="button"
+            onClick={() => setInlinePaymentMode('CARD')}
+            className={`px-2 py-0.5 rounded border transition-colors ${
+              inlinePaymentMode === 'CARD'
+                ? 'bg-secondary/20 text-secondary border-secondary font-bold'
+                : 'bg-surface-container-high hover:bg-surface-bright text-on-surface border-surface-container-highest'
+            }`}
+          >
+            <strong className="font-mono">[F9]</strong> Carte
+          </button>
+          <button
+            type="button"
+            onClick={handleDirectValidateSale}
+            disabled={cart.length === 0}
+            className="px-2.5 py-0.5 rounded bg-primary-container text-on-primary-container hover:bg-primary border border-primary/40 font-bold transition-all shadow-xs disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <strong className="font-mono">[F12/↵]</strong> Valider
+          </button>
+        </div>
+      </div>
+
+      {/* MAIN TWO-COLUMN BODY */}
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        {/* LEFT COLUMN: Products Browser (60% width) */}
+        <div className="w-7/12 flex flex-col border-r border-surface-container-high bg-surface-container-low overflow-hidden">
         {/* Top Filter Bar */}
         <div className="p-3 border-b border-surface-container-high space-y-2.5 bg-surface-container/60">
           <div className="flex items-center gap-2">
@@ -822,47 +1221,81 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
               </span>
             </div>
 
-            {/* Camera Scan Button */}
+            {/* Mode Simple Toggle Button */}
             <button
-              onClick={() => setIsCameraOpen(true)}
-              title="Scanner code-barres caméra"
-              className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-on-surface font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
+              onClick={toggleSimplePosMode}
+              title={simplePosMode ? "Désactiver le mode caisse simplifiée" : "Activer le mode caisse simplifiée (ultra-rapide)"}
+              className={`flex items-center gap-1 font-semibold px-2.5 py-2 rounded-xl text-xs border transition-colors shrink-0 ${
+                simplePosMode
+                  ? 'bg-primary/20 text-primary border-primary/40 shadow-[0_0_12px_rgba(78,222,163,0.25)]'
+                  : 'bg-surface-container hover:bg-surface-container-high text-on-surface border-surface-container-high'
+              }`}
             >
-              <Camera className="w-3.5 h-3.5 text-on-surface-variant" />
-              <span className="hidden xl:inline">Caméra</span>
+              <Sparkles className="w-3.5 h-3.5 text-primary" />
+              <span className="hidden xl:inline">{simplePosMode ? 'Simple [Actif]' : 'Mode Simple'}</span>
             </button>
 
-            {/* Quick Price/Stock Lookup Button */}
+            {/* Thumbnail Image Toggle Button */}
             <button
-              onClick={() => setIsPriceLookupOpen(true)}
-              title="Vérifier prix et stock [F3 / Ctrl+L]"
-              className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-secondary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
+              onClick={toggleShowImages}
+              title={showImages ? "Masquer les images des produits" : "Afficher les images des produits"}
+              className={`flex items-center gap-1 font-semibold px-2.5 py-2 rounded-xl text-xs border transition-colors shrink-0 ${
+                showImages
+                  ? 'bg-surface-container hover:bg-surface-container-high text-primary border-surface-container-high'
+                  : 'bg-surface-container hover:bg-surface-container-high text-on-surface-variant border-surface-container-high opacity-70'
+              }`}
             >
-              <HelpCircle className="w-3.5 h-3.5 text-secondary" />
-              <span className="hidden xl:inline">Vérif Prix [F3]</span>
+              <ImageIcon className="w-3.5 h-3.5 text-on-surface-variant" />
+              <span className="hidden xl:inline">{showImages ? 'Photos ON' : 'Photos OFF'}</span>
             </button>
 
-            {/* Quick Photocopies / Print Button */}
-            {orgType !== 'DETERGENT' && orgType !== 'RESTAURANT' && (
-              <button
-                onClick={() => setIsQuickCopyOpen(true)}
-                title="Photocopies & Tirages [F6]"
-                className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-tertiary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-              >
-                <Copy className="w-3.5 h-3.5 text-tertiary" />
-                <span className="hidden xl:inline">Copies [F6]</span>
-              </button>
+            {!simplePosMode && (
+              <>
+                {/* Camera Scan Button */}
+                <button
+                  onClick={() => setIsCameraOpen(true)}
+                  title="Scanner code-barres caméra"
+                  className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-on-surface font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
+                >
+                  <Camera className="w-3.5 h-3.5 text-on-surface-variant" />
+                  <span className="hidden xl:inline">Caméra</span>
+                </button>
+
+                {/* Quick Price/Stock Lookup Button */}
+                <button
+                  onClick={() => setIsPriceLookupOpen(true)}
+                  title="Vérifier prix et stock [F3 / Ctrl+L]"
+                  className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-secondary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
+                >
+                  <HelpCircle className="w-3.5 h-3.5 text-secondary" />
+                  <span className="hidden xl:inline">Vérif Prix [F3]</span>
+                </button>
+
+                {/* Quick Photocopies / Print Button */}
+                {isModuleEnabled('bookshop') && (
+                  <button
+                    onClick={() => setIsQuickCopyOpen(true)}
+                    title="Photocopies & Tirages [F6]"
+                    className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-tertiary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
+                  >
+                    <Copy className="w-3.5 h-3.5 text-tertiary" />
+                    <span className="hidden xl:inline">Copies [F6]</span>
+                  </button>
+                )}
+
+                {/* Quick Packs / Lots Promotionnels Button */}
+                {(isModuleEnabled('bookshop') || isModuleEnabled('reseller') || isModuleEnabled('inventory')) && (
+                  <button
+                    onClick={() => setIsSchoolBundleOpen(true)}
+                    title="Packs & Lots Promotionnels [F7]"
+                    className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-primary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
+                  >
+                    <Package className="w-3.5 h-3.5 text-primary" />
+                    <span className="hidden xl:inline">Packs [F7]</span>
+                  </button>
+                )}
+              </>
             )}
-
-            {/* Quick Packs / Lots Promotionnels Button */}
-            <button
-              onClick={() => setIsSchoolBundleOpen(true)}
-              title="Packs & Lots Promotionnels [F7]"
-              className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-primary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-            >
-              <Package className="w-3.5 h-3.5 text-primary" />
-              <span className="hidden xl:inline">Packs [F7]</span>
-            </button>
 
             {/* Quick Add Button */}
             <button
@@ -873,14 +1306,16 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
               <span>Ajout Rapide</span>
             </button>
 
-            {/* Returns / Refund Button */}
-            <button
-              onClick={() => setIsRefundOpen(true)}
-              className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-tertiary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden xl:inline">Retours</span>
-            </button>
+            {!simplePosMode && (
+              /* Returns / Refund Button */
+              <button
+                onClick={() => setIsRefundOpen(true)}
+                className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-tertiary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-tertiary" />
+                <span className="hidden xl:inline">Retours</span>
+              </button>
+            )}
           </div>
 
           {/* Category Tabs (Tactile Pills) */}
@@ -912,43 +1347,69 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
               >
                 <div>
                   {/* Visual card header */}
-                  <div className="relative w-full h-24 rounded-lg overflow-hidden mb-2.5 bg-surface-container-lowest flex items-center justify-center border border-surface-container-highest/40">
-                    {group.products.find(p => p.image_url)?.image_url ? (
-                      <img
-                        src={group.products.find(p => p.image_url)!.image_url!}
-                        alt={group.familyName}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <Package className="w-8 h-8 text-on-surface-variant/30 group-hover:scale-110 group-hover:text-primary transition-all duration-300" />
-                    )}
-                    <span
-                      className={`absolute top-1.5 right-1.5 text-pos-badge font-bold px-2 py-0.5 rounded-full flex items-center gap-1 backdrop-blur-md ${
-                        group.totalStock <= 0
-                          ? 'bg-error-container/80 text-error border border-error/30'
-                          : group.hasLowStock
-                          ? 'bg-tertiary-container/40 text-tertiary border border-tertiary/30'
-                          : 'bg-surface-container-lowest/80 text-primary border border-primary/20'
-                      }`}
-                      title="Stock disponible"
-                    >
-                      {group.hasLowStock && group.totalStock > 0 && <span className="w-1.5 h-1.5 rounded-full bg-tertiary animate-ping" />}
-                      {group.totalStock <= 0 ? 'Rupture' : `Stock: ${group.totalStock}`}
-                    </span>
-                  </div>
+                  {showImages ? (
+                    <div className="relative w-full h-24 rounded-lg overflow-hidden mb-2.5 bg-surface-container-lowest flex items-center justify-center border border-surface-container-highest/40">
+                      {group.products.find(p => p.image_url)?.image_url ? (
+                        <img
+                          src={group.products.find(p => p.image_url)!.image_url!}
+                          alt={group.familyName}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <Package className="w-8 h-8 text-on-surface-variant/30 group-hover:scale-110 group-hover:text-primary transition-all duration-300" />
+                      )}
+                      <span
+                        className={`absolute top-1.5 right-1.5 text-pos-badge font-bold px-2 py-0.5 rounded-full flex items-center gap-1 backdrop-blur-md ${
+                          group.totalStock <= 0
+                            ? 'bg-error-container/80 text-error border border-error/30'
+                            : group.hasLowStock
+                            ? 'bg-tertiary-container/40 text-tertiary border border-tertiary/30'
+                            : 'bg-surface-container-lowest/80 text-primary border border-primary/20'
+                        }`}
+                        title="Stock disponible"
+                      >
+                        {group.hasLowStock && group.totalStock > 0 && <span className="w-1.5 h-1.5 rounded-full bg-tertiary animate-ping" />}
+                        {group.totalStock <= 0 ? 'Rupture' : `Stock: ${group.totalStock}`}
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[10px] text-primary uppercase font-bold tracking-wider truncate max-w-[100px]">
+                        {group.category || 'Général'}
+                      </span>
+                      <span
+                        className={`text-pos-badge font-bold px-1.5 py-0.5 rounded ${
+                          group.totalStock <= 0
+                            ? 'bg-error-container/80 text-error border border-error/30'
+                            : group.hasLowStock
+                            ? 'bg-tertiary-container/40 text-tertiary border border-tertiary/30'
+                            : 'bg-surface-container-lowest text-primary border border-primary/20'
+                        }`}
+                      >
+                        {group.totalStock <= 0 ? 'Rupture' : `Stock: ${group.totalStock}`}
+                      </span>
+                    </div>
+                  )}
 
-                  <div className="flex items-start justify-between gap-1 mb-1">
-                    <span className="text-[10px] text-primary uppercase font-bold tracking-wider">
-                      {group.category || 'Général'}
-                    </span>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <div className="flex items-center gap-1 min-w-0">
+                      {group.products.length === 1 && group.products[0]?.barcode && (
+                        <span className="text-[9px] font-mono font-bold bg-surface-container-highest text-on-surface-variant px-1 py-0.2 rounded border border-surface-container-high shrink-0">
+                          PLU {group.products[0].barcode.slice(-4)}
+                        </span>
+                      )}
+                      <span className="text-[10px] text-primary uppercase font-bold tracking-wider truncate">
+                        {group.category || 'Général'}
+                      </span>
+                    </div>
                     {group.products.length > 1 ? (
-                      <span className="text-pos-badge font-extrabold bg-primary/10 text-primary border border-primary/30 px-1.5 py-0.5 rounded">
+                      <span className="text-pos-badge font-extrabold bg-primary/10 text-primary border border-primary/30 px-1.5 py-0.5 rounded shrink-0">
                         {group.products.length} tailles
                       </span>
                     ) : (
                       group.products[0]?.size_label && (
-                        <span className="text-pos-badge font-extrabold bg-surface-container-high text-on-surface-variant px-1.5 py-0.5 rounded">
+                        <span className="text-pos-badge font-extrabold bg-surface-container-high text-on-surface-variant px-1.5 py-0.5 rounded shrink-0">
                           {group.products[0].size_label}
                         </span>
                       )
@@ -1133,8 +1594,9 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                 <div className="relative flex-1">
                   <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none" />
                   <input
+                    ref={customerSearchInputRef}
                     type="text"
-                    placeholder="Rechercher client (nom, tél...)"
+                    placeholder="Rechercher client (nom, tél... [F4])"
                     value={customerSearchTerm}
                     onChange={e => {
                       setCustomerSearchTerm(e.target.value);
@@ -1206,6 +1668,42 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
               </div>
             )}
           </div>
+        </div>
+
+        {/* Sale Completion Notification Toast */}
+        {lastSaleNotification && (
+          <div className="mx-3 mt-2 p-3 rounded-xl bg-primary-container text-on-primary-container border border-primary/40 shadow-xl flex items-center justify-between gap-2 animate-in fade-in slide-in-from-top-2 duration-200">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-on-primary-container shrink-0" />
+              <div>
+                <div className="text-xs font-bold">
+                  Vente #{lastSaleNotification.receiptNumber} validée !
+                </div>
+                <div className="text-[11px] opacity-90">
+                  Total : {formatMoney(lastSaleNotification.totalTTC)}
+                  {lastSaleNotification.changeDue > 0 && (
+                    <span className="font-extrabold underline ml-1.5 text-on-primary-container">
+                      • RENDU : {formatMoney(lastSaleNotification.changeDue)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLastSaleNotification(null)}
+              className="p-1 rounded-lg hover:bg-black/20 text-on-primary-container"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Cart Item Column Headers */}
+        <div className="grid grid-cols-12 gap-1 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant border-b border-surface-container-high bg-surface-container/60 shrink-0 select-none">
+          <span className="col-span-6">Désignation</span>
+          <span className="col-span-3 text-center">Quantité</span>
+          <span className="col-span-3 text-right">P.U / Total</span>
         </div>
 
         {/* Cart Item Rows */}
@@ -1497,73 +1995,196 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
             )}
           </div>
 
-          {/* Subtotals */}
-          <div className="space-y-1 text-xs text-on-surface-variant">
-            <div className="flex justify-between items-center">
+          {/* Subtotals & Taxes Breakdown (OmniPOS Tax Ribbon) */}
+          <div className="space-y-1.5 text-xs text-on-surface-variant border-t border-surface-container-high/60 pt-2">
+            <div className="flex justify-between items-center text-[11px] pb-1 border-b border-surface-container-high/40">
               <span>Articles ({totals.itemCount} items / {totals.totalPieces} pcs)</span>
               <span className="font-mono text-on-surface font-semibold">{formatMoney(totals.rawTotalTTC)}</span>
             </div>
+            <div className="grid grid-cols-2 gap-2 text-[11px] pb-1 border-b border-surface-container-high/40">
+              <div className="flex justify-between items-center">
+                <span>Sous-total HT :</span>
+                <span className="font-mono text-on-surface font-semibold">{formatMoney(totals.subtotalHT)}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <span>TVA (19%) :</span>
+                <span className="font-mono text-on-surface font-semibold">{formatMoney(totals.tvaAmount)}</span>
+              </div>
+            </div>
+
             {totals.totalDiscount > 0 && (
-              <div className="flex justify-between text-primary font-semibold">
-                <span>Total Remises:</span>
+              <div className="flex justify-between text-primary font-semibold text-[11px]">
+                <span>Total Remises appliquées :</span>
                 <span className="font-mono">-{formatMoney(totals.totalDiscount)}</span>
               </div>
             )}
-            <div className="flex justify-between items-baseline pt-2 border-t border-surface-container-high">
+
+            <div className="flex justify-between items-baseline pt-1">
               <div>
-                <span className="text-xs font-bold text-on-surface-variant block uppercase tracking-wider">
-                  Total Net à Payer
+                <span className="text-xs font-extrabold text-on-surface-variant block uppercase tracking-wider">
+                  Total Net TTC à Payer
                 </span>
-                <span className="text-[10px] text-primary">Dont {totals.totalPieces} pièces</span>
+                <span className="text-[10px] text-primary font-medium">
+                  {totals.itemCount} articles • {totals.totalPieces} pièces
+                </span>
               </div>
-              <span className="cart-grand-total font-headline text-2xl font-bold text-primary font-mono tabular-nums tracking-tight">
+              <span className="cart-grand-total font-headline text-3xl font-extrabold text-primary font-mono tabular-nums tracking-tight">
                 {formatMoney(totals.totalTTC)}
               </span>
             </div>
           </div>
 
-          {/* Quick Tender Grid */}
-          <div className="grid grid-cols-4 gap-1.5 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                if (cart.length > 0 && activeSession?.status === 'OPEN') setIsCheckoutOpen(true);
-              }}
-              className="flex flex-col items-center justify-center py-2 px-1 rounded-lg bg-surface-container hover:bg-surface-container-high active:scale-95 text-on-surface transition-all border border-surface-container-high/60 shadow-xs"
-            >
-              <CreditCard className="w-4 h-4 text-primary mb-0.5" />
-              <span className="text-[10px] font-semibold">Carte / Sans C.</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (cart.length > 0 && activeSession?.status === 'OPEN') setIsCheckoutOpen(true);
-              }}
-              className="flex flex-col items-center justify-center py-2 px-1 rounded-lg bg-surface-container hover:bg-surface-container-high active:scale-95 text-on-surface transition-all border border-surface-container-high/60 shadow-xs"
-            >
-              <Banknote className="w-4 h-4 text-tertiary mb-0.5" />
-              <span className="text-[10px] font-semibold">Espèces</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (cart.length > 0 && activeSession?.status === 'OPEN') setIsCheckoutOpen(true);
-              }}
-              className="flex flex-col items-center justify-center py-2 px-1 rounded-lg bg-surface-container hover:bg-surface-container-high active:scale-95 text-on-surface transition-all border border-surface-container-high/60 shadow-xs"
-            >
-              <Wallet className="w-4 h-4 text-secondary mb-0.5" />
-              <span className="text-[10px] font-semibold">Portefeuille</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (cart.length > 0 && activeSession?.status === 'OPEN') setIsCheckoutOpen(true);
-              }}
-              className="flex flex-col items-center justify-center py-2 px-1 rounded-lg bg-surface-container hover:bg-surface-container-high active:scale-95 text-on-surface transition-all border border-surface-container-high/60 shadow-xs"
-            >
-              <RotateCcw className="w-4 h-4 text-on-surface-variant mb-0.5" />
-              <span className="text-[10px] font-semibold">Mixte / Split</span>
-            </button>
+          {/* INLINE PAYMENT TENDER PANEL (Direct Hypermarket Fast Checkout) */}
+          <div className="space-y-2 pt-1 border-t border-surface-container-high/80">
+            {/* Payment Mode Selector Tabs */}
+            <div className="grid grid-cols-4 gap-1.5">
+              <button
+                type="button"
+                onClick={() => setInlinePaymentMode('CASH')}
+                className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all border shadow-xs btn-tactile ${
+                  inlinePaymentMode === 'CASH'
+                    ? 'bg-primary-container text-on-primary-container border-primary font-bold shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                    : 'bg-surface-container text-on-surface hover:bg-surface-container-high border-surface-container-high'
+                }`}
+              >
+                <Banknote className="w-4 h-4 mb-0.5 text-primary" />
+                <span className="text-[10px] font-semibold">Espèces [F8]</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setInlinePaymentMode('CARD')}
+                className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all border shadow-xs btn-tactile ${
+                  inlinePaymentMode === 'CARD'
+                    ? 'bg-primary-container text-on-primary-container border-primary font-bold shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                    : 'bg-surface-container text-on-surface hover:bg-surface-container-high border-surface-container-high'
+                }`}
+              >
+                <CreditCard className="w-4 h-4 mb-0.5 text-secondary" />
+                <span className="text-[10px] font-semibold">Carte [F9]</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedCustomer) {
+                    setInlinePaymentMode('CREDIT');
+                  } else {
+                    setIsCustomerDropdownOpen(true);
+                    customerSearchInputRef.current?.focus();
+                  }
+                }}
+                className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all border shadow-xs btn-tactile ${
+                  inlinePaymentMode === 'CREDIT'
+                    ? 'bg-tertiary-container text-on-tertiary border-tertiary font-bold shadow-[0_0_12px_rgba(245,158,11,0.25)]'
+                    : 'bg-surface-container text-on-surface hover:bg-surface-container-high border-surface-container-high'
+                }`}
+                title={selectedCustomer ? "Vente à crédit sur le compte client [F10]" : "Sélectionner d'abord un client pour le crédit"}
+              >
+                <Wallet className="w-4 h-4 mb-0.5 text-tertiary" />
+                <span className="text-[10px] font-semibold">Crédit [F10]</span>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Chèque/Traite..."
+                onClick={() => {
+                  if (cart.length > 0 && activeSession?.status === 'OPEN') {
+                    setIsCheckoutOpen(true);
+                  }
+                }}
+                className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-surface-container text-on-surface hover:bg-surface-container-high border border-surface-container-high transition-all shadow-xs btn-tactile"
+                title="Ouvrir le formulaire complet pour Chèques, Traites, Virements ou règlements mixtes [F11]"
+              >
+                <FileText className="w-4 h-4 mb-0.5 text-on-surface-variant" />
+                <span className="text-[10px] font-semibold">Chèque/Traite...</span>
+              </button>
+            </div>
+
+            {/* CONDITIONAL TENDER INPUTS BASED ON INLINE PAYMENT MODE */}
+            {inlinePaymentMode === 'CASH' && (
+              <div className="space-y-1.5">
+                {/* Fast Tender Shortcut Buttons */}
+                <div className="grid grid-cols-4 gap-1.5">
+                  {quickCashOptions.map((opt, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setCashTenderedInput(opt.amount.toFixed(3))}
+                      className={`py-1.5 px-1 rounded-lg text-xs font-mono font-bold border transition-all text-center flex flex-col items-center justify-center btn-tactile ${
+                        Math.abs(effectiveTendered - opt.amount) < 0.001
+                          ? 'bg-primary/25 text-primary border-primary shadow-xs'
+                          : 'bg-surface-container text-on-surface hover:bg-surface-container-high border-surface-container-high'
+                      }`}
+                    >
+                      <span className="truncate w-full">{opt.label}</span>
+                      {opt.change > 0 && (
+                        <span className="text-[9px] text-primary/80 font-normal">
+                          Rendu: {formatMoney(opt.change)}
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Custom Tender Input & Real-Time Change / Remaining Display */}
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 flex items-center gap-1.5 bg-surface-container border border-surface-container-high rounded-xl px-2.5 py-1.5">
+                    <span className="text-[11px] font-bold text-on-surface-variant shrink-0">Reçu:</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      value={cashTenderedInput}
+                      onFocus={e => e.target.select()}
+                      onChange={e => setCashTenderedInput(sanitizeNumericInput(e.target.value))}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleDirectValidateSale();
+                        }
+                      }}
+                      placeholder={totals.totalTTC.toFixed(3)}
+                      className="w-full text-xs font-mono font-bold text-on-surface bg-transparent focus:outline-none text-right"
+                    />
+                    <span className="text-[10px] font-mono text-on-surface-variant shrink-0">DT</span>
+                  </div>
+
+                  <div className={`flex-1 flex items-center justify-between px-3 py-1.5 rounded-xl border font-mono text-xs font-bold ${
+                    effectiveTendered >= totals.totalTTC
+                      ? 'bg-primary-container/20 text-primary border-primary/40'
+                      : 'bg-tertiary-container/20 text-tertiary border-tertiary/40'
+                  }`}>
+                    <span className="text-[10px] font-sans uppercase font-bold">
+                      {effectiveTendered >= totals.totalTTC ? 'Rendu:' : 'Reste:'}
+                    </span>
+                    <span className="text-sm tabular-nums">
+                      {formatMoney(effectiveTendered >= totals.totalTTC ? liveChangeDue : liveRemainingDue)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {inlinePaymentMode === 'CARD' && (
+              <div className="p-2.5 rounded-xl bg-surface-container border border-surface-container-high flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2 text-secondary font-semibold">
+                  <CreditCard className="w-4 h-4 text-secondary" />
+                  <span>Terminal TPE / Carte Bancaire (Paiement direct)</span>
+                </div>
+                <span className="font-mono font-bold text-on-surface">{formatMoney(totals.totalTTC)}</span>
+              </div>
+            )}
+
+            {inlinePaymentMode === 'CREDIT' && (
+              <div className="p-2.5 rounded-xl bg-tertiary-container/20 border border-tertiary-container/40 flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2 text-tertiary font-semibold">
+                  <Wallet className="w-4 h-4 text-tertiary" />
+                  <span>Crédit sur compte : {selectedCustomer?.name || 'Client requis'}</span>
+                </div>
+                <span className="font-mono font-bold text-tertiary">{formatMoney(totals.totalTTC)}</span>
+              </div>
+            )}
           </div>
 
           {/* Closed Register Notice */}
@@ -1583,36 +2204,48 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
             </div>
           )}
 
-          {/* Glowing Checkout Button */}
+          {/* GIANT DIRECT CHECKOUT BUTTON (VALIDER & ENCAISSER) */}
           <button
-            disabled={cart.length === 0}
-            onClick={() => {
-              if (!activeSession || activeSession.status !== 'OPEN') {
-                if (onOpenSessionModal) onOpenSessionModal();
-                return;
-              }
-              setIsCheckoutOpen(true);
-            }}
-            className={`group relative w-full h-12 font-headline font-bold rounded-xl transition-all flex items-center justify-between px-4 btn-tactile ${
+            disabled={cart.length === 0 || isDirectSubmitting}
+            onClick={handleDirectValidateSale}
+            className={`group relative w-full h-14 font-headline font-bold rounded-xl transition-all flex items-center justify-between px-4 btn-tactile shadow-lg ${
               cart.length === 0
                 ? 'bg-surface-container-high text-on-surface-variant/40 cursor-not-allowed shadow-none'
-                : !activeSession
+                : !activeSession || activeSession.status !== 'OPEN'
                 ? 'bg-tertiary-container hover:bg-tertiary text-on-tertiary shadow-[0_0_20px_rgba(245,158,11,0.25)]'
                 : 'bg-primary-container hover:bg-primary active:scale-[0.99] text-on-primary-container shadow-[0_0_24px_rgba(16,185,129,0.35)]'
             }`}
           >
-            <div className="flex items-center gap-2">
-              <Check className="w-5 h-5 group-hover:scale-110 transition-transform" />
-              <span className="text-sm font-bold">
-                {!activeSession ? 'Ouvrir la caisse pour encaisser' : 'Encaisser'}
-              </span>
+            <div className="flex items-center gap-2.5">
+              {isDirectSubmitting ? (
+                <RefreshCw className="w-5 h-5 animate-spin" />
+              ) : (
+                <Check className="w-5 h-5 group-hover:scale-110 transition-transform" />
+              )}
+              <div className="flex flex-col text-left">
+                <span className="text-sm font-bold leading-tight">
+                  {!activeSession || activeSession.status !== 'OPEN'
+                    ? 'Ouvrir la caisse pour encaisser'
+                    : isDirectSubmitting
+                    ? 'Encaissement en cours...'
+                    : 'Valider & Encaisser [Entrée / F12]'}
+                </span>
+                <span className="text-[10px] opacity-80 font-normal">
+                  {inlinePaymentMode === 'CASH'
+                    ? `Espèces • ${effectiveTendered >= totals.totalTTC ? `Rendu: ${formatMoney(liveChangeDue)}` : 'Montant incomplet'}`
+                    : inlinePaymentMode === 'CARD'
+                    ? 'Carte bancaire / TPE sans rendu'
+                    : `Crédit au compte • ${selectedCustomer?.name || 'Sans client'}`}
+                </span>
+              </div>
             </div>
-            <span className="font-headline font-bold text-lg tabular-nums">
+            <span className="font-headline font-bold text-xl tabular-nums">
               {formatMoney(totals.totalTTC)}
             </span>
           </button>
         </div>
       </div>
+    </div>
 
       {/* Shared Modals */}
       <QuickAddModal
@@ -1694,9 +2327,16 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
             credit_amount: tender.credit_amount,
             check_paid: tender.check_paid || 0,
             card_paid: tender.card_paid || 0,
+            traite_paid: tender.traite_paid || 0,
+            transfer_paid: tender.transfer_paid || 0,
             check_number: tender.check_number || null,
             check_bank: tender.check_bank || null,
             check_due_date: tender.check_due_date || null,
+            traite_number: tender.traite_number || null,
+            traite_bank: tender.traite_bank || null,
+            traite_due_date: tender.traite_due_date || null,
+            transfer_reference: tender.transfer_reference || null,
+            transfer_bank: tender.transfer_bank || null,
             card_reference: tender.card_reference || null
           };
           const result = await onProcessSale(salePayload);

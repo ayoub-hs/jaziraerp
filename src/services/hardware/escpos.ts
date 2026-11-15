@@ -265,6 +265,8 @@ export interface ZReportSessionData {
     total_sales_ttc: number;
     cash_paid: number;
     check_paid: number;
+    traite_paid?: number;
+    transfer_paid?: number;
     card_paid: number;
     wallet_paid: number;
     credit_amount: number;
@@ -412,6 +414,12 @@ export function formatZReport(
     builder.twoColumns('  Especes:', formatMoney(sessionData.payments.cash_paid));
     if (sessionData.payments.check_paid > 0) {
       builder.twoColumns('  Cheque:', formatMoney(sessionData.payments.check_paid));
+    }
+    if (sessionData.payments.traite_paid && sessionData.payments.traite_paid > 0) {
+      builder.twoColumns('  Traite:', formatMoney(sessionData.payments.traite_paid));
+    }
+    if (sessionData.payments.transfer_paid && sessionData.payments.transfer_paid > 0) {
+      builder.twoColumns('  Virement:', formatMoney(sessionData.payments.transfer_paid));
     }
     if (sessionData.payments.card_paid > 0) {
       builder.twoColumns('  Carte Bancaire:', formatMoney(sessionData.payments.card_paid));

@@ -49,3 +49,9 @@ At the end, if you found a non-obvious project fact (a command, gotcha, or conve
 - **Blind Cash Count Invariant:** The expected cash amount and discrepancy must remain strictly hidden until the cashier enters the physical cash count and clicks confirm/finalize.
 - **Lumina Dark Theme Tokens:** Use design tokens (`bg-surface`, `bg-surface-container`, `text-on-surface`, `border-surface-container-highest/60`) for application UI. Never hardcode white backgrounds for modal dialogs.
 - **Print Isolation:** All printable documents (Rapport Z thermal receipts, factures A4, bons de livraison, fiches de préparation, certificats de retenue) must render on pure white backgrounds (`print:bg-white`, `print:text-black`, `.printable-document`, `.printable-receipt`, `.printable-slip`) during browser printing and PDF generation.
+- **Product & SKU Model Invariant (Keep It Simple):**
+  - A family has no stock, price or barcode of its own. It only groups SKUs and gives each one a variant label like “1L”.
+  - An item with no family is a normal item. A grocery item like salt or a lighter stays standalone, and nobody is forced to invent a family for it.
+  - Scanning always resolves to a SKU, so checkout never touches families.
+  - Stock, cost, low-stock alerts and reports all work per SKU. A family total is just a sum for display.
+  - A family is created only when you want one tile with a size picker, or when you want to see sales by product across sizes. Otherwise leave it off.

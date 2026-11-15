@@ -9,7 +9,8 @@ const MAX_LENGTHS: Record<string, number> = {
   shop_address: 120,
   shop_phone: 30,
   tax_id: 30,
-  organization_type: 50
+  organization_type: 50,
+  enabled_modules: 1000
 };
 
 const WHITELIST_KEYS = [
@@ -20,7 +21,8 @@ const WHITELIST_KEYS = [
   'tax_id',
   'organization_type',
   'default_retail_markup_percent',
-  'default_wholesale_markup_percent'
+  'default_wholesale_markup_percent',
+  'enabled_modules'
 ] as const;
 
 export interface ShopSettings {
@@ -32,12 +34,13 @@ export interface ShopSettings {
   organization_type: string;
   default_retail_markup_percent: string;
   default_wholesale_markup_percent: string;
+  enabled_modules: string;
 }
 
 export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   const rows: any[] = db.prepare(`
     SELECT key, value FROM settings 
-    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'organization_type', 'default_retail_markup_percent', 'default_wholesale_markup_percent')
+    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'organization_type', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'enabled_modules')
   `).all();
 
   const settings: ShopSettings = {
@@ -48,7 +51,17 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     tax_id: '',
     organization_type: 'DETERGENT',
     default_retail_markup_percent: '',
-    default_wholesale_markup_percent: ''
+    default_wholesale_markup_percent: '',
+    enabled_modules: JSON.stringify([
+      'inventory',
+      'manufacturing',
+      'bookshop',
+      'reseller',
+      'restaurant',
+      'commercial_paper',
+      'treasury',
+      'tej_withholding'
+    ])
   };
 
   for (const row of rows) {
@@ -124,7 +137,7 @@ settingsRouter.get('/shop', (req: Request, res: Response) => {
 });
 
 // PUT /api/settings/shop - updates shop settings (whitelist 5 keys, string required, trims, max length check)
-settingsRouter.put('/shop', (req: Request, res: Response) => {
+const handleShopSettingsUpdate = (req: Request, res: Response) => {
   const db = getDb();
   const body = req.body;
 
@@ -163,6 +176,17 @@ settingsRouter.put('/shop', (req: Request, res: Response) => {
           res.status(400).json({ error: `Field "${key}" must be a number between 0 and 1000` });
           return;
         }
+      } else if (key === 'enabled_modules') {
+        let stringified = '';
+        if (Array.isArray(val)) {
+          stringified = JSON.stringify(val);
+        } else if (typeof val === 'string') {
+          stringified = val.trim();
+        } else {
+          res.status(400).json({ error: `Field "${key}" must be an array or string` });
+          return;
+        }
+        updates[key] = stringified;
       } else {
         if (typeof val !== 'string') {
           res.status(400).json({ error: `Field "${key}" must be a string` });
@@ -195,7 +219,10 @@ settingsRouter.put('/shop', (req: Request, res: Response) => {
   updateTx(updates);
 
   res.json(getShopSettingsFromDb(db));
-});
+};
+
+settingsRouter.put('/shop', handleShopSettingsUpdate);
+settingsRouter.post('/shop', handleShopSettingsUpdate);
 
 // GET /api/settings/storage - get external backup storage config
 settingsRouter.get('/storage', (req: Request, res: Response) => {

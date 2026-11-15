@@ -108,9 +108,16 @@ export interface CreateSaleInput {
   card_paid?: number | string;
   wallet_paid?: number | string;
   credit_amount?: number | string;
+  traite_paid?: number | string;
+  transfer_paid?: number | string;
   check_number?: string | null;
   check_bank?: string | null;
   card_reference?: string | null;
+  traite_number?: string | null;
+  traite_bank?: string | null;
+  traite_due_date?: string | null;
+  transfer_reference?: string | null;
+  transfer_bank?: string | null;
   cashier_id?: string | null;
   cashier_name?: string | null;
   /** Optional online idempotency claim, already inserted by the HTTP route. */
@@ -132,10 +139,18 @@ export interface CreateSaleResult {
   card_paid: number;
   wallet_paid: number;
   credit_amount: number;
+  traite_paid: number;
+  transfer_paid: number;
   change_given: number;
   check_number: string | null;
   check_bank: string | null;
   card_reference: string | null;
+  traite_number: string | null;
+  traite_bank: string | null;
+  traite_due_date: string | null;
+  transfer_reference: string | null;
+  transfer_bank: string | null;
+  transfer_status: string;
   cashier_id: string | null;
   cashier_name: string | null;
   open_cash_drawer: boolean;
@@ -159,9 +174,16 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     card_paid = 0,
     wallet_paid = 0,
     credit_amount = 0,
+    traite_paid = 0,
+    transfer_paid = 0,
     check_number = null,
     check_bank = null,
     card_reference = null,
+    traite_number = null,
+    traite_bank = null,
+    traite_due_date = null,
+    transfer_reference = null,
+    transfer_bank = null,
     cashier_id = null,
     cashier_name = null,
     request_id = null
@@ -305,7 +327,9 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     check_paid: check_paid as any,
     card_paid: card_paid as any,
     wallet_paid: wallet_paid as any,
-    credit_amount: credit_amount as any
+    credit_amount: credit_amount as any,
+    traite_paid: traite_paid as any,
+    transfer_paid: transfer_paid as any
   });
 
   if (!payment.ok) {
@@ -317,6 +341,8 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
   const cardAmount = payment.card_paid;
   const walletAmount = payment.wallet_paid;
   const creditAmount = payment.credit_amount;
+  const traiteAmount = payment.traite_paid;
+  const transferAmount = payment.transfer_paid;
 
   // 3. STRICT WALLET VALIDATION (Per User Instruction)
   if (walletAmount > 0) {
@@ -335,6 +361,11 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
   // 4. Validate Credit portion
   if (creditAmount > 0 && !customer) {
     throw new SaleError(400, { error: 'Credit sale (unpaid balance) requires selecting a customer' });
+  }
+
+  // 4b. Validate Traite portion (requires customer B2B account)
+  if (traiteAmount > 0 && !customer) {
+    throw new SaleError(400, { error: "Une traite nécessite obligatoirement la sélection d'un compte client (B2B)." });
   }
 
   // 5. Change Due and Cash Drawer Kick (change computed server-side, never trusted)
@@ -361,10 +392,18 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     card_paid: cardAmount,
     wallet_paid: walletAmount,
     credit_amount: creditAmount,
+    traite_paid: traiteAmount,
+    transfer_paid: transferAmount,
     change_given: changeGiven,
     check_number: check_number ? String(check_number).trim() : null,
     check_bank: check_bank ? String(check_bank).trim() : null,
     card_reference: card_reference ? String(card_reference).trim() : null,
+    traite_number: traite_number ? String(traite_number).trim() : null,
+    traite_bank: traite_bank ? String(traite_bank).trim() : null,
+    traite_due_date: traite_due_date ? String(traite_due_date).trim() : null,
+    transfer_reference: transfer_reference ? String(transfer_reference).trim() : null,
+    transfer_bank: transfer_bank ? String(transfer_bank).trim() : null,
+    transfer_status: 'EN_ATTENTE',
     cashier_id: cashier_id ? String(cashier_id).trim() : null,
     cashier_name: cashier_name ? String(cashier_name).trim() : null,
     open_cash_drawer: openCashDrawer,
@@ -387,10 +426,18 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
       card_paid: cardAmount,
       wallet_paid: walletAmount,
       credit_amount: creditAmount,
+      traite_paid: traiteAmount,
+      transfer_paid: transferAmount,
       change_given: changeGiven,
       check_number: check_number ? String(check_number).trim() : null,
       check_bank: check_bank ? String(check_bank).trim() : null,
       card_reference: card_reference ? String(card_reference).trim() : null,
+      traite_number: traite_number ? String(traite_number).trim() : null,
+      traite_bank: traite_bank ? String(traite_bank).trim() : null,
+      traite_due_date: traite_due_date ? String(traite_due_date).trim() : null,
+      transfer_reference: transfer_reference ? String(transfer_reference).trim() : null,
+      transfer_bank: transfer_bank ? String(transfer_bank).trim() : null,
+      transfer_status: 'EN_ATTENTE',
       cashier_id: cashier_id ? String(cashier_id).trim() : null,
       cashier_name: cashier_name ? String(cashier_name).trim() : null,
       open_cash_drawer: openCashDrawer,
@@ -416,7 +463,54 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
       }
     }
 
-    // B. If check was used, record into commercial_paper
+    // B. Insert sale record
+    db.prepare(`
+      INSERT INTO sales (
+        id, receipt_number, session_id, date, customer_id,
+        subtotal_ht, tva_rate, tva_amount, total_ttc, total_discount,
+        cash_paid, check_paid, card_paid, wallet_paid, credit_amount,
+        traite_paid, transfer_paid, change_given,
+        check_number, check_bank, card_reference,
+        traite_number, traite_bank, traite_due_date,
+        transfer_reference, transfer_bank, transfer_status,
+        cashier_id, cashier_name,
+        status, synced_from_client_id, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?)
+    `).run(
+      saleId,
+      receiptNumber,
+      session_id || null,
+      date,
+      customer_id || null,
+      taxBreakdown.subtotalHT,
+      0.19,
+      taxBreakdown.tvaAmount,
+      totalTTC,
+      globalDiscount,
+      cashAmount,
+      checkAmount,
+      cardAmount,
+      walletAmount,
+      creditAmount,
+      traiteAmount,
+      transferAmount,
+      changeGiven,
+      check_number ? String(check_number).trim() : null,
+      check_bank ? String(check_bank).trim() : null,
+      card_reference ? String(card_reference).trim() : null,
+      traite_number ? String(traite_number).trim() : null,
+      traite_bank ? String(traite_bank).trim() : null,
+      traite_due_date ? String(traite_due_date).trim() : null,
+      transfer_reference ? String(transfer_reference).trim() : null,
+      transfer_bank ? String(transfer_bank).trim() : null,
+      'EN_ATTENTE',
+      cashier_id ? String(cashier_id).trim() : null,
+      cashier_name ? String(cashier_name).trim() : null,
+      null,
+      now
+    );
+
+    // B2. If check was used, record into commercial_paper
     if (checkAmount > 0) {
       const paperNum = check_number ? String(check_number).trim() : `CHQ-${receiptNumber}`;
       const bankName = check_bank ? String(check_bank).trim() : 'Banque';
@@ -446,40 +540,36 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
       );
     }
 
-    // C. Insert sale record
-    db.prepare(`
-      INSERT INTO sales (
-        id, receipt_number, session_id, date, customer_id,
-        subtotal_ht, tva_rate, tva_amount, total_ttc, total_discount,
-        cash_paid, check_paid, card_paid, wallet_paid, credit_amount, change_given,
-        check_number, check_bank, card_reference, cashier_id, cashier_name,
-        status, synced_from_client_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?)
-    `).run(
-      saleId,
-      receiptNumber,
-      session_id || null,
-      date,
-      customer_id || null,
-      taxBreakdown.subtotalHT,
-      0.19,
-      taxBreakdown.tvaAmount,
-      totalTTC,
-      globalDiscount,
-      cashAmount,
-      checkAmount,
-      cardAmount,
-      walletAmount,
-      creditAmount,
-      changeGiven,
-      check_number ? String(check_number).trim() : null,
-      check_bank ? String(check_bank).trim() : null,
-      card_reference ? String(card_reference).trim() : null,
-      cashier_id ? String(cashier_id).trim() : null,
-      cashier_name ? String(cashier_name).trim() : null,
-      null,
-      now
-    );
+    // B3. If traite was used, record into commercial_paper
+    if (traiteAmount > 0) {
+      const paperNum = traite_number ? String(traite_number).trim() : `TRT-${receiptNumber}`;
+      const bankName = traite_bank ? String(traite_bank).trim() : 'Banque';
+      const drawerName = customer?.name || 'Client';
+      const words = amountToFrenchWordsTND(traiteAmount, { checkFormatting: true });
+      db.prepare(`
+        INSERT INTO commercial_paper (
+          id, paper_number, type, direction, bank_name, agency,
+          amount, amount_words, drawer_name, payee_name, issue_date,
+          due_date, status, deposit_date, deposit_bank, clearance_date,
+          sale_id, purchase_id, customer_id, supplier_id, notes,
+          created_at, updated_at
+        ) VALUES (?, ?, 'TRAITE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, ?, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement traite vente comptoir', ?, ?)
+      `).run(
+        crypto.randomUUID(),
+        paperNum,
+        bankName,
+        traiteAmount,
+        words,
+        drawerName,
+        'Société Al Jazira SHSP',
+        date.split('T')[0],
+        traite_due_date ? String(traite_due_date).trim() : null,
+        saleId,
+        customer_id || null,
+        now,
+        now
+      );
+    }
 
     // C. Insert sale items
     const insertSaleItem = db.prepare(`

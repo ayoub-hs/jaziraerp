@@ -25,7 +25,8 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       tax_id: '',
       organization_type: 'DETERGENT',
       default_retail_markup_percent: '',
-      default_wholesale_markup_percent: ''
+      default_wholesale_markup_percent: '',
+      enabled_modules: expect.any(String)
     });
   });
 
@@ -52,7 +53,8 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       tax_id: '9876543/B/N/000',
       organization_type: 'LIBRARY',
       default_retail_markup_percent: '',
-      default_wholesale_markup_percent: ''
+      default_wholesale_markup_percent: '',
+      enabled_modules: expect.any(String)
     });
 
     // Verify GET returns the saved data
@@ -66,7 +68,8 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       tax_id: '9876543/B/N/000',
       organization_type: 'LIBRARY',
       default_retail_markup_percent: '',
-      default_wholesale_markup_percent: ''
+      default_wholesale_markup_percent: '',
+      enabled_modules: expect.any(String)
     });
   });
 

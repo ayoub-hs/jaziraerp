@@ -42,4 +42,20 @@ describe('validateSalePayment (shared online + sync validation)', () => {
     expect(validateSalePayment({ total_ttc: 0, subtotal: 10, total_discount: 50, cash_paid: 0 }).ok).toBe(false);
     expect(validateSalePayment({ total_ttc: 10, subtotal: 10, total_discount: -1, cash_paid: 10 }).ok).toBe(false);
   });
+
+  it('accepts split payments with traite and virement (transfer)', () => {
+    const r = validateSalePayment({
+      total_ttc: 100,
+      subtotal: 100,
+      cash_paid: 20,
+      cash_tendered: 20,
+      traite_paid: 50,
+      transfer_paid: 30
+    });
+    expect(r.ok).toBe(true);
+    expect(r.traite_paid).toBe(50);
+    expect(r.transfer_paid).toBe(30);
+    expect(r.cash_paid).toBe(20);
+    expect(r.change_given).toBe(0);
+  });
 });

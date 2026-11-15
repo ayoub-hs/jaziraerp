@@ -1882,9 +1882,16 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             credit_amount: tender.credit_amount,
             check_paid: tender.check_paid || 0,
             card_paid: tender.card_paid || 0,
+            traite_paid: tender.traite_paid || 0,
+            transfer_paid: tender.transfer_paid || 0,
             check_number: tender.check_number || null,
             check_bank: tender.check_bank || null,
             check_due_date: tender.check_due_date || null,
+            traite_number: tender.traite_number || null,
+            traite_bank: tender.traite_bank || null,
+            traite_due_date: tender.traite_due_date || null,
+            transfer_reference: tender.transfer_reference || null,
+            transfer_bank: tender.transfer_bank || null,
             card_reference: tender.card_reference || null
           };
           const result = await onProcessSale(payload);

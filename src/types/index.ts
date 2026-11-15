@@ -38,10 +38,11 @@ export interface ProductPackagingItem {
 
 export interface Product {
   id: string;
-  family_id: string;
+  family_id?: string | null;
   family_name?: string;
   category: string;
   product_type?: 'MANUFACTURED' | 'RESALE';
+  type?: 'MANUFACTURED' | 'RESALE';
   name: string;
   size_label?: string | null;
   size_volume?: number | null;
@@ -250,12 +251,20 @@ export interface SaleSummary {
   total_discount?: number;
   cash_paid: number;
   check_paid?: number;
+  traite_paid?: number;
+  transfer_paid?: number;
   card_paid?: number;
   wallet_paid: number;
   credit_amount: number;
   change_given?: number;
   check_number?: string | null;
   check_bank?: string | null;
+  traite_number?: string | null;
+  traite_bank?: string | null;
+  traite_due_date?: string | null;
+  transfer_reference?: string | null;
+  transfer_bank?: string | null;
+  transfer_status?: 'EN_ATTENTE' | 'CONFIRME' | 'REJETE' | null;
   card_reference?: string | null;
   cashier_id?: string | null;
   cashier_name?: string | null;

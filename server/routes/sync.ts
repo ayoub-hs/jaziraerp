@@ -35,12 +35,15 @@ syncRouter.get('/pull', (req: Request, res: Response) => {
   const db = getDb();
 
   const products: any[] = db.prepare(`
-    SELECT p.*, pf.name as family_name, pf.category as category, pf.type as product_type,
+    SELECT p.*,
+      COALESCE(pf.name, p.name) as family_name,
+      COALESCE(pf.category, p.category, 'General') as category,
+      COALESCE(pf.type, p.type, 'RESALE') as product_type,
       CASE WHEN p.stock_quantity <= p.low_stock_threshold THEN 1 ELSE 0 END as is_low_stock
     FROM products p
-    JOIN product_families pf ON p.family_id = pf.id
-    WHERE p.active = 1 AND pf.active = 1
-    ORDER BY pf.name ASC, p.name ASC
+    LEFT JOIN product_families pf ON p.family_id = pf.id
+    WHERE p.active = 1 AND (p.family_id IS NULL OR pf.active = 1)
+    ORDER BY COALESCE(pf.name, p.name) ASC, p.name ASC
   `).all();
 
   const allPackSizes: any[] = db.prepare(`
@@ -350,8 +353,12 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           total_discount: rawDiscount,
           cash_paid: payload.cash_paid,
           cash_tendered: payload.cash_tendered,
+          check_paid: payload.check_paid,
+          card_paid: payload.card_paid,
           wallet_paid: walletAmount,
-          credit_amount: payload.credit_amount
+          credit_amount: payload.credit_amount,
+          traite_paid: payload.traite_paid,
+          transfer_paid: payload.transfer_paid
         });
         if (!payment.ok) {
           failed.push({
@@ -362,13 +369,22 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           return;
         }
         const cashAmount = payment.cash_paid;
+        const checkAmount = payment.check_paid;
+        const cardAmount = payment.card_paid;
         const creditAmount = payment.credit_amount;
+        const traiteAmount = payment.traite_paid;
+        const transferAmount = payment.transfer_paid;
         const changeGiven = payment.change_given;
 
         // Credit parity with online sales: unpaid balance requires a customer.
         // Never silently drop the ticket (that would lose the debt record).
         if (creditAmount > 0 && !validCustomerId) {
           failSale('Credit sale (unpaid balance) requires selecting a customer');
+          return;
+        }
+
+        if (traiteAmount > 0 && !validCustomerId) {
+          failSale("Une traite nécessite obligatoirement la sélection d'un compte client (B2B).");
           return;
         }
 
@@ -385,6 +401,62 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           }
         }
 
+        // Insert commercial paper if check or traite was used
+        if (checkAmount > 0) {
+          const paperNum = payload.check_number ? String(payload.check_number).trim() : `CHQ-${receiptNumber}`;
+          const bankName = payload.check_bank ? String(payload.check_bank).trim() : 'Banque';
+          db.prepare(`
+            INSERT INTO commercial_paper (
+              id, paper_number, type, direction, bank_name, agency,
+              amount, amount_words, drawer_name, payee_name, issue_date,
+              due_date, status, deposit_date, deposit_bank, clearance_date,
+              sale_id, purchase_id, customer_id, supplier_id, notes,
+              created_at, updated_at
+            ) VALUES (?, ?, 'CHEQUE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, NULL, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement vente comptoir (sync)', ?, ?)
+          `).run(
+            crypto.randomUUID(),
+            paperNum,
+            bankName,
+            checkAmount,
+            `*** ${checkAmount.toFixed(3)} DT ***`,
+            'Client',
+            'Société Al Jazira SHSP',
+            date.split('T')[0],
+            saleId,
+            validCustomerId || null,
+            now,
+            now
+          );
+        }
+
+        if (traiteAmount > 0) {
+          const paperNum = payload.traite_number ? String(payload.traite_number).trim() : `TRT-${receiptNumber}`;
+          const bankName = payload.traite_bank ? String(payload.traite_bank).trim() : 'Banque';
+          db.prepare(`
+            INSERT INTO commercial_paper (
+              id, paper_number, type, direction, bank_name, agency,
+              amount, amount_words, drawer_name, payee_name, issue_date,
+              due_date, status, deposit_date, deposit_bank, clearance_date,
+              sale_id, purchase_id, customer_id, supplier_id, notes,
+              created_at, updated_at
+            ) VALUES (?, ?, 'TRAITE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, ?, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement traite vente comptoir (sync)', ?, ?)
+          `).run(
+            crypto.randomUUID(),
+            paperNum,
+            bankName,
+            traiteAmount,
+            `*** ${traiteAmount.toFixed(3)} DT ***`,
+            'Client',
+            'Société Al Jazira SHSP',
+            date.split('T')[0],
+            payload.traite_due_date ? String(payload.traite_due_date).trim() : null,
+            saleId,
+            validCustomerId || null,
+            now,
+            now
+          );
+        }
+
         // Session and customer were resolved + validated above (OPEN session mandatory,
         // unknown customer fails loudly). Reuse them here for the insert.
 
@@ -393,9 +465,13 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           INSERT INTO sales (
             id, receipt_number, session_id, date, customer_id,
             subtotal_ht, tva_rate, tva_amount, total_ttc, total_discount,
-            cash_paid, wallet_paid, credit_amount, change_given,
+            cash_paid, check_paid, card_paid, wallet_paid, credit_amount,
+            traite_paid, transfer_paid, change_given,
+            check_number, check_bank, card_reference,
+            traite_number, traite_bank, traite_due_date,
+            transfer_reference, transfer_bank, transfer_status,
             status, synced_from_client_id, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?)
         `).run(
           saleId,
           receiptNumber,
@@ -408,9 +484,22 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           totalTTC,
           rawDiscount,
           cashAmount,
+          checkAmount,
+          cardAmount,
           walletAmount,
           creditAmount,
+          traiteAmount,
+          transferAmount,
           changeGiven,
+          payload.check_number ? String(payload.check_number).trim() : null,
+          payload.check_bank ? String(payload.check_bank).trim() : null,
+          payload.card_reference ? String(payload.card_reference).trim() : null,
+          payload.traite_number ? String(payload.traite_number).trim() : null,
+          payload.traite_bank ? String(payload.traite_bank).trim() : null,
+          payload.traite_due_date ? String(payload.traite_due_date).trim() : null,
+          payload.transfer_reference ? String(payload.transfer_reference).trim() : null,
+          payload.transfer_bank ? String(payload.transfer_bank).trim() : null,
+          'EN_ATTENTE',
           temp_client_id,
           now
         );

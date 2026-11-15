@@ -289,12 +289,14 @@ accountingRouter.get('/stock-valuation', (req: Request, res: Response) => {
 
   // 2. Finished Goods (Products) valuation
   const products: any[] = db.prepare(`
-    SELECT p.id, p.name, p.size_label, pf.category, p.stock_quantity, p.cost_reference,
+    SELECT p.id, p.name, p.size_label,
+      COALESCE(pf.category, p.category, 'General') as category,
+      p.stock_quantity, p.cost_reference,
       ROUND(p.stock_quantity * p.cost_reference, 3) as line_valuation
     FROM products p
-    JOIN product_families pf ON p.family_id = pf.id
+    LEFT JOIN product_families pf ON p.family_id = pf.id
     WHERE p.stock_quantity > 0 AND p.active = 1
-    ORDER BY pf.category ASC, p.name ASC
+    ORDER BY category ASC, p.name ASC
   `).all();
 
   let finishedGoodsTotal = 0;

@@ -66,8 +66,12 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
     }
   }, [organizationType]);
 
-  // Mode: create a brand new product family + initial SKU, or add a new SKU to an existing family
-  const [mode, setMode] = useState<'NEW_FAMILY' | 'EXISTING_FAMILY'>('NEW_FAMILY');
+  // Mode: a simple standalone item (one product, one variant), a new family + first SKU (several formats),
+  // or a new SKU added to an existing family. Detergent shops sell mostly multi-format products, so they keep
+  // the family tab as default; every other business type starts on the simple item.
+  const defaultMode: 'SIMPLE' | 'NEW_FAMILY' = isDetergentOrg ? 'NEW_FAMILY' : 'SIMPLE';
+  const [mode, setMode] = useState<'SIMPLE' | 'NEW_FAMILY' | 'EXISTING_FAMILY'>(defaultMode);
+  const isSimpleCreate = !familyToEdit && !productToEdit && mode === 'SIMPLE';
 
   // Family fields
   const [selectedFamilyId, setSelectedFamilyId] = useState('');
@@ -141,13 +145,13 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
 
   // Manufacturing status & active formulation (strictly active only in DETERGENT mode)
   const isManufactured = isDetergentOrg && (productToEdit
-    ? (productToEdit.product_type === 'MANUFACTURED' || families.find(f => f.id === productToEdit.family_id)?.type === 'MANUFACTURED')
+    ? (productToEdit.product_type === 'MANUFACTURED' || (productToEdit.family_id ? families.find(f => f.id === productToEdit.family_id)?.type === 'MANUFACTURED' : false))
     : (!familyToEdit && mode === 'EXISTING_FAMILY')
     ? (families.find(f => f.id === selectedFamilyId)?.type === 'MANUFACTURED')
     : (familyType === 'MANUFACTURED'));
 
   const activeFormulationId = isDetergentOrg ? (productToEdit
-    ? (families.find(f => f.id === productToEdit.family_id)?.formulation_id || '')
+    ? (productToEdit.family_id ? families.find(f => f.id === productToEdit.family_id)?.formulation_id || '' : '')
     : (!familyToEdit && mode === 'EXISTING_FAMILY')
     ? (families.find(f => f.id === selectedFamilyId)?.formulation_id || '')
     : (formulationId || (formulations.length > 0 ? formulations[0].id : ''))) : '';
@@ -322,6 +326,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
         })
         .catch(() => setExistingPacks(productToEdit.pack_sizes || []));
     } else {
+      setMode(defaultMode);
       setFamilyName('');
       setFamilyCategory('Detergents');
       setIsCustomCategory(false);
@@ -504,6 +509,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   // Auto-generate suggested SKU name based on family name & size
   useEffect(() => {
     if (familyToEdit || productToEdit) return;
+    if (mode === 'SIMPLE') return; // a simple item is named once, by the user
     if (mode === 'NEW_FAMILY') {
       if (familyName.trim()) {
         setSkuName(`${familyName.trim()} ${sizeLabel}`.trim());
@@ -669,39 +675,41 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
         return;
       }
 
-      let targetFamilyId = selectedFamilyId;
-      // 1. If NEW_FAMILY mode, create family first
-      if (mode === 'NEW_FAMILY') {
+      // The family (when new) and its first SKU are created by ONE request/transaction, so a
+      // rejected SKU (duplicate barcode, missing size...) never leaves an empty family behind.
+      let familyPayload: { family_id?: string; new_family?: Record<string, unknown>; category?: string; type?: string } = {};
+      if (mode === 'EXISTING_FAMILY') {
+        if (!selectedFamilyId) {
+          throw new Error('La famille de produit cible est requise');
+        }
+        familyPayload = { family_id: selectedFamilyId };
+      } else if (mode === 'NEW_FAMILY') {
         const finalFamilyName = familyName.trim();
         if (!finalFamilyName) {
           throw new Error('Le nom de la famille est requis');
         }
-
-        const famRes = await fetch('/api/products/families', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        familyPayload = {
+          new_family: {
             name: finalFamilyName,
             category: familyCategory.trim() || 'General',
             type: familyType,
             formulation_id: familyType === 'MANUFACTURED' && formulationId ? formulationId : null
-          })
-        });
-
-        if (!famRes.ok) {
-          const data = await famRes.json().catch(() => ({}));
-          throw new Error(data.error || 'Échec de la création de la famille');
+          }
+        };
+      } else {
+        // mode === 'SIMPLE' (Standalone item / article simple)
+        // Strictly NO family is created!
+        const finalSkuName = skuName.trim();
+        if (!finalSkuName) {
+          throw new Error("Le nom de l'article est requis");
         }
-
-        const createdFamily = await famRes.json();
-        targetFamilyId = createdFamily.id;
+        const itemType = isDetergentOrg ? familyType : 'RESALE';
+        familyPayload = {
+          category: familyCategory.trim() || 'General',
+          type: itemType
+        };
       }
 
-      if (!targetFamilyId) {
-        throw new Error('La famille de produit cible est requise');
-      }
-
-      // 2. Create SKU under target family
       if (isManufactured && !hasValidVolume) {
         setError('Veuillez renseigner un volume / taille unitaire strictement positif pour cet article fabriqué.');
         return;
@@ -712,9 +720,9 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          family_id: targetFamilyId,
+          ...familyPayload,
           name: finalSkuName,
-          size_label: sizeLabel.trim() || null,
+          size_label: isSimpleCreate && !isManufactured ? null : (sizeLabel.trim() || null),
           size_volume: isManufactured ? parsedVol : null,
           barcode: barcode.trim() || null,
           isbn: isbn.trim() || null,
@@ -833,6 +841,17 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
           <div className="shrink-0 flex border-b border-surface-container-highest/60 px-5 pt-3 gap-3 bg-surface-container-high/40 text-xs font-bold">
             <button
               type="button"
+              onClick={() => setMode('SIMPLE')}
+              className={`pb-2.5 border-b-2 transition-colors ${
+                mode === 'SIMPLE'
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-on-surface-variant hover:text-on-surface'
+              }`}
+            >
+              1. Article simple
+            </button>
+            <button
+              type="button"
               onClick={() => setMode('NEW_FAMILY')}
               className={`pb-2.5 border-b-2 transition-colors ${
                 mode === 'NEW_FAMILY'
@@ -840,7 +859,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   : 'border-transparent text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              1. Nouvelle famille + Premier article
+              2. Nouvelle famille + Premier article
             </button>
             {families.length > 0 && (
               <button
@@ -857,7 +876,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     : 'border-transparent text-on-surface-variant hover:text-on-surface'
                 }`}
               >
-                2. Ajouter format/article à une famille existante
+                3. Ajouter format/article à une famille existante
               </button>
             )}
           </div>
@@ -874,12 +893,13 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
           )}
 
           {/* Section A: Product Family */}
-          {(!productToEdit && (familyToEdit || mode === 'NEW_FAMILY')) && (
+          {(!productToEdit && (familyToEdit || mode === 'NEW_FAMILY' || isSimpleCreate)) && (
             <div className="p-4 bg-surface-container-high rounded-xl border border-surface-container-highest/60 space-y-3">
               <h4 className="text-xs font-black uppercase text-primary tracking-wider">
-                Détails de la famille de produits
+                {isSimpleCreate ? 'Catégorie & type' : 'Détails de la famille de produits'}
               </h4>
               <div className="grid grid-cols-2 gap-3">
+                {!isSimpleCreate && (
                 <div className="col-span-2">
                   <label className="block text-xs font-bold text-on-surface-variant mb-1">
                     Nom de la famille *
@@ -901,6 +921,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface placeholder:text-outline-variant/60"
                   />
                 </div>
+                )}
 
                 <div>
                   <div className="flex items-center justify-between mb-1">
@@ -1039,7 +1060,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
           {!familyToEdit && (
             <div className="p-4 bg-surface-container-high rounded-xl border border-surface-container-highest/60 space-y-3">
               <h4 className="text-xs font-black uppercase text-primary tracking-wider">
-                Article & Format (SKU)
+                {isSimpleCreate ? 'Article' : 'Article & Format (SKU)'}
               </h4>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1134,6 +1155,8 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   />
                 </div>
 
+                {/* A simple (single-variant) item has no format; manufactured items still need it for the volume/cost calculation */}
+                {(!isSimpleCreate || isManufactured) && (
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs font-bold text-on-surface-variant">
@@ -1244,6 +1267,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     />
                   )}
                 </div>
+                )}
 
                 {isManufactured && (
                   <div>

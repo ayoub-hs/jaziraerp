@@ -286,6 +286,24 @@ describe('Cart Utilities', () => {
       expect(res.valid).toBe(false);
       expect(res.error).toContain('Impossible de rendre de la monnaie');
     });
+
+    it('rejects traite payment for anonymous walk-in customer (B2B only rule)', () => {
+      const res = validateSplitPayment(100.000, 0, 0, 0, null, { traitePaid: 100.000 });
+      expect(res.valid).toBe(false);
+      expect(res.error).toContain('traite nécessite obligatoirement la sélection d\'un client identifié');
+    });
+
+    it('accepts traite payment for identified customer', () => {
+      const res = validateSplitPayment(100.000, 0, 0, 0, customerWithWallet, { traitePaid: 100.000 });
+      expect(res.valid).toBe(true);
+      expect(res.changeDue).toBe(0);
+    });
+
+    it('accepts bank transfer payment', () => {
+      const res = validateSplitPayment(150.000, 0, 0, 0, null, { transferPaid: 150.000 });
+      expect(res.valid).toBe(true);
+      expect(res.changeDue).toBe(0);
+    });
   });
 
   describe('buildPaymentPayload', () => {
@@ -323,6 +341,17 @@ describe('Cart Utilities', () => {
         cash_tendered: 0,
         wallet_paid: 10.0,
         credit_amount: 20.0
+      });
+    });
+
+    it('handles traite and transfer in buildPaymentPayload', () => {
+      expect(buildPaymentPayload(100.0, 0, 0, 0, 0, 0, 60.0, 40.0)).toEqual({
+        cash_paid: 0,
+        cash_tendered: 0,
+        wallet_paid: 0,
+        credit_amount: 0,
+        traite_paid: 60.0,
+        transfer_paid: 40.0
       });
     });
   });

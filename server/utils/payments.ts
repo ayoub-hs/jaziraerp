@@ -10,6 +10,8 @@ export interface SalePaymentInput {
   card_paid?: number | null;
   wallet_paid?: number | null;
   credit_amount?: number | null;
+  traite_paid?: number | null;
+  transfer_paid?: number | null;
 }
 
 export interface SalePaymentResult {
@@ -21,6 +23,8 @@ export interface SalePaymentResult {
   card_paid: number;
   wallet_paid: number;
   credit_amount: number;
+  traite_paid: number;
+  transfer_paid: number;
   change_given: number;
 }
 
@@ -38,7 +42,7 @@ function toFiniteNumber(value: unknown, field: string): { ok: boolean; value: nu
 /**
  * Shared payment validation for online sales and offline sync flush.
  * - All amounts must be finite and non-negative.
- * - cash_paid + check_paid + card_paid + wallet_paid + credit_amount must equal total_ttc.
+ * - cash_paid + check_paid + card_paid + wallet_paid + credit_amount + traite_paid + transfer_paid must equal total_ttc.
  * - cash_tendered must cover cash_paid (defaults to cash_paid when absent = exact tender).
  * - change_given is always computed server-side as cash_tendered - cash_paid, never trusted.
  * - total_discount must be finite and between 0 and the subtotal.
@@ -53,6 +57,8 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     card_paid: 0,
     wallet_paid: 0,
     credit_amount: 0,
+    traite_paid: 0,
+    transfer_paid: 0,
     change_given: 0
   });
 
@@ -72,6 +78,11 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
   if (!walletRes.ok) return fail(walletRes.error!);
   const creditRes = toFiniteNumber(input.credit_amount ?? 0, 'credit_amount');
   if (!creditRes.ok) return fail(creditRes.error!);
+  const traiteRes = toFiniteNumber(input.traite_paid ?? 0, 'traite_paid');
+  if (!traiteRes.ok) return fail(traiteRes.error!);
+  const transferRes = toFiniteNumber(input.transfer_paid ?? 0, 'transfer_paid');
+  if (!transferRes.ok) return fail(transferRes.error!);
+
   // Absent cash_tendered means exact tender (back-compat with exact-pay payloads).
   const tenderedRaw: unknown = input.cash_tendered;
   const tenderedRes = toFiniteNumber(
@@ -90,6 +101,8 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
   const cardPaid = round3(cardRes.value);
   const walletPaid = round3(walletRes.value);
   const creditAmount = round3(creditRes.value);
+  const traitePaid = round3(traiteRes.value);
+  const transferPaid = round3(transferRes.value);
   const cashTendered = round3(tenderedRes.value);
 
   for (const [name, amount] of [
@@ -101,7 +114,9 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     ['check_paid', checkPaid],
     ['card_paid', cardPaid],
     ['wallet_paid', walletPaid],
-    ['credit_amount', creditAmount]
+    ['credit_amount', creditAmount],
+    ['traite_paid', traitePaid],
+    ['transfer_paid', transferPaid]
   ] as const) {
     if (amount < 0) return fail(`${name} must be non-negative`);
   }
@@ -110,10 +125,10 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     return fail(`total_discount (${totalDiscount} DT) cannot exceed subtotal (${subtotal} DT)`);
   }
 
-  const paidSum = round3(cashPaid + checkPaid + cardPaid + walletPaid + creditAmount);
+  const paidSum = round3(cashPaid + checkPaid + cardPaid + walletPaid + creditAmount + traitePaid + transferPaid);
   if (Math.abs(paidSum - total) > 0.0005) {
     return fail(
-      `Payment total (${paidSum} DT) does not equal sale total (${total} DT). Cash: ${cashPaid}, Chèque: ${checkPaid}, Carte: ${cardPaid}, Wallet: ${walletPaid}, Credit: ${creditAmount}`
+      `Payment total (${paidSum} DT) does not equal sale total (${total} DT). Cash: ${cashPaid}, Chèque: ${checkPaid}, Carte: ${cardPaid}, Wallet: ${walletPaid}, Credit: ${creditAmount}, Traite: ${traitePaid}, Virement: ${transferPaid}`
     );
   }
 
@@ -134,6 +149,8 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     card_paid: cardPaid,
     wallet_paid: walletPaid,
     credit_amount: creditAmount,
+    traite_paid: traitePaid,
+    transfer_paid: transferPaid,
     change_given: round3(cashTendered - cashPaid)
   };
 }
