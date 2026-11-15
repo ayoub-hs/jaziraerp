@@ -64,7 +64,7 @@ This is a solid core: the payment algebra, wallet atomicity, stock math and idem
 - **Price recomputation vs trusted client price.** The old `AUDIT.md` Critical wanted the server to recompute `unit_price`. That would remove a deliberate POS feature. The recommendation here is "record and bound", not "override the cashier"; the policy call is yours.
 - **Session-close race.** The session is checked before the transaction opens, but the whole sale path is synchronous `better-sqlite3` inside one Node process, so a competing handler cannot interleave between the check and the commit. Not reproducible in the current single-process deployment; would matter with two server processes on the same file.
 - **`transfer_status`** is written as `EN_ATTENTE` and never advanced; the instrument lifecycle belongs to Phase 8, together with `commercial_paper` status transitions.
-- **Refund paths, container returns, debt allocation** — Phase 2/4. **Offline `sync/flush` parity** — Phase 6 (it reimplements this function; the invariants above must be re-checked there).
+- **Refund paths, container returns, debt allocation** — Phase 2/4. **Offline `sync/flush` parity** — Phase 6 (it reimplements this function; the invariants above must be re-checked there, and the S-02/S-04 checks do not exist on that path yet).
 - **`status != 'CANCELLED'` filters** on a CHECK that forbids `CANCELLED` (`schema.sql`, `register.ts:373`, `cashiers.ts:289`) — map observation #17, no behavioural effect today.
 
 ---
@@ -80,9 +80,32 @@ This is a solid core: the payment algebra, wallet atomicity, stock math and idem
 
 ## 5. Smallest fixes, in order
 
-1. **S-05** — one `CREATE UNIQUE INDEX` + 400 mapping (schema-level, no policy needed).
-2. **S-02** — one date validator + session-window clamp.
-3. **S-03** — resolve cashier server-side; even "reject unknown/inactive id" is a two-line guard.
-4. **S-01** — persist `overridden` and report it; decide separately whether to cap.
-5. **S-04** — exposure check if credit limits are meant to bind.
-6. **S-06** — ceiling constant + message.
+1. **S-05** — reject a duplicate instrument number before insert (no schema constraint: existing databases may already hold duplicates).
+2. **S-02** — validate the timestamp and keep it inside the open session window.
+3. **S-03** — resolve the cashier from the database and require an active profile.
+4. **S-01** — persist `overridden` and report it; the ceiling question is separate.
+5. **S-04** — enforce exposure at checkout.
+6. **S-06** — quantity/line-total ceilings.
+
+---
+
+## 6. Remediation status (applied 2026-11-15)
+
+Decisions taken by the operator: **S-01 = persist and report, no cap**; **S-04 = credit limit binds**.
+
+| Finding | Status | Implementation |
+| --- | --- | --- |
+| S-01 price override | **Fixed (report-only)** | `sale_items.overridden` column + migration; flag set from the catalog comparison at sale time; sale detail prefers the persisted flag (falls back to comparison for legacy rows); `sales-by-register` summary now returns `price_override_count` and `price_override_delta` |
+| S-02 sale date | **Fixed** | `createSale` requires a parseable timestamp within the open session window (±1 h clock skew) |
+| S-03 cashier attribution | **Fixed** | `cashier_id` must exist and be active; `cashier_name` always taken from the database |
+| S-04 credit limit | **Fixed** | open tickets (`UNPAID`, `PARTIALLY_PAID`) + this sale's credit must not exceed `credit_limit`; customers without a limit unaffected |
+| S-05 duplicate papers | **Fixed** | duplicate `paper_number` per type rejected with 400 before insert (code-level, because existing databases may already contain duplicates and a unique index would block startup) |
+| S-06 magnitude | **Fixed** | max 1 000 000 units per line and 1 000 000 DT per line |
+
+Test fixture note: six report tests and one sales test used to backdate sales months before the session they belonged to. They now open their session at the historical date, which is what the new rule requires; their assertions are unchanged.
+
+Knock-on behaviour changes:
+- `POST /api/orders/:id/convert` goes through `createSale`, so delivering an order that would exceed the customer's credit limit now returns **400** instead of succeeding with a warning. The empty `warnings` array remains in the response for shape compatibility.
+- `sync/flush` now writes the same `overridden` flag for offline-created lines, so the override report covers them too. The date and credit checks are still missing from that path (Phase 6).
+
+New tests: `server/routes/sales.hardening.test.ts` (10 cases covering each finding).
