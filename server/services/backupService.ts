@@ -58,13 +58,34 @@ export class BackupService {
   }
 
   /**
-   * Tests whether an external directory path exists, is writable, and inspects free disk space.
+   * Columns the app cannot run without, per core table. Table names alone are
+   * not a sufficient gate: a file containing 7 empty tables with the right
+   * names used to be accepted and then broke schema init after the swap.
    */
-  public testDirectoryAccess(targetDir: string): { ok: boolean; path: string; writable: boolean; free_bytes?: number; error?: string } {
+  public static readonly REQUIRED_RESTORE_COLUMNS: Record<string, string[]> = {
+    settings: ['key', 'value'],
+    product_families: ['id', 'name'],
+    products: ['id', 'name', 'stock_quantity', 'retail_price'],
+    customers: ['id', 'name'],
+    register_sessions: ['id', 'status'],
+    sales: ['id', 'total_ttc'],
+    sale_items: ['id', 'sale_id']
+  };
+
+  /**
+   * Tests whether an external directory path exists and is writable.
+   *
+   * The caller supplies the path, so the response must not echo the resolved
+   * absolute path, raw `errno`/`syscall` details or free-disk figures: that
+   * turns the endpoint into a filesystem oracle. The directory is no longer
+   * created here either — testing a path must not write outside known targets.
+   */
+  public testDirectoryAccess(targetDir: string): { ok: boolean; accessible: boolean; writable: boolean; error?: string } {
+    const cleanPath = path.resolve(String(targetDir).trim());
     try {
-      const cleanPath = path.resolve(String(targetDir).trim());
-      if (!fs.existsSync(cleanPath)) {
-        fs.mkdirSync(cleanPath, { recursive: true });
+      const stat = fs.statSync(cleanPath);
+      if (!stat.isDirectory()) {
+        return { ok: false, accessible: false, writable: false, error: "Le chemin n'est pas un dossier." };
       }
 
       // Test write permission with temporary probe file
@@ -72,27 +93,14 @@ export class BackupService {
       fs.writeFileSync(probeFile, 'test-write-access');
       fs.unlinkSync(probeFile);
 
-      let freeBytes: number | undefined;
-      try {
-        if (typeof (fs as any).statfsSync === 'function') {
-          const stats = (fs as any).statfsSync(cleanPath);
-          freeBytes = Number(stats.bavail) * Number(stats.bsize);
-        }
-      } catch {}
-
-      return {
-        ok: true,
-        path: cleanPath,
-        writable: true,
-        free_bytes: freeBytes
-      };
+      return { ok: true, accessible: true, writable: true };
     } catch (err: any) {
-      return {
-        ok: false,
-        path: targetDir,
-        writable: false,
-        error: err.message || 'Permission refusée ou chemin invalide'
-      };
+      const code = err?.code;
+      let message = 'Dossier inaccessible.';
+      if (code === 'ENOENT') message = 'Dossier introuvable.';
+      else if (code === 'EACCES' || code === 'EPERM') message = 'Accès refusé à ce dossier.';
+      else if (code === 'ENOTDIR') message = "Le chemin n'est pas un dossier.";
+      return { ok: false, accessible: false, writable: false, error: message };
     }
   }
 
@@ -105,7 +113,7 @@ export class BackupService {
       throw new Error(`Le dossier externe est inaccessible ou protégé en écriture: ${test.error || 'Erreur d\'accès'}`);
     }
 
-    const cleanPath = test.path;
+    const cleanPath = path.resolve(String(targetDir).trim());
     const db = getDb();
 
     const now = new Date();
@@ -263,6 +271,20 @@ export class BackupService {
       if (missing.length > 0) {
         throw new Error(`Restore rejected: missing required table(s): ${missing.join(', ')}`);
       }
+
+      // Table names are not enough: a file with 7 stub tables would swap
+      // cleanly and then fail schema init, leaving the live DB unusable.
+      for (const [table, required] of Object.entries(BackupService.REQUIRED_RESTORE_COLUMNS)) {
+        const cols = new Set(
+          (checkDb.prepare(`PRAGMA table_info(${table})`).all() as any[]).map(c => c.name)
+        );
+        const missingCols = required.filter(c => !cols.has(c));
+        if (missingCols.length > 0) {
+          throw new Error(
+            `Restore rejected: table ${table} is missing required column(s): ${missingCols.join(', ')}`
+          );
+        }
+      }
     } finally {
       try { checkDb.close(); } catch {}
     }
@@ -346,7 +368,28 @@ export class BackupService {
       // EXISTS + column migrations), so older backups missing newer tables or
       // columns (e.g. register_cash_movements.expense_id) are migrated here —
       // the same init also runs on every server startup.
-      getDb();
+      try {
+        getDb();
+      } catch (initErr: any) {
+        // Validation passed but the app still cannot open the file (schema
+        // init/immutable-table failure). Roll the previous database back
+        // instead of reporting 500 while an unusable file sits in place.
+        try { closeDb(); } catch {}
+        try {
+          fs.copyFileSync(snapshotPath, dbPath);
+          for (const suffix of ['-wal', '-shm']) {
+            try { if (fs.existsSync(dbPath + suffix)) fs.unlinkSync(dbPath + suffix); } catch {}
+          }
+          getDb();
+        } catch (rollbackErr: any) {
+          throw new Error(
+            `Restore failed after swap and rollback failed: ${initErr?.message || initErr} / ${rollbackErr?.message || rollbackErr}`
+          );
+        }
+        throw new Error(
+          `Restore rejected: the file could not be opened by the app (${initErr?.message || initErr}). Previous database restored.`
+        );
+      }
 
       return { success: true, message: 'Database restored successfully' };
     } finally {

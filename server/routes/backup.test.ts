@@ -4,7 +4,8 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { BackupService } from '../services/backupService.js';
-import { resetTestDb, getDb } from '../../tests/testApp.js';
+import { resetTestDb, getDb, app, request } from '../../tests/testApp.js';
+import { hashSecret } from './auth.js';
 
 describe('Step 15: Backup Service & Snapshot Verification', () => {
   let tempBackupDir: string;
@@ -172,6 +173,40 @@ describe('Step 15: Backup Service & Snapshot Verification', () => {
     resetTestDb();
   });
 
+  it('rejects a stub file whose tables exist but lack required columns', async () => {
+    resetTestDb();
+    const stubPath = path.join(tempBackupDir, 'stub.sqlite');
+    const stub = new Database(stubPath);
+    for (const t of BackupService.CORE_RESTORE_TABLES) {
+      stub.exec(`CREATE TABLE ${t} (id TEXT PRIMARY KEY, key TEXT, value TEXT, name TEXT, created_at TEXT, updated_at TEXT)`);
+    }
+    stub.close();
+
+    const fileData = fs.readFileSync(stubPath).toString('base64');
+    await expect(service.restoreBackup({ fileData })).rejects.toThrow(/missing required column/i);
+
+    // Live schema untouched
+    const cols = (getDb().prepare('PRAGMA table_info(products)').all() as any[]).map(c => c.name);
+    expect(cols).toContain('barcode');
+    resetTestDb();
+  });
+
+  it('testDirectoryAccess reports access without leaking paths, size or creating directories', () => {
+    const missing = path.join(tempBackupDir, 'does-not-exist');
+    const missingRes = service.testDirectoryAccess(missing);
+    expect(missingRes.ok).toBe(false);
+    expect(missingRes.error).toBe('Dossier introuvable.');
+    expect(fs.existsSync(missing)).toBe(false);
+    expect(JSON.stringify(missingRes)).not.toContain(tempBackupDir);
+    expect((missingRes as any).free_bytes).toBeUndefined();
+
+    const okRes = service.testDirectoryAccess(tempBackupDir);
+    expect(okRes.ok).toBe(true);
+    expect(okRes.accessible).toBe(true);
+    expect(JSON.stringify(okRes)).not.toContain(tempBackupDir);
+    expect((okRes as any).free_bytes).toBeUndefined();
+  });
+
   it('runs initial backup at startup if no backup exists or newest is older than 24h', async () => {
     // 1. No backup exists -> runs initial backup
     expect(service.listBackups().length).toBe(0);
@@ -197,3 +232,58 @@ describe('Step 15: Backup Service & Snapshot Verification', () => {
   });
 });
 
+
+describe('Backup route guards (Phase 0 F-03/F-10)', () => {
+  function configureAuth(locked: boolean) {
+    const db = getDb();
+    const salt = db.prepare("SELECT value FROM settings WHERE key = 'install_salt'").get() as any;
+    const effectiveSalt = salt?.value;
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('master_password_hash', ?)")
+      .run(hashSecret('correct-master-password', effectiveSalt));
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('pin_hash', ?)").run('a'.repeat(128));
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')").run();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_locked', ?)").run(locked ? 'true' : 'false');
+  }
+
+  beforeEach(() => {
+    resetTestDb();
+    configureAuth(false);
+  });
+
+  it('refuses to restore without the master password', async () => {
+    const res = await request(app)
+      .post('/api/backups/restore')
+      .send({ filename: 'backup-2026-01-01_00-00-00.sqlite' });
+    expect(res.status).toBe(401);
+    expect(res.body.error).toContain('Mot de passe maître requis');
+  });
+
+  it('refuses to restore with a wrong master password', async () => {
+    const res = await request(app)
+      .post('/api/backups/restore')
+      .send({ filename: 'backup-2026-01-01_00-00-00.sqlite', master_password: 'wrong' });
+    expect(res.status).toBe(401);
+    expect(res.body.error).toContain('incorrect');
+  });
+
+  it('accepts the master password and then rejects an invalid file', async () => {
+    const file_data = Buffer.from('not a sqlite file').toString('base64');
+    const res = await request(app)
+      .post('/api/backups/restore')
+      .send({ file_data, master_password: 'correct-master-password' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/Restore rejected/i);
+  });
+
+  it('hides the backup list while the register is locked', async () => {
+    configureAuth(true);
+    const res = await request(app).get('/api/backups');
+    expect(res.status).toBe(423);
+  });
+
+  it('lists backups once unlocked', async () => {
+    const res = await request(app).get('/api/backups');
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body)).toBe(true);
+  });
+});

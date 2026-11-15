@@ -1,8 +1,100 @@
 import { Router, Request, Response } from 'express';
 import path from 'path';
 import { backupService } from '../services/backupService.js';
+import { getDb } from '../db/index.js';
+import { requireUnlocked } from '../middleware/apiSecurity.js';
+import { checkAuthLockout, clearAuthFailure, isValidPinHash, recordAuthFailure, verifySecret } from './auth.js';
 
 export const backupRouter = Router();
+
+type CredentialResult = { ok: true } | { ok: false; status: number; error: string };
+
+/**
+ * Restoring replaces every row in the live database, so it requires the master
+ * password even though the endpoint sits on the unauthenticated API surface.
+ * A fresh install (auth never configured) has no credential to check.
+ */
+function verifyRestoreCredential(req: Request): CredentialResult {
+  const db = getDb();
+  const configuredRow = db.prepare("SELECT value FROM settings WHERE key = 'is_auth_configured'").get() as
+    | { value: string }
+    | undefined;
+  const pinHashRow = db.prepare("SELECT value FROM settings WHERE key = 'pin_hash'").get() as
+    | { value: string }
+    | undefined;
+  const configured = configuredRow?.value === 'true' || isValidPinHash(pinHashRow?.value);
+  if (!configured) {
+    return { ok: true };
+  }
+
+  const lock = checkAuthLockout(db);
+  if (lock.isLocked) {
+    return {
+      ok: false,
+      status: 429,
+      error: `Trop de tentatives échouées. Veuillez patienter ${lock.retryAfterSeconds} secondes.`
+    };
+  }
+
+  const secret = String(req.body?.master_password || req.body?.password || '').trim();
+  if (!secret) {
+    return { ok: false, status: 401, error: 'Mot de passe maître requis pour restaurer la base de données.' };
+  }
+
+  const masterHashRow = db.prepare("SELECT value FROM settings WHERE key = 'master_password_hash'").get() as
+    | { value: string }
+    | undefined;
+  if (!masterHashRow?.value || !verifySecret(secret, masterHashRow.value)) {
+    const failure = recordAuthFailure(db);
+    return {
+      ok: false,
+      status: failure.locked ? 429 : 401,
+      error: failure.locked
+        ? `Trop de tentatives échouées. Verrouillé pour ${failure.retryAfterSeconds} secondes.`
+        : 'Mot de passe maître incorrect.'
+    };
+  }
+
+  clearAuthFailure(db);
+  return { ok: true };
+}
+
+/**
+ * POST /api/backups/restore
+ * Restore database from an existing backup filename or base64 file data.
+ *
+ * Mounted before the unlock guard: recovery must work even when the register
+ * is locked or the current database is unreadable.
+ */
+backupRouter.post('/restore', async (req: Request, res: Response) => {
+  try {
+    const { filename, file_data } = req.body;
+    if (!filename && !file_data) {
+      res.status(400).json({ error: 'Either filename or file_data (base64) is required.' });
+      return;
+    }
+
+    const credential = verifyRestoreCredential(req);
+    if (!credential.ok) {
+      res.status(credential.status).json({ error: credential.error });
+      return;
+    }
+
+    const result = await backupService.restoreBackup({ filename, fileData: file_data });
+    res.json(result);
+  } catch (err: any) {
+    console.error('[BackupRoute] Restore error:', err);
+    const msg = err.message || 'Failed to restore backup';
+    // Rejected files (bad SQLite, integrity/FK failure, missing core tables)
+    // are client errors; only snapshot/swap failures are server errors.
+    const status = /^(Restore rejected|Either filename)/.test(msg) ? 400 : 500;
+    res.status(status).json({ error: msg });
+  }
+});
+
+// Everything below manages backup files and must not be reachable while the
+// register is locked.
+backupRouter.use(requireUnlocked);
 
 /**
  * GET /api/backups
@@ -48,30 +140,6 @@ backupRouter.get('/download/:filename', (req: Request, res: Response) => {
 });
 
 /**
- * POST /api/backups/restore
- * Restore database from an existing backup filename or base64 file data
- */
-backupRouter.post('/restore', async (req: Request, res: Response) => {
-  try {
-    const { filename, file_data } = req.body;
-    if (!filename && !file_data) {
-      res.status(400).json({ error: 'Either filename or file_data (base64) is required.' });
-      return;
-    }
-
-    const result = await backupService.restoreBackup({ filename, fileData: file_data });
-    res.json(result);
-  } catch (err: any) {
-    console.error('[BackupRoute] Restore error:', err);
-    const msg = err.message || 'Failed to restore backup';
-    // Rejected files (bad SQLite, integrity/FK failure, missing core tables)
-    // are client errors; only snapshot/swap failures are server errors.
-    const status = /^(Restore rejected|Either filename)/.test(msg) ? 400 : 500;
-    res.status(status).json({ error: msg });
-  }
-});
-
-/**
  * POST /api/backups/test-path
  * Tests external directory access and write permissions
  */
@@ -95,7 +163,7 @@ backupRouter.post('/external', async (req: Request, res: Response) => {
     let targetPath = req.body.path;
     if (!targetPath || String(targetPath).trim().length === 0) {
       // Fallback to configured setting
-      const db = (await import('../db/index.js')).getDb();
+      const db = getDb();
       const row: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
       targetPath = row?.value;
     }
@@ -117,4 +185,3 @@ backupRouter.post('/external', async (req: Request, res: Response) => {
     res.status(500).json({ error: err.message || 'Échec de la sauvegarde sur le disque externe' });
   }
 });
-

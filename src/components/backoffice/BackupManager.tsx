@@ -1,6 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Database, Download, RefreshCw, Plus, CheckCircle2, AlertCircle, Clock, ShieldCheck, Upload, RotateCcw } from 'lucide-react';
 import { formatDateTime } from '../../utils/formatters.js';
+import { authService } from '../../services/authService.js';
+
+/**
+ * Restoring replaces the whole database, so the server requires the master
+ * password whenever auth is configured. On a fresh install there is none.
+ */
+function askMasterPassword(): string | null {
+  if (!authService.isConfigured()) return '';
+  const value = window.prompt('Mot de passe maître requis pour restaurer la base de données :');
+  return value && value.trim() ? value.trim() : null;
+}
 
 export interface BackupItem {
   filename: string;
@@ -62,6 +73,8 @@ export const BackupManager: React.FC = () => {
     if (!window.confirm(`Restaurer la base de données depuis l'instantané "${filename}" ? Les données actuelles seront remplacées.`)) {
       return;
     }
+    const masterPassword = askMasterPassword();
+    if (masterPassword === null) return;
 
     try {
       setIsRestoring(true);
@@ -69,7 +82,7 @@ export const BackupManager: React.FC = () => {
       const res = await fetch('/api/backups/restore', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ filename })
+        body: JSON.stringify({ filename, master_password: masterPassword })
       });
 
       const data = await res.json();
@@ -97,6 +110,11 @@ export const BackupManager: React.FC = () => {
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
+    const masterPassword = askMasterPassword();
+    if (masterPassword === null) {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
 
     try {
       setIsRestoring(true);
@@ -111,7 +129,7 @@ export const BackupManager: React.FC = () => {
           const res = await fetch('/api/backups/restore', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ file_data: base64Data, filename: file.name })
+            body: JSON.stringify({ file_data: base64Data, filename: file.name, master_password: masterPassword })
           });
 
           const data = await res.json();
