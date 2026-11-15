@@ -87,44 +87,81 @@ const GENERAL_SETTINGS_DEFAULTS: Record<string, string> = {
   service_price_reliure: '1.500'
 };
 
-// GET /api/settings - general settings key-value map
-settingsRouter.get('/', (req: Request, res: Response) => {
-  const db = getDb();
+/**
+ * Reads the general settings map, filtered to displayable keys only.
+ *
+ * The settings table also holds credential material (`pin_hash`,
+ * `master_password_hash`, `install_salt`), auth state (`is_auth_configured`,
+ * `is_locked`, lockout counters) and host paths (`external_backup_path`).
+ * None of that may be exposed here: a leaked scrypt hash plus its salt makes
+ * a 4-digit PIN recoverable offline.
+ */
+function readGeneralSettings(db = getDb()): Record<string, string> {
+  const allowed = new Set<string>([
+    ...Object.keys(GENERAL_SETTINGS_DEFAULTS),
+    ...WHITELIST_KEYS
+  ]);
   const rows: any[] = db.prepare('SELECT key, value FROM settings').all();
   const result: Record<string, string> = { ...GENERAL_SETTINGS_DEFAULTS };
   for (const row of rows) {
-    result[row.key] = row.value || '';
+    if (allowed.has(row.key) || DYNAMIC_SETTING_PATTERN.test(row.key)) {
+      result[row.key] = row.value || '';
+    }
   }
-  res.json(result);
+  return result;
+}
+
+// GET /api/settings - general settings key-value map (whitelisted keys only)
+settingsRouter.get('/', (req: Request, res: Response) => {
+  res.json(readGeneralSettings());
 });
 
-// POST/PUT /api/settings - update general key-value settings
+/** Service price keys are written on demand by the copy/print pricing UI. */
+const DYNAMIC_SETTING_PATTERN = /^service_price_[a-z0-9_]{1,40}$/;
+
+function isWritableGeneralKey(key: string): boolean {
+  return (
+    Object.prototype.hasOwnProperty.call(GENERAL_SETTINGS_DEFAULTS, key) ||
+    DYNAMIC_SETTING_PATTERN.test(key)
+  );
+}
+
+// POST/PUT /api/settings - update general key-value settings (whitelist only)
 const handleSettingsUpdate = (req: Request, res: Response) => {
   const db = getDb();
   const body = req.body;
-  if (!body || typeof body !== 'object') {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
     res.status(400).json({ error: 'Request body must be an object' });
     return;
   }
+
+  const entries = Object.entries(body);
+  const rejected = entries
+    .map(([k]) => k)
+    .filter(k => !isWritableGeneralKey(k));
+  if (rejected.length > 0) {
+    // Fail closed: a partial write would hide the caller's mistake and an
+    // allowlist bypass is exactly how `is_auth_configured` used to be reset.
+    res.status(400).json({
+      error: `Clé(s) de paramètre non autorisée(s): ${rejected.join(', ')}`
+    });
+    return;
+  }
+
   const stmt = db.prepare(`
     INSERT INTO settings (key, value) VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
   `);
-  const updateTx = db.transaction((entries: [string, any][]) => {
-    for (const [k, v] of entries) {
+  const updateTx = db.transaction((items: [string, any][]) => {
+    for (const [k, v] of items) {
       if (typeof v === 'string' || typeof v === 'number') {
         stmt.run(k, String(v).trim());
       }
     }
   });
-  updateTx(Object.entries(body));
+  updateTx(entries);
 
-  const rows: any[] = db.prepare('SELECT key, value FROM settings').all();
-  const result: Record<string, string> = { ...GENERAL_SETTINGS_DEFAULTS };
-  for (const row of rows) {
-    result[row.key] = row.value || '';
-  }
-  res.json(result);
+  res.json(readGeneralSettings(db));
 };
 
 settingsRouter.post('/', handleSettingsUpdate);

@@ -186,6 +186,68 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
     memoryDb.close();
   });
 
+  it('GET /api/settings never exposes credential material', async () => {
+    const db = getDb();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('pin_hash', ?)").run('a'.repeat(128));
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('master_password_hash', ?)").run('b'.repeat(128));
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('install_salt', 'deadbeef')").run();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')").run();
+
+    const res = await request(app).get('/api/settings');
+    expect(res.status).toBe(200);
+    expect(res.body.pin_hash).toBeUndefined();
+    expect(res.body.master_password_hash).toBeUndefined();
+    expect(res.body.install_salt).toBeUndefined();
+    expect(res.body.is_auth_configured).toBeUndefined();
+    expect(res.body.default_delivery_fee).toBe('5.000');
+  });
+
+  it('rejects writes to auth, secret and host-path keys without changing them', async () => {
+    const db = getDb();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')").run();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('pin_hash', 'original-hash')").run();
+
+    const attempts = [
+      { is_auth_configured: 'false' },
+      { pin_hash: 'attacker' },
+      { install_salt: 'attacker' },
+      { is_locked: 'false' },
+      { external_backup_path: '/etc' }
+    ];
+    for (const body of attempts) {
+      const res = await request(app).put('/api/settings').send(body);
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('non autorisée');
+    }
+
+    const authRow: any = db.prepare("SELECT value FROM settings WHERE key = 'is_auth_configured'").get();
+    const pinRow: any = db.prepare("SELECT value FROM settings WHERE key = 'pin_hash'").get();
+    expect(authRow.value).toBe('true');
+    expect(pinRow.value).toBe('original-hash');
+  });
+
+  it('still accepts whitelisted general keys and dynamic service_price keys', async () => {
+    const res = await request(app).put('/api/settings').send({
+      default_delivery_fee: '7.500',
+      service_price_plastif: '2.000',
+      service_price_laser_color: '0.900'
+    });
+    expect(res.status).toBe(200);
+    expect(res.body.default_delivery_fee).toBe('7.500');
+    expect(res.body.service_price_plastif).toBe('2.000');
+    expect(res.body.service_price_laser_color).toBe('0.900');
+  });
+
+  it('rejects a mixed payload as a whole so no partial write occurs', async () => {
+    const res = await request(app).put('/api/settings').send({
+      default_delivery_fee: '9.999',
+      is_auth_configured: 'false'
+    });
+    expect(res.status).toBe(400);
+    const res2 = await request(app).get('/api/settings');
+    expect(res2.body.default_delivery_fee).toBe('5.000');
+  });
+
   it('validates default_retail_markup_percent and default_wholesale_markup_percent range (0-1000) and blank allowed', async () => {
     // Valid values (numeric or numeric strings, float allowed)
     const validRes = await request(app)
