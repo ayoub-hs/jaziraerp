@@ -55,3 +55,9 @@ At the end, if you found a non-obvious project fact (a command, gotcha, or conve
   - Scanning always resolves to a SKU, so checkout never touches families.
   - Stock, cost, low-stock alerts and reports all work per SKU. A family total is just a sum for display.
   - A family is created only when you want one tile with a size picker, or when you want to see sales by product across sizes. Otherwise leave it off.
+
+## Verified gotchas
+- `getDb(customPath)` opens a throwaway connection: it never replaces the module singleton. API tests that drive the routers must call `getDb()` (no argument, with `DATABASE_PATH` set) or they inspect a different database than the one the app uses.
+- `BackupService` writes snapshots to `cwd/backups`, and `DATABASE_PATH` overrides the live file for both the app and restore — point both at a copy before probing restore.
+- The Vite dev proxy uses `changeOrigin: true`, so the browser's `Origin` (localhost:5174) and the proxied `Host` (127.0.0.1:3000) differ. Origin-checking middleware must allow loopback→loopback or the dev app breaks.
+- API-wide guards live in `server/middleware/apiSecurity.ts`: every write is blocked while `is_locked`, cross-site writes are rejected, and `/api` responses are `no-store`. New routers inherit these automatically; only add to `LOCK_ALLOWLIST` if the route must work while locked.
