@@ -1130,14 +1130,15 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     `).run(newSaleStatus, sale.id);
 
     // F. Commercial paper lifecycle. A fully refunded paper-backed sale means
-    // the cheque/traite is handed back: cancel it. A partial refund leaves the
-    // paper live (the shop may still deposit it), so record the refund on it.
+    // the cheque/traite is handed back: cancel it — but only while it is still
+    // in the drawer. A paper already deposited or cleared stays in that state
+    // (the bank history is real); the refund is recorded on it instead.
     const papers: any[] = db.prepare(`
       SELECT id, status FROM commercial_paper
       WHERE sale_id = ? AND status != 'ANNULE'
     `).all(sale.id);
     for (const paper of papers) {
-      if (newSaleStatus === 'FULLY_REFUNDED') {
+      if (newSaleStatus === 'FULLY_REFUNDED' && paper.status === 'EN_PORTEFEUILLE') {
         db.prepare(`
           UPDATE commercial_paper
           SET status = 'ANNULE',
@@ -1145,6 +1146,13 @@ export function processRefund(saleId: string, req: Request, res: Response) {
               updated_at = ?
           WHERE id = ?
         `).run(` | Annulé par remboursement ${refundNumber}`, now, paper.id);
+      } else if (newSaleStatus === 'FULLY_REFUNDED') {
+        db.prepare(`
+          UPDATE commercial_paper
+          SET notes = COALESCE(notes, '') || ?,
+              updated_at = ?
+          WHERE id = ?
+        `).run(` | Remboursement total ${refundNumber}: ${totalRefunded.toFixed(3)} DT (instrument ${paper.status})`, now, paper.id);
       } else {
         db.prepare(`
           UPDATE commercial_paper

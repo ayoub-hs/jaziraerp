@@ -1376,6 +1376,20 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       expect(refund.body.wallet_refunded).toBe(0);
     });
 
+    it('R-04 does not rewrite a deposited cheque when the sale is fully refunded', async () => {
+      const sale = await makeSale({ cash_paid: 0, check_paid: 4, check_number: 'CHQ-AUDIT-R4', check_bank: 'BIAT' });
+      getDb().prepare("UPDATE commercial_paper SET status = 'ENCAISSE' WHERE sale_id = ?").run(sale.body.id);
+
+      const refund = await request(app).post(`/api/sales/${sale.body.id}/refund`)
+        .send({ items: sale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })) });
+      expect(refund.status).toBe(201);
+      expect(refund.body.sale_status).toBe('FULLY_REFUNDED');
+
+      const paper: any = getDb().prepare("SELECT status, notes FROM commercial_paper WHERE sale_id = ?").get(sale.body.id);
+      expect(paper.status).toBe('ENCAISSE');
+      expect(paper.notes).toContain('Remboursement total');
+    });
+
     it('R-04 keeps a partially refunded cheque live and records the refund on it', async () => {
       const sale = await makeSale({ cash_paid: 0, check_paid: 4, check_number: 'CHQ-AUDIT-R3', check_bank: 'BIAT' });
       const firstItem = sale.body.items[0];

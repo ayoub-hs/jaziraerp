@@ -90,10 +90,10 @@ Recommendation: **option 1 plus R-04** — it matches how a counter actually wor
 | R-01 non-cash tenders unrefundable | **Fixed** | `actual_paid` now sums cash + wallet + cheque + card + traite + transfer + debt paid after the sale; `max_cash` equals the remaining refundable value instead of `cash_paid`; the suggestion returns the wallet-spent portion to the wallet first, then pays the rest in cash; the combined cash+wallet guard still prevents paying the same money twice |
 | R-02 refund date unvalidated | **Fixed** | must be a parseable timestamp, not before the sale, not in the future, and not before the refund session opened (one hour of clock skew) |
 | R-03 dead `refund_method` input | **Fixed** | no longer read from the body; derived server-side (`CASH` / `WALLET` / `CREDIT_REDUCTION` / `MIXED`) in both the refund list and the POST response |
-| R-04 paper lifecycle | **Fixed** | a full refund sets linked `commercial_paper` rows to `ANNULE` with a note; a partial refund keeps the paper live and appends `Remboursement partiel <ref>: <amount>` |
+| R-04 paper lifecycle | **Fixed** | a full refund cancels linked `commercial_paper` rows that are still `EN_PORTEFEUILLE` (`ANNULE` + note); a paper already `DEPOSE`/`ENCAISSE` keeps its status and receives a `Remboursement total …` note, because its bank history is real; a partial refund keeps the paper live and appends `Remboursement partiel <ref>: <amount>` |
 | R-05 wallet payout policy | **Retained** | store credit remains available for any value received when the sale has a customer account; documented rather than capped |
 
-**Tests:** `server/routes/refunds.test.ts` gains 7 cases (cheque/card/virement/traite cash refunds, paper cancellation, partial-refund note, date guards, derived method, wallet-first suggestion). Two pre-existing tests encoded the old policy (cash capped at `cash_paid`; post-sale debt payable only to wallet) and were rewritten to the new rule; their other assertions are unchanged.
+**Tests:** `server/routes/refunds.test.ts` gains 8 cases (cheque/card/virement/traite cash refunds, paper cancellation, deposited-paper preservation, partial-refund note, date guards, derived method, wallet-first suggestion). Two pre-existing tests encoded the old policy (cash capped at `cash_paid`; post-sale debt payable only to wallet) and were rewritten to the new rule; their other assertions are unchanged.
 
 **Knock-on behaviour:**
 - Debt paid after a sale now counts as refundable value and may be paid back in cash (previously wallet-only).
