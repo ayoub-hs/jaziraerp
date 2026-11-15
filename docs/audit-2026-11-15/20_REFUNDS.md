@@ -56,7 +56,13 @@ The refund math, guards and ledger integration are careful. One structural gap p
 
 ---
 
-## 3. Decision required before fixing R-01
+## 3. Decision taken (R-01)
+
+**Option 1 — cash out for any tender**, chosen on 2026-11-15: capacity is the total value received; a cash payout may cover any tender; paper-backed sales cancel or annotate their instrument (R-04). Options 2 (same-instrument reversal) and 3 (wallet-only for non-cash) were rejected because they leave walk-in card/cheque refunds impossible or require external reconciliation the app cannot perform.
+
+---
+
+## 3.1 Original options (for the record)
 
 How should a refund be paid for each tender? The system has no "reverse to card" or "reverse to instrument" today.
 
@@ -77,7 +83,26 @@ Recommendation: **option 1 plus R-04** — it matches how a counter actually wor
 
 ---
 
-## 5. Limits
+## 6. Remediation status (applied 2026-11-15)
+
+| Finding | Status | Implementation |
+| --- | --- | --- |
+| R-01 non-cash tenders unrefundable | **Fixed** | `actual_paid` now sums cash + wallet + cheque + card + traite + transfer + debt paid after the sale; `max_cash` equals the remaining refundable value instead of `cash_paid`; the suggestion returns the wallet-spent portion to the wallet first, then pays the rest in cash; the combined cash+wallet guard still prevents paying the same money twice |
+| R-02 refund date unvalidated | **Fixed** | must be a parseable timestamp, not before the sale, not in the future, and not before the refund session opened (one hour of clock skew) |
+| R-03 dead `refund_method` input | **Fixed** | no longer read from the body; derived server-side (`CASH` / `WALLET` / `CREDIT_REDUCTION` / `MIXED`) in both the refund list and the POST response |
+| R-04 paper lifecycle | **Fixed** | a full refund sets linked `commercial_paper` rows to `ANNULE` with a note; a partial refund keeps the paper live and appends `Remboursement partiel <ref>: <amount>` |
+| R-05 wallet payout policy | **Retained** | store credit remains available for any value received when the sale has a customer account; documented rather than capped |
+
+**Tests:** `server/routes/refunds.test.ts` gains 7 cases (cheque/card/virement/traite cash refunds, paper cancellation, partial-refund note, date guards, derived method, wallet-first suggestion). Two pre-existing tests encoded the old policy (cash capped at `cash_paid`; post-sale debt payable only to wallet) and were rewritten to the new rule; their other assertions are unchanged.
+
+**Knock-on behaviour:**
+- Debt paid after a sale now counts as refundable value and may be paid back in cash (previously wallet-only).
+- The default split for a wallet-paid sale returns that portion to the wallet; everything else defaults to cash.
+- `refund_method` in the request body is ignored; send the explicit amounts instead.
+
+---
+
+## 7. Limits
 
 - Single-process, synchronous SQLite: concurrency results reflect one server instance.
 - No browser run; the refund modal's behaviour was inspected in code and via its existing test, not by clicking.
