@@ -1,5 +1,22 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { app, request, resetTestDb } from '../../tests/testApp.js';
+import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+
+let sessionSeq = 0;
+/**
+ * Opens a register session with an explicit opened_at. These fixtures create
+ * historical sales to test period filters, and a sale may not predate the
+ * session it belongs to.
+ */
+function openSessionAt(counterName: string, openedAt: string, openingCash = 100) {
+  const db = getDb();
+  sessionSeq += 1;
+  const id = `ses-report-${sessionSeq}`;
+  db.prepare(`
+    INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, expected_cash, status)
+    VALUES (?, ?, ?, ?, ?, ?, 'OPEN')
+  `).run(id, `SES-REPORT-${sessionSeq}`, counterName, openedAt, openingCash, openingCash);
+  return { status: 201, body: { id } };
+}
 
 describe('Reports API Endpoints', () => {
   beforeEach(() => {
@@ -8,9 +25,7 @@ describe('Reports API Endpoints', () => {
 
   it('generates Sales by Customer report with tender breakdown and summary', async () => {
     // 0. Open register session
-    await request(app)
-      .post('/api/register/open')
-      .send({ counter_name: 'Countertop', opening_cash: 100 });
+    openSessionAt('Countertop', '2026-09-01 00:00:00', 100);
 
     // 1. Create a customer
     const custRes = await request(app)
@@ -72,9 +87,7 @@ describe('Reports API Endpoints', () => {
   });
 
   it('attributes late-night UTC sales to the next Tunis business day', async () => {
-    await request(app)
-      .post('/api/register/open')
-      .send({ counter_name: 'Countertop', opening_cash: 100 });
+    openSessionAt('Countertop', '2026-01-15 00:00:00', 100);
 
     const mkSale = (date: string) =>
       request(app).post('/api/sales').send({
@@ -102,9 +115,7 @@ describe('Reports API Endpoints', () => {
 
   it('generates Sales by Register report grouped by counter_name', async () => {
     // 1. Open session on Countertop
-    const s1 = await request(app)
-      .post('/api/register/open')
-      .send({ counter_name: 'Countertop', opening_cash: 100 });
+    const s1 = openSessionAt('Countertop', '2026-09-01 00:00:00', 100);
     const s1Id = s1.body.id;
 
     // Sale on Countertop
@@ -122,9 +133,7 @@ describe('Reports API Endpoints', () => {
       });
 
     // 2. Open session on Mobile Register
-    const s2 = await request(app)
-      .post('/api/register/open')
-      .send({ counter_name: 'Mobile Register', opening_cash: 0 });
+    const s2 = openSessionAt('Mobile Register', '2026-09-01 00:00:00', 0);
     const s2Id = s2.body.id;
 
     // Sale on Mobile Register
@@ -225,9 +234,7 @@ describe('Reports API Endpoints', () => {
 
   it('correctly nets out refunds in sales-by-customer and sales-by-register reports', async () => {
     // 1. Open register
-    const regRes = await request(app)
-      .post('/api/register/open')
-      .send({ counter_name: 'Countertop', opening_cash: 100 });
+    const regRes = openSessionAt('Countertop', '2026-09-01 00:00:00', 100);
     const sessionId = regRes.body.id;
 
     // 2. Create customer
@@ -297,9 +304,7 @@ describe('Reports API Endpoints', () => {
 
   it('decomposes refunds per refund row across all sales reports (3 refunds on 1 sale, refunds across 2 sales) (REP-01)', async () => {
     // 0. Open register
-    await request(app)
-      .post('/api/register/open')
-      .send({ counter_name: 'Countertop', opening_cash: 200 });
+    openSessionAt('Countertop', '2026-09-01 00:00:00', 200);
 
     // 1. Create 2 customers
     const cust1 = (await request(app).post('/api/customers').send({ name: 'Client TripleRefund', phone: '98000001' })).body;
@@ -428,9 +433,7 @@ describe('Reports API Endpoints', () => {
   });
 
   it('accepts DD/MM/YYYY date query parameters and filters sales accurately', async () => {
-    await request(app)
-      .post('/api/register/open')
-      .send({ counter_name: 'Countertop', opening_cash: 100 });
+    openSessionAt('Countertop', '2026-09-01 00:00:00', 100);
 
     const custRes = await request(app)
       .post('/api/customers')

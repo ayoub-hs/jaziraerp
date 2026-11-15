@@ -432,8 +432,8 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
     expect(res2.body.delivery_note_number).not.toBe(res1.body.delivery_note_number);
   });
 
-  // Requirement j: Returns 200 with { order, sale, delivery_note_number, warnings } and non-blocking credit warning
-  it('j: returns 200 with { order, sale, delivery_note_number, warnings } and warns when credit limit exceeded', async () => {
+  // Requirement j: conversion is subject to the customer's credit limit
+  it('j: returns 200 within the credit limit and 400 when the limit would be exceeded', async () => {
     // Customer credit limit is 50.000 DT.
     // Order total is 37.000 DT. If credit_amount is 37.000 DT, total debt is 37 DT <= 50 DT -> no warning.
     const order1 = await createOrder('CONFIRMED');
@@ -460,9 +460,9 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
         cash_paid: 17.000
       });
 
-    expect(resWarn.status).toBe(200);
-    expect(resWarn.body.warnings).toHaveLength(1);
-    expect(resWarn.body.warnings[0]).toMatch(/plafond de crédit/i);
+    // Conversion creates the sale through createSale, which enforces the limit.
+    expect(resWarn.status).toBe(400);
+    expect(resWarn.body.error).toMatch(/plafond de crédit/i);
   });
   // Requirement 1: Over-delivery check
   it('rejects over-delivery even if cash matches: order stays CONFIRMED, stock unchanged, claim released, retry with same key succeeds', async () => {

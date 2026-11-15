@@ -752,6 +752,8 @@ describe('Full Acceptance Test Plan — Al Jazira SHSP ERP', () => {
       const prod = await request(app).post('/api/products').send({ family_id: fam.body.id, name: 'P', stock_quantity: 100, retail_price: 10.000 });
 
       const ses = await request(app).post('/api/register/open').send({ opening_cash: 100.000 });
+      // The two tickets below are dated August 2026; a sale may not predate its session.
+      getDb().prepare("UPDATE register_sessions SET opened_at = '2026-07-01 00:00:00' WHERE id = ?").run(ses.body.id);
 
       // Create two credit sales
       await request(app).post('/api/sales').send({

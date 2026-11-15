@@ -153,9 +153,12 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
   `).all(sale.id);
 
   const mappedItems = items.map((si: any) => {
-    const isOverridden = (si.catalog_unit_price !== null && si.catalog_unit_price !== undefined)
+    const priceDiffers = (si.catalog_unit_price !== null && si.catalog_unit_price !== undefined)
       ? round3(Number(si.unit_price)) !== round3(Number(si.catalog_unit_price))
       : false;
+    // Persisted flag (sale-time truth) or, for legacy rows predating the
+    // column, the catalog comparison.
+    const isOverridden = si.overridden === 1 || priceDiffers;
     return {
       ...si,
       catalog_unit_price: si.catalog_unit_price ?? null,

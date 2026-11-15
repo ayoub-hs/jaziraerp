@@ -229,6 +229,18 @@ reportsRouter.get('/sales-by-register', (req: Request, res: Response) => {
 
     const rows: any[] = db.prepare(query).all(...params);
 
+    // Price overrides are a deliberate POS feature, so they are reported rather
+    // than blocked: how many lines sold away from catalog price, and by how much.
+    const overrideRow: any = db.prepare(`
+      SELECT COUNT(*) as override_count,
+             ROUND(COALESCE(SUM((si.catalog_unit_price - si.unit_price) * si.quantity), 0), 3) as override_delta
+      FROM sale_items si
+      JOIN sales s ON s.id = si.sale_id
+      LEFT JOIN register_sessions rs ON s.session_id = rs.id
+      ${whereClause}
+        AND si.overridden = 1
+    `).get(...params);
+
     let grandGrossHt = 0;
     let grandRefundedHt = 0;
     let grandNetHt = 0;
@@ -279,7 +291,9 @@ reportsRouter.get('/sales-by-register', (req: Request, res: Response) => {
         total_ttc: round3(grandNetTtc),
         total_cash: round3(grandCash),
         total_wallet: round3(grandWallet),
-        total_credit: round3(grandCredit)
+        total_credit: round3(grandCredit),
+        price_override_count: Number(overrideRow?.override_count) || 0,
+        price_override_delta: round3(Number(overrideRow?.override_delta) || 0)
       }
     });
   } catch (err: any) {

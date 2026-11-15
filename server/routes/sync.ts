@@ -509,11 +509,15 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           INSERT INTO sale_items (
             id, sale_id, product_id, is_quick_add, quick_add_name,
             pack_size_id, pack_multiplier, quantity, quantity_refunded,
-            base_stock_deducted, unit_price, catalog_unit_price, discount_amount, line_total
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)
+            base_stock_deducted, unit_price, catalog_unit_price, overridden,
+            discount_amount, line_total
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
         `);
 
         for (const item of processedItems) {
+          const overridden = (item.catalog_unit_price !== null && item.catalog_unit_price !== undefined)
+            ? (round3(Number(item.unit_price)) !== round3(Number(item.catalog_unit_price)) ? 1 : 0)
+            : 0;
           insertItem.run(
             item.id,
             saleId,
@@ -526,6 +530,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             item.base_stock_deducted,
             item.unit_price,
             item.catalog_unit_price,
+            overridden,
             item.discount_amount,
             item.line_total
           );

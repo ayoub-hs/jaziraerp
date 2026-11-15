@@ -411,6 +411,7 @@ CREATE TABLE IF NOT EXISTS sale_items (
     base_stock_deducted REAL NOT NULL,
     unit_price REAL NOT NULL,
     catalog_unit_price REAL,
+    overridden INTEGER NOT NULL DEFAULT 0,
     discount_amount REAL NOT NULL DEFAULT 0,
     line_total REAL NOT NULL,
     CHECK (is_quick_add = 1 OR product_id IS NOT NULL)

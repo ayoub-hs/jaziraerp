@@ -7,6 +7,14 @@ import { validateSalePayment } from '../utils/payments.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { completeRequest } from './idempotencyService.js';
 
+/**
+ * Sanity ceilings. These are not stock rules (negative stock is intentional for
+ * bulk liquids) but typo/abuse guards: a quantity or line total above these is
+ * almost always a keying error.
+ */
+const MAX_LINE_QUANTITY = 1_000_000;
+const MAX_LINE_TOTAL = 1_000_000; // DT
+
 export class SaleError extends Error {
   public status: number;
   public body: any;
@@ -213,6 +221,24 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     });
   }
 
+  // The sale date drives period reports, so it must be a real timestamp inside
+  // the current session window. The POS sends "now"; this only rejects forged
+  // or corrupt values (backdating to another month, "not-a-date", year 2099).
+  const parsedDate = new Date(date);
+  if (Number.isNaN(parsedDate.getTime())) {
+    throw new SaleError(400, { error: `Date de vente invalide: ${date}` });
+  }
+  const CLOCK_SKEW_MS = 60 * 60 * 1000;
+  const openedAtMs = new Date(session.opened_at).getTime();
+  if (!Number.isNaN(openedAtMs) && parsedDate.getTime() < openedAtMs - CLOCK_SKEW_MS) {
+    throw new SaleError(400, {
+      error: `La date de vente (${date}) précède l'ouverture de la session de caisse.`
+    });
+  }
+  if (parsedDate.getTime() > Date.now() + CLOCK_SKEW_MS) {
+    throw new SaleError(400, { error: `La date de vente (${date}) est dans le futur.` });
+  }
+
   // Validate Customer if provided
   let customer: any = null;
   if (customer_id) {
@@ -220,6 +246,24 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     if (!customer) {
       throw new SaleError(404, { error: 'Selected customer not found' });
     }
+  }
+
+  // Cashier attribution must point at a real, active profile; the display name
+  // always comes from the database, never from the request.
+  let resolvedCashierId: string | null = null;
+  let resolvedCashierName: string | null = null;
+  if (cashier_id) {
+    const cashier: any = db
+      .prepare('SELECT id, name, active FROM cashiers WHERE id = ?')
+      .get(String(cashier_id).trim());
+    if (!cashier) {
+      throw new SaleError(400, { error: `Caissier introuvable: ${cashier_id}` });
+    }
+    if (cashier.active !== 1) {
+      throw new SaleError(400, { error: `Caissier désactivé: ${cashier.name}` });
+    }
+    resolvedCashierId = cashier.id;
+    resolvedCashierName = cashier.name;
   }
 
   // 1. Validate and calculate line items
@@ -230,6 +274,9 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     const qty = Number(item.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
       throw new SaleError(400, { error: 'Quantity must be greater than 0' });
+    }
+    if (qty > MAX_LINE_QUANTITY) {
+      throw new SaleError(400, { error: `Quantité trop élevée (${qty}) : maximum ${MAX_LINE_QUANTITY} par ligne.` });
     }
 
     const unitPriceRaw = Number(item.unit_price);
@@ -247,6 +294,11 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
 
     if (lineTotal < 0) {
       throw new SaleError(400, { error: 'Line total cannot be negative' });
+    }
+    if (lineTotal > MAX_LINE_TOTAL) {
+      throw new SaleError(400, {
+        error: `Montant de ligne trop élevé (${lineTotal.toFixed(3)} DT) : maximum ${MAX_LINE_TOTAL.toFixed(3)} DT.`
+      });
     }
 
     let baseStockDeducted = qty;
@@ -368,6 +420,22 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     throw new SaleError(400, { error: "Une traite nécessite obligatoirement la sélection d'un compte client (B2B)." });
   }
 
+  // 4c. Credit ceiling: open tickets + this sale must stay within the limit.
+  if (creditAmount > 0 && customer && customer.credit_limit !== null && customer.credit_limit !== undefined) {
+    const openDebt: any = db.prepare(`
+      SELECT COALESCE(SUM(remaining_amount), 0) as debt
+      FROM customer_debt_tickets
+      WHERE customer_id = ? AND status IN ('UNPAID', 'PARTIALLY_PAID')
+    `).get(customer_id);
+    const exposure = round3((Number(openDebt?.debt) || 0) + creditAmount);
+    const limit = Number(customer.credit_limit);
+    if (Number.isFinite(limit) && exposure > limit) {
+      throw new SaleError(400, {
+        error: `Plafond de crédit dépassé pour ${customer.name}: encours ${exposure.toFixed(3)} DT, plafond ${limit.toFixed(3)} DT.`
+      });
+    }
+  }
+
   // 5. Change Due and Cash Drawer Kick (change computed server-side, never trusted)
   const changeGiven = payment.change_given;
   const openCashDrawer = cashAmount > 0; // Drawer kicks ONLY if sale includes cash
@@ -404,8 +472,8 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     transfer_reference: transfer_reference ? String(transfer_reference).trim() : null,
     transfer_bank: transfer_bank ? String(transfer_bank).trim() : null,
     transfer_status: 'EN_ATTENTE',
-    cashier_id: cashier_id ? String(cashier_id).trim() : null,
-    cashier_name: cashier_name ? String(cashier_name).trim() : null,
+    cashier_id: resolvedCashierId,
+    cashier_name: resolvedCashierName,
     open_cash_drawer: openCashDrawer,
     should_kick_drawer: openCashDrawer,
     debt_ticket: createdTicket,
@@ -438,8 +506,8 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
       transfer_reference: transfer_reference ? String(transfer_reference).trim() : null,
       transfer_bank: transfer_bank ? String(transfer_bank).trim() : null,
       transfer_status: 'EN_ATTENTE',
-      cashier_id: cashier_id ? String(cashier_id).trim() : null,
-      cashier_name: cashier_name ? String(cashier_name).trim() : null,
+      cashier_id: resolvedCashierId,
+      cashier_name: resolvedCashierName,
       open_cash_drawer: openCashDrawer,
       should_kick_drawer: openCashDrawer,
       debt_ticket: createdTicket,
@@ -504,8 +572,8 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
       transfer_reference ? String(transfer_reference).trim() : null,
       transfer_bank ? String(transfer_bank).trim() : null,
       'EN_ATTENTE',
-      cashier_id ? String(cashier_id).trim() : null,
-      cashier_name ? String(cashier_name).trim() : null,
+      resolvedCashierId,
+      resolvedCashierName,
       null,
       now
     );
@@ -513,6 +581,12 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     // B2. If check was used, record into commercial_paper
     if (checkAmount > 0) {
       const paperNum = check_number ? String(check_number).trim() : `CHQ-${receiptNumber}`;
+      const existingPaper: any = db
+        .prepare("SELECT id FROM commercial_paper WHERE paper_number = ? AND type = 'CHEQUE'")
+        .get(paperNum);
+      if (existingPaper) {
+        throw new SaleError(400, { error: `Numéro de chèque déjà enregistré: ${paperNum}` });
+      }
       const bankName = check_bank ? String(check_bank).trim() : 'Banque';
       const drawerName = customer?.name || 'Client';
       const words = amountToFrenchWordsTND(checkAmount, { checkFormatting: true });
@@ -543,6 +617,12 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     // B3. If traite was used, record into commercial_paper
     if (traiteAmount > 0) {
       const paperNum = traite_number ? String(traite_number).trim() : `TRT-${receiptNumber}`;
+      const existingPaper: any = db
+        .prepare("SELECT id FROM commercial_paper WHERE paper_number = ? AND type = 'TRAITE'")
+        .get(paperNum);
+      if (existingPaper) {
+        throw new SaleError(400, { error: `Numéro de traite déjà enregistré: ${paperNum}` });
+      }
       const bankName = traite_bank ? String(traite_bank).trim() : 'Banque';
       const drawerName = customer?.name || 'Client';
       const words = amountToFrenchWordsTND(traiteAmount, { checkFormatting: true });
@@ -576,8 +656,9 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
       INSERT INTO sale_items (
         id, sale_id, product_id, is_quick_add, quick_add_name,
         pack_size_id, pack_multiplier, quantity, quantity_refunded,
-        base_stock_deducted, unit_price, catalog_unit_price, discount_amount, line_total
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        base_stock_deducted, unit_price, catalog_unit_price, overridden,
+        discount_amount, line_total
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
@@ -594,6 +675,7 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
         item.base_stock_deducted,
         item.unit_price,
         item.catalog_unit_price,
+        item.overridden ? 1 : 0,
         item.discount_amount,
         item.line_total
       );

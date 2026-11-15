@@ -763,9 +763,16 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
   });
 
   it('filters by Tunis business day: 23:30 UTC belongs to the next day', async () => {
+    // This fixture needs sales before the shared session's September opening.
+    const db = getDb();
+    db.prepare(`
+      INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, expected_cash, status)
+      VALUES ('ses-business-day', 'SES-BD', 'Countertop', '2026-01-15 00:00:00', 100.000, 100.000, 'OPEN')
+    `).run();
+
     const mkSale = (date: string) =>
       request(app).post('/api/sales').send({
-        session_id: 'ses-01',
+        session_id: 'ses-business-day',
         date,
         items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.0 }],
         cash_paid: 3.0,

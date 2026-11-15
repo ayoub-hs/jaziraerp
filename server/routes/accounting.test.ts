@@ -244,10 +244,16 @@ describe('Inventory Adjustments & Accounting Ledger Module — Real HTTP Integra
   });
 
   it('attributes late-night UTC sales to the next Tunis business day in cash-flow', async () => {
+    const db = getDb();
+    db.prepare(`
+      INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, expected_cash, status)
+      VALUES ('ses-night', 'SES-NIGHT', 'Countertop', '2026-01-15 00:00:00', 0, 0, 'OPEN')
+    `).run();
+
     const saleRes = await request(app)
       .post('/api/sales')
       .send({
-        session_id: 'ses-exp-1',
+        session_id: 'ses-night',
         date: '2026-01-15T23:30:00.000Z', // 00:30 Tunis 01-16
         items: [{ is_quick_add: true, quick_add_name: 'Night Detergent', quantity: 1, unit_price: 10.0 }],
         cash_paid: 10.0,

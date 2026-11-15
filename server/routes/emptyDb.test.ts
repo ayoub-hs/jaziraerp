@@ -321,6 +321,9 @@ describe('C2: Empty-Database & Full Lifecycle API Tests', () => {
         });
       expect(openSessionRes.status).toBe(201);
       const sessionId = openSessionRes.body.id;
+      // This lifecycle fixture is dated 2026-10-04; a sale may not predate the
+      // session it belongs to, so the session is dated to match.
+      getDb().prepare("UPDATE register_sessions SET opened_at = '2026-10-01 00:00:00' WHERE id = ?").run(sessionId);
 
       // -------------------------------------------------------------
       // 6. Sales Operations & Partial Refund
