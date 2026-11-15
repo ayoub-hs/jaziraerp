@@ -3,8 +3,68 @@ import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { tunisDayRangeUTC, normalizeFilterDay } from '../utils/businessDate.js';
+import {
+  checkCashierPinLockout,
+  clearCashierPinFailures,
+  hashPin,
+  recordCashierPinFailure,
+  verifyPinHash
+} from '../services/cashierPin.js';
+import { checkAuthLockout, clearAuthFailure, recordAuthFailure, verifySecret } from './auth.js';
 
 export const cashiersRouter = Router();
+
+/**
+ * Changing or resetting a PIN on an existing cashier requires proof of
+ * authority: the cashier's current PIN or the master password. Without this,
+ * anyone reaching the API could take over another cashier's identity, and the
+ * PIN check protected nothing.
+ */
+function verifyPinChangeAuthority(
+  db: any,
+  storedPin: string | null | undefined,
+  body: any
+): { ok: true } | { ok: false; status: number; error: string } {
+  const currentPin = String(body?.current_pin || '').trim();
+  if (currentPin && verifyPinHash(currentPin, storedPin).ok) {
+    return { ok: true };
+  }
+
+  const master = String(body?.master_password || body?.password || '').trim();
+  if (!master) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Mot de passe maître ou code PIN actuel requis pour modifier ce code PIN.'
+    };
+  }
+
+  const lock = checkAuthLockout(db);
+  if (lock.isLocked) {
+    return {
+      ok: false,
+      status: 429,
+      error: `Trop de tentatives échouées. Veuillez patienter ${lock.retryAfterSeconds} secondes.`
+    };
+  }
+
+  const masterRow = db.prepare("SELECT value FROM settings WHERE key = 'master_password_hash'").get() as
+    | { value: string }
+    | undefined;
+  if (!masterRow?.value || !verifySecret(master, masterRow.value)) {
+    const failure = recordAuthFailure(db);
+    return {
+      ok: false,
+      status: failure.locked ? 429 : 401,
+      error: failure.locked
+        ? `Trop de tentatives échouées. Verrouillé pour ${failure.retryAfterSeconds} secondes.`
+        : 'Mot de passe maître incorrect.'
+    };
+  }
+
+  clearAuthFailure(db);
+  return { ok: true };
+}
 
 // GET /api/cashiers - list all active cashiers (PIN is omitted for security, has_pin indicates whether PIN is set)
 cashiersRouter.get('/', (req: Request, res: Response) => {
@@ -98,7 +158,7 @@ cashiersRouter.post('/', (req: Request, res: Response) => {
     `).run(
       id,
       String(name).trim(),
-      pinStr,
+      hashPin(pinStr),
       role,
       shift_start_time ? String(shift_start_time).trim() : null,
       shift_end_time ? String(shift_end_time).trim() : null,
@@ -132,7 +192,16 @@ cashiersRouter.put('/:id', (req: Request, res: Response) => {
         res.status(400).json({ error: 'Le code PIN doit comporter exactement 4 chiffres.' });
         return;
       }
-      pinVal = pinStr;
+      // Re-setting the same PIN is a no-op; any other change must be proven
+      // with the current PIN or the master password.
+      if (!verifyPinHash(pinStr, existing.pin).ok) {
+        const authority = verifyPinChangeAuthority(db, existing.pin, req.body);
+        if (!authority.ok) {
+          res.status(authority.status).json({ error: authority.error });
+          return;
+        }
+      }
+      pinVal = hashPin(pinStr);
     }
 
     const roleVal = role && ['CASHIER', 'MANAGER', 'ADMIN'].includes(role) ? role : existing.role;
@@ -183,7 +252,17 @@ cashiersRouter.post('/set-pin', (req: Request, res: Response) => {
       return;
     }
 
-    db.prepare('UPDATE cashiers SET pin = ? WHERE id = ?').run(pinStr, effectiveId);
+    // First-time setup is allowed (there is no credential to prove); replacing
+    // an existing PIN is not.
+    if (existing.pin && String(existing.pin).trim() !== '') {
+      const authority = verifyPinChangeAuthority(db, existing.pin, req.body);
+      if (!authority.ok) {
+        res.status(authority.status).json({ error: authority.error });
+        return;
+      }
+    }
+
+    db.prepare('UPDATE cashiers SET pin = ? WHERE id = ?').run(hashPin(pinStr), effectiveId);
 
     res.json({
       ok: true,
@@ -212,6 +291,48 @@ cashiersRouter.post('/verify-pin', (req: Request, res: Response) => {
 
     const db = getDb();
 
+    const authenticate = (cashier: any): { ok: true } | { ok: false; status: number; error: string; locked?: boolean; retryAfterSeconds?: number } => {
+      const lockout = checkCashierPinLockout(db, cashier.id);
+      if (lockout.isLocked) {
+        return {
+          ok: false,
+          status: 429,
+          error: `Trop de tentatives échouées. Veuillez patienter ${lockout.retryAfterSeconds} secondes.`,
+          locked: true,
+          retryAfterSeconds: lockout.retryAfterSeconds
+        };
+      }
+
+      const result = verifyPinHash(pinStr, cashier.pin);
+      if (!result.ok) {
+        const failure = recordCashierPinFailure(db, cashier.id);
+        return {
+          ok: false,
+          status: failure.locked ? 429 : 401,
+          error: failure.locked
+            ? `Trop de tentatives échouées. Verrouillé pour ${failure.retryAfterSeconds} secondes.`
+            : 'Code PIN incorrect.',
+          locked: failure.locked,
+          retryAfterSeconds: failure.retryAfterSeconds
+        };
+      }
+
+      clearCashierPinFailures(db, cashier.id);
+      if (result.needsRehash) {
+        // Upgrade a legacy plaintext PIN on first successful use.
+        db.prepare('UPDATE cashiers SET pin = ? WHERE id = ?').run(hashPin(pinStr), cashier.id);
+      }
+      return { ok: true };
+    };
+
+    const respondError = (failure: { status: number; error: string; retryAfterSeconds?: number }) => {
+      if (failure.status === 429) {
+        res.status(429).json({ error: failure.error, retry_after_seconds: failure.retryAfterSeconds });
+      } else {
+        res.status(failure.status).json({ error: failure.error });
+      }
+    };
+
     if (effectiveId) {
       const cashier: any = db.prepare('SELECT id, name, role, pin, active FROM cashiers WHERE id = ?').get(effectiveId);
       if (!cashier) {
@@ -230,8 +351,10 @@ cashiersRouter.post('/verify-pin', (req: Request, res: Response) => {
         });
         return;
       }
-      if (cashier.pin !== pinStr) {
-        res.status(401).json({ error: 'Code PIN incorrect.' });
+
+      const auth = authenticate(cashier);
+      if (!auth.ok) {
+        respondError(auth);
         return;
       }
 
@@ -246,8 +369,45 @@ cashiersRouter.post('/verify-pin', (req: Request, res: Response) => {
       return;
     }
 
-    const matched: any = db.prepare('SELECT id, name, role, active FROM cashiers WHERE pin = ? AND active = 1').get(pinStr);
+    // No cashier id: find the matching active profile. PINs are hashed, so the
+    // match must be verified per row instead of with a SQL equality. Failures
+    // are counted against a shared bucket, otherwise omitting the id would
+    // bypass the per-cashier lockout.
+    const anonymousKey = '__unidentified__';
+    const anonymousLockout = checkCashierPinLockout(db, anonymousKey);
+    if (anonymousLockout.isLocked) {
+      res.status(429).json({
+        error: `Trop de tentatives échouées. Veuillez patienter ${anonymousLockout.retryAfterSeconds} secondes.`,
+        retry_after_seconds: anonymousLockout.retryAfterSeconds
+      });
+      return;
+    }
+
+    const candidates: any[] = db.prepare('SELECT id, name, role, pin, active FROM cashiers WHERE active = 1').all();
+    let matched: any = null;
+    for (const candidate of candidates) {
+      if (!candidate.pin) continue;
+      const result = verifyPinHash(pinStr, candidate.pin);
+      if (result.ok) {
+        matched = candidate;
+        clearCashierPinFailures(db, candidate.id);
+        clearCashierPinFailures(db, anonymousKey);
+        if (result.needsRehash) {
+          db.prepare('UPDATE cashiers SET pin = ? WHERE id = ?').run(hashPin(pinStr), candidate.id);
+        }
+        break;
+      }
+    }
+
     if (!matched) {
+      const failure = recordCashierPinFailure(db, anonymousKey);
+      if (failure.locked) {
+        res.status(429).json({
+          error: `Trop de tentatives échouées. Verrouillé pour ${failure.retryAfterSeconds} secondes.`,
+          retry_after_seconds: failure.retryAfterSeconds
+        });
+        return;
+      }
       res.status(401).json({ error: 'Code PIN incorrect.' });
       return;
     }

@@ -3,6 +3,7 @@ import request from 'supertest';
 import express from 'express';
 import { getDb } from '../db/index.js';
 import { cashiersRouter } from './cashiers.js';
+import { hashSecret } from './auth.js';
 
 describe('Cashiers & Shift Auditing API', () => {
   let app: express.Express;
@@ -76,6 +77,11 @@ describe('Cashiers & Shift Auditing API', () => {
   });
 
   it('allows setting a new PIN for a cashier via /api/cashiers/set-pin and verifies switching', async () => {
+    const db = getDb();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('master_password_hash', ?)")
+      .run(hashSecret('master-pass'));
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')").run();
+
     // 1. Create a cashier with a temporary PIN
     const createRes = await request(app)
       .post('/api/cashiers')
@@ -87,17 +93,25 @@ describe('Cashiers & Shift Auditing API', () => {
     expect(createRes.status).toBe(201);
     const cashierId = createRes.body.id;
 
-    // 2. Set/update PIN via /set-pin
+    // 2. Replacing an existing PIN requires authority
+    const denied = await request(app)
+      .post('/api/cashiers/set-pin')
+      .send({ cashier_id: cashierId, pin: '4321' });
+    expect(denied.status).toBe(401);
+    expect(denied.body.error).toContain('Mot de passe maître');
+
+    // 3. Set/update PIN via /set-pin with the master password
     const setPinRes = await request(app)
       .post('/api/cashiers/set-pin')
       .send({
         cashier_id: cashierId,
-        pin: '4321'
+        pin: '4321',
+        master_password: 'master-pass'
       });
     expect(setPinRes.status).toBe(200);
     expect(setPinRes.body.ok).toBe(true);
 
-    // 3. Verify PIN authentication with both id and cashier_id payloads
+    // 4. Verify PIN authentication with both id and cashier_id payloads
     const authRes = await request(app)
       .post('/api/cashiers/verify-pin')
       .send({
@@ -106,6 +120,42 @@ describe('Cashiers & Shift Auditing API', () => {
       });
     expect(authRes.status).toBe(200);
     expect(authRes.body.cashier.name).toBe('Nouveau Caissier');
+  });
+
+  it('stores PINs hashed and upgrades a legacy plaintext PIN on first use', async () => {
+    const db = getDb();
+    db.prepare(
+      "INSERT OR REPLACE INTO cashiers (id, name, pin, role, active, created_at) VALUES ('cashier-legacy', 'Legacy', '2468', 'CASHIER', 1, ?)"
+    ).run(new Date().toISOString());
+
+    const res = await request(app).post('/api/cashiers/verify-pin').send({ cashier_id: 'cashier-legacy', pin: '2468' });
+    expect(res.status).toBe(200);
+
+    const after: any = db.prepare("SELECT pin FROM cashiers WHERE id = 'cashier-legacy'").get();
+    expect(after.pin).toMatch(/^scrypt\$[0-9a-f]{32}\$[0-9a-f]{128}$/);
+    expect(after.pin).not.toContain('2468');
+
+    const again = await request(app).post('/api/cashiers/verify-pin').send({ cashier_id: 'cashier-legacy', pin: '2468' });
+    expect(again.status).toBe(200);
+  });
+
+  it('locks out repeated wrong PINs instead of allowing unlimited guesses', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      const res = await request(app).post('/api/cashiers/verify-pin').send({ cashier_id: 'cashier-admin', pin: '9999' });
+      statuses.push(res.status);
+    }
+    expect(statuses.filter(s => s === 401).length).toBe(4);
+    expect(statuses[statuses.length - 1]).toBe(429);
+  });
+
+  it('counts failures without a cashier id against a shared bucket', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i++) {
+      const res = await request(app).post('/api/cashiers/verify-pin').send({ pin: '9998' });
+      statuses.push(res.status);
+    }
+    expect(statuses[statuses.length - 1]).toBe(429);
   });
 
   it('provides sales audit breakdown via /api/cashiers/audit/sales-breakdown alias', async () => {

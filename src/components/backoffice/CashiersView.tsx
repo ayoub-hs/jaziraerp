@@ -39,6 +39,7 @@ export const CashiersView: React.FC = () => {
   const [editingCashier, setEditingCashier] = useState<Cashier | null>(null);
   const [formName, setFormName] = useState('');
   const [formPin, setFormPin] = useState('');
+  const [formMasterPassword, setFormMasterPassword] = useState('');
   const [formRole, setFormRole] = useState<'CASHIER' | 'MANAGER' | 'ADMIN'>('CASHIER');
   const [formActive, setFormActive] = useState(true);
   const [formShiftStart, setFormShiftStart] = useState('');
@@ -82,6 +83,7 @@ export const CashiersView: React.FC = () => {
     setEditingCashier(null);
     setFormName('');
     setFormPin('');
+    setFormMasterPassword('');
     setFormRole('CASHIER');
     setFormActive(true);
     setFormShiftStart('');
@@ -94,6 +96,7 @@ export const CashiersView: React.FC = () => {
     setEditingCashier(c);
     setFormName(c.name);
     setFormPin(''); // Keep blank unless changing
+    setFormMasterPassword('');
     setFormRole(c.role);
     setFormActive(c.active !== 0);
     setFormShiftStart(c.shift_start_time || '');
@@ -133,14 +136,20 @@ export const CashiersView: React.FC = () => {
           shift_end_time: formShiftEnd.trim() || null,
           auto_shift: formAutoShift ? 1 : 0
         };
-        if (formPin.trim()) body.pin = formPin.trim();
+        if (formPin.trim()) {
+          body.pin = formPin.trim();
+          if (formMasterPassword.trim()) body.master_password = formMasterPassword.trim();
+        }
 
         const res = await fetch(`/api/cashiers/${editingCashier.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body)
         });
-        if (!res.ok) throw new Error('Échec mise à jour');
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.error || 'Échec mise à jour');
+        }
         showFeedback('Profil caissier mis à jour.');
       } else {
         if (!formPin.trim() || formPin.length < 4) {
@@ -383,6 +392,21 @@ export const CashiersView: React.FC = () => {
                   className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-mono text-center tracking-widest text-lg font-bold min-h-[44px] focus:border-primary focus:outline-none"
                 />
               </div>
+
+              {editingCashier && formPin.trim() && (
+                <div>
+                  <label className="font-bold text-on-surface-variant block mb-1">
+                    Mot de passe maître * <span className="font-normal">(requis pour changer un code PIN existant)</span>
+                  </label>
+                  <input
+                    type="password"
+                    value={formMasterPassword}
+                    onChange={e => setFormMasterPassword(e.target.value)}
+                    placeholder="Mot de passe maître"
+                    className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-primary focus:outline-none"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="font-bold text-on-surface-variant block mb-1">Rôle *</label>
