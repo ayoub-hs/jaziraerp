@@ -135,8 +135,8 @@ describe('Multi-Purpose ERP & Commercial Paper Integration Tests', () => {
     const xRes = await request(app).get('/api/register/sessions/ses-multi-01/report-x');
     expect(xRes.status).toBe(200);
 
-    // Initial 100.000 DT + 10.000 DT cash sales = 110.000 DT physical cash expected!
-    expect(xRes.body.cash_breakdown.expected_cash).toBe(110.000);
+    // Blind count: the interim X report must not reveal expected cash while OPEN.
+    expect(xRes.body.cash_breakdown.expected_cash).toBeUndefined();
 
     // Verify tender breakdown includes non-cash tenders
     expect(xRes.body.payments.cash_paid).toBe(10.000);

@@ -3,12 +3,30 @@ import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { calculateSessionExpectedCash, calculateSessionReportX } from '../services/registerService.js';
-import { businessDateKey } from '../utils/businessDate.js';
+import { businessDateKey, isOnOrAfterBusinessDay } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
 import { requireFinitePositive, requireFiniteNonNegative } from '../utils/validation.js';
 
 export const registerRouter = Router();
+
+/**
+ * Blind count: the expected drawer amount must stay hidden while the session is
+ * open. It is revealed only by the close response (after the cashier submitted
+ * the physical count) and by CLOSED-session payloads.
+ */
+function redactExpectedCash(breakdown: Record<string, any>, sessionStatus: string): Record<string, any> {
+  if (sessionStatus !== 'OPEN') return breakdown;
+  const { expected_cash, ...rest } = breakdown;
+  return rest;
+}
+
+/** Same rule for the session row itself (the column is NULL until close). */
+function redactSessionRow(session: Record<string, any>): Record<string, any> {
+  if (session.status !== 'OPEN') return session;
+  const { expected_cash, difference, counted_cash, ...rest } = session;
+  return rest;
+}
 
 function generateSessionNumber(db: any): string {
   const dateStr = businessDateKey();
@@ -101,13 +119,14 @@ registerRouter.get('/current', (req: Request, res: Response) => {
     return;
   }
 
-  const cashBreakdown = calculateSessionExpectedCash(db, session.id);
+  const safeSession = redactSessionRow(session);
+  const cashBreakdown = redactExpectedCash(calculateSessionExpectedCash(db, session.id), session.status);
   res.json({
     active_session: {
-      ...session,
+      ...safeSession,
       ...cashBreakdown
     },
-    ...session,
+    ...safeSession,
     ...cashBreakdown
   });
 });
@@ -122,9 +141,9 @@ registerRouter.get('/open-sessions', (req: Request, res: Response) => {
   `).all();
 
   const enriched = sessions.map(s => {
-    const cashBreakdown = calculateSessionExpectedCash(db, s.id);
+    const cashBreakdown = redactExpectedCash(calculateSessionExpectedCash(db, s.id), s.status);
     return {
-      ...s,
+      ...redactSessionRow(s),
       ...cashBreakdown
     };
   });
@@ -157,9 +176,9 @@ registerRouter.get('/active', (req: Request, res: Response) => {
     return;
   }
 
-  const cashBreakdown = calculateSessionExpectedCash(db, session.id);
+  const cashBreakdown = redactExpectedCash(calculateSessionExpectedCash(db, session.id), session.status);
   res.json({
-    ...session,
+    ...redactSessionRow(session),
     ...cashBreakdown
   });
 });
@@ -260,6 +279,25 @@ const handleCashMovement = (req: Request, res: Response) => {
     return;
   }
 
+  // The movement belongs to this session's drawer history, so its date must be
+  // a real timestamp inside the session window.
+  const CLOCK_SKEW_MS = 60 * 60 * 1000;
+  const movementDateMs = new Date(date).getTime();
+  if (Number.isNaN(movementDateMs)) {
+    res.status(400).json({ error: `Date de mouvement invalide: ${date}` });
+    return;
+  }
+  if (movementDateMs > Date.now() + CLOCK_SKEW_MS) {
+    res.status(400).json({ error: `La date du mouvement (${date}) est dans le futur.` });
+    return;
+  }
+  if (!isOnOrAfterBusinessDay(date, session.opened_at)) {
+    res.status(400).json({
+      error: `La date du mouvement (${date}) précède le jour d'ouverture de la session de caisse.`
+    });
+    return;
+  }
+
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
@@ -270,7 +308,7 @@ const handleCashMovement = (req: Request, res: Response) => {
     `).run(id, session_id, date, type, movementAmount, reason.trim(), now);
 
     const created = db.prepare('SELECT * FROM register_cash_movements WHERE id = ?').get(id);
-    const updatedCash = calculateSessionExpectedCash(db, session_id);
+    const updatedCash = redactExpectedCash(calculateSessionExpectedCash(db, session_id), session.status);
     const body = {
       movement: created,
       live_cash_status: updatedCash
@@ -313,34 +351,57 @@ registerRouter.post('/close', (req: Request, res: Response) => {
     return;
   }
 
-  const cashAudit = calculateSessionExpectedCash(db, session_id);
   const countedRaw = Number(counted_cash);
   if (!Number.isFinite(countedRaw) || countedRaw < 0) {
     res.status(400).json({ error: 'counted_cash must be a finite non-negative number' });
     return;
   }
   const counted = round3(countedRaw);
-  const difference = round3(counted - cashAudit.expected_cash);
   const now = new Date().toISOString();
 
-  db.prepare(`
-    UPDATE register_sessions
-    SET closed_at = ?,
-        counted_cash = ?,
-        expected_cash = ?,
-        difference = ?,
-        status = 'CLOSED',
-        notes = CASE WHEN ? != '' THEN ? ELSE notes END
-    WHERE id = ?
-  `).run(
-    now,
-    counted,
-    cashAudit.expected_cash,
-    difference,
-    notes,
-    notes,
-    session_id
-  );
+  // Expected cash is computed from the same state the close commits: read,
+  // compute and update inside one transaction, with the status as a guard.
+  let cashAudit: any = null;
+  let closedConcurrently = false;
+  const closeTx = db.transaction(() => {
+    const current: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(session_id);
+    if (!current || current.status !== 'OPEN') {
+      closedConcurrently = true;
+      return;
+    }
+
+    cashAudit = calculateSessionExpectedCash(db, session_id);
+    const difference = round3(counted - cashAudit.expected_cash);
+
+    const result = db.prepare(`
+      UPDATE register_sessions
+      SET closed_at = ?,
+          counted_cash = ?,
+          expected_cash = ?,
+          difference = ?,
+          status = 'CLOSED',
+          notes = CASE WHEN ? != '' THEN ? ELSE notes END
+      WHERE id = ? AND status = 'OPEN'
+    `).run(
+      now,
+      counted,
+      cashAudit.expected_cash,
+      difference,
+      notes,
+      notes,
+      session_id
+    );
+
+    if (result.changes === 0) {
+      closedConcurrently = true;
+    }
+  });
+  closeTx();
+
+  if (closedConcurrently || !cashAudit) {
+    res.status(400).json({ error: 'Session is already closed' });
+    return;
+  }
 
   const closedSession = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(session_id) as any;
   const movements = db.prepare('SELECT * FROM register_cash_movements WHERE session_id = ? ORDER BY date ASC').all(session_id);
@@ -394,7 +455,7 @@ registerRouter.post('/close', (req: Request, res: Response) => {
 // GET /api/register/sessions - list all register sessions history
 registerRouter.get('/sessions', (req: Request, res: Response) => {
   const db = getDb();
-  const sessions = db.prepare(`
+  const sessions: any[] = db.prepare(`
     SELECT rs.*,
       (SELECT COUNT(*) FROM register_cash_movements rcm WHERE rcm.session_id = rs.id) as movement_count,
       (SELECT COUNT(*) FROM sales s WHERE s.session_id = rs.id) as sale_count,
@@ -403,7 +464,7 @@ registerRouter.get('/sessions', (req: Request, res: Response) => {
     ORDER BY rs.opened_at DESC
   `).all();
 
-  res.json(sessions);
+  res.json(sessions.map(redactSessionRow));
 });
 
 // GET /api/register/sessions/:id & /session/:id - get session details with movements and live cash breakdown
@@ -416,7 +477,7 @@ const handleGetSessionById = (req: Request, res: Response) => {
     return;
   }
 
-  const cashBreakdown = calculateSessionExpectedCash(db, session.id);
+  const cashBreakdown = redactExpectedCash(calculateSessionExpectedCash(db, session.id), session.status);
 
   const movements = db.prepare(`
     SELECT * FROM register_cash_movements WHERE session_id = ? ORDER BY date ASC
@@ -430,7 +491,7 @@ const handleGetSessionById = (req: Request, res: Response) => {
   `).all(req.params.id);
 
   const sessionData = {
-    ...session,
+    ...redactSessionRow(session),
     ...cashBreakdown,
     closing_cash_counted: session.counted_cash,
     variance: session.difference
@@ -453,6 +514,7 @@ registerRouter.get('/sessions/:id/report-x', (req: Request, res: Response) => {
   const db = getDb();
   try {
     const reportX = calculateSessionReportX(db, req.params.id);
+    reportX.cash_breakdown = redactExpectedCash(reportX.cash_breakdown as any, reportX.status) as any;
     res.json(reportX);
   } catch (err: any) {
     res.status(404).json({ error: err.message || 'Session not found' });

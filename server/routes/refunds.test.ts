@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
+import { calculateSessionExpectedCash } from '../services/registerService.js';
 
 describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration Tests', () => {
   beforeEach(() => {
@@ -351,10 +352,12 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
     // Session 1: 100 opening + 40 cash sales = 140.000 DT
     // Session 2: 50 opening + 0 cash sales = 50.000 DT
     const status1Before = await request(app).get('/api/register/sessions/ses-refund-test');
-    expect(status1Before.body.live_cash_breakdown.expected_cash).toBe(140.000);
+    expect(status1Before.body.live_cash_breakdown.expected_cash).toBeUndefined(); // blind count while OPEN
+    expect(calculateSessionExpectedCash(db, 'ses-refund-test').expected_cash).toBe(140.000);
 
     const status2Before = await request(app).get('/api/register/sessions/ses-mobile');
-    expect(status2Before.body.live_cash_breakdown.expected_cash).toBe(50.000);
+    expect(status2Before.body.live_cash_breakdown.expected_cash).toBeUndefined(); // blind count while OPEN
+    expect(calculateSessionExpectedCash(db, 'ses-mobile').expected_cash).toBe(50.000);
 
     // 3. Process cash refund of 1 unit (20.000 DT) specifically from Session 2 (ses-mobile)
     const refundMobileRes = await request(app)
@@ -371,10 +374,12 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
     // Session 1 expected_cash: still 140.000 DT (untouched!)
     // Session 2 expected_cash: 50 opening - 20 cash refund = 30.000 DT
     const status1After = await request(app).get('/api/register/sessions/ses-refund-test');
-    expect(status1After.body.live_cash_breakdown.expected_cash).toBe(140.000);
+    expect(status1After.body.live_cash_breakdown.expected_cash).toBeUndefined(); // blind count while OPEN
+    expect(calculateSessionExpectedCash(db, 'ses-refund-test').expected_cash).toBe(140.000);
 
     const status2After = await request(app).get('/api/register/sessions/ses-mobile');
-    expect(status2After.body.live_cash_breakdown.expected_cash).toBe(30.000);
+    expect(status2After.body.live_cash_breakdown.expected_cash).toBeUndefined(); // blind count while OPEN
+    expect(calculateSessionExpectedCash(db, 'ses-mobile').expected_cash).toBe(30.000);
 
     // 5. Ambiguity test: if no session_id is provided, server defaults to sale's session (ses-refund-test)
     // Refund the remaining 1 unit (20.000 DT) without specifying session_id
@@ -389,10 +394,12 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
     // Session 1 expected_cash: 140 - 20 = 120.000 DT
     // Session 2 expected_cash: still 30.000 DT
     const status1Final = await request(app).get('/api/register/sessions/ses-refund-test');
-    expect(status1Final.body.live_cash_breakdown.expected_cash).toBe(120.000);
+    expect(status1Final.body.live_cash_breakdown.expected_cash).toBeUndefined(); // blind count while OPEN
+    expect(calculateSessionExpectedCash(db, 'ses-refund-test').expected_cash).toBe(120.000);
 
     const status2Final = await request(app).get('/api/register/sessions/ses-mobile');
-    expect(status2Final.body.live_cash_breakdown.expected_cash).toBe(30.000);
+    expect(status2Final.body.live_cash_breakdown.expected_cash).toBeUndefined(); // blind count while OPEN
+    expect(calculateSessionExpectedCash(db, 'ses-mobile').expected_cash).toBe(30.000);
   });
 
   it('honors refund_method CREDIT_REDUCTION to reduce open debt ticket on mixed cash+credit sale', async () => {

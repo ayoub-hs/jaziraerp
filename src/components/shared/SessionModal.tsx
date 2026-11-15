@@ -122,7 +122,8 @@ export const SessionModal: React.FC<SessionModalProps> = ({
     fetch(`/api/register/sessions/${sessionId}`)
       .then(res => res.json())
       .then(data => {
-        const exp = data.expected_cash ?? data.opening_cash ?? 0;
+        // Blind count: the API withholds expected cash while the session is open.
+        const exp = typeof data.expected_cash === 'number' ? data.expected_cash : null;
         setExpectedCash(exp);
         setClosingCountedCash('');
         setVariance(0);
@@ -131,7 +132,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
       .catch(() => {
         const sess = openSessions.find(s => s.id === sessionId) || activeSession;
         if (sess) {
-          setExpectedCash(sess.opening_cash);
+          setExpectedCash(null);
           setClosingCountedCash('');
           setVariance(0);
           setCounts({ b50: 0, b20: 0, b10: 0, b5: 0, c2: 0, c1: 0, c05: 0, c02: 0, c01: 0 });

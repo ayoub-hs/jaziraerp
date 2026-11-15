@@ -3,7 +3,7 @@ import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { round3, addMoney, subtractMoney, multiplyMoney } from '../utils/money.js';
 import { getMaterialUnitCosts } from '../services/costingService.js';
-import { tunisDayRangeUTC, isFilterDay } from '../utils/businessDate.js';
+import { tunisDayRangeUTC, isFilterDay, isOnOrAfterBusinessDay } from '../utils/businessDate.js';
 
 export const accountingRouter = Router();
 
@@ -34,6 +34,19 @@ accountingRouter.post('/expenses', (req: Request, res: Response) => {
   const expenseAmount = round3(Number(amount));
   const now = new Date().toISOString();
 
+  // Expense dates feed the cash-flow period report; keep them real and inside
+  // the session when the money leaves the drawer.
+  const CLOCK_SKEW_MS = 60 * 60 * 1000;
+  const expenseDateMs = new Date(date).getTime();
+  if (Number.isNaN(expenseDateMs)) {
+    res.status(400).json({ error: `Date de dépense invalide: ${date}` });
+    return;
+  }
+  if (expenseDateMs > Date.now() + CLOCK_SKEW_MS) {
+    res.status(400).json({ error: `La date de dépense (${date}) est dans le futur.` });
+    return;
+  }
+
   // REGISTER_CASH expenses move real drawer cash: require an OPEN session.
   // No session (or a closed one) => reject without recording anything.
   let openSession: any = null;
@@ -44,6 +57,12 @@ accountingRouter.post('/expenses', (req: Request, res: Response) => {
     if (!openSession || openSession.status !== 'OPEN') {
       res.status(400).json({
         error: 'REGISTER_CASH expenses require an open register session (session_id of a session with status OPEN).'
+      });
+      return;
+    }
+    if (!isOnOrAfterBusinessDay(date, openSession.opened_at)) {
+      res.status(400).json({
+        error: `La date de dépense (${date}) précède le jour d'ouverture de la session de caisse.`
       });
       return;
     }
@@ -123,6 +142,21 @@ accountingRouter.delete('/expenses/:id', (req: Request, res: Response) => {
   const exp: any = db.prepare('SELECT * FROM general_expenses WHERE id = ?').get(req.params.id);
   if (!exp) {
     res.status(404).json({ error: 'Expense not found' });
+    return;
+  }
+
+  // A drawer expense on a closed session is part of that session's Z-report.
+  // Deleting it would make the live breakdown disagree with the stored record.
+  const closedLinks: any[] = db.prepare(`
+    SELECT rs.session_number
+    FROM register_cash_movements rcm
+    JOIN register_sessions rs ON rs.id = rcm.session_id
+    WHERE rcm.expense_id = ? AND rs.status != 'OPEN'
+  `).all(req.params.id);
+  if (closedLinks.length > 0) {
+    res.status(400).json({
+      error: `Impossible de supprimer une dépense rattachée à la session clôturée ${closedLinks[0].session_number}.`
+    });
     return;
   }
 

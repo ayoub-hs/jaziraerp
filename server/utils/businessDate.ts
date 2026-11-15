@@ -125,3 +125,23 @@ export function normalizeFilterDay(value: unknown): string | null {
   return null;
 }
 
+
+/** Calendar day (Tunis) of a timestamp or YYYY-MM-DD value, or null if invalid. */
+export function businessDayOf(value: string | number | Date): string | null {
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : businessDateISO(d);
+}
+
+/**
+ * True when `value` falls on the same Tunis business day as `reference` or a
+ * later one. Used for drawer history: a movement/expense may be dated any time
+ * during the session's business day, including a date-only input (which parses
+ * as midnight UTC and would otherwise look earlier than a session opened later
+ * that day).
+ */
+export function isOnOrAfterBusinessDay(value: string | number | Date, reference: string | number | Date): boolean {
+  const candidate = businessDayOf(value);
+  const refDay = businessDayOf(reference);
+  if (!candidate || !refDay) return true; // invalid values are rejected elsewhere
+  return candidate >= refDay;
+}

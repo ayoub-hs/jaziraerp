@@ -10,6 +10,7 @@ import { KeyboardWedgeScanner } from '../src/services/hardware/scanner.js';
 import { renderCode128Barcode } from '../src/services/hardware/barcode.js';
 import { BackupService } from '../server/services/backupService.js';
 import { round3, formatTND, calculateTaxBreakdown } from '../server/utils/money.js';
+import { calculateSessionExpectedCash } from '../server/services/registerService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -461,7 +462,9 @@ describe('Full Acceptance Test Plan — Al Jazira SHSP ERP', () => {
 
       // Verify register expected cash increased by exactly 10.000
       const curSession = await request(app).get('/api/register/current');
-      expect(curSession.body.expected_cash).toBe(110.000);
+      expect(curSession.body.expected_cash).toBeUndefined(); // blind count while OPEN
+      const openSession = getDb().prepare("SELECT id FROM register_sessions WHERE status = 'OPEN' LIMIT 1").get() as any;
+      expect(calculateSessionExpectedCash(getDb(), openSession.id).expected_cash).toBe(110.000);
     });
 
     it('verifies cash payment drawer kick rule: cash triggers drawer, credit-only or wallet-only do not', async () => {
@@ -724,7 +727,9 @@ describe('Full Acceptance Test Plan — Al Jazira SHSP ERP', () => {
 
       // Verify register expected cash is STILL 200.000 (not 250.000)
       const curSes = await request(app).get('/api/register/current');
-      expect(curSes.body.expected_cash).toBe(200.0);
+      expect(curSes.body.expected_cash).toBeUndefined(); // blind count while OPEN
+      const openRow = getDb().prepare("SELECT id FROM register_sessions WHERE status = 'OPEN' LIMIT 1").get() as any;
+      expect(calculateSessionExpectedCash(getDb(), openRow.id).expected_cash).toBe(200.0);
     });
 
     it('allows countertop and mobile counters to run independent sessions simultaneously', async () => {

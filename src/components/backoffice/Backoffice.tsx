@@ -2985,14 +2985,16 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                       </td>
                       <td className="py-2 px-3 text-right">
                         <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            onClick={() => handlePrintZReport(s)}
-                            className="px-2.5 py-1 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold rounded-lg text-pos-badge inline-flex items-center gap-1 transition-colors border border-surface-container-highest/60"
-                            title="Imprimer / Réimprimer Rapport Z"
-                          >
-                            <Printer className="w-3.5 h-3.5 text-on-surface-variant" />
-                            Rapport Z
-                          </button>
+                          {s.status === 'CLOSED' && (
+                            <button
+                              onClick={() => handlePrintZReport(s)}
+                              className="px-2.5 py-1 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold rounded-lg text-pos-badge inline-flex items-center gap-1 transition-colors border border-surface-container-highest/60"
+                              title="Imprimer / Réimprimer Rapport Z"
+                            >
+                              <Printer className="w-3.5 h-3.5 text-on-surface-variant" />
+                              Rapport Z
+                            </button>
+                          )}
                           <button
                             onClick={() => handleOpenSessionDetail(s)}
                             className="px-2.5 py-1 bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold rounded-lg text-pos-badge inline-flex items-center gap-1 transition-colors border border-surface-container-highest/60"
@@ -3030,13 +3032,15 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => handlePrintZReport(selectedSessionDetail?.session || selectedSessionDetail)}
-                        className="px-2.5 py-1.5 bg-surface-container-highest hover:bg-surface-container text-on-surface rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors border border-surface-container-highest/60"
-                      >
-                        <Printer className="w-3.5 h-3.5 text-emerald-400" />
-                        Réimprimer Rapport Z
-                      </button>
+                      {(selectedSessionDetail?.session?.status ?? selectedSessionDetail?.status) === 'CLOSED' && (
+                        <button
+                          onClick={() => handlePrintZReport(selectedSessionDetail?.session || selectedSessionDetail)}
+                          className="px-2.5 py-1.5 bg-surface-container-highest hover:bg-surface-container text-on-surface rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors border border-surface-container-highest/60"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-emerald-400" />
+                          Réimprimer Rapport Z
+                        </button>
+                      )}
                       <button
                         onClick={() => setIsSessionDetailOpen(false)}
                         className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface transition-colors"
@@ -3069,7 +3073,9 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                           <div className="bg-blue-950/20 p-3 rounded-xl border border-blue-500/30">
                             <span className="text-blue-300 text-pos-badge uppercase font-bold block">Espèces Attendues</span>
                             <span className="font-mono font-bold text-blue-400 text-sm tabular-nums">
-                              {formatMoney(selectedSessionDetail?.live_cash_breakdown?.expected_cash ?? selectedSessionDetail?.session?.expected_cash ?? selectedSessionDetail?.expected_cash ?? 0)}
+                              {selectedSessionDetail?.session?.status === 'CLOSED'
+                                ? formatMoney(selectedSessionDetail?.session?.expected_cash ?? selectedSessionDetail?.expected_cash ?? 0)
+                                : '—'}
                             </span>
                           </div>
                           <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60">
