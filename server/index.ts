@@ -31,6 +31,7 @@ import { commercialPaperRouter } from './routes/commercialPaper.js';
 import { cashiersRouter } from './routes/cashiers.js';
 import { swaggerRouter } from './routes/swagger.js';
 import { backupService } from './services/backupService.js';
+import { apiHeaders, lockGuard, originGuard } from './middleware/apiSecurity.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -70,6 +71,9 @@ getDb();
 if (process.env.NODE_ENV !== 'test') {
   backupService.startDailySchedule();
 }
+
+// API-wide guards: no-store caching, cross-site write rejection, register lock
+app.use('/api', apiHeaders, originGuard(allowedOrigins), lockGuard);
 
 // Swagger / OpenAPI documentation
 app.use('/api-docs', swaggerRouter);
