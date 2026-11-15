@@ -46,7 +46,11 @@ The arithmetic is sound: a scripted session with cash sale, cash refund, drawer 
 
 ---
 
-## 3. Decision required (G-01)
+## 3. Decision taken (G-01)
+
+**Option 1 — strict**, chosen on 2026-11-15: expected cash is withheld from every OPEN-session payload, from movement responses and from the X report. It is revealed only by the `POST /close` response (after the cashier submits the count) and for CLOSED sessions.
+
+The options below are kept for the record.
 
 The blind-count invariant and the X-report feature are in direct conflict: an X report is normally printed mid-shift **with** expected cash, while `AGENTS.md` says expected cash stays hidden until the count is submitted.
 
@@ -68,6 +72,34 @@ Recommendation: **option 1**, plus keep the backoffice "Espèces Attendues" only
 ---
 
 ## 5. Limits
+
+- Single-process, synchronous SQLite; close-vs-sale and movement-vs-close races are not reproducible in this deployment (G-04 is static reasoning).
+- No browser run; UI claims are from source inspection (`SessionModal.tsx`, `Backoffice.tsx`).
+- Hardware disabled (`HARDWARE_DISABLED=1`); Z-report printing not exercised, only its payload.
+
+---
+
+## 6. Remediation status (applied 2026-11-15)
+
+Decision: **G-01 option 1 — strict.** Expected cash is server-side only until the count is submitted.
+
+| Finding | Status | Implementation |
+| --- | --- | --- |
+| G-01 blind count | **Fixed** | `redactExpectedCash` / `redactSessionRow` strip `expected_cash` (plus the always-null `difference` / `counted_cash` on the session row) from `GET /register/current`, `/active`, `/open-sessions`, `/sessions/:id`, `/sessions`, `/sessions/:id/report-x` and from the `live_cash_status` of movement responses while the session is OPEN. `POST /close` still returns it after the count; CLOSED sessions keep it. UI: the backoffice shows "—" for open sessions and the Z-report buttons are only offered for closed sessions; the close dialog no longer falls back to the opening float when computing its variance state |
+| G-02 drawer-expense history | **Fixed** | deleting an expense whose linked movement belongs to a CLOSED session returns **400** (`… rattachée à la session clôturée …`); open-session corrections still work |
+| G-03 unvalidated dates | **Fixed** | expense and cash-movement dates must be parseable, not in the future, and (drawer expenses / movements) not on a business day before the session opened, with one hour of clock skew. The lower bound compares Tunis business days, so the UI's date-only `YYYY-MM-DD` input (midnight UTC) is not mistaken for "before the session" |
+| G-04 close consistency | **Fixed** | read → compute → update now run in one `db.transaction()` with `WHERE id = ? AND status = 'OPEN'`; `changes === 0` is reported as "already closed" |
+
+**Knock-on:**
+- The interim **Rapport X** no longer includes expected cash (it still shows opening float, sales, refunds, cash in/out and tender totals). This is the explicit consequence of option 1.
+- A **Rapport Z** can only be printed/reprinted for a CLOSED session; the button is hidden otherwise.
+- Backoffice "Espèces Attendues" is a closed-session figure.
+
+**Tests:** `server/routes/register.hardening.test.ts` (6 cases: all redacted endpoints, reveal at close, closed-session expense deletion, expense/movement date bounds, one-shot close). Three existing tests that asserted expected cash on open payloads now assert it is absent and read the value from `calculateSessionExpectedCash` instead.
+
+---
+
+## 7. Limits
 
 - Single-process, synchronous SQLite; close-vs-sale and movement-vs-close races are not reproducible in this deployment (G-04 is static reasoning).
 - No browser run; UI claims are from source inspection (`SessionModal.tsx`, `Backoffice.tsx`).
