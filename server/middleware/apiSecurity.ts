@@ -23,6 +23,13 @@ function fullPath(req: Request): string {
   return (req.originalUrl || req.url).split('?')[0];
 }
 
+/** True for 127.0.0.1 / ::1 / localhost, with or without a port. */
+function isLoopbackHost(host: string | undefined): boolean {
+  if (!host) return false;
+  const hostname = host.split(':')[0].replace(/^\[|\]$/g, '').toLowerCase();
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+}
+
 /**
  * API responses carry sales, customers and settings; none of it may be cached
  * by the browser or an intermediary.
@@ -73,6 +80,12 @@ export function originGuard(allowedOrigins: string[]) {
       // req.protocol is http but the browser's origin is https.
       const originHost = new URL(origin).host;
       if (originHost && originHost === req.get('host')) {
+        next();
+        return;
+      }
+      // Vite dev server proxies to 127.0.0.1:3000 with changeOrigin, so the
+      // browser origin (localhost:5174) and Host header differ by port.
+      if (isLoopbackHost(originHost) && isLoopbackHost(req.get('host'))) {
         next();
         return;
       }

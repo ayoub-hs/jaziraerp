@@ -516,12 +516,23 @@ hardwareRouter.get('/printer/status', (req: Request, res: Response) => {
 hardwareRouter.post('/printer/print', (req: Request, res: Response) => {
   const { sale, rawBytes, sale_id } = req.body || {};
 
+  // Raw ESC/POS bytes let any caller drive the printer (and, with the right
+  // sequence, the cash drawer). Receipts are built server-side from a sale
+  // record or from this request's structured sale payload.
+  if (rawBytes !== undefined) {
+    res.status(400).json({
+      success: false,
+      error: 'rawBytes non acceptés : fournissez sale_id ou une vente structurée.'
+    });
+    return;
+  }
+
   let payload: Buffer;
-  if (Array.isArray(rawBytes)) {
-    payload = Buffer.from(rawBytes);
-  } else {
+  {
     let saleData = sale;
-    if (!saleData && sale_id) {
+    if (sale_id) {
+      // Prefer the stored sale: the receipt must reflect what was actually
+      // recorded, not what the caller claims.
       try {
         const db = getDb();
         const dbSale: any = db.prepare(`
@@ -548,6 +559,8 @@ hardwareRouter.post('/printer/print', (req: Request, res: Response) => {
         }
       } catch (err) {
         console.warn('Failed to load sale from db for printing:', err);
+        res.status(500).json({ success: false, error: 'Impossible de charger la vente.' });
+        return;
       }
     }
 

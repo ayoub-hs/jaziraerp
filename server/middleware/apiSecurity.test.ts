@@ -89,6 +89,16 @@ describe('API security guards (Phase 0)', () => {
     expect(res.status).toBe(201);
   });
 
+  it('accepts the Vite dev-server loopback origin through the proxy', async () => {
+    configureAuthAndLock(false);
+    const res = await request(app)
+      .post('/api/customers')
+      .set('Host', '127.0.0.1:3000')
+      .set('Origin', 'http://localhost:5174')
+      .send(newCustomer);
+    expect(res.status).toBe(201);
+  });
+
   it('marks every API response as no-store', async () => {
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);

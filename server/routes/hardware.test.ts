@@ -103,7 +103,8 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
       checkPrinterStatus();
       printHardwareReceipt(Buffer.from([0x1b, 0x40]));
       await request(app).get('/api/hardware/printer/status');
-      await request(app).post('/api/hardware/printer/print').send({ rawBytes: [0x1b, 0x40] });
+      const rawPrint = await request(app).post('/api/hardware/printer/print').send({ rawBytes: [0x1b, 0x40] });
+      expect(rawPrint.status).toBe(400);
 
       const hardwareRegex = /^\/dev\/(tty|usb|lp)/;
 
