@@ -4,6 +4,8 @@ import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { getShopSettingsFromDb } from './settings.js';
+import { beginIdempotentRequest } from '../utils/idempotency.js';
+import { completeRequest } from '../services/idempotencyService.js';
 import { normalizeFilterDay } from '../utils/businessDate.js';
 
 export const commercialPaperRouter = Router();
@@ -126,6 +128,20 @@ commercialPaperRouter.post('/', (req: Request, res: Response) => {
       return;
     }
 
+    const dbClaim = getDb();
+    const idem = beginIdempotentRequest(dbClaim, req, res, 'COMMERCIAL_PAPER');
+    if (idem.kind === 'REPLAYED') return;
+    const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;
+
+    // A new instrument starts in the drawer; later states go through PUT /status
+    // so lifecycle dates are consistent.
+    if (status !== 'EN_PORTEFEUILLE') {
+      res.status(400).json({
+        error: "Créez l'effet au statut EN_PORTEFEUILLE puis faites-le évoluer via la mise à jour de statut."
+      });
+      return;
+    }
+
     const validTypes = ['CHEQUE', 'TRAITE'];
     if (!validTypes.includes(type)) {
       res.status(400).json({ error: 'Type invalide: CHEQUE ou TRAITE attendu.' });
@@ -177,12 +193,22 @@ commercialPaperRouter.post('/', (req: Request, res: Response) => {
     const roundedAmount = round3(amt);
     const amountWords = amountToFrenchWordsTND(roundedAmount, { checkFormatting: true });
 
+    const normalizedPaperNumber = String(paper_number).trim();
+    const existingPaper: any = db.prepare(
+      'SELECT id FROM commercial_paper WHERE paper_number = ? AND type = ? AND direction = ?'
+    ).get(normalizedPaperNumber, type, resolvedDirection);
+    if (existingPaper) {
+      res.status(400).json({ error: `Numéro déjà enregistré pour ce type et ce sens: ${normalizedPaperNumber}` });
+      return;
+    }
+
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
 
     const normalizedIssueDate = normalizeFilterDay(issue_date) || issue_date;
     const normalizedDueDate = due_date ? (normalizeFilterDay(due_date) || due_date) : null;
 
+  const createTx = db.transaction(() => {
   db.prepare(`
     INSERT INTO commercial_paper (
       id, paper_number, type, direction, bank_name, agency,
@@ -193,7 +219,7 @@ commercialPaperRouter.post('/', (req: Request, res: Response) => {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
-    String(paper_number).trim(),
+    normalizedPaperNumber,
     type,
     resolvedDirection,
     String(bank_name).trim(),
@@ -213,6 +239,14 @@ commercialPaperRouter.post('/', (req: Request, res: Response) => {
     now,
     now
   );
+
+  const created = db.prepare('SELECT * FROM commercial_paper WHERE id = ?').get(id);
+  if (requestId) {
+    completeRequest(db, requestId, { statusCode: 201, resourceId: id, body: created });
+  }
+  });
+
+  createTx();
 
   const created = db.prepare('SELECT * FROM commercial_paper WHERE id = ?').get(id);
   res.status(201).json(created);
@@ -239,16 +273,56 @@ commercialPaperRouter.put('/:id/status', (req: Request, res: Response) => {
       return;
     }
 
+    // Same status is a harmless retry.
+    if (status === existing.status) {
+      res.json(existing);
+      return;
+    }
+
+    const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+      EN_PORTEFEUILLE: ['DEPOSE', 'ANNULE'],
+      DEPOSE: ['ENCAISSE', 'IMPAYE', 'ANNULE'],
+      IMPAYE: ['DEPOSE', 'ANNULE'],
+      ENCAISSE: [],
+      ANNULE: []
+    };
+    const allowedNext = ALLOWED_TRANSITIONS[existing.status] || [];
+    if (!allowedNext.includes(status)) {
+      res.status(409).json({
+        error: `Transition invalide de ${existing.status} vers ${status}.`
+      });
+      return;
+    }
+
     const now = new Date().toISOString();
     let resolvedDepositDate = existing.deposit_date;
     let resolvedDepositBank = existing.deposit_bank;
     let resolvedClearanceDate = existing.clearance_date;
 
     if (status === 'DEPOSE') {
-      resolvedDepositDate = (deposit_date ? (normalizeFilterDay(deposit_date) || deposit_date) : null) || now.split('T')[0];
+      if (deposit_date !== undefined && deposit_date !== null && deposit_date !== '') {
+        const normalized = normalizeFilterDay(deposit_date);
+        if (!normalized) {
+          res.status(400).json({ error: 'Date de dépôt invalide (format AAAA-MM-JJ).' });
+          return;
+        }
+        resolvedDepositDate = normalized;
+      } else {
+        resolvedDepositDate = now.split('T')[0];
+      }
       resolvedDepositBank = deposit_bank ? String(deposit_bank).trim() : existing.bank_name;
+      resolvedClearanceDate = null;
     } else if (status === 'ENCAISSE') {
-      resolvedClearanceDate = (clearance_date ? (normalizeFilterDay(clearance_date) || clearance_date) : null) || now.split('T')[0];
+      if (clearance_date !== undefined && clearance_date !== null && clearance_date !== '') {
+        const normalized = normalizeFilterDay(clearance_date);
+        if (!normalized) {
+          res.status(400).json({ error: "Date d'encaissement invalide (format AAAA-MM-JJ)." });
+          return;
+        }
+        resolvedClearanceDate = normalized;
+      } else {
+        resolvedClearanceDate = now.split('T')[0];
+      }
     }
 
     db.prepare(`

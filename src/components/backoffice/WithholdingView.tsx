@@ -16,6 +16,7 @@ import {
 import type { WithholdingCertificate, Customer, Supplier } from '../../types/index.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { DateInput } from '../shared/DateInput.js';
+import { useRequestKey } from '../../hooks/useRequestKey.js';
 
 interface WithholdingViewProps {
   customers: Customer[];
@@ -29,6 +30,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
   onRefreshData
 }) => {
   const [certificates, setCertificates] = useState<WithholdingCertificate[]>([]);
+  const { keyFor, clear: clearRequestKey } = useRequestKey();
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedDirection, setSelectedDirection] = useState<'ALL' | 'CLIENT' | 'FOURNISSEUR'>('ALL');
@@ -122,10 +124,20 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
     }
 
     try {
+      const clientRequestId = keyFor(JSON.stringify({
+        direction: formDirection,
+        party_id: formPartyId,
+        party_name: formPartyName.trim(),
+        operation_date: formDate,
+        invoice_reference: formInvoiceRef.trim(),
+        gross_amount: gross,
+        rate_percent: formRate
+      }));
       const res = await fetch('/api/withholding', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          client_request_id: clientRequestId,
           certificate_number: formCertNumber.trim() || undefined,
           direction: formDirection === 'CLIENT' ? 'RECEIVED' : 'ISSUED',
           party_type: formDirection === 'CLIENT' ? 'CUSTOMER' : 'SUPPLIER',
@@ -145,6 +157,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
         throw new Error(data.error || 'Erreur lors de la création du certificat.');
       }
 
+      clearRequestKey();
       showFeedback('Certificat de retenue à la source enregistré.');
       setIsCreateModalOpen(false);
       // Reset form

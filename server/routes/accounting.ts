@@ -209,22 +209,41 @@ accountingRouter.get('/cash-flow', (req: Request, res: Response) => {
     }
   }
 
-  // --- MONEY IN ---
-  // 1. Cash received from sales (cash_paid is net applied cash)
-  const salesCashRow: any = db.prepare(`
-    SELECT COALESCE(SUM(cash_paid), 0) as total
+  // --- MONEY IN (all tenders: the shop records cheques, cards, traites and
+  // transfers, so a cash-only inflow understates every non-cash day) ---
+  // 1. Sales by tender. Wallet and credit are excluded: wallet money entered
+  // through a top-up (counted below) and credit was never received.
+  const salesRow: any = db.prepare(`
+    SELECT
+      COALESCE(SUM(cash_paid), 0) as cash,
+      COALESCE(SUM(check_paid), 0) as cheque,
+      COALESCE(SUM(card_paid), 0) as card,
+      COALESCE(SUM(traite_paid), 0) as traite,
+      COALESCE(SUM(transfer_paid), 0) as transfer
     FROM sales
     WHERE 1=1 ${dateFilter}
   `).get(...params);
-  const salesCashIn = round3(salesCashRow?.total || 0);
+  const salesCashIn = round3(salesRow?.cash || 0);
+  const salesCheckIn = round3(salesRow?.cheque || 0);
+  const salesCardIn = round3(salesRow?.card || 0);
+  const salesTraiteIn = round3(salesRow?.traite || 0);
+  const salesTransferIn = round3(salesRow?.transfer || 0);
+  const salesTotalIn = round3(salesCashIn + salesCheckIn + salesCardIn + salesTraiteIn + salesTransferIn);
 
-  // 2. Customer debt repayments
+  // 2. Customer debt repayments, with a method breakdown
   const custPaymentsRow: any = db.prepare(`
     SELECT COALESCE(SUM(amount), 0) as total
     FROM customer_payments
     WHERE 1=1 ${dateFilter}
   `).get(...params);
   const debtPaymentsIn = round3(custPaymentsRow?.total || 0);
+  const debtPaymentsByMethod: any[] = db.prepare(`
+    SELECT COALESCE(payment_method, 'Cash') as method, ROUND(SUM(amount), 3) as total
+    FROM customer_payments
+    WHERE 1=1 ${dateFilter}
+    GROUP BY COALESCE(payment_method, 'Cash')
+    ORDER BY total DESC
+  `).all(...params);
 
   // 3. Customer wallet top-ups
   const walletTopUpsRow: any = db.prepare(`
@@ -234,16 +253,23 @@ accountingRouter.get('/cash-flow', (req: Request, res: Response) => {
   `).get(...params);
   const walletTopUpsIn = round3(walletTopUpsRow?.total || 0);
 
-  const totalMoneyIn = round3(salesCashIn + debtPaymentsIn + walletTopUpsIn);
+  const totalMoneyIn = round3(salesTotalIn + debtPaymentsIn + walletTopUpsIn);
 
   // --- MONEY OUT ---
-  // 1. Direct cash purchases
+  // 1. Paid purchases, with a method breakdown
   const cashPurchasesRow: any = db.prepare(`
     SELECT COALESCE(SUM(total_amount), 0) as total
     FROM purchases
     WHERE payment_status = 'PAID' ${dateFilter}
   `).get(...params);
   const purchasesOut = round3(cashPurchasesRow?.total || 0);
+  const purchasesByMethod: any[] = db.prepare(`
+    SELECT COALESCE(payment_method, 'CASH') as method, ROUND(SUM(total_amount), 3) as total
+    FROM purchases
+    WHERE payment_status = 'PAID' ${dateFilter}
+    GROUP BY COALESCE(payment_method, 'CASH')
+    ORDER BY total DESC
+  `).all(...params);
 
   // 2. Supplier debt repayments
   const supplierPaymentsRow: any = db.prepare(`
@@ -260,6 +286,13 @@ accountingRouter.get('/cash-flow', (req: Request, res: Response) => {
     WHERE 1=1 ${dateFilter}
   `).get(...params);
   const expensesOut = round3(generalExpensesRow?.total || 0);
+  const expensesBySource: any[] = db.prepare(`
+    SELECT COALESCE(payment_source, 'REGISTER_CASH') as source, ROUND(SUM(amount), 3) as total
+    FROM general_expenses
+    WHERE 1=1 ${dateFilter}
+    GROUP BY COALESCE(payment_source, 'REGISTER_CASH')
+    ORDER BY total DESC
+  `).all(...params);
 
   // 4. Cash refunds
   const refundsRow: any = db.prepare(`
@@ -273,18 +306,27 @@ accountingRouter.get('/cash-flow', (req: Request, res: Response) => {
   const netCashFlow = round3(totalMoneyIn - totalMoneyOut);
 
   res.json({
+    basis: 'ALL_TENDERS',
     total_inflow: totalMoneyIn,
     total_outflow: totalMoneyOut,
     money_in: {
+      sales_total: salesTotalIn,
       sales_cash: salesCashIn,
+      sales_check: salesCheckIn,
+      sales_card: salesCardIn,
+      sales_traite: salesTraiteIn,
+      sales_transfer: salesTransferIn,
       customer_debt_repayments: debtPaymentsIn,
+      customer_debt_by_method: debtPaymentsByMethod,
       wallet_top_ups: walletTopUpsIn,
       total_in: totalMoneyIn
     },
     money_out: {
       paid_purchases: purchasesOut,
+      purchases_by_method: purchasesByMethod,
       supplier_debt_repayments: supplierDebtPaidOut,
       general_expenses: expensesOut,
+      expenses_by_source: expensesBySource,
       cash_refunds: cashRefundsOut,
       total_out: totalMoneyOut
     },

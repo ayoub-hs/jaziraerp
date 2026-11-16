@@ -4,7 +4,10 @@ import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { getShopSettingsFromDb } from './settings.js';
-import { normalizeFilterDay } from '../utils/businessDate.js';
+import { normalizeFilterDay, tunisDayRangeUTC } from '../utils/businessDate.js';
+import { beginIdempotentRequest } from '../utils/idempotency.js';
+import { completeRequest } from '../services/idempotencyService.js';
+import { createStoredZip } from '../utils/zip.js';
 
 export const withholdingRouter = Router();
 
@@ -18,6 +21,58 @@ function generateCertificateNumber(db: any): string {
   `).get(prefix.length + 1, `${prefix}%`);
   const seq = ((Number(maxRow?.max_seq) || 0) + 1).toString().padStart(4, '0');
   return `${prefix}${seq}`;
+}
+
+
+function escapeXml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+/** Builds a valid TEJ XML document; every interpolated value is escaped. */
+function buildTejXml(cert: any, shop: any): string {
+  const isReceived = cert.direction === 'RECEIVED';
+  const debtorName = isReceived ? cert.party_name : shop.shop_name;
+  const debtorTaxId = isReceived ? (cert.party_tax_id || '') : (shop.tax_id || '');
+  const debtorAddress = isReceived ? (cert.party_address || '') : (shop.shop_address || '');
+
+  const creditorName = isReceived ? shop.shop_name : cert.party_name;
+  const creditorTaxId = isReceived ? (shop.tax_id || '') : (cert.party_tax_id || '');
+  const creditorAddress = isReceived ? (shop.shop_address || '') : (cert.party_address || '');
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<CertificatRetenueSource xmlns="http://www.impots.finances.gov.tn/TEJ/RS" Version="1.0">
+  <Entete>
+    <NumeroCertificat>${escapeXml(cert.certificate_number)}</NumeroCertificat>
+    <DateOperation>${escapeXml(cert.operation_date)}</DateOperation>
+    <DateEmission>${escapeXml(new Date().toISOString().split('T')[0])}</DateEmission>
+    <TypeRetenue>${escapeXml(cert.direction)}</TypeRetenue>
+  </Entete>
+  <Debiteur>
+    <MatriculeFiscal>${escapeXml(debtorTaxId)}</MatriculeFiscal>
+    <RaisonSociale>${escapeXml(debtorName)}</RaisonSociale>
+    <Adresse>${escapeXml(debtorAddress)}</Adresse>
+  </Debiteur>
+  <Beneficiaire>
+    <MatriculeFiscal>${escapeXml(creditorTaxId)}</MatriculeFiscal>
+    <RaisonSociale>${escapeXml(creditorName)}</RaisonSociale>
+    <Adresse>${escapeXml(creditorAddress)}</Adresse>
+  </Beneficiaire>
+  <DetailOperations>
+    <Operation>
+      <ReferenceFacture>${escapeXml(cert.invoice_reference || '')}</ReferenceFacture>
+      <MontantBrut>${Number(cert.gross_amount).toFixed(3)}</MontantBrut>
+      <TauxRetenue>${Number(cert.rate_percent).toFixed(2)}</TauxRetenue>
+      <MontantRetenue>${Number(cert.withheld_amount).toFixed(3)}</MontantRetenue>
+      <MontantNetPaye>${Number(cert.net_amount).toFixed(3)}</MontantNetPaye>
+      <MontantEnLettres>${escapeXml(cert.amount_words)}</MontantEnLettres>
+    </Operation>
+  </DetailOperations>
+</CertificatRetenueSource>`;
 }
 
 // GET /api/withholding - list certificates
@@ -98,6 +153,27 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
       return;
     }
 
+    // Enum validation: a bad value must be a 400, not a SQLite CHECK failure.
+    let resolvedDirection = String(direction || 'RECEIVED').trim().toUpperCase();
+    if (resolvedDirection === 'CLIENT') resolvedDirection = 'RECEIVED';
+    if (resolvedDirection === 'FOURNISSEUR') resolvedDirection = 'ISSUED';
+    if (!['RECEIVED', 'ISSUED'].includes(resolvedDirection)) {
+      res.status(400).json({ error: 'Direction invalide: RECEIVED ou ISSUED attendu.' });
+      return;
+    }
+
+    const resolvedPartyType = String(party_type || 'CUSTOMER').trim().toUpperCase();
+    if (!['CUSTOMER', 'SUPPLIER'].includes(resolvedPartyType)) {
+      res.status(400).json({ error: 'Type de partie invalide: CUSTOMER ou SUPPLIER attendu.' });
+      return;
+    }
+
+    const normalizedOperationDate = normalizeFilterDay(operation_date);
+    if (!normalizedOperationDate) {
+      res.status(400).json({ error: 'Date d\'opération invalide (format AAAA-MM-JJ).' });
+      return;
+    }
+
     const gross = Number(gross_amount);
     if (!Number.isFinite(gross) || gross <= 0) {
       res.status(400).json({ error: 'Le montant brut doit être un nombre positif supérieur à zéro.' });
@@ -118,10 +194,15 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
     const words = amountToFrenchWordsTND(withheld);
 
     const db = getDb();
+    const idem = beginIdempotentRequest(db, req, res, 'WITHHOLDING_CERT', party_id || null);
+    if (idem.kind === 'REPLAYED') return;
+    const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;
+
     const id = crypto.randomUUID();
-    const certNum = generateCertificateNumber(db);
     const now = new Date().toISOString();
-    const normalizedOperationDate = normalizeFilterDay(operation_date) || operation_date;
+
+    const createTx = db.transaction(() => {
+    const certNum = generateCertificateNumber(db);
 
     db.prepare(`
       INSERT INTO withholding_certificates (
@@ -134,8 +215,8 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
     `).run(
       id,
       certNum,
-      direction,
-      party_type,
+      resolvedDirection,
+      resolvedPartyType,
       party_id,
       String(party_name).trim(),
       party_tax_id ? String(party_tax_id).trim() : null,
@@ -152,6 +233,14 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
       now,
       now
     );
+
+    const created = db.prepare('SELECT * FROM withholding_certificates WHERE id = ?').get(id);
+    if (requestId) {
+      completeRequest(db, requestId, { statusCode: 201, resourceId: id, body: created });
+    }
+    });
+
+    createTx();
 
     const created = db.prepare('SELECT * FROM withholding_certificates WHERE id = ?').get(id);
     res.status(201).json(created);
@@ -199,6 +288,51 @@ withholdingRouter.put('/:id', (req: Request, res: Response) => {
   }
 });
 
+// GET /api/withholding/export/tej-xml?year=YYYY&month=M - monthly ZIP (one XML per certificate)
+// Declared before /:id/tej-xml so "export" is never treated as a certificate id.
+withholdingRouter.get('/export/tej-xml', (req: Request, res: Response) => {
+  try {
+    const year = Number(req.query.year);
+    const month = Number(req.query.month);
+    if (!Number.isInteger(year) || year < 2000 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) {
+      res.status(400).json({ error: 'Paramètres year et month obligatoires (month: 1-12).' });
+      return;
+    }
+
+    const db = getDb();
+    const shop = getShopSettingsFromDb(db);
+    const startDay = `${year}-${String(month).padStart(2, '0')}-01`;
+    const nextMonthDate = new Date(Date.UTC(year, month, 1));
+    const nextDay = `${nextMonthDate.getUTCFullYear()}-${String(nextMonthDate.getUTCMonth() + 1).padStart(2, '0')}-01`;
+
+    const rangeStart = tunisDayRangeUTC(startDay).start;
+    const rangeEnd = tunisDayRangeUTC(nextDay).start;
+
+    const certs: any[] = db.prepare(`
+      SELECT * FROM withholding_certificates
+      WHERE operation_date >= ? AND operation_date < ?
+      ORDER BY certificate_number ASC
+    `).all(rangeStart, rangeEnd);
+
+    if (certs.length === 0) {
+      res.status(404).json({ error: 'Aucun certificat de retenue pour cette période.' });
+      return;
+    }
+
+    const entries = certs.map(cert => ({
+      name: `${String(cert.certificate_number).replace(/[^A-Za-z0-9._-]/g, '_')}-TEJ.xml`,
+      data: Buffer.from(buildTejXml(cert, shop), 'utf8')
+    }));
+
+    const zip = createStoredZip(entries);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="TEJ-${year}-${String(month).padStart(2, '0')}.zip"`);
+    res.send(zip);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors de l\'export TEJ.' });
+  }
+});
+
 // GET /api/withholding/:id/tej-xml - export TEJ platform XML
 withholdingRouter.get('/:id/tej-xml', (req: Request, res: Response) => {
   try {
@@ -210,46 +344,7 @@ withholdingRouter.get('/:id/tej-xml', (req: Request, res: Response) => {
     }
 
     const shop = getShopSettingsFromDb(db);
-
-    // Determine debtor and creditor based on direction
-    const isReceived = cert.direction === 'RECEIVED';
-    const debtorName = isReceived ? cert.party_name : shop.shop_name;
-    const debtorTaxId = isReceived ? (cert.party_tax_id || '') : (shop.tax_id || '');
-    const debtorAddress = isReceived ? (cert.party_address || '') : (shop.shop_address || '');
-
-    const creditorName = isReceived ? shop.shop_name : cert.party_name;
-    const creditorTaxId = isReceived ? (shop.tax_id || '') : (cert.party_tax_id || '');
-    const creditorAddress = isReceived ? (shop.shop_address || '') : (cert.party_address || '');
-
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<CertificatRetenueSource xmlns="http://www.impots.finances.gov.tn/TEJ/RS" Version="1.0">
-  <Entete>
-    <NumeroCertificat>${cert.certificate_number}</NumeroCertificat>
-    <DateOperation>${cert.operation_date}</DateOperation>
-    <DateEmission>${new Date().toISOString().split('T')[0]}</DateEmission>
-    <TypeRetenue>${cert.direction}</TypeRetenue>
-  </Entete>
-  <Debiteur>
-    <MatriculeFiscal>${debtorTaxId}</MatriculeFiscal>
-    <RaisonSociale><![CDATA[${debtorName}]]></RaisonSociale>
-    <Adresse><![CDATA[${debtorAddress}]]></Adresse>
-  </Debiteur>
-  <Beneficiaire>
-    <MatriculeFiscal>${creditorTaxId}</MatriculeFiscal>
-    <RaisonSociale><![CDATA[${creditorName}]]></RaisonSociale>
-    <Adresse><![CDATA[${creditorAddress}]]></Adresse>
-  </Beneficiaire>
-  <DetailOperations>
-    <Operation>
-      <ReferenceFacture>${cert.invoice_reference || ''}</ReferenceFacture>
-      <MontantBrut>${cert.gross_amount.toFixed(3)}</MontantBrut>
-      <TauxRetenue>${cert.rate_percent.toFixed(2)}</TauxRetenue>
-      <MontantRetenue>${cert.withheld_amount.toFixed(3)}</MontantRetenue>
-      <MontantNetPaye>${cert.net_amount.toFixed(3)}</MontantNetPaye>
-      <MontantEnLettres><![CDATA[${cert.amount_words}]]></MontantEnLettres>
-    </Operation>
-  </DetailOperations>
-</CertificatRetenueSource>`;
+    const xml = buildTejXml(cert, shop);
 
     res.setHeader('Content-Type', 'application/xml');
     res.setHeader('Content-Disposition', `attachment; filename="${cert.certificate_number}-TEJ.xml"`);
