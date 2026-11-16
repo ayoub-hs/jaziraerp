@@ -348,6 +348,8 @@ export interface ClientOrder {
   total_ttc: number;
   sale_id?: string | null;
   delivered_by?: string | null;
+  partially_delivered?: number;
+  delivery_refused?: number;
   cancelled_at?: string | null;
   cancellation_reason?: string | null;
   created_at: string;

@@ -7,7 +7,7 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { round3, addMoney } from '../utils/money.js';
-import { businessDateKey } from '../utils/businessDate.js';
+import { businessDateKey, normalizeFilterDay } from '../utils/businessDate.js';
 import { normalizePhone } from '../utils/phone.js';
 import { ValidationError, validateOrderQuantity } from '../utils/validation.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
@@ -189,8 +189,43 @@ clientOrdersRouter.get('/', (req: Request, res: Response) => {
     query += ' ORDER BY o.created_at DESC LIMIT ? OFFSET ?';
     params.push(Number(limit) || 100, Number(offset) || 0);
 
-    const orders = db.prepare(query).all(...params);
-    res.json(orders);
+    const orders: any[] = db.prepare(query).all(...params);
+
+    // The backoffice edit and conversion modals read order.items; return them
+    // with the list instead of forcing a (previously broken) detail call.
+    const itemsByOrder = new Map<string, any[]>();
+    if (orders.length > 0) {
+      const ids = orders.map(o => o.id);
+      const placeholders = ids.map(() => '?').join(',');
+      const itemRows: any[] = db.prepare(`
+        SELECT
+          i.*,
+          p.name as product_name,
+          p.size_label as product_size_label,
+          ps.pack_label as pack_size_name,
+          ct.name as container_type_name
+        FROM client_order_items i
+        JOIN products p ON i.product_id = p.id
+        LEFT JOIN product_pack_sizes ps ON i.pack_size_id = ps.id
+        LEFT JOIN container_types ct ON i.container_type_id = ct.id
+        WHERE i.order_id IN (${placeholders})
+        ORDER BY i.rowid ASC
+      `).all(...ids);
+
+      for (const row of itemRows) {
+        let list = itemsByOrder.get(row.order_id);
+        if (!list) {
+          list = [];
+          itemsByOrder.set(row.order_id, list);
+        }
+        list.push(row);
+      }
+    }
+
+    res.json(orders.map(({ access_token, ...order }) => ({
+      ...order,
+      items: itemsByOrder.get(order.id) || []
+    })));
   } catch (err) {
     console.error('[clientOrders:list error]', err);
     res.status(500).json({ error: 'Une erreur interne est survenue lors de la récupération des commandes.' });
@@ -223,7 +258,7 @@ clientOrdersRouter.get('/:id', (req: Request, res: Response) => {
         p.name as product_name,
         p.size_label as product_size_label,
         p.barcode as product_barcode,
-        ps.name as pack_size_name,
+        ps.pack_label as pack_size_name,
         ct.name as container_type_name
       FROM client_order_items i
       JOIN products p ON i.product_id = p.id
@@ -233,8 +268,9 @@ clientOrdersRouter.get('/:id', (req: Request, res: Response) => {
       ORDER BY i.rowid ASC
     `).all(order.id);
 
+    const { access_token, ...safeOrder } = order;
     res.json({
-      ...order,
+      ...safeOrder,
       items
     });
   } catch (err) {
@@ -264,31 +300,57 @@ clientOrdersRouter.post('/', (req: Request, res: Response) => {
       customer_id = null,
       customer_name,
       customer_phone,
+      guest_name = null,
+      phone = null,
       delivery_address,
       delivery_zone_id,
+      expected_delivery_date = null,
       payment_preference = 'CASH_ON_DELIVERY',
       loan_containers_requested = 0,
+      containers_requested = null,
       notes = null,
       items = []
     } = req.body;
 
-    // Validate customer name & phone
-    if (!customer_name || typeof customer_name !== 'string' || !customer_name.trim()) {
+    // The backoffice sends guest_name/phone; the API contract uses
+    // customer_name/customer_phone. Accept both and fall back to the customer
+    // record, so a registered customer only needs customer_id.
+    let customer: any = null;
+    if (customer_id) {
+      customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(customer_id);
+      if (!customer) {
+        res.status(400).json({ error: 'Client sélectionné introuvable.' });
+        return;
+      }
+    }
+
+    const resolvedCustomerName = customer_name || guest_name || customer?.name || null;
+    if (!resolvedCustomerName || typeof resolvedCustomerName !== 'string' || !resolvedCustomerName.trim()) {
       res.status(400).json({ error: 'Le nom du client est obligatoire.' });
       return;
     }
 
-    if (!customer_phone || typeof customer_phone !== 'string') {
+    const resolvedRawPhone = customer_phone || phone || customer?.phone || null;
+    if (!resolvedRawPhone || typeof resolvedRawPhone !== 'string') {
       res.status(400).json({ error: 'Le numéro de téléphone est obligatoire.' });
       return;
     }
 
     let normalizedPhone: string;
     try {
-      normalizedPhone = normalizePhone(customer_phone);
+      normalizedPhone = normalizePhone(resolvedRawPhone);
     } catch {
       res.status(400).json({ error: 'Numéro de téléphone invalide (8 chiffres requis).' });
       return;
+    }
+
+    let expectedDay: string | null = null;
+    if (expected_delivery_date !== null && expected_delivery_date !== undefined && expected_delivery_date !== '') {
+      expectedDay = normalizeFilterDay(expected_delivery_date);
+      if (!expectedDay) {
+        res.status(400).json({ error: 'Date de livraison prévue invalide (format AAAA-MM-JJ).' });
+        return;
+      }
     }
 
     if (!delivery_address || typeof delivery_address !== 'string' || !delivery_address.trim()) {
@@ -314,14 +376,7 @@ clientOrdersRouter.post('/', (req: Request, res: Response) => {
       return;
     }
 
-    let customer: any = null;
-    if (customer_id) {
-      customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(customer_id);
-      if (!customer) {
-        res.status(400).json({ error: 'Client sélectionné introuvable.' });
-        return;
-      }
-    } else if (payment_preference === 'CREDIT_ACCOUNT') {
+    if (!customer && payment_preference === 'CREDIT_ACCOUNT') {
       res.status(400).json({ error: 'Les commandes à crédit nécessitent un compte client.' });
       return;
     }
@@ -363,6 +418,11 @@ clientOrdersRouter.post('/', (req: Request, res: Response) => {
       }
     }
 
+    const requestedContainersCount = Array.isArray(containers_requested)
+      ? containers_requested.reduce((sum: number, entry: any) => sum + Math.max(0, Number(entry?.quantity) || 0), 0)
+      : 0;
+    const loanCount = Math.max(0, Number(loan_containers_requested) || 0) || Math.round(requestedContainersCount);
+
     const orderId = `ord-${crypto.randomUUID()}`;
     const accessToken = crypto.randomBytes(32).toString('hex');
     const now = new Date().toISOString();
@@ -376,18 +436,18 @@ clientOrdersRouter.post('/', (req: Request, res: Response) => {
         INSERT INTO client_orders (
           id, order_number, source, customer_id, customer_name, customer_phone,
           delivery_address, delivery_zone_id, subtotal_ttc, delivery_fee, total_ttc,
-          payment_preference, loan_containers_requested, notes, status,
+          payment_preference, loan_containers_requested, expected_delivery_date, notes, status,
           idempotency_key, access_token, created_at, updated_at
         ) VALUES (
           ?, ?, 'MANUAL_ENTRY', ?, ?, ?,
           ?, ?, ?, ?, ?,
-          ?, ?, ?, 'NEW',
+          ?, ?, ?, ?, 'NEW',
           ?, ?, ?, ?
         )
       `).run(
-        orderId, orderNumber, customer ? customer.id : null, customer_name.trim(), normalizedPhone,
+        orderId, orderNumber, customer ? customer.id : null, String(resolvedCustomerName).trim(), normalizedPhone,
         delivery_address.trim(), zone.id, subtotalTtc, deliveryFee, totalTtc,
-        payment_preference, Math.max(0, Number(loan_containers_requested) || 0), notes ? String(notes).trim() : null,
+        payment_preference, loanCount, expectedDay, notes ? String(notes).trim() : null,
         rawRequestId, accessToken, now, now
       );
 
@@ -537,13 +597,40 @@ clientOrdersRouter.put('/:id', (req: Request, res: Response) => {
     const {
       customer_name,
       customer_phone,
+      guest_name,
+      phone,
       delivery_address,
       delivery_zone_id,
+      expected_delivery_date,
       payment_preference,
       loan_containers_requested,
+      containers_requested,
       notes,
       items
     } = req.body;
+
+    const resolvedNameInput = customer_name ?? guest_name;
+    const resolvedPhoneInput = customer_phone ?? phone;
+
+    let expectedDayUpdate: string | null | undefined;
+    if (expected_delivery_date !== undefined) {
+      if (expected_delivery_date === null || expected_delivery_date === '') {
+        expectedDayUpdate = null;
+      } else {
+        expectedDayUpdate = normalizeFilterDay(expected_delivery_date);
+        if (!expectedDayUpdate) {
+          res.status(400).json({ error: 'Date de livraison prévue invalide (format AAAA-MM-JJ).' });
+          return;
+        }
+      }
+    }
+
+    const requestedContainersCount = Array.isArray(containers_requested)
+      ? containers_requested.reduce((sum: number, entry: any) => sum + Math.max(0, Number(entry?.quantity) || 0), 0)
+      : undefined;
+    const loanCountUpdate = loan_containers_requested !== undefined
+      ? Math.max(0, Number(loan_containers_requested) || 0)
+      : (requestedContainersCount !== undefined ? Math.round(requestedContainersCount) : undefined);
 
     let activeZone: any;
     let deliveryFee: number;
@@ -568,9 +655,9 @@ clientOrdersRouter.put('/:id', (req: Request, res: Response) => {
     }
 
     let normalizedPhone = order.customer_phone;
-    if (customer_phone !== undefined) {
+    if (resolvedPhoneInput !== undefined) {
       try {
-        normalizedPhone = normalizePhone(customer_phone);
+        normalizedPhone = normalizePhone(resolvedPhoneInput);
       } catch {
         res.status(400).json({ error: 'Numéro de téléphone invalide (8 chiffres requis).' });
         return;
@@ -624,11 +711,12 @@ clientOrdersRouter.put('/:id', (req: Request, res: Response) => {
             total_ttc = ?,
             payment_preference = ?,
             loan_containers_requested = COALESCE(?, loan_containers_requested),
+            expected_delivery_date = CASE WHEN ? = 1 THEN ? ELSE expected_delivery_date END,
             notes = ?,
             updated_at = ?
         WHERE id = ?
       `).run(
-        customer_name !== undefined ? customer_name.trim() : null,
+        resolvedNameInput !== undefined ? String(resolvedNameInput).trim() : null,
         normalizedPhone,
         delivery_address !== undefined ? (delivery_address ? String(delivery_address).trim() : null) : order.delivery_address,
         activeZone.id,
@@ -636,7 +724,9 @@ clientOrdersRouter.put('/:id', (req: Request, res: Response) => {
         deliveryFee,
         totalTtc,
         newPaymentPref,
-        loan_containers_requested !== undefined ? Math.max(0, Number(loan_containers_requested) || 0) : null,
+        loanCountUpdate !== undefined ? loanCountUpdate : null,
+        expected_delivery_date !== undefined ? 1 : 0,
+        expectedDayUpdate !== undefined ? expectedDayUpdate : null,
         notes !== undefined ? (notes ? String(notes).trim() : null) : order.notes,
         now,
         order.id
@@ -890,6 +980,8 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
 
     const saleItems: any[] = [];
     const itemUpdates: Array<{ id: string; delivered_quantity: number }> = [];
+    let deliveredLines = 0;
+    let undeliveredQty = 0;
 
     for (const orderItem of orderItems) {
       const deliveredQty = deliveredMap.has(orderItem.id)
@@ -899,6 +991,7 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
       itemUpdates.push({ id: orderItem.id, delivered_quantity: deliveredQty });
 
       if (deliveredQty > 0) {
+        deliveredLines += 1;
         saleItems.push({
           product_id: orderItem.product_id,
           pack_size_id: orderItem.pack_size_id,
@@ -907,6 +1000,9 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
           discount_amount: 0
         });
       }
+
+      const missing = round3(Number(orderItem.ordered_quantity) - deliveredQty);
+      if (missing > 0) undeliveredQty = round3(undeliveredQty + missing);
     }
 
     // Append delivery fee if > 0
@@ -925,6 +1021,19 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
       res.status(400).json({ error: 'Aucun article livré et aucun frais de livraison: la commande ne peut pas être convertie.' });
       return;
     }
+
+    // Fee-only conversion = a refused delivery: it must be justified, and the
+    // order is flagged instead of pretending goods were handed over.
+    const allRefused = orderItems.length > 0 && deliveredLines === 0;
+    let refusalReason: string | null = null;
+    if (allRefused) {
+      refusalReason = req.body?.refusal_reason ? String(req.body.refusal_reason).trim() : '';
+      if (!refusalReason) {
+        res.status(400).json({ error: 'Aucun article livré : le motif du refus de livraison est obligatoire.' });
+        return;
+      }
+    }
+    const isPartial = !allRefused && undeliveredQty > 0;
 
     // Expected total TTC = sum of line items + delivery fee
     let expectedTotalTtc = 0;
@@ -1029,15 +1138,34 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
         }
       }
 
-      // E. Update client_orders: status = 'DELIVERED', sale_id = saleResult.id
+      // E. Update client_orders: status = 'DELIVERED', sale_id, delivery flags
+      const baseNotes = order.notes ? String(order.notes) : '';
+      const extraNote = allRefused
+        ? `[Livraison refusée] ${refusalReason}`
+        : (isPartial ? `Livraison partielle : ${undeliveredQty} unité(s) non livrée(s)` : '');
+      const mergedNotes = extraNote
+        ? (baseNotes ? `${baseNotes}\n${extraNote}` : extraNote)
+        : order.notes;
+
       db.prepare(`
         UPDATE client_orders
         SET status = 'DELIVERED',
             sale_id = ?,
             delivered_by = COALESCE(?, delivered_by),
+            delivery_refused = ?,
+            partially_delivered = ?,
+            notes = ?,
             updated_at = ?
         WHERE id = ?
-      `).run(saleResult.id, req.body?.delivered_by || null, now, order.id);
+      `).run(
+        saleResult.id,
+        req.body?.delivered_by || null,
+        allRefused ? 1 : 0,
+        isPartial ? 1 : 0,
+        mergedNotes,
+        now,
+        order.id
+      );
 
       // F. Re-query updated order and items
       const updatedOrder: any = db.prepare('SELECT * FROM client_orders WHERE id = ?').get(order.id);

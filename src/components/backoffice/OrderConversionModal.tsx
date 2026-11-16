@@ -56,6 +56,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
 
   // Delivered quantities: item.id -> quantity
   const [deliveredQuantities, setDeliveredQuantities] = useState<Record<string, number>>({});
+  const [refusalReason, setRefusalReason] = useState('');
   
   // Tender Split
   const [cashPaid, setCashPaid] = useState('');
@@ -152,6 +153,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
     setContainersReturned([]);
     setContainersLoaned([]);
     setConversionResult(null);
+    setRefusalReason('');
     setError(null);
   };
 
@@ -161,6 +163,8 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
   let computedSubtotal = 0;
   let hasQuantityExceeded = false;
   let hasNegativeQuantity = false;
+  let deliveredLineCount = 0;
+  let totalUndelivered = 0;
 
   if (order.items) {
     for (const item of order.items) {
@@ -171,9 +175,17 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
       if (dQty < 0) {
         hasNegativeQuantity = true;
       }
+      if (dQty > 0) deliveredLineCount += 1;
+      if (dQty < item.ordered_quantity) {
+        totalUndelivered = roundMoney(totalUndelivered + (item.ordered_quantity - dQty));
+      }
       computedSubtotal += (dQty > 0 ? dQty : 0) * item.unit_price_ttc;
     }
   }
+
+  const allRefused = (order.items?.length || 0) > 0 && deliveredLineCount === 0;
+  const isPartialDelivery = !allRefused && totalUndelivered > 0;
+  const refusalRequired = allRefused && (order.delivery_fee || 0) > 0;
 
   const computedTotal = roundMoney(computedSubtotal + (order.delivery_fee || 0));
   const parsedCash = parseFloat(cashPaid) || 0;
@@ -188,7 +200,8 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
     !hasNegativeQuantity &&
     isTenderBalanced &&
     !noSession &&
-    !sessionLoading;
+    !sessionLoading &&
+    (!refusalRequired || refusalReason.trim().length > 0);
 
   const handleQuantityChange = (itemId: string, maxOrdered: number, rawVal: string) => {
     const val = rawVal === '' ? 0 : parseFloat(rawVal);
@@ -223,6 +236,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
       cash_paid: parsedCash,
       wallet_paid: parsedWallet,
       credit_amount: parsedCredit,
+      refusal_reason: allRefused ? refusalReason.trim() : undefined,
       containers_returned: containersReturned.filter(c => c.quantity > 0),
       containers_borrowed: containersLoaned.filter(c => c.quantity > 0)
     };
@@ -472,6 +486,28 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                   </span>
                 </div>
               </div>
+
+              {isPartialDelivery && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs font-semibold">
+                  Livraison partielle : {totalUndelivered} unité(s) non livrée(s). La commande sera clôturée après validation.
+                </div>
+              )}
+
+              {refusalRequired && (
+                <div className="space-y-1">
+                  <label htmlFor="refusal-reason" className="block text-xs font-bold text-on-surface-variant">
+                    Motif du refus de livraison * (aucun article livré)
+                  </label>
+                  <input
+                    id="refusal-reason"
+                    type="text"
+                    value={refusalReason}
+                    onChange={e => setRefusalReason(e.target.value)}
+                    placeholder="ex: client absent, refus des articles..."
+                    className="w-full text-xs font-semibold px-2.5 py-1.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-lg outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+              )}
 
               {/* Tender Split: Cash / Wallet / Credit */}
               <div className="space-y-2 pt-1">

@@ -86,6 +86,9 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('purchases', 'transfer_reference', 'TEXT');
   ensureColumn('purchases', 'transfer_bank', 'TEXT');
   ensureColumn('products', 'image_url', 'TEXT');
+  ensureColumn('client_orders', 'expected_delivery_date', 'TEXT');
+  ensureColumn('client_orders', 'partially_delivered', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('client_orders', 'delivery_refused', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('products', 'category', 'TEXT');
   ensureColumn('products', 'type', "TEXT NOT NULL DEFAULT 'RESALE'");
   ensureColumn('cashiers', 'shift_start_time', 'TEXT');
