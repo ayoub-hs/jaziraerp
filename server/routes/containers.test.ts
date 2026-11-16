@@ -133,7 +133,15 @@ describe('Returnable Containers Module — Real HTTP Integration Tests', () => {
     // Same return with correction=true -> accepted
     const corrected = await request(app)
       .post('/api/containers/transactions')
-      .send({ customer_id: 'cust-cont-1', container_type_id: 'ct-10l', action: 'RETURN', quantity: 5, correction: true });
+      .send({
+        customer_id: 'cust-cont-1',
+        container_type_id: 'ct-10l',
+        action: 'RETURN',
+        quantity: 5,
+        correction: true,
+        notes: 'Comptage inventaire',
+        client_request_id: 'cont-correction-1'
+      });
     expect(corrected.status).toBe(201);
     expect(corrected.body.customer_quantity_owed).toBe(0);
   });

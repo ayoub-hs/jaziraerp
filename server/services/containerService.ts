@@ -63,6 +63,12 @@ export function recordContainerTransaction(
     throw new ValidationError('quantity must be a positive integer');
   }
 
+  const notesText = typeof notes === 'string' ? notes.trim() : '';
+  if (correction && notesText.length === 0) {
+    throw new ValidationError('A container correction requires a reason in notes.');
+  }
+  const finalNotes = correction ? `[CORRECTION] ${notesText}` : notesText;
+
   const customer: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(customer_id);
   if (!customer) {
     throw new NotFoundError('Customer not found');
@@ -95,7 +101,7 @@ export function recordContainerTransaction(
   db.prepare(`
     INSERT INTO container_transactions (id, date, customer_id, container_type_id, action, quantity, notes, created_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(txId, date, customer_id, container_type_id, action, qty, notes, now);
+  `).run(txId, date, customer_id, container_type_id, action, qty, finalNotes, now);
 
   if (action === 'GIVE') {
     // Decrement shop container stock (DOES NOT BLOCK IF 0)

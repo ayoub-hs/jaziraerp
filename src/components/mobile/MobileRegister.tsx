@@ -88,6 +88,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   onPrintDeliveryNote
 }) => {
   const customerPaymentKey = useRequestKey();
+  const containerTxnKey = useRequestKey();
   const [activeTab, setActiveTab] = useState<'REGISTER' | 'LOOKUP' | 'QUICK_EDIT' | 'CUSTOMERS'>('REGISTER');
 
   // Cart & Customer state
@@ -671,6 +672,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             product_id: editProduct.id,
             retail_price: parsedRetail,
             wholesale_price: parsedWholesale,
+            base_retail_price: editProduct.retail_price,
+            base_wholesale_price: editProduct.wholesale_price,
             date: new Date().toISOString()
           };
           if (stockChanged && stockDelta !== null) {
@@ -753,6 +756,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
     isSubmittingContainerRef.current = true;
     setIsSubmittingContainer(true);
     setContainerError(null);
+    const containerRequestId = containerTxnKey.keyFor(JSON.stringify({
+      customer_id: selectedCustDetails.id,
+      container_type_id: selectedContainerTypeId,
+      action: containerAction,
+      quantity: qty
+    }));
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
         throw new Error('OFFLINE_FALLBACK');
@@ -764,10 +773,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           customer_id: selectedCustDetails.id,
           container_type_id: selectedContainerTypeId,
           action: containerAction,
-          quantity: qty
+          quantity: qty,
+          client_request_id: containerRequestId
         })
       });
       if (res.ok) {
+        containerTxnKey.clear();
         setIsContainerModalOpen(false);
         setContainerQty('1');
         onRefreshData();
@@ -784,7 +795,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             action: containerAction,
             quantity: qty,
             date: new Date().toISOString()
-          });
+          }, containerRequestId);
           setIsContainerModalOpen(false);
           setContainerQty('1');
           onRefreshData();

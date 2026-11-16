@@ -1,0 +1,254 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+
+/**
+ * Phase 6 hardening (docs/audit-2026-11-15/60_SYNC.md):
+ * Y-01 paper ordering, Y-02 credit limit, Y-03 cashier, Y-04 late session,
+ * Y-05 container correction/idempotency, Y-06 stale price, Y-07 dates,
+ * Y-08 ceilings/duplicates, Y-09 paper wording.
+ */
+
+const now = () => new Date().toISOString();
+
+function seed(opts: { creditLimit?: number | null } = {}) {
+  const db = getDb();
+  const t = now();
+  db.prepare(`INSERT INTO product_families (id,name,category,type,created_at,updated_at) VALUES ('f','F','C','RESALE',?,?)`).run(t, t);
+  db.prepare(`INSERT INTO products (id,family_id,name,size_label,barcode,stock_quantity,retail_price,wholesale_price,is_service,created_at,updated_at)
+    VALUES ('p','f','P','Piece','619000000071',100,10,8,0,?,?)`).run(t, t);
+  db.prepare(`INSERT INTO customers (id,name,type,wallet_balance,credit_limit,created_at,updated_at)
+    VALUES ('c','Client Test','RETAIL',0,?,?,?)`).run(opts.creditLimit === undefined ? null : opts.creditLimit, t, t);
+  db.prepare(`INSERT INTO cashiers (id,name,pin,role,active,created_at) VALUES ('cash1','Ahmed','0000','CASHIER',1,?)`).run(t);
+  db.prepare(`INSERT INTO container_types (id,name,capacity_liters,stock_quantity,created_at) VALUES ('ct','Bidon',5,10,?)`).run(t);
+  return db;
+}
+
+async function openSession() {
+  const res = await request(app).post('/api/register/open').send({ counter_name: 'Countertop', opening_cash: 0 });
+  return res.body.id as string;
+}
+
+const saleOp = (id: string, payload: any) => ({
+  temp_client_id: id,
+  action_type: 'SALE',
+  payload: { temp_client_id: id, client_request_id: id, date: now(), ...payload }
+});
+
+const flush = (op: any) => request(app).post('/api/sync/flush').send({ operations: [op] });
+
+describe('Offline sync parity hardening (Phase 6)', () => {
+  beforeEach(() => {
+    resetTestDb();
+  });
+
+  it('Y-01 syncs an offline cheque sale and writes the paper after the sale', async () => {
+    seed();
+    const sessionId = await openSession();
+
+    const res = await flush(saleOp('off-cheque', {
+      session_id: sessionId,
+      customer_id: 'c',
+      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      cash_paid: 0,
+      check_paid: 10,
+      check_number: 'CHQ-OFF-1',
+      check_bank: 'BIAT'
+    }));
+
+    expect(res.status).toBe(200);
+    expect(res.body.reconciled).toHaveLength(1);
+    expect(res.body.failed).toHaveLength(0);
+
+    const sale: any = getDb().prepare("SELECT id, check_paid FROM sales WHERE synced_from_client_id = 'off-cheque'").get();
+    expect(sale).toBeDefined();
+    expect(sale.check_paid).toBe(10);
+    const paper: any = getDb().prepare("SELECT sale_id, direction, amount_words, drawer_name FROM commercial_paper WHERE paper_number = 'CHQ-OFF-1'").get();
+    expect(paper.sale_id).toBe(sale.id);
+    expect(paper.direction).toBe('RECEIVED');
+    expect(paper.amount_words).toContain('dinars'); // Y-09: real French words, not a numeric placeholder
+    expect(paper.amount_words).not.toMatch(/^\*\*\* \d/);
+    expect(paper.drawer_name).toBe('Client Test');
+  });
+
+  it('Y-01 syncs an offline traite sale', async () => {
+    seed();
+    const sessionId = await openSession();
+    const res = await flush(saleOp('off-traite', {
+      session_id: sessionId,
+      customer_id: 'c',
+      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      cash_paid: 0,
+      traite_paid: 10,
+      traite_number: 'TRT-OFF-1',
+      traite_bank: 'BIAT',
+      traite_due_date: '2026-12-01'
+    }));
+    expect(res.body.failed).toHaveLength(0);
+    const paper: any = getDb().prepare("SELECT type, sale_id FROM commercial_paper WHERE paper_number = 'TRT-OFF-1'").get();
+    expect(paper.type).toBe('TRAITE');
+    expect(paper.sale_id).toBeTruthy();
+  });
+
+  it('Y-02 enforces the credit limit offline', async () => {
+    seed({ creditLimit: 100 });
+    const sessionId = await openSession();
+    const res = await flush(saleOp('off-over-limit', {
+      session_id: sessionId,
+      customer_id: 'c',
+      items: [{ product_id: 'p', quantity: 15, unit_price: 10 }],
+      cash_paid: 0,
+      credit_amount: 150
+    }));
+    expect(res.body.reconciled).toHaveLength(0);
+    expect(res.body.failed).toHaveLength(1);
+    expect(res.body.failed[0].reason).toContain('Plafond de crédit');
+    const tickets: any = getDb().prepare('SELECT COUNT(*) c FROM customer_debt_tickets').get();
+    expect(tickets.c).toBe(0);
+  });
+
+  it('Y-03 keeps the cashier attribution from the queued payload', async () => {
+    seed();
+    const sessionId = await openSession();
+    await flush(saleOp('off-cashier', {
+      session_id: sessionId,
+      cashier_id: 'cash1',
+      cashier_name: 'Nom Usurpé',
+      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      cash_paid: 10
+    }));
+    const sale: any = getDb().prepare("SELECT cashier_id, cashier_name FROM sales WHERE synced_from_client_id = 'off-cashier'").get();
+    expect(sale.cashier_id).toBe('cash1');
+    expect(sale.cashier_name).toBe('Ahmed');
+  });
+
+  it('Y-04 attributes a late sale to its closed session and reconciles the Z', async () => {
+    seed();
+    const sessionId = await openSession();
+    const close = await request(app).post('/api/register/close').send({ session_id: sessionId, counted_cash: 10 });
+    expect(close.status).toBe(200);
+    expect(close.body.expected_cash).toBe(0);
+
+    const res = await flush(saleOp('off-late', {
+      session_id: sessionId,
+      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      cash_paid: 10
+    }));
+    expect(res.body.failed).toHaveLength(0);
+
+    const sale: any = getDb().prepare("SELECT session_id FROM sales WHERE synced_from_client_id = 'off-late'").get();
+    expect(sale.session_id).toBe(sessionId);
+
+    const session: any = getDb().prepare('SELECT expected_cash, counted_cash, difference, notes FROM register_sessions WHERE id = ?').get(sessionId);
+    expect(session.expected_cash).toBe(10);
+    expect(session.counted_cash).toBe(10);
+    expect(session.difference).toBe(0);
+    expect(session.notes).toContain('Vente');
+  });
+
+  it('Y-05 requires a reason for a container correction and marks it', async () => {
+    seed();
+    const online = await request(app).post('/api/containers/transactions').send({
+      customer_id: 'c', container_type_id: 'ct', action: 'GIVE', quantity: 2
+    });
+    expect(online.status).toBe(201);
+
+    const rejected = await request(app).post('/api/containers/transactions').send({
+      customer_id: 'c', container_type_id: 'ct', action: 'RETURN', quantity: 5, correction: true
+    });
+    expect(rejected.status).toBe(400);
+    expect(rejected.body.error).toContain('reason');
+
+    const accepted = await request(app).post('/api/containers/transactions').send({
+      customer_id: 'c', container_type_id: 'ct', action: 'RETURN', quantity: 5, correction: true,
+      notes: 'Retours non enregistrés', client_request_id: 'cont-corr-1'
+    });
+    expect(accepted.status).toBe(201);
+    const row: any = getDb().prepare("SELECT notes FROM container_transactions WHERE action='RETURN'").get();
+    expect(row.notes).toContain('[CORRECTION]');
+
+    // Same key replays instead of applying twice.
+    const replay = await request(app).post('/api/containers/transactions').send({
+      customer_id: 'c', container_type_id: 'ct', action: 'RETURN', quantity: 5, correction: true,
+      notes: 'Retours non enregistrés', client_request_id: 'cont-corr-1'
+    });
+    expect(replay.status).toBe(201);
+    expect(replay.body.transaction_id).toBe(accepted.body.transaction_id);
+    const rows: any = getDb().prepare("SELECT COUNT(*) c FROM container_transactions WHERE action='RETURN'").get();
+    expect(rows.c).toBe(1);
+  });
+
+  it('Y-06 rejects a stale offline price edit', async () => {
+    seed();
+    const db = getDb();
+    db.prepare("UPDATE products SET retail_price = 12 WHERE id='p'").run();
+
+    const stale = await flush({
+      temp_client_id: 'price-stale',
+      action_type: 'PRICE_STOCK_EDIT',
+      payload: { product_id: 'p', retail_price: 10, base_retail_price: 10, stock_delta: 1, date: now() }
+    });
+    expect(stale.body.failed).toHaveLength(1);
+    expect(stale.body.failed[0].reason).toContain('Édition obsolète');
+    expect((db.prepare("SELECT retail_price FROM products WHERE id='p'").get() as any).retail_price).toBe(12);
+
+    const fresh = await flush({
+      temp_client_id: 'price-fresh',
+      action_type: 'PRICE_STOCK_EDIT',
+      payload: { product_id: 'p', retail_price: 11, base_retail_price: 12, stock_delta: 0, date: now() }
+    });
+    expect(fresh.body.failed).toHaveLength(0);
+    expect((db.prepare("SELECT retail_price FROM products WHERE id='p'").get() as any).retail_price).toBe(11);
+  });
+
+  it('Y-07 rejects future movement and container dates', async () => {
+    seed();
+    const sessionId = await openSession();
+    const movement = await flush({
+      temp_client_id: 'mov-future',
+      action_type: 'CASH_MOVEMENT',
+      payload: { session_id: sessionId, type: 'CASH_IN', amount: 5, reason: 'x', date: '2099-01-01T00:00:00.000Z' }
+    });
+    expect(movement.body.failed).toHaveLength(1);
+    expect(movement.body.failed[0].reason).toContain('futur');
+
+    const container = await flush({
+      temp_client_id: 'cont-future',
+      action_type: 'CONTAINER_TRANSACTION',
+      payload: { customer_id: 'c', container_type_id: 'ct', action: 'GIVE', quantity: 1, date: '2099-01-01T00:00:00.000Z' }
+    });
+    expect(container.body.failed).toHaveLength(1);
+    expect(container.body.failed[0].reason).toContain('futur');
+  });
+
+  it('Y-08 rejects absurd quantities and duplicate paper numbers', async () => {
+    seed();
+    const sessionId = await openSession();
+
+    const huge = await flush(saleOp('off-huge', {
+      session_id: sessionId,
+      items: [{ product_id: 'p', quantity: 2_000_000, unit_price: 0 }],
+      cash_paid: 0
+    }));
+    expect(huge.body.failed).toHaveLength(1);
+    expect((getDb().prepare("SELECT stock_quantity FROM products WHERE id='p'").get() as any).stock_quantity).toBe(100);
+
+    await request(app).post('/api/sales').send({
+      session_id: sessionId,
+      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      cash_paid: 0,
+      check_paid: 10,
+      check_number: 'CHQ-DUP-1',
+      check_bank: 'BIAT'
+    });
+    const dup = await flush(saleOp('off-dup', {
+      session_id: sessionId,
+      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      cash_paid: 0,
+      check_paid: 10,
+      check_number: 'CHQ-DUP-1',
+      check_bank: 'BIAT'
+    }));
+    expect(dup.body.failed).toHaveLength(1);
+    expect(dup.body.failed[0].reason).toContain('déjà enregistré');
+  });
+});

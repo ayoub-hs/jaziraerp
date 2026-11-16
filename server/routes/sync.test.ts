@@ -233,7 +233,8 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
               container_type_id: ctRes.body.id,
               action: 'RETURN',
               quantity: 5,
-              correction: true
+              correction: true,
+              notes: 'Correction inventaire contenants'
             }
           }
         ]

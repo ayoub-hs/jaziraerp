@@ -6,6 +6,7 @@ import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { syncManager } from '../../services/syncManager.js';
 import { isFetchNetworkError } from '../../utils/networkError.js';
 import { NumericInput } from '../shared/NumericInput.js';
+import { useRequestKey } from '../../hooks/useRequestKey.js';
 
 interface ContainerTransactionModalProps {
   isOpen: boolean;
@@ -37,6 +38,7 @@ export const ContainerTransactionModal: React.FC<ContainerTransactionModalProps>
   const [notes, setNotes] = useState<string>('');
   const [correction, setCorrection] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { keyFor: containerKeyFor, clear: clearContainerKey } = useRequestKey();
   const [error, setError] = useState<string | null>(null);
 
   useBackButton(() => {
@@ -75,10 +77,24 @@ export const ContainerTransactionModal: React.FC<ContainerTransactionModalProps>
       return;
     }
 
+    if (action === 'RETURN' && correction && !notes.trim()) {
+      setError('Un motif est requis pour une correction de contenant.');
+      return;
+    }
+
     setIsSubmitting(true);
     setError(null);
 
     const intQty = Math.floor(quantity);
+    const payloadSignature = JSON.stringify({
+      customerId,
+      containerTypeId,
+      action,
+      intQty,
+      correction: action === 'RETURN' ? correction : undefined,
+      notes: notes.trim()
+    });
+    const requestKey = containerKeyFor(payloadSignature);
 
     try {
       if (typeof navigator !== 'undefined' && !navigator.onLine) {
@@ -93,7 +109,8 @@ export const ContainerTransactionModal: React.FC<ContainerTransactionModalProps>
           action,
           quantity: intQty,
           correction: action === 'RETURN' ? correction : undefined,
-          notes: notes.trim() || undefined
+          notes: notes.trim() || undefined,
+          client_request_id: requestKey
         })
       });
 
@@ -102,6 +119,7 @@ export const ContainerTransactionModal: React.FC<ContainerTransactionModalProps>
         throw new Error(data.error || 'Échec de l’enregistrement de la transaction');
       }
 
+      clearContainerKey();
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -115,7 +133,7 @@ export const ContainerTransactionModal: React.FC<ContainerTransactionModalProps>
             correction: action === 'RETURN' ? correction : undefined,
             notes: notes.trim() || undefined,
             date: new Date().toISOString()
-          });
+          }, requestKey);
           onSuccess();
           onClose();
         } catch (queueErr: any) {

@@ -8,6 +8,8 @@ import {
   requireOptionalFiniteNonNegative
 } from '../utils/validation.js';
 import { recordContainerTransaction } from '../services/containerService.js';
+import { beginIdempotentRequest } from '../utils/idempotency.js';
+import { completeRequest } from '../services/idempotencyService.js';
 
 export const containersRouter = Router();
 
@@ -168,8 +170,19 @@ containersRouter.get('/loans', (req: Request, res: Response) => {
 // POST /api/containers/transactions - GIVE or RETURN containers (separate from sales checkout)
 containersRouter.post('/transactions', (req: Request, res: Response) => {
   const db = getDb();
+  const idem = beginIdempotentRequest(db, req, res, 'CONTAINER_TRANSACTION', req.body?.customer_id);
+  if (idem.kind === 'REPLAYED') return;
+  const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;
+
   try {
     const result = recordContainerTransaction(db, req.body);
+    if (requestId) {
+      completeRequest(db, requestId, {
+        statusCode: 201,
+        resourceId: result.transaction_id,
+        body: result
+      });
+    }
     res.status(201).json(result);
   } catch (err: any) {
     const status = err.status || (err.message?.includes('not found') ? 404 : 400);

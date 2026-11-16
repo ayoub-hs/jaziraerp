@@ -7,6 +7,7 @@ import { businessDateKey } from '../utils/businessDate.js';
 import { computeExpectedCatalogPrice } from './sales.js';
 import { validateSalePayment } from '../utils/payments.js';
 import { requirePastTimestamp } from '../utils/validation.js';
+import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { findCompletedRequest } from '../services/idempotencyService.js';
 
 export const syncRouter = Router();
@@ -206,7 +207,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         // that would change wallet/credit semantics). Mirrors online 404.
         let customerRow: any = null;
         if (payload.customer_id) {
-          customerRow = db.prepare('SELECT id, type, reseller_discount_percent FROM customers WHERE id = ?').get(payload.customer_id) || null;
+          customerRow = db.prepare('SELECT id, name, type, reseller_discount_percent, credit_limit FROM customers WHERE id = ?').get(payload.customer_id) || null;
           if (!customerRow) {
             failSale(`Customer not found: ${payload.customer_id}`);
             return;
@@ -218,20 +219,32 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         // with a stale/missing session id). Prefer the queued session when it
         // is still OPEN, else fall back to the latest OPEN session, else null
         // (legacy session-less insert). Online POST /api/sales stays strict.
-        let validSessionId: string | null = null;
+        // Never move a queued sale to a different counter: if the session it
+        // belongs to exists (even if now CLOSED), attach it there. Late cash is
+        // reconciled onto the closed session below.
+        let sessionRow: any = null;
         if (payload.session_id) {
-          const sessRow: any = db.prepare('SELECT id, status FROM register_sessions WHERE id = ?').get(payload.session_id);
-          if (sessRow && sessRow.status === 'OPEN') {
-            validSessionId = payload.session_id;
-          } else {
-            const openSess: any = db.prepare("SELECT id FROM register_sessions WHERE status = 'OPEN' ORDER BY opened_at DESC LIMIT 1").get();
-            validSessionId = openSess?.id || null;
-          }
-        } else {
-          const openSess: any = db.prepare("SELECT id FROM register_sessions WHERE status = 'OPEN' ORDER BY opened_at DESC LIMIT 1").get();
-          validSessionId = openSess?.id || null;
+          sessionRow = db.prepare('SELECT id, status, expected_cash, counted_cash, difference, notes FROM register_sessions WHERE id = ?').get(payload.session_id);
         }
+        const validSessionId: string | null = sessionRow ? sessionRow.id : null;
         const validCustomerId: string | null = customerRow ? payload.customer_id : null;
+
+        // Cashier attribution parity with online sales.
+        let resolvedCashierId: string | null = null;
+        let resolvedCashierName: string | null = null;
+        if (payload.cashier_id) {
+          const cashier: any = db.prepare('SELECT id, name, active FROM cashiers WHERE id = ?').get(String(payload.cashier_id).trim());
+          if (!cashier) {
+            failSale(`Caissier introuvable: ${payload.cashier_id}`);
+            return;
+          }
+          if (cashier.active !== 1) {
+            failSale(`Caissier désactivé: ${cashier.name}`);
+            return;
+          }
+          resolvedCashierId = cashier.id;
+          resolvedCashierName = cashier.name;
+        }
 
         // Process line items (same rules as online POST /api/sales)
         let computedSubtotal = 0;
@@ -242,6 +255,11 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           const qty = Number(item.quantity);
           if (!Number.isFinite(qty) || qty <= 0) {
             failSale('Quantity must be greater than 0');
+            itemsValid = false;
+            break;
+          }
+          if (qty > 1_000_000) {
+            failSale(`Quantité trop élevée (${qty}) : maximum 1 000 000 par ligne.`);
             itemsValid = false;
             break;
           }
@@ -262,6 +280,11 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           const lineTotal = round3(unitPrice * qty - discountAmount);
           if (lineTotal < 0) {
             failSale('Line total cannot be negative');
+            itemsValid = false;
+            break;
+          }
+          if (lineTotal > 1_000_000) {
+            failSale(`Montant de ligne trop élevé (${lineTotal.toFixed(3)} DT) : maximum 1 000 000 DT.`);
             itemsValid = false;
             break;
           }
@@ -389,6 +412,20 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           return;
         }
 
+        if (creditAmount > 0 && customerRow && customerRow.credit_limit !== null && customerRow.credit_limit !== undefined) {
+          const openDebt: any = db.prepare(`
+            SELECT COALESCE(SUM(remaining_amount), 0) as debt
+            FROM customer_debt_tickets
+            WHERE customer_id = ? AND status IN ('UNPAID', 'PARTIALLY_PAID')
+          `).get(validCustomerId);
+          const exposure = round3((Number(openDebt?.debt) || 0) + creditAmount);
+          const limit = Number(customerRow.credit_limit);
+          if (Number.isFinite(limit) && exposure > limit) {
+            failSale(`Plafond de crédit dépassé pour ${customerRow.name}: encours ${exposure.toFixed(3)} DT, plafond ${limit.toFixed(3)} DT.`);
+            return;
+          }
+        }
+
         // Deduct stock only for validated sales
         // (DOUBLE-SELLING RISK ACCEPTED: proceed into negative if needed)
         for (const item of processedItems) {
@@ -402,65 +439,6 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           }
         }
 
-        // Insert commercial paper if check or traite was used
-        if (checkAmount > 0) {
-          const paperNum = payload.check_number ? String(payload.check_number).trim() : `CHQ-${receiptNumber}`;
-          const bankName = payload.check_bank ? String(payload.check_bank).trim() : 'Banque';
-          db.prepare(`
-            INSERT INTO commercial_paper (
-              id, paper_number, type, direction, bank_name, agency,
-              amount, amount_words, drawer_name, payee_name, issue_date,
-              due_date, status, deposit_date, deposit_bank, clearance_date,
-              sale_id, purchase_id, customer_id, supplier_id, notes,
-              created_at, updated_at
-            ) VALUES (?, ?, 'CHEQUE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, NULL, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement vente comptoir (sync)', ?, ?)
-          `).run(
-            crypto.randomUUID(),
-            paperNum,
-            bankName,
-            checkAmount,
-            `*** ${checkAmount.toFixed(3)} DT ***`,
-            'Client',
-            'Société Al Jazira SHSP',
-            date.split('T')[0],
-            saleId,
-            validCustomerId || null,
-            now,
-            now
-          );
-        }
-
-        if (traiteAmount > 0) {
-          const paperNum = payload.traite_number ? String(payload.traite_number).trim() : `TRT-${receiptNumber}`;
-          const bankName = payload.traite_bank ? String(payload.traite_bank).trim() : 'Banque';
-          db.prepare(`
-            INSERT INTO commercial_paper (
-              id, paper_number, type, direction, bank_name, agency,
-              amount, amount_words, drawer_name, payee_name, issue_date,
-              due_date, status, deposit_date, deposit_bank, clearance_date,
-              sale_id, purchase_id, customer_id, supplier_id, notes,
-              created_at, updated_at
-            ) VALUES (?, ?, 'TRAITE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, ?, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement traite vente comptoir (sync)', ?, ?)
-          `).run(
-            crypto.randomUUID(),
-            paperNum,
-            bankName,
-            traiteAmount,
-            `*** ${traiteAmount.toFixed(3)} DT ***`,
-            'Client',
-            'Société Al Jazira SHSP',
-            date.split('T')[0],
-            payload.traite_due_date ? String(payload.traite_due_date).trim() : null,
-            saleId,
-            validCustomerId || null,
-            now,
-            now
-          );
-        }
-
-        // Session and customer were resolved + validated above (OPEN session mandatory,
-        // unknown customer fails loudly). Reuse them here for the insert.
-
         // Insert sale
         db.prepare(`
           INSERT INTO sales (
@@ -471,8 +449,9 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             check_number, check_bank, card_reference,
             traite_number, traite_bank, traite_due_date,
             transfer_reference, transfer_bank, transfer_status,
+            cashier_id, cashier_name,
             status, synced_from_client_id, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?)
         `).run(
           saleId,
           receiptNumber,
@@ -501,9 +480,92 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           payload.transfer_reference ? String(payload.transfer_reference).trim() : null,
           payload.transfer_bank ? String(payload.transfer_bank).trim() : null,
           'EN_ATTENTE',
+          resolvedCashierId,
+          resolvedCashierName,
           temp_client_id,
           now
         );
+
+        // Commercial paper comes after the sale row (sale_id FK), with the same
+        // duplicate guard and wording as the online path.
+        if (checkAmount > 0) {
+          const paperNum = payload.check_number ? String(payload.check_number).trim() : `CHQ-${receiptNumber}`;
+          const existingPaper: any = db.prepare("SELECT id FROM commercial_paper WHERE paper_number = ? AND type = 'CHEQUE'").get(paperNum);
+          if (existingPaper) {
+            failSale(`Numéro de chèque déjà enregistré: ${paperNum}`);
+            return;
+          }
+          const bankName = payload.check_bank ? String(payload.check_bank).trim() : 'Banque';
+          db.prepare(`
+            INSERT INTO commercial_paper (
+              id, paper_number, type, direction, bank_name, agency,
+              amount, amount_words, drawer_name, payee_name, issue_date,
+              due_date, status, deposit_date, deposit_bank, clearance_date,
+              sale_id, purchase_id, customer_id, supplier_id, notes,
+              created_at, updated_at
+            ) VALUES (?, ?, 'CHEQUE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, NULL, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement vente comptoir (sync)', ?, ?)
+          `).run(
+            crypto.randomUUID(),
+            paperNum,
+            bankName,
+            checkAmount,
+            amountToFrenchWordsTND(checkAmount, { checkFormatting: true }),
+            customerRow?.name || 'Client',
+            'Société Al Jazira SHSP',
+            date.split('T')[0],
+            saleId,
+            validCustomerId || null,
+            now,
+            now
+          );
+        }
+
+        if (traiteAmount > 0) {
+          const paperNum = payload.traite_number ? String(payload.traite_number).trim() : `TRT-${receiptNumber}`;
+          const existingPaper: any = db.prepare("SELECT id FROM commercial_paper WHERE paper_number = ? AND type = 'TRAITE'").get(paperNum);
+          if (existingPaper) {
+            failSale(`Numéro de traite déjà enregistré: ${paperNum}`);
+            return;
+          }
+          const bankName = payload.traite_bank ? String(payload.traite_bank).trim() : 'Banque';
+          db.prepare(`
+            INSERT INTO commercial_paper (
+              id, paper_number, type, direction, bank_name, agency,
+              amount, amount_words, drawer_name, payee_name, issue_date,
+              due_date, status, deposit_date, deposit_bank, clearance_date,
+              sale_id, purchase_id, customer_id, supplier_id, notes,
+              created_at, updated_at
+            ) VALUES (?, ?, 'TRAITE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, ?, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement traite vente comptoir (sync)', ?, ?)
+          `).run(
+            crypto.randomUUID(),
+            paperNum,
+            bankName,
+            traiteAmount,
+            amountToFrenchWordsTND(traiteAmount, { checkFormatting: true }),
+            customerRow?.name || 'Client',
+            'Société Al Jazira SHSP',
+            date.split('T')[0],
+            payload.traite_due_date ? String(payload.traite_due_date).trim() : null,
+            saleId,
+            validCustomerId || null,
+            now,
+            now
+          );
+        }
+
+        // A sale that syncs after the register closed still belongs to that
+        // session: reconcile its cash onto the stored Z instead of losing it.
+        if (sessionRow?.status === 'CLOSED') {
+          const newExpected = round3((Number(sessionRow.expected_cash) || 0) + cashAmount);
+          const counted = sessionRow.counted_cash;
+          const newDifference = counted !== null && counted !== undefined
+            ? round3(Number(counted) - newExpected)
+            : sessionRow.difference;
+          const syncNote = `[Sync ${now}] Vente ${receiptNumber}${cashAmount > 0 ? ` +${cashAmount.toFixed(3)} DT` : ''}`;
+          const mergedNotes = sessionRow.notes ? `${sessionRow.notes}\n${syncNote}` : syncNote;
+          db.prepare('UPDATE register_sessions SET expected_cash = ?, difference = ?, notes = ? WHERE id = ?')
+            .run(newExpected, newDifference, mergedNotes, sessionRow.id);
+        }
 
         // Insert items
         const insertItem = db.prepare(`
@@ -687,6 +749,13 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           failMovement('reason is required');
           return;
         }
+        let movDate: string;
+        try {
+          movDate = requirePastTimestamp(payload.date, 'date du mouvement') ?? now;
+        } catch (err: any) {
+          failMovement(err.message);
+          return;
+        }
         const movSession: any = payload.session_id
           ? db.prepare('SELECT id, status FROM register_sessions WHERE id = ?').get(payload.session_id)
           : null;
@@ -705,7 +774,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         `).run(
           movId,
           payload.session_id,
-          payload.date || now,
+          movDate,
           payload.type,
           movAmount,
           String(payload.reason).trim(),
@@ -724,6 +793,19 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         });
       } else if (action_type === 'CONTAINER_TRANSACTION') {
         const clientId = temp_client_id || payload?.temp_client_id;
+        const containerCrossPathId = payload?.client_request_id;
+        if (containerCrossPathId) {
+          const completed = findCompletedRequest(db, containerCrossPathId, 'CONTAINER_TRANSACTION');
+          if (completed) {
+            reconciled.push({
+              temp_client_id: clientId,
+              action_type: 'CONTAINER_TRANSACTION',
+              server_id: completed.resourceId,
+              status: 'SYNCED'
+            });
+            return;
+          }
+        }
         if (clientId) {
           const already: any = db.prepare('SELECT client_id FROM sync_processed WHERE client_id = ?').get(clientId);
           if (already) {
@@ -763,6 +845,21 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           return;
         }
 
+        const notesText = notes ? String(notes).trim() : '';
+        if (correction && notesText.length === 0) {
+          failContainer('Une correction de contenant exige un motif (notes).');
+          return;
+        }
+        const finalNotes = correction ? `[CORRECTION] ${notesText}` : notesText;
+
+        let containerDate: string;
+        try {
+          containerDate = requirePastTimestamp(payload.date || op.created_at, 'date de la transaction') ?? now;
+        } catch (err: any) {
+          failContainer(err.message);
+          return;
+        }
+
         const customer: any = db.prepare('SELECT id FROM customers WHERE id = ?').get(customer_id);
         if (!customer) {
           failContainer('Customer not found');
@@ -792,7 +889,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         db.prepare(`
           INSERT INTO container_transactions (id, date, customer_id, container_type_id, action, quantity, notes, created_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(txId, payload.date || op.created_at || now, customer_id, container_type_id, action, qty, notes || '', now);
+        `).run(txId, containerDate, customer_id, container_type_id, action, qty, finalNotes, now);
 
         if (action === 'GIVE') {
           db.prepare('UPDATE container_types SET stock_quantity = stock_quantity - ? WHERE id = ?').run(qty, container_type_id);
@@ -843,9 +940,37 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           return;
         }
 
-        const currentProd: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(product_id);
+        const currentProd: any = db.prepare('SELECT stock_quantity, retail_price, wholesale_price FROM products WHERE id = ?').get(product_id);
         if (!currentProd) {
           failed.push({ temp_client_id, action_type, reason: `Product not found: ${product_id}` });
+          return;
+        }
+
+        // Optimistic price check: the queued edit carries the price the operator
+        // saw. If the server has moved on, reject so nobody silently undoes a
+        // newer price.
+        const priceConflicts: string[] = [];
+        const baseChecks: Array<[string, string]> = [
+          ['base_retail_price', 'retail_price'],
+          ['base_wholesale_price', 'wholesale_price']
+        ];
+        for (const [baseField, currentField] of baseChecks) {
+          const base = payload?.[baseField];
+          if (base === undefined || base === null || base === '') continue;
+          const baseNum = Number(base);
+          if (!Number.isFinite(baseNum)) continue;
+          if (round3(baseNum) !== round3(Number(currentProd[currentField]))) {
+            priceConflicts.push(
+              `${currentField} a changé (vu ${round3(baseNum).toFixed(3)} DT, actuel ${round3(Number(currentProd[currentField])).toFixed(3)} DT)`
+            );
+          }
+        }
+        if (priceConflicts.length > 0) {
+          failed.push({
+            temp_client_id,
+            action_type,
+            reason: `Édition obsolète : ${priceConflicts.join('; ')}`
+          });
           return;
         }
 

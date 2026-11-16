@@ -75,14 +75,28 @@ describe('containerService.recordContainerTransaction', () => {
       });
     }).toThrow(ValidationError);
 
+    // A correction must be justified.
+    expect(() => {
+      recordContainerTransaction(db, {
+        customer_id: 'cust-svc-1',
+        container_type_id: 'ct-svc-1',
+        action: 'RETURN',
+        quantity: 5,
+        correction: true
+      });
+    }).toThrow(/requires a reason/i);
+
     const corrected = recordContainerTransaction(db, {
       customer_id: 'cust-svc-1',
       container_type_id: 'ct-svc-1',
       action: 'RETURN',
       quantity: 5,
-      correction: true
+      correction: true,
+      notes: 'Comptage inventaire'
     });
     expect(corrected.customer_quantity_owed).toBe(0);
+    const tx: any = db.prepare("SELECT notes FROM container_transactions WHERE action='RETURN' ORDER BY created_at DESC LIMIT 1").get();
+    expect(tx.notes).toContain('[CORRECTION]');
   });
 
   it('validates input and throws ValidationError for invalid fields', () => {
