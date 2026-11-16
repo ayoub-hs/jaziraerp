@@ -49,7 +49,9 @@
 
 ---
 
-## 3. Decisions required
+## 3. Decisions taken (2026-11-16)
+
+All three were resolved with the recommended option: **R-01 all-tender basis**, **R-04 ZIP of one XML per certificate**, **R-02 strict lifecycle**. Options considered:
 
 1. **R-01 basis:** cash-only on both sides, or all-tender (treasury) on both sides?
    - Recommended: **all-tender**, with a per-method breakdown (`sales_check`, `sales_card`, `sales_traite`, `sales_transfer`) and `purchases` split by `payment_method` / `payment_source`. The shop already records non-cash tenders, and the current 20 DT "in" on a 100 DT day is misleading.
@@ -61,7 +63,24 @@ R-03, R-05 and R-06 have no policy fork and can be fixed as-is.
 
 ---
 
-## 4. Limits
+## 4. Remediation status (applied 2026-11-16)
+
+| Finding | Status | Implementation |
+| --- | --- | --- |
+| R-01 cash-flow basis | **Fixed** | `basis: 'ALL_TENDERS'`; sales split into cash/cheque/card/traite/transfer (`sales_total` + `sales_*`), customer payments gain `customer_debt_by_method`, purchases `purchases_by_method`, expenses `expenses_by_source`. Wallet/credit are not counted as inflows (money entered through the top-up; credit was never received) |
+| R-02 paper lifecycle | **Fixed** | creation only accepts `EN_PORTEFEUILLE`, duplicate `paper_number`+`type`+`direction` rejected, `client_request_id` idempotency, strict state machine (`EN_PORTEFEUILLE→DEPOSE/ANNULE`, `DEPOSE→ENCAISSE/IMPAYE/ANNULE`, `IMPAYE→DEPOSE/ANNULE`, terminal states), same-status retry is a no-op, deposit/clearance dates validated |
+| R-03 TEJ escaping | **Fixed** | every interpolated value goes through `escapeXml` (no CDATA); `xmllint` accepts references containing `&`, `<`, `>` |
+| R-04 monthly export | **Fixed** | `GET /api/withholding/export/tej-xml?year&month` returns a ZIP (one `<certificate>-TEJ.xml` per certificate) using a new dependency-free stored-ZIP writer (`server/utils/zip.ts`, `zlib.crc32`); validated with `unzip -t` |
+| R-05 enum validation | **Fixed** | `direction`/`party_type` validated with readable 400s; `operation_date` must be a real day; no raw CHECK text reaches the client |
+| R-06 certificate idempotency | **Fixed** | `beginIdempotentRequest`/`completeRequest` on create; the backoffice sends a request key and clears it on success |
+| R-07 email stub | **Unchanged** | still logs only; labelled as informational |
+| R-08 restore and idempotency keys | **Unchanged** | disaster-recovery edge, documented |
+
+**Tests:** `server/routes/instruments.hardening.test.ts` (6 cases: all-tender cash-flow with method splits, full paper lifecycle + duplicates + idempotency, TEJ escaping, ZIP export validity and parameters, enum validation, certificate replay).
+
+---
+
+## 5. Limits
 
 - Reports were probed for netting and valuation; other report endpoints (register sales, debt payments) are covered by existing tests but not re-probed here.
 - Backup restore was verified through the existing suite and the Phase 0 probe, not by restoring a production-sized database.
