@@ -6,7 +6,7 @@ import { recordMaterialPriceHistory } from './materials.js';
 import { allocateSupplierPayment } from '../services/debtService.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
-import { requireFinitePositive, requireFiniteNonNegative, sanitizeErrorMessage } from '../utils/validation.js';
+import { requireFinitePositive, requireFiniteNonNegative, requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 
 export const suppliersRouter = Router();
@@ -221,8 +221,10 @@ const handleSupplierPayment = (req: Request, res: Response) => {
   const { amount, payment_method = 'Cash', notes = '', date } = req.body;
 
   let validAmount: number;
+  let validDate: string | null;
   try {
     validAmount = requireFinitePositive(amount, 'montant du règlement');
+    validDate = requirePastTimestamp(date, 'date du règlement');
   } catch (err: any) {
     res.status(400).json({ error: err.message });
     return;
@@ -234,13 +236,29 @@ const handleSupplierPayment = (req: Request, res: Response) => {
   const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;
 
   try {
+    // If payment method is CHEQUE or TRAITE, the issued instrument is written
+    // by allocateSupplierPayment inside the same transaction (direction ISSUED).
+    const methodUpper = String(payment_method || '').toUpperCase();
+    const paper = (methodUpper.includes('CHEQUE') || methodUpper.includes('TRAITE'))
+      ? {
+          type: (methodUpper.includes('TRAITE') ? 'TRAITE' : 'CHEQUE') as 'CHEQUE' | 'TRAITE',
+          paperNumber: req.body.paper_number
+            || `${methodUpper.includes('TRAITE') ? 'TR' : 'CHQ'}-SUP-${Date.now().toString().slice(-6)}`,
+          bankName: req.body.bank_name || 'BIAT',
+          agency: req.body.agency || null,
+          dueDate: req.body.due_date || validDate || undefined,
+          notes: notes || undefined
+        }
+      : null;
+
     const result = allocateSupplierPayment(db, {
       supplierId: req.params.id,
       amount: validAmount,
       paymentMethod: payment_method,
       notes,
-      date,
-      requestId
+      date: validDate ?? undefined,
+      requestId,
+      paper
     });
 
     const debtSummary: any = db.prepare(`
@@ -249,59 +267,6 @@ const handleSupplierPayment = (req: Request, res: Response) => {
       WHERE supplier_id = ? AND status IN ('UNPAID', 'PARTIALLY_PAID')
     `).get(req.params.id);
 
-    // If payment method is CHEQUE or TRAITE, record into commercial_paper (direction ISSUED)
-    const methodUpper = String(payment_method || '').toUpperCase();
-    if (methodUpper.includes('CHEQUE') || methodUpper.includes('TRAITE')) {
-      try {
-        const paperType = methodUpper.includes('TRAITE') ? 'TRAITE' : 'CHEQUE';
-        const paperNumber = req.body.paper_number || `${paperType === 'TRAITE' ? 'TR' : 'CHQ'}-SUP-${Date.now().toString().slice(-6)}`;
-        const bankName = req.body.bank_name || 'BIAT';
-        const dueDate = req.body.due_date || date || new Date().toISOString();
-        const paperId = crypto.randomUUID();
-        let shopName = 'Al Jazira ERP';
-        try {
-          const shopRow: any = db.prepare("SELECT value FROM settings WHERE key = 'shop_name'").get();
-          if (shopRow?.value) {
-            try {
-              shopName = JSON.parse(shopRow.value);
-            } catch {
-              shopName = String(shopRow.value);
-            }
-          }
-        } catch {
-          // fallback
-        }
-        const supplierRow: any = db.prepare('SELECT name FROM suppliers WHERE id = ?').get(req.params.id);
-        const supplierName = supplierRow?.name || 'Fournisseur';
-        const nowIso = new Date().toISOString();
-
-        db.prepare(`
-          INSERT INTO commercial_paper (
-            id, paper_number, type, direction, bank_name, agency,
-            amount, amount_words, drawer_name, payee_name, issue_date, due_date,
-            status, supplier_id, notes, created_at, updated_at
-          ) VALUES (?, ?, ?, 'ISSUED', ?, ?, ?, ?, ?, ?, ?, ?, 'EN_PORTEFEUILLE', ?, ?, ?, ?)
-        `).run(
-          paperId,
-          paperNumber,
-          paperType,
-          bankName,
-          req.body.agency || null,
-          validAmount,
-          amountToFrenchWordsTND(validAmount),
-          shopName,
-          supplierName,
-          date || nowIso,
-          dueDate,
-          req.params.id,
-          notes || `Règlement dette fournisseur (${paperType})`,
-          nowIso,
-          nowIso
-        );
-      } catch (cpErr) {
-        console.warn('Failed to record commercial paper for supplier payment:', cpErr);
-      }
-    }
 
     res.status(200).json({
       success: true,

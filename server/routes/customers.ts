@@ -4,7 +4,8 @@ import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { allocateCustomerPayment, isTicketOverdue } from '../services/debtService.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
-import { requireFinitePositive, sanitizeErrorMessage } from '../utils/validation.js';
+import { completeRequest } from '../services/idempotencyService.js';
+import { requireFinitePositive, requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
 
 export const customersRouter = Router();
 
@@ -262,8 +263,10 @@ const handleCustomerPayment = (req: Request, res: Response) => {
   const { amount, payment_method = 'Cash', notes = '', date } = req.body;
 
   let validAmount: number;
+  let validDate: string | null;
   try {
     validAmount = requireFinitePositive(amount, 'montant du paiement');
+    validDate = requirePastTimestamp(date, 'date du paiement');
   } catch (err: any) {
     res.status(400).json({ error: err.message });
     return;
@@ -280,7 +283,7 @@ const handleCustomerPayment = (req: Request, res: Response) => {
       amount: validAmount,
       paymentMethod: payment_method,
       notes,
-      date,
+      date: validDate ?? undefined,
       requestId
     });
     res.status(200).json(result);
@@ -296,17 +299,24 @@ customersRouter.post('/:id/pay-debt', handleCustomerPayment);
 
 // Handler for wallet top up
 const handleWalletTopUp = (req: Request, res: Response) => {
-  const { amount, notes = '', date = new Date().toISOString() } = req.body;
+  const { amount, notes = '', date } = req.body;
 
   let topUpAmount: number;
+  let validDate: string;
   try {
     topUpAmount = round3(requireFinitePositive(amount, 'montant de recharge'));
+    validDate = requirePastTimestamp(date, 'date de la recharge') ?? new Date().toISOString();
   } catch (err: any) {
     res.status(400).json({ error: err.message });
     return;
   }
 
   const db = getDb();
+  // A top-up creates store credit; retries and double clicks must not credit twice.
+  const idem = beginIdempotentRequest(db, req, res, 'WALLET_TOP_UP', req.params.id);
+  if (idem.kind === 'REPLAYED') return;
+  const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;
+
   const customer: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
   if (!customer) {
     res.status(404).json({ error: 'Customer not found' });
@@ -320,7 +330,7 @@ const handleWalletTopUp = (req: Request, res: Response) => {
     db.prepare(`
       INSERT INTO customer_wallet_transactions (id, customer_id, date, type, amount, notes, created_at)
       VALUES (?, ?, ?, 'TOP_UP', ?, ?, ?)
-    `).run(txId, req.params.id, date, topUpAmount, notes, now);
+    `).run(txId, req.params.id, validDate, topUpAmount, notes, now);
 
     db.prepare(`
       UPDATE customers
@@ -328,6 +338,20 @@ const handleWalletTopUp = (req: Request, res: Response) => {
           updated_at = ?
       WHERE id = ?
     `).run(topUpAmount, now, req.params.id);
+
+    if (requestId) {
+      const updated: any = db.prepare('SELECT wallet_balance FROM customers WHERE id = ?').get(req.params.id);
+      completeRequest(db, requestId, {
+        statusCode: 201,
+        resourceId: txId,
+        body: {
+          transaction_id: txId,
+          customer_id: req.params.id,
+          top_up_amount: topUpAmount,
+          new_wallet_balance: updated?.wallet_balance ?? null
+        }
+      });
+    }
   });
 
   topUpTx();

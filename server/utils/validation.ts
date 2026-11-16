@@ -117,6 +117,29 @@ export function sanitizeErrorMessage(err: any, fallbackMessage: string = 'Une er
   }
   return msg || fallbackMessage;
 }
+
+/**
+ * Validates an optional client-supplied timestamp. Missing values are accepted
+ * (callers default to "now"); a present value must parse and must not sit in
+ * the future beyond a small clock-skew allowance. Backdating is allowed here
+ * because a payment/wallet entry may be recorded after the fact — the routes
+ * that touch the drawer add a session-window bound themselves.
+ */
+export function requirePastTimestamp(
+  value: unknown,
+  fieldName: string,
+  clockSkewMs: number = 60 * 60 * 1000
+): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  const parsed = new Date(value as any);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new ValidationError(`Le champ ${fieldName} doit être une date valide.`);
+  }
+  if (parsed.getTime() > Date.now() + clockSkewMs) {
+    throw new ValidationError(`Le champ ${fieldName} ne peut pas être dans le futur.`);
+  }
+  return parsed.toISOString();
+}
 /**
  * Validates order item quantity: finite, positive, upper bound, max 3 decimals, no fractions for piece products.
  */

@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { round3, addMoney, subtractMoney } from '../utils/money.js';
 import { completeRequest } from './idempotencyService.js';
+import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 
 export interface CustomerPaymentInput {
   customerId: string;
@@ -176,6 +177,15 @@ export function isTicketOverdue(ticketDate: string, thresholdDays: number = 30):
   return diffDays >= thresholdDays;
 }
 
+export interface SupplierPaperInput {
+  type: 'CHEQUE' | 'TRAITE';
+  paperNumber: string;
+  bankName: string;
+  agency?: string | null;
+  dueDate?: string | null;
+  notes?: string;
+}
+
 export interface SupplierPaymentInput {
   supplierId: string;
   amount: number;
@@ -183,6 +193,8 @@ export interface SupplierPaymentInput {
   notes?: string;
   date?: string;
   requestId?: string | null;
+  /** Instrument issued for this payment; written in the same transaction. */
+  paper?: SupplierPaperInput | null;
 }
 
 export interface SupplierAllocationResult {
@@ -305,6 +317,58 @@ export function allocateSupplierPayment(
       });
 
       unallocated = round3(unallocated - toAllocate);
+    }
+
+    // 3. Issued instrument (cheque/traite) — same transaction as the payment so
+    // a duplicate or write failure cannot leave a payment without its paper.
+    if (input.paper) {
+      const duplicate: any = db.prepare(
+        'SELECT id FROM commercial_paper WHERE paper_number = ? AND type = ?'
+      ).get(input.paper.paperNumber, input.paper.type);
+      if (duplicate) {
+        throw new Error(
+          `Numéro ${input.paper.type === 'TRAITE' ? 'de traite' : 'de chèque'} déjà enregistré: ${input.paper.paperNumber}`
+        );
+      }
+
+      let shopName = 'Al Jazira ERP';
+      try {
+        const shopRow: any = db.prepare("SELECT value FROM settings WHERE key = 'shop_name'").get();
+        if (shopRow?.value) {
+          try {
+            shopName = JSON.parse(shopRow.value);
+          } catch {
+            shopName = String(shopRow.value);
+          }
+        }
+      } catch {
+        // keep fallback
+      }
+
+      const paperId = crypto.randomUUID();
+      db.prepare(`
+        INSERT INTO commercial_paper (
+          id, paper_number, type, direction, bank_name, agency,
+          amount, amount_words, drawer_name, payee_name, issue_date, due_date,
+          status, supplier_id, notes, created_at, updated_at
+        ) VALUES (?, ?, ?, 'ISSUED', ?, ?, ?, ?, ?, ?, ?, ?, 'EN_PORTEFEUILLE', ?, ?, ?, ?)
+      `).run(
+        paperId,
+        input.paper.paperNumber,
+        input.paper.type,
+        input.paper.bankName,
+        input.paper.agency ?? null,
+        amount,
+        amountToFrenchWordsTND(amount),
+        shopName,
+        supplier.name,
+        date,
+        input.paper.dueDate || date,
+        input.supplierId,
+        input.paper.notes || `Règlement dette fournisseur (${input.paper.type})`,
+        now,
+        now
+      );
     }
 
     if (input.requestId) {

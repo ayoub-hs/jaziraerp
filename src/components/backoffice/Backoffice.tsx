@@ -129,6 +129,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 }) => {
   const customerPaymentKey = useRequestKey();
   const supplierPaymentKey = useRequestKey();
+  const walletTopUpKey = useRequestKey();
   const [activeTab, setActiveTab] = useState<BackofficeTab>(() => {
     if (typeof window !== 'undefined' && window.location.pathname.includes('/orders')) {
       return 'ORDERS';
@@ -563,12 +564,17 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     setIsToppingUpWallet(true);
     setActionNotice(null);
     try {
+      const clientRequestId = walletTopUpKey.keyFor(JSON.stringify({
+        customer_id: selectedCustomer.id,
+        amount
+      }));
       const res = await fetch(`/api/customers/${selectedCustomer.id}/wallet/top-up`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount })
+        body: JSON.stringify({ amount, client_request_id: clientRequestId })
       });
       if (res.ok) {
+        walletTopUpKey.clear();
         setActionNotice(`Portefeuille rechargé de ${formatMoney(amount)}.`);
         setWalletTopUpAmount('');
         onRefreshData();
@@ -2295,6 +2301,9 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                             {isPayingCustomerDebt ? 'Règlement...' : 'Régler'}
                           </button>
                         </div>
+                        <p className="text-[10px] text-amber-200/70 leading-snug">
+                          Paiement en espèces : enregistrez aussi une entrée de caisse pour équilibrer le tiroir.
+                        </p>
                       </div>
 
                       {/* Wallet Top-up */}
