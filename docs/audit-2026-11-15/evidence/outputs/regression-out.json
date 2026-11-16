@@ -1,0 +1,107 @@
+{
+  "total": 13,
+  "failed": 0,
+  "checks": [
+    {
+      "name": "F-01 settings hides pin_hash/install_salt",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "keys": 16
+      }
+    },
+    {
+      "name": "F-02 settings rejects is_auth_configured",
+      "pass": true,
+      "detail": {
+        "status": 400,
+        "value": "true"
+      }
+    },
+    {
+      "name": "F-02 setup refuses re-configuration",
+      "pass": true,
+      "detail": {
+        "status": 400
+      }
+    },
+    {
+      "name": "F-04 locked write rejected (423)",
+      "pass": true,
+      "detail": {
+        "status": 423
+      }
+    },
+    {
+      "name": "F-04 locked read still served",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "F-10 backup list hidden while locked",
+      "pass": true,
+      "detail": {
+        "status": 423
+      }
+    },
+    {
+      "name": "F-03 restore without master password rejected",
+      "pass": true,
+      "detail": {
+        "status": 401,
+        "error": "Mot de passe maître requis pour restaurer la base de données."
+      }
+    },
+    {
+      "name": "F-08 cross-site text/plain write rejected",
+      "pass": true,
+      "detail": {
+        "status": 403
+      }
+    },
+    {
+      "name": "F-09 rawBytes rejected",
+      "pass": true,
+      "detail": {
+        "status": 400
+      }
+    },
+    {
+      "name": "F-10 backup list readable when unlocked",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "F-07 test-path does not echo path/free space",
+      "pass": true,
+      "detail": {
+        "status": 200,
+        "body": {
+          "ok": false,
+          "accessible": false,
+          "writable": false,
+          "error": "Accès refusé à ce dossier."
+        }
+      }
+    },
+    {
+      "name": "F-05 set-pin without authority rejected",
+      "pass": true,
+      "detail": {
+        "set_pin_status": 401,
+        "verify_new_pin_status": 401
+      }
+    },
+    {
+      "name": "F-11 api responses are no-store",
+      "pass": true,
+      "detail": {
+        "cache_control": "no-store"
+      }
+    }
+  ]
+}
