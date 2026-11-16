@@ -67,3 +67,20 @@ Allocation, overpayment and statement arithmetic are correct and reconcile.
 - Multi-process concurrency is not exercised (allocation reads open tickets before its transaction, so two server processes could double-allocate; single-process synchronous SQLite cannot interleave).
 - No browser run; the top-up double-submit was reproduced at the HTTP layer, not by clicking.
 - Supplier purchase flows (multi-tender, paper issuance) belong to Phase 8; only supplier **payments** were probed here.
+
+---
+
+## 5. Remediation status (applied 2026-11-16)
+
+Decision on **D-05: keep the spec** — debt repayments stay outside the drawer formula, with a workflow hint in the UI.
+
+| Finding | Status | Implementation |
+| --- | --- | --- |
+| D-01 replayable wallet top-up | **Fixed** | `POST /wallet/top-up` now uses `beginIdempotentRequest` + `completeRequest` (action `WALLET_TOP_UP`, scope customer) and honours `client_request_id`; the backoffice sends a `useRequestKey()` key and clears it on success |
+| D-02 unvalidated payment dates | **Fixed** | new `requirePastTimestamp` in `utils/validation` applied to customer payments, wallet top-ups and supplier payments: must parse, must not be in the future (1 h skew). Backdating stays allowed because a payment may be recorded after the fact |
+| D-03 supplier instrument outside the transaction | **Fixed** | `allocateSupplierPayment` accepts a `paper` descriptor and writes `commercial_paper` inside the payment transaction; the post-commit warn-only block is gone |
+| D-04 duplicate supplier paper numbers | **Fixed** | the same transaction rejects a `paper_number` already recorded for that type (`… déjà enregistré`), which also rolls back the allocation |
+| D-05 cash debt repayments vs drawer | **Kept per spec** | no formula change; the backoffice debt-payment panel now shows "Paiement en espèces : enregistrez aussi une entrée de caisse pour équilibrer le tiroir." |
+| D-06 no supplier statement | **Deferred** | reporting gap for Phase 8 |
+
+**Tests:** `server/routes/debt.hardening.test.ts` (5 cases: top-up replay and distinct top-ups, date bounds on all three payment routes, atomic instrument write with duplicate rollback, duplicate traite).
