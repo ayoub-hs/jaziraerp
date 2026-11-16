@@ -42,6 +42,9 @@
 ### O-05 `[Medium — business gap]`
 `server/routes/clientOrders.ts:891-1040` | Partial delivery closes the order: `status = DELIVERED` and `sale_id` set, with `delivered_quantity < ordered_quantity` on the remainder. The undelivered quantity cannot be delivered later (PUT is blocked once DELIVERED, conversion is one-shot) | Probe 06: 1 of 2 units delivered, order `DELIVERED`, no backorder record | Either document that partial delivery cancels the remainder, or add a `PARTIALLY_DELIVERED` state with a second conversion for the remainder. Reports comparing ordered vs sold will otherwise show an unexplained gap.
 
+### O-09 `[High — found during remediation]`
+`server/routes/clientOrders.ts:263-330` vs `src/components/backoffice/OrdersTab.tsx:221-240` | **The backoffice and the API disagree on the order payload**, so every order created from the UI fails. The UI sends `guest_name`, `phone`, `expected_delivery_date` and `containers_requested`; the API required `customer_name`/`customer_phone` and ignored the rest. `expected_delivery_date` had no column at all, so the preparation slip could never show a date. | Probe with the exact UI payload: registered customer → **400 "Le nom du client est obligatoire."**, guest → **400**, 0 orders written | Accept both shapes (`customer_name || guest_name`, `customer_phone || phone`), derive the name/phone from the customer record when only `customer_id` is sent, add the `expected_delivery_date` column, and sum `containers_requested` into `loan_containers_requested`.
+
 ### O-06 `[Info]`
 `server/routes/clientOrders.ts:1006-1030` | A container RETURN above the customer's owed count aborts the whole conversion | Probe 09 (atomic rollback confirmed) | Intentional and consistent with Y-05; the operator must record a container correction first. Worth a UI hint in the conversion modal.
 
@@ -69,3 +72,18 @@ O-01 and O-02 have no policy fork and can be fixed immediately; O-01 is the prio
 - Delivery-note printing and the UI conversion modal were inspected in code, not exercised in a browser.
 - Supplier/purchase deliveries are out of scope (Phase 8).
 - Container **correction** during conversion is not offered by the UI and was tested through the service in Phase 6.
+
+---
+
+## 5. Remediation status (applied 2026-11-16)
+
+| Finding | Status | Implementation |
+| --- | --- | --- |
+| O-01 order items unavailable | **Fixed** | detail query uses `ps.pack_label`; the list embeds each order's items in one grouped query (product, pack label, container name), so the edit and conversion modals receive real lines |
+| O-02 access_token exposed | **Fixed** | stripped from both the list and detail responses (still generated for a future portal) |
+| O-03 fee-only refused delivery | **Fixed** | when every line delivers 0, `refusal_reason` is mandatory; the order is flagged `delivery_refused = 1` and its notes get `[Livraison refusée] …` |
+| O-04 cancel from OUT_FOR_DELIVERY | **No change** | decision: keep allowed (reason already mandatory) |
+| O-05 partial delivery gap | **Partially fixed** | `partially_delivered = 1` and a `Livraison partielle : N unité(s) non livrée(s)` note; the conversion modal shows the same warning before submitting. A backorder state remains a future feature |
+| O-09 UI/API contract | **Fixed** | aliases accepted, customer name/phone derived from the account, `expected_delivery_date` column added (schema + migration) and written on create/update, `containers_requested` summed into `loan_containers_requested` |
+
+**Tests:** `server/routes/orders.contract.test.ts` (6 cases: registered UI payload, guest UI payload, list/detail items without access_token, partial flag, refusal reason required + flagged, full delivery flags at zero).
