@@ -350,6 +350,7 @@ export interface ClientOrder {
   delivered_by?: string | null;
   partially_delivered?: number;
   delivery_refused?: number;
+  delivery_count?: number;
   cancelled_at?: string | null;
   cancellation_reason?: string | null;
   created_at: string;

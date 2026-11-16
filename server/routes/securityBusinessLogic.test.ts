@@ -268,7 +268,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
           cash_tendered: ordRes.body.total_ttc
         });
       expect(conv2.status).toBe(409);
-      expect(conv2.body.error).toContain('convertie');
+      expect(conv2.body.error).toMatch(/convertie|entièrement livrée/i);
     });
   });
 

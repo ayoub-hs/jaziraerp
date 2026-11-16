@@ -157,7 +157,11 @@ clientOrdersRouter.get('/', (req: Request, res: Response) => {
         o.*,
         z.name as zone_name,
         c.name as registered_customer_name,
-        (SELECT COUNT(*) FROM client_order_items WHERE order_id = o.id) as item_count
+        (SELECT COUNT(*) FROM client_order_items WHERE order_id = o.id) as item_count,
+        MAX(
+          COALESCE((SELECT COUNT(*) FROM client_order_deliveries d WHERE d.order_id = o.id), 0),
+          CASE WHEN o.sale_id IS NOT NULL THEN 1 ELSE 0 END
+        ) as delivery_count
       FROM client_orders o
       LEFT JOIN delivery_zones z ON o.delivery_zone_id = z.id
       LEFT JOIN customers c ON o.customer_id = c.id
@@ -241,7 +245,11 @@ clientOrdersRouter.get('/:id', (req: Request, res: Response) => {
         o.*,
         z.name as zone_name,
         z.delivery_fee as zone_delivery_fee,
-        z.min_order_amount as zone_min_order_amount
+        z.min_order_amount as zone_min_order_amount,
+        MAX(
+          COALESCE((SELECT COUNT(*) FROM client_order_deliveries d WHERE d.order_id = o.id), 0),
+          CASE WHEN o.sale_id IS NOT NULL THEN 1 ELSE 0 END
+        ) as delivery_count
       FROM client_orders o
       LEFT JOIN delivery_zones z ON o.delivery_zone_id = z.id
       WHERE o.id = ? OR o.order_number = ?
@@ -844,19 +852,19 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
       return;
     }
 
-    // 3. Status checks:
-    // Order already converted
-    if (order.sale_id !== null) {
-      res.status(409).json({ error: 'Cette commande a déjà été convertie en vente.' });
-      return;
-    }
-
-    // Only CONFIRMED, PREPARING, OUT_FOR_DELIVERY are convertible
-    const CONVERTIBLE_STATUSES = ['CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY'];
+    // 3. Status checks. A partially delivered order stays OUT_FOR_DELIVERY so
+    // the remainder can be delivered in a later leg. DELIVERED is accepted
+    // here only for orders converted before delivery legs existed: the
+    // remaining-quantity guard below rejects truly finished orders.
+    const CONVERTIBLE_STATUSES = ['CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'];
     if (!CONVERTIBLE_STATUSES.includes(order.status)) {
       res.status(409).json({
-        error: `Impossible de convertir une commande au statut ${order.status}. Seules les commandes aux statuts CONFIRMED, PREPARING ou OUT_FOR_DELIVERY peuvent être converties.`
+        error: `Impossible de convertir une commande au statut ${order.status}. Seules les commandes aux statuts CONFIRMED, PREPARING, OUT_FOR_DELIVERY (ou partiellement livrée) peuvent être converties.`
       });
+      return;
+    }
+    if (order.delivery_refused) {
+      res.status(409).json({ error: 'Cette commande a été refusée à la livraison et ne peut plus être convertie.' });
       return;
     }
 
@@ -905,6 +913,18 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
     // 6. Item Quantities & Delivery Reconciliation
     const orderItems: any[] = db.prepare('SELECT * FROM client_order_items WHERE order_id = ? ORDER BY rowid ASC').all(order.id);
     const orderItemMap = new Map<string, any>(orderItems.map(item => [item.id, item]));
+
+    const remainingOf = (item: any) => round3(Math.max(0, Number(item.ordered_quantity) - (Number(item.delivered_quantity) || 0)));
+    const totalRemaining = round3(orderItems.reduce((sum, item) => sum + remainingOf(item), 0));
+    if (totalRemaining <= 0) {
+      res.status(409).json({ error: 'Cette commande a déjà été entièrement livrée.' });
+      return;
+    }
+
+    const deliveryCountRow: any = db.prepare('SELECT COUNT(*) as c FROM client_order_deliveries WHERE order_id = ?').get(order.id);
+    // Legacy orders converted before delivery legs existed still have sale_id
+    // set; treat them as one previous delivery so the fee is not charged again.
+    const previousDeliveries = Math.max(Number(deliveryCountRow?.c) || 0, order.sale_id ? 1 : 0);
 
     const productMap = new Map<string, any>();
     for (const item of orderItems) {
@@ -966,10 +986,11 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
           }
         }
 
-        // Requirement 1: delivered_quantity greater than the line's ordered_quantity gives 400 (French)
-        if (dQty > Number(orderItem.ordered_quantity)) {
+        // Delivered quantity is capped by what is still outstanding on the line.
+        const remainingQty = remainingOf(orderItem);
+        if (dQty > remainingQty) {
           res.status(400).json({
-            error: `La quantité livrée (${dQty}) ne peut pas dépasser la quantité commandée (${orderItem.ordered_quantity}) pour le produit "${product.name}".`
+            error: `La quantité livrée (${dQty}) ne peut pas dépasser la quantité restante (${remainingQty}) pour le produit "${product.name}".`
           });
           return;
         }
@@ -982,13 +1003,17 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
     const itemUpdates: Array<{ id: string; delivered_quantity: number }> = [];
     let deliveredLines = 0;
     let undeliveredQty = 0;
+    let fullyDelivered = true;
 
     for (const orderItem of orderItems) {
+      const alreadyDelivered = Number(orderItem.delivered_quantity) || 0;
+      const remainingQty = remainingOf(orderItem);
       const deliveredQty = deliveredMap.has(orderItem.id)
         ? deliveredMap.get(orderItem.id)!
-        : Number(orderItem.ordered_quantity);
+        : remainingQty;
+      const accumulated = round3(alreadyDelivered + deliveredQty);
 
-      itemUpdates.push({ id: orderItem.id, delivered_quantity: deliveredQty });
+      itemUpdates.push({ id: orderItem.id, delivered_quantity: accumulated });
 
       if (deliveredQty > 0) {
         deliveredLines += 1;
@@ -1001,12 +1026,15 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
         });
       }
 
-      const missing = round3(Number(orderItem.ordered_quantity) - deliveredQty);
-      if (missing > 0) undeliveredQty = round3(undeliveredQty + missing);
+      const missingAfter = round3(Number(orderItem.ordered_quantity) - accumulated);
+      if (missingAfter > 0) {
+        undeliveredQty = round3(undeliveredQty + missingAfter);
+        fullyDelivered = false;
+      }
     }
 
-    // Append delivery fee if > 0
-    const deliveryFee = round3(Number(order.delivery_fee) || 0);
+    // The delivery fee is charged once, on the first delivery leg.
+    const deliveryFee = previousDeliveries === 0 ? round3(Number(order.delivery_fee) || 0) : 0;
     if (deliveryFee > 0) {
       saleItems.push({
         is_quick_add: true,
@@ -1033,7 +1061,6 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
         return;
       }
     }
-    const isPartial = !allRefused && undeliveredQty > 0;
 
     // Expected total TTC = sum of line items + delivery fee
     let expectedTotalTtc = 0;
@@ -1138,19 +1165,25 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
         }
       }
 
-      // E. Update client_orders: status = 'DELIVERED', sale_id, delivery flags
+      // E. Update client_orders. A partial leg keeps the order open
+      // (OUT_FOR_DELIVERY) so the remainder can be delivered later; the last
+      // leg (or a refusal) closes it.
+      const finalStatus = (allRefused || fullyDelivered) ? 'DELIVERED' : 'OUT_FOR_DELIVERY';
+      const partially = (!allRefused && !fullyDelivered) ? 1 : 0;
       const baseNotes = order.notes ? String(order.notes) : '';
       const extraNote = allRefused
         ? `[Livraison refusée] ${refusalReason}`
-        : (isPartial ? `Livraison partielle : ${undeliveredQty} unité(s) non livrée(s)` : '');
+        : (!fullyDelivered
+            ? `Livraison partielle : ${undeliveredQty} unité(s) restante(s)`
+            : (previousDeliveries > 0 ? 'Reliquat livré' : ''));
       const mergedNotes = extraNote
         ? (baseNotes ? `${baseNotes}\n${extraNote}` : extraNote)
         : order.notes;
 
       db.prepare(`
         UPDATE client_orders
-        SET status = 'DELIVERED',
-            sale_id = ?,
+        SET status = ?,
+            sale_id = COALESCE(sale_id, ?),
             delivered_by = COALESCE(?, delivered_by),
             delivery_refused = ?,
             partially_delivered = ?,
@@ -1158,13 +1191,26 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
             updated_at = ?
         WHERE id = ?
       `).run(
+        finalStatus,
         saleResult.id,
         req.body?.delivered_by || null,
         allRefused ? 1 : 0,
-        isPartial ? 1 : 0,
+        partially,
         mergedNotes,
         now,
         order.id
+      );
+
+      db.prepare(`
+        INSERT INTO client_order_deliveries (id, order_id, sale_id, delivery_note_number, delivered_at, delivered_by)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `).run(
+        `del-${crypto.randomUUID()}`,
+        order.id,
+        saleResult.id,
+        noteRow.number,
+        now,
+        req.body?.delivered_by || null
       );
 
       // F. Re-query updated order and items
@@ -1190,7 +1236,8 @@ clientOrdersRouter.post('/:id/convert', (req: Request, res: Response) => {
       responsePayload = {
         order: {
           ...updatedOrder,
-          items: updatedItems
+          items: updatedItems,
+          delivery_count: previousDeliveries + 1
         },
         sale: saleResult.sale,
         delivery_note_number: noteRow.number,

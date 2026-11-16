@@ -439,6 +439,17 @@ CREATE TABLE IF NOT EXISTS refund_items (
     amount_refunded REAL NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS client_order_deliveries (
+    id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL REFERENCES client_orders(id) ON DELETE CASCADE,
+    sale_id TEXT NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+    delivery_note_number TEXT NOT NULL,
+    delivered_at TEXT NOT NULL,
+    delivered_by TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_client_order_deliveries_order ON client_order_deliveries(order_id);
+
 CREATE TABLE IF NOT EXISTS delivery_notes (
     id TEXT PRIMARY KEY,
     sale_id TEXT NOT NULL UNIQUE REFERENCES sales(id) ON DELETE CASCADE,

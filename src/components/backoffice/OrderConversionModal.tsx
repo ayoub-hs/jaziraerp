@@ -15,7 +15,7 @@ import {
   CreditCard,
   Banknote
 } from 'lucide-react';
-import type { ClientOrder, ContainerType } from '../../types/index.js';
+import type { ClientOrder, ClientOrderItem, ContainerType } from '../../types/index.js';
 import { formatMoney, roundMoney } from '../../utils/formatters.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
 import { useBackButton } from '../../utils/backButton.js';
@@ -141,12 +141,14 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
     let subtotal = 0;
     if (ord.items) {
       for (const item of ord.items) {
-        initialDelivered[item.id] = item.ordered_quantity;
-        subtotal += item.ordered_quantity * item.unit_price_ttc;
+        const remaining = Math.max(0, item.ordered_quantity - (item.delivered_quantity || 0));
+        initialDelivered[item.id] = remaining;
+        subtotal += remaining * item.unit_price_ttc;
       }
     }
     setDeliveredQuantities(initialDelivered);
-    const initialTotal = roundMoney(subtotal + (ord.delivery_fee || 0));
+    const initialFee = (ord.delivery_count || 0) === 0 ? (ord.delivery_fee || 0) : 0;
+    const initialTotal = roundMoney(subtotal + initialFee);
     setCashPaid(String(initialTotal));
     setWalletPaid('0');
     setCreditAmount('0');
@@ -159,7 +161,17 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
 
   if (!isOpen || !order) return null;
 
-  // Calculate live total
+  // Remaining quantities drive this delivery leg; the fee is only charged on
+  // the first leg.
+  const remainingOf = (item: ClientOrderItem) =>
+    Math.max(0, item.ordered_quantity - (item.delivered_quantity || 0));
+  const includeFee = (order.delivery_count || 0) === 0;
+  const feeForLeg = includeFee ? (order.delivery_fee || 0) : 0;
+  const totalRemainingInitial = (order.items || []).reduce(
+    (sum, item) => sum + Math.max(0, item.ordered_quantity - (item.delivered_quantity || 0)),
+    0
+  );
+
   let computedSubtotal = 0;
   let hasQuantityExceeded = false;
   let hasNegativeQuantity = false;
@@ -168,16 +180,17 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
 
   if (order.items) {
     for (const item of order.items) {
-      const dQty = deliveredQuantities[item.id] ?? item.ordered_quantity;
-      if (dQty > item.ordered_quantity) {
+      const remaining = remainingOf(item);
+      const dQty = deliveredQuantities[item.id] ?? remaining;
+      if (dQty > remaining) {
         hasQuantityExceeded = true;
       }
       if (dQty < 0) {
         hasNegativeQuantity = true;
       }
       if (dQty > 0) deliveredLineCount += 1;
-      if (dQty < item.ordered_quantity) {
-        totalUndelivered = roundMoney(totalUndelivered + (item.ordered_quantity - dQty));
+      if (dQty < remaining) {
+        totalUndelivered = roundMoney(totalUndelivered + (remaining - dQty));
       }
       computedSubtotal += (dQty > 0 ? dQty : 0) * item.unit_price_ttc;
     }
@@ -185,9 +198,10 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
 
   const allRefused = (order.items?.length || 0) > 0 && deliveredLineCount === 0;
   const isPartialDelivery = !allRefused && totalUndelivered > 0;
-  const refusalRequired = allRefused && (order.delivery_fee || 0) > 0;
+  const refusalRequired = allRefused && includeFee && feeForLeg > 0;
+  const nothingToBill = allRefused && !refusalRequired;
 
-  const computedTotal = roundMoney(computedSubtotal + (order.delivery_fee || 0));
+  const computedTotal = roundMoney(computedSubtotal + feeForLeg);
   const parsedCash = parseFloat(cashPaid) || 0;
   const parsedWallet = parseFloat(walletPaid) || 0;
   const parsedCredit = parseFloat(creditAmount) || 0;
@@ -201,6 +215,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
     isTenderBalanced &&
     !noSession &&
     !sessionLoading &&
+    !nothingToBill &&
     (!refusalRequired || refusalReason.trim().length > 0);
 
   const handleQuantityChange = (itemId: string, maxOrdered: number, rawVal: string) => {
@@ -210,10 +225,11 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
       // Recalculate default cash tendered
       let newSub = 0;
       for (const it of order.items || []) {
-        const q = it.id === itemId ? val : (next[it.id] ?? it.ordered_quantity);
+        const remaining = remainingOf(it);
+        const q = it.id === itemId ? val : (next[it.id] ?? remaining);
         newSub += (q > 0 ? q : 0) * it.unit_price_ttc;
       }
-      const newTot = roundMoney(newSub + (order.delivery_fee || 0));
+      const newTot = roundMoney(newSub + feeForLeg);
       setCashPaid(String(newTot));
       setWalletPaid('0');
       setCreditAmount('0');
@@ -231,7 +247,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
     const basePayload = {
       delivered_items: (order.items || []).map(it => ({
         order_item_id: it.id,
-        delivered_quantity: deliveredQuantities[it.id] ?? it.ordered_quantity
+        delivered_quantity: deliveredQuantities[it.id] ?? remainingOf(it)
       })),
       cash_paid: parsedCash,
       wallet_paid: parsedWallet,
@@ -469,6 +485,12 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                 </div>
               </div>
 
+              {(order.delivery_count || 0) > 0 && (
+                <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-200 text-xs font-semibold">
+                  Reliquat de livraison : {totalRemainingInitial} unité(s) restante(s). Les frais de livraison ont déjà été facturés.
+                </div>
+              )}
+
               {/* Total & Delivery Fee Summary */}
               <div className="bg-surface-container-high p-3.5 rounded-xl border border-surface-container-highest/60 space-y-1.5">
                 <div className="flex justify-between text-on-surface-variant">
@@ -477,7 +499,9 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                 </div>
                 <div className="flex justify-between text-on-surface-variant">
                   <span>Frais de livraison ({order.delivery_zone_name || 'Zone'}) :</span>
-                  <span className="font-mono font-semibold text-on-surface">+{formatMoney(order.delivery_fee)}</span>
+                  <span className="font-mono font-semibold text-on-surface">
+                    {includeFee ? `+${formatMoney(order.delivery_fee)}` : 'Déjà facturés'}
+                  </span>
                 </div>
                 <div className="flex justify-between items-center pt-2 border-t border-surface-container-highest/60 text-sm font-black text-on-surface">
                   <span>TOTAL TTC À RÉGLER :</span>

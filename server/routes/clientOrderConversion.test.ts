@@ -147,7 +147,7 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
       .post(`/api/orders/${orderConfirmed.id}/convert`)
       .send({ client_request_id: 'req-conv-already-del', cash_paid: 37.000 });
     expect(resDelivered.status).toBe(409);
-    expect(resDelivered.body.error).toMatch(/déjà été convertie/i);
+    expect(resDelivered.body.error).toMatch(/déjà été (convertie|entièrement livrée)/i);
   });
 
   // Requirement b: Idempotency with scope = order id
@@ -192,7 +192,7 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
         cash_paid: 37.000
       });
     expect(resDiffKey.status).toBe(409);
-    expect(resDiffKey.body.error).toMatch(/déjà été convertie/i);
+    expect(resDiffKey.body.error).toMatch(/déjà été (convertie|entièrement livrée)/i);
 
     // 5. Verify exactly ONE sale exists for this order
     const db = getDb();
@@ -489,7 +489,7 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
       });
 
     expect(resOver.status).toBe(400);
-    expect(resOver.body.error).toMatch(/quantité livrée.*dépasser.*quantité commandée/i);
+    expect(resOver.body.error).toMatch(/quantité livrée.*dépasser.*quantité (commandée|restante)/i);
 
     // Verify DB integrity: order is still CONFIRMED, no sale, stock unchanged
     const orderAfter: any = db.prepare('SELECT status, sale_id FROM client_orders WHERE id = ?').get(order.id);

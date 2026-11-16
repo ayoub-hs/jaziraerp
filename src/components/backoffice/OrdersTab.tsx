@@ -333,7 +333,10 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
     return o.status === statusFilter;
   });
 
-  const getStatusBadge = (status: ClientOrderStatus) => {
+  const hasRemainingItems = (order: ClientOrder) =>
+    (order.items || []).some(item => (item.delivered_quantity ?? item.ordered_quantity) < item.ordered_quantity);
+
+  const getStatusBadge = (status: ClientOrderStatus, partiallyDelivered?: number) => {
     switch (status) {
       case 'NEW':
         return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">Nouveau</span>;
@@ -342,9 +345,13 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       case 'PREPARING':
         return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800">En préparation</span>;
       case 'OUT_FOR_DELIVERY':
-        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-purple-100 text-purple-800">En livraison</span>;
+        return partiallyDelivered
+          ? <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-100 text-orange-800">Partielle</span>
+          : <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-purple-100 text-purple-800">En livraison</span>;
       case 'DELIVERED':
-        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">Livré</span>;
+        return partiallyDelivered
+          ? <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-100 text-orange-800">Partielle</span>
+          : <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">Livré</span>;
       case 'CANCELLED':
         return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">Annulé</span>;
     }
@@ -504,7 +511,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
-                      {getStatusBadge(order.status)}
+                      {getStatusBadge(order.status, order.partially_delivered || (order.status === 'DELIVERED' && hasRemainingItems(order) ? 1 : 0))}
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <div className="inline-flex items-center gap-1.5 justify-end">
@@ -574,15 +581,15 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                         )}
 
                         {/* Conversion to Sale */}
-                        {(order.status === 'CONFIRMED' || order.status === 'PREPARING' || order.status === 'OUT_FOR_DELIVERY') && onConvertOrder && (
+                        {(order.status === 'CONFIRMED' || order.status === 'PREPARING' || order.status === 'OUT_FOR_DELIVERY' || (order.status === 'DELIVERED' && hasRemainingItems(order))) && onConvertOrder && (
                           <button
                             type="button"
                             onClick={() => onConvertOrder(order)}
                             className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold shadow-sm transition-colors"
-                            aria-label="Convertir en vente"
+                            aria-label={order.partially_delivered || order.status === 'DELIVERED' ? 'Livrer le reliquat' : 'Convertir en vente'}
                           >
                             <DollarSign className="w-3.5 h-3.5" />
-                            <span>Convertir</span>
+                            <span>{order.partially_delivered || order.status === 'DELIVERED' ? 'Livrer le reliquat' : 'Convertir'}</span>
                           </button>
                         )}
 

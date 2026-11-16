@@ -105,12 +105,127 @@ describe('Orders contract and delivery flags (Phase 7)', () => {
 
     expect(convert.status).toBe(200);
     expect(convert.body.sale.total_ttc).toBe(15);
-    expect(convert.body.order.status).toBe('DELIVERED');
+    // A partial leg keeps the order open so the remainder can be delivered.
+    expect(convert.body.order.status).toBe('OUT_FOR_DELIVERY');
     expect(convert.body.order.partially_delivered).toBe(1);
     expect(convert.body.order.delivery_refused).toBe(0);
+    expect(convert.body.order.delivery_count).toBe(1);
     expect(convert.body.order.notes).toContain('Livraison partielle');
     const storedItem: any = getDb().prepare('SELECT delivered_quantity FROM client_order_items WHERE id = ?').get(item.id);
     expect(storedItem.delivered_quantity).toBe(1);
+  });
+
+  it('delivers the remainder in a second leg without charging the fee twice', async () => {
+    const { zoneId } = await seed();
+    const created = await request(app).post('/api/orders').send(uiPayload(zoneId, { customer_id: 'c' }));
+    await confirmOrder(created.body.id);
+    const item = getDb().prepare('SELECT id FROM client_order_items WHERE order_id = ?').get(created.body.id) as any;
+
+    const leg1 = await request(app).post(`/api/orders/${created.body.id}/convert`).send({
+      client_request_id: 'conv-leg-1',
+      delivered_items: [{ order_item_id: item.id, delivered_quantity: 1 }],
+      cash_paid: 15
+    });
+    expect(leg1.status).toBe(200);
+    expect(leg1.body.sale.total_ttc).toBe(15); // 1×10 + fee 5
+    expect(leg1.body.order.status).toBe('OUT_FOR_DELIVERY');
+    const firstSaleId = leg1.body.order.sale_id;
+
+    // Second leg: the modal omits delivered_items → deliver everything remaining.
+    const leg2 = await request(app).post(`/api/orders/${created.body.id}/convert`).send({
+      client_request_id: 'conv-leg-2',
+      cash_paid: 10
+    });
+    expect(leg2.status).toBe(200);
+    expect(leg2.body.sale.total_ttc).toBe(10); // no fee on the remainder
+    expect(leg2.body.order.status).toBe('DELIVERED');
+    expect(leg2.body.order.partially_delivered).toBe(0);
+    expect(leg2.body.order.delivery_count).toBe(2);
+    expect(leg2.body.order.sale_id).toBe(firstSaleId);
+    expect(leg2.body.order.notes).toContain('Reliquat livré');
+
+    const db = getDb();
+    const deliveries: any = db.prepare('SELECT COUNT(*) c FROM client_order_deliveries WHERE order_id = ?').get(created.body.id);
+    expect(deliveries.c).toBe(2);
+    const notes: any = db.prepare("SELECT COUNT(*) c FROM delivery_notes WHERE sale_id IN (SELECT sale_id FROM client_order_deliveries WHERE order_id = ?)").get(created.body.id);
+    expect(notes.c).toBe(2);
+    const itemRow: any = db.prepare('SELECT ordered_quantity, delivered_quantity FROM client_order_items WHERE id = ?').get(item.id);
+    expect(itemRow.delivered_quantity).toBe(2);
+    const salesTotal: any = db.prepare('SELECT SUM(total_ttc) v FROM sales WHERE id IN (SELECT sale_id FROM client_order_deliveries WHERE order_id = ?)').get(created.body.id);
+    expect(salesTotal.v).toBe(25); // order total, fee charged once
+  });
+
+  it('finishes a legacy partial delivery saved as DELIVERED without re-charging the fee', async () => {
+    const { zoneId } = await seed();
+    const created = await request(app).post('/api/orders').send(uiPayload(zoneId, { customer_id: 'c' }));
+    await confirmOrder(created.body.id);
+    const item = getDb().prepare('SELECT id FROM client_order_items WHERE order_id = ?').get(created.body.id) as any;
+
+    // First leg through the new code (fee charged once).
+    const leg1 = await request(app).post(`/api/orders/${created.body.id}/convert`).send({
+      client_request_id: 'conv-legacy-1',
+      delivered_items: [{ order_item_id: item.id, delivered_quantity: 1 }],
+      cash_paid: 15
+    });
+    expect(leg1.status).toBe(200);
+
+    // Simulate an order converted before delivery legs existed: DELIVERED and
+    // no delivery rows, but a sale_id already set.
+    const db = getDb();
+    db.prepare('DELETE FROM client_order_deliveries WHERE order_id = ?').run(created.body.id);
+    db.prepare("UPDATE client_orders SET status = 'DELIVERED', partially_delivered = 0 WHERE id = ?").run(created.body.id);
+
+    const leg2 = await request(app).post(`/api/orders/${created.body.id}/convert`).send({
+      client_request_id: 'conv-legacy-2',
+      cash_paid: 10
+    });
+    expect(leg2.status).toBe(200);
+    expect(leg2.body.sale.total_ttc).toBe(10); // no second fee
+    expect(leg2.body.order.status).toBe('DELIVERED');
+    expect(leg2.body.order.sale_id).toBe(leg1.body.order.sale_id);
+  });
+
+  it('rejects a second leg above the remaining quantity', async () => {
+    const { zoneId } = await seed();
+    const created = await request(app).post('/api/orders').send(uiPayload(zoneId, { customer_id: 'c' }));
+    await confirmOrder(created.body.id);
+    const item = getDb().prepare('SELECT id FROM client_order_items WHERE order_id = ?').get(created.body.id) as any;
+
+    await request(app).post(`/api/orders/${created.body.id}/convert`).send({
+      client_request_id: 'conv-rem-1',
+      delivered_items: [{ order_item_id: item.id, delivered_quantity: 1 }],
+      cash_paid: 15
+    });
+
+    const over = await request(app).post(`/api/orders/${created.body.id}/convert`).send({
+      client_request_id: 'conv-rem-2',
+      delivered_items: [{ order_item_id: item.id, delivered_quantity: 2 }],
+      cash_paid: 25
+    });
+    expect(over.status).toBe(400);
+    expect(over.body.error).toContain('restante');
+  });
+
+  it('refuses to convert a delivery-refused order again', async () => {
+    const { zoneId } = await seed();
+    const created = await request(app).post('/api/orders').send(uiPayload(zoneId, { customer_id: 'c' }));
+    await confirmOrder(created.body.id);
+    const item = getDb().prepare('SELECT id FROM client_order_items WHERE order_id = ?').get(created.body.id) as any;
+
+    const refused = await request(app).post(`/api/orders/${created.body.id}/convert`).send({
+      client_request_id: 'conv-refuse-1',
+      delivered_items: [{ order_item_id: item.id, delivered_quantity: 0 }],
+      refusal_reason: 'Client absent',
+      cash_paid: 5
+    });
+    expect(refused.status).toBe(200);
+    expect(refused.body.order.delivery_refused).toBe(1);
+
+    const again = await request(app).post(`/api/orders/${created.body.id}/convert`).send({
+      client_request_id: 'conv-refuse-2',
+      cash_paid: 10
+    });
+    expect(again.status).toBe(409);
   });
 
   it('O-03 requires a reason for a fee-only refused delivery', async () => {
