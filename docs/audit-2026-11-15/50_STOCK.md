@@ -41,7 +41,11 @@
 
 ---
 
-## 3. Decision required (K-01)
+## 3. Decision taken (K-01)
+
+**Option 1 — unified ledger**, chosen on 2026-11-16: a read-only `GET /api/inventory/movements` unions every source, and the backoffice shows it as "Mouvements de Stock — Toutes Sources". No schema change, historical data visible immediately.
+
+### Options considered
 
 1. **Unified ledger (recommended)** — add `GET /api/inventory/movements` that unions the four sources with a `source` column, and use it in the backoffice. No schema change, no duplicated rows, historical data becomes visible immediately.
 2. **Write rows for new movements** — start logging `PURCHASE` and `PRODUCTION` rows in `inventory_adjustments`. Simpler query, but old periods stay incomplete and the table mixes manual corrections with automatic flows.
@@ -51,7 +55,20 @@ K-02 and K-03 are safe to fix either way.
 
 ---
 
-## 4. Limits
+## 4. Remediation status (applied 2026-11-16)
+
+| Finding | Status | Implementation |
+| --- | --- | --- |
+| K-01 incomplete movement ledger | **Fixed** | `GET /api/inventory/movements` unions `inventory_adjustments`, `purchase_items`, `production_batch_materials_consumed`, `production_batches` output, `sale_items` and `refund_items`, with `source`, signed `quantity_delta`, item name/unit and reference. Filters: `item_type`, `item_id`, `source`, `start_date`/`end_date` (Tunis days), `limit` (max 2000). Purchase `RESALE_PRODUCT` is normalised to `PRODUCT`. The backoffice renders the ledger next to the adjustment journal |
+| K-02 unvalidated dates | **Fixed** | manual adjustments and purchases go through `requirePastTimestamp` (parseable, not future, 1 h skew); `PRICE_STOCK_EDIT` validates `payload.date` and reports a failed operation instead of writing a 2099 row |
+| K-03 unbounded offline delta | **Fixed** | ±1 000 000 per movement for manual adjustments and synced edits (delta and legacy-absolute forms); rejected sync operations appear in `failed` with a reason |
+| K-04 negative stock | **No change** | intended behaviour |
+
+**Tests:** `server/routes/inventory.movements.test.ts` (5 cases: union with signed deltas, filters, adjustment/purchase date bounds, oversized manual adjustment, future-dated and oversized synced edits).
+
+---
+
+## 5. Limits
 
 - Production was verified through its existing test and by code reading, not by a fresh probe (building a formulation + family fixture duplicates that suite).
 - Multi-process concurrency not exercised; legacy absolute sync reads then writes stock, which could lose an update only with two server processes.
