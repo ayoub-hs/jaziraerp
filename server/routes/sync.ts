@@ -6,6 +6,7 @@ import { calculateContainersNeeded } from '../utils/container.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { computeExpectedCatalogPrice } from './sales.js';
 import { validateSalePayment } from '../utils/payments.js';
+import { requirePastTimestamp } from '../utils/validation.js';
 import { findCompletedRequest } from '../services/idempotencyService.js';
 
 export const syncRouter = Router();
@@ -848,6 +849,17 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           return;
         }
 
+        const MAX_STOCK_DELTA = 1_000_000;
+        let movementDate = now;
+        if (payload?.date !== undefined && payload?.date !== null && payload?.date !== '') {
+          try {
+            movementDate = requirePastTimestamp(payload.date, 'date de la modification') ?? now;
+          } catch (err: any) {
+            failed.push({ temp_client_id, action_type, reason: err.message });
+            return;
+          }
+        }
+
         let parsedRetail: number | null = null;
         if (retail_price !== undefined) {
           const num = Number(retail_price);
@@ -875,6 +887,14 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             return;
           }
           const delta = round3(num);
+          if (Math.abs(delta) > MAX_STOCK_DELTA) {
+            failed.push({
+              temp_client_id,
+              action_type,
+              reason: `stock_delta ${delta} exceeds the ±${MAX_STOCK_DELTA} limit`
+            });
+            return;
+          }
 
           db.prepare(`
             UPDATE products
@@ -895,7 +915,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             db.prepare(`
               INSERT INTO inventory_adjustments (id, date, item_type, material_id, product_id, quantity_delta, reason, created_at)
               VALUES (?, ?, 'PRODUCT', NULL, ?, ?, 'SYNC_PRICE_STOCK_EDIT', ?)
-            `).run(crypto.randomUUID(), payload.date || now, product_id, delta, now);
+            `).run(crypto.randomUUID(), movementDate, product_id, delta, now);
           }
         } else if (stock_quantity !== undefined) {
           // Legacy absolute payload for items already queued
@@ -907,6 +927,14 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           const parsedStock = num;
           const oldQty = Number(currentProd.stock_quantity) || 0;
           const delta = round3(parsedStock - oldQty);
+          if (Math.abs(delta) > MAX_STOCK_DELTA) {
+            failed.push({
+              temp_client_id,
+              action_type,
+              reason: `stock change ${delta} exceeds the ±${MAX_STOCK_DELTA} limit`
+            });
+            return;
+          }
 
           db.prepare(`
             UPDATE products
@@ -927,7 +955,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             db.prepare(`
               INSERT INTO inventory_adjustments (id, date, item_type, material_id, product_id, quantity_delta, reason, created_at)
               VALUES (?, ?, 'PRODUCT', NULL, ?, ?, 'SYNC_PRICE_STOCK_EDIT', ?)
-            `).run(crypto.randomUUID(), payload.date || now, product_id, delta, now);
+            `).run(crypto.randomUUID(), movementDate, product_id, delta, now);
           }
         } else {
           // Price-only edit: no stock change and no inventory adjustments row

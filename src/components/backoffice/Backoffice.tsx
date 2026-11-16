@@ -232,6 +232,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   const [purchasesHistory, setPurchasesHistory] = useState<any[]>([]);
   const [expensesHistory, setExpensesHistory] = useState<any[]>([]);
   const [inventoryAdjustments, setInventoryAdjustments] = useState<any[]>([]);
+  const [stockMovements, setStockMovements] = useState<any[]>([]);
   const [selectedSessionDetail, setSelectedSessionDetail] = useState<any | null>(null);
   const [isSessionDetailOpen, setIsSessionDetailOpen] = useState(false);
 
@@ -331,16 +332,18 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         if (showInactiveCatalog) {
           fetchCatalogAll();
         }
-        const [matRes, formRes, supRes, adjRes] = await Promise.all([
+        const [matRes, formRes, supRes, adjRes, movRes] = await Promise.all([
           fetch('/api/materials'),
           fetch('/api/formulations'),
           fetch('/api/suppliers'),
-          fetch('/api/inventory/adjustments')
+          fetch('/api/inventory/adjustments'),
+          fetch('/api/inventory/movements?limit=200')
         ]);
         if (matRes.ok) setMaterials(await matRes.json());
         if (formRes.ok) setFormulations(await formRes.json());
         if (supRes.ok) setSuppliers(await supRes.json());
         if (adjRes.ok) setInventoryAdjustments(await adjRes.json());
+        if (movRes.ok) setStockMovements(await movRes.json());
       }
       if (activeTab === 'PRODUCTION') {
         const [batchRes, formRes] = await Promise.all([
@@ -1695,6 +1698,57 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                       <tr>
                         <td colSpan={6} className="p-6 text-center text-on-surface-variant">
                           Aucun ajustement de stock enregistré.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Unified stock movement ledger: every source that changes stock */}
+            <div className="rounded-xl bg-surface-container border border-surface-container-highest/60 shadow-xl overflow-hidden mt-6">
+              <div className="px-5 py-3.5 border-b border-surface-container-highest/80 bg-surface-container-high flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Scale className="w-4 h-4 text-on-surface-variant" />
+                  <h3 className="font-bold text-xs text-on-surface uppercase tracking-wider">
+                    Mouvements de Stock — Toutes Sources ({stockMovements.length})
+                  </h3>
+                </div>
+              </div>
+              <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                <table className="w-full text-left border-collapse text-xs min-w-[650px]">
+                  <thead className="sticky top-0 bg-surface-container-high text-on-surface-variant font-semibold uppercase tracking-wider text-[11px] z-10 select-none border-b border-surface-container-highest/80">
+                    <tr>
+                      <th className="py-2.5 px-3">Date</th>
+                      <th className="py-2.5 px-3">Source</th>
+                      <th className="py-2.5 px-3">Article / Matière</th>
+                      <th className="py-2.5 px-3">Référence</th>
+                      <th className="py-2.5 px-3 text-center">Écart</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-surface-container-highest/40 text-on-surface">
+                    {stockMovements.map(mov => (
+                      <tr key={`${mov.source}-${mov.id}`} className="hover:bg-surface-container-high/40 transition-colors">
+                        <td className="py-2 px-3 text-on-surface-variant font-mono text-[11px]">{formatDateTime(mov.date)}</td>
+                        <td className="py-2 px-3">
+                          <span className="px-2 py-0.5 rounded text-[11px] font-semibold border bg-surface-container-high text-on-surface-variant border-surface-container-highest/60">
+                            {mov.source}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 font-bold text-on-surface">{mov.item_name || '—'}</td>
+                        <td className="py-2 px-3 text-on-surface-variant">{mov.reference || '—'}</td>
+                        <td className="py-2 px-3 text-center font-mono font-bold tabular-nums">
+                          <span className={mov.quantity_delta >= 0 ? 'text-primary' : 'text-rose-400'}>
+                            {mov.quantity_delta > 0 ? `+${mov.quantity_delta}` : mov.quantity_delta} {mov.unit || ''}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                    {stockMovements.length === 0 && (
+                      <tr>
+                        <td colSpan={5} className="p-6 text-center text-on-surface-variant">
+                          Aucun mouvement de stock enregistré.
                         </td>
                       </tr>
                     )}

@@ -361,7 +361,7 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
 purchasesRouter.post('/', (req: Request, res: Response) => {
   const {
     supplier_id,
-    date = new Date().toISOString(),
+    date: rawDate = new Date().toISOString(),
     notes = '',
     items = [],
     payment_method = 'CASH',
@@ -373,6 +373,14 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     transfer_reference = null,
     transfer_bank = null
   } = req.body;
+
+  let date: string;
+  try {
+    date = requirePastTimestamp(rawDate, "date de l'achat") ?? new Date().toISOString();
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+    return;
+  }
 
   let rawItems = Array.isArray(items) ? [...items] : [];
   if (rawItems.length === 0 && req.body.item_id) {
