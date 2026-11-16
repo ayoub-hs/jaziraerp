@@ -41,7 +41,7 @@
 `server/routes/sync.ts:216-233` | When the queued session is closed (or gone), the sale is written with `session_id = NULL` | Probe C: session closed before flush → sale `session_id: null`, `cash_paid: 10`, no open sessions left. That cash never appears in any register reconciliation, and the Z-report difference cannot be explained by the ledger | Decide the policy (see §3): either attach late sales to the closed session they belong to, or refuse the flush and keep the item for review.
 
 ### Y-05 `[Medium]`
-`server/routes/sync.ts:781-790` vs `server/routes/containers.ts` | `CONTAINER_TRANSACTION` accepts a client-supplied `correction: true` that skips the "return ≤ owed" cap. The online route has no such flag and always enforces the cap. Separately, the online container route has no idempotency, so a lost response followed by the client's offline fallback applies the same transaction twice | Probe D: owed 2, RETURN 5 with `correction` → accepted, container stock 8 → 13, owed clamped to 0. Probe E: online GIVE 1 + queued GIVE 1 → 3 GIVE rows, owed 2 | Drop `correction` from the sync payload (or require a manager action on the server), and give the online container route the same `client_request_id` gate used by sales and cash movements.
+`server/routes/sync.ts:781-790` + `server/services/containerService.ts:42-92` | `correction: true` skips the "return ≤ owed" cap **on both paths** (the online route forwards the body to the same service), and corrections require no reason, so an over-return is not distinguishable from a normal one. Separately, the online container route has no idempotency, so a lost response followed by the client's offline fallback applies the same transaction twice | Probe D: owed 2, RETURN 5 with `correction` → accepted, container stock 8 → 13, owed clamped to 0. Probe E: online GIVE 1 + queued GIVE 1 → 3 GIVE rows, owed 2 | Keep the correction capability (container drift is real) but require a reason and mark the transaction, and give the online route the same `client_request_id` gate used by sales and cash movements.
 
 ### Y-06 `[Medium — conflict policy]`
 `server/routes/sync.ts:871-931` | Offline price edits are absolute and unconditional; there is no base version or timestamp comparison, so a stale queued edit overwrites a newer price | Probe F: price set to 12, then a queued edit with `retail_price: 10` → **10**. Stock deltas are safe (applied as deltas), prices are not | Compare `payload.date` against the product's `updated_at` (or carry a version) and reject/flag edits older than the current value's last change.
@@ -57,17 +57,38 @@
 
 ---
 
-## 3. Decisions required
+## 3. Decisions taken (2026-11-16)
+
+All three were resolved with the recommended option: **Y-04 attach late sales to their closed session and adjust the stored Z**, **Y-05 keep container corrections but require a reason and mark them on both paths**, **Y-06 reject stale price edits via a base-price compare**. Options considered:
 
 1. **Y-04 (late sales):** attach to the closed session they belong to, or refuse and keep for review? Attaching keeps sales/stock reconciled but means a closed Z-report's stored expected cash no longer matches a recomputation. Refusing protects Z history but strands takings.
-2. **Y-05 (container correction):** remove the offline `correction` bypass entirely (strict), or keep it and require a documented reason? Online has no equivalent.
+2. **Y-05 (container correction):** remove the `correction` bypass entirely (strict), or keep it and require a documented reason on both paths?
 3. **Y-06 (stale price):** reject stale edits with a failure reason (client can retry with current data), or apply last-write-wins as today and accept the overwrite?
 
 Y-01, Y-02, Y-03, Y-07 and Y-08 have no policy fork and can be fixed as-is.
 
 ---
 
-## 4. Limits
+## 4. Remediation status (applied 2026-11-16)
+
+| Finding | Status | Implementation |
+| --- | --- | --- |
+| Y-01 paper before sale | **Fixed** | `commercial_paper` rows are inserted after the `sales` row inside the same transaction; offline cheque and traite sales now sync |
+| Y-02 credit limit offline | **Fixed** | the flush computes open tickets + `credit_amount` and fails the operation over `credit_limit` |
+| Y-03 cashier dropped | **Fixed** | `cashier_id` is resolved (exists + active), the name comes from the DB, and both are stored on the sale |
+| Y-04 late sales | **Fixed** | the queued session is used regardless of status (never a different counter); a CLOSED session gets `expected_cash` increased by the sale cash, `difference` recomputed from the stored counted amount, and a `[Sync …] Vente …` note |
+| Y-05 container correction | **Fixed** | `correction` requires a non-empty reason, is written as `[CORRECTION] …` on both paths, and the online route now has `client_request_id` idempotency with cross-path detection in the flush; the backoffice and mobile send the same key online and offline |
+| Y-06 stale prices | **Fixed** | the queued edit carries `base_retail_price`/`base_wholesale_price` (mobile); the flush rejects the operation when the server price no longer matches the base |
+| Y-07 dates | **Fixed** | cash-movement and container dates go through `requirePastTimestamp`; invalid/future values fail the operation |
+| Y-08 ceilings/duplicates | **Fixed** | sync sales apply the 1 000 000 quantity/line ceilings and reject a `paper_number` already recorded for that type |
+| Y-09 paper wording | **Fixed** | sync papers use `amountToFrenchWordsTND` and the customer's name (`Client` when walk-in) |
+
+**Tests:** `server/routes/sync.parity.test.ts` (9 cases covering every finding). Three existing tests that used `correction: true` without a reason (sync flush, container service, container route) now pass a reason; the service test additionally asserts the no-reason rejection and the `[CORRECTION]` marker.
+Full suite after remediation: see the commit message.
+
+---
+
+## 5. Limits
 
 - The probe simulated the client queue at the HTTP layer; no real offline browser session was exercised.
 - Multi-device conflict was simulated by mutating the product between queue and flush (single process, no concurrent clients).
