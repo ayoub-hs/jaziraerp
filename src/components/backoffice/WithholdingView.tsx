@@ -17,6 +17,7 @@ import type { WithholdingCertificate, Customer, Supplier } from '../../types/ind
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { DateInput } from '../shared/DateInput.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
+import { TEJ_OPERATION_CODES } from '../../../shared/tejOperations.js';
 
 interface WithholdingViewProps {
   customers: Customer[];
@@ -35,6 +36,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
   const [search, setSearch] = useState('');
   const [selectedDirection, setSelectedDirection] = useState<'ALL' | 'CLIENT' | 'FOURNISSEUR'>('ALL');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [exportMonth, setExportMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [actionFeedback, setActionFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
 
   // Print view state
@@ -45,12 +47,29 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
   const [formPartyId, setFormPartyId] = useState('');
   const [formPartyName, setFormPartyName] = useState('');
   const [formMatricule, setFormMatricule] = useState('');
+  const [formAddress, setFormAddress] = useState('');
+  const [formEmail, setFormEmail] = useState('');
+  const [formPhone, setFormPhone] = useState('');
   const [formCertNumber, setFormCertNumber] = useState('');
   const [formDate, setFormDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [formInvoiceRef, setFormInvoiceRef] = useState('');
   const [formGrossAmount, setFormGrossAmount] = useState('');
   const [formRate, setFormRate] = useState<number>(1.5);
   const [formNotes, setFormNotes] = useState('');
+  const [formTejOperationCode, setFormTejOperationCode] = useState('');
+  const [formIdType, setFormIdType] = useState<'MF' | 'CIN' | 'PASSPORT' | 'RESIDENCE' | 'OTHER'>('MF');
+  const [formCategory, setFormCategory] = useState<'PP' | 'PM' | ''>('PM');
+  const [formResident, setFormResident] = useState(true);
+  const [formBirthDate, setFormBirthDate] = useState('');
+  const [formCountry, setFormCountry] = useState('TN');
+  const [formActivity, setFormActivity] = useState('');
+  const [formFiscalYear, setFormFiscalYear] = useState(String(new Date().getFullYear()));
+  const [formCnpc, setFormCnpc] = useState(false);
+  const [formPCharge, setFormPCharge] = useState(false);
+  const [formHt, setFormHt] = useState('');
+  const [formVat, setFormVat] = useState('');
+  const [formTtc, setFormTtc] = useState('');
+  const [formVatRate, setFormVatRate] = useState('');
 
   const loadCertificates = () => {
     setLoading(true);
@@ -97,6 +116,37 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
   const totalWithheld = filtered.reduce((sum, c) => sum + (c.withheld_amount || 0), 0);
   const totalNet = filtered.reduce((sum, c) => sum + (c.net_amount || 0), 0);
 
+  const openCreateModal = () => {
+    setFormDirection('FOURNISSEUR');
+    setFormPartyId('');
+    setFormPartyName('');
+    setFormMatricule('');
+    setFormAddress('');
+    setFormEmail('');
+    setFormPhone('');
+    setFormCertNumber('');
+    setFormDate(new Date().toISOString().split('T')[0]);
+    setFormInvoiceRef('');
+    setFormGrossAmount('');
+    setFormRate(1.5);
+    setFormNotes('');
+    setFormTejOperationCode('');
+    setFormIdType('MF');
+    setFormCategory('PM');
+    setFormResident(true);
+    setFormBirthDate('');
+    setFormCountry('TN');
+    setFormActivity('');
+    setFormFiscalYear(String(new Date().getFullYear()));
+    setFormCnpc(false);
+    setFormPCharge(false);
+    setFormHt('');
+    setFormVat('');
+    setFormTtc('');
+    setFormVatRate('');
+    setIsCreateModalOpen(true);
+  };
+
   const handlePartySelect = (id: string) => {
     setFormPartyId(id);
     if (formDirection === 'CLIENT') {
@@ -104,12 +154,18 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
       if (c) {
         setFormPartyName(c.name);
         setFormMatricule(c.matricule_fiscal || '');
+        setFormAddress(c.address || '');
+        setFormEmail(c.email || '');
+        setFormPhone(c.phone || '');
       }
     } else {
       const s = suppliers.find(x => x.id === id);
       if (s) {
         setFormPartyName(s.name);
         setFormMatricule(s.matricule_fiscal || '');
+        setFormAddress(s.address || '');
+        setFormEmail(s.email || '');
+        setFormPhone(s.phone || '');
       }
     }
   };
@@ -143,11 +199,32 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
           party_id: formPartyId || null,
           party_name: formPartyName.trim(),
           party_tax_id: formMatricule.trim() || null,
+          party_address: formAddress.trim() || null,
+          party_email: formEmail.trim() || null,
           operation_date: formDate,
           invoice_reference: formInvoiceRef.trim() || null,
           gross_amount: gross,
           rate_percent: formRate,
-          notes: formNotes.trim() || null
+          notes: formNotes.trim() || null,
+          ...(formDirection === 'FOURNISSEUR'
+            ? {
+                tej_operation_code: formTejOperationCode || null,
+                beneficiary_id_type: formIdType,
+                beneficiary_category: formCategory || null,
+                beneficiary_resident: formResident ? 1 : 0,
+                beneficiary_birth_date: formBirthDate || null,
+                beneficiary_country: formCountry || null,
+                beneficiary_activity: formActivity.trim() || null,
+                beneficiary_phone: formPhone.trim() || null,
+                fiscal_year: formFiscalYear || formDate.slice(0, 4),
+                cnpc: formCnpc ? 1 : 0,
+                p_charge: formPCharge ? 1 : 0,
+                ht_amount: formHt.trim() === '' ? undefined : Number(formHt),
+                vat_rate: formVatRate.trim() === '' ? undefined : Number(formVatRate),
+                vat_amount: formVat.trim() === '' ? undefined : Number(formVat),
+                ttc_amount: formTtc.trim() === '' ? undefined : Number(formTtc)
+              }
+            : {})
         })
       });
 
@@ -164,6 +241,11 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
       setFormGrossAmount('');
       setFormInvoiceRef('');
       setFormNotes('');
+      setFormTejOperationCode('');
+      setFormHt('');
+      setFormVat('');
+      setFormTtc('');
+      setFormVatRate('');
       loadCertificates();
       onRefreshData?.();
     } catch (err: any) {
@@ -172,10 +254,13 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
   };
 
   const handleExportXML = () => {
-    showFeedback(
-      "Export TEJ désactivé : le format doit d'abord être aligné sur le schéma officiel de septembre 2026 et validé par le registre légal.",
-      true
-    );
+    const [year, month] = exportMonth.split('-');
+    const link = document.createElement('a');
+    link.href = `/api/withholding/export/tej-xml?year=${year}&month=${Number(month)}`;
+    link.download = `TEJ-${year}-${String(month).padStart(2, '0')}.xml`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
   };
 
   const handleSendEmail = async (cert: WithholdingCertificate) => {
@@ -212,21 +297,26 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
 
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center bg-surface-container border border-surface-container-highest/60 rounded-xl px-2.5 py-1 text-xs shadow-xs">
-            <span className="text-on-surface-variant font-semibold mr-1.5">Schéma TEJ:</span>
-            <span className="font-mono font-bold text-on-surface">2026-09</span>
+            <span className="text-on-surface-variant font-semibold mr-1.5">Mois TEJ:</span>
+            <input
+              type="month"
+              value={exportMonth}
+              onChange={e => setExportMonth(e.target.value)}
+              className="text-xs font-bold text-on-surface bg-transparent outline-none"
+            />
           </div>
           <button
             type="button"
             onClick={handleExportXML}
-            className="flex items-center gap-1.5 px-3 py-2 bg-amber-600/30 text-amber-200 border border-amber-500/30 rounded-xl text-xs font-bold transition-all shadow-xs min-h-[44px]"
-            title="Export désactivé : le format actuel n'est pas conforme au schéma officiel de septembre 2026"
+            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold transition-all shadow-xs min-h-[44px]"
+            title="Générer la déclaration TEJ officielle (brouillon) pour le mois sélectionné"
           >
             <Download className="w-4 h-4" />
-            <span>XML TEJ (en attente)</span>
+            <span>XML TEJ</span>
           </button>
           <button
             type="button"
-            onClick={() => setIsCreateModalOpen(true)}
+            onClick={openCreateModal}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-all shadow-md min-h-[44px]"
           >
             <Plus className="w-4 h-4" />
@@ -238,11 +328,10 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
       <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-200">
         <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
         <span>
-          <strong>Export TEJ temporairement désactivé.</strong> Le fichier historique
-          (<code>CertificatRetenueSource</code>) ne respecte pas le schéma officiel de septembre
-          2026 (racine <code>DeclarationsRS</code>, montants en millimes, champs HT/TVA/TTC et
-          identité du bénéficiaire). La génération sera réactivée après validation du registre
-          légal et des règles de retenue.
+          <strong>Déclaration TEJ — brouillon.</strong> Le fichier est généré au format officiel
+          septembre 2026 (<code>DeclarationsRS</code>, montants en millimes, dates JJ/MM/AAAA) et
+          validé contre le XSD. Les taux, codes d’opération et bases restent à confirmer par le
+          registre légal avant tout dépôt.
         </span>
       </div>
 
@@ -333,7 +422,12 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
             <tbody className="divide-y divide-surface-container-highest/40">
               {filtered.map(cert => (
                 <tr key={cert.id} className="hover:bg-surface-container-high/40 transition-colors">
-                  <td className="p-3 font-mono font-bold text-on-surface">{cert.certificate_number}</td>
+                  <td className="p-3 font-mono font-bold text-on-surface">
+                    {cert.certificate_number}
+                    <div className="text-[9px] font-sans font-semibold text-on-surface-variant">
+                      {cert.tej_operation_code || 'TEJ à compléter'}
+                    </div>
+                  </td>
                   <td className="p-3 text-on-surface-variant whitespace-nowrap">{formatDate(cert.operation_date)}</td>
                   <td className="p-3">
                     <div className="font-bold text-on-surface">{cert.party_name}</div>
@@ -450,7 +544,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
 
               <div className="pt-6 flex justify-between items-end">
                 <div className="italic text-pos-badge text-slate-500">
-                  Document certifié conforme pour télé-déclaration Plateforme TEJ.
+                  Brouillon — à valider avant dépôt sur la plateforme TEJ.
                 </div>
                 <div className="text-center font-sans space-y-12">
                   <span className="font-bold">Signature et Cachet</span>
@@ -483,7 +577,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
       {/* Create Certificate Modal */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto border border-surface-container-highest/60 text-on-surface">
+          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto border border-surface-container-highest/60 text-on-surface">
             <div className="flex items-center justify-between pb-3 border-b border-surface-container-highest/60">
               <h3 className="text-base font-bold text-on-surface">
                 Créer un Certificat de Retenue à la Source
@@ -567,8 +661,41 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                     type="text"
                     value={formMatricule}
                     onChange={e => setFormMatricule(e.target.value)}
-                    placeholder="ex: 1234567/A/M/000"
+                    placeholder="ex: 1234567A"
                     className="w-full p-2 border border-surface-container-highest/60 rounded-xl font-mono bg-surface-container-high text-on-surface focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-on-surface-variant block mb-1">Adresse</label>
+                  <input
+                    type="text"
+                    value={formAddress}
+                    onChange={e => setFormAddress(e.target.value)}
+                    placeholder="Adresse du tiers"
+                    className="w-full p-2 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-on-surface-variant block mb-1">Email</label>
+                  <input
+                    type="email"
+                    value={formEmail}
+                    onChange={e => setFormEmail(e.target.value)}
+                    placeholder="compta@tiers.tn"
+                    className="w-full p-2 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-on-surface-variant block mb-1">Téléphone</label>
+                  <input
+                    type="text"
+                    value={formPhone}
+                    onChange={e => setFormPhone(e.target.value)}
+                    placeholder="+216 ..."
+                    className="w-full p-2 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface focus:outline-none"
                   />
                 </div>
               </div>
@@ -625,6 +752,141 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                 </div>
               </div>
 
+              {formDirection === 'FOURNISSEUR' && (
+                <div className="border border-emerald-500/20 bg-emerald-500/5 rounded-xl p-3 space-y-3">
+                  <div className="text-[11px] font-black uppercase tracking-wider text-emerald-300">
+                    Données TEJ — obligatoires pour l’export
+                  </div>
+
+                  <div>
+                    <label className="font-bold text-on-surface-variant block mb-1">Code d’opération TEJ *</label>
+                    <select
+                      value={formTejOperationCode}
+                      onChange={e => setFormTejOperationCode(e.target.value)}
+                      className="w-full p-2 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface focus:outline-none"
+                    >
+                      <option value="">-- Choisir le code officiel --</option>
+                      {TEJ_OPERATION_CODES.map(operation => (
+                        <option key={operation.code} value={operation.code}>
+                          {operation.code} — {operation.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="font-bold text-on-surface-variant block mb-1">Type d’identifiant</label>
+                      <select
+                        value={formIdType}
+                        onChange={e => setFormIdType(e.target.value as any)}
+                        className="w-full p-2 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface focus:outline-none"
+                      >
+                        <option value="MF">Matricule fiscal</option>
+                        <option value="CIN">CIN</option>
+                        <option value="PASSPORT">Passeport</option>
+                        <option value="RESIDENCE">Carte de séjour</option>
+                        <option value="OTHER">Autre identifiant fiscal</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="font-bold text-on-surface-variant block mb-1">Catégorie</label>
+                      <select
+                        value={formCategory}
+                        onChange={e => setFormCategory(e.target.value as 'PP' | 'PM' | '')}
+                        className="w-full p-2 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface focus:outline-none"
+                      >
+                        <option value="">-- Choisir --</option>
+                        <option value="PM">Personne morale (PM)</option>
+                        <option value="PP">Personne physique (PP)</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="font-bold text-on-surface-variant block mb-1">Année de facturation</label>
+                      <input
+                        type="number"
+                        min="2000"
+                        max="2100"
+                        value={formFiscalYear}
+                        onChange={e => setFormFiscalYear(e.target.value)}
+                        className="w-full p-2 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface focus:outline-none"
+                      />
+                    </div>
+                    <div className="flex flex-col justify-end gap-1 text-[11px]">
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={formResident} onChange={e => setFormResident(e.target.checked)} />
+                        Résident
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={formCnpc} onChange={e => setFormCnpc(e.target.checked)} />
+                        CNPC
+                      </label>
+                      <label className="flex items-center gap-2">
+                        <input type="checkbox" checked={formPCharge} onChange={e => setFormPCharge(e.target.checked)} />
+                        Prise en charge
+                      </label>
+                    </div>
+                    {formIdType !== 'MF' && (
+                      <>
+                        <div>
+                          <label className="font-bold text-on-surface-variant block mb-1">Date de naissance</label>
+                          <DateInput
+                            value={formBirthDate}
+                            onChange={setFormBirthDate}
+                            valueFormat="ISO"
+                            className="w-full min-h-[44px]"
+                          />
+                        </div>
+                        <div>
+                          <label className="font-bold text-on-surface-variant block mb-1">Pays (ISO)</label>
+                          <input
+                            type="text"
+                            maxLength={3}
+                            value={formCountry}
+                            onChange={e => setFormCountry(e.target.value.toUpperCase())}
+                            placeholder="TN"
+                            className="w-full p-2 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface focus:outline-none"
+                          />
+                        </div>
+                      </>
+                    )}
+                    <div className="col-span-2">
+                      <label className="font-bold text-on-surface-variant block mb-1">Activité du bénéficiaire</label>
+                      <input
+                        type="text"
+                        value={formActivity}
+                        onChange={e => setFormActivity(e.target.value)}
+                        placeholder="ex: Fournitures industrielles"
+                        className="w-full p-2 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-4 gap-2">
+                    <div>
+                      <label className="font-bold text-on-surface-variant block mb-1">HT</label>
+                      <input type="number" step="0.001" min="0" value={formHt} onChange={e => setFormHt(e.target.value)} placeholder="0.000" className="w-full p-2 border border-surface-container-highest/60 rounded-xl font-mono bg-surface-container-high text-on-surface focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="font-bold text-on-surface-variant block mb-1">Taux TVA %</label>
+                      <input type="number" step="0.01" min="0" max="100" value={formVatRate} onChange={e => setFormVatRate(e.target.value)} placeholder="19" className="w-full p-2 border border-surface-container-highest/60 rounded-xl font-mono bg-surface-container-high text-on-surface focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="font-bold text-on-surface-variant block mb-1">TVA</label>
+                      <input type="number" step="0.001" min="0" value={formVat} onChange={e => setFormVat(e.target.value)} placeholder="0.000" className="w-full p-2 border border-surface-container-highest/60 rounded-xl font-mono bg-surface-container-high text-on-surface focus:outline-none" />
+                    </div>
+                    <div>
+                      <label className="font-bold text-on-surface-variant block mb-1">TTC</label>
+                      <input type="number" step="0.001" min="0" value={formTtc} onChange={e => setFormTtc(e.target.value)} placeholder="0.000" className="w-full p-2 border border-surface-container-highest/60 rounded-xl font-mono bg-surface-container-high text-on-surface focus:outline-none" />
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-on-surface-variant">
+                    Si HT/TVA/TTC sont vides : HT = TTC = montant brut et TVA = 0. Les montants sont
+                    envoyés en millimes à TEJ.
+                  </p>
+                </div>
+              )}
+
               {/* Calculated amounts preview */}
               {parseFloat(formGrossAmount) > 0 && (
                 <div className="bg-surface-container-high border border-surface-container-highest/60 rounded-xl p-3 flex justify-between items-center text-xs">
@@ -637,7 +899,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                   <div>
                     <span className="text-on-surface-variant block">Net à payer :</span>
                     <span className="font-mono font-black text-emerald-400 text-sm">
-                      {formatMoney(parseFloat(formGrossAmount) - (parseFloat(formGrossAmount) * formRate) / 100)} DT
+                      {formatMoney((parseFloat(formTtc) || parseFloat(formGrossAmount)) - (parseFloat(formGrossAmount) * formRate) / 100)} DT
                     </span>
                   </div>
                 </div>

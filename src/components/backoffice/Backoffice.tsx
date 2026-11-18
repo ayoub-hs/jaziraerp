@@ -82,6 +82,7 @@ import { OrdersTab } from './OrdersTab.js';
 import { PreparationSlipModal } from './PreparationSlipModal.js';
 import { OrderConversionModal } from './OrderConversionModal.js';
 import { CommercialPaperView } from './CommercialPaperView.js';
+import { WithholdingView } from './WithholdingView.js';
 import { CashiersView } from './CashiersView.js';
 import { printZReportThermal } from '../../services/hardware/zReportPrinter.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
@@ -118,6 +119,7 @@ type BackofficeTab =
   | 'SUPPLIERS' 
   | 'CONTAINERS' 
   | 'COMMERCIAL_PAPER'
+  | 'WITHHOLDING'
   | 'CASHIERS'
   | 'SESSIONS' 
   | 'ACCOUNTING'
@@ -160,7 +162,8 @@ export const Backoffice: React.FC<BackofficeProps> = ({
       (activeTab === 'CASHIERS' ||
         activeTab === 'SESSIONS' ||
         activeTab === 'SETTINGS' ||
-        activeTab === 'BACKUPS')
+        activeTab === 'BACKUPS' ||
+        activeTab === 'WITHHOLDING')
     ) {
       setActiveTab('CATALOG');
     }
@@ -173,6 +176,8 @@ export const Backoffice: React.FC<BackofficeProps> = ({
       if (manufacturingTab && !isModuleEnabled('manufacturing')) {
         setActiveTab('CATALOG');
       } else if (activeTab === 'ACCOUNTING' && !isModuleEnabled('management_reporting')) {
+        setActiveTab('CATALOG');
+      } else if (activeTab === 'WITHHOLDING' && !isModuleEnabled('tej_withholding')) {
         setActiveTab('CATALOG');
       }
     });
@@ -1031,6 +1036,15 @@ export const Backoffice: React.FC<BackofficeProps> = ({
               <span>Effets (Chèques/Traites)</span>
             </button>
           )}
+          {isAdmin && isModuleEnabled('tej_withholding') && (
+            <button
+              onClick={() => setActiveTab('WITHHOLDING')}
+              className={getNavTabClass('WITHHOLDING')}
+            >
+              <Receipt className="w-4 h-4" />
+              <span>TEJ & Retenues</span>
+            </button>
+          )}
           {isAdmin && (
             <>
               <button
@@ -1093,7 +1107,8 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                     activeTab === 'CASHIERS' ||
                     activeTab === 'SESSIONS' ||
                     activeTab === 'SETTINGS' ||
-                    activeTab === 'BACKUPS'
+                    activeTab === 'BACKUPS' ||
+                    activeTab === 'WITHHOLDING'
                   ) {
                     setActiveTab('CATALOG');
                   }
@@ -3835,6 +3850,15 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         {/* 8b. COMMERCIAL_PAPER TAB */}
         {activeTab === 'COMMERCIAL_PAPER' && (
           <CommercialPaperView
+            customers={customers}
+            suppliers={suppliers}
+            onRefreshData={onRefreshData}
+          />
+        )}
+
+        {/* 8c. TEJ & WITHHOLDING TAB */}
+        {activeTab === 'WITHHOLDING' && isAdmin && (
+          <WithholdingView
             customers={customers}
             suppliers={suppliers}
             onRefreshData={onRefreshData}
