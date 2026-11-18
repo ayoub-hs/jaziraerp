@@ -40,7 +40,7 @@ export const CashiersView: React.FC = () => {
   const [formName, setFormName] = useState('');
   const [formPin, setFormPin] = useState('');
   const [formMasterPassword, setFormMasterPassword] = useState('');
-  const [formRole, setFormRole] = useState<'CASHIER' | 'MANAGER' | 'ADMIN'>('CASHIER');
+  const [formRole, setFormRole] = useState<'CASHIER' | 'ADMIN'>('CASHIER');
   const [formActive, setFormActive] = useState(true);
   const [formShiftStart, setFormShiftStart] = useState('');
   const [formShiftEnd, setFormShiftEnd] = useState('');
@@ -416,7 +416,6 @@ export const CashiersView: React.FC = () => {
                   className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-primary focus:outline-none"
                 >
                   <option value="CASHIER">Caissier standard</option>
-                  <option value="MANAGER">Gérant / Superviseur</option>
                   <option value="ADMIN">Administrateur</option>
                 </select>
               </div>

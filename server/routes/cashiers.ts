@@ -12,8 +12,30 @@ import {
 } from '../services/cashierPin.js';
 import { checkAuthLockout, clearAuthFailure, recordAuthFailure, verifySecret } from './auth.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const cashiersRouter = Router();
+
+/** Audit cashier changes without ever writing a PIN or hash into the log. */
+function auditCashierChange(
+  req: Request,
+  action: string,
+  cashierId: string,
+  before: unknown,
+  after: unknown
+): void {
+  try {
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action,
+      entity_type: 'CASHIER',
+      entity_id: cashierId,
+      before,
+      after
+    });
+  } catch (err) {
+    console.error('[cashiers:audit]', err);
+  }
+}
 
 /**
  * Changing or resetting a PIN on an existing cashier requires proof of
@@ -143,9 +165,9 @@ cashiersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
       return;
     }
 
-    const validRoles = ['CASHIER', 'MANAGER', 'ADMIN'];
+    const validRoles = ['CASHIER', 'ADMIN'];
     if (!validRoles.includes(role)) {
-      res.status(400).json({ error: 'Rôle invalide: CASHIER, MANAGER ou ADMIN attendu.' });
+      res.status(400).json({ error: 'Rôle invalide: CASHIER ou ADMIN attendu.' });
       return;
     }
 
@@ -168,6 +190,7 @@ cashiersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
     );
 
     const created = db.prepare("SELECT id, name, role, shift_start_time, shift_end_time, auto_shift, active, (pin IS NOT NULL AND pin != '') AS has_pin, created_at FROM cashiers WHERE id = ?").get(id);
+    auditCashierChange(req, 'CASHIER_CREATED', id, null, created);
     res.status(201).json(created);
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Erreur lors de la création du caissier.' });
@@ -205,7 +228,7 @@ cashiersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
       pinVal = hashPin(pinStr);
     }
 
-    const roleVal = role && ['CASHIER', 'MANAGER', 'ADMIN'].includes(role) ? role : existing.role;
+    const roleVal = role && ['CASHIER', 'ADMIN'].includes(role) ? role : existing.role;
     const activeVal = active !== undefined ? (active ? 1 : 0) : existing.active;
     const nameVal = name !== undefined && String(name).trim().length > 0 ? String(name).trim() : existing.name;
     const shiftStartVal = shift_start_time !== undefined ? (shift_start_time ? String(shift_start_time).trim() : null) : existing.shift_start_time;
@@ -225,6 +248,21 @@ cashiersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
     `).run(nameVal, pinVal, roleVal, shiftStartVal, shiftEndVal, autoShiftVal, activeVal, req.params.id);
 
     const updated = db.prepare("SELECT id, name, role, shift_start_time, shift_end_time, auto_shift, active, (pin IS NOT NULL AND pin != '') AS has_pin, created_at FROM cashiers WHERE id = ?").get(req.params.id);
+    auditCashierChange(
+      req,
+      'CASHIER_UPDATED',
+      req.params.id,
+      {
+        name: existing.name,
+        role: existing.role,
+        active: existing.active,
+        shift_start_time: existing.shift_start_time,
+        shift_end_time: existing.shift_end_time,
+        auto_shift: existing.auto_shift,
+        has_pin: Boolean(existing.pin)
+      },
+      updated
+    );
     res.json(updated);
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Erreur lors de la mise à jour du caissier.' });
@@ -264,6 +302,13 @@ cashiersRouter.post('/set-pin', (req: Request, res: Response) => {
     }
 
     db.prepare('UPDATE cashiers SET pin = ? WHERE id = ?').run(hashPin(pinStr), effectiveId);
+    auditCashierChange(
+      req,
+      'CASHIER_PIN_CHANGED',
+      effectiveId,
+      { has_pin: Boolean(existing.pin) },
+      { has_pin: true }
+    );
 
     res.json({
       ok: true,

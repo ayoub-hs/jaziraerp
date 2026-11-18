@@ -613,7 +613,7 @@ CREATE TABLE IF NOT EXISTS cashiers (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     pin TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('CASHIER', 'MANAGER', 'ADMIN')),
+    role TEXT NOT NULL CHECK (role IN ('CASHIER', 'ADMIN')),
     shift_start_time TEXT,
     shift_end_time TEXT,
     auto_shift INTEGER NOT NULL DEFAULT 0,
