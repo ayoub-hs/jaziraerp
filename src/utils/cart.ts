@@ -1,5 +1,7 @@
 import { Customer, CartItem, Product, PackSize } from '../types/index.js';
 import { roundMoney } from './formatters.js';
+import { allocateDiscount, computeLineTax, type TaxComponentLike } from '../../shared/tax.js';
+import { findSaleProfile, getCachedTaxCatalog } from '../services/taxCatalog.js';
 
 export interface CartTotals {
   subtotalHT: number;
@@ -10,6 +12,15 @@ export interface CartTotals {
   totalDiscount: number;
   itemCount: number;
   totalPieces: number;
+  taxBreakdown: Array<{
+    component_id: string;
+    code: string;
+    label: string;
+    kind: string;
+    rate: number | null;
+    amount: number;
+    base: number;
+  }>;
 }
 
 /**
@@ -77,13 +88,34 @@ export function getProductPackPrice(
   return roundMoney(finalPrice);
 }
 
+const LEGACY_VAT: TaxComponentLike = {
+  id: 'tax-component-legacy-19',
+  code: 'TVA_LEGACY_19',
+  label: 'TVA 19% (repli historique)',
+  kind: 'VAT',
+  calc_type: 'PERCENT',
+  rate: 19,
+  fixed_amount: null,
+  base: 'LINE_GROSS',
+  price_includes: 1,
+  in_vat_base: 0,
+  active: 1,
+  effective_from: null,
+  effective_to: null
+};
+
 /**
  * Calculates totals for current cart contents, taking into account per-item and per-sale discounts.
+ *
+ * Prices are TTC. The configured sale tax profile is applied per line (with the
+ * default profile for items without one); when no catalogue is cached the
+ * historical 19% fallback keeps the cart usable offline.
  */
 export function calculateCartTotals(items: CartItem[], saleDiscount: number = 0): CartTotals {
   let rawTotalTTC = 0;
   let totalLineDiscounts = 0;
   let totalPieces = 0;
+  const netLineTotals: number[] = [];
 
   for (const item of items) {
     const qty = Math.max(0, item.quantity || 0);
@@ -94,25 +126,74 @@ export function calculateCartTotals(items: CartItem[], saleDiscount: number = 0)
     rawTotalTTC = roundMoney(rawTotalTTC + grossLine);
     totalLineDiscounts = roundMoney(totalLineDiscounts + lineDiscount);
     totalPieces += qty * multiplier;
+    netLineTotals.push(Math.max(0, roundMoney(grossLine - lineDiscount)));
   }
 
   const cleanSaleDiscount = Math.max(0, roundMoney(saleDiscount || 0));
   const totalDiscount = roundMoney(totalLineDiscounts + cleanSaleDiscount);
-  const totalTTC = Math.max(0, roundMoney(rawTotalTTC - totalDiscount));
+  const allocated = allocateDiscount(netLineTotals, cleanSaleDiscount);
+  const catalog = getCachedTaxCatalog();
 
-  const tvaRate = 0.19;
-  const subtotalHT = roundMoney(totalTTC / (1 + tvaRate));
-  const tvaAmount = roundMoney(totalTTC - subtotalHT);
+  let subtotalHT = 0;
+  let tvaAmount = 0;
+  let totalTTC = 0;
+  const rates = new Set<number>();
+  const taxAggregate = new Map<
+    string,
+    {
+      component_id: string;
+      code: string;
+      label: string;
+      kind: string;
+      rate: number | null;
+      amount: number;
+      base: number;
+    }
+  >();
+
+  items.forEach((item, index) => {
+    const discountedTotal = roundMoney(netLineTotals[index] - allocated[index]);
+    const profile = findSaleProfile(catalog, item.tax_profile_id);
+    const components =
+      profile && profile.components.length > 0
+        ? profile.components.filter(component => component.kind === 'VAT')
+        : [LEGACY_VAT];
+
+    const line = computeLineTax(discountedTotal, components);
+    subtotalHT = roundMoney(subtotalHT + line.net);
+    tvaAmount = roundMoney(tvaAmount + line.tax_total);
+    totalTTC = roundMoney(totalTTC + discountedTotal);
+    for (const component of line.components) {
+      if (component.rate !== null) rates.add(component.rate);
+      const key = `${component.kind}|${component.rate ?? 'fixed'}`;
+      const existing = taxAggregate.get(key);
+      if (existing) {
+        existing.amount = roundMoney(existing.amount + component.amount);
+        existing.base = roundMoney(existing.base + line.net);
+      } else {
+        taxAggregate.set(key, {
+          component_id: component.component_id,
+          code: component.code,
+          label: component.label,
+          kind: component.kind,
+          rate: component.rate,
+          amount: roundMoney(component.amount),
+          base: roundMoney(line.net)
+        });
+      }
+    }
+  });
 
   return {
     subtotalHT,
-    tvaRate,
+    tvaRate: rates.size === 1 ? [...rates][0] / 100 : 0,
     tvaAmount,
     totalTTC,
     rawTotalTTC,
     totalDiscount,
     itemCount: items.length,
-    totalPieces
+    totalPieces,
+    taxBreakdown: [...taxAggregate.values()]
   };
 }
 

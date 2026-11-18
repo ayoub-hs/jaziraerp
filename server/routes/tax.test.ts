@@ -101,6 +101,24 @@ describe('Tax configuration (Phase B2)', () => {
     expect(effective.profile?.code).toBe('SALE_STANDARD');
   });
 
+  it('exposes a read-only catalogue to the POS without an admin session', async () => {
+    const res = await unauthenticatedRequest(app).get('/api/tax/catalog');
+    expect(res.status).toBe(200);
+    expect(res.body.default_sale_tax_profile_id).toBe('tax-profile-sale-standard');
+    expect(res.body.profiles).toHaveLength(1);
+    expect(res.body.profiles[0]).toMatchObject({
+      code: 'SALE_STANDARD',
+      applies_to: 'SALE',
+      active: 1
+    });
+    expect(res.body.profiles[0].components[0]).toMatchObject({
+      code: 'TVA_19',
+      kind: 'VAT',
+      rate: 19,
+      price_includes: 1
+    });
+  });
+
   it('keeps tax configuration ADMIN-only', async () => {
     const setup = await request(app)
       .post('/api/auth/setup')

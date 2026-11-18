@@ -4,6 +4,7 @@ import { getDb } from '../db/index.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import {
+  getDefaultTaxProfileId,
   getTaxComponent,
   getTaxProfile,
   listTaxComponents,
@@ -17,6 +18,44 @@ import {
 } from '../services/taxService.js';
 
 export const taxRouter = Router();
+
+// Public, read-only rate catalogue for the POS cart preview. It contains no
+// customer data and no write surface; everything below is ADMIN-only.
+taxRouter.get('/catalog', (_req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const profiles = listTaxProfiles(db, { appliesTo: 'SALE', activeOnly: true }).map(
+      profile => ({
+        id: profile.id,
+        code: profile.code,
+        label: profile.label,
+        applies_to: profile.applies_to,
+        active: profile.active,
+        components: profile.components.map(component => ({
+          id: component.id,
+          code: component.code,
+          label: component.label,
+          kind: component.kind,
+          calc_type: component.calc_type,
+          rate: component.rate,
+          fixed_amount: component.fixed_amount,
+          base: component.base,
+          price_includes: component.price_includes,
+          in_vat_base: component.in_vat_base,
+          active: component.active,
+          effective_from: component.effective_from,
+          effective_to: component.effective_to
+        }))
+      })
+    );
+    res.json({
+      default_sale_tax_profile_id: getDefaultTaxProfileId(db, 'SALE'),
+      profiles
+    });
+  } catch (err: any) {
+    fail(res, 500, err.message || 'Erreur lors de la lecture du catalogue fiscal.');
+  }
+});
 
 // Tax configuration can change what customers are charged and what is filed.
 // It is never a cashier surface.

@@ -21,6 +21,7 @@ import type {
   TaxProductRow
 } from '../../types/index.js';
 import { getShopInfo, setCachedShopInfo, type ShopInfo } from '../../services/shopInfo.js';
+import { refreshTaxCatalog } from '../../services/taxCatalog.js';
 import { formatMoney } from '../../utils/formatters.js';
 
 const KIND_LABELS: Record<TaxKind, string> = {
@@ -207,6 +208,9 @@ export const TaxSettingsPanel: React.FC = () => {
       if (componentsRes.ok) setComponents(await componentsRes.json());
       if (profilesRes.ok) setProfiles(await profilesRes.json());
       if (productsRes.ok) setProducts(await productsRes.json());
+      await refreshTaxCatalog().catch(() => {
+        // The POS keeps its previous catalogue; the server stays authoritative.
+      });
     } catch (err: any) {
       showStatus(err.message || 'Impossible de charger la configuration fiscale.', 'error');
     } finally {
@@ -1181,8 +1185,7 @@ export const TaxSettingsPanel: React.FC = () => {
               <div>
                 <span className="text-[11px] font-bold text-on-surface-variant uppercase">Composants</span>
                 <div className="mt-1 space-y-1.5 max-h-64 overflow-y-auto rounded-xl border border-surface-container-highest/60 p-2">
-                  {availableComponents.map(component => (
-                    <label
+                  {availableComponents.map(component => (                    <label
                       key={component.id}
                       className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-surface-container-high text-xs"
                     >
@@ -1210,6 +1213,12 @@ export const TaxSettingsPanel: React.FC = () => {
                     </p>
                   )}
                 </div>
+                {profileForm.applies_to === 'SALE' && (
+                  <p className="mt-1.5 text-[10px] text-amber-300">
+                    À la caisse, seuls les composants TVA sont actifs pour l’instant. Les taxes
+                    additionnelles seront branchées après validation (B4).
+                  </p>
+                )}
               </div>
 
               <label className="block">

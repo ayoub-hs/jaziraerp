@@ -379,6 +379,11 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
 
   // Totals taking into account line discounts and global sale discount
   const totals = calculateCartTotals(cart, saleDiscount);
+  const rawVatPercent = totals.tvaRate * 100;
+  const vatPercentLabel =
+    Math.abs(rawVatPercent - Math.round(rawVatPercent)) < 1e-6
+      ? String(Math.round(rawVatPercent))
+      : rawVatPercent.toFixed(2);
 
   const effectiveTendered = cashTenderedInput.trim() !== '' ? (parseFloat(cashTenderedInput) || 0) : totals.totalTTC;
   const liveChangeDue = Math.max(0, roundMoney(effectiveTendered - totals.totalTTC));
@@ -499,7 +504,9 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         })),
         total_discount: saleDiscount,
         subtotal_ht: totals.subtotalHT,
+        tva_rate: totals.tvaRate,
         tva_amount: totals.tvaAmount,
+        tax_breakdown: totals.taxBreakdown,
         total_ttc: totals.totalTTC,
         cash_paid: tenderPayload.cash_paid,
         cash_tendered: tenderPayload.cash_tendered !== undefined ? tenderPayload.cash_tendered : tenderPayload.cash_paid,
@@ -768,6 +775,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         const newItem: CartItem = {
           cart_item_id: 'cart_' + Date.now() + '_' + Math.random(),
           product_id: product.id,
+          tax_profile_id: product.tax_profile_id || null,
           name: product.name,
           size_label: product.size_label,
           barcode: product.barcode,
@@ -1997,7 +2005,15 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                 <span className="font-mono text-on-surface font-semibold">{formatMoney(totals.subtotalHT)}</span>
               </div>
               <div className="flex justify-between items-center">
-                <span>TVA (19%) :</span>
+                <span>
+                  TVA
+                  {totals.tvaRate > 0
+                    ? ` (${vatPercentLabel}%)`
+                    : totals.tvaAmount > 0
+                    ? ' (multi-taux)'
+                    : ''}{' '}
+                  :
+                </span>
                 <span className="font-mono text-on-surface font-semibold">{formatMoney(totals.tvaAmount)}</span>
               </div>
             </div>
@@ -2309,7 +2325,9 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
             })),
             total_discount: tender.total_discount !== undefined ? tender.total_discount : saleDiscount,
             subtotal_ht: totals.subtotalHT,
+            tva_rate: totals.tvaRate,
             tva_amount: totals.tvaAmount,
+            tax_breakdown: totals.taxBreakdown,
             total_ttc: totals.totalTTC,
             cash_paid: tender.cash_paid,
             cash_tendered: tender.cash_tendered !== undefined ? tender.cash_tendered : tender.cash_paid,

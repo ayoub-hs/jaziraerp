@@ -3,6 +3,37 @@ import { resetTestDb, app, request, getDb, unauthenticatedRequest } from '../../
 import { round3 } from '../utils/money.js';
 
 describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
+  function seedSevenPercentProfile() {
+    const db = getDb();
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO tax_components (
+        id, code, label, kind, calc_type, rate, fixed_amount, base,
+        price_includes, in_vat_base, recoverable, applies_to,
+        legal_reference, verification_status, verified_by, verified_at,
+        effective_from, effective_to, active, notes, created_at, updated_at
+      ) VALUES ('tax-comp-tva-7-test', 'TVA_7_TEST', 'TVA 7% test', 'VAT', 'PERCENT', 7,
+        NULL, 'LINE_GROSS', 1, 0, 1, 'SALE', 'Test', 'DRAFT', NULL, NULL,
+        NULL, NULL, 1, NULL, ?, ?)
+    `).run(now, now);
+    db.prepare(`
+      INSERT INTO tax_profiles (id, code, label, applies_to, active, notes, created_at, updated_at)
+      VALUES ('tax-profile-sale-7-test', 'SALE_7_TEST', 'Ventes 7% test', 'SALE', 1, NULL, ?, ?)
+    `).run(now, now);
+    db.prepare(`
+      INSERT INTO tax_profile_components (profile_id, component_id, sort_order)
+      VALUES ('tax-profile-sale-7-test', 'tax-comp-tva-7-test', 10)
+    `).run();
+    db.prepare(`
+      UPDATE products SET tax_profile_id = 'tax-profile-sale-7-test', retail_price = 1.070, wholesale_price = 1.070
+      WHERE id = 'prod-clean-1l'
+    `).run();
+    db.prepare(`
+      UPDATE products SET retail_price = 1.190, wholesale_price = 1.190
+      WHERE id = 'prod-vaisselle-bulk'
+    `).run();
+  }
+
   beforeEach(() => {
     const db = resetTestDb();
 
@@ -914,6 +945,160 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
     expect(res.status).toBe(201);
     expect(res.body.cashier_id).toBe(create.body.id);
     expect(res.body.cashier_name).toBe('Session Cashier');
+  });
+
+  it('refuse une vente dont le profil contient une taxe non-TVA au lieu de deviner', async () => {
+    const db = getDb();
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO tax_components (
+        id, code, label, kind, calc_type, rate, fixed_amount, base,
+        price_includes, in_vat_base, recoverable, applies_to,
+        legal_reference, verification_status, verified_by, verified_at,
+        effective_from, effective_to, active, notes, created_at, updated_at
+      ) VALUES ('tax-comp-fodec-sale-test', 'FODEC_SALE_TEST', 'FODEC vente test', 'FODEC', 'PERCENT', 1,
+        NULL, 'LINE_NET', 0, 1, 0, 'SALE', 'Test', 'DRAFT', NULL, NULL,
+        NULL, NULL, 1, NULL, ?, ?)
+    `).run(now, now);
+    db.prepare(`
+      INSERT INTO tax_profiles (id, code, label, applies_to, active, notes, created_at, updated_at)
+      VALUES ('tax-profile-fodec-sale-test', 'SALE_FODEC_TEST', 'Ventes FODEC test', 'SALE', 1, NULL, ?, ?)
+    `).run(now, now);
+    db.prepare(`
+      INSERT INTO tax_profile_components (profile_id, component_id, sort_order)
+      VALUES ('tax-profile-fodec-sale-test', 'tax-comp-fodec-sale-test', 10)
+    `).run();
+    db.prepare("UPDATE products SET tax_profile_id = 'tax-profile-fodec-sale-test' WHERE id = 'prod-clean-1l'").run();
+
+    const res = await request(app)
+      .post('/api/sales')
+      .send({
+        session_id: 'ses-01',
+        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        cash_paid: 3.000,
+        cash_tendered: 3.000
+      });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/autres que la TVA/i);
+    const count: any = db.prepare('SELECT COUNT(*) as count FROM sales').get();
+    expect(count.count).toBe(0);
+  });
+
+  it('ventile une vente multi-taux et fige la ventilation sur la vente et les lignes', async () => {
+    seedSevenPercentProfile();
+
+    const res = await request(app)
+      .post('/api/sales')
+      .send({
+        session_id: 'ses-01',
+        items: [
+          { product_id: 'prod-clean-1l', quantity: 1, unit_price: 1.070 },
+          { product_id: 'prod-vaisselle-bulk', quantity: 1, unit_price: 1.190 }
+        ],
+        cash_paid: 2.260,
+        cash_tendered: 2.260
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.total_ttc).toBe(2.260);
+    expect(res.body.subtotal_ht).toBe(2.000);
+    expect(res.body.tva_amount).toBe(0.260);
+    expect(res.body.tva_rate).toBe(0);
+    expect(res.body.tax_breakdown).toHaveLength(2);
+    const byRate = Object.fromEntries(
+      res.body.tax_breakdown.map((component: any) => [component.rate, component.amount])
+    );
+    expect(byRate[7]).toBe(0.070);
+    expect(byRate[19]).toBe(0.190);
+
+    const db = getDb();
+    const sale: any = db.prepare('SELECT tax_breakdown_json FROM sales WHERE id = ?').get(res.body.id);
+    expect(JSON.parse(sale.tax_breakdown_json)).toHaveLength(2);
+    const items: any[] = db
+      .prepare('SELECT tax_total, net_total, tax_breakdown_json FROM sale_items WHERE sale_id = ? ORDER BY unit_price ASC')
+      .all(res.body.id);
+    expect(items).toHaveLength(2);
+    expect(items[0].tax_total).toBe(0.070);
+    expect(items[0].net_total).toBe(1.070);
+    expect(items[1].tax_total).toBe(0.190);
+    expect(items[1].net_total).toBe(1.190);
+    expect(JSON.parse(items[0].tax_breakdown_json)).toHaveLength(1);
+  });
+
+  it('répartit une remise globale au prorata et conserve la réconciliation au millime', async () => {
+    seedSevenPercentProfile();
+
+    const res = await request(app)
+      .post('/api/sales')
+      .send({
+        session_id: 'ses-01',
+        items: [
+          { product_id: 'prod-clean-1l', quantity: 1, unit_price: 1.070 },
+          { product_id: 'prod-vaisselle-bulk', quantity: 1, unit_price: 1.190 }
+        ],
+        total_discount: 0.100,
+        cash_paid: 2.160,
+        cash_tendered: 2.160
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.total_ttc).toBe(2.160);
+    expect(round3(res.body.subtotal_ht + res.body.tva_amount)).toBe(2.160);
+
+    const db = getDb();
+    const items: any[] = db
+      .prepare('SELECT net_total, tax_total, discount_allocated FROM sale_items WHERE sale_id = ?')
+      .all(res.body.id);
+    const allocated = round3(items.reduce((sum, item) => sum + item.discount_allocated, 0));
+    const taxes = round3(items.reduce((sum, item) => sum + item.tax_total, 0));
+    const nets = round3(items.reduce((sum, item) => sum + item.net_total, 0));
+    expect(allocated).toBe(0.100);
+    expect(taxes).toBe(res.body.tva_amount);
+    expect(nets).toBe(2.160);
+  });
+
+  it('reverse la TVA exacte d’une vente multi-taux lors d’un remboursement total', async () => {
+    seedSevenPercentProfile();
+
+    const saleRes = await request(app)
+      .post('/api/sales')
+      .send({
+        session_id: 'ses-01',
+        items: [
+          { product_id: 'prod-clean-1l', quantity: 1, unit_price: 1.070 },
+          { product_id: 'prod-vaisselle-bulk', quantity: 1, unit_price: 1.190 }
+        ],
+        cash_paid: 2.260,
+        cash_tendered: 2.260
+      });
+    expect(saleRes.status).toBe(201);
+
+    const refundRes = await request(app)
+      .post(`/api/sales/${saleRes.body.id}/refund`)
+      .send({
+        session_id: 'ses-01',
+        items: saleRes.body.items.map((item: any) => ({
+          sale_item_id: item.id,
+          quantity: item.quantity
+        })),
+        cash_refunded: 2.260,
+        reason: 'Test multi-taux'
+      });
+
+    expect(refundRes.status).toBe(201);
+    expect(refundRes.body.total_refunded).toBe(2.260);
+    expect(refundRes.body.refunded_ht).toBe(2.000);
+    expect(refundRes.body.refunded_tva).toBe(0.260);
+    expect(refundRes.body.tax_breakdown).toHaveLength(2);
+
+    const db = getDb();
+    const refund: any = db
+      .prepare('SELECT refunded_ht, refunded_tva, tax_breakdown_json FROM refunds WHERE id = ?')
+      .get(refundRes.body.id);
+    expect(refund.refunded_ht).toBe(2.000);
+    expect(refund.refunded_tva).toBe(0.260);
+    expect(JSON.parse(refund.tax_breakdown_json)).toHaveLength(2);
   });
 });
 

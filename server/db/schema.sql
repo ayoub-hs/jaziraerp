@@ -459,6 +459,7 @@ CREATE TABLE IF NOT EXISTS sales (
     cashier_name TEXT,
     status TEXT NOT NULL CHECK (status IN ('COMPLETED', 'PARTIALLY_REFUNDED', 'FULLY_REFUNDED')),
     synced_from_client_id TEXT,
+    tax_breakdown_json TEXT,
     created_at TEXT NOT NULL
 );
 
@@ -478,6 +479,11 @@ CREATE TABLE IF NOT EXISTS sale_items (
     overridden INTEGER NOT NULL DEFAULT 0,
     discount_amount REAL NOT NULL DEFAULT 0,
     line_total REAL NOT NULL,
+    tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
+    discount_allocated REAL NOT NULL DEFAULT 0,
+    net_total REAL,
+    tax_total REAL NOT NULL DEFAULT 0,
+    tax_breakdown_json TEXT,
     CHECK (is_quick_add = 1 OR product_id IS NOT NULL)
 );
 
@@ -490,6 +496,9 @@ CREATE TABLE IF NOT EXISTS refunds (
     cash_refunded REAL NOT NULL DEFAULT 0,
     wallet_refunded REAL NOT NULL DEFAULT 0,
     credit_reduced REAL NOT NULL DEFAULT 0,
+    refunded_ht REAL NOT NULL DEFAULT 0,
+    refunded_tva REAL NOT NULL DEFAULT 0,
+    tax_breakdown_json TEXT,
     reason TEXT,
     session_id TEXT REFERENCES register_sessions(id),
     created_at TEXT NOT NULL

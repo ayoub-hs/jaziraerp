@@ -199,6 +199,47 @@ function cleanAscii(str: string): string {
   return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
+function parseSaleTaxBreakdown(sale: any): any[] {
+  const raw = sale?.tax_breakdown ?? sale?.receipt?.tax_breakdown ?? sale?.tax_breakdown_json;
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim() !== '') {
+    try {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+/**
+ * VAT lines for a receipt. Stored breakdown first (mixed rates), then the legacy
+ * 19% fallback for offline drafts and rows created before B3.
+ */
+function saleVatLines(sale: any): Array<{ rate: number; amount: number }> {
+  const breakdown = parseSaleTaxBreakdown(sale).filter(
+    (component: any) => component && component.kind === 'VAT'
+  );
+  if (breakdown.length > 0) {
+    return breakdown.map((component: any) => ({
+      rate: Number(component.rate) || 0,
+      amount: Number(component.amount) || 0
+    }));
+  }
+  const rate = Number(sale?.tva_rate);
+  return [
+    {
+      rate: Number.isFinite(rate) && rate > 0 && rate <= 1 ? rate * 100 : 19,
+      amount: Number(sale?.tva_amount) || 0
+    }
+  ];
+}
+
+function formatTaxRate(rate: number): string {
+  return Number.isInteger(rate) ? String(rate) : rate.toFixed(2);
+}
+
 /**
  * Builds 58mm ESC/POS byte buffer matching Kotlin DesktopReceiptPrinter.kt
  */
@@ -310,7 +351,9 @@ export function buildReceiptEscPosBuffer(sale: any, storeName?: string, customDb
 
   // Totals
   twoCol('Sous-total HT:', formatMoneyDinars(sale?.subtotal_ht));
-  twoCol('TVA (19%):', formatMoneyDinars(sale?.tva_amount));
+  for (const vat of saleVatLines(sale)) {
+    twoCol(`TVA (${formatTaxRate(vat.rate)}%):`, formatMoneyDinars(vat.amount));
+  }
   const globalDiscount = Number(sale?.total_discount) || 0;
   if (globalDiscount > 0) {
     twoCol('Remise globale:', `-${formatMoneyDinars(globalDiscount)}`);

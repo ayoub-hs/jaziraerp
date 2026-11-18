@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   getProductPriceForCustomer,
   getProductPackPrice,
@@ -11,6 +11,7 @@ import {
   getPriceSourceLabel
 } from './cart.js';
 import type { Customer, Product, CartItem, PackSize } from '../types/index.js';
+import { clearTaxCatalogCache, refreshTaxCatalog } from '../services/taxCatalog.js';
 
 describe('Cart Utilities', () => {
   const dummyProduct: Product = {
@@ -552,6 +553,98 @@ describe('Cart Utilities', () => {
       };
       expect(getPriceSourceLabel(item, null)).toBe('Tarif détail');
       expect(getPriceSourceLabel(item, retail)).toBe('Tarif détail');
+    });
+  });
+
+  describe('Tax-aware cart totals', () => {
+    afterEach(() => {
+      clearTaxCatalogCache();
+      vi.restoreAllMocks();
+    });
+
+    it('applies each item tax profile and falls back to the default profile', async () => {
+      global.fetch = vi.fn(async () => ({
+        ok: true,
+        json: async () => ({
+          default_sale_tax_profile_id: 'profile-19',
+          profiles: [
+            {
+              id: 'profile-19',
+              code: 'SALE_19',
+              label: 'Ventes 19%',
+              applies_to: 'SALE',
+              active: 1,
+              components: [
+                {
+                  id: 'vat-19',
+                  code: 'TVA_19',
+                  label: 'TVA 19%',
+                  kind: 'VAT',
+                  calc_type: 'PERCENT',
+                  rate: 19,
+                  fixed_amount: null,
+                  base: 'LINE_GROSS',
+                  price_includes: 1,
+                  in_vat_base: 0,
+                  active: 1
+                }
+              ]
+            },
+            {
+              id: 'profile-7',
+              code: 'SALE_7',
+              label: 'Ventes 7%',
+              applies_to: 'SALE',
+              active: 1,
+              components: [
+                {
+                  id: 'vat-7',
+                  code: 'TVA_7',
+                  label: 'TVA 7%',
+                  kind: 'VAT',
+                  calc_type: 'PERCENT',
+                  rate: 7,
+                  fixed_amount: null,
+                  base: 'LINE_GROSS',
+                  price_includes: 1,
+                  in_vat_base: 0,
+                  active: 1
+                }
+              ]
+            }
+          ]
+        })
+      })) as any;
+      await refreshTaxCatalog();
+
+      const totals = calculateCartTotals(
+        [
+          {
+            cart_item_id: 'a',
+            product_id: 'p7',
+            tax_profile_id: 'profile-7',
+            name: 'Article 7%',
+            unit_price: 1.070,
+            quantity: 1,
+            pack_multiplier: 1
+          },
+          {
+            cart_item_id: 'b',
+            product_id: 'p19',
+            name: 'Article défaut',
+            unit_price: 1.190,
+            quantity: 1,
+            pack_multiplier: 1
+          }
+        ],
+        0
+      );
+
+      expect(totals.totalTTC).toBe(2.260);
+      expect(totals.subtotalHT).toBe(2.000);
+      expect(totals.tvaAmount).toBe(0.260);
+      expect(totals.tvaRate).toBe(0);
+      expect(totals.taxBreakdown.map(component => component.rate).sort((a, b) => Number(a) - Number(b))).toEqual([7, 19]);
     });
   });
 });

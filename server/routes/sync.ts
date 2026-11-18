@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
-import { round3, addMoney, calculateTaxBreakdown } from '../utils/money.js';
+import { round3, addMoney } from '../utils/money.js';
+import { computeSaleTax, TaxCalculationError } from '../services/taxService.js';
 import { calculateContainersNeeded } from '../utils/container.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { computeExpectedCatalogPrice } from './sales.js';
@@ -366,8 +367,34 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         if (!itemsValid) return;
 
         const rawDiscount = round3(Number(payload.total_discount) || 0);
-        const totalTTC = Math.max(0, round3(computedSubtotal - rawDiscount));
-        const taxBreakdown = calculateTaxBreakdown(totalTTC, 0.19);
+        let taxSummary;
+        try {
+          taxSummary = computeSaleTax(
+            db,
+            processedItems,
+            rawDiscount,
+            String(date).slice(0, 10)
+          );
+        } catch (err) {
+          if (err instanceof TaxCalculationError) {
+            failSale(err.message);
+            return;
+          }
+          throw err;
+        }
+        const totalTTC = taxSummary.total_ttc;
+        for (let index = 0; index < processedItems.length; index++) {
+          const line = taxSummary.lines[index];
+          processedItems[index] = {
+            ...processedItems[index],
+            tax_profile_id: line.tax_profile_id,
+            tax_profile_code: line.tax_profile_code,
+            discount_allocated: line.discount_allocated,
+            net_total: line.net_total,
+            tax_total: line.tax_total,
+            tax_breakdown_json: line.tax_breakdown_json
+          };
+        }
 
         // Shared payment validation: invalid ops go to failed/needs_review, never silently accepted.
         // change_given is computed server-side; any client-supplied value is ignored.
@@ -450,18 +477,18 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             traite_number, traite_bank, traite_due_date,
             transfer_reference, transfer_bank, transfer_status,
             cashier_id, cashier_name,
-            status, synced_from_client_id, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?)
+            status, synced_from_client_id, tax_breakdown_json, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?)
         `).run(
           saleId,
           receiptNumber,
           validSessionId,
           date,
           validCustomerId,
-          taxBreakdown.subtotalHT,
-          0.19,
-          taxBreakdown.tvaAmount,
-          totalTTC,
+          taxSummary.subtotal_ht,
+          taxSummary.tva_rate,
+          taxSummary.tva_amount,
+          taxSummary.total_ttc,
           rawDiscount,
           cashAmount,
           checkAmount,
@@ -483,6 +510,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           resolvedCashierId,
           resolvedCashierName,
           temp_client_id,
+          taxSummary.tax_breakdown_json,
           now
         );
 
@@ -573,8 +601,9 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             id, sale_id, product_id, is_quick_add, quick_add_name,
             pack_size_id, pack_multiplier, quantity, quantity_refunded,
             base_stock_deducted, unit_price, catalog_unit_price, overridden,
-            discount_amount, line_total
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)
+            discount_amount, line_total,
+            tax_profile_id, discount_allocated, net_total, tax_total, tax_breakdown_json
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
 
         for (const item of processedItems) {
@@ -595,7 +624,12 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             item.catalog_unit_price,
             overridden,
             item.discount_amount,
-            item.line_total
+            item.line_total,
+            item.tax_profile_id,
+            item.discount_allocated,
+            item.net_total,
+            item.tax_total,
+            item.tax_breakdown_json
           );
         }
 

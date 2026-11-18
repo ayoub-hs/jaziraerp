@@ -1,6 +1,13 @@
 import type { Database as DatabaseType } from 'better-sqlite3';
 import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
+import {
+  allocateDiscount,
+  computeLineTax,
+  TaxCalculationError,
+  type TaxComponentLike,
+  type TaxLineComponentResult
+} from '../../shared/tax.js';
 
 export type TaxKind =
   | 'VAT'
@@ -76,15 +83,7 @@ export interface TaxLineResult {
   }>;
 }
 
-export class TaxConfigurationError extends Error {
-  status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.name = 'TaxConfigurationError';
-    this.status = status;
-  }
-}
+export { TaxCalculationError, TaxCalculationError as TaxConfigurationError };
 
 function parseComponentRows(rows: any[]): TaxComponent[] {
   return rows.map(row => ({ ...row })) as TaxComponent[];
@@ -220,135 +219,200 @@ export function resolveSaleTaxProfile(
   return { profile: null, source: 'NONE', legacy_fallback: true };
 }
 
-function isEffectiveOn(
-  component: TaxComponent,
-  date: string
-): boolean {
-  if (component.active !== 1) return false;
+function isEffectiveOn(component: TaxComponentLike, date: string): boolean {
+  if (component.active === 0) return false;
   if (component.effective_from && date < component.effective_from) return false;
   if (component.effective_to && date > component.effective_to) return false;
   return true;
 }
 
+/** The historical 19% assumption, used only when no sale profile is configured. */
+const LEGACY_19: TaxComponentLike = {
+  id: 'tax-component-legacy-19',
+  code: 'TVA_LEGACY_19',
+  label: 'TVA 19% (repli historique)',
+  kind: 'VAT',
+  calc_type: 'PERCENT',
+  rate: 19,
+  fixed_amount: null,
+  base: 'LINE_GROSS',
+  price_includes: 1,
+  in_vat_base: 0,
+  active: 1,
+  effective_from: null,
+  effective_to: null
+};
+
+export interface SaleTaxLineInput {
+  id: string;
+  product_id?: string | null;
+  line_total: number;
+  tax_profile_id?: string | null;
+}
+
+export interface SaleTaxLineResult extends SaleTaxLineInput {
+  tax_profile_id: string | null;
+  tax_profile_code: string | null;
+  discount_allocated: number;
+  net_total: number;
+  tax_total: number;
+  tax_breakdown_json: string;
+}
+
+export interface SaleTaxSummary {
+  lines: SaleTaxLineResult[];
+  subtotal_ht: number;
+  tva_amount: number;
+  total_ttc: number;
+  tva_rate: number;
+  tax_breakdown: Array<TaxLineComponentResult & { base: number }>;
+  tax_breakdown_json: string;
+}
+
 /**
- * Computes one line whose entered amount follows the profile's inclusion
- * convention.
- *
- * Supported shapes (B2 scope):
- *  - no component;
- *  - one price-included percentage VAT;
- *  - percentage components added on the net, optionally with `in_vat_base`.
- *
- * Fixed/discount/cascading combinations are rejected rather than guessed; B3
- * widens this after the legal base rules are signed off.
+ * Delegates one-line math to the shared browser/server module. Kept as a named
+ * export because the tax configuration routes and tests use it directly.
  */
 export function calculateLineTax(
   amount: number,
   profile: TaxProfile | null,
   date = new Date().toISOString().slice(0, 10)
 ): TaxLineResult {
-  const gross = round3(amount);
-  if (!profile || profile.components.length === 0) {
-    return {
-      net: gross,
-      total: gross,
-      tax_total: 0,
-      components: []
-    };
+  return computeLineTax(amount, profile?.components ?? [], date);
+}
+
+function saleComponentsForProfile(
+  profile: TaxProfile | null,
+  date: string
+): { components: TaxComponentLike[]; profileCode: string | null } {
+  if (!profile) {
+    return { components: [LEGACY_19], profileCode: 'LEGACY_19' };
   }
 
-  const components = profile.components.filter(c => isEffectiveOn(c, date));
-  if (components.length === 0) {
-    return { net: gross, total: gross, tax_total: 0, components: [] };
-  }
-
-  if (components.some(c => c.calc_type === 'FIXED')) {
-    throw new TaxConfigurationError(
+  const active = profile.components.filter(component => isEffectiveOn(component, date));
+  const nonVat = active.filter(component => component.kind !== 'VAT');
+  if (nonVat.length > 0) {
+    throw new TaxCalculationError(
       422,
-      'Les taxes fixes (timbre) se calculent au niveau du document, pas de la ligne.'
+      `Les taxes autres que la TVA ne sont pas encore activées à la caisse (${nonVat
+        .map(component => component.code)
+        .join(', ')}). Configurez uniquement des composants TVA pour les profils de vente.`
     );
   }
 
-  const included = components.filter(c => c.price_includes === 1);
-  const added = components.filter(c => c.price_includes === 0);
-
-  if (included.length > 1) {
-    throw new TaxConfigurationError(
+  const vat = active.filter(component => component.kind === 'VAT');
+  if (vat.length > 1) {
+    throw new TaxCalculationError(
       422,
-      'Plusieurs taxes incluses dans le prix ne sont pas encore prises en charge.'
+      'Un profil de vente ne peut contenir qu’un seul taux de TVA par ligne pour le moment.'
     );
   }
 
-  if (included.length === 1 && added.length > 0) {
-    throw new TaxConfigurationError(
-      422,
-      'Mélanger une taxe incluse et des taxes ajoutées n’est pas encore pris en charge.'
-    );
-  }
-
-  let net: number;
-  let includedComponent: TaxComponent | null = null;
-
-  if (included.length === 1) {
-    includedComponent = included[0];
-    if (includedComponent.base !== 'LINE_GROSS') {
-      throw new TaxConfigurationError(
+  if (vat.length === 1) {
+    const component = vat[0];
+    if (component.calc_type !== 'PERCENT') {
+      throw new TaxCalculationError(
         422,
-        'Une taxe incluse dans le prix doit utiliser la base LINE_GROSS.'
+        `La TVA ${component.code} doit être un pourcentage, pas un montant fixe.`
       );
     }
-    const rate = Number(includedComponent.rate) || 0;
-    net = round3(gross / (1 + rate / 100));
-    // Absorb the rounding of the extraction on the tax line, never on the net.
-  } else {
-    net = gross;
-  }
-
-  let runningBase = net;
-  let taxTotal = 0;
-  const results: TaxLineResult['components'] = [];
-
-  if (includedComponent) {
-    const rate = Number(includedComponent.rate) || 0;
-    const amount = round3(gross - net);
-    taxTotal = amount;
-    results.push({
-      component_id: includedComponent.id,
-      code: includedComponent.code,
-      label: includedComponent.label,
-      kind: includedComponent.kind,
-      rate,
-      amount
-    });
-  }
-
-  for (const component of added) {
-    const rate = Number(component.rate) || 0;
-    const base =
-      component.base === 'LINE_GROSS'
-        ? gross
-        : component.base === 'LINE_NET'
-        ? net
-        : runningBase;
-    const amount = round3((base * rate) / 100);
-    taxTotal = round3(taxTotal + amount);
-    results.push({
-      component_id: component.id,
-      code: component.code,
-      label: component.label,
-      kind: component.kind,
-      rate,
-      amount
-    });
-    if (component.in_vat_base === 1) {
-      runningBase = round3(runningBase + amount);
+    if (component.price_includes !== 1 || component.base !== 'LINE_GROSS') {
+      throw new TaxCalculationError(
+        422,
+        `La TVA ${component.code} doit être incluse dans le prix TTC (base LINE_GROSS).`
+      );
     }
   }
 
+  return { components: vat, profileCode: profile.code };
+}
+
+/**
+ * Authoritative sale tax computation.
+ *
+ * The line totals are TTC and already include line discounts. A document-level
+ * discount is allocated pro rata in whole millimes, then each line's VAT is
+ * extracted from its discounted TTC. Prices are never increased by tax here.
+ */
+export function computeSaleTax(
+  db: DatabaseType,
+  items: SaleTaxLineInput[],
+  globalDiscount: number,
+  date = new Date().toISOString().slice(0, 10)
+): SaleTaxSummary {
+  const totals = items.map(item => round3(item.line_total));
+  const discounts = allocateDiscount(totals, globalDiscount);
+  const lines: SaleTaxLineResult[] = [];
+  const aggregate = new Map<
+    string,
+    TaxLineComponentResult & { base: number }
+  >();
+
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+    const discountedTotal = round3(totals[index] - discounts[index]);
+    const resolved = resolveSaleTaxProfile(db, item.product_id || null);
+    const { components, profileCode } = saleComponentsForProfile(resolved.profile, date);
+    const line = computeLineTax(discountedTotal, components, date);
+
+    for (const component of line.components) {
+      const key = `${component.kind}|${component.rate ?? 'fixed'}`;
+      const existing = aggregate.get(key);
+      if (existing) {
+        existing.amount = round3(existing.amount + component.amount);
+        existing.base = round3(existing.base + (line.net));
+      } else {
+        aggregate.set(key, {
+          ...component,
+          amount: round3(component.amount),
+          base: round3(line.net)
+        });
+      }
+    }
+
+    lines.push({
+      ...item,
+      tax_profile_id: resolved.profile?.id ?? null,
+      tax_profile_code: profileCode,
+      discount_allocated: discounts[index],
+      net_total: discountedTotal,
+      tax_total: line.tax_total,
+      tax_breakdown_json: JSON.stringify(line.components)
+    });
+  }
+
+  const taxBreakdown = [...aggregate.values()].map(component => ({
+    ...component,
+    amount: round3(component.amount),
+    base: round3(component.base)
+  }));
+  const subtotalHt = round3(
+    lines.reduce((sum, line) => sum + (line.net_total - line.tax_total), 0)
+  );
+  const tvaAmount = round3(lines.reduce((sum, line) => sum + line.tax_total, 0));
+  const totalTtc = round3(lines.reduce((sum, line) => sum + line.net_total, 0));
+
+  const expectedTotal = Math.max(
+    0,
+    round3(totals.reduce((sum, value) => sum + value, 0) - Number(globalDiscount))
+  );
+  if (Math.abs(totalTtc - expectedTotal) > 0.001) {
+    throw new Error(
+      `Incohérence de ventilation TVA: total ${totalTtc.toFixed(3)} DT, attendu ${expectedTotal.toFixed(3)} DT.`
+    );
+  }
+
+  const rates = [...new Set(taxBreakdown.map(component => component.rate))];
+  const tvaRate =
+    rates.length === 1 && rates[0] !== null ? Number(rates[0]) / 100 : 0;
+
   return {
-    net,
-    total: round3(net + taxTotal),
-    tax_total: taxTotal,
-    components: results
+    lines,
+    subtotal_ht: subtotalHt,
+    tva_amount: tvaAmount,
+    total_ttc: totalTtc,
+    tva_rate: tvaRate,
+    tax_breakdown: taxBreakdown,
+    tax_breakdown_json: JSON.stringify(taxBreakdown)
   };
 }

@@ -168,6 +168,7 @@ real filing. Do not "fix" it by guessing operation codes or bases.
 | --- | --- | --- | --- | --- |
 | 2026-11-18 | S1–S4 | Pinned September 2026 TEJ XSD archive and recorded checksums. Mirror source only; official confirmation still open. | JIBAYA download; archive contents inspected | Engineering (not a legal sign-off) |
 | 2026-11-18 | D14 | Disabled the legacy TEJ XML endpoints (`TEJ_EXPORT_NOT_COMPLIANT`) because the emitted `CertificatRetenueSource` does not validate against S1. UI now says "en attente". | Pinned XSD inspection | Engineering (safety guard) |
+| 2026-11-18 | B1–B9 | Implemented the per-line TTC tax mechanism, pro-rata global-discount allocation, frozen sale/refund breakdowns and rate-grouped receipts. Rates, bases, rounding and mixed-tax policy remain **UNVERIFIED**; this is an engineering implementation, not a tax opinion. | Code + tests | Engineering (provisional) |
 
 ## Implementation guardrails until sign-off
 

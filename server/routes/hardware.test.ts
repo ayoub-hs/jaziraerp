@@ -163,6 +163,28 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
     expect(buffer[1]).toBe(0x40);
   });
 
+  it('prints each VAT rate from the frozen breakdown instead of a hard-coded 19%', () => {
+    const sale = {
+      receipt_number: 'REC-TAX-1',
+      date: new Date().toISOString(),
+      customer_name: 'Client Mixte',
+      items: [{ catalog_product_name: 'Article', quantity: 1, unit_price: 2.260, line_total: 2.260 }],
+      subtotal_ht: 2.000,
+      tva_rate: 0,
+      tva_amount: 0.260,
+      tax_breakdown: [
+        { kind: 'VAT', rate: 7, amount: 0.070 },
+        { kind: 'VAT', rate: 19, amount: 0.190 }
+      ],
+      total_ttc: 2.260,
+      cash_paid: 2.260
+    };
+
+    const text = buildReceiptEscPosBuffer(sale).toString('latin1');
+    expect(text).toContain('TVA (7%):');
+    expect(text).toContain('TVA (19%):');
+  });
+
   it('builds ESC/POS buffer with line discount and global discount', () => {
     const discountedSale = {
       receipt_number: 'REC-TEST-DISC',

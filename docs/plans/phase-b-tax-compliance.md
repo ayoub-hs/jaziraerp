@@ -58,21 +58,20 @@ missing default falls back to the draft 19% profile and never crashes checkout.
 
 ### B3 — Tax calculation engine and sales
 
-- Resolve a profile per sale line (SKU profile, otherwise default sale profile).
-- Support percent and fixed components, price-included and added-on bases,
-  document-level fixed components (timbre), and multiple VAT rates.
-- Persist a frozen breakdown on `sales` and `sale_items`
-  (`tax_breakdown_json`), including component code, rate, base, amount.
-- Replace `calculateTaxBreakdown(totalTTC, 0.19)` in the sale service, sync and
-  receipts with the engine. Keep the 3-decimal reconciliation invariant:
-  `sum(net) + sum(tax) == total`.
-- Receipts/invoices print VAT totals grouped by rate, not a hard-coded 19%.
-- Global discounts allocate pro rata and are rounded once, at the document
-  level.
+**Status:** implemented (provisional; rates/base/rounding still `DRAFT`).
 
-**Acceptance:** golden tests for 19/13/7/mixed baskets, fixed timbre, inclusive
-and exclusive components; existing 19%-only tests stay green; totals reconcile
-to the millime.
+- Shared pure engine in `shared/tax.ts`, used by the server and the POS cart.
+- Per-line VAT is extracted from the TTC line after a pro-rata global-discount
+  allocation; the result is frozen on `sale_items` and `sales`.
+- Receipts print one VAT line per rate from the frozen breakdown; legacy rows
+  fall back to 19%.
+- Refunds store `refunded_ht`, `refunded_tva` and their own breakdown.
+- Checkout accepts only VAT components for now; FODEC/excise/timbre and other
+  added taxes return a clear `422` until B4.
+
+**Acceptance:** mixed 19/7 baskets, a 0.100 DT global discount and a full refund
+pass with `sum(net) + sum(tax) == total`; existing 19%-only tests stay green;
+legacy rows still print and refund at 19%.
 
 ### B4 — Purchases, landed cost and input tax
 

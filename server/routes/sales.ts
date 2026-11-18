@@ -7,6 +7,7 @@ import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
 import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { allocateDiscount } from '../../shared/tax.js';
 import {
   SaleError,
   createSale,
@@ -127,6 +128,24 @@ salesRouter.get('/', (req: Request, res: Response) => {
   res.json(sales);
 });
 
+function parseTaxBreakdown(raw: unknown): any[] {
+  if (Array.isArray(raw)) return raw;
+  if (typeof raw !== 'string' || raw.trim() === '') return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function formatTaxRateLabel(rate: unknown): string {
+  const value = Number(rate);
+  if (!Number.isFinite(value)) return '0%';
+  const percent = value * 100;
+  return `${Number.isInteger(percent) ? percent : percent.toFixed(2)}%`;
+}
+
 // GET /api/sales/:id - get single sale with full receipt & A4 invoice breakdown
 salesRouter.get('/:id', (req: Request, res: Response) => {
   const db = getDb();
@@ -153,6 +172,15 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
     WHERE si.sale_id = ?
   `).all(sale.id);
 
+  const taxBreakdown = parseTaxBreakdown(sale.tax_breakdown_json);
+  const vatRateCount = new Set(
+    taxBreakdown
+      .filter((component: any) => component.kind === 'VAT')
+      .map((component: any) => component.rate)
+  ).size;
+  const taxRateLabel =
+    vatRateCount > 1 ? 'MULTI' : formatTaxRateLabel(sale.tva_rate);
+
   const mappedItems = items.map((si: any) => {
     const priceDiffers = (si.catalog_unit_price !== null && si.catalog_unit_price !== undefined)
       ? round3(Number(si.unit_price)) !== round3(Number(si.catalog_unit_price))
@@ -166,7 +194,8 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
       overridden: isOverridden,
       name: si.is_quick_add ? si.quick_add_name : (si.catalog_product_name || 'Article'),
       description: si.is_quick_add ? si.quick_add_name : (si.catalog_product_name || 'Article'),
-      total_line: si.line_total
+      total_line: si.line_total,
+      tax_breakdown: parseTaxBreakdown(si.tax_breakdown_json)
     };
   });
 
@@ -200,8 +229,9 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
       total_line: i.line_total
     })),
     subtotal_ht: sale.subtotal_ht,
-    tva_rate: '19%',
+    tva_rate: taxRateLabel,
     tva_amount: sale.tva_amount,
+    tax_breakdown: taxBreakdown,
     total_discount: sale.total_discount || 0,
     total_ttc: sale.total_ttc,
     cash_paid: sale.cash_paid,
@@ -220,6 +250,7 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
 
   res.json({
     ...sale,
+    tax_breakdown: taxBreakdown,
     debt_ticket: debtTicket ?? null,
     delivery_note: deliveryNote ?? null,
     items: mappedItems,
@@ -589,29 +620,13 @@ export function suggestRefundAllocation(
 }
 
 export function computeNetLineTotals(allSaleItems: any[], globalDiscount: number): Map<string, number> {
-  const subtotal = round3(allSaleItems.reduce((sum, item) => sum + (Number(item.line_total) || 0), 0));
+  const lineTotals = allSaleItems.map(item => round3(Number(item.line_total) || 0));
+  const discounts = allocateDiscount(lineTotals, globalDiscount);
   const netLineTotals = new Map<string, number>();
 
-  if (globalDiscount <= 0 || subtotal <= 0) {
-    for (const item of allSaleItems) {
-      netLineTotals.set(item.id, round3(Number(item.line_total) || 0));
-    }
-  } else {
-    let allocatedDiscountSum = 0;
-    for (let i = 0; i < allSaleItems.length; i++) {
-      const item = allSaleItems[i];
-      const lineTotal = round3(Number(item.line_total) || 0);
-      let lineDiscount: number;
-      if (i === allSaleItems.length - 1) {
-        lineDiscount = round3(globalDiscount - allocatedDiscountSum);
-      } else {
-        lineDiscount = round3(globalDiscount * (lineTotal / subtotal));
-        allocatedDiscountSum = addMoney(allocatedDiscountSum, lineDiscount);
-      }
-      const netLineTotal = Math.max(0, round3(lineTotal - lineDiscount));
-      netLineTotals.set(item.id, netLineTotal);
-    }
-  }
+  allSaleItems.forEach((item, index) => {
+    netLineTotals.set(item.id, round3(lineTotals[index] - discounts[index]));
+  });
 
   return netLineTotals;
 }
@@ -745,6 +760,99 @@ export function previewRefund(saleId: string, req: Request, res: Response) {
   });
 }
 
+function computeRefundTax(
+  processedItems: Array<{ sale_item: any; amount_refunded: number }>
+): {
+  refunded_ht: number;
+  refunded_tva: number;
+  tax_breakdown: any[];
+  tax_breakdown_json: string;
+} {
+  let refundedHt = 0;
+  let refundedTva = 0;
+  const aggregate = new Map<string, any>();
+
+  for (const entry of processedItems) {
+    const amount = round3(entry.amount_refunded);
+    const saleItem = entry.sale_item || {};
+    const netTotal = Number(saleItem.net_total);
+    const taxTotal = Number(saleItem.tax_total);
+    const storedBreakdown = parseTaxBreakdown(saleItem.tax_breakdown_json);
+
+    if (Number.isFinite(netTotal) && netTotal > 0 && Number.isFinite(taxTotal)) {
+      const ratio = Math.min(1, amount / netTotal);
+      const components = storedBreakdown.length > 0
+        ? storedBreakdown.map((component: any) => ({
+            ...component,
+            amount: round3((Number(component.amount) || 0) * ratio)
+          }))
+        : [{
+            component_id: 'tax-component-legacy-19',
+            code: 'TVA_LEGACY_19',
+            label: 'TVA 19% (repli historique)',
+            kind: 'VAT',
+            rate: 19,
+            amount: round3(taxTotal * ratio)
+          }];
+
+      const taxForLine = round3(
+        components.reduce((sum: number, component: any) => sum + (Number(component.amount) || 0), 0)
+      );
+      refundedHt = round3(refundedHt + (amount - taxForLine));
+      refundedTva = round3(refundedTva + taxForLine);
+
+      for (const component of components) {
+        const key = `${component.kind}|${component.rate ?? 'fixed'}`;
+        const existing = aggregate.get(key);
+        if (existing) {
+          existing.amount = round3(existing.amount + (Number(component.amount) || 0));
+          existing.base = round3(existing.base + (amount - taxForLine));
+        } else {
+          aggregate.set(key, {
+            component_id: component.component_id || component.code,
+            code: component.code,
+            label: component.label,
+            kind: component.kind,
+            rate: component.rate ?? null,
+            amount: round3(Number(component.amount) || 0),
+            base: round3(amount - taxForLine)
+          });
+        }
+      }
+    } else {
+      // Legacy rows predate the frozen breakdown: preserve the 19% extraction.
+      const ht = round3(amount / 1.19);
+      const tva = round3(amount - ht);
+      refundedHt = round3(refundedHt + ht);
+      refundedTva = round3(refundedTva + tva);
+      const key = 'VAT|19';
+      const existing = aggregate.get(key);
+      if (existing) {
+        existing.amount = round3(existing.amount + tva);
+        existing.base = round3(existing.base + ht);
+      } else {
+        aggregate.set(key, {
+          component_id: 'tax-component-legacy-19',
+          code: 'TVA_LEGACY_19',
+          label: 'TVA 19% (repli historique)',
+          kind: 'VAT',
+          rate: 19,
+          amount: tva,
+          base: ht
+        });
+      }
+    }
+  }
+
+  const taxBreakdown = [...aggregate.values()];
+  return {
+    refunded_ht: refundedHt,
+    refunded_tva: refundedTva,
+    tax_breakdown: taxBreakdown,
+    tax_breakdown_json: JSON.stringify(taxBreakdown)
+  };
+}
+
 // Process line-item partial or full refund
 export function processRefund(saleId: string, req: Request, res: Response) {
   const {
@@ -855,6 +963,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
 
   const totalRefunded = calc.totalRefunded;
   const processedRefundItems = calc.processedItems;
+  const refundTax = computeRefundTax(processedRefundItems);
 
   const capacities = computeRefundCapacities(db, sale);
 
@@ -1008,6 +1117,9 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     sale_id: sale.id,
     date,
     total_refunded: totalRefunded,
+    refunded_ht: refundTax.refunded_ht,
+    refunded_tva: refundTax.refunded_tva,
+    tax_breakdown: refundTax.tax_breakdown,
     cash_refunded: cashPayout,
     wallet_refunded: walletPayout,
     credit_reduced: creditReduction,
@@ -1028,8 +1140,9 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       INSERT INTO refunds (
         id, refund_number, sale_id, date, total_refunded,
         cash_refunded, wallet_refunded, credit_reduced,
+        refunded_ht, refunded_tva, tax_breakdown_json,
         reason, session_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       refundId,
       refundNumber,
@@ -1039,6 +1152,9 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       cashPayout,
       walletPayout,
       creditReduction,
+      refundTax.refunded_ht,
+      refundTax.refunded_tva,
+      refundTax.tax_breakdown_json,
       reason,
       session ? session.id : null,
       now

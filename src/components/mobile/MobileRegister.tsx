@@ -369,6 +369,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
         {
           cart_item_id: 'mob_' + Date.now() + '_' + Math.random(),
           product_id: product.id,
+          tax_profile_id: product.tax_profile_id || null,
           name: product.name,
           size_label: product.size_label,
           barcode: product.barcode,
@@ -1877,7 +1878,9 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             })),
             total_discount: tender.total_discount !== undefined ? tender.total_discount : saleDiscount,
             subtotal_ht: totals.subtotalHT,
+            tva_rate: totals.tvaRate,
             tva_amount: totals.tvaAmount,
+            tax_breakdown: totals.taxBreakdown,
             total_ttc: totals.totalTTC,
             cash_paid: tender.cash_paid,
             cash_tendered: tender.cash_tendered !== undefined ? tender.cash_tendered : tender.cash_paid,

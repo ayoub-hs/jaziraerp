@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { isUniqueViolation } from '../db/index.js';
-import { round3, addMoney, multiplyMoney, calculateTaxBreakdown } from '../utils/money.js';
+import { round3, addMoney, multiplyMoney } from '../utils/money.js';
+import { computeSaleTax, TaxCalculationError } from './taxService.js';
 import { calculateContainersNeeded } from '../utils/container.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { validateSalePayment } from '../utils/payments.js';
@@ -140,8 +141,18 @@ export interface CreateSaleResult {
   date: string;
   customer_id: string | null;
   subtotal_ht: number;
+  tva_rate: number;
   tva_amount: number;
   total_ttc: number;
+  tax_breakdown: Array<{
+    component_id: string;
+    code: string;
+    label: string;
+    kind: string;
+    rate: number | null;
+    amount: number;
+    base: number;
+  }>;
   cash_paid: number;
   check_paid: number;
   card_paid: number;
@@ -366,8 +377,28 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
   }
 
   const globalDiscount = round3(Number(total_discount) || 0);
-  const totalTTC = Math.max(0, round3(computedSubtotal - globalDiscount));
-  const taxBreakdown = calculateTaxBreakdown(totalTTC, 0.19);
+  let taxSummary;
+  try {
+    taxSummary = computeSaleTax(db, processedItems, globalDiscount, date.slice(0, 10));
+  } catch (err) {
+    if (err instanceof TaxCalculationError) {
+      throw new SaleError(err.status, { error: err.message });
+    }
+    throw err;
+  }
+  const totalTTC = taxSummary.total_ttc;
+  for (let index = 0; index < processedItems.length; index++) {
+    const line = taxSummary.lines[index];
+    processedItems[index] = {
+      ...processedItems[index],
+      tax_profile_id: line.tax_profile_id,
+      tax_profile_code: line.tax_profile_code,
+      discount_allocated: line.discount_allocated,
+      net_total: line.net_total,
+      tax_total: line.tax_total,
+      tax_breakdown_json: line.tax_breakdown_json
+    };
+  }
 
   // 2. Validate Payment Breakdown (shared with offline sync flush)
   const payment = validateSalePayment({
@@ -452,9 +483,11 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     session_id: session_id || null,
     date,
     customer_id,
-    subtotal_ht: taxBreakdown.subtotalHT,
-    tva_amount: taxBreakdown.tvaAmount,
-    total_ttc: totalTTC,
+    subtotal_ht: taxSummary.subtotal_ht,
+    tva_rate: taxSummary.tva_rate,
+    tva_amount: taxSummary.tva_amount,
+    total_ttc: taxSummary.total_ttc,
+    tax_breakdown: taxSummary.tax_breakdown,
     cash_paid: cashAmount,
     check_paid: checkAmount,
     card_paid: cardAmount,
@@ -486,9 +519,11 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
       session_id: session_id || null,
       date,
       customer_id,
-      subtotal_ht: taxBreakdown.subtotalHT,
-      tva_amount: taxBreakdown.tvaAmount,
-      total_ttc: totalTTC,
+      subtotal_ht: taxSummary.subtotal_ht,
+      tva_rate: taxSummary.tva_rate,
+      tva_amount: taxSummary.tva_amount,
+      total_ttc: taxSummary.total_ttc,
+      tax_breakdown: taxSummary.tax_breakdown,
       cash_paid: cashAmount,
       check_paid: checkAmount,
       card_paid: cardAmount,
@@ -542,18 +577,18 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
         traite_number, traite_bank, traite_due_date,
         transfer_reference, transfer_bank, transfer_status,
         cashier_id, cashier_name,
-        status, synced_from_client_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?)
+        status, synced_from_client_id, tax_breakdown_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?)
     `).run(
       saleId,
       receiptNumber,
       session_id || null,
       date,
       customer_id || null,
-      taxBreakdown.subtotalHT,
-      0.19,
-      taxBreakdown.tvaAmount,
-      totalTTC,
+      taxSummary.subtotal_ht,
+      taxSummary.tva_rate,
+      taxSummary.tva_amount,
+      taxSummary.total_ttc,
       globalDiscount,
       cashAmount,
       checkAmount,
@@ -575,6 +610,7 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
       resolvedCashierId,
       resolvedCashierName,
       null,
+      taxSummary.tax_breakdown_json,
       now
     );
 
@@ -657,8 +693,9 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
         id, sale_id, product_id, is_quick_add, quick_add_name,
         pack_size_id, pack_multiplier, quantity, quantity_refunded,
         base_stock_deducted, unit_price, catalog_unit_price, overridden,
-        discount_amount, line_total
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        discount_amount, line_total,
+        tax_profile_id, discount_allocated, net_total, tax_total, tax_breakdown_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
@@ -677,7 +714,12 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
         item.catalog_unit_price,
         item.overridden ? 1 : 0,
         item.discount_amount,
-        item.line_total
+        item.line_total,
+        item.tax_profile_id,
+        item.discount_allocated,
+        item.net_total,
+        item.tax_total,
+        item.tax_breakdown_json
       );
     }
 

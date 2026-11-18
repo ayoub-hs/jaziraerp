@@ -330,7 +330,7 @@ describe('Reports API Endpoints', () => {
     const sale1 = sale1Res.body.sale;
 
     // 3. Sale 2 for Customer 2: 2 items of 20.000 DT = 40.000 DT TTC
-    // HT = round3(40 / 1.19) = 33.613, TVA = 6.387
+    // Per-line 19%: HT = 2 × round3(20 / 1.19) = 33.614, TVA = 6.386
     const sale2Res = await request(app).post('/api/sales').send({
       customer_id: cust2.id,
       date: '2026-09-10T11:00:00Z',
@@ -338,9 +338,9 @@ describe('Reports API Endpoints', () => {
         { is_quick_add: 1, quick_add_name: 'Item D', quantity: 1, unit_price: 20.000 },
         { is_quick_add: 1, quick_add_name: 'Item E', quantity: 1, unit_price: 20.000 }
       ],
-      subtotal_ht: 33.613,
+      subtotal_ht: 33.614,
       tva_rate: 0.19,
-      tva_amount: 6.387,
+      tva_amount: 6.386,
       total_ttc: 40.000,
       cash_paid: 40.000
     });
@@ -405,8 +405,8 @@ describe('Reports API Endpoints', () => {
     // Net HT + Net TVA == Net TTC
     expect(rowCust2.net_ht + rowCust2.net_tva).toBe(rowCust2.net_ttc);
     expect(rowCust2.total_ht + rowCust2.total_tva).toBe(rowCust2.total_ttc);
-    expect(rowCust2.net_ht).toBe(16.806); // 33.613 - 16.807 = 16.806
-    expect(rowCust2.net_tva).toBe(3.194); // 6.387 - 3.193 = 3.194
+    expect(rowCust2.net_ht).toBe(16.807); // 33.614 - 16.807 = 16.807 (per-line rounding)
+    expect(rowCust2.net_tva).toBe(3.193); // 6.386 - 3.193 = 3.193
 
     // Check summary in sales-by-customer
     const custSummary = custReport.body.summary;

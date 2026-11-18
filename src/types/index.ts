@@ -94,6 +94,36 @@ export interface TaxProfile {
   is_default_purchase?: boolean;
 }
 
+export interface TaxCatalogComponent {
+  id: string;
+  code: string;
+  label: string;
+  kind: TaxKind;
+  calc_type: TaxCalcType;
+  rate: number | null;
+  fixed_amount: number | null;
+  base: TaxBase;
+  price_includes: number;
+  in_vat_base: number;
+  active: number;
+  effective_from?: string | null;
+  effective_to?: string | null;
+}
+
+export interface TaxCatalogProfile {
+  id: string;
+  code: string;
+  label: string;
+  applies_to: 'SALE' | 'PURCHASE';
+  active: number;
+  components: TaxCatalogComponent[];
+}
+
+export interface TaxCatalog {
+  default_sale_tax_profile_id: string | null;
+  profiles: TaxCatalogProfile[];
+}
+
 export interface TaxProductRow {
   id: string;
   name: string;
@@ -174,6 +204,7 @@ export interface ProductFamily {
 export interface CartItem {
   cart_item_id: string;
   product_id?: string;
+  tax_profile_id?: string | null;
   name: string;
   size_label?: string | null;
   barcode?: string | null;
@@ -319,6 +350,15 @@ export interface SaleSummary {
   tva_rate: number;
   tva_amount: number;
   total_ttc: number;
+  tax_breakdown?: Array<{
+    component_id?: string;
+    code?: string;
+    label?: string;
+    kind: 'VAT' | 'FODEC' | 'EXCISE' | 'TIMBRE' | 'WITHHOLDING' | 'VAT_RETENTION' | string;
+    rate: number | null;
+    amount: number;
+    base?: number;
+  }>;
   total_discount?: number;
   cash_paid: number;
   check_paid?: number;

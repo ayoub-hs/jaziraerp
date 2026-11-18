@@ -5,6 +5,29 @@ import { getShopInfo } from '../shopInfo.js';
 export const ESC = 0x1b;
 export const GS = 0x1d;
 
+function saleVatLines(sale: SaleSummary): Array<{ rate: number; amount: number }> {
+  const breakdown = Array.isArray(sale.tax_breakdown)
+    ? sale.tax_breakdown.filter(component => component.kind === 'VAT')
+    : [];
+  if (breakdown.length > 0) {
+    return breakdown.map(component => ({
+      rate: Number(component.rate) || 0,
+      amount: Number(component.amount) || 0
+    }));
+  }
+  const rate = Number(sale.tva_rate);
+  return [
+    {
+      rate: Number.isFinite(rate) && rate > 0 && rate <= 1 ? rate * 100 : 19,
+      amount: Number(sale.tva_amount) || 0
+    }
+  ];
+}
+
+function formatVatRate(rate: number): string {
+  return Number.isInteger(rate) ? String(rate) : rate.toFixed(2);
+}
+
 /**
  * Standard Cash Drawer kick pulse command (ESC p m t1 t2)
  * Sends a 50ms pulse to pin 2 or pin 5 (standard RJ11 / RJ12 cash drawer)
@@ -202,9 +225,10 @@ export function buildReceiptEscPos(
   builder.divider('-');
 
   // Totals
-  builder
-    .twoColumns('Subtotal HT:', formatMoney(sale.subtotal_ht))
-    .twoColumns('TVA (19%):', formatMoney(sale.tva_amount));
+  builder.twoColumns('Subtotal HT:', formatMoney(sale.subtotal_ht));
+  for (const vat of saleVatLines(sale)) {
+    builder.twoColumns(`TVA (${formatVatRate(vat.rate)}%):`, formatMoney(vat.amount));
+  }
 
   const globalDiscount = Number(sale.total_discount) || 0;
   if (globalDiscount > 0) {

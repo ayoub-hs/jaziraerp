@@ -27,6 +27,7 @@ import { webBluetoothPrinter } from './services/hardware/webbluetooth.js';
 import { webSerialDrawer } from './services/hardware/webserial.js';
 import { authService } from './services/authService.js';
 import { fetchShopInfo } from './services/shopInfo.js';
+import { refreshTaxCatalog } from './services/taxCatalog.js';
 import { getCashierSession } from './services/adminSession.js';
 import { getServerUrl, isNativeApp } from './services/serverUrl.js';
 import { ServerSetup } from './components/shared/ServerSetup.js';
@@ -123,6 +124,9 @@ export default function App() {
         setIsShopInfoLoaded(true);
       })
       .catch(() => setIsShopInfoLoaded(true));
+    refreshTaxCatalog().catch(() => {
+      // Offline: keep the cached catalogue or fall back to 19%.
+    });
 
     const checkScheduledCashier = () => {
       fetch('/api/cashiers/active-scheduled')

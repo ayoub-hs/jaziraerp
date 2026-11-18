@@ -171,6 +171,15 @@ export function getDb(customPath?: string): DatabaseType {
   db.exec(schemaSql);
   // Existing databases predate the tax profile link on products.
   ensureColumn('products', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
+  ensureColumn('sales', 'tax_breakdown_json', 'TEXT');
+  ensureColumn('sale_items', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
+  ensureColumn('sale_items', 'discount_allocated', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sale_items', 'net_total', 'REAL');
+  ensureColumn('sale_items', 'tax_total', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sale_items', 'tax_breakdown_json', 'TEXT');
+  ensureColumn('refunds', 'refunded_ht', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('refunds', 'refunded_tva', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('refunds', 'tax_breakdown_json', 'TEXT');
   seedTaxDefaults(db);
 
   // A PROCESSING idempotency row can only survive a crash: business writes and
