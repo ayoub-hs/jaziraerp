@@ -1,18 +1,29 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Settings, Save, CheckCircle2, AlertCircle, RefreshCw, Store, KeyRound, HardDrive, FolderCheck, DownloadCloud, Truck, Copy, BookOpen, Utensils, FlaskConical, ShoppingBag, Check, Layers, Landmark, Calculator } from 'lucide-react';
+import { Settings, Save, CheckCircle2, AlertCircle, RefreshCw, Store, KeyRound, HardDrive, FolderCheck, DownloadCloud, Truck, Copy, BookOpen, FlaskConical, ShoppingBag, Check, Layers, Landmark, Calculator } from 'lucide-react';
 import { getShopInfo, setCachedShopInfo, type ShopInfo } from '../../services/shopInfo.js';
 import { AuthCredentialsModal } from '../shared/AuthCredentialsModal.js';
 import { authService } from '../../services/authService.js';
 import { DeliveryZonesSettings } from './DeliveryZonesSettings.js';
-import { 
-  getEnabledModules, 
-  saveEnabledModules, 
-  MODULE_PRESETS, 
-  MODULE_LABELS, 
-  ALL_MODULES, 
-  type ERPModule, 
-  type BusinessPreset 
+import {
+  getEnabledModules,
+  saveEnabledModules,
+  MODULE_LABELS,
+  ALL_MODULES,
+  PRESET_IDS,
+  PRESET_LABELS,
+  presetForModules,
+  presetModules,
+  type ERPModule,
+  type BusinessPreset
 } from '../../services/modules.js';
+
+const PRESET_ICONS: Record<BusinessPreset, React.ComponentType<{ className?: string }>> = {
+  STORE: ShoppingBag,
+  MANUFACTURING: FlaskConical,
+  BOOKSHOP: BookOpen,
+  RESELLER: Truck,
+  ALL: Layers
+};
 
 export const ShopSettingsPanel: React.FC = () => {
   const [shopName, setShopName] = useState('');
@@ -20,10 +31,15 @@ export const ShopSettingsPanel: React.FC = () => {
   const [shopAddress, setShopAddress] = useState('');
   const [shopPhone, setShopPhone] = useState('');
   const [taxId, setTaxId] = useState('');
-  const [organizationType, setOrganizationType] = useState('DETERGENT');
   const [defaultRetailMarkup, setDefaultRetailMarkup] = useState('');
   const [defaultWholesaleMarkup, setDefaultWholesaleMarkup] = useState('');
   const [enabledModules, setEnabledModules] = useState<ERPModule[]>(() => getEnabledModules());
+  const activePreset = presetForModules(enabledModules);
+  const profileLabel = enabledModules.length === 0
+    ? 'Caisse seulement'
+    : activePreset
+    ? PRESET_LABELS[activePreset]
+    : 'Personnalisé';
 
   // Service & Delivery Presets
   const [defaultDeliveryFee, setDefaultDeliveryFee] = useState('7.000');
@@ -77,7 +93,6 @@ export const ShopSettingsPanel: React.FC = () => {
       setShopAddress(cached.shop_address);
       setShopPhone(cached.shop_phone);
       setTaxId(cached.tax_id);
-      setOrganizationType(cached.organization_type || 'DETERGENT');
       setDefaultRetailMarkup(cached.default_retail_markup_percent || '');
       setDefaultWholesaleMarkup(cached.default_wholesale_markup_percent || '');
 
@@ -89,7 +104,6 @@ export const ShopSettingsPanel: React.FC = () => {
         setShopAddress(data.shop_address);
         setShopPhone(data.shop_phone);
         setTaxId(data.tax_id);
-        setOrganizationType(data.organization_type || 'DETERGENT');
         setDefaultRetailMarkup(data.default_retail_markup_percent || '');
         setDefaultWholesaleMarkup(data.default_wholesale_markup_percent || '');
         if (data.enabled_modules) {
@@ -122,16 +136,9 @@ export const ShopSettingsPanel: React.FC = () => {
   };
 
   const handleApplyPreset = (preset: BusinessPreset) => {
-    const mods = MODULE_PRESETS[preset];
+    const mods = presetModules(preset);
     setEnabledModules(mods);
-    saveEnabledModules(mods);
-
-    if (preset === 'STORE') setOrganizationType('GENERAL');
-    else if (preset === 'MANUFACTURING') setOrganizationType('DETERGENT');
-    else if (preset === 'BOOKSHOP') setOrganizationType('LIBRARY');
-    else if (preset === 'RESELLER') setOrganizationType('GENERAL');
-    else if (preset === 'RESTAURANT') setOrganizationType('RESTAURANT');
-    else if (preset === 'ALL') setOrganizationType('DETERGENT');
+    saveEnabledModules(mods, preset);
   };
 
   const handleToggleModule = (mod: ERPModule) => {
@@ -157,7 +164,6 @@ export const ShopSettingsPanel: React.FC = () => {
         shop_address: shopAddress,
         shop_phone: shopPhone,
         tax_id: taxId,
-        organization_type: organizationType,
         default_retail_markup_percent: defaultRetailMarkup,
         default_wholesale_markup_percent: defaultWholesaleMarkup,
         enabled_modules: JSON.stringify(enabledModules)
@@ -194,7 +200,6 @@ export const ShopSettingsPanel: React.FC = () => {
       setShopAddress(saved.shop_address);
       setShopPhone(saved.shop_phone);
       setTaxId(saved.tax_id);
-      setOrganizationType(saved.organization_type || 'DETERGENT');
       setDefaultRetailMarkup(saved.default_retail_markup_percent || '');
       setDefaultWholesaleMarkup(saved.default_wholesale_markup_percent || '');
       setCachedShopInfo(saved);
@@ -340,12 +345,17 @@ export const ShopSettingsPanel: React.FC = () => {
                 <span>Modules & Métier (Architecture Modulaire Multi-usages)</span>
               </h2>
               <p className="text-pos-badge text-on-surface-variant mt-0.5">
-                Activez ou désactivez les fonctionnalités selon votre activité (Boutique, Usine, Librairie, Grossiste, Restauration).
+                La caisse, le stock, les achats, les clients et les documents restent toujours actifs. Activez les modules métier selon votre activité.
               </p>
             </div>
-            <span className="text-[10px] font-mono font-bold bg-primary/10 text-primary border border-primary/25 px-2 py-0.5 rounded-full">
-              {enabledModules.length} / {ALL_MODULES.length} modules actifs
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-mono font-bold bg-primary/10 text-primary border border-primary/25 px-2 py-0.5 rounded-full">
+                {enabledModules.length} / {ALL_MODULES.length} modules actifs
+              </span>
+              <span className="text-[10px] font-mono font-bold bg-surface-container border border-surface-container-highest/60 text-on-surface-variant px-2 py-0.5 rounded-full">
+                Profil : {profileLabel}
+              </span>
+            </div>
           </div>
 
           {/* Quick Business Presets */}
@@ -353,25 +363,18 @@ export const ShopSettingsPanel: React.FC = () => {
             <label className="block text-[10px] font-bold text-on-surface-variant uppercase tracking-wider mb-2">
               Profils & Préréglages Métier Rapides
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-              {[
-                { id: 'STORE', label: 'Boutique & Détail', icon: ShoppingBag },
-                { id: 'MANUFACTURING', label: 'Fabrication & Chimie', icon: FlaskConical },
-                { id: 'BOOKSHOP', label: 'Librairie & Copie', icon: BookOpen },
-                { id: 'RESELLER', label: 'Grossiste & B2B', icon: Truck },
-                { id: 'RESTAURANT', label: 'Restauration & Café', icon: Utensils },
-                { id: 'ALL', label: 'Tous les Modules', icon: Layers }
-              ].map(preset => {
-                const IconComp = preset.icon;
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+              {PRESET_IDS.map(presetId => {
+                const IconComp = PRESET_ICONS[presetId];
                 return (
                   <button
-                    key={preset.id}
+                    key={presetId}
                     type="button"
-                    onClick={() => handleApplyPreset(preset.id as BusinessPreset)}
+                    onClick={() => handleApplyPreset(presetId)}
                     className="p-2.5 rounded-xl border border-surface-container-highest/60 bg-surface-container hover:bg-surface-bright text-on-surface text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer group active:scale-[0.98]"
                   >
                     <IconComp className="w-4 h-4 text-primary group-hover:scale-110 transition-transform" />
-                    <span className="text-[11px] font-bold leading-tight">{preset.label}</span>
+                    <span className="text-[11px] font-bold leading-tight">{PRESET_LABELS[presetId]}</span>
                   </button>
                 );
               })}
@@ -423,85 +426,6 @@ export const ShopSettingsPanel: React.FC = () => {
               })}
             </div>
           </div>
-        </div>
-
-        {/* Organization Type / Business Sector */}
-        <div>
-          <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
-            Secteur d'activité / Type d'organisation *
-          </label>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-2">
-            {[
-              {
-                id: 'DETERGENT',
-                label: 'Fabrication & Détergents',
-                desc: 'Formules chimiques, vrac, BOM emballages, cuves et consignes de bidons.',
-                icon: FlaskConical
-              },
-              {
-                id: 'LIBRARY',
-                label: 'Librairie & Papeterie',
-                desc: 'Livres, ISBN, auteurs, éditeurs, comptoir photocopies et fournitures.',
-                icon: BookOpen
-              },
-              {
-                id: 'RESTAURANT',
-                label: 'Restaurant & Café',
-                desc: 'Service en salle & à emporter, gestion des tables et cartes de menus.',
-                icon: Utensils
-              },
-              {
-                id: 'GENERAL',
-                label: 'Commerce Général & Détail',
-                desc: 'Vente au détail et en gros standard sans modules spécifiques.',
-                icon: ShoppingBag
-              }
-            ].map(item => {
-              const IconComponent = item.icon;
-              const isSelected = organizationType === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setOrganizationType(item.id)}
-                  className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-start gap-2.5 ${
-                    isSelected
-                      ? 'bg-primary/10 border-primary text-on-surface shadow-[0_0_15px_rgba(16,185,129,0.15)] ring-1 ring-primary'
-                      : 'bg-surface-container-high border-surface-container-highest/60 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest/40'
-                  }`}
-                >
-                  <div className={`p-2 rounded-lg shrink-0 ${isSelected ? 'bg-primary text-slate-950 font-bold' : 'bg-surface-container text-on-surface-variant'}`}>
-                    <IconComponent className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-bold text-on-surface flex items-center justify-between">
-                      <span>{item.label}</span>
-                      {isSelected && <span className="text-[10px] font-extrabold text-primary uppercase">Actif</span>}
-                    </div>
-                    <p className="text-[11px] text-on-surface-variant mt-0.5 leading-snug">
-                      {item.desc}
-                    </p>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-          {/* Accessible Select */}
-          <select
-            aria-label="Secteur d'activité / Type d'organisation"
-            value={organizationType}
-            onChange={e => setOrganizationType(e.target.value)}
-            disabled={isLoading || isSaving}
-            className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary outline-none bg-surface-container-high text-on-surface cursor-pointer min-h-[44px]"
-          >
-            <option value="DETERGENT">Fabrication & Détergents (Formules, Emballages, Consignes)</option>
-            <option value="LIBRARY">Librairie & Papeterie (Livres, ISBN, Auteurs, Photocopies)</option>
-            <option value="RESTAURANT">Restaurant & Café (Service en salle, Tables, Menus)</option>
-            <option value="GENERAL">Commerce Général & Détail (Articles standard)</option>
-          </select>
-          <p className="text-pos-badge text-on-surface-variant/70 mt-1">
-            Adapte dynamiquement l'interface POS, les fiches articles et les onglets du Back-Office au secteur choisi.
-          </p>
         </div>
 
         {/* Shop Name */}
@@ -668,8 +592,8 @@ export const ShopSettingsPanel: React.FC = () => {
               />
             </div>
 
-            {/* Photocopies & Reprography are shown for Library / General, hidden for Detergent / Restaurant */}
-            {(organizationType === 'LIBRARY' || organizationType === 'GENERAL') ? (
+            {/* Reprography prices are available when the bookshop module is enabled */}
+            {enabledModules.includes('bookshop') ? (
               <>
                 <div>
                   <label className="block text-xs font-bold text-on-surface-variant mb-1">
@@ -767,15 +691,10 @@ export const ShopSettingsPanel: React.FC = () => {
                   />
                 </div>
               </>
-            ) : organizationType === 'DETERGENT' ? (
-              <div className="p-3 bg-surface-container-high rounded-xl border border-surface-container-highest/60 flex items-center gap-2 text-xs text-on-surface-variant">
-                <FlaskConical className="w-4 h-4 text-primary shrink-0" />
-                <span>Les services de photocopies et reprographie sont masqués en mode Fabrication & Détergents.</span>
-              </div>
             ) : (
               <div className="p-3 bg-surface-container-high rounded-xl border border-surface-container-highest/60 flex items-center gap-2 text-xs text-on-surface-variant">
-                <Utensils className="w-4 h-4 text-primary shrink-0" />
-                <span>Les services de reprographie sont masqués en mode Restaurant & Café.</span>
+                <BookOpen className="w-4 h-4 text-primary shrink-0" />
+                <span>Activez le module Librairie & Services de Copie pour configurer les tarifs de photocopie, impression, plastification et reliure.</span>
               </div>
             )}
           </div>

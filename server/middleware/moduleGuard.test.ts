@@ -1,0 +1,81 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
+
+function setModules(modules: string[] | null): void {
+  const db = getDb();
+  db.prepare("DELETE FROM settings WHERE key = 'enabled_modules'").run();
+  if (modules !== null) {
+    db.prepare("INSERT INTO settings (key, value) VALUES ('enabled_modules', ?)")
+      .run(JSON.stringify(modules));
+  }
+}
+
+describe('module guards', () => {
+  beforeEach(() => {
+    resetTestDb();
+  });
+
+  it('blocks manufacturing writes but keeps reads and includes containers', async () => {
+    setModules([]);
+
+    const cases = [
+      { write: '/api/materials', read: '/api/materials' },
+      { write: '/api/formulations', read: '/api/formulations' },
+      { write: '/api/production/batches', read: '/api/production/batches' }
+    ];
+
+    for (const { write, read } of cases) {
+      const blocked = await request(app).post(write).send({});
+      expect(blocked.status).toBe(403);
+      expect(blocked.body.code).toBe('MODULE_DISABLED');
+      expect(blocked.body.module).toBe('manufacturing');
+
+      expect((await request(app).get(read)).status).toBe(200);
+    }
+
+    expect((await request(app).post('/api/containers/types').send({})).status).toBe(403);
+    expect((await request(app).get('/api/containers')).status).toBe(200);
+  });
+
+  it('allows manufacturing writes when enabled', async () => {
+    setModules(['manufacturing']);
+    const res = await request(app).post('/api/materials').send({});
+    expect(res.status).not.toBe(403);
+  });
+
+  it('gates online ordering reads, writes and delivery zones', async () => {
+    setModules([]);
+
+    for (const path of ['/api/orders', '/api/delivery-zones']) {
+      expect((await request(app).get(path)).status).toBe(403);
+      expect((await request(app).post(path).send({})).status).toBe(403);
+    }
+
+    setModules(['online_ordering']);
+    expect((await request(app).get('/api/orders')).status).toBe(200);
+    expect((await request(app).get('/api/delivery-zones')).status).toBe(200);
+  });
+
+  it('gates paper, accounting and TEJ writes only', async () => {
+    setModules([]);
+
+    for (const path of ['/api/commercial-paper', '/api/accounting/expenses', '/api/withholding']) {
+      const write = await request(app).post(path).send({});
+      expect(write.status).toBe(403);
+      expect(write.body.code).toBe('MODULE_DISABLED');
+
+      expect((await request(app).get(path)).status).toBe(200);
+    }
+  });
+
+  it('fails closed to core-only when the setting is missing or invalid', async () => {
+    setModules(null);
+    expect((await request(app).post('/api/materials').send({})).status).toBe(403);
+
+    setModules([]);
+    getDb()
+      .prepare("UPDATE settings SET value = 'not-json' WHERE key = 'enabled_modules'")
+      .run();
+    expect((await request(app).post('/api/materials').send({})).status).toBe(403);
+  });
+});

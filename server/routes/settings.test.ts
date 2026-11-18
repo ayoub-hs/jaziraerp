@@ -23,9 +23,10 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       shop_address: '',
       shop_phone: '',
       tax_id: '',
-      organization_type: 'DETERGENT',
       default_retail_markup_percent: '',
       default_wholesale_markup_percent: '',
+      business_preset: '',
+      modules_configured: '0',
       enabled_modules: expect.any(String)
     });
   });
@@ -39,7 +40,6 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
         shop_address: '  Rue de la République, Djerba  ',
         shop_phone: '  +216 75 123 456  ',
         tax_id: '  9876543/B/N/000  ',
-        organization_type: '  LIBRARY  ',
         unknown_field: 'should be ignored',
         another_random_key: 12345
       });
@@ -51,9 +51,10 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       shop_address: 'Rue de la République, Djerba',
       shop_phone: '+216 75 123 456',
       tax_id: '9876543/B/N/000',
-      organization_type: 'LIBRARY',
       default_retail_markup_percent: '',
       default_wholesale_markup_percent: '',
+      business_preset: '',
+      modules_configured: '0',
       enabled_modules: expect.any(String)
     });
 
@@ -66,11 +67,61 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       shop_address: 'Rue de la République, Djerba',
       shop_phone: '+216 75 123 456',
       tax_id: '9876543/B/N/000',
-      organization_type: 'LIBRARY',
       default_retail_markup_percent: '',
       default_wholesale_markup_percent: '',
+      business_preset: '',
+      modules_configured: '0',
       enabled_modules: expect.any(String)
     });
+  });
+
+  it('b) canonicalizes enabled_modules, accepts core-only, and rejects unavailable ids', async () => {
+    const ok = await request(app)
+      .put('/api/settings/shop')
+      .send({ enabled_modules: ['bookshop', 'manufacturing', 'bookshop'] });
+    expect(ok.status).toBe(200);
+    expect(JSON.parse(ok.body.enabled_modules)).toEqual(['manufacturing', 'bookshop']);
+
+    const coreOnly = await request(app)
+      .put('/api/settings/shop')
+      .send({ enabled_modules: [] });
+    expect(coreOnly.status).toBe(200);
+    expect(coreOnly.body.enabled_modules).toBe('[]');
+
+    for (const bad of [['restaurant'], ['inventory'], ['treasury'], ['not-a-module']]) {
+      const res = await request(app)
+        .put('/api/settings/shop')
+        .send({ enabled_modules: bad });
+      expect(res.status).toBe(400);
+    }
+
+    const invalidJson = await request(app)
+      .put('/api/settings/shop')
+      .send({ enabled_modules: 'not-json' });
+    expect(invalidJson.status).toBe(400);
+
+    // Rejected writes must not change the stored core-only selection.
+    const getRes = await request(app).get('/api/settings/shop');
+    expect(getRes.body.enabled_modules).toBe('[]');
+  });
+
+  it('b) persists business_preset and modules_configured and validates them', async () => {
+    const res = await request(app)
+      .put('/api/settings/shop')
+      .send({ business_preset: 'MANUFACTURING', modules_configured: '1' });
+    expect(res.status).toBe(200);
+    expect(res.body.business_preset).toBe('MANUFACTURING');
+    expect(res.body.modules_configured).toBe('1');
+
+    const badPreset = await request(app)
+      .put('/api/settings/shop')
+      .send({ business_preset: 'RESTAURANT' });
+    expect(badPreset.status).toBe(400);
+
+    const badFlag = await request(app)
+      .put('/api/settings/shop')
+      .send({ modules_configured: 'yes' });
+    expect(badFlag.status).toBe(400);
   });
 
   it('a) rejects non-string and over-length with 400', async () => {

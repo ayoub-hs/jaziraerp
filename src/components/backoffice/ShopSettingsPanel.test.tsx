@@ -20,7 +20,13 @@ describe('ShopSettingsPanel', () => {
             shop_phone: '+216 75 000 000',
             tax_id: '1234567/A/M/000',
             default_retail_markup_percent: '30',
-            default_wholesale_markup_percent: '20'
+            default_wholesale_markup_percent: '20',
+            enabled_modules: JSON.stringify([
+              'manufacturing',
+              'management_reporting',
+              'commercial_paper',
+              'tej_withholding'
+            ])
           })
         });
       }
@@ -92,22 +98,37 @@ describe('ShopSettingsPanel', () => {
     });
   });
 
-  it('renders sector options and updates organization_type', async () => {
+  it('renders module presets and shows bookshop pricing only when bookshop is enabled', async () => {
     render(<ShopSettingsPanel />);
 
     await waitFor(() => {
-      expect(screen.getByText('Fabrication & Détergents')).toBeTruthy();
-      expect(screen.getByText('Librairie & Papeterie')).toBeTruthy();
-      expect(screen.getByText('Restaurant & Café')).toBeTruthy();
-      expect(screen.getByText('Commerce Général & Détail')).toBeTruthy();
+      expect(screen.getByText('Boutique & Détail')).toBeTruthy();
+      expect(screen.getByText('Fabrication & Chimie')).toBeTruthy();
+      expect(screen.getByText('Librairie & Copie')).toBeTruthy();
+      expect(screen.getByText('Grossiste & B2B')).toBeTruthy();
+      expect(screen.getByText('Tous les Modules')).toBeTruthy();
+    });
+    expect(screen.queryByText('Restauration & Café')).toBeNull();
+
+    fireEvent.click(screen.getByText('Librairie & Copie'));
+    await waitFor(() => {
+      expect(screen.getByText(/Photocopie N&B/i)).toBeTruthy();
+      expect(screen.getByText('Profil : Librairie & Copie')).toBeTruthy();
     });
 
-    // Select Library
-    fireEvent.click(screen.getByText('Librairie & Papeterie'));
-    expect(screen.getByText(/Photocopie N&B/i)).toBeTruthy();
+    const putBodies = (global.fetch as any).mock.calls
+      .filter(([, opts]: any[]) => opts?.method === 'PUT')
+      .map(([, opts]: any[]) => JSON.parse(opts.body));
+    expect(putBodies).toContainEqual(expect.objectContaining({
+      business_preset: 'BOOKSHOP',
+      modules_configured: '1'
+    }));
 
-    // Select Restaurant
-    fireEvent.click(screen.getByText('Restaurant & Café'));
-    expect(screen.getByText(/masqués en mode Restaurant/i)).toBeTruthy();
+    fireEvent.click(screen.getByText('Boutique & Détail'));
+    await waitFor(() => {
+      expect(screen.queryByText(/Photocopie N&B/i)).toBeNull();
+      expect(screen.getByText(/Activez le module Librairie/i)).toBeTruthy();
+      expect(screen.getByText('Profil : Boutique & Détail')).toBeTruthy();
+    });
   });
 });

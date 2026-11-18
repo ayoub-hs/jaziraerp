@@ -1,16 +1,15 @@
 import { authService } from './authService.js';
 
-export type OrganizationType = 'DETERGENT' | 'LIBRARY' | 'RESTAURANT' | 'GENERAL';
-
 export interface ShopInfo {
   shop_name: string;
   shop_subtitle: string;
   shop_address: string;
   shop_phone: string;
   tax_id: string;
-  organization_type?: OrganizationType | string;
   default_retail_markup_percent?: string;
   default_wholesale_markup_percent?: string;
+  business_preset?: string;
+  modules_configured?: string;
   enabled_modules?: string;
 }
 
@@ -22,9 +21,10 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   shop_address: '',
   shop_phone: '',
   tax_id: '',
-  organization_type: 'DETERGENT',
   default_retail_markup_percent: '',
   default_wholesale_markup_percent: '',
+  business_preset: '',
+  modules_configured: '0',
   enabled_modules: ''
 };
 
@@ -35,14 +35,6 @@ export function subscribeShopInfo(callback: (info: ShopInfo) => void): () => voi
   return () => {
     shopInfoListeners.delete(callback);
   };
-}
-
-export function getOrganizationType(): OrganizationType {
-  const org = getShopInfo().organization_type;
-  if (org === 'LIBRARY' || org === 'RESTAURANT' || org === 'GENERAL' || org === 'DETERGENT') {
-    return org;
-  }
-  return 'DETERGENT';
 }
 
 /**
@@ -61,9 +53,10 @@ export function getShopInfo(): ShopInfo {
           shop_address: parsed.shop_address || '',
           shop_phone: parsed.shop_phone || '',
           tax_id: parsed.tax_id || '',
-          organization_type: parsed.organization_type || 'DETERGENT',
           default_retail_markup_percent: parsed.default_retail_markup_percent ?? '',
           default_wholesale_markup_percent: parsed.default_wholesale_markup_percent ?? '',
+          business_preset: parsed.business_preset ?? '',
+          modules_configured: parsed.modules_configured ?? '0',
           enabled_modules: parsed.enabled_modules ?? ''
         };
       }
@@ -85,9 +78,10 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     shop_address: info.shop_address !== undefined ? info.shop_address : current.shop_address,
     shop_phone: info.shop_phone !== undefined ? info.shop_phone : current.shop_phone,
     tax_id: info.tax_id !== undefined ? info.tax_id : current.tax_id,
-    organization_type: info.organization_type !== undefined ? info.organization_type : current.organization_type,
     default_retail_markup_percent: info.default_retail_markup_percent !== undefined ? info.default_retail_markup_percent : current.default_retail_markup_percent,
     default_wholesale_markup_percent: info.default_wholesale_markup_percent !== undefined ? info.default_wholesale_markup_percent : current.default_wholesale_markup_percent,
+    business_preset: info.business_preset !== undefined ? info.business_preset : current.business_preset,
+    modules_configured: info.modules_configured !== undefined ? info.modules_configured : current.modules_configured,
     enabled_modules: info.enabled_modules !== undefined ? info.enabled_modules : current.enabled_modules
   };
 

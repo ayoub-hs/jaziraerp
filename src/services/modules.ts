@@ -1,141 +1,112 @@
-import { getShopInfo, setCachedShopInfo, subscribeShopInfo } from './shopInfo.js';
+import { getShopInfo, setCachedShopInfo } from './shopInfo.js';
+import {
+  MODULE_DEFINITIONS,
+  MODULE_PRESETS,
+  PRESET_IDS,
+  PRESET_LABELS,
+  SHIPPED_MODULES,
+  isComplianceLocked,
+  isPlannedModule,
+  isPreset,
+  isShippedModule,
+  normalizeModules,
+  presetForModules,
+  presetModules,
+  type BusinessPreset,
+  type ERPModule
+} from '../../shared/modules.js';
 
-export type ERPModule =
-  | 'inventory'
-  | 'manufacturing'
-  | 'bookshop'
-  | 'reseller'
-  | 'restaurant'
-  | 'commercial_paper'
-  | 'treasury'
-  | 'tej_withholding';
-
-export type BusinessPreset = 'STORE' | 'MANUFACTURING' | 'BOOKSHOP' | 'RESELLER' | 'RESTAURANT' | 'ALL';
-
-export const ALL_MODULES: ERPModule[] = [
-  'inventory',
-  'manufacturing',
-  'bookshop',
-  'reseller',
-  'restaurant',
-  'commercial_paper',
-  'treasury',
-  'tej_withholding'
-];
-
-export const MODULE_PRESETS: Record<BusinessPreset, ERPModule[]> = {
-  STORE: ['inventory', 'commercial_paper', 'treasury', 'tej_withholding'],
-  MANUFACTURING: ['inventory', 'manufacturing', 'commercial_paper', 'treasury', 'tej_withholding'],
-  BOOKSHOP: ['inventory', 'bookshop', 'commercial_paper', 'treasury', 'tej_withholding'],
-  RESELLER: ['inventory', 'reseller', 'commercial_paper', 'treasury', 'tej_withholding'],
-  RESTAURANT: ['inventory', 'restaurant', 'commercial_paper', 'treasury'],
-  ALL: ALL_MODULES
+export type { BusinessPreset, ERPModule, PlannedModule } from '../../shared/modules.js';
+export {
+  MODULE_DEFINITIONS,
+  MODULE_PRESETS,
+  PRESET_IDS,
+  PRESET_LABELS,
+  SHIPPED_MODULES,
+  isComplianceLocked,
+  isPlannedModule,
+  isPreset,
+  isShippedModule,
+  normalizeModules,
+  presetForModules,
+  presetModules
 };
 
-export const MODULE_LABELS: Record<ERPModule, { title: string; desc: string }> = {
-  inventory: {
-    title: 'Gestion de Stock & Articles',
-    desc: 'Articles, codes-barres, alertes stock minimum, inventaire'
-  },
-  manufacturing: {
-    title: 'Fabrication & Matières Premières',
-    desc: 'Matières premières, formulations / recettes, ordres de fabrication'
-  },
-  bookshop: {
-    title: 'Librairie & Services de Copie',
-    desc: 'Photocopie, impression, reliure, plastification, articles scolaires'
-  },
-  reseller: {
-    title: 'Grossiste & Revendeur',
-    desc: 'Conditionnements / bundles, prix de gros, bons de livraison B2B'
-  },
-  restaurant: {
-    title: 'Restauration & Salon de Thé',
-    desc: 'Gestion des tables, fiches de préparation cuisine, commandes en direct'
-  },
-  commercial_paper: {
-    title: 'Chèques & Traites Bancaires',
-    desc: 'Portefeuille effets, impression chèques & traites, suivi encaissement'
-  },
-  treasury: {
-    title: 'Trésorerie & Clôture de Caisse',
-    desc: 'Sessions de caisse, billetage aveugle, rapports X & Z'
-  },
-  tej_withholding: {
-    title: 'Fiscalité TEJ & Retenues à la Source',
-    desc: 'Certificats de retenue à la source conformes plateforme BCT/TEJ'
-  }
-};
-
-const MODULES_STORAGE_KEY = 'aljazira_enabled_modules';
+/** UI-facing labels kept in the legacy shape used by the settings panel. */
+export const MODULE_LABELS: Record<ERPModule, { title: string; desc: string }> = Object.fromEntries(
+  (Object.keys(MODULE_DEFINITIONS) as ERPModule[]).map(module => [
+    module,
+    {
+      title: MODULE_DEFINITIONS[module].title,
+      desc: MODULE_DEFINITIONS[module].description
+    }
+  ])
+) as Record<ERPModule, { title: string; desc: string }>;
 
 /**
- * Returns the currently enabled ERP modules from cached shop info or local storage.
- * Defaults to ALL_MODULES if not yet configured.
+ * Optional modules only. Core capabilities (sales, stock, cashiers, register,
+ * purchases, documents, tax) are implicit and never listed here.
+ */
+export const ALL_MODULES: readonly ERPModule[] = SHIPPED_MODULES;
+
+/**
+ * Reads the enabled optional modules from the shop-info cache.
+ *
+ * - `''` / missing means "not configured yet": keep the shipped set visible
+ *   until the first-run wizard writes an explicit selection.
+ * - `'[]'` is a real configuration: core only.
+ * - Invalid JSON is treated as core only, never as "all modules".
+ * - The legacy `aljazira_enabled_modules` localStorage key is no longer read.
  */
 export function getEnabledModules(): ERPModule[] {
-  // Check shop info first
   const shop = getShopInfo();
-  if (shop.enabled_modules) {
-    try {
-      const parsed = typeof shop.enabled_modules === 'string'
-        ? JSON.parse(shop.enabled_modules)
-        : shop.enabled_modules;
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed as ERPModule[];
-      }
-    } catch {
-      // Fallback
-    }
+  const raw = shop.enabled_modules;
+
+  if (raw === undefined || raw === null || raw === '') {
+    return [...SHIPPED_MODULES];
   }
 
-  // Check direct localStorage
-  if (typeof localStorage !== 'undefined') {
-    try {
-      const stored = localStorage.getItem(MODULES_STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed as ERPModule[];
-        }
-      }
-    } catch {}
-  }
-
-  // Default: all modules enabled
-  return ALL_MODULES;
+  return normalizeModules(raw);
 }
 
-/**
- * Check if a specific module is active in the current ERP configuration.
- */
 export function isModuleEnabled(module: ERPModule): boolean {
-  const current = getEnabledModules();
-  return current.includes(module);
+  return getEnabledModules().includes(module);
 }
 
 /**
- * Saves enabled modules both locally and to server /api/settings/shop.
+ * Persists the optional module selection to the server and refreshes the cache.
+ * The server is the source of truth; localStorage is only a read-through cache.
  */
-export async function saveEnabledModules(modules: ERPModule[]): Promise<boolean> {
-  const jsonStr = JSON.stringify(modules);
+export async function saveEnabledModules(
+  modules: readonly ERPModule[],
+  preset?: BusinessPreset | ''
+): Promise<boolean> {
+  const canonical = normalizeModules(modules);
+  const jsonStr = JSON.stringify(canonical);
 
-  if (typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(MODULES_STORAGE_KEY, jsonStr);
-    } catch {}
-  }
+  setCachedShopInfo({
+    enabled_modules: jsonStr,
+    modules_configured: '1',
+    ...(preset !== undefined ? { business_preset: preset } : {})
+  });
 
-  // Update cached shop info
-  setCachedShopInfo({ enabled_modules: jsonStr });
+  const payload: Record<string, string> = {
+    enabled_modules: jsonStr,
+    modules_configured: '1'
+  };
+  if (preset !== undefined) payload.business_preset = preset;
 
   try {
     const res = await fetch('/api/settings/shop', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ enabled_modules: jsonStr })
+      body: JSON.stringify(payload)
     });
-    return res.ok;
+    if (!res.ok) return false;
+
+    const saved = await res.json().catch(() => null);
+    if (saved) setCachedShopInfo(saved);
+    return true;
   } catch (err) {
     console.warn('[Modules] Failed to persist module settings to server:', err);
     return false;

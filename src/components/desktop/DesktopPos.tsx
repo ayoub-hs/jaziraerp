@@ -62,7 +62,6 @@ import { scannerService } from '../../services/hardware/scanner.js';
 import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { BufferedNumberInput } from '../shared/BufferedNumberInput.js';
 import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
-import { getOrganizationType, subscribeShopInfo, type OrganizationType } from '../../services/shopInfo.js';
 
 const ScaleIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
   <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -273,7 +272,6 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     return () => window.removeEventListener('held-carts-changed', handleHeldChanged);
   }, []);
 
-  const [orgType, setOrgType] = useState<OrganizationType>(() => getOrganizationType());
   const [showImages, setShowImages] = useState<boolean>(() => {
     return localStorage.getItem('jazira_pos_show_images') !== 'false';
   });
@@ -296,12 +294,6 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       return next;
     });
   };
-
-  useEffect(() => {
-    return subscribeShopInfo(info => {
-      setOrgType((info.organization_type as OrganizationType) || 'GENERAL');
-    });
-  }, []);
 
   const handleHoldCart = () => {
     if (cart.length === 0) return;
@@ -1284,16 +1276,14 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                 )}
 
                 {/* Quick Packs / Lots Promotionnels Button */}
-                {(isModuleEnabled('bookshop') || isModuleEnabled('reseller') || isModuleEnabled('inventory')) && (
-                  <button
-                    onClick={() => setIsSchoolBundleOpen(true)}
-                    title="Packs & Lots Promotionnels [F7]"
-                    className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-primary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-                  >
-                    <Package className="w-3.5 h-3.5 text-primary" />
-                    <span className="hidden xl:inline">Packs [F7]</span>
-                  </button>
-                )}
+                <button
+                  onClick={() => setIsSchoolBundleOpen(true)}
+                  title="Packs & Lots Promotionnels [F7]"
+                  className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-primary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
+                >
+                  <Package className="w-3.5 h-3.5 text-primary" />
+                  <span className="hidden xl:inline">Packs [F7]</span>
+                </button>
               </>
             )}
 
@@ -1504,7 +1494,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
 
             {/* Hold, Pending Carts & Clear Action Buttons */}
             <div className="flex items-center gap-1.5 shrink-0">
-              {orgType !== 'LIBRARY' && orgType !== 'RESTAURANT' && (
+              {isModuleEnabled('manufacturing') && (
                 <button
                   type="button"
                   onClick={() => setIsContainerTxOpen(true)}

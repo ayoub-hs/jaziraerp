@@ -35,8 +35,15 @@ describe('CreateProductModal - size_volume, packaging lines & live costing', () 
     }
   ];
 
+  const setEnabledModules = (modules: string[]) => {
+    localStorage.setItem('aljazira_shop_info', JSON.stringify({
+      enabled_modules: JSON.stringify(modules)
+    }));
+  };
+
   beforeEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
     global.fetch = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/api/settings/shop')) {
         return Promise.resolve({
@@ -242,8 +249,9 @@ describe('CreateProductModal - size_volume, packaging lines & live costing', () 
     });
   });
 
-  describe('Organization Type Adaptation', () => {
-    it('hides chemical manufacturing, formulations and containers in LIBRARY mode and uses generic book placeholders', async () => {
+  describe('Module-driven product form', () => {
+    it('shows bookshop fields and hides manufacturing fields when only bookshop is enabled', async () => {
+      setEnabledModules(['bookshop']);
       render(
         <CreateProductModal
           isOpen={true}
@@ -252,30 +260,23 @@ describe('CreateProductModal - size_volume, packaging lines & live costing', () 
           families={mockFamilies}
           formulations={mockFormulations}
           containerTypes={[{ id: 'ct-1', name: 'Bidon 5L', capacity_liters: 5, stock_quantity: 10 }]}
-          organizationType="LIBRARY"
         />
       );
 
       await waitFor(() => {
-        // Chemical manufacturing fields MUST BE HIDDEN
         expect(screen.queryByText(/Volume \/ Poids unitaire/i)).toBeNull();
         expect(screen.queryByText(/Emballage spécifique de l'article/i)).toBeNull();
-        expect(screen.queryByText(/Coût de revient unitaire calculé/i)).toBeNull();
         expect(screen.queryByText(/Type de consigne \/ emballage/i)).toBeNull();
 
-        // Generic placeholders for library must be present
         expect(screen.getByPlaceholderText('Titre du livre ou article')).toBeTruthy();
         expect(screen.getByPlaceholderText('Code ISBN')).toBeTruthy();
         expect(screen.getByPlaceholderText("Nom de l'auteur")).toBeTruthy();
         expect(screen.getByPlaceholderText('Éditeur')).toBeTruthy();
-
-        // Must NOT contain specific person names like "Victor Hugo"
-        expect(screen.queryByPlaceholderText(/Victor Hugo/i)).toBeNull();
-        expect(screen.queryByPlaceholderText(/Cérès Éditions/i)).toBeNull();
       });
     });
 
-    it('hides library book fields in DETERGENT mode and shows chemical manufacturing & consignes', async () => {
+    it('shows manufacturing fields and hides bookshop fields when only manufacturing is enabled', async () => {
+      setEnabledModules(['manufacturing']);
       render(
         <CreateProductModal
           isOpen={true}
@@ -284,25 +285,45 @@ describe('CreateProductModal - size_volume, packaging lines & live costing', () 
           families={mockFamilies}
           formulations={mockFormulations}
           containerTypes={[{ id: 'ct-1', name: 'Bidon 5L', capacity_liters: 5, stock_quantity: 10 }]}
-          organizationType="DETERGENT"
         />
       );
 
       await waitFor(() => {
-        // Detergent manufacturing & consignes must be visible
         expect(screen.getByText(/Volume \/ Poids unitaire/i)).toBeTruthy();
         expect(screen.getByText(/Emballage spécifique de l'article/i)).toBeTruthy();
         expect(screen.getByText(/Type de consigne \/ emballage/i)).toBeTruthy();
         expect(screen.getByPlaceholderText('ex: Eau de Javel 1L')).toBeTruthy();
 
-        // Library specifics must be hidden
         expect(screen.queryByPlaceholderText('Code ISBN')).toBeNull();
         expect(screen.queryByPlaceholderText("Nom de l'auteur")).toBeNull();
         expect(screen.queryByPlaceholderText('Éditeur')).toBeNull();
       });
     });
 
-    it('adapts to RESTAURANT mode: shows restaurant specifics and hides detergent/library specifics', async () => {
+    it('shows a core-only form when no optional module is enabled', async () => {
+      setEnabledModules([]);
+      render(
+        <CreateProductModal
+          isOpen={true}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+          families={mockFamilies}
+          formulations={mockFormulations}
+          containerTypes={[]}
+        />
+      );
+
+      await waitFor(() => {
+        expect(screen.getByPlaceholderText("Nom de l'article")).toBeTruthy();
+        expect(screen.queryByText(/Volume \/ Poids unitaire/i)).toBeNull();
+        expect(screen.queryByText(/Emballage spécifique de l'article/i)).toBeNull();
+        expect(screen.queryByPlaceholderText('Code ISBN')).toBeNull();
+        expect(screen.queryByText(/Spécifications Restaurant/i)).toBeNull();
+      });
+    });
+
+    it('shows both manufacturing and bookshop sections when both modules are enabled', async () => {
+      setEnabledModules(['manufacturing', 'bookshop']);
       render(
         <CreateProductModal
           isOpen={true}
@@ -311,21 +332,13 @@ describe('CreateProductModal - size_volume, packaging lines & live costing', () 
           families={mockFamilies}
           formulations={mockFormulations}
           containerTypes={[{ id: 'ct-1', name: 'Bidon 5L', capacity_liters: 5, stock_quantity: 10 }]}
-          organizationType="RESTAURANT"
         />
       );
 
       await waitFor(() => {
-        // Restaurant specific fields
-        expect(screen.getByText(/Spécifications Restaurant & Cuisine/i)).toBeTruthy();
-        expect(screen.getByPlaceholderText('Nom du plat, boisson ou menu')).toBeTruthy();
-
-        // Detergent & Library fields hidden
-        expect(screen.queryByText(/Volume \/ Poids unitaire/i)).toBeNull();
-        expect(screen.queryByText(/Emballage spécifique de l'article/i)).toBeNull();
-        expect(screen.queryByText(/Type de consigne \/ emballage/i)).toBeNull();
-        expect(screen.queryByPlaceholderText('Code ISBN')).toBeNull();
-        expect(screen.queryByPlaceholderText("Nom de l'auteur")).toBeNull();
+        expect(screen.getByText(/Volume \/ Poids unitaire/i)).toBeTruthy();
+        expect(screen.getByPlaceholderText('Code ISBN')).toBeTruthy();
+        expect(screen.getByPlaceholderText('ex: Eau de Javel 1L')).toBeTruthy();
       });
     });
   });

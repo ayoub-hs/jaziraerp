@@ -36,7 +36,8 @@ import {
   X,
   Landmark,
   FileCheck,
-  UserCheck
+  UserCheck,
+  ShieldCheck
 } from 'lucide-react';
 import type { 
   Product, 
@@ -84,8 +85,15 @@ import { CashiersView } from './CashiersView.js';
 import { printZReportThermal } from '../../services/hardware/zReportPrinter.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
 import type { ZReportSessionData } from '../../services/hardware/escpos.js';
-import { getOrganizationType, subscribeShopInfo, type OrganizationType } from '../../services/shopInfo.js';
+import { subscribeShopInfo } from '../../services/shopInfo.js';
 import { isModuleEnabled } from '../../services/modules.js';
+import {
+  getAdminSession,
+  logoutAdmin,
+  subscribeAdminSession,
+  type AdminSessionInfo
+} from '../../services/adminSession.js';
+import { AdminLoginModal } from '../shared/AdminLoginModal.js';
 
 interface BackofficeProps {
   products: Product[];
@@ -137,13 +145,33 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     return 'CATALOG';
   });
 
-  const [orgType, setOrgType] = useState<OrganizationType>(() => getOrganizationType());
+  const [adminSession, setAdminSession] = useState<AdminSessionInfo | null>(() => getAdminSession());
+  const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
+  const isAdmin = adminSession?.role === 'ADMIN';
 
   useEffect(() => {
-    return subscribeShopInfo(info => {
-      const nextType = (info.organization_type as OrganizationType) || 'GENERAL';
-      setOrgType(nextType);
-      if ((nextType === 'LIBRARY' || nextType === 'RESTAURANT') && (activeTab === 'MATERIALS' || activeTab === 'PRODUCTION' || activeTab === 'CONTAINERS')) {
+    return subscribeAdminSession(setAdminSession);
+  }, []);
+
+  useEffect(() => {
+    if (
+      !isAdmin &&
+      (activeTab === 'CASHIERS' ||
+        activeTab === 'SESSIONS' ||
+        activeTab === 'SETTINGS' ||
+        activeTab === 'BACKUPS')
+    ) {
+      setActiveTab('CATALOG');
+    }
+  }, [isAdmin, activeTab]);
+
+  useEffect(() => {
+    return subscribeShopInfo(() => {
+      const manufacturingTab =
+        activeTab === 'MATERIALS' || activeTab === 'PRODUCTION' || activeTab === 'CONTAINERS';
+      if (manufacturingTab && !isModuleEnabled('manufacturing')) {
+        setActiveTab('CATALOG');
+      } else if (activeTab === 'ACCOUNTING' && !isModuleEnabled('management_reporting')) {
         setActiveTab('CATALOG');
       }
     });
@@ -952,7 +980,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             <Package className="w-4 h-4" />
             <span>Catalogue & Articles</span>
           </button>
-          {isModuleEnabled('manufacturing') && orgType !== 'LIBRARY' && orgType !== 'RESTAURANT' && (
+          {isModuleEnabled('manufacturing') && (
             <>
               <button
                 onClick={() => setActiveTab('MATERIALS')}
@@ -984,7 +1012,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             <Truck className="w-4 h-4" />
             <span>Fournisseurs & Achats</span>
           </button>
-          {isModuleEnabled('manufacturing') && orgType !== 'LIBRARY' && orgType !== 'RESTAURANT' && (
+          {isModuleEnabled('manufacturing') && (
             <button
               onClick={() => setActiveTab('CONTAINERS')}
               className={getNavTabClass('CONTAINERS')}
@@ -1002,7 +1030,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
               <span>Effets (Chèques/Traites)</span>
             </button>
           )}
-          {isModuleEnabled('treasury') && (
+          {isAdmin && (
             <>
               <button
                 onClick={() => setActiveTab('CASHIERS')}
@@ -1020,13 +1048,15 @@ export const Backoffice: React.FC<BackofficeProps> = ({
               </button>
             </>
           )}
-          <button
-            onClick={() => setActiveTab('ACCOUNTING')}
-            className={getNavTabClass('ACCOUNTING')}
-          >
-            <TrendingUp className="w-4 h-4" />
-            <span>Grand Livre</span>
-          </button>
+          {isModuleEnabled('management_reporting') && (
+            <button
+              onClick={() => setActiveTab('ACCOUNTING')}
+              className={getNavTabClass('ACCOUNTING')}
+            >
+              <TrendingUp className="w-4 h-4" />
+              <span>Grand Livre</span>
+            </button>
+          )}
           <button
             onClick={() => setActiveTab('REPORTS')}
             className={getNavTabClass('REPORTS')}
@@ -1034,19 +1064,51 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             <BarChart3 className="w-4 h-4" />
             <span>Rapports</span>
           </button>
+          {isAdmin && (
+            <>
+              <button
+                onClick={() => setActiveTab('BACKUPS')}
+                className={getNavTabClass('BACKUPS')}
+              >
+                <Database className="w-4 h-4" />
+                <span>Sauvegardes</span>
+              </button>
+              <button
+                onClick={() => setActiveTab('SETTINGS')}
+                className={getNavTabClass('SETTINGS')}
+              >
+                <Settings className="w-4 h-4" />
+                <span>Paramètres</span>
+              </button>
+            </>
+          )}
           <button
-            onClick={() => setActiveTab('BACKUPS')}
-            className={getNavTabClass('BACKUPS')}
+            type="button"
+            onClick={() => {
+              if (isAdmin) {
+                void logoutAdmin().then(() => {
+                  setAdminSession(null);
+                  if (
+                    activeTab === 'CASHIERS' ||
+                    activeTab === 'SESSIONS' ||
+                    activeTab === 'SETTINGS' ||
+                    activeTab === 'BACKUPS'
+                  ) {
+                    setActiveTab('CATALOG');
+                  }
+                });
+              } else {
+                setIsAdminLoginOpen(true);
+              }
+            }}
+            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high border border-surface-container-highest/60 transition-colors cursor-pointer mt-2"
           >
-            <Database className="w-4 h-4" />
-            <span>Sauvegardes</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('SETTINGS')}
-            className={getNavTabClass('SETTINGS')}
-          >
-            <Settings className="w-4 h-4" />
-            <span>Paramètres</span>
+            <ShieldCheck className="w-4 h-4" />
+            <span>
+              {isAdmin
+                ? `Admin · ${adminSession?.name || 'Connecté'}`
+                : 'Connexion administrateur'}
+            </span>
           </button>
         </nav>
       </aside>
@@ -2984,7 +3046,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         )}
 
         {/* 7. REGISTER SESSIONS TAB */}
-        {activeTab === 'SESSIONS' && (
+        {activeTab === 'SESSIONS' && isAdmin && (
           <div className="space-y-4">
             <div className="flex justify-between items-center">
               <div>
@@ -3779,17 +3841,26 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         )}
 
         {/* 8d. CASHIERS TAB */}
-        {activeTab === 'CASHIERS' && <CashiersView />}
+        {activeTab === 'CASHIERS' && isAdmin && <CashiersView />}
 
         {/* 9. REPORTS TAB */}
         {activeTab === 'REPORTS' && <ReportsTab />}
 
         {/* 10. BACKUPS TAB */}
-        {activeTab === 'BACKUPS' && <BackupManager />}
+        {activeTab === 'BACKUPS' && isAdmin && <BackupManager />}
 
         {/* 11. SETTINGS TAB */}
-        {activeTab === 'SETTINGS' && <ShopSettingsPanel />}
+        {activeTab === 'SETTINGS' && isAdmin && <ShopSettingsPanel />}
       </main>
+
+      <AdminLoginModal
+        isOpen={isAdminLoginOpen}
+        onClose={() => setIsAdminLoginOpen(false)}
+        onSuccess={session => {
+          setAdminSession(session);
+          setIsAdminLoginOpen(false);
+        }}
+      />
 
       {/* 1. Create Product / SKU Modal */}
       <CreateProductModal

@@ -4,6 +4,7 @@ import App from './App';
 import './index.css';
 import { initPwa } from './pwa';
 import { installApiUrlPatch, isNativeApp } from './services/serverUrl.js';
+import { installAdminAuthFetch } from './services/adminSession.js';
 import { BluetoothLowEnergy } from '@capgo/capacitor-bluetooth-low-energy';
 import { Capacitor, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
 import { initBackButton } from './utils/backButton.js';
@@ -28,6 +29,7 @@ if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
 // Capacitor native: bundled UI talks to the shop server via stored absolute
 // URL, and Web Bluetooth calls route to the native BLE stack via the shim.
 installApiUrlPatch();
+installAdminAuthFetch();
 
 if (isNativeApp()) {
   try {

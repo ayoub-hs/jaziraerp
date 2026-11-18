@@ -1,5 +1,14 @@
 import { Router, Request, Response } from 'express';
 import { getDb } from '../db/index.js';
+import {
+  SHIPPED_MODULES,
+  isPreset,
+  isShippedModule,
+  normalizeModules,
+  type ERPModule
+} from '../../shared/modules.js';
+import { requireAdmin } from '../middleware/adminGuard.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const settingsRouter = Router();
 
@@ -9,7 +18,8 @@ const MAX_LENGTHS: Record<string, number> = {
   shop_address: 120,
   shop_phone: 30,
   tax_id: 30,
-  organization_type: 50,
+  business_preset: 30,
+  modules_configured: 1,
   enabled_modules: 1000
 };
 
@@ -19,9 +29,10 @@ const WHITELIST_KEYS = [
   'shop_address',
   'shop_phone',
   'tax_id',
-  'organization_type',
   'default_retail_markup_percent',
   'default_wholesale_markup_percent',
+  'business_preset',
+  'modules_configured',
   'enabled_modules'
 ] as const;
 
@@ -31,16 +42,17 @@ export interface ShopSettings {
   shop_address: string;
   shop_phone: string;
   tax_id: string;
-  organization_type: string;
   default_retail_markup_percent: string;
   default_wholesale_markup_percent: string;
+  business_preset: string;
+  modules_configured: string;
   enabled_modules: string;
 }
 
 export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   const rows: any[] = db.prepare(`
     SELECT key, value FROM settings 
-    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'organization_type', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'enabled_modules')
+    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'enabled_modules')
   `).all();
 
   const settings: ShopSettings = {
@@ -49,26 +61,16 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     shop_address: '',
     shop_phone: '',
     tax_id: '',
-    organization_type: 'DETERGENT',
     default_retail_markup_percent: '',
     default_wholesale_markup_percent: '',
-    enabled_modules: JSON.stringify([
-      'inventory',
-      'manufacturing',
-      'bookshop',
-      'reseller',
-      'restaurant',
-      'commercial_paper',
-      'treasury',
-      'tej_withholding'
-    ])
+    business_preset: '',
+    modules_configured: '0',
+    enabled_modules: JSON.stringify(SHIPPED_MODULES)
   };
 
   for (const row of rows) {
     if (row.key === 'shop_name') {
       settings.shop_name = row.value || 'Société Al Jazira SHSP';
-    } else if (row.key === 'organization_type') {
-      settings.organization_type = row.value || 'DETERGENT';
     } else if (row.key in settings) {
       (settings as any)[row.key] = row.value || '';
     }
@@ -148,6 +150,7 @@ const handleSettingsUpdate = (req: Request, res: Response) => {
     return;
   }
 
+  const before = readGeneralSettings(db);
   const stmt = db.prepare(`
     INSERT INTO settings (key, value) VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
@@ -161,17 +164,69 @@ const handleSettingsUpdate = (req: Request, res: Response) => {
   });
   updateTx(entries);
 
-  res.json(readGeneralSettings(db));
+  const after = readGeneralSettings(db);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'SETTINGS_UPDATED',
+    entity_type: 'SETTINGS',
+    entity_id: 'general',
+    before,
+    after
+  });
+  res.json(after);
 };
 
-settingsRouter.post('/', handleSettingsUpdate);
-settingsRouter.put('/', handleSettingsUpdate);
+settingsRouter.post('/', requireAdmin, handleSettingsUpdate);
+settingsRouter.put('/', requireAdmin, handleSettingsUpdate);
 
 // GET /api/settings/shop - returns the 5 shop settings values
 settingsRouter.get('/shop', (req: Request, res: Response) => {
   const db = getDb();
   res.json(getShopSettingsFromDb(db));
 });
+
+type EnabledModulesParseResult =
+  | { ok: true; modules: ERPModule[] }
+  | { ok: false; error: string };
+
+/**
+ * Validates an `enabled_modules` payload.
+ *
+ * Accepted: an array or a JSON array string. An empty array is a valid
+ * core-only configuration. Retired, planned and unknown ids are rejected
+ * rather than silently dropped, so a bad client cannot hide a mistake.
+ */
+function parseEnabledModulesInput(value: unknown): EnabledModulesParseResult {
+  let raw: unknown[];
+
+  if (Array.isArray(value)) {
+    raw = value;
+  } else if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed === '') return { ok: true, modules: [] };
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return { ok: false, error: 'Field "enabled_modules" must be a JSON array of module ids' };
+    }
+    if (!Array.isArray(parsed)) {
+      return { ok: false, error: 'Field "enabled_modules" must be a JSON array of module ids' };
+    }
+    raw = parsed;
+  } else {
+    return { ok: false, error: 'Field "enabled_modules" must be an array or JSON string' };
+  }
+
+  const invalid = raw.filter(id => typeof id !== 'string' || !isShippedModule(id));
+  if (invalid.length > 0) {
+    return {
+      ok: false,
+      error: `Unknown, retired or unavailable module(s): ${invalid.map(String).join(', ')}. Core capabilities are implicit and must not be listed.`
+    };
+  }
+
+  return { ok: true, modules: normalizeModules(raw) };
+}
 
 // PUT /api/settings/shop - updates shop settings (whitelist 5 keys, string required, trims, max length check)
 const handleShopSettingsUpdate = (req: Request, res: Response) => {
@@ -214,16 +269,32 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
           return;
         }
       } else if (key === 'enabled_modules') {
-        let stringified = '';
-        if (Array.isArray(val)) {
-          stringified = JSON.stringify(val);
-        } else if (typeof val === 'string') {
-          stringified = val.trim();
-        } else {
-          res.status(400).json({ error: `Field "${key}" must be an array or string` });
+        const parsed = parseEnabledModulesInput(val);
+        if (!parsed.ok) {
+          res.status(400).json({ error: parsed.error });
           return;
         }
-        updates[key] = stringified;
+        updates[key] = JSON.stringify(parsed.modules);
+      } else if (key === 'business_preset') {
+        if (typeof val !== 'string') {
+          res.status(400).json({ error: 'Field "business_preset" must be a string' });
+          return;
+        }
+        const trimmed = val.trim();
+        if (trimmed !== '' && !isPreset(trimmed)) {
+          res.status(400).json({ error: `Unknown business preset: ${trimmed}` });
+          return;
+        }
+        updates[key] = trimmed;
+      } else if (key === 'modules_configured') {
+        if (val === '1' || val === 1 || val === true) {
+          updates[key] = '1';
+        } else if (val === '0' || val === 0 || val === false) {
+          updates[key] = '0';
+        } else {
+          res.status(400).json({ error: 'Field "modules_configured" must be "0" or "1"' });
+          return;
+        }
       } else {
         if (typeof val !== 'string') {
           res.status(400).json({ error: `Field "${key}" must be a string` });
@@ -253,13 +324,22 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
     }
   });
 
+  const before = getShopSettingsFromDb(db);
   updateTx(updates);
 
-  res.json(getShopSettingsFromDb(db));
+  const after = getShopSettingsFromDb(db);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'SETTINGS_SHOP_UPDATED',
+    entity_type: 'SETTINGS',
+    entity_id: 'shop',
+    before,
+    after
+  });
+  res.json(after);
 };
 
-settingsRouter.put('/shop', handleShopSettingsUpdate);
-settingsRouter.post('/shop', handleShopSettingsUpdate);
+settingsRouter.put('/shop', requireAdmin, handleShopSettingsUpdate);
+settingsRouter.post('/shop', requireAdmin, handleShopSettingsUpdate);
 
 // GET /api/settings/storage - get external backup storage config
 settingsRouter.get('/storage', (req: Request, res: Response) => {
@@ -273,7 +353,7 @@ settingsRouter.get('/storage', (req: Request, res: Response) => {
 });
 
 // PUT /api/settings/storage - update external backup storage config
-settingsRouter.put('/storage', (req: Request, res: Response) => {
+settingsRouter.put('/storage', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const { external_backup_path, auto_backup_on_z_report } = req.body || {};
   const stmt = db.prepare(`
@@ -318,7 +398,7 @@ settingsRouter.get('/commercial-paper-layout', (req: Request, res: Response) => 
 });
 
 // PUT /api/settings/commercial-paper-layout - update calibration offsets
-settingsRouter.put('/commercial-paper-layout', (req: Request, res: Response) => {
+settingsRouter.put('/commercial-paper-layout', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const body = req.body || {};
   const allowed = ['check_print_offset_x_mm', 'check_print_offset_y_mm', 'traite_print_offset_x_mm', 'traite_print_offset_y_mm', 'check_default_city'];

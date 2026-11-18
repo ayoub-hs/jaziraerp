@@ -58,7 +58,7 @@ import { BufferedNumberInput } from '../shared/BufferedNumberInput.js';
 import { NumericInput } from '../shared/NumericInput.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { isFetchNetworkError } from '../../utils/networkError.js';
-import { getOrganizationType, subscribeShopInfo, type OrganizationType } from '../../services/shopInfo.js';
+import { isModuleEnabled } from '../../services/modules.js';
 
 interface MobileRegisterProps {
   products: Product[];
@@ -178,14 +178,6 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   const [isSubmittingContainer, setIsSubmittingContainer] = useState(false);
   const [containerError, setContainerError] = useState<string | null>(null);
   const isSubmittingContainerRef = useRef(false);
-
-  const [orgType, setOrgType] = useState<OrganizationType>(() => getOrganizationType());
-
-  useEffect(() => {
-    return subscribeShopInfo(info => {
-      setOrgType((info.organization_type as OrganizationType) || 'GENERAL');
-    });
-  }, []);
 
   // Camera & Scanner State
   const [isCameraOpen, setIsCameraOpen] = useState(false);
@@ -1356,7 +1348,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                         </button>
                       </div>
 
-                      {orgType !== 'LIBRARY' && orgType !== 'RESTAURANT' && (
+                      {isModuleEnabled('manufacturing') && (
                         <button
                           onClick={() => {
                             setSelectedCustDetails(customer);

@@ -182,7 +182,7 @@ describe('Multi-Purpose ERP & Commercial Paper Integration Tests', () => {
   });
 
   it('persists and retrieves enabled_modules via shop settings API', async () => {
-    const modulesToEnable = ['inventory', 'manufacturing', 'bookshop', 'reseller', 'restaurant'];
+    const modulesToEnable = ['manufacturing', 'bookshop', 'reseller', 'online_ordering'];
 
     const updateRes = await request(app)
       .post('/api/settings/shop')

@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Package, AlertCircle, Plus, Edit2, Trash2, Camera, Upload, Image as ImageIcon, BookOpen, Utensils, FlaskConical } from 'lucide-react';
+import { X, Package, AlertCircle, Plus, Edit2, Trash2, Camera, Upload, Image as ImageIcon, BookOpen, FlaskConical } from 'lucide-react';
 import type { Product, ProductFamily, Formulation, ContainerType, PackSize, ProductPackagingItem } from '../../types/index.js';
 import { formatMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
-import { getOrganizationType, type OrganizationType } from '../../services/shopInfo.js';
+import { isModuleEnabled } from '../../services/modules.js';
 
 interface CreateProductModalProps {
   isOpen: boolean;
@@ -16,7 +16,6 @@ interface CreateProductModalProps {
   familyToEdit?: ProductFamily | null;
   productToEdit?: Product | null;
   onSwitchToEdit?: (product: Product) => void;
-  organizationType?: OrganizationType | string;
 }
 
 const DEFAULT_CATEGORIES = [
@@ -49,35 +48,25 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   containerTypes,
   familyToEdit,
   productToEdit,
-  onSwitchToEdit,
-  organizationType
+  onSwitchToEdit
 }) => {
   useModalScanPause(isOpen);
 
-  const [currentOrgType, setCurrentOrgType] = useState<string>(() => organizationType || getOrganizationType());
-  const isDetergentOrg = currentOrgType === 'DETERGENT';
-  const isLibraryOrg = currentOrgType === 'LIBRARY';
-  const isRestaurantOrg = currentOrgType === 'RESTAURANT';
-  const isGeneralOrg = currentOrgType === 'GENERAL';
-
-  useEffect(() => {
-    if (organizationType) {
-      setCurrentOrgType(organizationType);
-    }
-  }, [organizationType]);
+  const isManufacturing = isModuleEnabled('manufacturing');
+  const isBookshop = isModuleEnabled('bookshop');
 
   // Mode: a simple standalone item (one product, one variant), a new family + first SKU (several formats),
-  // or a new SKU added to an existing family. Detergent shops sell mostly multi-format products, so they keep
-  // the family tab as default; every other business type starts on the simple item.
-  const defaultMode: 'SIMPLE' | 'NEW_FAMILY' = isDetergentOrg ? 'NEW_FAMILY' : 'SIMPLE';
+  // or a new SKU added to an existing family. Manufacturing shops sell mostly multi-format products, so they
+  // keep the family tab as default; every other business starts on the simple item.
+  const defaultMode: 'SIMPLE' | 'NEW_FAMILY' = isManufacturing ? 'NEW_FAMILY' : 'SIMPLE';
   const [mode, setMode] = useState<'SIMPLE' | 'NEW_FAMILY' | 'EXISTING_FAMILY'>(defaultMode);
   const isSimpleCreate = !familyToEdit && !productToEdit && mode === 'SIMPLE';
 
   // Family fields
   const [selectedFamilyId, setSelectedFamilyId] = useState('');
   const [familyName, setFamilyName] = useState('');
-  const [familyCategory, setFamilyCategory] = useState(() => 
-    isLibraryOrg ? 'Bureautique & Papeterie' : isRestaurantOrg ? 'Boissons' : 'Detergents'
+  const [familyCategory, setFamilyCategory] = useState(() =>
+    isBookshop ? 'Bureautique & Papeterie' : 'Detergents'
   );
   const [availableCategories, setAvailableCategories] = useState<string[]>(DEFAULT_CATEGORIES);
   const [isCustomCategory, setIsCustomCategory] = useState(false);
@@ -95,8 +84,6 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   const [author, setAuthor] = useState('');
   const [publisher, setPublisher] = useState('');
   const [isService, setIsService] = useState(false);
-  const [restaurantStation, setRestaurantStation] = useState('');
-  const [allowFractionalQty, setAllowFractionalQty] = useState(false);
   const [retailPrice, setRetailPrice] = useState('3.500');
   const [wholesalePrice, setWholesalePrice] = useState('2.800');
   const [costReference, setCostReference] = useState('0.000');
@@ -144,19 +131,19 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   }, isOpen);
 
   // Manufacturing status & active formulation (strictly active only in DETERGENT mode)
-  const isManufactured = isDetergentOrg && (productToEdit
+  const isManufactured = isManufacturing && (productToEdit
     ? (productToEdit.product_type === 'MANUFACTURED' || (productToEdit.family_id ? families.find(f => f.id === productToEdit.family_id)?.type === 'MANUFACTURED' : false))
     : (!familyToEdit && mode === 'EXISTING_FAMILY')
     ? (families.find(f => f.id === selectedFamilyId)?.type === 'MANUFACTURED')
     : (familyType === 'MANUFACTURED'));
 
-  const activeFormulationId = isDetergentOrg ? (productToEdit
+  const activeFormulationId = isManufacturing ? (productToEdit
     ? (productToEdit.family_id ? families.find(f => f.id === productToEdit.family_id)?.formulation_id || '' : '')
     : (!familyToEdit && mode === 'EXISTING_FAMILY')
     ? (families.find(f => f.id === selectedFamilyId)?.formulation_id || '')
     : (formulationId || (formulations.length > 0 ? formulations[0].id : ''))) : '';
 
-  const activeFormulation = isDetergentOrg ? formulations.find(f => f.id === activeFormulationId) : undefined;
+  const activeFormulation = isManufacturing ? formulations.find(f => f.id === activeFormulationId) : undefined;
 
   const bulkCostPerLitre = activeFormulation
     ? ((activeFormulation as any).cost_per_liter ?? (activeFormulation as any).cost_per_unit ?? 0)
@@ -190,9 +177,6 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
         .then(res => res.ok ? res.json() : null)
         .then(data => {
           if (data) {
-            if (data.organization_type && !organizationType) {
-              setCurrentOrgType(data.organization_type);
-            }
             setRetailMarkup(data.default_retail_markup_percent ? String(data.default_retail_markup_percent) : '');
             setWholesaleMarkup(data.default_wholesale_markup_percent ? String(data.default_wholesale_markup_percent) : '');
           }
@@ -692,8 +676,8 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
           new_family: {
             name: finalFamilyName,
             category: familyCategory.trim() || 'General',
-            type: familyType,
-            formulation_id: familyType === 'MANUFACTURED' && formulationId ? formulationId : null
+            type: isManufacturing ? familyType : 'RESALE',
+            formulation_id: isManufacturing && familyType === 'MANUFACTURED' && formulationId ? formulationId : null
           }
         };
       } else {
@@ -703,7 +687,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
         if (!finalSkuName) {
           throw new Error("Le nom de l'article est requis");
         }
-        const itemType = isDetergentOrg ? familyType : 'RESALE';
+        const itemType = isManufacturing ? familyType : 'RESALE';
         familyPayload = {
           category: familyCategory.trim() || 'General',
           type: itemType
@@ -908,13 +892,11 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     type="text"
                     required
                     placeholder={
-                      isLibraryOrg
+                      isManufacturing
+                        ? "ex: Eau de Javel, Liquide Vaisselle, Dégraissant Sol..."
+                        : isBookshop
                         ? "Rayon / Collection (ex: Littérature, Scolaire, Papeterie)..."
-                        : isRestaurantOrg
-                        ? "Catégorie (ex: Entrées, Plats chauds, Boissons, Desserts)..."
-                        : isGeneralOrg
-                        ? "Famille d'articles..."
-                        : "ex: Eau de Javel, Liquide Vaisselle, Dégraissant Sol..."
+                        : "Famille d'articles..."
                     }
                     value={familyName}
                     onChange={e => setFamilyName(e.target.value)}
@@ -944,7 +926,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         type="button"
                         onClick={() => {
                           setIsCustomCategory(false);
-                          setFamilyCategory(availableCategories[0] || (isLibraryOrg ? 'Bureautique & Papeterie' : isRestaurantOrg ? 'Boissons' : 'Detergents'));
+                          setFamilyCategory(availableCategories[0] || (isManufacturing ? 'Detergents' : isBookshop ? 'Bureautique & Papeterie' : 'Detergents'));
                         }}
                         className="text-xs text-on-surface-variant hover:text-on-surface font-semibold underline"
                       >
@@ -986,7 +968,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   )}
                 </div>
 
-                {isDetergentOrg && (
+                {isManufacturing && (
                   <div>
                     <label className="block text-xs font-bold text-on-surface-variant mb-1">
                       Type de produit *
@@ -1002,7 +984,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   </div>
                 )}
 
-                {isDetergentOrg && familyType === 'MANUFACTURED' && (
+                {isManufacturing && familyType === 'MANUFACTURED' && (
                   <div className="col-span-2">
                     <label className="block text-xs font-bold text-on-surface-variant mb-1">
                       Formulation liée (Optionnel)
@@ -1141,13 +1123,11 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     type="text"
                     required
                     placeholder={
-                      isLibraryOrg
+                      isManufacturing
+                        ? "ex: Eau de Javel 1L"
+                        : isBookshop
                         ? "Titre du livre ou article"
-                        : isRestaurantOrg
-                        ? "Nom du plat, boisson ou menu"
-                        : isGeneralOrg
-                        ? "Nom de l'article"
-                        : "ex: Eau de Javel 1L"
+                        : "Nom de l'article"
                     }
                     value={skuName}
                     onChange={e => setSkuName(e.target.value)}
@@ -1178,7 +1158,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         type="button"
                         onClick={() => {
                           setIsCustomSize(false);
-                          setSizeLabel(isLibraryOrg ? 'Piece' : isRestaurantOrg ? 'Portion' : '1L');
+                          setSizeLabel(isManufacturing ? '1L' : isBookshop ? 'Piece' : '1L');
                         }}
                         className="text-xs text-on-surface-variant hover:text-on-surface font-semibold underline"
                       >
@@ -1192,7 +1172,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                       onChange={e => handleSizeSelectChange(e.target.value)}
                       className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface cursor-pointer min-h-[44px]"
                     >
-                      {isLibraryOrg ? (
+                      {isBookshop && !isManufacturing ? (
                         <optgroup label="Formats & Unités Librairie" className="bg-surface-container text-on-surface">
                           <option value="Piece">Pièce (Unité)</option>
                           <option value="Exemplaire">Exemplaire</option>
@@ -1202,16 +1182,6 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                           <option value="Paquet">Paquet</option>
                           <option value="Boîte">Boîte</option>
                           <option value="Carton">Carton</option>
-                        </optgroup>
-                      ) : isRestaurantOrg ? (
-                        <optgroup label="Portions Restauration" className="bg-surface-container text-on-surface">
-                          <option value="Portion">Portion / Plat</option>
-                          <option value="Piece">Pièce</option>
-                          <option value="Verre">Verre</option>
-                          <option value="Tasse">Tasse</option>
-                          <option value="Bouteille">Bouteille</option>
-                          <option value="Canette">Canette</option>
-                          <option value="Menu">Menu / Formule</option>
                         </optgroup>
                       ) : (
                         <>
@@ -1311,23 +1281,14 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   />
                 </div>
 
-                {/* Spécifications spécifiques selon le secteur */}
-                {(isLibraryOrg || isGeneralOrg) && (
+                {/* Spécifications spécifiques au module Librairie */}
+                {isBookshop && (
                   <div className="col-span-2 p-3 bg-surface-container rounded-xl border border-surface-container-highest/60 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
                         <BookOpen className="w-3.5 h-3.5 text-primary" />
-                        Spécifications Librairie & Services (Optionnel)
+                        Spécifications Librairie (Optionnel)
                       </span>
-                      <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-on-surface-variant">
-                        <input
-                          type="checkbox"
-                          checked={isService}
-                          onChange={e => setIsService(e.target.checked)}
-                          className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary"
-                        />
-                        <span>Article de service (sans gestion de stock)</span>
-                      </label>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1371,72 +1332,21 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   </div>
                 )}
 
-                {isRestaurantOrg && (
-                  <div className="col-span-2 p-3 bg-surface-container rounded-xl border border-surface-container-highest/60 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
-                        <Utensils className="w-3.5 h-3.5 text-primary" />
-                        Spécifications Restaurant & Cuisine (Optionnel)
-                      </span>
-                      <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-on-surface-variant">
-                        <input
-                          type="checkbox"
-                          checked={isService}
-                          onChange={e => setIsService(e.target.checked)}
-                          className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary"
-                        />
-                        <span>Article de service / Couvert (sans gestion de stock)</span>
-                      </label>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="block text-[11px] font-bold text-on-surface-variant mb-1">
-                          Poste de préparation en cuisine
-                        </label>
-                        <select
-                          value={restaurantStation}
-                          onChange={e => setRestaurantStation(e.target.value)}
-                          className="w-full text-xs font-semibold px-2.5 py-1.5 border border-surface-container-highest/60 rounded-lg focus:border-primary outline-none bg-surface-container-high text-on-surface min-h-[44px]"
-                        >
-                          <option value="" className="bg-surface-container text-on-surface">Standard (Comptoir / Cuisine)</option>
-                          <option value="CUISINE_CHAUDE" className="bg-surface-container text-on-surface">Cuisine Chaude (Four, Grill, Plats)</option>
-                          <option value="CUISINE_FROIDE" className="bg-surface-container text-on-surface">Cuisine Froide (Entrées, Salades)</option>
-                          <option value="BAR_BOISSON" className="bg-surface-container text-on-surface">Bar & Boissons (Café, Jus, Boissons)</option>
-                          <option value="DESSERT" className="bg-surface-container text-on-surface">Desserts & Pâtisseries</option>
-                        </select>
-                      </div>
-                      <div className="flex items-center pt-5">
-                        <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-on-surface-variant">
-                          <input
-                            type="checkbox"
-                            checked={allowFractionalQty}
-                            onChange={e => setAllowFractionalQty(e.target.checked)}
-                            className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary"
-                          />
-                          <span>Vente au poids / quantité décimale (kg, L)</span>
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {isDetergentOrg && (
-                  <div className="col-span-2 flex items-center justify-between p-2.5 bg-surface-container/60 rounded-xl border border-surface-container-highest/60">
-                    <span className="text-xs font-bold text-on-surface-variant flex items-center gap-1.5">
-                      <FlaskConical className="w-3.5 h-3.5 text-primary" />
-                      Option Service / Prestation
-                    </span>
-                    <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-on-surface-variant">
-                      <input
-                        type="checkbox"
-                        checked={isService}
-                        onChange={e => setIsService(e.target.checked)}
-                        className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary"
-                      />
-                      <span>Article de service (sans gestion de stock)</span>
-                    </label>
-                  </div>
-                )}
+                <div className="col-span-2 flex items-center justify-between p-2.5 bg-surface-container/60 rounded-xl border border-surface-container-highest/60">
+                  <span className="text-xs font-bold text-on-surface-variant flex items-center gap-1.5">
+                    <Package className="w-3.5 h-3.5 text-primary" />
+                    Article de service / prestation
+                  </span>
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-on-surface-variant">
+                    <input
+                      type="checkbox"
+                      checked={isService}
+                      onChange={e => setIsService(e.target.checked)}
+                      className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary"
+                    />
+                    <span>Sans gestion de stock</span>
+                  </label>
+                </div>
 
                 {/* Packaging Lines Editor (BOM) */}
                 {isManufactured && (
@@ -1707,7 +1617,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   />
                 </div>
 
-                {isDetergentOrg && (
+                {isManufacturing && (
                   <div className="col-span-2">
                     <label className="block text-xs font-bold text-on-surface-variant mb-1">
                       Type de consigne / emballage (Optionnel)

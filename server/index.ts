@@ -32,6 +32,7 @@ import { cashiersRouter } from './routes/cashiers.js';
 import { swaggerRouter } from './routes/swagger.js';
 import { backupService } from './services/backupService.js';
 import { apiHeaders, lockGuard, originGuard } from './middleware/apiSecurity.js';
+import { requireModule } from './middleware/moduleGuard.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -100,30 +101,30 @@ app.use('/api-docs', swaggerRouter);
 // Routes
 app.use('/api/auth', authRouter);
 app.use('/api/backups', backupRouter);
-app.use('/api/materials', materialsRouter);
-app.use('/api/formulations', formulationsRouter);
+app.use('/api/materials', requireModule('manufacturing'), materialsRouter);
+app.use('/api/formulations', requireModule('manufacturing'), formulationsRouter);
 app.use('/api/products', productsRouter);
-app.use('/api/production', productionRouter);
+app.use('/api/production', requireModule('manufacturing'), productionRouter);
 app.use('/api/customers', customersRouter);
 app.use('/api/suppliers', suppliersRouter);
 app.use('/api/purchases', purchasesRouter);
-app.use('/api/containers', containersRouter);
+app.use('/api/containers', requireModule('manufacturing'), containersRouter);
 app.use('/api/register', registerRouter);
 app.use('/api/sales', salesRouter);
 app.use('/api/refunds', refundsRouter);
 app.use('/api/inventory', inventoryRouter);
-app.use('/api/accounting', accountingRouter);
+app.use('/api/accounting', requireModule('management_reporting'), accountingRouter);
 app.use('/api/sync', syncRouter);
 app.use('/api/hardware', hardwareRouter);
 app.use('/api/categories', categoriesRouter);
 app.use('/api/reports', reportsRouter);
 app.use('/api/settings', settingsRouter);
 app.use('/api/version', versionRouter);
-app.use('/api/delivery-zones', deliveryZonesRouter);
-app.use('/api/orders', clientOrdersRouter);
+app.use('/api/delivery-zones', requireModule('online_ordering'), deliveryZonesRouter);
+app.use('/api/orders', requireModule('online_ordering'), clientOrdersRouter);
 app.use('/api/bundles', bundlesRouter);
-app.use('/api/withholding', withholdingRouter);
-app.use('/api/commercial-paper', commercialPaperRouter);
+app.use('/api/withholding', requireModule('tej_withholding'), withholdingRouter);
+app.use('/api/commercial-paper', requireModule('commercial_paper'), commercialPaperRouter);
 app.use('/api/cashiers', cashiersRouter);
 
 // Health check endpoint
