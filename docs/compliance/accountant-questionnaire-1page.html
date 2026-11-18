@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Questionnaire fiscal — validation expert-comptable</title>
+<style>
+  @page { size: A4; margin: 8mm; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 7.4pt;
+    line-height: 1.15;
+    color: #111;
+  }
+  h1 { font-size: 12pt; margin: 0 0 1mm; }
+  h2 { font-size: 8.6pt; margin: 1.6mm 0 0.8mm; padding-bottom: 0.4mm; border-bottom: 1px solid #333; }
+  p { margin: 0 0 1mm; }
+  .meta { display: flex; gap: 3mm; flex-wrap: wrap; margin-bottom: 1.2mm; }
+  .meta span { flex: 1 1 30%; border-bottom: 1px solid #777; padding-bottom: 0.5mm; }
+  .note { font-size: 6.9pt; background: #f2f2f2; border-left: 2.5px solid #555; padding: 1mm 1.5mm; margin-bottom: 1mm; }
+  .cols { display: flex; gap: 3mm; }
+  .col { flex: 1; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 0.6mm; }
+  th, td { border: 1px solid #999; padding: 0.45mm 0.8mm; vertical-align: top; text-align: left; }
+  th { background: #eee; font-size: 6.9pt; }
+  td { height: 3.2mm; }
+  .tall td { height: 5.5mm; }
+  .check { white-space: nowrap; }
+  .small { font-size: 6.8pt; color: #444; }
+  .sign td { height: 6mm; }
+  .footer { margin-top: 1mm; font-size: 6.8pt; color: #333; }
+  .page-break { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<h1>Questionnaire fiscal — validation expert-comptable</h1>
+<p class="note">
+  Cochez ou complétez chaque ligne. <strong>N/A</strong> est une réponse valide.
+  Annexez les listes (produits, FODEC/excise, fournisseurs/codes TEJ).
+  Une valeur saisie dans l’ERP reste <strong>DRAFT</strong> jusqu’à signature.
+  Citez la loi de finances, le décret ou la note officielle pour chaque taux/seuil.
+</p>
+
+<div class="meta">
+  <span>Société :</span>
+  <span>Matricule fiscal :</span>
+  <span>Date :</span>
+</div>
+
+<h2>1. Entité, régime et dépôt</h2>
+<div class="cols">
+  <div class="col">
+    <table>
+      <tr><th>Catégorie</th><td class="check">☐ PM　☐ PP</td></tr>
+      <tr><th>Résident en Tunisie</th><td class="check">☐ Oui　☐ Non</td></tr>
+      <tr><th>Activité (libellé fiscal)</th><td></td></tr>
+      <tr><th>Début d’exercice</th><td class="check">☐ 1er janvier　☐ ____ / ____</td></tr>
+    </table>
+  </div>
+  <div class="col">
+    <table>
+      <tr><th>Régime TVA</th><td class="check">☐ Réel　☐ Forfaitaire　☐ Exportateur　☐ Exonéré　☐ Partiel</td></tr>
+      <tr><th>Fréquence TVA / RS</th><td class="check">☐ Mensuelle　☐ Trimestrielle　☐ Autre : ______</td></tr>
+      <tr><th>Agent de retenue</th><td class="check">☐ Oui　☐ Non</td></tr>
+      <tr><th>Grande surface</th><td class="check">☐ Oui　☐ Non　☐ N/A</td></tr>
+    </table>
+  </div>
+</div>
+<table>
+  <tr><th style="width:22%">Imports</th><td class="check" style="width:28%">☐ Oui　☐ Non</td><th style="width:22%">Devises</th><td class="check">☐ TND uniquement　☐ Autre : ______</td></tr>
+  <tr><th>Format MF</th><td colspan="3" class="check">☐ 7 chiffres + lettre　☐ Règle de succursale : ______________________</td></tr>
+</table>
+
+<h2>2. TVA</h2>
+<table>
+  <tr>
+    <th style="width:18%">Taux utilisé</th>
+    <th style="width:10%" class="check">Oui</th>
+    <th>Produits / services concernés (ou « liste jointe »)</th>
+    <th style="width:30%">Référence légale</th>
+  </tr>
+  <tr><td>19%</td><td class="check">☐</td><td></td><td></td></tr>
+  <tr><td>13%</td><td class="check">☐</td><td></td><td></td></tr>
+  <tr><td>7%</td><td class="check">☐</td><td></td><td></td></tr>
+  <tr><td>0% / export</td><td class="check">☐</td><td></td><td></td></tr>
+  <tr><td>Exonéré / hors champ</td><td class="check">☐</td><td></td><td></td></tr>
+</table>
+
+<table>
+  <tr>
+    <th style="width:22%">Prix de vente</th>
+    <td class="check" style="width:28%">☐ TTC　☐ HT</td>
+    <th style="width:22%">Prix B2B</th>
+    <td class="check">☐ TTC　☐ HT　☐ Identique</td>
+  </tr>
+  <tr>
+    <th>Arrondi TVA</th>
+    <td class="check">☐ Par ligne　☐ Par document</td>
+    <th>Dernier millime</th>
+    <td class="check">☐ Plus fort reste　☐ Dernière ligne</td>
+  </tr>
+  <tr>
+    <th>Remise globale</th>
+    <td class="check">☐ Avant TVA　☐ Après TVA</td>
+    <th>Remise ligne</th>
+    <td class="check">☐ Avant TVA　☐ Après TVA</td>
+  </tr>
+  <tr>
+    <th>Retenue TVA</th>
+    <td class="check">☐ Non　☐ Oui</td>
+    <th>Taux / base / seuil</th>
+    <td>____% / ________ / ________</td>
+  </tr>
+</table>
+
+<h2>3. Autres taxes</h2>
+<table>
+  <tr>
+    <th style="width:18%">Taxe</th>
+    <th style="width:8%" class="check">Oui</th>
+    <th>Biens / documents</th>
+    <th style="width:13%">Taux / montant</th>
+    <th style="width:15%">Base</th>
+    <th style="width:12%" class="check">Dans base TVA ?</th>
+    <th style="width:16%">Référence</th>
+  </tr>
+  <tr><td>FODEC</td><td class="check">☐</td><td></td><td></td><td></td><td class="check">☐ Oui ☐ Non</td><td></td></tr>
+  <tr><td>Droit de consommation</td><td class="check">☐</td><td></td><td></td><td></td><td class="check">☐ Oui ☐ Non</td><td></td></tr>
+  <tr><td>Timbre fiscal</td><td class="check">☐</td><td></td><td></td><td></td><td class="check">☐ Oui ☐ Non</td><td></td></tr>
+  <tr><td>Autre : ________</td><td class="check">☐</td><td></td><td></td><td></td><td class="check">☐ Oui ☐ Non</td><td></td></tr>
+</table>
+<p class="small">Timbre : documents concernés ☐ tickets ☐ factures ☐ avoirs ☐ autre ; seuil/exonération : ______________________ ; e-facture : ☐ apposé ☐ non apposé.</p>
+
+<h2>4. Retenue à la source et TEJ</h2>
+<div class="cols">
+  <div class="col">
+    <table>
+      <tr><th>Nature</th><th style="width:18%">Taux</th><th style="width:26%">Base</th><th style="width:22%">Seuil</th></tr>
+      <tr><td>Marchandises / fournitures</td><td>____%</td><td class="check">☐ HT ☐ TTC</td><td></td></tr>
+      <tr><td>Honoraires avec TVA</td><td>____%</td><td class="check">☐ HT ☐ TTC</td><td></td></tr>
+      <tr><td>Honoraires sans TVA</td><td>____%</td><td class="check">☐ HT ☐ TTC</td><td></td></tr>
+      <tr><td>Loyers</td><td>____%</td><td class="check">☐ HT ☐ TTC</td><td></td></tr>
+      <tr><td>Autre : ________</td><td>____%</td><td class="check">☐ HT ☐ TTC</td><td></td></tr>
+    </table>
+  </div>
+  <div class="col">
+    <table>
+      <tr><th>Liste des taux fermée ?</th><td class="check">☐ Oui　☐ Non</td></tr>
+      <tr><th>Seuil</th><td class="check">☐ Par facture　☐ Par fournisseur/an</td></tr>
+      <tr><th>TVA incluse dans le seuil ?</th><td class="check">☐ Oui　☐ Non</td></tr>
+      <tr><th>CNPC = 1 quand</th><td></td></tr>
+      <tr><th>P_Charge = 1 quand</th><td></td></tr>
+      <tr><th>Période déclarée</th><td class="check">☐ Date paiement　☐ Date facture</td></tr>
+      <tr><th>Déclaration rectificative</th><td class="check">☐ Si modification　☐ Si annulation</td></tr>
+      <tr><th>Obligation TEJ confirmée</th><td class="check">☐ Oui　☐ Non</td></tr>
+    </table>
+  </div>
+</div>
+<table>
+  <tr>
+    <th style="width:24%">Identité bénéficiaire</th>
+    <td class="check">Société locale : ☐ MF ☐ CIN　|　Particulier : ☐ CIN ☐ MF　|　Étranger : ☐ Passeport ☐ Carte séjour</td>
+  </tr>
+  <tr>
+    <th>Catégorie / résidence par défaut</th>
+    <td class="check">☐ PP　☐ PM　|　☐ Résident　☐ Non-résident　|　Date de naissance : ☐ requise ☐ non</td>
+  </tr>
+  <tr>
+    <th>Codes TEJ par catégorie</th>
+    <td class="check">☐ Liste fournisseur → code jointe　☐ À compléter : ______________________________</td>
+  </tr>
+</table>
+
+<h2>5. Choix provisoires à approuver ou rejeter</h2>
+<table>
+  <tr><th style="width:6%">#</th><th>Choix actuel</th><th style="width:10%" class="check">Approuvé</th><th style="width:30%">Remplacer par</th></tr>
+  <tr><td>1</td><td>Profil de vente 19% par défaut (DRAFT)</td><td class="check">☐</td><td></td></tr>
+  <tr><td>2</td><td>TVA extraite par ligne depuis les prix TTC</td><td class="check">☐</td><td></td></tr>
+  <tr><td>3</td><td>Remise globale répartie au prorata, arrondie au millime</td><td class="check">☐</td><td></td></tr>
+  <tr><td>4</td><td>Un seul composant TVA par ligne (pour l’instant)</td><td class="check">☐</td><td></td></tr>
+  <tr><td>5</td><td>Pas de FODEC/excise/timbre à la caisse avant B4</td><td class="check">☐</td><td></td></tr>
+  <tr><td>6</td><td>Liste RS 1,5 / 5 / 10 / 15</td><td class="check">☐</td><td></td></tr>
+  <tr><td>7</td><td>Seuil TEJ ≥ 1 000 DT TVA incluse</td><td class="check">☐</td><td></td></tr>
+  <tr><td>8</td><td>Référence certificat CRS-AAAA-NNNN</td><td class="check">☐</td><td></td></tr>
+</table>
+
+<h2>6. Signature</h2>
+<p class="small">Je confirme avoir vérifié les taux, bases, seuils et références ci-dessus. Les valeurs restent DRAFT tant que cette page n’est pas signée.</p>
+<table class="sign">
+  <tr><th style="width:22%">Nom</th><td style="width:28%"></td><th style="width:22%">Cabinet / inscription</th><td></td></tr>
+  <tr><th>Date</th><td></td><th>Signature / cachet</th><td></td></tr>
+</table>
+
+<p class="footer">
+  Annexes : ☐ liste produits/taux　☐ liste FODEC/excise　☐ liste fournisseurs/codes TEJ　☐ autre : __________<br>
+  Reportez ensuite les réponses dans <strong>docs/compliance/tn-2026-legal-register.md</strong> (lignes concernées + journal de vérification).
+  Formulaire détaillé : <strong>docs/compliance/accountant-questionnaire.md</strong>.
+</p>
+
+</body>
+</html>

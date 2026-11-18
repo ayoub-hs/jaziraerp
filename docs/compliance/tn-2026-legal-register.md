@@ -14,7 +14,12 @@
 1. Every legal value used by the ERP has a row here.
 2. A row is **VERIFIED** only when an accountant or tax lawyer has signed the
    `Sign-off` block with a name, date and source reference.
-3. If a row is `UNVERIFIED` or `DISPUTED`, the app must:
+3. The printable accountant form is
+   `docs/compliance/accountant-questionnaire.md` (detailed) and
+   `docs/compliance/accountant-questionnaire-1page.html` (A4 one-page decision
+   sheet). Have it completed and signed, then copy the answers into the rows
+   below and the verification log.
+4. If a row is `UNVERIFIED` or `DISPUTED`, the app must:
    - label the value as provisional where an admin can see it;
    - keep the value configurable, never hard-coded in a calculation;
    - refuse to generate an official filing artefact that depends on it, or
