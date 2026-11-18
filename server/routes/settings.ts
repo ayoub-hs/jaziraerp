@@ -21,6 +21,15 @@ const MAX_LENGTHS: Record<string, number> = {
   business_preset: 30,
   modules_configured: 1,
   withholding_agent: 1,
+  legal_form: 40,
+  taxpayer_category: 2,
+  tax_residence: 1,
+  activity: 120,
+  email: 120,
+  fiscal_year_start_month: 2,
+  vat_regime: 40,
+  default_sale_tax_profile_id: 64,
+  default_purchase_tax_profile_id: 64,
   enabled_modules: 1000
 };
 
@@ -35,6 +44,15 @@ const WHITELIST_KEYS = [
   'business_preset',
   'modules_configured',
   'withholding_agent',
+  'legal_form',
+  'taxpayer_category',
+  'tax_residence',
+  'activity',
+  'email',
+  'fiscal_year_start_month',
+  'vat_regime',
+  'default_sale_tax_profile_id',
+  'default_purchase_tax_profile_id',
   'enabled_modules'
 ] as const;
 
@@ -49,13 +67,22 @@ export interface ShopSettings {
   business_preset: string;
   modules_configured: string;
   withholding_agent: string;
+  legal_form: string;
+  taxpayer_category: string;
+  tax_residence: string;
+  activity: string;
+  email: string;
+  fiscal_year_start_month: string;
+  vat_regime: string;
+  default_sale_tax_profile_id: string;
+  default_purchase_tax_profile_id: string;
   enabled_modules: string;
 }
 
 export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   const rows: any[] = db.prepare(`
     SELECT key, value FROM settings 
-    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'withholding_agent', 'enabled_modules')
+    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'withholding_agent', 'legal_form', 'taxpayer_category', 'tax_residence', 'activity', 'email', 'fiscal_year_start_month', 'vat_regime', 'default_sale_tax_profile_id', 'default_purchase_tax_profile_id', 'enabled_modules')
   `).all();
 
   const settings: ShopSettings = {
@@ -69,6 +96,15 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     business_preset: '',
     modules_configured: '0',
     withholding_agent: '0',
+    legal_form: '',
+    taxpayer_category: '',
+    tax_residence: '1',
+    activity: '',
+    email: '',
+    fiscal_year_start_month: '1',
+    vat_regime: '',
+    default_sale_tax_profile_id: '',
+    default_purchase_tax_profile_id: '',
     enabled_modules: JSON.stringify(SHIPPED_MODULES)
   };
 
@@ -330,7 +366,7 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
           return;
         }
         updates[key] = trimmed;
-      } else if (key === 'modules_configured' || key === 'withholding_agent') {
+      } else if (key === 'modules_configured' || key === 'withholding_agent' || key === 'tax_residence') {
         if (val === '1' || val === 1 || val === true) {
           updates[key] = '1';
         } else if (val === '0' || val === 0 || val === false) {
@@ -339,6 +375,69 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
           res.status(400).json({ error: `Field "${key}" must be "0" or "1"` });
           return;
         }
+      } else if (key === 'taxpayer_category') {
+        if (typeof val !== 'string') {
+          res.status(400).json({ error: 'Field "taxpayer_category" must be a string' });
+          return;
+        }
+        const normalized = val.trim().toUpperCase();
+        if (normalized !== '' && normalized !== 'PM' && normalized !== 'PP') {
+          res.status(400).json({ error: 'taxpayer_category doit être PM, PP ou vide.' });
+          return;
+        }
+        updates[key] = normalized;
+      } else if (key === 'fiscal_year_start_month') {
+        const month = Number(val);
+        if (!Number.isInteger(month) || month < 1 || month > 12) {
+          res.status(400).json({ error: 'fiscal_year_start_month doit être un mois entre 1 et 12.' });
+          return;
+        }
+        updates[key] = String(month);
+      } else if (key === 'email') {
+        if (typeof val !== 'string') {
+          res.status(400).json({ error: 'Field "email" must be a string' });
+          return;
+        }
+        const trimmed = val.trim();
+        if (trimmed.length > MAX_LENGTHS.email) {
+          res.status(400).json({ error: `Field "email" exceeds ${MAX_LENGTHS.email} characters.` });
+          return;
+        }
+        if (trimmed !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+          res.status(400).json({ error: 'Adresse email invalide.' });
+          return;
+        }
+        updates[key] = trimmed;
+      } else if (
+        key === 'default_sale_tax_profile_id' ||
+        key === 'default_purchase_tax_profile_id'
+      ) {
+        if (typeof val !== 'string') {
+          res.status(400).json({ error: `Field "${key}" must be a string` });
+          return;
+        }
+        const profileId = val.trim();
+        if (profileId !== '') {
+          const expected = key === 'default_sale_tax_profile_id' ? 'SALE' : 'PURCHASE';
+          const profile: any = db
+            .prepare('SELECT id, applies_to, active FROM tax_profiles WHERE id = ?')
+            .get(profileId);
+          if (!profile) {
+            res.status(400).json({ error: `Profil fiscal introuvable: ${profileId}` });
+            return;
+          }
+          if (profile.active !== 1) {
+            res.status(400).json({ error: 'Le profil fiscal sélectionné est inactif.' });
+            return;
+          }
+          if (profile.applies_to !== expected) {
+            res.status(400).json({
+              error: `Ce profil est de type ${profile.applies_to}; un défaut ${expected} est attendu.`
+            });
+            return;
+          }
+        }
+        updates[key] = profileId;
       } else {
         if (typeof val !== 'string') {
           res.status(400).json({ error: `Field "${key}" must be a string` });

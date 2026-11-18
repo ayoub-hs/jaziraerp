@@ -4,7 +4,7 @@ import os from 'os';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import type { Database as DatabaseType } from 'better-sqlite3';
-import { getDb } from '../server/db/index.js';
+import { getDb, seedTaxDefaults } from '../server/db/index.js';
 import app from '../server/index.js';
 import supertest from 'supertest';
 import { SHIPPED_MODULES } from '../shared/modules.js';
@@ -37,6 +37,7 @@ export function resetTestDb(): DatabaseType {
   const schemaPath = path.join(__dirname, '../server/db/schema.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
   db.exec(schemaSql);
+  seedTaxDefaults(db);
 
   // Router tests exercise every shipped module by default. Guard tests override
   // this row per case; a missing row is core-only.

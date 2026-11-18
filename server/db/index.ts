@@ -121,6 +121,7 @@ export function getDb(customPath?: string): DatabaseType {
           container_type_id TEXT REFERENCES container_types(id),
           category TEXT,
           type TEXT NOT NULL DEFAULT 'RESALE',
+          tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
           image_url TEXT,
           active INTEGER NOT NULL DEFAULT 1,
           created_at TEXT NOT NULL,
@@ -129,7 +130,8 @@ export function getDb(customPath?: string): DatabaseType {
         INSERT INTO products_new_schema (
           id, family_id, name, size_label, size_volume, barcode, isbn, author, publisher,
           is_service, stock_quantity, low_stock_threshold, cost_reference, retail_price,
-          wholesale_price, container_type_id, category, type, image_url, active, created_at, updated_at
+          wholesale_price, container_type_id, category, type,
+          image_url, active, created_at, updated_at
         )
         SELECT
           p.id, p.family_id, p.name, p.size_label, p.size_volume, p.barcode, p.isbn, p.author, p.publisher,
@@ -167,6 +169,9 @@ export function getDb(customPath?: string): DatabaseType {
   const schemaPath = path.join(__dirname, 'schema.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
   db.exec(schemaSql);
+  // Existing databases predate the tax profile link on products.
+  ensureColumn('products', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
+  seedTaxDefaults(db);
 
   // A PROCESSING idempotency row can only survive a crash: business writes and
   // the COMPLETED update share one transaction. Clear stale claims at boot.
@@ -333,6 +338,94 @@ export function getDb(customPath?: string): DatabaseType {
   }
 
   return db;
+}
+
+/**
+ * First-run tax configuration.
+ *
+ * Only the legacy 19% sale VAT is created, and it is explicitly DRAFT pending
+ * the legal register (B1/B5). FODEC, excise, timbre, withholding and VAT
+ * retention values are deliberately NOT seeded: an admin must enter them after
+ * the accountant/lawyer sign-off. Deleting the rows does not resurrect them
+ * because `tax_seeded` is set to '1'.
+ */
+export function seedTaxDefaults(db: DatabaseType): void {
+  try {
+    const seeded = db.prepare("SELECT value FROM settings WHERE key = 'tax_seeded'").get() as
+      | { value?: string }
+      | undefined;
+    if (seeded?.value === '1') return;
+
+    const now = new Date().toISOString();
+    const insertSetting = db.prepare(`
+      INSERT INTO settings (key, value) VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `);
+
+    const seedTx = db.transaction(() => {
+      const defaultSale = db
+        .prepare("SELECT value FROM settings WHERE key = 'default_sale_tax_profile_id'")
+        .get() as { value?: string } | undefined;
+
+      if (!defaultSale?.value) {
+        let profile = db
+          .prepare("SELECT id FROM tax_profiles WHERE code = 'SALE_STANDARD'")
+          .get() as { id: string } | undefined;
+
+        if (!profile) {
+          profile = { id: 'tax-profile-sale-standard' };
+          db.prepare(`
+            INSERT INTO tax_profiles (id, code, label, applies_to, active, notes, created_at, updated_at)
+            VALUES (?, 'SALE_STANDARD', 'Ventes — TVA 19% (à vérifier)', 'SALE', 1, ?, ?, ?)
+          `).run(
+            profile.id,
+            'Profil de démarrage conservant le comportement 19% existant. À valider via le registre légal avant toute déclaration.',
+            now,
+            now
+          );
+        }
+
+        let component = db
+          .prepare("SELECT id FROM tax_components WHERE code = 'TVA_19'")
+          .get() as { id: string } | undefined;
+
+        if (!component) {
+          component = { id: 'tax-component-tva-19' };
+          db.prepare(`
+            INSERT INTO tax_components (
+              id, code, label, kind, calc_type, rate, fixed_amount, base,
+              price_includes, in_vat_base, recoverable, applies_to,
+              legal_reference, verification_status, verified_by, verified_at,
+              effective_from, effective_to, active, notes, created_at, updated_at
+            ) VALUES (?, 'TVA_19', 'TVA 19% (à vérifier)', 'VAT', 'PERCENT', 19, NULL, 'LINE_GROSS',
+              1, 0, 1, 'SALE',
+              'Registre légal B1 — taux à confirmer', 'DRAFT', NULL, NULL,
+              NULL, NULL, 1, ?, ?, ?)
+          `).run(
+            component.id,
+            'Valeur provisoire identique au 19% codé en dur avant la Phase B. Ne pas considérer comme vérifiée.',
+            now,
+            now
+          );
+        }
+
+        db.prepare(`
+          INSERT OR IGNORE INTO tax_profile_components (profile_id, component_id, sort_order)
+          VALUES (?, ?, 10)
+        `).run(profile.id, component.id);
+
+        insertSetting.run('default_sale_tax_profile_id', profile.id);
+      }
+
+      insertSetting.run('tax_seeded', '1');
+    });
+
+    seedTx();
+  } catch (err) {
+    // A tax seed failure must not prevent the register from booting. The sale
+    // fallback stays on the legacy 19% path until an admin configures tax.
+    console.error('[db] Failed to seed tax defaults:', err);
+  }
 }
 
 export function closeDb(): void {

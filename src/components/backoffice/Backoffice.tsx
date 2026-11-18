@@ -73,6 +73,7 @@ import { ConfirmDeleteModal } from './ConfirmDeleteModal.js';
 import { ManageCategoriesModal } from './ManageCategoriesModal.js';
 import { ReportsTab } from './ReportsTab.js';
 import { ShopSettingsPanel } from './ShopSettingsPanel.js';
+import { TaxSettingsPanel } from './TaxSettingsPanel.js';
 import { SalesHistoryTab } from './SalesHistoryTab.js';
 import { CustomerStatementModal } from './CustomerStatementModal.js';
 import { PurchaseDetailModal } from './PurchaseDetailModal.js';
@@ -3850,7 +3851,12 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         {activeTab === 'BACKUPS' && isAdmin && <BackupManager />}
 
         {/* 11. SETTINGS TAB */}
-        {activeTab === 'SETTINGS' && isAdmin && <ShopSettingsPanel />}
+        {activeTab === 'SETTINGS' && isAdmin && (
+          <div className="space-y-6">
+            <ShopSettingsPanel />
+            <TaxSettingsPanel />
+          </div>
+        )}
       </main>
 
       <AdminLoginModal

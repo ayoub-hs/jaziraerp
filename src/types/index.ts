@@ -36,6 +36,76 @@ export interface ProductPackagingItem {
   latest_purchase_cost?: number;
 }
 
+export type TaxKind =
+  | 'VAT'
+  | 'FODEC'
+  | 'EXCISE'
+  | 'TIMBRE'
+  | 'WITHHOLDING'
+  | 'VAT_RETENTION';
+
+export type TaxCalcType = 'PERCENT' | 'FIXED';
+export type TaxBase = 'LINE_NET' | 'LINE_GROSS' | 'DOCUMENT_NET';
+export type TaxAppliesTo = 'SALE' | 'PURCHASE' | 'BOTH';
+export type TaxVerificationStatus = 'DRAFT' | 'VERIFIED';
+
+export interface TaxComponent {
+  id: string;
+  code: string;
+  label: string;
+  kind: TaxKind;
+  calc_type: TaxCalcType;
+  rate: number | null;
+  fixed_amount: number | null;
+  base: TaxBase;
+  price_includes: number;
+  in_vat_base: number;
+  recoverable: number;
+  applies_to: TaxAppliesTo;
+  legal_reference?: string | null;
+  verification_status: TaxVerificationStatus;
+  verified_by?: string | null;
+  verified_at?: string | null;
+  effective_from?: string | null;
+  effective_to?: string | null;
+  active: number;
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+  profile_count?: number;
+}
+
+export interface TaxProfileComponent extends TaxComponent {
+  sort_order: number;
+}
+
+export interface TaxProfile {
+  id: string;
+  code: string;
+  label: string;
+  applies_to: 'SALE' | 'PURCHASE';
+  active: number;
+  notes?: string | null;
+  created_at: string;
+  updated_at: string;
+  components: TaxProfileComponent[];
+  product_count?: number;
+  is_default_sale?: boolean;
+  is_default_purchase?: boolean;
+}
+
+export interface TaxProductRow {
+  id: string;
+  name: string;
+  size_label?: string | null;
+  barcode?: string | null;
+  active: number;
+  tax_profile_id?: string | null;
+  tax_profile_code?: string | null;
+  tax_profile_label?: string | null;
+  family_name?: string;
+}
+
 export interface Product {
   id: string;
   family_id?: string | null;
@@ -46,6 +116,7 @@ export interface Product {
   name: string;
   size_label?: string | null;
   size_volume?: number | null;
+  tax_profile_id?: string | null;
   barcode?: string | null;
   isbn?: string | null;
   author?: string | null;

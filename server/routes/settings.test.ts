@@ -28,6 +28,15 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       business_preset: '',
       modules_configured: '0',
       withholding_agent: '0',
+      legal_form: '',
+      taxpayer_category: '',
+      tax_residence: '1',
+      activity: '',
+      email: '',
+      fiscal_year_start_month: '1',
+      vat_regime: '',
+      default_sale_tax_profile_id: 'tax-profile-sale-standard',
+      default_purchase_tax_profile_id: '',
       enabled_modules: expect.any(String)
     });
   });
@@ -57,6 +66,15 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       business_preset: '',
       modules_configured: '0',
       withholding_agent: '0',
+      legal_form: '',
+      taxpayer_category: '',
+      tax_residence: '1',
+      activity: '',
+      email: '',
+      fiscal_year_start_month: '1',
+      vat_regime: '',
+      default_sale_tax_profile_id: 'tax-profile-sale-standard',
+      default_purchase_tax_profile_id: '',
       enabled_modules: expect.any(String)
     });
 
@@ -74,6 +92,15 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       business_preset: '',
       modules_configured: '0',
       withholding_agent: '0',
+      legal_form: '',
+      taxpayer_category: '',
+      tax_residence: '1',
+      activity: '',
+      email: '',
+      fiscal_year_start_month: '1',
+      vat_regime: '',
+      default_sale_tax_profile_id: 'tax-profile-sale-standard',
+      default_purchase_tax_profile_id: '',
       enabled_modules: expect.any(String)
     });
   });

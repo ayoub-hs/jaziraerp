@@ -1,0 +1,720 @@
+import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
+import { getDb } from '../db/index.js';
+import { requireAdmin } from '../middleware/adminGuard.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import {
+  getTaxComponent,
+  getTaxProfile,
+  listTaxComponents,
+  listTaxProfiles,
+  resolveSaleTaxProfile,
+  type TaxAppliesTo,
+  type TaxBase,
+  type TaxCalcType,
+  type TaxComponent,
+  type TaxKind
+} from '../services/taxService.js';
+
+export const taxRouter = Router();
+
+// Tax configuration can change what customers are charged and what is filed.
+// It is never a cashier surface.
+taxRouter.use(requireAdmin);
+
+const KINDS: TaxKind[] = [
+  'VAT',
+  'FODEC',
+  'EXCISE',
+  'TIMBRE',
+  'WITHHOLDING',
+  'VAT_RETENTION'
+];
+const CALC_TYPES: TaxCalcType[] = ['PERCENT', 'FIXED'];
+const BASES: TaxBase[] = ['LINE_NET', 'LINE_GROSS', 'DOCUMENT_NET'];
+const APPLIES: TaxAppliesTo[] = ['SALE', 'PURCHASE', 'BOTH'];
+const CODE_PATTERN = /^[A-Z0-9][A-Z0-9_]{1,31}$/;
+const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function auditTax(
+  req: Request,
+  action: string,
+  entityType: string,
+  entityId: string,
+  before: unknown,
+  after: unknown
+): void {
+  try {
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action,
+      entity_type: entityType,
+      entity_id: entityId,
+      before,
+      after
+    });
+  } catch (err) {
+    console.error('[tax:audit]', err);
+  }
+}
+
+function fail(res: Response, status: number, message: string): void {
+  res.status(status).json({ error: message });
+}
+
+function text(value: unknown, field: string, max: number, required = false): string | null {
+  if (value === undefined || value === null || value === '') {
+    if (required) throw new Error(`${field} est obligatoire.`);
+    return null;
+  }
+  const str = String(value).trim();
+  if (required && str.length === 0) throw new Error(`${field} est obligatoire.`);
+  if (str.length > max) throw new Error(`${field} dépasse ${max} caractères.`);
+  return str;
+}
+
+function flag(value: unknown, field: string, fallback: number): number {
+  if (value === undefined) return fallback;
+  if (value === true || value === 1 || value === '1') return 1;
+  if (value === false || value === 0 || value === '0') return 0;
+  throw new Error(`${field} doit être 0 ou 1.`);
+}
+
+function optionalDay(value: unknown, field: string): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  const str = String(value).trim();
+  if (!DAY_PATTERN.test(str)) throw new Error(`${field} doit être au format AAAA-MM-JJ.`);
+  return str;
+}
+
+interface ComponentInput {
+  code: string;
+  label: string;
+  kind: TaxKind;
+  calc_type: TaxCalcType;
+  rate: number | null;
+  fixed_amount: number | null;
+  base: TaxBase;
+  price_includes: number;
+  in_vat_base: number;
+  recoverable: number;
+  applies_to: TaxAppliesTo;
+  legal_reference: string | null;
+  verification_status: 'DRAFT' | 'VERIFIED';
+  verified_by: string | null;
+  verified_at: string | null;
+  effective_from: string | null;
+  effective_to: string | null;
+  active: number;
+  notes: string | null;
+}
+
+function normalizeComponent(input: any, existing?: TaxComponent): ComponentInput {
+  const code = String(input.code ?? existing?.code ?? '').trim().toUpperCase();
+  if (!CODE_PATTERN.test(code)) {
+    throw new Error('Le code doit comporter 2 à 32 caractères A-Z, 0-9 ou _.');
+  }
+
+  const label = text(input.label ?? existing?.label, 'Le libellé', 80, true) as string;
+
+  const kind = String(input.kind ?? existing?.kind ?? 'VAT').trim().toUpperCase() as TaxKind;
+  if (!KINDS.includes(kind)) {
+    throw new Error(`Type de taxe invalide: ${kind}.`);
+  }
+
+  const calcType = String(
+    input.calc_type ?? existing?.calc_type ?? 'PERCENT'
+  ).trim().toUpperCase() as TaxCalcType;
+  if (!CALC_TYPES.includes(calcType)) {
+    throw new Error('Le mode de calcul doit être PERCENT ou FIXED.');
+  }
+
+  let rate: number | null = null;
+  let fixed: number | null = null;
+  if (calcType === 'PERCENT') {
+    const rawRate = input.rate !== undefined ? input.rate : existing?.rate;
+    if (rawRate === null || rawRate === undefined || rawRate === '') {
+      throw new Error('Le taux est obligatoire pour un calcul en pourcentage.');
+    }
+    rate = Number(rawRate);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+      throw new Error('Le taux doit être un nombre entre 0 et 100.');
+    }
+  } else {
+    const rawFixed =
+      input.fixed_amount !== undefined ? input.fixed_amount : existing?.fixed_amount;
+    if (rawFixed === null || rawFixed === undefined || rawFixed === '') {
+      throw new Error('Le montant fixe est obligatoire pour un calcul à montant fixe.');
+    }
+    fixed = Number(rawFixed);
+    if (!Number.isFinite(fixed) || fixed < 0) {
+      throw new Error('Le montant fixe doit être un nombre positif ou nul.');
+    }
+    fixed = Math.round((fixed + Number.EPSILON) * 1000) / 1000;
+  }
+
+  const defaultBase = calcType === 'FIXED' ? 'DOCUMENT_NET' : 'LINE_NET';
+  const base = String(input.base ?? existing?.base ?? defaultBase).trim().toUpperCase() as TaxBase;
+  if (!BASES.includes(base)) {
+    throw new Error(`Base de calcul invalide: ${base}.`);
+  }
+
+  const appliesTo = String(
+    input.applies_to ?? existing?.applies_to ?? 'BOTH'
+  ).trim().toUpperCase() as TaxAppliesTo;
+  if (!APPLIES.includes(appliesTo)) {
+    throw new Error('La portée doit être SALE, PURCHASE ou BOTH.');
+  }
+
+  const status = String(
+    input.verification_status ?? existing?.verification_status ?? 'DRAFT'
+  ).trim().toUpperCase();
+  if (status !== 'DRAFT' && status !== 'VERIFIED') {
+    throw new Error('Le statut de vérification doit être DRAFT ou VERIFIED.');
+  }
+
+  const legalReference = text(
+    input.legal_reference ?? existing?.legal_reference,
+    'La référence légale',
+    300
+  );
+  let verifiedBy = text(
+    input.verified_by ?? existing?.verified_by,
+    'Le vérificateur',
+    120
+  );
+  let verifiedAt = text(
+    input.verified_at ?? existing?.verified_at,
+    'La date de vérification',
+    40
+  );
+
+  if (status === 'VERIFIED') {
+    if (!legalReference || !verifiedBy || !verifiedAt) {
+      throw new Error(
+        'Un taux VERIFIED exige une référence légale, le nom du vérificateur et la date de vérification.'
+      );
+    }
+  } else {
+    // Never leave stale sign-off material on a value that was reopened.
+    verifiedBy = null;
+    verifiedAt = null;
+  }
+
+  const effectiveFrom = optionalDay(
+    input.effective_from !== undefined ? input.effective_from : existing?.effective_from,
+    'La date de début'
+  );
+  const effectiveTo = optionalDay(
+    input.effective_to !== undefined ? input.effective_to : existing?.effective_to,
+    'La date de fin'
+  );
+  if (effectiveFrom && effectiveTo && effectiveFrom > effectiveTo) {
+    throw new Error('La date de début doit précéder la date de fin.');
+  }
+
+  return {
+    code,
+    label,
+    kind,
+    calc_type: calcType,
+    rate,
+    fixed_amount: fixed,
+    base,
+    price_includes: flag(
+      input.price_includes,
+      'price_includes',
+      existing?.price_includes ?? 0
+    ),
+    in_vat_base: flag(input.in_vat_base, 'in_vat_base', existing?.in_vat_base ?? 0),
+    recoverable: flag(input.recoverable, 'recoverable', existing?.recoverable ?? 1),
+    applies_to: appliesTo,
+    legal_reference: legalReference,
+    verification_status: status,
+    verified_by: verifiedBy,
+    verified_at: verifiedAt,
+    effective_from: effectiveFrom,
+    effective_to: effectiveTo,
+    active: flag(input.active, 'active', existing?.active ?? 1),
+    notes: text(input.notes ?? existing?.notes, 'Les notes', 500)
+  };
+}
+
+// GET /api/tax/components
+taxRouter.get('/components', (req: Request, res: Response) => {
+  try {
+    const activeOnly = req.query.active === '1';
+    const appliesTo =
+      req.query.applies_to === 'SALE' || req.query.applies_to === 'PURCHASE'
+        ? req.query.applies_to
+        : undefined;
+    const db = getDb();
+    const components = listTaxComponents(db, { activeOnly, appliesTo });
+    const usage: any[] = db.prepare(`
+      SELECT component_id, COUNT(*) as count
+      FROM tax_profile_components
+      GROUP BY component_id
+    `).all();
+    const usageMap = new Map(usage.map(row => [row.component_id, Number(row.count)]));
+    res.json(
+      components.map(component => ({
+        ...component,
+        profile_count: usageMap.get(component.id) || 0
+      }))
+    );
+  } catch (err: any) {
+    fail(res, 500, err.message || 'Erreur lors de la lecture des taxes.');
+  }
+});
+
+// POST /api/tax/components
+taxRouter.post('/components', (req: Request, res: Response) => {
+  try {
+    const input = normalizeComponent(req.body || {});
+    const db = getDb();
+    const now = new Date().toISOString();
+    const id = crypto.randomUUID();
+
+    db.prepare(`
+      INSERT INTO tax_components (
+        id, code, label, kind, calc_type, rate, fixed_amount, base,
+        price_includes, in_vat_base, recoverable, applies_to,
+        legal_reference, verification_status, verified_by, verified_at,
+        effective_from, effective_to, active, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      input.code,
+      input.label,
+      input.kind,
+      input.calc_type,
+      input.rate,
+      input.fixed_amount,
+      input.base,
+      input.price_includes,
+      input.in_vat_base,
+      input.recoverable,
+      input.applies_to,
+      input.legal_reference,
+      input.verification_status,
+      input.verified_by,
+      input.verified_at,
+      input.effective_from,
+      input.effective_to,
+      input.active,
+      input.notes,
+      now,
+      now
+    );
+
+    const created = getTaxComponent(db, id);
+    auditTax(req, 'TAX_COMPONENT_CREATED', 'TAX_COMPONENT', id, null, created);
+    res.status(201).json(created);
+  } catch (err: any) {
+    const status = err?.code === 'SQLITE_CONSTRAINT_UNIQUE' ? 409 : 400;
+    fail(res, status, err.message || 'Erreur lors de la création de la taxe.');
+  }
+});
+
+// PUT /api/tax/components/:id
+taxRouter.put('/components/:id', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const existing = getTaxComponent(db, req.params.id);
+    if (!existing) {
+      fail(res, 404, 'Taxe introuvable.');
+      return;
+    }
+
+    const input = normalizeComponent(req.body || {}, existing);
+    const now = new Date().toISOString();
+
+    db.prepare(`
+      UPDATE tax_components SET
+        code = ?, label = ?, kind = ?, calc_type = ?, rate = ?, fixed_amount = ?,
+        base = ?, price_includes = ?, in_vat_base = ?, recoverable = ?,
+        applies_to = ?, legal_reference = ?, verification_status = ?,
+        verified_by = ?, verified_at = ?, effective_from = ?, effective_to = ?,
+        active = ?, notes = ?, updated_at = ?
+      WHERE id = ?
+    `).run(
+      input.code,
+      input.label,
+      input.kind,
+      input.calc_type,
+      input.rate,
+      input.fixed_amount,
+      input.base,
+      input.price_includes,
+      input.in_vat_base,
+      input.recoverable,
+      input.applies_to,
+      input.legal_reference,
+      input.verification_status,
+      input.verified_by,
+      input.verified_at,
+      input.effective_from,
+      input.effective_to,
+      input.active,
+      input.notes,
+      now,
+      existing.id
+    );
+
+    const updated = getTaxComponent(db, existing.id);
+    auditTax(
+      req,
+      'TAX_COMPONENT_UPDATED',
+      'TAX_COMPONENT',
+      existing.id,
+      existing,
+      updated
+    );
+    res.json(updated);
+  } catch (err: any) {
+    const status = err?.code === 'SQLITE_CONSTRAINT_UNIQUE' ? 409 : 400;
+    fail(res, status, err.message || 'Erreur lors de la mise à jour de la taxe.');
+  }
+});
+
+// DELETE /api/tax/components/:id - only when no profile references it
+taxRouter.delete('/components/:id', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const existing = getTaxComponent(db, req.params.id);
+    if (!existing) {
+      fail(res, 404, 'Taxe introuvable.');
+      return;
+    }
+
+    const used = db
+      .prepare('SELECT COUNT(*) as count FROM tax_profile_components WHERE component_id = ?')
+      .get(existing.id) as { count: number };
+    if (Number(used.count) > 0) {
+      fail(
+        res,
+        409,
+        'Cette taxe est utilisée par un profil. Retirez-la du profil ou désactivez-la.'
+      );
+      return;
+    }
+
+    db.prepare('DELETE FROM tax_components WHERE id = ?').run(existing.id);
+    auditTax(req, 'TAX_COMPONENT_DELETED', 'TAX_COMPONENT', existing.id, existing, null);
+    res.json({ ok: true, id: existing.id });
+  } catch (err: any) {
+    fail(res, 400, err.message || 'Erreur lors de la suppression de la taxe.');
+  }
+});
+
+function parseComponentIds(input: unknown): string[] | undefined {
+  if (input === undefined) return undefined;
+  if (!Array.isArray(input)) {
+    throw new Error('component_ids doit être un tableau.');
+  }
+  const ids = input.map(value => String(value).trim()).filter(Boolean);
+  if (new Set(ids).size !== ids.length) {
+    throw new Error('Un composant est présent plusieurs fois.');
+  }
+  return ids;
+}
+
+function validateProfileComponents(
+  db = getDb(),
+  appliesTo: 'SALE' | 'PURCHASE',
+  ids: string[]
+): void {
+  for (const id of ids) {
+    const component = getTaxComponent(db, id);
+    if (!component) throw new Error(`Composant introuvable: ${id}.`);
+    if (component.applies_to !== 'BOTH' && component.applies_to !== appliesTo) {
+      throw new Error(
+        `La taxe ${component.code} ne s'applique pas aux profils ${appliesTo}.`
+      );
+    }
+  }
+}
+
+function profileUsage(db = getDb(), id: string) {
+  const products = db
+    .prepare('SELECT COUNT(*) as count FROM products WHERE tax_profile_id = ?')
+    .get(id) as { count: number };
+  const isDefaultSale =
+    (db.prepare("SELECT value FROM settings WHERE key = 'default_sale_tax_profile_id'").get() as any)
+      ?.value === id;
+  const isDefaultPurchase =
+    (db.prepare("SELECT value FROM settings WHERE key = 'default_purchase_tax_profile_id'").get() as any)
+      ?.value === id;
+  return {
+    product_count: Number(products.count) || 0,
+    is_default_sale: isDefaultSale,
+    is_default_purchase: isDefaultPurchase
+  };
+}
+
+// GET /api/tax/profiles
+taxRouter.get('/profiles', (req: Request, res: Response) => {
+  try {
+    const appliesTo =
+      req.query.applies_to === 'SALE' || req.query.applies_to === 'PURCHASE'
+        ? req.query.applies_to
+        : undefined;
+    const db = getDb();
+    const profiles = listTaxProfiles(db, {
+      appliesTo,
+      activeOnly: req.query.active === '1'
+    });
+    res.json(profiles.map(profile => ({ ...profile, ...profileUsage(db, profile.id) })));
+  } catch (err: any) {
+    fail(res, 500, err.message || 'Erreur lors de la lecture des profils fiscaux.');
+  }
+});
+
+// POST /api/tax/profiles
+taxRouter.post('/profiles', (req: Request, res: Response) => {
+  try {
+    const body = req.body || {};
+    const code = String(body.code || '').trim().toUpperCase();
+    if (!CODE_PATTERN.test(code)) {
+      throw new Error('Le code doit comporter 2 à 32 caractères A-Z, 0-9 ou _.');
+    }
+    const label = text(body.label, 'Le libellé', 80, true) as string;
+    const appliesTo = String(body.applies_to || '').trim().toUpperCase();
+    if (appliesTo !== 'SALE' && appliesTo !== 'PURCHASE') {
+      throw new Error('applies_to doit être SALE ou PURCHASE.');
+    }
+    const componentIds = parseComponentIds(body.component_ids) ?? [];
+    const db = getDb();
+    validateProfileComponents(db, appliesTo, componentIds);
+
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const active = flag(body.active, 'active', 1);
+    const notes = text(body.notes, 'Les notes', 500);
+
+    const createTx = db.transaction(() => {
+      db.prepare(`
+        INSERT INTO tax_profiles (id, code, label, applies_to, active, notes, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, code, label, appliesTo, active, notes, now, now);
+
+      const insertComponent = db.prepare(`
+        INSERT INTO tax_profile_components (profile_id, component_id, sort_order)
+        VALUES (?, ?, ?)
+      `);
+      componentIds.forEach((componentId, index) => {
+        insertComponent.run(id, componentId, (index + 1) * 10);
+      });
+    });
+    createTx();
+
+    const created = getTaxProfile(db, id);
+    auditTax(req, 'TAX_PROFILE_CREATED', 'TAX_PROFILE', id, null, created);
+    res.status(201).json(created);
+  } catch (err: any) {
+    const status = err?.code === 'SQLITE_CONSTRAINT_UNIQUE' ? 409 : 400;
+    fail(res, status, err.message || 'Erreur lors de la création du profil fiscal.');
+  }
+});
+
+// PUT /api/tax/profiles/:id
+taxRouter.put('/profiles/:id', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const existing = getTaxProfile(db, req.params.id);
+    if (!existing) {
+      fail(res, 404, 'Profil fiscal introuvable.');
+      return;
+    }
+
+    const body = req.body || {};
+    const code = String(body.code ?? existing.code).trim().toUpperCase();
+    if (!CODE_PATTERN.test(code)) {
+      throw new Error('Le code doit comporter 2 à 32 caractères A-Z, 0-9 ou _.');
+    }
+    const label = text(body.label ?? existing.label, 'Le libellé', 80, true) as string;
+    const appliesTo = String(body.applies_to ?? existing.applies_to).trim().toUpperCase();
+    if (appliesTo !== 'SALE' && appliesTo !== 'PURCHASE') {
+      throw new Error('applies_to doit être SALE ou PURCHASE.');
+    }
+
+    const componentIds =
+      parseComponentIds(body.component_ids) ??
+      existing.components.map(component => component.id);
+    validateProfileComponents(db, appliesTo, componentIds);
+
+    const usage = profileUsage(db, existing.id);
+    if (appliesTo !== existing.applies_to) {
+      if (usage.is_default_sale || usage.is_default_purchase) {
+        fail(res, 409, 'Changez le profil par défaut avant de modifier sa portée.');
+        return;
+      }
+      if (appliesTo === 'PURCHASE' && usage.product_count > 0) {
+        fail(res, 409, 'Ce profil est assigné à des articles de vente.');
+        return;
+      }
+    }
+
+    const now = new Date().toISOString();
+    const active = flag(body.active, 'active', existing.active);
+    const notes = text(body.notes ?? existing.notes, 'Les notes', 500);
+
+    const updateTx = db.transaction(() => {
+      db.prepare(`
+        UPDATE tax_profiles
+        SET code = ?, label = ?, applies_to = ?, active = ?, notes = ?, updated_at = ?
+        WHERE id = ?
+      `).run(code, label, appliesTo, active, notes, now, existing.id);
+
+      db.prepare('DELETE FROM tax_profile_components WHERE profile_id = ?').run(
+        existing.id
+      );
+      const insertComponent = db.prepare(`
+        INSERT INTO tax_profile_components (profile_id, component_id, sort_order)
+        VALUES (?, ?, ?)
+      `);
+      componentIds.forEach((componentId, index) => {
+        insertComponent.run(existing.id, componentId, (index + 1) * 10);
+      });
+    });
+    updateTx();
+
+    const updated = getTaxProfile(db, existing.id);
+    auditTax(
+      req,
+      'TAX_PROFILE_UPDATED',
+      'TAX_PROFILE',
+      existing.id,
+      existing,
+      updated
+    );
+    res.json(updated);
+  } catch (err: any) {
+    const status = err?.code === 'SQLITE_CONSTRAINT_UNIQUE' ? 409 : 400;
+    fail(res, status, err.message || 'Erreur lors de la mise à jour du profil fiscal.');
+  }
+});
+
+// DELETE /api/tax/profiles/:id - only when unused and not a default
+taxRouter.delete('/profiles/:id', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const existing = getTaxProfile(db, req.params.id);
+    if (!existing) {
+      fail(res, 404, 'Profil fiscal introuvable.');
+      return;
+    }
+
+    const usage = profileUsage(db, existing.id);
+    if (usage.is_default_sale || usage.is_default_purchase) {
+      fail(res, 409, 'Ce profil est le profil par défaut. Choisissez-en un autre d’abord.');
+      return;
+    }
+    if (usage.product_count > 0) {
+      fail(res, 409, 'Ce profil est assigné à des articles. Réassignez-les d’abord.');
+      return;
+    }
+
+    db.prepare('DELETE FROM tax_profiles WHERE id = ?').run(existing.id);
+    auditTax(req, 'TAX_PROFILE_DELETED', 'TAX_PROFILE', existing.id, existing, null);
+    res.json({ ok: true, id: existing.id });
+  } catch (err: any) {
+    fail(res, 400, err.message || 'Erreur lors de la suppression du profil fiscal.');
+  }
+});
+
+// GET /api/tax/products - compact catalogue for profile assignment
+taxRouter.get('/products', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const rows = db.prepare(`
+      SELECT
+        p.id, p.name, p.size_label, p.barcode, p.active, p.tax_profile_id,
+        tp.code as tax_profile_code,
+        tp.label as tax_profile_label,
+        COALESCE(pf.name, p.name) as family_name
+      FROM products p
+      LEFT JOIN tax_profiles tp ON tp.id = p.tax_profile_id
+      LEFT JOIN product_families pf ON pf.id = p.family_id
+      WHERE p.active = 1
+      ORDER BY COALESCE(pf.name, p.name) ASC, p.size_label ASC
+    `).all();
+    res.json(rows);
+  } catch (err: any) {
+    fail(res, 500, err.message || 'Erreur lors de la lecture des articles.');
+  }
+});
+
+// PUT /api/tax/products/:productId - assign or clear a sale profile
+taxRouter.put('/products/:productId', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const product: any = db
+      .prepare('SELECT id, name, tax_profile_id FROM products WHERE id = ?')
+      .get(req.params.productId);
+    if (!product) {
+      fail(res, 404, 'Article introuvable.');
+      return;
+    }
+
+    const raw = req.body?.tax_profile_id;
+    const profileId = raw === null || raw === undefined || raw === '' ? null : String(raw).trim();
+
+    if (profileId) {
+      const profile: any = db
+        .prepare('SELECT id, applies_to, active FROM tax_profiles WHERE id = ?')
+        .get(profileId);
+      if (!profile) {
+        fail(res, 404, 'Profil fiscal introuvable.');
+        return;
+      }
+      if (profile.active !== 1) {
+        fail(res, 409, 'Ce profil fiscal est inactif.');
+        return;
+      }
+      if (profile.applies_to !== 'SALE') {
+        fail(res, 409, 'Un article de vente doit utiliser un profil SALE.');
+        return;
+      }
+    }
+
+    db.prepare('UPDATE products SET tax_profile_id = ?, updated_at = ? WHERE id = ?').run(
+      profileId,
+      new Date().toISOString(),
+      product.id
+    );
+
+    const updated = db
+      .prepare('SELECT id, name, tax_profile_id FROM products WHERE id = ?')
+      .get(product.id);
+    auditTax(
+      req,
+      'PRODUCT_TAX_PROFILE_ASSIGNED',
+      'PRODUCT',
+      product.id,
+      { tax_profile_id: product.tax_profile_id },
+      { tax_profile_id: profileId }
+    );
+    res.json(updated);
+  } catch (err: any) {
+    fail(res, 400, err.message || 'Erreur lors de l’assignation du profil fiscal.');
+  }
+});
+
+// GET /api/tax/effective/:productId - what checkout will use today
+taxRouter.get('/effective/:productId', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const product: any = db
+      .prepare('SELECT id FROM products WHERE id = ?')
+      .get(req.params.productId);
+    if (!product) {
+      fail(res, 404, 'Article introuvable.');
+      return;
+    }
+
+    const result = resolveSaleTaxProfile(db, product.id);
+    res.json(result);
+  } catch (err: any) {
+    fail(res, 500, err.message || 'Erreur lors de la résolution du profil fiscal.');
+  }
+});

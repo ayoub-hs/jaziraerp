@@ -13,7 +13,70 @@ INSERT OR IGNORE INTO settings (key, value) VALUES
     ('shop_subtitle', ''),
     ('shop_address', ''),
     ('shop_phone', ''),
-    ('tax_id', '');
+    ('tax_id', ''),
+    ('tax_seeded', '0');
+
+-- 1b. Tax configuration (Tunisia-only; values are data, never legal constants)
+--
+-- A component is one line of tax logic (VAT, FODEC, excise, timbre, withholding,
+-- VAT retention). A profile is an ordered bundle assigned to a SKU or used as a
+-- document default. Issued documents must freeze their own breakdown so editing
+-- these rows never rewrites history.
+CREATE TABLE IF NOT EXISTS tax_components (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN (
+        'VAT', 'FODEC', 'EXCISE', 'TIMBRE', 'WITHHOLDING', 'VAT_RETENTION'
+    )),
+    calc_type TEXT NOT NULL CHECK (calc_type IN ('PERCENT', 'FIXED')),
+    rate REAL CHECK (rate IS NULL OR (rate >= 0 AND rate <= 100)),
+    fixed_amount REAL CHECK (fixed_amount IS NULL OR fixed_amount >= 0),
+    base TEXT NOT NULL CHECK (base IN ('LINE_NET', 'LINE_GROSS', 'DOCUMENT_NET')),
+    price_includes INTEGER NOT NULL DEFAULT 0 CHECK (price_includes IN (0, 1)),
+    in_vat_base INTEGER NOT NULL DEFAULT 0 CHECK (in_vat_base IN (0, 1)),
+    recoverable INTEGER NOT NULL DEFAULT 1 CHECK (recoverable IN (0, 1)),
+    applies_to TEXT NOT NULL CHECK (applies_to IN ('SALE', 'PURCHASE', 'BOTH')),
+    legal_reference TEXT,
+    verification_status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (verification_status IN ('DRAFT', 'VERIFIED')),
+    verified_by TEXT,
+    verified_at TEXT,
+    effective_from TEXT,
+    effective_to TEXT,
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK (
+        (calc_type = 'PERCENT' AND rate IS NOT NULL AND fixed_amount IS NULL) OR
+        (calc_type = 'FIXED' AND fixed_amount IS NOT NULL AND rate IS NULL)
+    ),
+    CHECK (effective_from IS NULL OR effective_to IS NULL OR effective_from <= effective_to)
+);
+
+CREATE INDEX IF NOT EXISTS idx_tax_components_kind ON tax_components(kind);
+CREATE INDEX IF NOT EXISTS idx_tax_components_status ON tax_components(verification_status);
+
+CREATE TABLE IF NOT EXISTS tax_profiles (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    label TEXT NOT NULL,
+    applies_to TEXT NOT NULL CHECK (applies_to IN ('SALE', 'PURCHASE')),
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS tax_profile_components (
+    profile_id TEXT NOT NULL REFERENCES tax_profiles(id) ON DELETE CASCADE,
+    component_id TEXT NOT NULL REFERENCES tax_components(id) ON DELETE RESTRICT,
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (profile_id, component_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_tax_profile_components_component
+    ON tax_profile_components(component_id);
 
 -- 2. Raw Materials & Packaging
 CREATE TABLE IF NOT EXISTS raw_materials (
@@ -108,6 +171,7 @@ CREATE TABLE IF NOT EXISTS products (
     container_type_id TEXT REFERENCES container_types(id),
     category TEXT,
     type TEXT NOT NULL DEFAULT 'RESALE',
+    tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
     image_url TEXT,
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,

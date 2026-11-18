@@ -11,6 +11,15 @@ export interface ShopInfo {
   business_preset?: string;
   modules_configured?: string;
   withholding_agent?: string;
+  legal_form?: string;
+  taxpayer_category?: string;
+  tax_residence?: string;
+  activity?: string;
+  email?: string;
+  fiscal_year_start_month?: string;
+  vat_regime?: string;
+  default_sale_tax_profile_id?: string;
+  default_purchase_tax_profile_id?: string;
   enabled_modules?: string;
 }
 
@@ -27,6 +36,15 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   business_preset: '',
   modules_configured: '0',
   withholding_agent: '0',
+  legal_form: '',
+  taxpayer_category: '',
+  tax_residence: '1',
+  activity: '',
+  email: '',
+  fiscal_year_start_month: '1',
+  vat_regime: '',
+  default_sale_tax_profile_id: '',
+  default_purchase_tax_profile_id: '',
   enabled_modules: ''
 };
 
@@ -60,6 +78,15 @@ export function getShopInfo(): ShopInfo {
           business_preset: parsed.business_preset ?? '',
           modules_configured: parsed.modules_configured ?? '0',
           withholding_agent: parsed.withholding_agent ?? '0',
+          legal_form: parsed.legal_form ?? '',
+          taxpayer_category: parsed.taxpayer_category ?? '',
+          tax_residence: parsed.tax_residence ?? '1',
+          activity: parsed.activity ?? '',
+          email: parsed.email ?? '',
+          fiscal_year_start_month: parsed.fiscal_year_start_month ?? '1',
+          vat_regime: parsed.vat_regime ?? '',
+          default_sale_tax_profile_id: parsed.default_sale_tax_profile_id ?? '',
+          default_purchase_tax_profile_id: parsed.default_purchase_tax_profile_id ?? '',
           enabled_modules: parsed.enabled_modules ?? ''
         };
       }
@@ -86,6 +113,15 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     business_preset: info.business_preset !== undefined ? info.business_preset : current.business_preset,
     modules_configured: info.modules_configured !== undefined ? info.modules_configured : current.modules_configured,
     withholding_agent: info.withholding_agent !== undefined ? info.withholding_agent : current.withholding_agent,
+    legal_form: info.legal_form !== undefined ? info.legal_form : current.legal_form,
+    taxpayer_category: info.taxpayer_category !== undefined ? info.taxpayer_category : current.taxpayer_category,
+    tax_residence: info.tax_residence !== undefined ? info.tax_residence : current.tax_residence,
+    activity: info.activity !== undefined ? info.activity : current.activity,
+    email: info.email !== undefined ? info.email : current.email,
+    fiscal_year_start_month: info.fiscal_year_start_month !== undefined ? info.fiscal_year_start_month : current.fiscal_year_start_month,
+    vat_regime: info.vat_regime !== undefined ? info.vat_regime : current.vat_regime,
+    default_sale_tax_profile_id: info.default_sale_tax_profile_id !== undefined ? info.default_sale_tax_profile_id : current.default_sale_tax_profile_id,
+    default_purchase_tax_profile_id: info.default_purchase_tax_profile_id !== undefined ? info.default_purchase_tax_profile_id : current.default_purchase_tax_profile_id,
     enabled_modules: info.enabled_modules !== undefined ? info.enabled_modules : current.enabled_modules
   };
 

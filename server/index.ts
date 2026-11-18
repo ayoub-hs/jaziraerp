@@ -29,6 +29,7 @@ import { bundlesRouter } from './routes/bundles.js';
 import { withholdingRouter } from './routes/withholding.js';
 import { commercialPaperRouter } from './routes/commercialPaper.js';
 import { cashiersRouter } from './routes/cashiers.js';
+import { taxRouter } from './routes/tax.js';
 import { swaggerRouter } from './routes/swagger.js';
 import { backupService } from './services/backupService.js';
 import { apiHeaders, lockGuard, originGuard } from './middleware/apiSecurity.js';
@@ -127,6 +128,7 @@ app.use('/api/bundles', bundlesRouter);
 app.use('/api/withholding', requireModule('tej_withholding'), withholdingRouter);
 app.use('/api/commercial-paper', requireModule('commercial_paper'), commercialPaperRouter);
 app.use('/api/cashiers', cashiersRouter);
+app.use('/api/tax', taxRouter);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
