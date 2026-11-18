@@ -11,6 +11,7 @@ import {
   verifyPinHash
 } from '../services/cashierPin.js';
 import { checkAuthLockout, clearAuthFailure, recordAuthFailure, verifySecret } from './auth.js';
+import { requireAdmin } from '../middleware/adminGuard.js';
 
 export const cashiersRouter = Router();
 
@@ -127,7 +128,7 @@ cashiersRouter.get('/active-scheduled', (req: Request, res: Response) => {
 });
 
 // POST /api/cashiers - create a new cashier
-cashiersRouter.post('/', (req: Request, res: Response) => {
+cashiersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
   try {
     const { name, pin, role = 'CASHIER', shift_start_time, shift_end_time, auto_shift } = req.body;
 
@@ -174,7 +175,7 @@ cashiersRouter.post('/', (req: Request, res: Response) => {
 });
 
 // PUT /api/cashiers/:id - update cashier or reset PIN
-cashiersRouter.put('/:id', (req: Request, res: Response) => {
+cashiersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
   try {
     const { name, pin, role, active, shift_start_time, shift_end_time, auto_shift } = req.body;
     const db = getDb();

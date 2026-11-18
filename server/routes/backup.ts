@@ -3,6 +3,7 @@ import path from 'path';
 import { backupService } from '../services/backupService.js';
 import { getDb } from '../db/index.js';
 import { requireUnlocked } from '../middleware/apiSecurity.js';
+import { requireAdmin } from '../middleware/adminGuard.js';
 import { checkAuthLockout, clearAuthFailure, isValidPinHash, recordAuthFailure, verifySecret } from './auth.js';
 
 export const backupRouter = Router();
@@ -94,7 +95,7 @@ backupRouter.post('/restore', async (req: Request, res: Response) => {
 
 // Everything below manages backup files and must not be reachable while the
 // register is locked.
-backupRouter.use(requireUnlocked);
+backupRouter.use(requireUnlocked, requireAdmin);
 
 /**
  * GET /api/backups

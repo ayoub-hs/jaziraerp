@@ -1,6 +1,10 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb } from '../db/index.js';
+import { hashPin, verifyPinHash } from '../services/cashierPin.js';
+import { createSession, revokeSession } from '../services/sessionService.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { bearerToken, requireSession } from '../middleware/adminGuard.js';
 
 export const authRouter = Router();
 
@@ -328,4 +332,171 @@ authRouter.post('/change', (req: Request, res: Response) => {
   }
 
   res.json({ success: true, message: 'Credentials updated successfully' });
+});
+
+/**
+ * POST /api/auth/session
+ * Creates a bearer session from the master password (ADMIN) or a cashier PIN.
+ */
+authRouter.post('/session', (req: Request, res: Response) => {
+  const db = getDb();
+  const pin = String(req.body?.pin || '').trim();
+  const masterPassword = String(
+    req.body?.master_password || req.body?.masterPassword || req.body?.password || ''
+  ).trim();
+
+  if (!pin && !masterPassword) {
+    res.status(400).json({ error: 'PIN ou mot de passe administrateur requis.' });
+    return;
+  }
+
+  const lock = checkAuthLockout(db);
+  if (lock.isLocked) {
+    res.status(429).json({
+      error: `Trop de tentatives échouées. Réessayez dans ${lock.retryAfterSeconds} secondes.`,
+      retry_after_seconds: lock.retryAfterSeconds
+    });
+    return;
+  }
+
+  const configuredRow = db.prepare("SELECT value FROM settings WHERE key = 'is_auth_configured'").get() as
+    | { value?: string }
+    | undefined;
+  const masterHashRow = db.prepare("SELECT value FROM settings WHERE key = 'master_password_hash'").get() as
+    | { value?: string }
+    | undefined;
+  if (configuredRow?.value !== 'true' && !masterHashRow?.value) {
+    res.status(400).json({ error: 'Authentification non configurée.' });
+    return;
+  }
+
+  let created: ReturnType<typeof createSession>;
+
+  if (masterPassword) {
+    if (!masterHashRow?.value || !verifySecret(masterPassword, masterHashRow.value)) {
+      const failure = recordAuthFailure(db);
+      if (failure.locked) {
+        res.status(429).json({
+          error: `Trop de tentatives échouées. Réessayez dans ${failure.retryAfterSeconds} secondes.`,
+          retry_after_seconds: failure.retryAfterSeconds
+        });
+      } else {
+        res.status(401).json({ error: 'Mot de passe administrateur incorrect.' });
+      }
+      return;
+    }
+
+    clearAuthFailure(db);
+    created = createSession(
+      {
+        cashier_id: null,
+        cashier_name: 'Administrateur',
+        role: 'ADMIN',
+        user_agent: req.get('user-agent') ?? null,
+        ip: req.ip ?? null
+      },
+      db
+    );
+  } else {
+    const candidates = db.prepare(
+      "SELECT id, name, role, pin FROM cashiers WHERE active = 1 AND pin IS NOT NULL AND pin != ''"
+    ).all() as Array<{ id: string; name: string; role: string; pin: string }>;
+
+    let matched: { id: string; name: string; role: string; needsRehash: boolean } | null = null;
+    for (const candidate of candidates) {
+      const result = verifyPinHash(pin, candidate.pin);
+      if (result.ok) {
+        matched = {
+          id: candidate.id,
+          name: candidate.name,
+          role: candidate.role,
+          needsRehash: result.needsRehash
+        };
+        break;
+      }
+    }
+
+    if (!matched) {
+      const failure = recordAuthFailure(db);
+      if (failure.locked) {
+        res.status(429).json({
+          error: `Trop de tentatives échouées. Réessayez dans ${failure.retryAfterSeconds} secondes.`,
+          retry_after_seconds: failure.retryAfterSeconds
+        });
+      } else {
+        res.status(401).json({ error: 'Code PIN incorrect.' });
+      }
+      return;
+    }
+
+    clearAuthFailure(db);
+    if (matched.needsRehash) {
+      db.prepare('UPDATE cashiers SET pin = ? WHERE id = ?').run(hashPin(pin), matched.id);
+    }
+
+    created = createSession(
+      {
+        cashier_id: matched.id,
+        cashier_name: matched.name,
+        role: matched.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
+        user_agent: req.get('user-agent') ?? null,
+        ip: req.ip ?? null
+      },
+      db
+    );
+  }
+
+  writeAudit(
+    db,
+    {
+      session_id: created.session.id,
+      cashier_id: created.session.cashier_id,
+      cashier_name: created.session.cashier_name,
+      role: created.session.role
+    },
+    {
+      action: 'SESSION_CREATED',
+      entity_type: 'AUTH_SESSION',
+      entity_id: created.session.id,
+      metadata: { method: masterPassword ? 'MASTER_PASSWORD' : 'CASHIER_PIN' }
+    }
+  );
+
+  res.json({
+    token: created.token,
+    expires_at: created.session.expires_at,
+    session: {
+      role: created.session.role,
+      cashier_id: created.session.cashier_id,
+      name: created.session.cashier_name
+    }
+  });
+});
+
+/** GET /api/auth/session - current bearer session. */
+authRouter.get('/session', requireSession, (req: Request, res: Response) => {
+  const auth = req.auth!;
+  res.json({
+    authenticated: true,
+    session: {
+      session_id: auth.session_id,
+      role: auth.role,
+      cashier_id: auth.cashier_id,
+      name: auth.cashier_name
+    }
+  });
+});
+
+/** DELETE /api/auth/session - revoke the current bearer session. */
+authRouter.delete('/session', requireSession, (req: Request, res: Response) => {
+  const token = bearerToken(req);
+  if (token) revokeSession(token);
+  if (req.auth) {
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'SESSION_REVOKED',
+      entity_type: 'AUTH_SESSION',
+      entity_id: req.auth.session_id
+    });
+  }
+  res.json({ success: true });
 });

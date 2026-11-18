@@ -1,0 +1,68 @@
+import { NextFunction, Request, Response } from 'express';
+import { findSessionByToken, type AuthContext } from '../services/sessionService.js';
+
+declare global {
+  namespace Express {
+    interface Request {
+      auth?: AuthContext;
+    }
+  }
+}
+
+export function bearerToken(req: Request): string | null {
+  const header = req.get('authorization') || '';
+  if (!header.toLowerCase().startsWith('bearer ')) return null;
+  const token = header.slice(7).trim();
+  return token.length > 0 ? token : null;
+}
+
+function resolveSession(req: Request): AuthContext | null {
+  // Upstream middleware may already have resolved the session (tests, internal
+  // mounts). Clients cannot set `req.auth` directly.
+  if (req.auth) return req.auth;
+
+  const token = bearerToken(req);
+  if (!token) return null;
+  const session = findSessionByToken(token);
+  if (!session) return null;
+
+  req.auth = {
+    session_id: session.id,
+    cashier_id: session.cashier_id,
+    cashier_name: session.cashier_name,
+    role: session.role
+  };
+  return req.auth;
+}
+
+/** Requires a valid session, regardless of role. */
+export function requireSession(req: Request, res: Response, next: NextFunction): void {
+  if (resolveSession(req)) {
+    next();
+    return;
+  }
+  res.status(401).json({
+    error: 'Session requise. Connectez-vous pour continuer.',
+    code: 'AUTH_REQUIRED'
+  });
+}
+
+/** Requires a valid ADMIN session. */
+export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  const auth = resolveSession(req);
+  if (!auth) {
+    res.status(401).json({
+      error: 'Session administrateur requise. Connectez-vous pour continuer.',
+      code: 'AUTH_REQUIRED'
+    });
+    return;
+  }
+  if (auth.role !== 'ADMIN') {
+    res.status(403).json({
+      error: 'Privilèges administrateur requis.',
+      code: 'ADMIN_REQUIRED'
+    });
+    return;
+  }
+  next();
+}

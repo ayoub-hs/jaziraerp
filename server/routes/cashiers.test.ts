@@ -13,6 +13,17 @@ describe('Cashiers & Shift Auditing API', () => {
     const db = getDb(':memory:');
     app = express();
     app.use(express.json());
+    // This suite exercises the cashier router itself; admin authorization is
+    // covered by authSession.test.ts.
+    app.use((req, _res, next) => {
+      (req as any).auth = {
+        session_id: 'test-session',
+        cashier_id: null,
+        cashier_name: 'Test Admin',
+        role: 'ADMIN'
+      };
+      next();
+    });
     app.use('/api/cashiers', cashiersRouter);
   });
 
