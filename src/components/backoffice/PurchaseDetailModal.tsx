@@ -14,6 +14,12 @@ interface PurchaseItem {
   quantity: number;
   unit_cost: number;
   total_cost: number;
+  subtotal_ht?: number;
+  tva_amount?: number;
+  other_tax_amount?: number;
+  tax_total?: number;
+  non_recoverable_tax_total?: number;
+  line_total_ttc?: number;
 }
 
 interface PurchaseDetail {
@@ -23,6 +29,12 @@ interface PurchaseDetail {
   supplier_name: string;
   date: string;
   total_amount: number;
+  subtotal_ht?: number;
+  tva_amount?: number;
+  other_tax_amount?: number;
+  tax_amount?: number;
+  recoverable_tax_amount?: number;
+  non_recoverable_tax_amount?: number;
   payment_status: 'PAID' | 'CREDIT';
   payment_method?: string;
   cash_paid?: number;
@@ -270,7 +282,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                     Articles Achetés ({purchase.items?.length || 0})
                   </h3>
                   <span className="text-xs font-bold text-on-surface-variant">
-                    Total: <strong className="text-on-surface font-mono text-sm">{formatMoney(purchase.total_amount)} DT</strong>
+                    Total TTC: <strong className="text-on-surface font-mono text-sm">{formatMoney(purchase.total_amount)} DT</strong>
                   </span>
                 </div>
                 <div className="overflow-x-auto">
@@ -314,7 +326,25 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                     </tbody>
                     <tfoot className="bg-surface-container-high font-bold border-t border-surface-container-highest/60 text-xs">
                       <tr>
-                        <td colSpan={4} className="py-2.5 px-3 text-right text-on-surface-variant">Total Achat :</td>
+                        <td colSpan={4} className="py-1.5 px-3 text-right text-on-surface-variant">Sous-total HT :</td>
+                        <td className="py-1.5 px-3 text-right font-mono text-on-surface">
+                          {formatMoney(purchase.subtotal_ht ?? purchase.total_amount)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td colSpan={4} className="py-1.5 px-3 text-right text-on-surface-variant">TVA :</td>
+                        <td className="py-1.5 px-3 text-right font-mono text-on-surface">
+                          {formatMoney(purchase.tva_amount ?? 0)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td colSpan={4} className="py-1.5 px-3 text-right text-on-surface-variant">Autres taxes :</td>
+                        <td className="py-1.5 px-3 text-right font-mono text-on-surface">
+                          {formatMoney(purchase.other_tax_amount ?? 0)}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td colSpan={4} className="py-2.5 px-3 text-right text-on-surface-variant">Total Achat TTC :</td>
                         <td className="py-2.5 px-3 text-right font-mono font-black text-on-surface">
                           {formatMoney(purchase.total_amount)} DT
                         </td>
