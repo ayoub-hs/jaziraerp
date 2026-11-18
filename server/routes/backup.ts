@@ -4,9 +4,30 @@ import { backupService } from '../services/backupService.js';
 import { getDb } from '../db/index.js';
 import { requireUnlocked } from '../middleware/apiSecurity.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { revokeAllSessions } from '../services/sessionService.js';
 import { checkAuthLockout, clearAuthFailure, isValidPinHash, recordAuthFailure, verifySecret } from './auth.js';
 
 export const backupRouter = Router();
+
+function auditBackup(
+  req: Request,
+  action: string,
+  entityId: string | null,
+  metadata?: unknown
+): void {
+  try {
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action,
+      entity_type: 'BACKUP',
+      entity_id: entityId,
+      metadata
+    });
+  } catch (err) {
+    // An audit failure must not turn a completed backup into a 500 response.
+    console.error('[backups:audit]', err);
+  }
+}
 
 type CredentialResult = { ok: true } | { ok: false; status: number; error: string };
 
@@ -82,6 +103,24 @@ backupRouter.post('/restore', async (req: Request, res: Response) => {
     }
 
     const result = await backupService.restoreBackup({ filename, fileData: file_data });
+
+    // Sessions belong to the previous database; never carry them across a restore.
+    try {
+      revokeAllSessions(getDb(), 'restore');
+    } catch (sessionErr) {
+      console.error('[backups:restore] Failed to revoke sessions:', sessionErr);
+    }
+    try {
+      writeAudit(getDb(), { cashier_name: 'Administrateur', role: 'ADMIN' }, {
+        action: 'BACKUP_RESTORED',
+        entity_type: 'BACKUP',
+        entity_id: filename || 'uploaded-file',
+        metadata: { session_revoked: true }
+      });
+    } catch (auditErr) {
+      console.error('[backups:restore] Failed to write audit entry:', auditErr);
+    }
+
     res.json(result);
   } catch (err: any) {
     console.error('[BackupRoute] Restore error:', err);
@@ -117,6 +156,7 @@ backupRouter.get('/', (req: Request, res: Response) => {
 backupRouter.post('/', async (req: Request, res: Response) => {
   try {
     const backup = await backupService.createBackup();
+    auditBackup(req, 'BACKUP_CREATED', (backup as any)?.filename ?? null, backup);
     res.status(201).json(backup);
   } catch (err: any) {
     console.error('[BackupRoute] Error creating backup:', err);
@@ -137,6 +177,7 @@ backupRouter.get('/download/:filename', (req: Request, res: Response) => {
     return;
   }
 
+  auditBackup(req, 'BACKUP_DOWNLOADED', path.basename(filePath));
   res.download(filePath, path.basename(filePath));
 });
 
@@ -152,6 +193,10 @@ backupRouter.post('/test-path', (req: Request, res: Response) => {
   }
 
   const result = backupService.testDirectoryAccess(String(targetPath).trim());
+  auditBackup(req, 'BACKUP_PATH_TESTED', null, {
+    path: String(targetPath).trim(),
+    accessible: Boolean((result as any)?.accessible)
+  });
   res.json(result);
 });
 
@@ -175,6 +220,9 @@ backupRouter.post('/external', async (req: Request, res: Response) => {
     }
 
     const backup = await backupService.createExternalBackup(String(targetPath).trim());
+    auditBackup(req, 'BACKUP_EXTERNAL_CREATED', (backup as any)?.filename ?? null, {
+      target_dir: String(targetPath).trim()
+    });
     res.status(201).json({
       ok: true,
       backup,
