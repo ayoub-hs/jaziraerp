@@ -13,11 +13,13 @@ import {
   CreditCard,
   Layers
 } from 'lucide-react';
-import type { Supplier, RawMaterial, Product } from '../../types/index.js';
+import type { Supplier, RawMaterial, Product, TaxProfile } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { DateInput } from '../shared/DateInput.js';
 import { NumericInput } from '../shared/NumericInput.js';
 import { TUNISIAN_BANKS } from '../shared/TraitePrintModal.js';
+import { computeLineTax } from '../../../shared/tax.js';
+import { roundMoney } from '../../utils/formatters.js';
 
 export interface PurchaseLineItem {
   id: string;
@@ -78,6 +80,9 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       unit_cost: 0
     }
   ]);
+  const [taxProfiles, setTaxProfiles] = useState<TaxProfile[]>([]);
+  const [taxProfileId, setTaxProfileId] = useState('');
+  const [taxLoading, setTaxLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -123,14 +128,91 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
     }
   }, [isOpen, initialSupplierId, suppliers, materials]);
 
-  // Calculate totals
-  const totalAmount = useMemo(() => {
-    return items.reduce((sum, item) => {
-      const q = Number(item.quantity) || 0;
-      const c = Number(item.unit_cost) || 0;
-      return sum + (q * c);
-    }, 0);
-  }, [items]);
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+
+    const loadTaxProfiles = async () => {
+      setTaxLoading(true);
+      try {
+        const [profilesRes, shopRes] = await Promise.all([
+          fetch('/api/tax/profiles?applies_to=PURCHASE&active=1'),
+          fetch('/api/settings/shop')
+        ]);
+        if (cancelled) return;
+        let profiles: TaxProfile[] = [];
+        if (profilesRes.ok) {
+          const data = await profilesRes.json();
+          if (Array.isArray(data)) profiles = data;
+        }
+        let defaultId = '';
+        if (shopRes.ok) {
+          const shop = await shopRes.json();
+          defaultId = shop.default_purchase_tax_profile_id || '';
+        }
+        if (cancelled) return;
+        setTaxProfiles(profiles);
+        const selected =
+          profiles.find(profile => profile.id === defaultId)?.id ||
+          profiles[0]?.id ||
+          '';
+        setTaxProfileId(selected);
+      } catch {
+        if (!cancelled) {
+          setTaxProfiles([]);
+          setTaxProfileId('');
+        }
+      } finally {
+        if (!cancelled) setTaxLoading(false);
+      }
+    };
+
+    void loadTaxProfiles();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
+  const purchaseTax = useMemo(() => {
+    const profile = taxProfiles.find(item => item.id === taxProfileId);
+    const active = (profile?.components || []).filter(component => component.active !== 0);
+    const percent = active.filter(
+      component => component.calc_type !== 'FIXED' && component.price_includes === 0
+    );
+    const fixed = active.filter(component => component.calc_type === 'FIXED');
+
+    let subtotal = 0;
+    let tva = 0;
+    let other = 0;
+
+    for (const item of items) {
+      const lineHt = roundMoney((Number(item.quantity) || 0) * (Number(item.unit_cost) || 0));
+      const line = computeLineTax(lineHt, percent, purchaseDate);
+      subtotal = roundMoney(subtotal + line.net);
+      for (const component of line.components) {
+        if (component.kind === 'VAT') {
+          tva = roundMoney(tva + component.amount);
+        } else {
+          other = roundMoney(other + component.amount);
+        }
+      }
+    }
+
+    for (const component of fixed) {
+      if (component.effective_from && purchaseDate < component.effective_from) continue;
+      if (component.effective_to && purchaseDate > component.effective_to) continue;
+      other = roundMoney(other + (Number(component.fixed_amount) || 0));
+    }
+
+    return {
+      subtotal,
+      tva,
+      other,
+      total: roundMoney(subtotal + tva + other)
+    };
+  }, [items, purchaseDate, taxProfileId, taxProfiles]);
+
+  const totalAmount = purchaseTax.total;
 
   const totalPaid = useMemo(() => {
     return Number(cashPaid || 0) + Number(checkPaid || 0) + Number(traitePaid || 0) + Number(transferPaid || 0);
@@ -139,6 +221,20 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   const remainingDebt = useMemo(() => {
     return Math.max(0, totalAmount - totalPaid);
   }, [totalAmount, totalPaid]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (paymentMethod === 'CASH') setCashPaid(totalAmount);
+    else if (paymentMethod === 'CHEQUE') setCheckPaid(totalAmount);
+    else if (paymentMethod === 'TRAITE') setTraitePaid(totalAmount);
+    else if (paymentMethod === 'VIREMENT') setTransferPaid(totalAmount);
+    else if (paymentMethod === 'CREDIT') {
+      setCashPaid(0);
+      setCheckPaid(0);
+      setTraitePaid(0);
+      setTransferPaid(0);
+    }
+  }, [isOpen, paymentMethod, totalAmount]);
 
   const handleSelectPaymentMethod = (m: 'CASH' | 'CHEQUE' | 'TRAITE' | 'VIREMENT' | 'CREDIT' | 'SPLIT') => {
     setPaymentMethod(m);
@@ -292,6 +388,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         date: purchaseDate ? new Date(purchaseDate).toISOString() : new Date().toISOString(),
         notes: notes.trim(),
         payment_method: paymentMethod,
+        tax_profile_id: taxProfileId,
         cash_paid: Number(cashPaid) || 0,
         check_paid: Number(checkPaid) || 0,
         traite_paid: Number(traitePaid) || 0,
@@ -438,7 +535,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                       <th className="py-2.5 px-3">Article / Matière</th>
                       <th className="py-2.5 px-3 w-24 text-right">Quantité</th>
                       <th className="py-2.5 px-3 w-28 text-right">Coût Unit. (DT)</th>
-                      <th className="py-2.5 px-3 w-24 text-right">Total Ligne</th>
+                      <th className="py-2.5 px-3 w-24 text-right">Total HT</th>
                       <th className="py-2.5 px-3 w-10 text-center"></th>
                     </tr>
                   </thead>
@@ -833,10 +930,50 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
               </div>
             )}
 
+            {/* Purchase tax profile & breakdown */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60">
+                <label className="text-pos-badge uppercase font-bold text-on-surface-variant block mb-1">
+                  Profil fiscal d’achat
+                </label>
+                <select
+                  value={taxProfileId}
+                  onChange={e => setTaxProfileId(e.target.value)}
+                  disabled={taxLoading}
+                  className="w-full px-2.5 py-1.5 bg-surface-container-high border border-surface-container-highest/60 rounded-lg text-xs font-semibold text-on-surface focus:outline-none focus:ring-1 focus:ring-primary min-h-[40px] disabled:opacity-50"
+                >
+                  <option value="">Aucun (sans taxe)</option>
+                  {taxProfiles.map(profile => (
+                    <option key={profile.id} value={profile.id}>
+                      {profile.label} ({profile.code})
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[10px] text-on-surface-variant">
+                  Les coûts saisis sont HT. Les taxes récupérables ne sont pas incorporées au coût du stock.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div className="bg-surface-container p-2 rounded-xl border border-surface-container-highest/60">
+                  <span className="text-[10px] uppercase font-bold text-on-surface-variant block">Sous-total HT</span>
+                  <span className="text-sm font-mono font-bold text-on-surface">{purchaseTax.subtotal.toFixed(3)}</span>
+                </div>
+                <div className="bg-surface-container p-2 rounded-xl border border-surface-container-highest/60">
+                  <span className="text-[10px] uppercase font-bold text-on-surface-variant block">TVA</span>
+                  <span className="text-sm font-mono font-bold text-on-surface">{purchaseTax.tva.toFixed(3)}</span>
+                </div>
+                <div className="bg-surface-container p-2 rounded-xl border border-surface-container-highest/60">
+                  <span className="text-[10px] uppercase font-bold text-on-surface-variant block">Autres taxes</span>
+                  <span className="text-sm font-mono font-bold text-on-surface">{purchaseTax.other.toFixed(3)}</span>
+                </div>
+              </div>
+            </div>
+
             {/* Summary Metrics */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60">
-                <span className="text-pos-badge uppercase font-bold text-on-surface-variant block">Total Facture Achat</span>
+                <span className="text-pos-badge uppercase font-bold text-on-surface-variant block">Total Facture Achat (TTC)</span>
                 <span className="text-base font-mono font-black text-on-surface">
                   {totalAmount.toFixed(3)} <span className="text-xs font-normal text-on-surface-variant">DT</span>
                 </span>
@@ -894,7 +1031,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || totalAmount <= 0}
+              disabled={isSubmitting || taxLoading || totalAmount <= 0}
               className="min-h-[44px] px-5 py-2 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl shadow-xs transition-colors flex items-center gap-2 cursor-pointer"
             >
               {isSubmitting ? 'Enregistrement...' : 'Enregistrer la Réception'}

@@ -8,6 +8,7 @@ import { businessDateKey } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { requireFinitePositive, requireFiniteNonNegative, requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
+import { computePurchaseTax, TaxCalculationError } from '../services/taxService.js';
 
 export const suppliersRouter = Router();
 export const purchasesRouter = Router();
@@ -437,8 +438,44 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       item_type: itemType,
       quantity: qty,
       unit_cost: unitCost,
-      total_cost: lineTotal
+      total_cost: lineTotal,
+      line_total: lineTotal
     });
+  }
+
+  let purchaseTax;
+  try {
+    const requestedProfileId = req.body.tax_profile_id;
+    const taxProfileOverride =
+      requestedProfileId === undefined
+        ? undefined
+        : String(requestedProfileId).trim() || null;
+    purchaseTax = computePurchaseTax(
+      db,
+      processedItems,
+      date.slice(0, 10),
+      taxProfileOverride
+    );
+  } catch (err) {
+    if (err instanceof TaxCalculationError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    throw err;
+  }
+  totalAmount = purchaseTax.total_ttc;
+  for (let index = 0; index < processedItems.length; index++) {
+    const line = purchaseTax.lines[index];
+    processedItems[index] = {
+      ...processedItems[index],
+      subtotal_ht: line.subtotal_ht,
+      tva_amount: line.tva_amount,
+      other_tax_amount: line.other_tax_amount,
+      tax_total: line.tax_total,
+      non_recoverable_tax_total: line.non_recoverable_tax_total,
+      line_total_ttc: line.line_total_ttc,
+      tax_breakdown_json: line.tax_breakdown_json
+    };
   }
 
   // Multi-tender calculation & validation
@@ -504,18 +541,30 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     // 1. Insert purchase record with multi-tender support
     db.prepare(`
       INSERT INTO purchases (
-        id, purchase_number, supplier_id, date, total_amount, payment_status, notes, created_at,
+        id, purchase_number, supplier_id, date, total_amount,
+        subtotal_ht, tva_amount, other_tax_amount, tax_amount,
+        recoverable_tax_amount, non_recoverable_tax_amount,
+        tax_profile_id, tax_breakdown_json,
+        payment_status, notes, created_at,
         payment_method, check_paid, traite_paid, transfer_paid,
         check_number, check_bank, traite_number, traite_bank, traite_due_date,
         transfer_reference, transfer_bank
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       purchaseId,
       purchaseNumber,
       supplier_id,
       date,
       totalAmount,
+      purchaseTax.subtotal_ht,
+      purchaseTax.tva_amount,
+      purchaseTax.other_tax_amount,
+      purchaseTax.tax_amount,
+      purchaseTax.recoverable_tax_amount,
+      purchaseTax.non_recoverable_tax_amount,
+      purchaseTax.tax_profile_id,
+      purchaseTax.tax_breakdown_json,
       payment_status,
       notes,
       now,
@@ -534,8 +583,12 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
 
     // 2. Insert items and update inventory immediately (single-step stock intake)
     const insertItem = db.prepare(`
-      INSERT INTO purchase_items (id, purchase_id, item_type, material_id, product_id, quantity, unit_cost, total_cost)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO purchase_items (
+        id, purchase_id, item_type, material_id, product_id, quantity,
+        unit_cost, total_cost, subtotal_ht, tva_amount, other_tax_amount,
+        tax_total, non_recoverable_tax_total, line_total_ttc, tax_breakdown_json
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
@@ -548,21 +601,35 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
         item.product_id || null,
         item.quantity,
         item.unit_cost,
-        item.total_cost
+        item.total_cost,
+        item.subtotal_ht,
+        item.tva_amount,
+        item.other_tax_amount,
+        item.tax_total,
+        item.non_recoverable_tax_total,
+        item.line_total_ttc,
+        item.tax_breakdown_json
       );
 
       if (item.item_type === 'RAW_MATERIAL') {
-        // Record price history and add raw material stock
+        // Record price history and add raw material stock. Landed cost includes
+        // only non-recoverable line taxes; recoverable VAT is not stock cost.
+        const landedUnitCost = round3(
+          item.unit_cost + item.non_recoverable_tax_total / item.quantity
+        );
         recordMaterialPriceHistory(db, {
           materialId: item.material_id,
-          costPerUnit: item.unit_cost,
+          costPerUnit: landedUnitCost,
           supplierId: supplier_id,
           quantityAdded: item.quantity,
           date,
           purchaseId
         });
       } else if (item.item_type === 'RESALE_PRODUCT') {
-        // Resale good: Add to product stock and update cost_reference
+        // Resale good: Add to product stock and update the landed cost.
+        const landedUnitCost = round3(
+          item.unit_cost + item.non_recoverable_tax_total / item.quantity
+        );
         db.prepare(`
           UPDATE products
           SET stock_quantity = stock_quantity + ?,
@@ -571,7 +638,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
           WHERE id = ?
         `).run(
           item.quantity,
-          item.unit_cost,
+          landedUnitCost,
           now,
           item.product_id
         );
@@ -733,6 +800,13 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     supplier_id,
     date,
     total_amount: totalAmount,
+    subtotal_ht: purchaseTax.subtotal_ht,
+    tva_amount: purchaseTax.tva_amount,
+    other_tax_amount: purchaseTax.other_tax_amount,
+    tax_amount: purchaseTax.tax_amount,
+    recoverable_tax_amount: purchaseTax.recoverable_tax_amount,
+    non_recoverable_tax_amount: purchaseTax.non_recoverable_tax_amount,
+    tax_breakdown: purchaseTax.tax_breakdown,
     payment_status,
     cash_paid: cashPaid,
     check_paid: checkPaid,
@@ -746,6 +820,10 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       supplier_id,
       date,
       total_amount: totalAmount,
+      subtotal_ht: purchaseTax.subtotal_ht,
+      tva_amount: purchaseTax.tva_amount,
+      tax_amount: purchaseTax.tax_amount,
+      tax_breakdown: purchaseTax.tax_breakdown,
       payment_status,
       cash_paid: cashPaid,
       check_paid: checkPaid,

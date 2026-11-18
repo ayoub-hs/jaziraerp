@@ -1,0 +1,132 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { CreatePurchaseModal } from './CreatePurchaseModal.js';
+import type { Product, Supplier, TaxProfile } from '../../types/index.js';
+
+const supplier: Supplier = {
+  id: 's1',
+  name: 'Fournisseur Test'
+};
+
+const product: Product = {
+  id: 'p1',
+  category: 'Test',
+  name: 'Produit Test',
+  size_label: '1L',
+  stock_quantity: 0,
+  low_stock_threshold: 1,
+  cost_reference: 10.000,
+  retail_price: 20.000,
+  wholesale_price: 15.000,
+  active: 1
+};
+
+const purchaseProfile: TaxProfile = {
+  id: 'pp1',
+  code: 'PURCHASE_19',
+  label: 'Achats 19%',
+  applies_to: 'PURCHASE',
+  active: 1,
+  components: [
+    {
+      id: 'vat19',
+      code: 'TVA_19_ACHAT',
+      label: 'TVA 19% achat',
+      kind: 'VAT',
+      calc_type: 'PERCENT',
+      rate: 19,
+      fixed_amount: null,
+      base: 'LINE_NET',
+      price_includes: 0,
+      in_vat_base: 0,
+      recoverable: 1,
+      applies_to: 'PURCHASE',
+      verification_status: 'DRAFT',
+      active: 1,
+      created_at: '2026-01-01',
+      updated_at: '2026-01-01',
+      sort_order: 10
+    }
+  ],
+  created_at: '2026-01-01',
+  updated_at: '2026-01-01'
+};
+
+describe('CreatePurchaseModal purchase tax', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    global.fetch = vi.fn(async (url: string, options?: any) => {
+      if (url.includes('/api/tax/profiles')) {
+        return { ok: true, json: async () => [purchaseProfile] };
+      }
+      if (url === '/api/settings/shop') {
+        return {
+          ok: true,
+          json: async () => ({ default_purchase_tax_profile_id: 'pp1' })
+        };
+      }
+      if (url === '/api/purchases' && options?.method === 'POST') {
+        return { ok: true, json: async () => ({ id: 'po-1' }) };
+      }
+      return { ok: false, json: async () => ({ error: `Unhandled ${url}` }) };
+    }) as any;
+  });
+
+  it('previews HT/TVA/TTC and submits the selected purchase profile', async () => {
+    const { container } = render(
+      <CreatePurchaseModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        suppliers={[supplier]}
+        materials={[]}
+        products={[product]}
+        initialSupplierId="s1"
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: /Achats 19%/i })).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getAllByRole('combobox')[1], {
+      target: { value: 'RESALE_PRODUCT' }
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: /Produit Test/i })).toBeTruthy();
+    });
+    fireEvent.change(screen.getAllByRole('combobox')[2], {
+      target: { value: 'p1' }
+    });
+
+    const row = container.querySelector('tbody tr');
+    expect(row).toBeTruthy();
+    const inputs = row!.querySelectorAll('input');
+    fireEvent.change(inputs[0], { target: { value: '2' } });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('23.800').length).toBeGreaterThan(0);
+    });
+    expect(screen.getAllByText('20.000').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('3.800').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /Enregistrer la Réception/i }));
+
+    await waitFor(() => {
+      const calls = (global.fetch as any).mock.calls.filter(
+        ([url, options]: any[]) => url === '/api/purchases' && options?.method === 'POST'
+      );
+      expect(calls).toHaveLength(1);
+      const body = JSON.parse(calls[0][1].body);
+      expect(body.tax_profile_id).toBe('pp1');
+      expect(body.items[0]).toMatchObject({
+        item_type: 'RESALE_PRODUCT',
+        product_id: 'p1',
+        quantity: 2,
+        unit_cost: 10
+      });
+    });
+  });
+});

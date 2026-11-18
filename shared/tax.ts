@@ -200,12 +200,9 @@ export function computeLineTax(
 
     for (const component of added) {
       const rate = Number(component.rate) || 0;
-      const base =
-        component.base === 'LINE_GROSS'
-          ? gross
-          : component.base === 'LINE_NET'
-          ? net
-          : runningBase;
+      // For added taxes, LINE_NET means net + earlier taxes that explicitly
+      // enter the VAT base; DOCUMENT_NET uses the same running base.
+      const base = component.base === 'LINE_GROSS' ? gross : runningBase;
       const amountTax = round3((base * rate) / 100);
       taxTotal = round3(taxTotal + amountTax);
       results.push({

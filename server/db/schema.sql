@@ -299,6 +299,14 @@ CREATE TABLE IF NOT EXISTS purchases (
     supplier_id TEXT NOT NULL REFERENCES suppliers(id),
     date TEXT NOT NULL,
     total_amount REAL NOT NULL CHECK (total_amount >= 0),
+    subtotal_ht REAL NOT NULL DEFAULT 0,
+    tva_amount REAL NOT NULL DEFAULT 0,
+    other_tax_amount REAL NOT NULL DEFAULT 0,
+    tax_amount REAL NOT NULL DEFAULT 0,
+    recoverable_tax_amount REAL NOT NULL DEFAULT 0,
+    non_recoverable_tax_amount REAL NOT NULL DEFAULT 0,
+    tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
+    tax_breakdown_json TEXT,
     payment_status TEXT NOT NULL CHECK (payment_status IN ('PAID', 'CREDIT')),
     payment_method TEXT NOT NULL DEFAULT 'ESPECES',
     check_paid REAL NOT NULL DEFAULT 0,
@@ -324,6 +332,13 @@ CREATE TABLE IF NOT EXISTS purchase_items (
     quantity REAL NOT NULL CHECK (quantity > 0),
     unit_cost REAL NOT NULL CHECK (unit_cost >= 0),
     total_cost REAL NOT NULL CHECK (total_cost >= 0),
+    subtotal_ht REAL NOT NULL DEFAULT 0,
+    tva_amount REAL NOT NULL DEFAULT 0,
+    other_tax_amount REAL NOT NULL DEFAULT 0,
+    tax_total REAL NOT NULL DEFAULT 0,
+    non_recoverable_tax_total REAL NOT NULL DEFAULT 0,
+    line_total_ttc REAL,
+    tax_breakdown_json TEXT,
     CHECK ((item_type = 'RAW_MATERIAL' AND material_id IS NOT NULL) OR (item_type = 'RESALE_PRODUCT' AND product_id IS NOT NULL))
 );
 

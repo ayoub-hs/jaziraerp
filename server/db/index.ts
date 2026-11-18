@@ -180,6 +180,21 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('refunds', 'refunded_ht', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('refunds', 'refunded_tva', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('refunds', 'tax_breakdown_json', 'TEXT');
+  ensureColumn('purchases', 'subtotal_ht', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchases', 'tva_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchases', 'other_tax_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchases', 'tax_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchases', 'recoverable_tax_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchases', 'non_recoverable_tax_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchases', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
+  ensureColumn('purchases', 'tax_breakdown_json', 'TEXT');
+  ensureColumn('purchase_items', 'subtotal_ht', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchase_items', 'tva_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchase_items', 'other_tax_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchase_items', 'tax_total', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchase_items', 'non_recoverable_tax_total', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('purchase_items', 'line_total_ttc', 'REAL');
+  ensureColumn('purchase_items', 'tax_breakdown_json', 'TEXT');
   seedTaxDefaults(db);
 
   // A PROCESSING idempotency row can only survive a crash: business writes and

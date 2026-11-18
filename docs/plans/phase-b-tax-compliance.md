@@ -77,14 +77,25 @@ through a seeded 19% profile, not a code fallback.
 
 ### B4 — Purchases, landed cost and input tax
 
-- Add tax components to purchase lines and purchase totals (HT/TVA/TTC).
-- GRN/stock cost uses HT plus non-recoverable taxes; recoverable VAT is tracked
-  separately.
-- Supplier withholding certificates use the verified base and operation code.
-- Purchase returns/credit notes mirror the original tax.
+**Status:** implemented (provisional; rates/lists still `DRAFT`).
 
-**Acceptance:** a purchase with 19% VAT and FODEC produces the expected stock
-cost and input-VAT ledger; no tax is silently capitalised.
+- Supplier costs are entered HT. A purchase-level tax profile adds VAT,
+  FODEC/excise and fixed document taxes.
+- Recoverable tax is tracked separately; non-recoverable **line** tax is
+  capitalised into the landed stock cost. Fixed document taxes (timbre) are
+  payable but are not capitalised into stock.
+- `purchases.total_amount` is the TTC supplier payable; `subtotal_ht`,
+  `tva_amount`, `tax_amount`, recoverable/non-recoverable totals and the frozen
+  breakdown are stored.
+- The purchase modal previews HT/TVA/other taxes/TTC and submits the selected
+  purchase profile.
+- One purchase-level profile and one VAT component per line; per-supplier or
+  per-item purchase profiles and purchase returns/credit notes remain later
+  slices.
+
+**Acceptance:** recoverable 19% VAT stays out of stock cost; 1% non-recoverable
+FODEC enters the landed cost and the VAT base; a fixed timbre is added once and
+not capitalised; existing no-tax purchases are unchanged.
 
 ### B5 — TEJ declarations
 

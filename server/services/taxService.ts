@@ -401,3 +401,225 @@ export function computeSaleTax(
     tax_breakdown_json: JSON.stringify(taxBreakdown)
   };
 }
+
+export interface PurchaseTaxLineInput {
+  id: string;
+  quantity: number;
+  unit_cost: number;
+  line_total: number;
+}
+
+export interface PurchaseTaxLineResult extends PurchaseTaxLineInput {
+  subtotal_ht: number;
+  tva_amount: number;
+  other_tax_amount: number;
+  tax_total: number;
+  non_recoverable_tax_total: number;
+  line_total_ttc: number;
+  tax_breakdown_json: string;
+}
+
+export interface PurchaseTaxSummary {
+  lines: PurchaseTaxLineResult[];
+  subtotal_ht: number;
+  tva_amount: number;
+  other_tax_amount: number;
+  tax_amount: number;
+  recoverable_tax_amount: number;
+  non_recoverable_tax_amount: number;
+  total_ttc: number;
+  tax_profile_id: string | null;
+  tax_breakdown: Array<TaxLineComponentResult & { base: number; recoverable: number }>;
+  tax_breakdown_json: string;
+}
+
+function emptyPurchaseTax(items: PurchaseTaxLineInput[]): PurchaseTaxSummary {
+  return {
+    lines: items.map(item => ({
+      ...item,
+      subtotal_ht: round3(item.line_total),
+      tva_amount: 0,
+      other_tax_amount: 0,
+      tax_total: 0,
+      non_recoverable_tax_total: 0,
+      line_total_ttc: round3(item.line_total),
+      tax_breakdown_json: '[]'
+    })),
+    subtotal_ht: round3(items.reduce((sum, item) => sum + item.line_total, 0)),
+    tva_amount: 0,
+    other_tax_amount: 0,
+    tax_amount: 0,
+    recoverable_tax_amount: 0,
+    non_recoverable_tax_amount: 0,
+    total_ttc: round3(items.reduce((sum, item) => sum + item.line_total, 0)),
+    tax_profile_id: null,
+    tax_breakdown: [],
+    tax_breakdown_json: '[]'
+  };
+}
+
+/**
+ * Purchase-side tax.
+ *
+ * Supplier costs are HT. Percentage taxes are added; VAT may be recoverable or
+ * not. Non-recoverable line taxes are capitalised into the landed stock cost by
+ * the caller. Fixed document taxes (timbre) are added once to the payable total
+ * and are not capitalised into stock.
+ *
+ * No default purchase profile means "no purchase tax" (a valid state for small
+ * suppliers); a configured but missing/inactive profile is a configuration
+ * error rather than a silent zero.
+ */
+export function computePurchaseTax(
+  db: DatabaseType,
+  items: PurchaseTaxLineInput[],
+  date = new Date().toISOString().slice(0, 10),
+  profileIdOverride?: string | null
+): PurchaseTaxSummary {
+  const profileId =
+    profileIdOverride === undefined
+      ? getDefaultTaxProfileId(db, 'PURCHASE')
+      : profileIdOverride;
+  if (!profileId) return emptyPurchaseTax(items);
+
+  const profile = getTaxProfile(db, profileId);
+  if (!profile || profile.active !== 1 || profile.applies_to !== 'PURCHASE') {
+    throw new TaxCalculationError(
+      422,
+      'Le profil fiscal d’achat par défaut est introuvable ou inactif. Corrigez Paramètres → Fiscalité.'
+    );
+  }
+
+  const active = profile.components.filter(component => isEffectiveOn(component, date));
+  const fixed = active.filter(component => component.calc_type === 'FIXED');
+  const percent = active.filter(component => component.calc_type !== 'FIXED');
+
+  if (percent.some(component => component.price_includes === 1)) {
+    throw new TaxCalculationError(
+      422,
+      'Les prix d’achat sont saisis HT. Les composants d’achat doivent être ajoutés au net, pas inclus dans le prix.'
+    );
+  }
+
+  const vatComponents = percent.filter(component => component.kind === 'VAT');
+  if (vatComponents.length > 1) {
+    throw new TaxCalculationError(
+      422,
+      'Un profil d’achat ne peut contenir qu’un seul taux de TVA par ligne pour le moment.'
+    );
+  }
+
+  for (const component of fixed) {
+    if (component.base !== 'DOCUMENT_NET') {
+      throw new TaxCalculationError(
+        422,
+        `La taxe fixe ${component.code} doit utiliser la base DOCUMENT_NET.`
+      );
+    }
+  }
+
+  const componentById = new Map(percent.map(component => [component.id, component]));
+  const lines: PurchaseTaxLineResult[] = [];
+  const aggregate = new Map<
+    string,
+    TaxLineComponentResult & { base: number; recoverable: number }
+  >();
+
+  for (const item of items) {
+    const line = computeLineTax(item.line_total, percent, date);
+    let tvaAmount = 0;
+    let nonRecoverable = 0;
+
+    for (const component of line.components) {
+      const source = componentById.get(component.component_id);
+      const recoverable = source?.recoverable === 0 ? 0 : 1;
+      if (component.kind === 'VAT') tvaAmount = round3(tvaAmount + component.amount);
+      if (recoverable === 0) {
+        nonRecoverable = round3(nonRecoverable + component.amount);
+      }
+
+      const key = `${component.kind}|${component.rate ?? 'fixed'}`;
+      const existing = aggregate.get(key);
+      if (existing) {
+        existing.amount = round3(existing.amount + component.amount);
+        existing.base = round3(existing.base + line.net);
+      } else {
+        aggregate.set(key, {
+          ...component,
+          amount: round3(component.amount),
+          base: round3(line.net),
+          recoverable
+        });
+      }
+    }
+
+    const taxTotal = line.tax_total;
+    lines.push({
+      ...item,
+      subtotal_ht: line.net,
+      tva_amount: tvaAmount,
+      other_tax_amount: round3(taxTotal - tvaAmount),
+      tax_total: taxTotal,
+      non_recoverable_tax_total: nonRecoverable,
+      line_total_ttc: round3(line.net + taxTotal),
+      tax_breakdown_json: JSON.stringify(line.components)
+    });
+  }
+
+  const subtotalHt = round3(
+    lines.reduce((sum, line) => sum + line.subtotal_ht, 0)
+  );
+
+  // Fixed document taxes are added once, after all lines.
+  let fixedTaxTotal = 0;
+  for (const component of fixed) {
+    const amount = round3(Number(component.fixed_amount) || 0);
+    fixedTaxTotal = round3(fixedTaxTotal + amount);
+    const key = `${component.kind}|fixed|${component.id}`;
+    aggregate.set(key, {
+      component_id: component.id,
+      code: component.code,
+      label: component.label,
+      kind: component.kind,
+      rate: null,
+      amount,
+      base: subtotalHt,
+      recoverable: component.recoverable === 0 ? 0 : 1
+    });
+  }
+
+  const taxBreakdown = [...aggregate.values()].map(component => ({
+    ...component,
+    amount: round3(component.amount),
+    base: round3(component.base)
+  }));
+  const tvaAmount = round3(
+    taxBreakdown
+      .filter(component => component.kind === 'VAT')
+      .reduce((sum, component) => sum + component.amount, 0)
+  );
+  const taxAmount = round3(
+    taxBreakdown.reduce((sum, component) => sum + component.amount, 0)
+  );
+  const recoverableTax = round3(
+    taxBreakdown
+      .filter(component => component.recoverable === 1)
+      .reduce((sum, component) => sum + component.amount, 0)
+  );
+  const nonRecoverableTax = round3(taxAmount - recoverableTax);
+  const totalTtc = round3(subtotalHt + taxAmount);
+
+  return {
+    lines,
+    subtotal_ht: subtotalHt,
+    tva_amount: tvaAmount,
+    other_tax_amount: round3(taxAmount - tvaAmount),
+    tax_amount: taxAmount,
+    recoverable_tax_amount: recoverableTax,
+    non_recoverable_tax_amount: nonRecoverableTax,
+    total_ttc: totalTtc,
+    tax_profile_id: profileId,
+    tax_breakdown: taxBreakdown,
+    tax_breakdown_json: JSON.stringify(taxBreakdown)
+  };
+}

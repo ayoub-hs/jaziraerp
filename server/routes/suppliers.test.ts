@@ -13,6 +13,69 @@ const __dirname = path.dirname(__filename);
 describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
   let db: DatabaseType;
 
+  function addPurchaseTaxComponent(
+    target: DatabaseType,
+    id: string,
+    code: string,
+    kind: 'VAT' | 'FODEC' | 'EXCISE' | 'TIMBRE',
+    options: {
+      calc_type?: 'PERCENT' | 'FIXED';
+      rate?: number | null;
+      fixed_amount?: number | null;
+      base?: 'LINE_NET' | 'LINE_GROSS' | 'DOCUMENT_NET';
+      in_vat_base?: number;
+      recoverable?: number;
+    } = {}
+  ) {
+    const now = new Date().toISOString();
+    target.prepare(`
+      INSERT INTO tax_components (
+        id, code, label, kind, calc_type, rate, fixed_amount, base,
+        price_includes, in_vat_base, recoverable, applies_to,
+        legal_reference, verification_status, verified_by, verified_at,
+        effective_from, effective_to, active, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'PURCHASE', 'Test', 'DRAFT', NULL, NULL,
+        NULL, NULL, 1, NULL, ?, ?)
+    `).run(
+      id,
+      code,
+      `${code} test`,
+      kind,
+      options.calc_type || 'PERCENT',
+      options.rate ?? null,
+      options.fixed_amount ?? null,
+      options.base || 'LINE_NET',
+      options.in_vat_base ?? 0,
+      options.recoverable ?? 1,
+      now,
+      now
+    );
+  }
+
+  function addPurchaseTaxProfile(
+    target: DatabaseType,
+    id: string,
+    code: string,
+    componentIds: string[]
+  ) {
+    const now = new Date().toISOString();
+    target.prepare(`
+      INSERT INTO tax_profiles (id, code, label, applies_to, active, notes, created_at, updated_at)
+      VALUES (?, ?, ?, 'PURCHASE', 1, NULL, ?, ?)
+    `).run(id, code, `${code} test`, now, now);
+    const insert = target.prepare(`
+      INSERT INTO tax_profile_components (profile_id, component_id, sort_order)
+      VALUES (?, ?, ?)
+    `);
+    componentIds.forEach((componentId, index) =>
+      insert.run(id, componentId, (index + 1) * 10)
+    );
+    target.prepare(`
+      INSERT INTO settings (key, value) VALUES ('default_purchase_tax_profile_id', ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `).run(id);
+  }
+
   beforeEach(() => {
     db = new Database(':memory:');
     db.pragma('foreign_keys = ON');
@@ -313,6 +376,140 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     expect(detail.body.items).toHaveLength(1);
     expect(detail.body.items[0].item_name).toBe('Detail Solvent');
     expect(detail.body.items[0].total_cost).toBe(100.000);
+    resetTestDb();
+  });
+
+  it('computes recoverable purchase VAT and keeps it out of the stock cost', async () => {
+    const appDb = resetTestDb();
+    appDb.prepare(`
+      INSERT INTO suppliers (id, name, created_at, updated_at)
+      VALUES ('sup-tax-vat', 'Supplier VAT', '2026-01-01', '2026-01-01')
+    `).run();
+    appDb.prepare(`
+      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
+      VALUES ('mat-tax-vat', 'Material VAT', 'solvent', 'L', 0, 0, '2026-01-01', '2026-01-01')
+    `).run();
+    addPurchaseTaxComponent(appDb, 'pc-vat-19', 'TVA_19_ACHAT', 'VAT', {
+      rate: 19,
+      base: 'LINE_NET',
+      recoverable: 1
+    });
+    addPurchaseTaxProfile(appDb, 'pp-vat-19', 'PURCHASE_VAT_19', ['pc-vat-19']);
+
+    const res = await request(app).post('/api/purchases').send({
+      supplier_id: 'sup-tax-vat',
+      payment_status: 'CREDIT',
+      items: [{ item_type: 'RAW_MATERIAL', material_id: 'mat-tax-vat', quantity: 2, unit_cost: 10.000 }]
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.total_amount).toBe(23.800);
+    expect(res.body.subtotal_ht).toBe(20.000);
+    expect(res.body.tva_amount).toBe(3.800);
+    expect(res.body.recoverable_tax_amount).toBe(3.800);
+    expect(res.body.non_recoverable_tax_amount).toBe(0);
+    expect(res.body.tax_breakdown[0]).toMatchObject({ kind: 'VAT', rate: 19, amount: 3.800 });
+
+    const material: any = appDb
+      .prepare('SELECT latest_purchase_cost FROM raw_materials WHERE id = ?')
+      .get('mat-tax-vat');
+    expect(material.latest_purchase_cost).toBe(10.000);
+    const ticket: any = appDb
+      .prepare('SELECT total_amount FROM supplier_debt_tickets WHERE purchase_id = ?')
+      .get(res.body.id);
+    expect(ticket.total_amount).toBe(23.800);
+  });
+
+  it('capitalises non-recoverable FODEC into the landed cost and VAT base', async () => {
+    const appDb = resetTestDb();
+    appDb.prepare(`
+      INSERT INTO suppliers (id, name, created_at, updated_at)
+      VALUES ('sup-tax-fodec', 'Supplier FODEC', '2026-01-01', '2026-01-01')
+    `).run();
+    appDb.prepare(`
+      INSERT INTO products (id, name, stock_quantity, cost_reference, retail_price, wholesale_price, created_at, updated_at)
+      VALUES ('prod-tax-fodec', 'Product FODEC', 0, 0, 20, 15, '2026-01-01', '2026-01-01')
+    `).run();
+    addPurchaseTaxComponent(appDb, 'pc-fodec-1', 'FODEC_ACHAT', 'FODEC', {
+      rate: 1,
+      base: 'LINE_NET',
+      in_vat_base: 1,
+      recoverable: 0
+    });
+    addPurchaseTaxComponent(appDb, 'pc-vat-19b', 'TVA_19_ACHAT_B', 'VAT', {
+      rate: 19,
+      base: 'LINE_NET',
+      recoverable: 1
+    });
+    addPurchaseTaxProfile(appDb, 'pp-fodec-vat', 'PURCHASE_FODEC_VAT', [
+      'pc-fodec-1',
+      'pc-vat-19b'
+    ]);
+
+    const res = await request(app).post('/api/purchases').send({
+      supplier_id: 'sup-tax-fodec',
+      payment_status: 'CREDIT',
+      items: [{ item_type: 'RESALE_PRODUCT', product_id: 'prod-tax-fodec', quantity: 2, unit_cost: 10.000 }]
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.subtotal_ht).toBe(20.000);
+    expect(res.body.tax_amount).toBe(4.038); // FODEC 0.200 + VAT 3.838
+    expect(res.body.tva_amount).toBe(3.838);
+    expect(res.body.non_recoverable_tax_amount).toBe(0.200);
+    expect(res.body.total_amount).toBe(24.038);
+
+    const product: any = appDb
+      .prepare('SELECT cost_reference FROM products WHERE id = ?')
+      .get('prod-tax-fodec');
+    expect(product.cost_reference).toBe(10.100);
+  });
+
+  it('adds a fixed timbre once at document level without capitalising it into stock', async () => {
+    const appDb = resetTestDb();
+    appDb.prepare(`
+      INSERT INTO suppliers (id, name, created_at, updated_at)
+      VALUES ('sup-tax-timbre', 'Supplier Timbre', '2026-01-01', '2026-01-01')
+    `).run();
+    appDb.prepare(`
+      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
+      VALUES ('mat-tax-timbre', 'Material Timbre', 'solvent', 'L', 0, 0, '2026-01-01', '2026-01-01')
+    `).run();
+    addPurchaseTaxComponent(appDb, 'pc-timbre-1', 'TIMBRE_ACHAT', 'TIMBRE', {
+      calc_type: 'FIXED',
+      fixed_amount: 1.000,
+      base: 'DOCUMENT_NET',
+      recoverable: 0
+    });
+    addPurchaseTaxComponent(appDb, 'pc-vat-19c', 'TVA_19_ACHAT_C', 'VAT', {
+      rate: 19,
+      base: 'LINE_NET',
+      recoverable: 1
+    });
+    addPurchaseTaxProfile(appDb, 'pp-timbre-vat', 'PURCHASE_TIMBRE_VAT', [
+      'pc-timbre-1',
+      'pc-vat-19c'
+    ]);
+
+    const res = await request(app).post('/api/purchases').send({
+      supplier_id: 'sup-tax-timbre',
+      payment_status: 'CREDIT',
+      items: [{ item_type: 'RAW_MATERIAL', material_id: 'mat-tax-timbre', quantity: 1, unit_cost: 10.000 }]
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.subtotal_ht).toBe(10.000);
+    expect(res.body.total_amount).toBe(12.900); // 10 + 1 timbre + 1.9 VAT
+    expect(res.body.tax_amount).toBe(2.900);
+    expect(res.body.non_recoverable_tax_amount).toBe(1.000);
+
+    const timbre = res.body.tax_breakdown.find((component: any) => component.kind === 'TIMBRE');
+    expect(timbre).toMatchObject({ rate: null, amount: 1.000, base: 10.000 });
+
+    const material: any = appDb
+      .prepare('SELECT latest_purchase_cost FROM raw_materials WHERE id = ?')
+      .get('mat-tax-timbre');
+    expect(material.latest_purchase_cost).toBe(10.000);
     resetTestDb();
   });
 });
