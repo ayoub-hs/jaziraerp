@@ -3,6 +3,7 @@ import { X, User, Check, AlertCircle, KeyRound, Lock } from 'lucide-react';
 import type { Cashier } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { loginWithCashierPin } from '../../services/adminSession.js';
 
 interface CashierSwitchModalProps {
   isOpen: boolean;
@@ -105,34 +106,33 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
           throw new Error(data.error || 'Impossible de configurer le code PIN.');
         }
 
-        onSelectCashier(data.cashier || { ...selectedCashier, has_pin: 1 });
+        const session = await loginWithCashierPin(pin, selectedCashier.id);
+        onSelectCashier({
+          ...(data.cashier || selectedCashier),
+          name: session.name,
+          role: session.role,
+          has_pin: 1
+        });
         onClose();
         return;
       }
 
-      // 2. Normal PIN verification
-      const res = await fetch('/api/cashiers/verify-pin', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          cashier_id: selectedCashier.id,
-          id: selectedCashier.id,
-          pin: pin
-        })
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        if (data.needs_pin_setup) {
-          setIsSetupMode(true);
-          setError("Ce caissier n'a pas encore de code PIN. Veuillez définir un code PIN à 4 chiffres.");
-          setPin('');
-          return;
-        }
-        throw new Error(data.error || 'Code PIN invalide.');
+      // 2. Normal PIN verification creates the device bearer session so the
+      // sale/refund actor is server-authoritative.
+      if (selectedCashier.has_pin === 0 || selectedCashier.has_pin === false) {
+        setIsSetupMode(true);
+        setError("Ce caissier n'a pas encore de code PIN. Veuillez définir un code PIN à 4 chiffres.");
+        setPin('');
+        return;
       }
 
-      onSelectCashier(data.cashier || selectedCashier);
+      const session = await loginWithCashierPin(pin, selectedCashier.id);
+      onSelectCashier({
+        ...selectedCashier,
+        name: session.name,
+        role: session.role,
+        has_pin: 1
+      });
       onClose();
     } catch (err: any) {
       setError(err.message || 'Échec de vérification du code PIN.');

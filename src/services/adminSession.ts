@@ -90,16 +90,16 @@ export function clearAdminSession(): void {
   emit(null);
 }
 
-export async function loginWithMasterPassword(password: string): Promise<AdminSessionInfo> {
+async function requestSession(body: Record<string, unknown>): Promise<AdminSessionInfo> {
   const res = await fetch('/api/auth/session', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ master_password: password })
+    body: JSON.stringify(body)
   });
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || 'Connexion administrateur impossible.');
+    throw new Error(data.error || 'Connexion impossible.');
   }
   if (!data?.token || !data?.session) {
     throw new Error('Réponse de session invalide.');
@@ -109,12 +109,26 @@ export async function loginWithMasterPassword(password: string): Promise<AdminSe
     session_id: data.session.session_id,
     role: data.session.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
     cashier_id: data.session.cashier_id ?? null,
-    name: data.session.name || 'Administrateur',
+    name: data.session.name || 'Utilisateur',
     expires_at: data.expires_at
   };
 
   saveAdminSession(String(data.token), session);
   return session;
+}
+
+export async function loginWithMasterPassword(password: string): Promise<AdminSessionInfo> {
+  return requestSession({ master_password: password });
+}
+
+export async function loginWithCashierPin(
+  pin: string,
+  cashierId?: string
+): Promise<AdminSessionInfo> {
+  return requestSession({
+    pin,
+    ...(cashierId ? { cashier_id: cashierId } : {})
+  });
 }
 
 export async function logoutAdmin(): Promise<void> {

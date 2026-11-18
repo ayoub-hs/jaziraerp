@@ -35,6 +35,16 @@ function resolveSession(req: Request): AuthContext | null {
   return req.auth;
 }
 
+/**
+ * Attaches req.auth when a valid bearer token is present, but never rejects.
+ * Used app-wide so sales/refunds can attribute the actor when a cashier session
+ * exists, while public routes keep working without one.
+ */
+export function optionalSession(req: Request, _res: Response, next: NextFunction): void {
+  resolveSession(req);
+  next();
+}
+
 /** Requires a valid session, regardless of role. */
 export function requireSession(req: Request, res: Response, next: NextFunction): void {
   if (resolveSession(req)) {

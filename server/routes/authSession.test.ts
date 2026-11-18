@@ -132,6 +132,32 @@ describe('bearer sessions, admin role and audit', () => {
     expect(expiredWrite.status).toBe(401);
   });
 
+  it('binds a PIN session to the selected cashier id', async () => {
+    await setupCredentials();
+
+    const first = await request(app)
+      .post('/api/cashiers')
+      .send({ name: 'Premier', pin: '1111', role: 'CASHIER' });
+    expect(first.status).toBe(201);
+
+    const second = await request(app)
+      .post('/api/cashiers')
+      .send({ name: 'Deuxième', pin: '2222', role: 'CASHIER' });
+    expect(second.status).toBe(201);
+
+    const wrong = await unauthenticatedRequest(app)
+      .post('/api/auth/session')
+      .send({ pin: '1111', cashier_id: second.body.id });
+    expect(wrong.status).toBe(401);
+
+    const right = await unauthenticatedRequest(app)
+      .post('/api/auth/session')
+      .send({ pin: '1111', cashier_id: first.body.id });
+    expect(right.status).toBe(200);
+    expect(right.body.session.cashier_id).toBe(first.body.id);
+    expect(right.body.session.name).toBe('Premier');
+  });
+
   it('keeps a cashier PIN session read-only for admin areas', async () => {
     await setupCredentials();
     const token = await cashierSessionToken();

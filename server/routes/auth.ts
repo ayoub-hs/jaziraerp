@@ -341,6 +341,7 @@ authRouter.post('/change', (req: Request, res: Response) => {
 authRouter.post('/session', (req: Request, res: Response) => {
   const db = getDb();
   const pin = String(req.body?.pin || '').trim();
+  const requestedCashierId = String(req.body?.cashier_id || req.body?.cashierId || '').trim();
   const masterPassword = String(
     req.body?.master_password || req.body?.masterPassword || req.body?.password || ''
   ).trim();
@@ -398,9 +399,13 @@ authRouter.post('/session', (req: Request, res: Response) => {
       db
     );
   } else {
-    const candidates = db.prepare(
-      "SELECT id, name, role, pin FROM cashiers WHERE active = 1 AND pin IS NOT NULL AND pin != ''"
-    ).all() as Array<{ id: string; name: string; role: string; pin: string }>;
+    const candidates = requestedCashierId
+      ? db.prepare(
+          "SELECT id, name, role, pin FROM cashiers WHERE id = ? AND active = 1 AND pin IS NOT NULL AND pin != ''"
+        ).all(requestedCashierId) as Array<{ id: string; name: string; role: string; pin: string }>
+      : db.prepare(
+          "SELECT id, name, role, pin FROM cashiers WHERE active = 1 AND pin IS NOT NULL AND pin != ''"
+        ).all() as Array<{ id: string; name: string; role: string; pin: string }>;
 
     let matched: { id: string; name: string; role: string; needsRehash: boolean } | null = null;
     for (const candidate of candidates) {

@@ -6,6 +6,7 @@ import { businessDateKey, tunisDayRangeUTC, isFilterDay } from '../utils/busines
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
 import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import {
   SaleError,
   createSale,
@@ -326,6 +327,11 @@ salesRouter.post('/', (req: Request, res: Response) => {
 
   const rawSessionId = directSessionId || register_session_id || null;
 
+  // A cashier bearer session is authoritative for attribution. The service
+  // still resolves the display name from the cashiers table.
+  const effectiveCashierId = req.auth?.cashier_id || cashier_id;
+  const effectiveCashierName = req.auth?.cashier_name || cashier_name;
+
   const db = getDb();
   const idem = beginIdempotentRequest(db, req, res, 'SALE');
   if (idem.kind === 'REPLAYED') return;
@@ -379,8 +385,8 @@ salesRouter.post('/', (req: Request, res: Response) => {
       traite_due_date,
       transfer_reference,
       transfer_bank,
-      cashier_id,
-      cashier_name,
+      cashier_id: effectiveCashierId,
+      cashier_name: effectiveCashierName,
       request_id: requestId
     });
     res.status(201).json(result);
@@ -1187,6 +1193,21 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       }
       throw err;
     }
+  }
+
+  try {
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'REFUND_CREATED',
+      entity_type: 'REFUND',
+      entity_id: refundId,
+      metadata: {
+        sale_id: sale.id,
+        refund_number: refundNumber,
+        total_refunded: totalRefunded
+      }
+    });
+  } catch (auditErr) {
+    console.error('[refunds:audit]', auditErr);
   }
 
   res.status(201).json(buildRefundResult());

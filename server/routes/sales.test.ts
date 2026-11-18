@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
+import { resetTestDb, app, request, getDb, unauthenticatedRequest } from '../../tests/testApp.js';
 import { round3 } from '../utils/money.js';
 
 describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
@@ -882,6 +882,38 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       });
     expect(resNegDiscount.status).toBe(400);
     expect(resNegDiscount.body.error).toMatch(/discount_amount must be a finite non-negative number/i);
+  });
+
+  it('attributes the sale to the bearer cashier session over a client-supplied cashier_id', async () => {
+    const create = await request(app)
+      .post('/api/cashiers')
+      .send({ name: 'Session Cashier', pin: '4321', role: 'CASHIER' });
+    expect(create.status).toBe(201);
+
+    getDb()
+      .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')")
+      .run();
+
+    const login = await unauthenticatedRequest(app)
+      .post('/api/auth/session')
+      .send({ pin: '4321', cashier_id: create.body.id });
+    expect(login.status).toBe(200);
+    expect(login.body.session.role).toBe('CASHIER');
+
+    const res = await unauthenticatedRequest(app)
+      .post('/api/sales')
+      .set('Authorization', `Bearer ${login.body.token}`)
+      .send({
+        session_id: 'ses-01',
+        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        cash_paid: 3.000,
+        cash_tendered: 3.000,
+        cashier_id: 'ignored-client-cashier'
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.cashier_id).toBe(create.body.id);
+    expect(res.body.cashier_name).toBe('Session Cashier');
   });
 });
 
