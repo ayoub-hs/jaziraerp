@@ -7,7 +7,6 @@ import { getShopSettingsFromDb } from './settings.js';
 import { normalizeFilterDay, tunisDayRangeUTC } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
-import { createStoredZip } from '../utils/zip.js';
 
 export const withholdingRouter = Router();
 
@@ -24,55 +23,24 @@ function generateCertificateNumber(db: any): string {
 }
 
 
-function escapeXml(value: unknown): string {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
+/**
+ * The pre-Phase-B export emitted a `CertificatRetenueSource` document that does
+ * not validate against the September 2026 TEJ XSD (wrong root, decimal amounts,
+ * ISO dates, missing operation/beneficiary fields). Emitting it risks a rejected
+ * or misdeclared filing. Keep the endpoints discoverable but blocked until the
+ * official declaration builder lands and the legal register is signed.
+ */
+const TEJ_EXPORT_BLOCK = {
+  error:
+    "Export TEJ désactivé : le format actuel n'est pas conforme au schéma officiel de septembre 2026. " +
+    "Les champs HT/TVA/TTC, le code d'opération et l'identité du bénéficiaire doivent être validés avant tout dépôt.",
+  code: 'TEJ_EXPORT_NOT_COMPLIANT',
+  legal_register: 'docs/compliance/tn-2026-legal-register.md',
+  xsd_version: '2026-09'
+};
 
-/** Builds a valid TEJ XML document; every interpolated value is escaped. */
-function buildTejXml(cert: any, shop: any): string {
-  const isReceived = cert.direction === 'RECEIVED';
-  const debtorName = isReceived ? cert.party_name : shop.shop_name;
-  const debtorTaxId = isReceived ? (cert.party_tax_id || '') : (shop.tax_id || '');
-  const debtorAddress = isReceived ? (cert.party_address || '') : (shop.shop_address || '');
-
-  const creditorName = isReceived ? shop.shop_name : cert.party_name;
-  const creditorTaxId = isReceived ? (shop.tax_id || '') : (cert.party_tax_id || '');
-  const creditorAddress = isReceived ? (shop.shop_address || '') : (cert.party_address || '');
-
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<CertificatRetenueSource xmlns="http://www.impots.finances.gov.tn/TEJ/RS" Version="1.0">
-  <Entete>
-    <NumeroCertificat>${escapeXml(cert.certificate_number)}</NumeroCertificat>
-    <DateOperation>${escapeXml(cert.operation_date)}</DateOperation>
-    <DateEmission>${escapeXml(new Date().toISOString().split('T')[0])}</DateEmission>
-    <TypeRetenue>${escapeXml(cert.direction)}</TypeRetenue>
-  </Entete>
-  <Debiteur>
-    <MatriculeFiscal>${escapeXml(debtorTaxId)}</MatriculeFiscal>
-    <RaisonSociale>${escapeXml(debtorName)}</RaisonSociale>
-    <Adresse>${escapeXml(debtorAddress)}</Adresse>
-  </Debiteur>
-  <Beneficiaire>
-    <MatriculeFiscal>${escapeXml(creditorTaxId)}</MatriculeFiscal>
-    <RaisonSociale>${escapeXml(creditorName)}</RaisonSociale>
-    <Adresse>${escapeXml(creditorAddress)}</Adresse>
-  </Beneficiaire>
-  <DetailOperations>
-    <Operation>
-      <ReferenceFacture>${escapeXml(cert.invoice_reference || '')}</ReferenceFacture>
-      <MontantBrut>${Number(cert.gross_amount).toFixed(3)}</MontantBrut>
-      <TauxRetenue>${Number(cert.rate_percent).toFixed(2)}</TauxRetenue>
-      <MontantRetenue>${Number(cert.withheld_amount).toFixed(3)}</MontantRetenue>
-      <MontantNetPaye>${Number(cert.net_amount).toFixed(3)}</MontantNetPaye>
-      <MontantEnLettres>${escapeXml(cert.amount_words)}</MontantEnLettres>
-    </Operation>
-  </DetailOperations>
-</CertificatRetenueSource>`;
+function blockTejExport(res: Response): void {
+  res.status(409).json(TEJ_EXPORT_BLOCK);
 }
 
 // GET /api/withholding - list certificates
@@ -288,8 +256,9 @@ withholdingRouter.put('/:id', (req: Request, res: Response) => {
   }
 });
 
-// GET /api/withholding/export/tej-xml?year=YYYY&month=M - monthly ZIP (one XML per certificate)
+// GET /api/withholding/export/tej-xml?year=YYYY&month=M
 // Declared before /:id/tej-xml so "export" is never treated as a certificate id.
+// The monthly declaration is blocked until the official XSD builder exists.
 withholdingRouter.get('/export/tej-xml', (req: Request, res: Response) => {
   try {
     const year = Number(req.query.year);
@@ -300,7 +269,6 @@ withholdingRouter.get('/export/tej-xml', (req: Request, res: Response) => {
     }
 
     const db = getDb();
-    const shop = getShopSettingsFromDb(db);
     const startDay = `${year}-${String(month).padStart(2, '0')}-01`;
     const nextMonthDate = new Date(Date.UTC(year, month, 1));
     const nextDay = `${nextMonthDate.getUTCFullYear()}-${String(nextMonthDate.getUTCMonth() + 1).padStart(2, '0')}-01`;
@@ -309,9 +277,9 @@ withholdingRouter.get('/export/tej-xml', (req: Request, res: Response) => {
     const rangeEnd = tunisDayRangeUTC(nextDay).start;
 
     const certs: any[] = db.prepare(`
-      SELECT * FROM withholding_certificates
+      SELECT id FROM withholding_certificates
       WHERE operation_date >= ? AND operation_date < ?
-      ORDER BY certificate_number ASC
+      LIMIT 1
     `).all(rangeStart, rangeEnd);
 
     if (certs.length === 0) {
@@ -319,36 +287,23 @@ withholdingRouter.get('/export/tej-xml', (req: Request, res: Response) => {
       return;
     }
 
-    const entries = certs.map(cert => ({
-      name: `${String(cert.certificate_number).replace(/[^A-Za-z0-9._-]/g, '_')}-TEJ.xml`,
-      data: Buffer.from(buildTejXml(cert, shop), 'utf8')
-    }));
-
-    const zip = createStoredZip(entries);
-    res.setHeader('Content-Type', 'application/zip');
-    res.setHeader('Content-Disposition', `attachment; filename="TEJ-${year}-${String(month).padStart(2, '0')}.zip"`);
-    res.send(zip);
+    blockTejExport(res);
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Erreur lors de l\'export TEJ.' });
   }
 });
 
-// GET /api/withholding/:id/tej-xml - export TEJ platform XML
+// GET /api/withholding/:id/tej-xml - blocked until the official schema builder
 withholdingRouter.get('/:id/tej-xml', (req: Request, res: Response) => {
   try {
     const db = getDb();
-    const cert: any = db.prepare('SELECT * FROM withholding_certificates WHERE id = ?').get(req.params.id);
+    const cert: any = db.prepare('SELECT id FROM withholding_certificates WHERE id = ?').get(req.params.id);
     if (!cert) {
       res.status(404).json({ error: 'Certificat de retenue introuvable' });
       return;
     }
 
-    const shop = getShopSettingsFromDb(db);
-    const xml = buildTejXml(cert, shop);
-
-    res.setHeader('Content-Type', 'application/xml');
-    res.setHeader('Content-Disposition', `attachment; filename="${cert.certificate_number}-TEJ.xml"`);
-    res.send(xml);
+    blockTejExport(res);
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Erreur lors de la génération du fichier XML TEJ.' });
   }

@@ -35,7 +35,6 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
   const [search, setSearch] = useState('');
   const [selectedDirection, setSelectedDirection] = useState<'ALL' | 'CLIENT' | 'FOURNISSEUR'>('ALL');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [exportMonth, setExportMonth] = useState(() => new Date().toISOString().slice(0, 7)); // YYYY-MM
   const [actionFeedback, setActionFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
 
   // Print view state
@@ -173,8 +172,10 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
   };
 
   const handleExportXML = () => {
-    const [year, month] = exportMonth.split('-');
-    window.open(`/api/withholding/export/tej-xml?year=${year}&month=${month}`, '_blank');
+    showFeedback(
+      "Export TEJ désactivé : le format doit d'abord être aligné sur le schéma officiel de septembre 2026 et validé par le registre légal.",
+      true
+    );
   };
 
   const handleSendEmail = async (cert: WithholdingCertificate) => {
@@ -205,28 +206,23 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
             <span>Retenue à la Source — Plateforme TEJ</span>
           </h1>
           <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5">
-            Certificats fiscaux tunisiens (1.5%, 5%, 10%, 15%), exports XML normalisés TEJ et archivage légal.
+            Certificats fiscaux tunisiens (1.5%, 5%, 10%, 15%), archivage légal et préparation TEJ.
           </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex items-center bg-surface-container border border-surface-container-highest/60 rounded-xl px-2.5 py-1 text-xs shadow-xs">
-            <span className="text-on-surface-variant font-semibold mr-1.5">Mois TEJ:</span>
-            <input
-              type="month"
-              value={exportMonth}
-              onChange={e => setExportMonth(e.target.value)}
-              className="text-xs font-bold text-on-surface bg-transparent outline-none"
-            />
+            <span className="text-on-surface-variant font-semibold mr-1.5">Schéma TEJ:</span>
+            <span className="font-mono font-bold text-on-surface">2026-09</span>
           </div>
           <button
             type="button"
             onClick={handleExportXML}
-            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold transition-all shadow-xs min-h-[44px]"
-            title="Exporter le fichier XML officiel pour télé-déclaration Plateforme TEJ"
+            className="flex items-center gap-1.5 px-3 py-2 bg-amber-600/30 text-amber-200 border border-amber-500/30 rounded-xl text-xs font-bold transition-all shadow-xs min-h-[44px]"
+            title="Export désactivé : le format actuel n'est pas conforme au schéma officiel de septembre 2026"
           >
             <Download className="w-4 h-4" />
-            <span>XML TEJ</span>
+            <span>XML TEJ (en attente)</span>
           </button>
           <button
             type="button"
@@ -237,6 +233,17 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
             <span>Nouveau Certificat</span>
           </button>
         </div>
+      </div>
+
+      <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-200">
+        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+        <span>
+          <strong>Export TEJ temporairement désactivé.</strong> Le fichier historique
+          (<code>CertificatRetenueSource</code>) ne respecte pas le schéma officiel de septembre
+          2026 (racine <code>DeclarationsRS</code>, montants en millimes, champs HT/TVA/TTC et
+          identité du bénéficiaire). La génération sera réactivée après validation du registre
+          légal et des règles de retenue.
+        </span>
       </div>
 
       {actionFeedback && (

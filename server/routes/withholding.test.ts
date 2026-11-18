@@ -53,7 +53,7 @@ describe('Plateforme TEJ & Retenue à la Source API', () => {
     expect(res.body.error).toContain('Taux de retenue invalide');
   });
 
-  it('exports valid TEJ XML payload with debiteur and beneficiaire', async () => {
+  it('blocks TEJ XML export until the official schema mapping is signed off', async () => {
     const createRes = await request(app)
       .post('/api/withholding')
       .send({
@@ -67,11 +67,11 @@ describe('Plateforme TEJ & Retenue à la Source API', () => {
     const certId = createRes.body.id;
     const xmlRes = await request(app).get(`/api/withholding/${certId}/tej-xml`);
 
-    expect(xmlRes.status).toBe(200);
-    expect(xmlRes.headers['content-type']).toContain('xml');
-    expect(xmlRes.text).toContain('<CertificatRetenueSource');
-    expect(xmlRes.text).toContain('Collège Habib Bourguiba');
-    expect(xmlRes.text).toContain('<MontantRetenue>30.000</MontantRetenue>');
+    expect(xmlRes.status).toBe(409);
+    expect(xmlRes.body.code).toBe('TEJ_EXPORT_NOT_COMPLIANT');
+    expect(xmlRes.body.error).toMatch(/schéma officiel de septembre 2026/i);
+    expect(xmlRes.body.legal_register).toBe('docs/compliance/tn-2026-legal-register.md');
+    expect(xmlRes.text).not.toContain('<CertificatRetenueSource');
   });
 
   it('sends certificate via email dispatch endpoint', async () => {

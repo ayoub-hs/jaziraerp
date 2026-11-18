@@ -124,7 +124,7 @@ describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
     expect(same.body.clearance_date).toBe(cleared.body.clearance_date);
   });
 
-  it('R-03 escapes every TEJ field', async () => {
+  it('R-03 blocks the legacy TEJ export instead of emitting unescaped XML', async () => {
     seed();
     const cert = await request(app).post('/api/withholding').send({
       direction: 'RECEIVED', party_type: 'CUSTOMER',
@@ -134,15 +134,12 @@ describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
     expect(cert.status).toBe(201);
 
     const xml = await request(app).get(`/api/withholding/${cert.body.id}/tej-xml`);
-    expect(xml.status).toBe(200);
-    expect(xml.text).toContain('FAC-1 &amp; &lt;2&gt;');
-    expect(xml.text).toContain('Client &amp; Fils &lt;SARL&gt;');
-    expect(xml.text).toContain('1234567/A&amp;M/000');
-    expect(xml.text).not.toContain('<![CDATA[');
-    expect(/&(?!amp;|lt;|gt;|quot;|apos;)/.test(xml.text)).toBe(false);
+    expect(xml.status).toBe(409);
+    expect(xml.body.code).toBe('TEJ_EXPORT_NOT_COMPLIANT');
+    expect(xml.text).not.toContain('<CertificatRetenueSource');
   });
 
-  it('R-04 exports a month as a ZIP of one XML per certificate', async () => {
+  it('R-04 blocks the monthly TEJ export until the official schema is implemented', async () => {
     seed();
     const day = businessDateISO();
     const [year, month] = day.split('-');
@@ -156,21 +153,10 @@ describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
       invoice_reference: 'FAC-B', gross_amount: 200, rate_percent: 5, operation_date: day
     });
 
-    const zip = await request(app)
-      .get(`/api/withholding/export/tej-xml?year=${year}&month=${Number(month)}`)
-      .buffer(true)
-      .parse((res: any, cb: any) => {
-        const chunks: Buffer[] = [];
-        res.on('data', (chunk: Buffer) => chunks.push(Buffer.from(chunk)));
-        res.on('end', () => cb(null, Buffer.concat(chunks)));
-      });
-    expect(zip.status).toBe(200);
-    expect(zip.headers['content-type']).toContain('application/zip');
-    expect(Buffer.isBuffer(zip.body)).toBe(true);
-    expect(zip.body.slice(0, 2).toString()).toBe('PK');
-    const text = zip.body.toString('latin1');
-    expect(text).toContain('-TEJ.xml');
-    expect(text).toContain('CRS-');
+    const monthly = await request(app)
+      .get(`/api/withholding/export/tej-xml?year=${year}&month=${Number(month)}`);
+    expect(monthly.status).toBe(409);
+    expect(monthly.body.code).toBe('TEJ_EXPORT_NOT_COMPLIANT');
 
     const badParams = await request(app).get('/api/withholding/export/tej-xml?year=abc&month=99');
     expect(badParams.status).toBe(400);

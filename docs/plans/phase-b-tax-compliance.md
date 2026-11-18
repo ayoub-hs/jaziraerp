@@ -27,6 +27,8 @@
   sign-off block and guardrail.
 - `docs/compliance/tej-2026-09/` — pinned XSD set + provenance/checksums.
 - Finding: the current TEJ XML is not schema-valid and must not be filed.
+  The legacy export endpoints now return `409 TEJ_EXPORT_NOT_COMPLIANT` and
+  the UI labels them "en attente"; B5 replaces them with a validated batch.
 
 **Acceptance:** the register lists every hard-coded legal value found in the
 repo; the XSDs match the recorded checksums.
