@@ -1,0 +1,180 @@
+# Tunisian tax & compliance — legal verification register
+
+> **Status:** OPEN — no item is verified until the named signatory initials it.
+> **Opened:** 2026-11-18
+> **Scope:** one legal entity per install, Tunisia only, TND only.
+>
+> This register is the gate for Phase B. Code may implement the *mechanism* for a
+> rule before it is verified, but no official document, filing file or customer-
+> facing tax statement may be treated as compliant, nor may a legal rate be
+> presented as final, until the corresponding row is signed.
+
+## How to use this register
+
+1. Every legal value used by the ERP has a row here.
+2. A row is **VERIFIED** only when an accountant or tax lawyer has signed the
+   `Sign-off` block with a name, date and source reference.
+3. If a row is `UNVERIFIED` or `DISPUTED`, the app must:
+   - label the value as provisional where an admin can see it;
+   - keep the value configurable, never hard-coded in a calculation;
+   - refuse to generate an official filing artefact that depends on it, or
+     watermark the artefact `BROUILLON — À VALIDER`.
+4. A change in law creates a new row or a new dated revision; old rows are not
+   deleted because historical documents must remain reproducible.
+
+## Sign-off block
+
+| Role | Name | Firm / registration | Date | Signature / reference |
+| --- | --- | --- | --- | --- |
+| Expert-comptable | _pending_ | | | |
+| Avocat fiscaliste | _pending_ | | | |
+| Owner (business) | _pending_ | | | |
+
+## Pinned external specifications
+
+| Ref | Artefact | Version / date | Source | SHA-256 |
+| --- | --- | --- | --- | --- |
+| S1 | TEJ declaration XSD set (`TEJDeclarationRS_v1.0.xsd`, `TEJISOPaysDevises.xsd`, `TEJRSCodesOperations_v1.0.xsd`) | September 2026 archive, schema `1.0` | `https://jibaya.tn/wp-content/uploads/2026/09/plateforme-TEJ-shemas-xsd.zip` (published by JIBAYA / DGI documentation) | zip `8df3544dfb331b258a24c8e5e74694de753e06ba9a6d152c52e31b8f23873461` |
+| S2 | TEJ declaration schema file | `1.0` | `docs/compliance/tej-2026-09/TEJDeclarationRS_v1.0.xsd` | `cab627ee31e2ffbb75fa36414f8639550790376817af0eca5f52087ddddbfb5f` |
+| S3 | TEJ operation-code list | `1.0` | `docs/compliance/tej-2026-09/TEJRSCodesOperations_v1.0.xsd` | `32e85cc1b7d80a49e1d5f7db7832c93a07bcaf773e743ea0067bbf1182d24803` |
+| S4 | ISO country/currency code list | as shipped with S1 | `docs/compliance/tej-2026-09/TEJISOPaysDevises.xsd` | `7ea55379c680f3ccb58560049ca13c4aca52a563f241ef3478ec6c97020df407` |
+
+**Open question S1-Q:** confirm with the DGI/TEJ portal that the September 2026
+archive is the version currently accepted for filing, and record the official
+download URL in this table. JIBAYA is a documentation mirror, not the tax
+administration.
+
+## Register
+
+Legend: `OPEN` = no decision; `DRAFT` = implemented as a configurable default,
+needs sign-off; `VERIFIED` = signed; `DISPUTED` = conflicting sources;
+`N/A` = confirmed not applicable to this install.
+
+### A. Entity, registration and filing identity
+
+| ID | Item | Current code / assumption | Question to settle | Status | Blocks |
+| --- | --- | --- | --- | --- | --- |
+| A1 | Legal name, address, phone, email | `shop_name`, `shop_address`, `shop_phone` in `settings`; email missing | Which exact legal mentions must appear on tickets, invoices and TEJ files? | OPEN | Documents, TEJ |
+| A2 | Matricule fiscal (MF) | `tax_id` free text, no validation | Is the required format always `7 digits + uppercase letter` (XSD `TypeMatriculeFiscal`), and what about branches/suffixes? | OPEN | TEJ, invoices |
+| A3 | Taxpayer category | absent | Is the entity `PM` (personne morale) or `PP` (personne physique patentée)? TEJ requires one. | OPEN | TEJ |
+| A4 | Residence | absent; TEJ defaults `Resident=1` | Confirm Tunisian residence for the entity and the default for local counterparties. | OPEN | TEJ |
+| A5 | Activity code / label | absent | Which activity label is expected in TEJ beneficiary/declarant data? | OPEN | TEJ |
+| A6 | Fiscal year start | absent; reports use calendar year | Confirm fiscal year (likely 1 January) and whether a change is allowed mid-install. | OPEN | Reports, TEJ |
+| A7 | VAT regime | absent; all sales taxed 19% | Is the entity réel, forfaitaire, exportateur, exonéré, or partially exempt? Which regime applies per activity? | OPEN | Sales tax, reports |
+| A8 | Filing frequency | absent | Monthly or quarterly VAT/withholding filings? Does it vary by regime? | OPEN | Reports, TEJ |
+
+### B. VAT (TVA)
+
+| ID | Item | Current code / assumption | Question to settle | Status | Blocks |
+| --- | --- | --- | --- | --- | --- |
+| B1 | Standard rate | hard-coded `0.19` in sale, sync, receipts, reports | Confirm 19% remains the standard rate for the install's goods/services in 2026. | OPEN | Sales, receipts, reports |
+| B2 | Intermediate rate | not modelled; XSD lists 13% | Which products/services use 13%? | OPEN | Catalogue, sales |
+| B3 | Reduced rate | not modelled; XSD lists 7% | Which products/services use 7%? | OPEN | Catalogue, sales |
+| B4 | Zero-rated / exempt / outside scope | not modelled | Distinguish exports, exemptions and out-of-scope items; which mentions and evidence are required? | OPEN | Catalogue, documents |
+| B5 | Rate assignment per SKU | every SKU effectively 19% | Should the rate live on the SKU, the family, a tax profile, or the category? Who may change it? | OPEN | Catalogue |
+| B6 | Price convention | retail/wholesale prices are TTC; tax is extracted from the total | Confirm all customer prices are TTC and whether any B2B price is HT. | OPEN | Sales, invoices |
+| B7 | Rounding | `round3` to millimes, tax extracted from TTC | Confirm per-line vs per-document rounding and the treatment of a global discount. | OPEN | Sales, reports |
+| B8 | VAT on discounts | global discount reduces TTC after line totals | Confirm the taxable base when a global or line discount is applied. | OPEN | Sales |
+| B9 | VAT retention | absent | Does the business fall under the VAT retention regime (e.g. large surface / public entities)? What rate, base and threshold? | OPEN | Sales, reports |
+| B10 | VAT on imports | not modelled | Which imports create VAT, FODEC and excise, and at which customs value? | OPEN | Purchases |
+| B11 | VAT on services | `is_service` exists, but same 19% | Which services are 19/13/7/exempt? | OPEN | Catalogue |
+
+### C. Other taxes and levies
+
+| ID | Item | Current code / assumption | Question to settle | Status | Blocks |
+| --- | --- | --- | --- | --- | --- |
+| C1 | FODEC | absent | Exact list of goods subject to FODEC, rate(s), base, and interaction with VAT. | OPEN | Catalogue, purchases, sales |
+| C2 | Excise (droit de consommation) | absent | Exact list, rates, base, and whether it is included in the VAT base. | OPEN | Catalogue, purchases, sales |
+| C3 | Timbre fiscal | absent | Amount, documents concerned, threshold/exemptions, and whether e-invoices are stamped. | OPEN | Invoices, receipts |
+| C4 | Other parafiscal taxes | absent | Any contribution specific to the activity (e.g. tourism, telecom, environment)? | OPEN | Catalogue |
+| C5 | Tax codes for TEJ `TaxeAdditionnelle` | absent | Which `Code` / `Taux` values does TEJ expect for FODEC, excise and timbre? | OPEN | TEJ |
+
+### D. Withholding tax (retenue à la source) and TEJ
+
+| ID | Item | Current code / assumption | Question to settle | Status | Blocks |
+| --- | --- | --- | --- | --- | --- |
+| D1 | Rates | hard-coded `1.5 / 5 / 10 / 15` with labels | Confirm the 2026 rates, the nature of each, and whether the list is closed. | OPEN | Certificates, TEJ |
+| D2 | Taxable base | current `gross_amount × rate`; no HT/TVA split | Is RS computed on HT, on TTC, or on a specific base per operation type? How is VAT treated? | OPEN | Certificates, TEJ |
+| D3 | Threshold | absent | Current TEJ codes mention `>= 1,000 D including VAT` for goods/services; confirm the threshold, its scope and whether it is per invoice or per supplier/year. | OPEN | Certificates, TEJ |
+| D4 | Operation code | absent; UI exposes only a rate | Which `RSx_xxxxxx` code applies to each purchase/supplier category used by this business? | OPEN | TEJ |
+| D5 | CNPC | absent | When is the non-double-taxation convention flag `1`? Which countries and evidence? | OPEN | TEJ |
+| D6 | P_Charge | absent | When is "prise en charge" `1`? | OPEN | TEJ |
+| D7 | Beneficiary identity | only name, optional MF, optional email | Which ID type is required for local suppliers (MF, CIN, passport, residence card, other)? Is date of birth required for individuals? | OPEN | TEJ |
+| D8 | Beneficiary category / residence | absent | `PP` vs `PM`, resident vs non-resident, activity label, email and phone (all required by XSD). | OPEN | TEJ |
+| D9 | Declaration period | certificate date only; monthly ZIP | Which month/year is declared: payment date, invoice date, or filing period? TEJ `MoisDepot` must match payment dates. | OPEN | TEJ |
+| D10 | Initial vs rectifying declaration | absent | When must a filing be `ActeDepot=1` (rectificative), and how are modifications/cancellations reported? | OPEN | TEJ |
+| D11 | Certificate numbering | `CRS-YYYY-NNNN` | Is an internal reference acceptable as `Ref_certif_chez_declarant`? Any format/length limit? | OPEN | TEJ |
+| D12 | Filing deadline and penalties | not modelled | Deadline by regime, late-filing penalty, and whether the app must warn before it. | OPEN | TEJ |
+| D13 | TEJ obligation | `withholding_agent` flag | Which businesses must use TEJ from 2026, and does the flag correctly capture the obligation? | OPEN | TEJ |
+| D14 | Official XML acceptance | current hand-built `CertificatRetenueSource` XML | Confirm the pinned XSD set and run a test upload in the TEJ sandbox/production before enabling export. | OPEN | TEJ |
+
+#### D-findings from the pinned schema (not legal advice)
+
+The current `buildTejXml()` output is **not schema-valid**:
+
+1. Root is `CertificatRetenueSource` with a namespace; the XSD root is
+   `DeclarationsRS` with `VersionSchema="1.0"` and no target namespace.
+2. A declaration is a batch with `Declarant`, `ReferenceDeclaration`, and
+   `AjouterCertificats` / `ModifierCertificats` / `AnnulerCertificats`; the app
+   emits one certificate per file and zips them.
+3. Amounts must be **integer millimes**; the app emits decimal TND strings.
+4. `DatePayement` must be `DD/MM/YYYY`; the app emits ISO dates.
+5. Each operation needs `IdTypeOperation` from a closed list, `AnneeFacturation`,
+   `CNPC`, `P_Charge`, `MontantHT`, `TauxRS`, optional `TauxTVA` (7/19/13),
+   `MontantTVA`, `MontantTTC`, `MontantRS`, `MontantNetServi`.
+6. Each beneficiary needs an ID type, `Resident`, name, address, optional
+   activity, and `InfosContact` with **email and phone**; the app has no phone
+   and no ID-type/category fields.
+7. The declarant must be identified by matricule fiscal in `7 digits + letter`
+   form; the app's free-text `tax_id` is not validated.
+
+**Consequence:** disable or clearly watermark the current TEJ export before any
+real filing. Do not "fix" it by guessing operation codes or bases.
+
+### E. Documents, numbering and archiving
+
+| ID | Item | Current code / assumption | Question to settle | Status | Blocks |
+| --- | --- | --- | --- | --- | --- |
+| E1 | Receipt mentions | thermal ticket template | Mandatory mentions on a ticket de caisse (MF, RC, address, date, ticket number, VAT breakdown, cashier). | OPEN | Receipts |
+| E2 | Invoice mentions | A4 invoice template | Mandatory mentions on facture (MF, RC, legal form, capital, bank, payment terms, VAT breakdown). | OPEN | Invoices |
+| E3 | Numbering | receipt/BL/refund sequences | Required sequence per document type, per year, and per register; gaps/cancellations. | OPEN | Documents |
+| E4 | Credit note (avoir) | refunds exist, no avoir document | When is an avoir mandatory; must it reference the original invoice; numbering rules. | OPEN | Refunds, documents |
+| E5 | Delivery note (BL) | `BL-YYYYMMDD-XXXX`, 1:1 with sale | Legal value of a BL without a prior order; signature/mentions. | OPEN | Delivery |
+| E6 | Cancellation / correction delay | no rule | Allowed delay and method to cancel or rectify an invoice/ticket. | OPEN | Documents |
+| E7 | Retention | backups only | Legal retention period for tickets, invoices, TEJ certificates and audit logs. | OPEN | Backups, archiving |
+| E8 | E-invoicing (TTN) | absent | Is the business in scope, and on what timetable? Which format/platform? | OPEN | Documents |
+| E9 | Cash register certification | no certification | Does the install need a certified fiscal cash register (NACEF) in addition to this software? | OPEN | POS |
+
+### F. Large-surface and operational flags
+
+| ID | Item | Current code / assumption | Question to settle | Status | Blocks |
+| --- | --- | --- | --- | --- | --- |
+| F1 | Large-surface definition | `large_surface` module is operational only | Confirm whether the business meets the legal "grande surface" criteria (surface, turnover, activity). | OPEN | VAT retention, TEJ |
+| F2 | Consequence of the flag | none | Does the flag trigger VAT retention, TEJ scope, or specific mentions? | OPEN | Sales, reports |
+
+### G. Reporting and fiscal year
+
+| ID | Item | Current code / assumption | Question to settle | Status | Blocks |
+| --- | --- | --- | --- | --- | --- |
+| G1 | VAT return layout | reports show gross/net VAT at 19% | Which official return/annex layout and rate breakdown are required? | OPEN | Reports |
+| G2 | Withholding return | certificate list + XML | Which totals and operation-code grouping are required? | OPEN | Reports, TEJ |
+| G3 | Fiscal year close | no close/lock | When must the year be locked; what may still be posted afterwards? | OPEN | Reports |
+| G4 | Revenue/expense reports | management reporting only | Which figures are statutory vs management, and how are they reconciled? | OPEN | Reports |
+| G5 | Currency | TND only | Confirm no foreign-currency sale/purchase; TEJ `Devise` is optional. | OPEN | TEJ, sales |
+
+## Verification log
+
+| Date | Row | Decision | Source | Verified by |
+| --- | --- | --- | --- | --- |
+| 2026-11-18 | S1–S4 | Pinned September 2026 TEJ XSD archive and recorded checksums. Mirror source only; official confirmation still open. | JIBAYA download; archive contents inspected | Engineering (not a legal sign-off) |
+
+## Implementation guardrails until sign-off
+
+- Tax rates, bases, thresholds, operation codes and document mentions are
+  **data**, not constants, and start as `DRAFT`.
+- The tax engine must support adding/removing components without a schema
+  migration and must preserve historical breakdowns on issued documents.
+- Official exports must validate against the pinned XSD and must be blocked or
+  watermarked while any required row is unsigned.
+- No legal value is copied from this register into a customer document as
+  "verified" without the sign-off block above.

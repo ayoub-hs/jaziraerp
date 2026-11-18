@@ -1,0 +1,152 @@
+# Phase B — Tunisian tax, documents and reporting
+
+> **Goal:** replace hard-coded Tunisian tax assumptions with a configurable,
+> auditable tax engine; produce legally usable documents and TEJ declarations;
+> close the fiscal year with reproducible reports.
+>
+> **Gate:** `docs/compliance/tn-2026-legal-register.md`. No legal value becomes
+> final, and no official filing is declared compliant, before sign-off.
+
+## Constraints
+
+- One legal entity per install; Tunisia; TND only; 3-decimal money.
+- Modules gate operational surfaces, never legal obligations.
+- Historical documents must reproduce the tax breakdown that was true when they
+  were issued, even after rates or components change.
+- Existing data is greenfield-friendly, but a dev database may already contain
+  sales; migrations must add columns/tables without rewriting history.
+- All admin writes require an ADMIN bearer session; all writes are audited.
+
+## Slices
+
+### B1 — Legal register and pinned TEJ schemas
+
+**Status:** done (docs only).
+
+- `docs/compliance/tn-2026-legal-register.md` — every assumption, open question,
+  sign-off block and guardrail.
+- `docs/compliance/tej-2026-09/` — pinned XSD set + provenance/checksums.
+- Finding: the current TEJ XML is not schema-valid and must not be filed.
+
+**Acceptance:** the register lists every hard-coded legal value found in the
+repo; the XSDs match the recorded checksums.
+
+### B2 — Business profile and tax configuration
+
+**Status:** in progress.
+
+- Business profile fields on the install: legal form, taxpayer category,
+  residence, activity, email, fiscal-year start, default sale/purchase tax
+  profiles.
+- `tax_components`: VAT, FODEC, excise, timbre, withholding, VAT retention.
+  Each has a kind, percent/fixed calculation, base, price-inclusion flag,
+  effective dates, legal reference and `verification_status` (`DRAFT` or
+  `VERIFIED`).
+- `tax_profiles` + `tax_profile_components`: named bundles assigned to SKUs or
+  used as document defaults.
+- `products.tax_profile_id`: nullable; `NULL` means "use the default sale
+  profile".
+- Admin API + UI. Values start as `DRAFT`; the UI labels them "À vérifier".
+- Seed one draft 19% VAT component only to preserve current behaviour. Do not
+  seed FODEC/excise/timbre/withholding values; those are entered after sign-off.
+
+**Acceptance:** an admin can create a component/profile, assign a product, and
+see the effective profile; cashiers cannot write; audit rows are written; a
+missing default falls back to the draft 19% profile and never crashes checkout.
+
+### B3 — Tax calculation engine and sales
+
+- Resolve a profile per sale line (SKU profile, otherwise default sale profile).
+- Support percent and fixed components, price-included and added-on bases,
+  document-level fixed components (timbre), and multiple VAT rates.
+- Persist a frozen breakdown on `sales` and `sale_items`
+  (`tax_breakdown_json`), including component code, rate, base, amount.
+- Replace `calculateTaxBreakdown(totalTTC, 0.19)` in the sale service, sync and
+  receipts with the engine. Keep the 3-decimal reconciliation invariant:
+  `sum(net) + sum(tax) == total`.
+- Receipts/invoices print VAT totals grouped by rate, not a hard-coded 19%.
+- Global discounts allocate pro rata and are rounded once, at the document
+  level.
+
+**Acceptance:** golden tests for 19/13/7/mixed baskets, fixed timbre, inclusive
+and exclusive components; existing 19%-only tests stay green; totals reconcile
+to the millime.
+
+### B4 — Purchases, landed cost and input tax
+
+- Add tax components to purchase lines and purchase totals (HT/TVA/TTC).
+- GRN/stock cost uses HT plus non-recoverable taxes; recoverable VAT is tracked
+  separately.
+- Supplier withholding certificates use the verified base and operation code.
+- Purchase returns/credit notes mirror the original tax.
+
+**Acceptance:** a purchase with 19% VAT and FODEC produces the expected stock
+cost and input-VAT ledger; no tax is silently capitalised.
+
+### B5 — TEJ declarations
+
+- Extend certificates with official fields: operation code, beneficiary ID
+  type/category/residence/activity/email/phone, invoice year, CNPC, P_Charge,
+  HT/VAT/TTC/RS/net, additional taxes, payment date.
+- Generate one `DeclarationsRS` batch per filing period, matching the pinned
+  XSD: `Declarant`, `ReferenceDeclaration`, `Ajouter/Modifier/AnnulerCertificats`.
+- Amounts in integer millimes; dates `DD/MM/YYYY`; MF validated as
+  `\d{7}[A-Z]`.
+- Validate every generated file against the XSD in tests. Until legal sign-off,
+  the UI marks the export `BROUILLON — À VALIDER`.
+- Track declaration status (`DRAFT`, `GENERATED`, `FILED`, `ACCEPTED`,
+  `REJECTED`) and keep the exact file bytes/hash that was filed.
+
+**Acceptance:** a fixture declaration validates with `xmllint`; the app refuses
+to generate when required legal fields are missing; a filed declaration is
+immutable.
+
+### B6 — Documents, numbering and credit notes
+
+- Receipt, invoice, BL and avoir templates with configurable legal mentions.
+- Numbering per document type/year/register, gapless by policy, cancellation
+  recorded rather than reused.
+- Avoir referencing the original invoice, with tax reversal matching the
+  original breakdown.
+- Print isolation remains pure white for all printable documents.
+
+**Acceptance:** document snapshots for ticket/facture/BL/avoir; a refund produces
+a numbered avoir and reverses the exact tax components; no dark-theme leak in
+print CSS.
+
+### B7 — Fiscal year and reports
+
+- Fiscal-year settings and close/reopen policy.
+- VAT return by rate/component, withholding return by operation code, revenue
+  and expense reports reconciled to ledger totals.
+- Locked periods reject writes; reports remain reproducible from frozen
+  breakdowns.
+
+**Acceptance:** golden report fixtures for a closed month/year; a write into a
+locked period is rejected; totals match the sum of document breakdowns.
+
+### B8 — Acceptance
+
+- Accountant/lawyer completes the register sign-off block.
+- Golden TEJ file accepted by the TEJ sandbox/production (record the receipt).
+- Browser smoke of settings, catalogue tax assignment, a mixed-rate sale, a
+  purchase, a refund and a TEJ export.
+- Full suite, `tsc -b`, production build.
+
+## Out of scope
+
+- Multi-entity, multi-warehouse, branches.
+- Non-TND sales/purchases (TEJ `Devise` stays unused).
+- Full SCE accounting; `accounting` remains reserved.
+- Certified cash-register hardware (NACEF) integration.
+
+## Risks
+
+- **Legal drift:** rates/thresholds change with finance laws. Mitigation:
+  effective-dated components, verification status, register revision log.
+- **Rounding disputes:** per-line vs per-document tax. Mitigation: freeze the
+  breakdown and make the policy explicit in the register (B7/B8).
+- **Historical rewrite:** editing a component must not change past documents.
+  Mitigation: copy the breakdown into the document at issue time.
+- **TEJ rejection:** schema version or code list changes. Mitigation: pinned XSD,
+  checksums, validation tests, stored filed file + hash.
