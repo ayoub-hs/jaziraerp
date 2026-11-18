@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { getDb } from '../db/index.js';
 import {
   SHIPPED_MODULES,
@@ -20,6 +20,7 @@ const MAX_LENGTHS: Record<string, number> = {
   tax_id: 30,
   business_preset: 30,
   modules_configured: 1,
+  withholding_agent: 1,
   enabled_modules: 1000
 };
 
@@ -33,6 +34,7 @@ const WHITELIST_KEYS = [
   'default_wholesale_markup_percent',
   'business_preset',
   'modules_configured',
+  'withholding_agent',
   'enabled_modules'
 ] as const;
 
@@ -46,13 +48,14 @@ export interface ShopSettings {
   default_wholesale_markup_percent: string;
   business_preset: string;
   modules_configured: string;
+  withholding_agent: string;
   enabled_modules: string;
 }
 
 export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   const rows: any[] = db.prepare(`
     SELECT key, value FROM settings 
-    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'enabled_modules')
+    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'withholding_agent', 'enabled_modules')
   `).all();
 
   const settings: ShopSettings = {
@@ -65,6 +68,7 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     default_wholesale_markup_percent: '',
     business_preset: '',
     modules_configured: '0',
+    withholding_agent: '0',
     enabled_modules: JSON.stringify(SHIPPED_MODULES)
   };
 
@@ -74,6 +78,13 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     } else if (row.key in settings) {
       (settings as any)[row.key] = row.value || '';
     }
+  }
+
+  if (settings.withholding_agent === '1') {
+    const modules = normalizeModules(settings.enabled_modules);
+    settings.enabled_modules = JSON.stringify(
+      normalizeModules([...modules, 'tej_withholding'])
+    );
   }
 
   return settings;
@@ -228,6 +239,39 @@ function parseEnabledModulesInput(value: unknown): EnabledModulesParseResult {
   return { ok: true, modules: normalizeModules(raw) };
 }
 
+const MODULE_ONBOARDING_KEYS = new Set([
+  'enabled_modules',
+  'business_preset',
+  'modules_configured'
+]);
+
+/**
+ * The first-run wizard has no ADMIN session yet. Until `modules_configured`
+ * is '1', allow only the module onboarding keys; every other shop setting and
+ * every later write still requires ADMIN.
+ */
+function requireAdminOrModuleOnboarding(req: Request, res: Response, next: NextFunction): void {
+  const db = getDb();
+  const row = db.prepare("SELECT value FROM settings WHERE key = 'modules_configured'").get() as
+    | { value?: string }
+    | undefined;
+
+  if (row?.value === '1') {
+    requireAdmin(req, res, next);
+    return;
+  }
+
+  const keys = Object.keys(req.body || {});
+  const isModuleOnboarding =
+    keys.length > 0 && keys.every(key => MODULE_ONBOARDING_KEYS.has(key));
+  if (isModuleOnboarding) {
+    next();
+    return;
+  }
+
+  requireAdmin(req, res, next);
+}
+
 // PUT /api/settings/shop - updates shop settings (whitelist 5 keys, string required, trims, max length check)
 const handleShopSettingsUpdate = (req: Request, res: Response) => {
   const db = getDb();
@@ -286,13 +330,13 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
           return;
         }
         updates[key] = trimmed;
-      } else if (key === 'modules_configured') {
+      } else if (key === 'modules_configured' || key === 'withholding_agent') {
         if (val === '1' || val === 1 || val === true) {
           updates[key] = '1';
         } else if (val === '0' || val === 0 || val === false) {
           updates[key] = '0';
         } else {
-          res.status(400).json({ error: 'Field "modules_configured" must be "0" or "1"' });
+          res.status(400).json({ error: `Field "${key}" must be "0" or "1"` });
           return;
         }
       } else {
@@ -338,8 +382,8 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
   res.json(after);
 };
 
-settingsRouter.put('/shop', requireAdmin, handleShopSettingsUpdate);
-settingsRouter.post('/shop', requireAdmin, handleShopSettingsUpdate);
+settingsRouter.put('/shop', requireAdminOrModuleOnboarding, handleShopSettingsUpdate);
+settingsRouter.post('/shop', requireAdminOrModuleOnboarding, handleShopSettingsUpdate);
 
 // GET /api/settings/storage - get external backup storage config
 settingsRouter.get('/storage', (req: Request, res: Response) => {

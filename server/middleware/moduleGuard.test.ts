@@ -68,6 +68,16 @@ describe('module guards', () => {
     }
   });
 
+  it('keeps TEJ available when withholding_agent is enabled, even if the module is off', async () => {
+    setModules([]);
+    getDb()
+      .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('withholding_agent', '1')")
+      .run();
+
+    const write = await request(app).post('/api/withholding').send({});
+    expect(write.status).not.toBe(403);
+  });
+
   it('fails closed to core-only when the setting is missing or invalid', async () => {
     setModules(null);
     expect((await request(app).post('/api/materials').send({})).status).toBe(403);

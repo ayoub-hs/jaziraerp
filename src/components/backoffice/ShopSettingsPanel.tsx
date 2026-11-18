@@ -34,6 +34,7 @@ export const ShopSettingsPanel: React.FC = () => {
   const [defaultRetailMarkup, setDefaultRetailMarkup] = useState('');
   const [defaultWholesaleMarkup, setDefaultWholesaleMarkup] = useState('');
   const [enabledModules, setEnabledModules] = useState<ERPModule[]>(() => getEnabledModules());
+  const [withholdingAgent, setWithholdingAgent] = useState(false);
   const activePreset = presetForModules(enabledModules);
   const profileLabel = enabledModules.length === 0
     ? 'Caisse seulement'
@@ -93,6 +94,7 @@ export const ShopSettingsPanel: React.FC = () => {
       setShopAddress(cached.shop_address);
       setShopPhone(cached.shop_phone);
       setTaxId(cached.tax_id);
+      setWithholdingAgent(cached.withholding_agent === '1');
       setDefaultRetailMarkup(cached.default_retail_markup_percent || '');
       setDefaultWholesaleMarkup(cached.default_wholesale_markup_percent || '');
 
@@ -104,6 +106,7 @@ export const ShopSettingsPanel: React.FC = () => {
         setShopAddress(data.shop_address);
         setShopPhone(data.shop_phone);
         setTaxId(data.tax_id);
+        setWithholdingAgent(data.withholding_agent === '1');
         setDefaultRetailMarkup(data.default_retail_markup_percent || '');
         setDefaultWholesaleMarkup(data.default_wholesale_markup_percent || '');
         if (data.enabled_modules) {
@@ -141,13 +144,35 @@ export const ShopSettingsPanel: React.FC = () => {
     saveEnabledModules(mods, preset);
   };
 
-  const handleToggleModule = (mod: ERPModule) => {
-    setEnabledModules(prev => {
-      const exists = prev.includes(mod);
-      const updated = exists ? prev.filter(m => m !== mod) : [...prev, mod];
-      saveEnabledModules(updated);
-      return updated;
-    });
+  const handleToggleModule = async (mod: ERPModule) => {
+    if (mod === 'tej_withholding' && withholdingAgent) return;
+    const isEnabled = enabledModules.includes(mod);
+
+    // Disabling the order surface leaves existing orders unreadable until it is
+    // re-enabled; warn with the real count before writing the setting.
+    if (isEnabled && mod === 'online_ordering') {
+      try {
+        const res = await fetch('/api/orders/pending-count');
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          const count = Number(data?.count) || 0;
+          if (count > 0) {
+            const proceed = window.confirm(
+              `Attention : ${count} commande(s) en attente. En désactivant ce module, elles ne pourront plus être consultées ni converties tant qu'il reste désactivé.\n\nContinuer ?`
+            );
+            if (!proceed) return;
+          }
+        }
+      } catch {
+        // A failed count must not block the admin from changing the setting.
+      }
+    }
+
+    const updated = isEnabled
+      ? enabledModules.filter(m => m !== mod)
+      : [...enabledModules, mod];
+    setEnabledModules(updated);
+    await saveEnabledModules(updated);
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -166,6 +191,7 @@ export const ShopSettingsPanel: React.FC = () => {
         tax_id: taxId,
         default_retail_markup_percent: defaultRetailMarkup,
         default_wholesale_markup_percent: defaultWholesaleMarkup,
+        withholding_agent: withholdingAgent ? '1' : '0',
         enabled_modules: JSON.stringify(enabledModules)
       };
 
@@ -200,6 +226,7 @@ export const ShopSettingsPanel: React.FC = () => {
       setShopAddress(saved.shop_address);
       setShopPhone(saved.shop_phone);
       setTaxId(saved.tax_id);
+      setWithholdingAgent(saved.withholding_agent === '1');
       setDefaultRetailMarkup(saved.default_retail_markup_percent || '');
       setDefaultWholesaleMarkup(saved.default_wholesale_markup_percent || '');
       setCachedShopInfo(saved);
@@ -390,10 +417,13 @@ export const ShopSettingsPanel: React.FC = () => {
               {ALL_MODULES.map(modKey => {
                 const isEnabled = enabledModules.includes(modKey);
                 const info = MODULE_LABELS[modKey];
+                const isForced = modKey === 'tej_withholding' && withholdingAgent;
                 return (
                   <div
                     key={modKey}
-                    onClick={() => handleToggleModule(modKey)}
+                    onClick={() => {
+                      if (!isForced) void handleToggleModule(modKey);
+                    }}
                     className={`p-3 rounded-xl border flex items-start justify-between gap-3 cursor-pointer select-none transition-all ${
                       isEnabled
                         ? 'bg-surface-container border-primary/40 shadow-xs'
@@ -408,6 +438,11 @@ export const ShopSettingsPanel: React.FC = () => {
                             Actif
                           </span>
                         )}
+                        {isForced && (
+                          <span className="text-[9px] font-bold bg-amber-500/15 text-amber-300 px-1.5 py-0.2 rounded font-mono uppercase">
+                            Obligatoire
+                          </span>
+                        )}
                       </div>
                       <p className="text-[11px] text-on-surface-variant mt-0.5 leading-snug">
                         {info.desc}
@@ -417,8 +452,9 @@ export const ShopSettingsPanel: React.FC = () => {
                       <input
                         type="checkbox"
                         checked={isEnabled}
+                        disabled={isForced}
                         onChange={() => {}} // Handled by container onClick
-                        className="w-4 h-4 text-primary rounded cursor-pointer accent-primary"
+                        className="w-4 h-4 text-primary rounded cursor-pointer accent-primary disabled:cursor-not-allowed"
                       />
                     </div>
                   </div>
@@ -426,6 +462,31 @@ export const ShopSettingsPanel: React.FC = () => {
               })}
             </div>
           </div>
+
+          <label className="flex items-start gap-3 p-3 rounded-xl border border-surface-container-highest/60 bg-surface-container/60 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={withholdingAgent}
+              onChange={e => {
+                const checked = e.target.checked;
+                setWithholdingAgent(checked);
+                if (checked && !enabledModules.includes('tej_withholding')) {
+                  setEnabledModules(prev =>
+                    prev.includes('tej_withholding') ? prev : [...prev, 'tej_withholding']
+                  );
+                }
+              }}
+              className="w-4 h-4 mt-0.5 text-primary rounded border-surface-container-highest focus:ring-primary accent-primary"
+            />
+            <div className="min-w-0">
+              <span className="text-xs font-bold text-on-surface">
+                Agent de retenue à la source
+              </span>
+              <p className="text-[11px] text-on-surface-variant mt-0.5 leading-snug">
+                Active le module TEJ et le rend obligatoire : les certificats de retenue doivent être déposés sur la plateforme TEJ. Désactivez uniquement si l'entreprise n'opère aucune retenue.
+              </p>
+            </div>
+          </label>
         </div>
 
         {/* Shop Name */}

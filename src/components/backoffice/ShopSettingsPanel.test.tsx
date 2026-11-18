@@ -21,10 +21,12 @@ describe('ShopSettingsPanel', () => {
             tax_id: '1234567/A/M/000',
             default_retail_markup_percent: '30',
             default_wholesale_markup_percent: '20',
+            withholding_agent: '0',
             enabled_modules: JSON.stringify([
               'manufacturing',
               'management_reporting',
               'commercial_paper',
+              'online_ordering',
               'tej_withholding'
             ])
           })
@@ -38,6 +40,12 @@ describe('ShopSettingsPanel', () => {
             locked: false,
             shop_name: 'Société Al Jazira SHSP'
           })
+        });
+      }
+      if (url.includes('/api/orders/pending-count')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ count: 2 })
         });
       }
       if (url.includes('/api/delivery-zones')) {
@@ -129,6 +137,49 @@ describe('ShopSettingsPanel', () => {
       expect(screen.queryByText(/Photocopie N&B/i)).toBeNull();
       expect(screen.getByText(/Activez le module Librairie/i)).toBeTruthy();
       expect(screen.getByText('Profil : Boutique & Détail')).toBeTruthy();
+    });
+  });
+
+  it('warns before disabling online ordering when orders are pending', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<ShopSettingsPanel />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Commandes en Ligne & Livraison')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByText('Commandes en Ligne & Livraison'));
+
+    await waitFor(() => expect(confirmSpy).toHaveBeenCalled());
+    expect(String(confirmSpy.mock.calls[0][0])).toMatch(/2 commande/i);
+
+    const putBodies = (global.fetch as any).mock.calls
+      .filter(([, opts]: any[]) => opts?.method === 'PUT')
+      .map(([, opts]: any[]) => JSON.parse(opts.body));
+    const disabledOnlineOrdering = putBodies.some((body: any) => {
+      if (!body.enabled_modules) return false;
+      return !JSON.parse(body.enabled_modules).includes('online_ordering');
+    });
+    expect(disabledOnlineOrdering).toBe(false);
+  });
+
+  it('saves the withholding agent flag and forces TEJ into the modules payload', async () => {
+    render(<ShopSettingsPanel />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Agent de retenue à la source/i)).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByLabelText(/Agent de retenue à la source/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => {
+      const putBodies = (global.fetch as any).mock.calls
+        .filter(([url, opts]: any[]) => url.includes('/api/settings/shop') && opts?.method === 'PUT')
+        .map(([, opts]: any[]) => JSON.parse(opts.body));
+      const body = putBodies[putBodies.length - 1];
+      expect(body.withholding_agent).toBe('1');
+      expect(JSON.parse(body.enabled_modules)).toContain('tej_withholding');
     });
   });
 });

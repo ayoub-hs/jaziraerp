@@ -66,7 +66,11 @@ export function getEnabledModules(): ERPModule[] {
     return [...SHIPPED_MODULES];
   }
 
-  return normalizeModules(raw);
+  const modules = normalizeModules(raw);
+  if (shop.withholding_agent === '1' && !modules.includes('tej_withholding')) {
+    return normalizeModules([...modules, 'tej_withholding']);
+  }
+  return modules;
 }
 
 export function isModuleEnabled(module: ERPModule): boolean {

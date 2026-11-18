@@ -3,7 +3,7 @@ import Database from 'better-sqlite3';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { app, request, resetTestDb, getDb, unauthenticatedRequest } from '../../tests/testApp.js';
 import { cleanupOldSettings } from '../db/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -27,6 +27,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       default_wholesale_markup_percent: '',
       business_preset: '',
       modules_configured: '0',
+      withholding_agent: '0',
       enabled_modules: expect.any(String)
     });
   });
@@ -55,6 +56,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       default_wholesale_markup_percent: '',
       business_preset: '',
       modules_configured: '0',
+      withholding_agent: '0',
       enabled_modules: expect.any(String)
     });
 
@@ -71,6 +73,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       default_wholesale_markup_percent: '',
       business_preset: '',
       modules_configured: '0',
+      withholding_agent: '0',
       enabled_modules: expect.any(String)
     });
   });
@@ -122,6 +125,41 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       .put('/api/settings/shop')
       .send({ modules_configured: 'yes' });
     expect(badFlag.status).toBe(400);
+  });
+
+  it('b) allows only module onboarding without admin, and locks it after configuration', async () => {
+    const before = await unauthenticatedRequest(app)
+      .put('/api/settings/shop')
+      .send({ shop_name: 'Not yet allowed' });
+    expect(before.status).toBe(401);
+
+    const onboarding = await unauthenticatedRequest(app)
+      .put('/api/settings/shop')
+      .send({
+        enabled_modules: ['manufacturing'],
+        business_preset: 'MANUFACTURING',
+        modules_configured: '1'
+      });
+    expect(onboarding.status).toBe(200);
+    expect(onboarding.body.modules_configured).toBe('1');
+    expect(JSON.parse(onboarding.body.enabled_modules)).toEqual(['manufacturing']);
+
+    const after = await unauthenticatedRequest(app)
+      .put('/api/settings/shop')
+      .send({ enabled_modules: [] });
+    expect(after.status).toBe(401);
+  });
+
+  it('b) forces the TEJ module when withholding_agent is enabled', async () => {
+    const res = await request(app)
+      .put('/api/settings/shop')
+      .send({ withholding_agent: '1', enabled_modules: [] });
+    expect(res.status).toBe(200);
+    expect(res.body.withholding_agent).toBe('1');
+    expect(JSON.parse(res.body.enabled_modules)).toContain('tej_withholding');
+
+    const getRes = await request(app).get('/api/settings/shop');
+    expect(JSON.parse(getRes.body.enabled_modules)).toContain('tej_withholding');
   });
 
   it('a) rejects non-string and over-length with 400', async () => {

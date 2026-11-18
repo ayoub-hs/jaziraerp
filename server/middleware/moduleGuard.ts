@@ -18,7 +18,17 @@ export function getEnabledModulesFromDb(db = getDb()): ERPModule[] {
   const row = db.prepare("SELECT value FROM settings WHERE key = 'enabled_modules'").get() as
     | { value?: string }
     | undefined;
-  return normalizeModules(row?.value ?? '');
+  const modules = normalizeModules(row?.value ?? '');
+
+  // TEJ is compliance-locked: an agent de retenue cannot hide the TEJ surface.
+  const agent = db.prepare("SELECT value FROM settings WHERE key = 'withholding_agent'").get() as
+    | { value?: string }
+    | undefined;
+  if (agent?.value === '1' && !modules.includes('tej_withholding')) {
+    return normalizeModules([...modules, 'tej_withholding']);
+  }
+
+  return modules;
 }
 
 export function isModuleEnabledInDb(module: ERPModule, db = getDb()): boolean {

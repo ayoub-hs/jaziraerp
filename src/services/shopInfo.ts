@@ -10,6 +10,7 @@ export interface ShopInfo {
   default_wholesale_markup_percent?: string;
   business_preset?: string;
   modules_configured?: string;
+  withholding_agent?: string;
   enabled_modules?: string;
 }
 
@@ -25,6 +26,7 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   default_wholesale_markup_percent: '',
   business_preset: '',
   modules_configured: '0',
+  withholding_agent: '0',
   enabled_modules: ''
 };
 
@@ -57,6 +59,7 @@ export function getShopInfo(): ShopInfo {
           default_wholesale_markup_percent: parsed.default_wholesale_markup_percent ?? '',
           business_preset: parsed.business_preset ?? '',
           modules_configured: parsed.modules_configured ?? '0',
+          withholding_agent: parsed.withholding_agent ?? '0',
           enabled_modules: parsed.enabled_modules ?? ''
         };
       }
@@ -82,6 +85,7 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     default_wholesale_markup_percent: info.default_wholesale_markup_percent !== undefined ? info.default_wholesale_markup_percent : current.default_wholesale_markup_percent,
     business_preset: info.business_preset !== undefined ? info.business_preset : current.business_preset,
     modules_configured: info.modules_configured !== undefined ? info.modules_configured : current.modules_configured,
+    withholding_agent: info.withholding_agent !== undefined ? info.withholding_agent : current.withholding_agent,
     enabled_modules: info.enabled_modules !== undefined ? info.enabled_modules : current.enabled_modules
   };
 
