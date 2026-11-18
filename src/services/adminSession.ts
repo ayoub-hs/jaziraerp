@@ -59,6 +59,12 @@ export function isAdminAuthenticated(): boolean {
   return getAdminSession()?.role === 'ADMIN';
 }
 
+/** A session tied to a real cashier profile, usable for POS attribution. */
+export function getCashierSession(): AdminSessionInfo | null {
+  const session = getAdminSession();
+  return session && session.cashier_id ? session : null;
+}
+
 export function subscribeAdminSession(callback: Listener): () => void {
   listeners.add(callback);
   return () => {

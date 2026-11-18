@@ -62,4 +62,20 @@ describe('CashierSwitchModal', () => {
     expect(localStorage.getItem('aljazira_admin_token')).toBe('cashier-token');
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('cannot be dismissed when used as the boot identity gate', async () => {
+    render(
+      <CashierSwitchModal
+        isOpen={true}
+        onClose={vi.fn()}
+        currentCashier={null}
+        onSelectCashier={vi.fn()}
+        dismissible={false}
+      />
+    );
+
+    await waitFor(() => expect(screen.getByText('Fatma')).toBeTruthy());
+    expect(screen.getByText('Identification du caissier')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Fermer' })).toBeNull();
+  });
 });

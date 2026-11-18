@@ -27,6 +27,7 @@ import { webBluetoothPrinter } from './services/hardware/webbluetooth.js';
 import { webSerialDrawer } from './services/hardware/webserial.js';
 import { authService } from './services/authService.js';
 import { fetchShopInfo } from './services/shopInfo.js';
+import { getCashierSession } from './services/adminSession.js';
 import { getServerUrl, isNativeApp } from './services/serverUrl.js';
 import { ServerSetup } from './components/shared/ServerSetup.js';
 import { updateRegisterSessionState } from './utils/keepScreen.js';
@@ -65,6 +66,8 @@ export default function App() {
     }
   });
   const [isCashierSwitchOpen, setIsCashierSwitchOpen] = useState(false);
+  const [needsCashierIdentity, setNeedsCashierIdentity] = useState(false);
+  const [isShopInfoLoaded, setIsShopInfoLoaded] = useState(false);
   const [needsModuleSetup, setNeedsModuleSetup] = useState(false);
   const [pwaUpdateReload, setPwaUpdateReload] = useState<(() => void) | null>(null);
   // Native mobile only: no same-origin server until the cashier saves its URL.
@@ -101,12 +104,25 @@ export default function App() {
     };
   }, []);
 
+  // Cashier identity gate: POS needs a cashier-bound session. Backoffice may
+  // stay on an ADMIN session; switching to the POS re-checks.
+  useEffect(() => {
+    if (isLocked || currentView === 'BACKOFFICE') {
+      setNeedsCashierIdentity(false);
+      return;
+    }
+    setNeedsCashierIdentity(!getCashierSession());
+  }, [isLocked, currentView]);
+
   // Initial load
   useEffect(() => {
     loadAllData();
-    fetchShopInfo().then(info => {
-      setNeedsModuleSetup(info.modules_configured === '0');
-    });
+    fetchShopInfo()
+      .then(info => {
+        setNeedsModuleSetup(info.modules_configured === '0');
+        setIsShopInfoLoaded(true);
+      })
+      .catch(() => setIsShopInfoLoaded(true));
 
     const checkScheduledCashier = () => {
       fetch('/api/cashiers/active-scheduled')
@@ -313,6 +329,11 @@ export default function App() {
   };
 
   const handleProcessSale = async (saleData: any): Promise<{ sale_id: string; receipt_number: string } | null> => {
+    if (!getCashierSession()) {
+      setNeedsCashierIdentity(true);
+      throw new Error('Identifiez le caissier avec son code PIN avant de finaliser la vente.');
+    }
+
     if (!activeSession || activeSession.status !== 'OPEN') {
       setSessionModalMode('OPEN');
       setIsSessionModalOpen(true);
@@ -398,6 +419,13 @@ export default function App() {
       console.warn('Manual sync failed:', err);
     }
   };
+
+  const cashierGateOpen =
+    isShopInfoLoaded &&
+    !needsModuleSetup &&
+    !isLocked &&
+    currentView !== 'BACKOFFICE' &&
+    needsCashierIdentity;
 
   return (
     <div className="h-dvh flex flex-col bg-surface text-on-surface font-sans select-none antialiased print:h-auto print:overflow-visible">
@@ -526,10 +554,13 @@ export default function App() {
 
       {/* Cashier Quick Switch Modal (PIN profile switcher) */}
       <CashierSwitchModal
-        isOpen={isCashierSwitchOpen}
+        isOpen={isCashierSwitchOpen || cashierGateOpen}
+        dismissible={!cashierGateOpen}
         onClose={() => setIsCashierSwitchOpen(false)}
         currentCashier={currentCashier}
         onSelectCashier={c => {
+          setNeedsCashierIdentity(false);
+          setIsCashierSwitchOpen(false);
           setCurrentCashier(c);
           try {
             localStorage.setItem('aljazira_current_cashier', JSON.stringify(c));

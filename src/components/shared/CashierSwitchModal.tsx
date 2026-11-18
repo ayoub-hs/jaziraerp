@@ -10,17 +10,20 @@ interface CashierSwitchModalProps {
   onClose: () => void;
   currentCashier: Cashier | null;
   onSelectCashier: (cashier: Cashier) => void;
+  /** When false the modal is a mandatory cashier identity gate. */
+  dismissible?: boolean;
 }
 
 export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
   isOpen,
   onClose,
   currentCashier,
-  onSelectCashier
+  onSelectCashier,
+  dismissible = true
 }) => {
   useModalScanPause(isOpen);
   useBackButton(() => {
-    if (isOpen) {
+    if (isOpen && dismissible) {
       onClose();
       return true;
     }
@@ -152,17 +155,25 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
               <User className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base font-headline font-bold text-on-surface">Changement de Caissier</h2>
-              <p className="text-[11px] text-on-surface-variant">Basculer rapidement de profil de caisse</p>
+              <h2 className="text-base font-headline font-bold text-on-surface">
+                {dismissible ? 'Changement de Caissier' : 'Identification du caissier'}
+              </h2>
+              <p className="text-[11px] text-on-surface-variant">
+                {dismissible
+                  ? 'Basculer rapidement de profil de caisse'
+                  : 'Saisissez votre code PIN pour ouvrir la caisse'}
+              </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            aria-label="Fermer"
-            className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          {dismissible && (
+            <button
+              onClick={onClose}
+              aria-label="Fermer"
+              className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
         </div>
 
         {/* Content */}
