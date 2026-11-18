@@ -21,6 +21,7 @@ import { ReceiptPrintModal } from './components/shared/ReceiptPrintModal.js';
 import { InvoicePrintModal } from './components/shared/InvoicePrintModal.js';
 import { DeliveryNotePrintModal } from './components/shared/DeliveryNotePrintModal.js';
 import { LockScreenModal } from './components/shared/LockScreenModal.js';
+import { BusinessPresetWizard } from './components/shared/BusinessPresetWizard.js';
 import { webUsbPrinter } from './services/hardware/webusb.js';
 import { webBluetoothPrinter } from './services/hardware/webbluetooth.js';
 import { webSerialDrawer } from './services/hardware/webserial.js';
@@ -64,6 +65,7 @@ export default function App() {
     }
   });
   const [isCashierSwitchOpen, setIsCashierSwitchOpen] = useState(false);
+  const [needsModuleSetup, setNeedsModuleSetup] = useState(false);
   const [pwaUpdateReload, setPwaUpdateReload] = useState<(() => void) | null>(null);
   // Native mobile only: no same-origin server until the cashier saves its URL.
   const [serverUrl, setServerUrl] = useState<string>(() => getServerUrl());
@@ -102,7 +104,9 @@ export default function App() {
   // Initial load
   useEffect(() => {
     loadAllData();
-    fetchShopInfo();
+    fetchShopInfo().then(info => {
+      setNeedsModuleSetup(info.modules_configured === '0');
+    });
 
     const checkScheduledCashier = () => {
       fetch('/api/cashiers/active-scheduled')
@@ -560,6 +564,15 @@ export default function App() {
         isOpen={Boolean(printDeliveryNoteSaleId)}
         onClose={() => setPrintDeliveryNoteSaleId(null)}
         saleId={printDeliveryNoteSaleId}
+      />
+
+      {/* First-run module setup */}
+      <BusinessPresetWizard
+        isOpen={needsModuleSetup && !isLocked}
+        onComplete={() => {
+          setNeedsModuleSetup(false);
+          loadAllData();
+        }}
       />
 
       {/* Lock Screen & PIN Unlock Modal */}

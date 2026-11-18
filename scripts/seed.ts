@@ -20,13 +20,25 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
     const setShopSetting = db.prepare(`
       INSERT INTO settings (key, value) VALUES (?, ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value
-      WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id')
+      WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'business_preset', 'modules_configured', 'enabled_modules')
     `);
     setShopSetting.run('shop_name', 'Société Al Jazira SHSP');
     setShopSetting.run('shop_subtitle', 'Fabrication & Distribution de Produits d\'Entretien & Hygiène');
     setShopSetting.run('shop_address', 'Route El May - Midoun Km 1.5, El May, Djerba');
     setShopSetting.run('shop_phone', '+216 75 000 000');
     setShopSetting.run('tax_id', '1234567/A/M/000');
+    setShopSetting.run('business_preset', 'MANUFACTURING');
+    setShopSetting.run('modules_configured', '1');
+    setShopSetting.run(
+      'enabled_modules',
+      JSON.stringify([
+        'manufacturing',
+        'management_reporting',
+        'commercial_paper',
+        'online_ordering',
+        'tej_withholding'
+      ])
+    );
 
     // 2. Categories
     const categories = [
