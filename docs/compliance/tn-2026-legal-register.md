@@ -49,6 +49,11 @@ archive is the version currently accepted for filing, and record the official
 download URL in this table. JIBAYA is a documentation mirror, not the tax
 administration.
 
+**Known archive defect:** `TEJISOPaysDevises.xsd` contains a duplicated
+`</xs:enumeration>` tag after the `IDR` entry, so the raw archive is not
+well-formed. Files are kept verbatim; validation tests patch a temporary copy.
+Confirm with the publisher/DGI and re-pin if a corrected archive is issued.
+
 ## Register
 
 Legend: `OPEN` = no decision; `DRAFT` = implemented as a configurable default,
@@ -174,6 +179,7 @@ real filing. Do not "fix" it by guessing operation codes or bases.
 | 2026-11-18 | S1–S4 | Pinned September 2026 TEJ XSD archive and recorded checksums. Mirror source only; official confirmation still open. | JIBAYA download; archive contents inspected | Engineering (not a legal sign-off) |
 | 2026-11-18 | D14 | Disabled the legacy TEJ XML endpoints (`TEJ_EXPORT_NOT_COMPLIANT`) because the emitted `CertificatRetenueSource` does not validate against S1. UI now says "en attente". | Pinned XSD inspection | Engineering (safety guard) |
 | 2026-11-18 | B1–B9 | Implemented the per-line TTC tax mechanism, pro-rata global-discount allocation, frozen sale/refund breakdowns and rate-grouped receipts. Rates, bases, rounding and mixed-tax policy remain **UNVERIFIED**; this is an engineering implementation, not a tax opinion. | Code + tests | Engineering (provisional) |
+| 2026-11-19 | D14 / S1 | Built the official `DeclarationsRS` XML builder for issued certificates and validated a generated file against the pinned XSD (temporary copy with the archive’s duplicate tag removed). Export is labelled **BROUILLON**; TEJ portal acceptance is still untested. | Code + `xmllint` + pinned XSD | Engineering (provisional) |
 
 ## Implementation guardrails until sign-off
 

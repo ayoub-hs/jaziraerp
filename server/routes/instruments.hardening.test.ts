@@ -19,6 +19,44 @@ function seed() {
   return db;
 }
 
+function configureTejShop() {
+  const db = getDb();
+  const set = db.prepare(`
+    INSERT INTO settings (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `);
+  set.run('tax_id', '1234567A');
+  set.run('taxpayer_category', 'PM');
+  set.run('shop_name', 'Société Test TEJ');
+  set.run('shop_address', 'Tunis');
+}
+
+function validTejCertBody(overrides: Record<string, unknown> = {}) {
+  const day = businessDateISO();
+  return {
+    direction: 'ISSUED',
+    party_type: 'SUPPLIER',
+    party_name: 'Fournisseur Test',
+    party_tax_id: '9876543B',
+    party_address: 'Sfax',
+    party_email: 'compta@fournisseur.tn',
+    beneficiary_phone: '+216 74 000 000',
+    beneficiary_id_type: 'MF',
+    beneficiary_category: 'PM',
+    beneficiary_resident: 1,
+    operation_date: day,
+    gross_amount: 100,
+    rate_percent: 1.5,
+    ht_amount: 100,
+    vat_rate: 19,
+    vat_amount: 19,
+    ttc_amount: 119,
+    tej_operation_code: 'RS7_000001',
+    fiscal_year: day.slice(0, 4),
+    ...overrides
+  };
+}
+
 describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
   beforeEach(() => {
     resetTestDb();
@@ -124,39 +162,49 @@ describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
     expect(same.body.clearance_date).toBe(cleared.body.clearance_date);
   });
 
-  it('R-03 blocks the legacy TEJ export instead of emitting unescaped XML', async () => {
+  it('R-03 escapes every field in the official TEJ declaration', async () => {
     seed();
-    const cert = await request(app).post('/api/withholding').send({
-      direction: 'RECEIVED', party_type: 'CUSTOMER',
-      party_name: 'Client & Fils <SARL>', party_tax_id: '1234567/A&M/000',
-      invoice_reference: 'FAC-1 & <2>', gross_amount: 100, rate_percent: 1.5
-    });
+    configureTejShop();
+    const cert = await request(app)
+      .post('/api/withholding')
+      .send(validTejCertBody({
+        party_name: 'Fournisseur & Fils <SARL>',
+        party_address: 'Rue <Industrielle> & Zone',
+        invoice_reference: 'FAC-1 & <2>'
+      }));
     expect(cert.status).toBe(201);
 
     const xml = await request(app).get(`/api/withholding/${cert.body.id}/tej-xml`);
-    expect(xml.status).toBe(409);
-    expect(xml.body.code).toBe('TEJ_EXPORT_NOT_COMPLIANT');
-    expect(xml.text).not.toContain('<CertificatRetenueSource');
+    expect(xml.status).toBe(200);
+    expect(xml.text).toContain('Fournisseur &amp; Fils &lt;SARL&gt;');
+    expect(xml.text).toContain('Rue &lt;Industrielle&gt; &amp; Zone');
+    expect(xml.text).not.toContain('<![CDATA[');
+    expect(/&(?!amp;|lt;|gt;|quot;|apos;)/.test(xml.text)).toBe(false);
   });
 
-  it('R-04 blocks the monthly TEJ export until the official schema is implemented', async () => {
+  it('R-04 exports one official DeclarationsRS file per month', async () => {
     seed();
+    configureTejShop();
     const day = businessDateISO();
     const [year, month] = day.split('-');
 
-    await request(app).post('/api/withholding').send({
-      direction: 'RECEIVED', party_type: 'CUSTOMER', party_name: 'Client A',
-      invoice_reference: 'FAC-A', gross_amount: 100, rate_percent: 1.5, operation_date: day
-    });
-    await request(app).post('/api/withholding').send({
-      direction: 'ISSUED', party_type: 'SUPPLIER', party_name: 'Fournisseur B',
-      invoice_reference: 'FAC-B', gross_amount: 200, rate_percent: 5, operation_date: day
-    });
+    const first = await request(app)
+      .post('/api/withholding')
+      .send(validTejCertBody({ party_name: 'Fournisseur A', party_tax_id: '9876543B' }));
+    const second = await request(app)
+      .post('/api/withholding')
+      .send(validTejCertBody({ party_name: 'Fournisseur B', party_tax_id: '9876543C' }));
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
 
     const monthly = await request(app)
       .get(`/api/withholding/export/tej-xml?year=${year}&month=${Number(month)}`);
-    expect(monthly.status).toBe(409);
-    expect(monthly.body.code).toBe('TEJ_EXPORT_NOT_COMPLIANT');
+    expect(monthly.status).toBe(200);
+    expect(monthly.headers['content-type']).toContain('xml');
+    expect(monthly.text).toContain('<DeclarationsRS VersionSchema="1.0">');
+    expect(monthly.text).toContain(first.body.certificate_number);
+    expect(monthly.text).toContain(second.body.certificate_number);
+    expect(monthly.text).not.toContain('PK');
 
     const badParams = await request(app).get('/api/withholding/export/tej-xml?year=abc&month=99');
     expect(badParams.status).toBe(400);

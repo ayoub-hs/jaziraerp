@@ -195,6 +195,25 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('purchase_items', 'non_recoverable_tax_total', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('purchase_items', 'line_total_ttc', 'REAL');
   ensureColumn('purchase_items', 'tax_breakdown_json', 'TEXT');
+  ensureColumn('withholding_certificates', 'tej_operation_code', 'TEXT');
+  ensureColumn('withholding_certificates', 'beneficiary_id_type', "TEXT CHECK (beneficiary_id_type IN ('MF', 'CIN', 'PASSPORT', 'RESIDENCE', 'OTHER'))");
+  ensureColumn('withholding_certificates', 'beneficiary_category', "TEXT CHECK (beneficiary_category IN ('PP', 'PM'))");
+  ensureColumn('withholding_certificates', 'beneficiary_resident', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('withholding_certificates', 'beneficiary_birth_date', 'TEXT');
+  ensureColumn('withholding_certificates', 'beneficiary_country', 'TEXT');
+  ensureColumn('withholding_certificates', 'beneficiary_activity', 'TEXT');
+  ensureColumn('withholding_certificates', 'beneficiary_phone', 'TEXT');
+  ensureColumn('withholding_certificates', 'fiscal_year', 'TEXT');
+  ensureColumn('withholding_certificates', 'cnpc', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('withholding_certificates', 'p_charge', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('withholding_certificates', 'ht_amount', 'REAL');
+  ensureColumn('withholding_certificates', 'vat_rate', 'REAL');
+  ensureColumn('withholding_certificates', 'vat_amount', 'REAL');
+  ensureColumn('withholding_certificates', 'ttc_amount', 'REAL');
+  ensureColumn('withholding_certificates', 'tej_taxes_json', 'TEXT');
+  ensureColumn('withholding_certificates', 'tej_status', "TEXT NOT NULL DEFAULT 'DRAFT'");
+  ensureColumn('withholding_certificates', 'tej_filed_at', 'TEXT');
+  ensureColumn('withholding_certificates', 'tej_file_hash', 'TEXT');
   seedTaxDefaults(db);
 
   // A PROCESSING idempotency row can only survive a crash: business writes and

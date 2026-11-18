@@ -99,21 +99,27 @@ not capitalised; existing no-tax purchases are unchanged.
 
 ### B5 — TEJ declarations
 
-- Extend certificates with official fields: operation code, beneficiary ID
-  type/category/residence/activity/email/phone, invoice year, CNPC, P_Charge,
-  HT/VAT/TTC/RS/net, additional taxes, payment date.
-- Generate one `DeclarationsRS` batch per filing period, matching the pinned
-  XSD: `Declarant`, `ReferenceDeclaration`, `Ajouter/Modifier/AnnulerCertificats`.
-- Amounts in integer millimes; dates `DD/MM/YYYY`; MF validated as
-  `\d{7}[A-Z]`.
-- Validate every generated file against the XSD in tests. Until legal sign-off,
-  the UI marks the export `BROUILLON — À VALIDER`.
-- Track declaration status (`DRAFT`, `GENERATED`, `FILED`, `ACCEPTED`,
-  `REJECTED`) and keep the exact file bytes/hash that was filed.
+**Status:** implemented (draft export; legal values and portal acceptance still open).
 
-**Acceptance:** a fixture declaration validates with `xmllint`; the app refuses
-to generate when required legal fields are missing; a filed declaration is
-immutable.
+- Certificates store the official fields: operation code, beneficiary ID
+  type/category/residence/activity/email/phone, fiscal year, CNPC, P_Charge,
+  HT/VAT/TTC, taxes and TEJ status.
+- One `DeclarationsRS` batch is generated per filing month for **issued**
+  certificates, matching the pinned XSD: `Declarant`, `ReferenceDeclaration`,
+  `AjouterCertificats`, per-certificate `TotalPayement`.
+- Amounts are integer millimes; dates are `DD/MM/YYYY`; operation codes come
+  from the XSD’s closed list.
+- The generated file is validated against a temporary copy of the XSD in tests
+  (the published archive has one malformed duplicate tag; see
+  `docs/compliance/tej-2026-09/SOURCE.md`).
+- Export is labelled `BROUILLON` until the register is signed and a real TEJ
+  portal upload is accepted.
+- The UI collects the TEJ fields on certificate creation and enables the monthly
+  XML export.
+
+**Acceptance:** a generated declaration validates with `xmllint`; missing
+certificate fields return `422` with a field list; the existing TEJ guarding
+tests now assert the official root and escaping; the UI exposes the export.
 
 ### B6 — Documents, numbering and credit notes
 

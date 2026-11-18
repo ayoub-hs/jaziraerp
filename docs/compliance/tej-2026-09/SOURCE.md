@@ -25,6 +25,17 @@ visible in review.
   current accepted version on the TEJ portal before relying on a filing.
 - See `docs/compliance/tn-2026-legal-register.md` (row S1 and D14).
 
+## Known defect in the published archive
+
+`TEJISOPaysDevises.xsd` (line ~1580, after the `IDR` entry) contains a duplicated
+`</xs:enumeration>` closing tag, so the raw archive is not well-formed XML and
+`xmllint` cannot compile it as-is.
+
+The files in this directory are kept **verbatim** for provenance. The test suite
+copies them to a temporary directory and removes only that duplicated closing tag
+before validating a generated declaration. The publisher/DGI should be asked to
+confirm or reissue the archive; do not silently edit the pinned files.
+
 ## Validation
 
 `xmllint` (libxml2) validates XSD 1.0. The schema's `vc:minVersion` attribute is

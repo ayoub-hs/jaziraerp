@@ -1,15 +1,37 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import express from 'express';
-import { getDb } from '../db/index.js';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { execFileSync } from 'child_process';
+import { fileURLToPath } from 'url';
+import type { Database as DatabaseType } from 'better-sqlite3';
+import { resetTestDb } from '../../tests/testApp.js';
 import { withholdingRouter } from './withholding.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+function configureTejShop(db: DatabaseType) {
+  const set = db.prepare(`
+    INSERT INTO settings (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `);
+  set.run('tax_id', '1234567A');
+  set.run('taxpayer_category', 'PM');
+  set.run('shop_name', 'Société Test TEJ');
+  set.run('shop_address', 'Tunis');
+}
 
 describe('Plateforme TEJ & Retenue à la Source API', () => {
   let app: express.Express;
+  let db: DatabaseType;
 
   beforeEach(() => {
     process.env.DATABASE_PATH = ':memory:';
-    const db = getDb(':memory:');
+    db = resetTestDb();
+    configureTejShop(db);
     app = express();
     app.use(express.json());
     app.use('/api/withholding', withholdingRouter);
@@ -53,26 +75,145 @@ describe('Plateforme TEJ & Retenue à la Source API', () => {
     expect(res.body.error).toContain('Taux de retenue invalide');
   });
 
-  it('blocks TEJ XML export until the official schema mapping is signed off', async () => {
+  it('builds the official DeclarationsRS XML with millimes and DD/MM/YYYY dates', async () => {
     const createRes = await request(app)
       .post('/api/withholding')
       .send({
-        direction: 'RECEIVED',
-        party_name: 'Collège Habib Bourguiba',
-        party_tax_id: '9876543/B/C/000',
-        gross_amount: 2000,
-        rate_percent: 1.5
+        direction: 'ISSUED',
+        party_type: 'SUPPLIER',
+        party_name: 'Fournisseur & Fils <SARL>',
+        party_tax_id: '9876543B',
+        party_address: 'Rue de l’Industrie, Sfax',
+        party_email: 'compta@fournisseur.tn',
+        beneficiary_phone: '+216 74 123 456',
+        beneficiary_activity: 'Fournitures industrielles',
+        beneficiary_id_type: 'MF',
+        beneficiary_category: 'PM',
+        beneficiary_resident: 1,
+        invoice_reference: 'FAC-2026-0042',
+        operation_date: '2026-04-15',
+        gross_amount: 1000.000,
+        rate_percent: 1.5,
+        ht_amount: 1000.000,
+        vat_rate: 19,
+        vat_amount: 190.000,
+        ttc_amount: 1190.000,
+        tej_operation_code: 'RS7_000001',
+        fiscal_year: '2026',
+        cnpc: 0,
+        p_charge: 0
       });
 
-    const certId = createRes.body.id;
-    const xmlRes = await request(app).get(`/api/withholding/${certId}/tej-xml`);
+    expect(createRes.status).toBe(201);
+    expect(createRes.body.net_amount).toBe(1175); // TTC - RS, not HT - RS
 
-    expect(xmlRes.status).toBe(409);
-    expect(xmlRes.body.code).toBe('TEJ_EXPORT_NOT_COMPLIANT');
-    expect(xmlRes.body.error).toMatch(/schéma officiel de septembre 2026/i);
-    expect(xmlRes.body.legal_register).toBe('docs/compliance/tn-2026-legal-register.md');
+    const xmlRes = await request(app).get(
+      `/api/withholding/${createRes.body.id}/tej-xml`
+    );
+    expect(xmlRes.status).toBe(200);
+    expect(xmlRes.headers['content-type']).toContain('xml');
+    expect(xmlRes.text).toContain('<DeclarationsRS VersionSchema="1.0">');
+    expect(xmlRes.text).toContain('<Declarant>');
+    expect(xmlRes.text).toContain('<Identifiant>1234567A</Identifiant>');
+    expect(xmlRes.text).toContain('<CategorieContribuable>PM</CategorieContribuable>');
+    expect(xmlRes.text).toContain('<DatePayement>15/04/2026</DatePayement>');
+    expect(xmlRes.text).toContain('IdTypeOperation="RS7_000001"');
+    expect(xmlRes.text).toContain('<MontantHT>1000000</MontantHT>');
+    expect(xmlRes.text).toContain('<MontantTVA>190000</MontantTVA>');
+    expect(xmlRes.text).toContain('<MontantTTC>1190000</MontantTTC>');
+    expect(xmlRes.text).toContain('<MontantRS>15000</MontantRS>');
+    expect(xmlRes.text).toContain('<MontantNetServi>1175000</MontantNetServi>');
+    expect(xmlRes.text).toContain('Fournisseur &amp; Fils &lt;SARL&gt;');
     expect(xmlRes.text).not.toContain('<CertificatRetenueSource');
+    expect(xmlRes.text).not.toContain('<![CDATA[');
   });
+
+  it('refuses a TEJ declaration when required certificate fields are missing', async () => {
+    const createRes = await request(app)
+      .post('/api/withholding')
+      .send({
+        direction: 'ISSUED',
+        party_type: 'SUPPLIER',
+        party_name: 'Fournisseur Sans Champs',
+        gross_amount: 500,
+        rate_percent: 1.5,
+        operation_date: '2026-04-15'
+      });
+    expect(createRes.status).toBe(201);
+
+    const xmlRes = await request(app).get(
+      `/api/withholding/export/tej-xml?year=2026&month=4`
+    );
+    expect(xmlRes.status).toBe(422);
+    expect(xmlRes.body.error).toMatch(/incomplets/i);
+    expect(Array.isArray(xmlRes.body.details)).toBe(true);
+    expect(xmlRes.body.details.join(' ')).toMatch(/Code d’opération TEJ|Email|Téléphone|Catégorie/i);
+  });
+
+  it.skipIf(!fs.existsSync('/usr/bin/xmllint'))(
+    'validates the generated declaration against the pinned September 2026 XSD',
+    async () => {
+      const createRes = await request(app)
+        .post('/api/withholding')
+        .send({
+          direction: 'ISSUED',
+          party_type: 'SUPPLIER',
+          party_name: 'Fournisseur XSD',
+          party_tax_id: '9876543B',
+          party_address: 'Sfax',
+          party_email: 'compta@xsd.tn',
+          beneficiary_phone: '+216 74 000 000',
+          beneficiary_id_type: 'MF',
+          beneficiary_category: 'PM',
+          beneficiary_resident: 1,
+          operation_date: '2026-04-15',
+          gross_amount: 1000,
+          rate_percent: 1.5,
+          ht_amount: 1000,
+          vat_rate: 19,
+          vat_amount: 190,
+          ttc_amount: 1190,
+          tej_operation_code: 'RS7_000001',
+          fiscal_year: '2026'
+        });
+      expect(createRes.status).toBe(201);
+
+      const xmlRes = await request(app).get(
+        '/api/withholding/export/tej-xml?year=2026&month=4'
+      );
+      expect(xmlRes.status).toBe(200);
+
+      const tmpFile = path.join(os.tmpdir(), `tej-test-${Date.now()}.xml`);
+      const tmpXsdDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tej-xsd-'));
+      const sourceXsdDir = path.join(__dirname, '../../docs/compliance/tej-2026-09');
+      for (const file of [
+        'TEJDeclarationRS_v1.0.xsd',
+        'TEJISOPaysDevises.xsd',
+        'TEJRSCodesOperations_v1.0.xsd'
+      ]) {
+        fs.copyFileSync(path.join(sourceXsdDir, file), path.join(tmpXsdDir, file));
+      }
+      // The published archive contains a duplicated </xs:enumeration> after
+      // the IDR entry in TEJISOPaysDevises.xsd. Keep the pinned file verbatim,
+      // remove only that malformed duplicate in the throwaway validation copy.
+      const paysPath = path.join(tmpXsdDir, 'TEJISOPaysDevises.xsd');
+      const pays = fs
+        .readFileSync(paysPath, 'utf8')
+        .replace(/(<\/xs:enumeration>)\s*(<\/xs:enumeration>)/, '$1');
+      fs.writeFileSync(paysPath, pays, 'utf8');
+      const xsd = path.join(tmpXsdDir, 'TEJDeclarationRS_v1.0.xsd');
+
+      fs.writeFileSync(tmpFile, xmlRes.text, 'utf8');
+      try {
+        execFileSync('/usr/bin/xmllint', ['--noout', '--schema', xsd, tmpFile], {
+          stdio: 'pipe'
+        });
+      } finally {
+        fs.unlinkSync(tmpFile);
+        fs.rmSync(tmpXsdDir, { recursive: true, force: true });
+      }
+    }
+  );
 
   it('sends certificate via email dispatch endpoint', async () => {
     const createRes = await request(app)

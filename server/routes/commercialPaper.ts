@@ -6,7 +6,7 @@ import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { getShopSettingsFromDb } from './settings.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
-import { normalizeFilterDay } from '../utils/businessDate.js';
+import { businessDateISO, normalizeFilterDay } from '../utils/businessDate.js';
 
 export const commercialPaperRouter = Router();
 
@@ -295,6 +295,7 @@ commercialPaperRouter.put('/:id/status', (req: Request, res: Response) => {
     }
 
     const now = new Date().toISOString();
+    const today = businessDateISO();
     let resolvedDepositDate = existing.deposit_date;
     let resolvedDepositBank = existing.deposit_bank;
     let resolvedClearanceDate = existing.clearance_date;
@@ -308,7 +309,7 @@ commercialPaperRouter.put('/:id/status', (req: Request, res: Response) => {
         }
         resolvedDepositDate = normalized;
       } else {
-        resolvedDepositDate = now.split('T')[0];
+        resolvedDepositDate = today;
       }
       resolvedDepositBank = deposit_bank ? String(deposit_bank).trim() : existing.bank_name;
       resolvedClearanceDate = null;
@@ -321,7 +322,7 @@ commercialPaperRouter.put('/:id/status', (req: Request, res: Response) => {
         }
         resolvedClearanceDate = normalized;
       } else {
-        resolvedClearanceDate = now.split('T')[0];
+        resolvedClearanceDate = today;
       }
     }
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb } from '../../tests/testApp.js';
+import { businessDateISO } from '../utils/businessDate.js';
 
 describe('Backoffice Creation Modals & Flows Integration Tests', () => {
   beforeEach(() => {
@@ -228,7 +229,7 @@ describe('Backoffice Creation Modals & Flows Integration Tests', () => {
         description: 'Facture STEG compteur magasin',
         payment_source: 'REGISTER_CASH',
         session_id: ses.body.id,
-        date: new Date().toISOString().slice(0, 10)
+        date: businessDateISO()
       })
       .expect(201);
 
