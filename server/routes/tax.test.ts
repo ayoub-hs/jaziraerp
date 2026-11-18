@@ -97,7 +97,6 @@ describe('Tax configuration (Phase B2)', () => {
     const productId = seedProduct();
     const effective = resolveSaleTaxProfile(getDb(), productId);
     expect(effective.source).toBe('DEFAULT');
-    expect(effective.legacy_fallback).toBe(false);
     expect(effective.profile?.code).toBe('SALE_STANDARD');
   });
 

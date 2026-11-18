@@ -214,26 +214,17 @@ function parseSaleTaxBreakdown(sale: any): any[] {
 }
 
 /**
- * VAT lines for a receipt. Stored breakdown first (mixed rates), then the legacy
- * 19% fallback for offline drafts and rows created before B3.
+ * VAT lines for a receipt, taken strictly from the frozen sale breakdown.
+ * New sales always carry one; a sale without it is not printable as a compliant
+ * receipt (pre-Phase-B dev rows are intentionally unsupported).
  */
 function saleVatLines(sale: any): Array<{ rate: number; amount: number }> {
-  const breakdown = parseSaleTaxBreakdown(sale).filter(
-    (component: any) => component && component.kind === 'VAT'
-  );
-  if (breakdown.length > 0) {
-    return breakdown.map((component: any) => ({
+  return parseSaleTaxBreakdown(sale)
+    .filter((component: any) => component && component.kind === 'VAT')
+    .map((component: any) => ({
       rate: Number(component.rate) || 0,
       amount: Number(component.amount) || 0
     }));
-  }
-  const rate = Number(sale?.tva_rate);
-  return [
-    {
-      rate: Number.isFinite(rate) && rate > 0 && rate <= 1 ? rate * 100 : 19,
-      amount: Number(sale?.tva_amount) || 0
-    }
-  ];
 }
 
 function formatTaxRate(rate: number): string {

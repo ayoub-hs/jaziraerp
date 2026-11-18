@@ -767,6 +767,7 @@ function computeRefundTax(
   refunded_tva: number;
   tax_breakdown: any[];
   tax_breakdown_json: string;
+  error?: string;
 } {
   let refundedHt = 0;
   let refundedTva = 0;
@@ -779,66 +780,50 @@ function computeRefundTax(
     const taxTotal = Number(saleItem.tax_total);
     const storedBreakdown = parseTaxBreakdown(saleItem.tax_breakdown_json);
 
-    if (Number.isFinite(netTotal) && netTotal > 0 && Number.isFinite(taxTotal)) {
-      const ratio = Math.min(1, amount / netTotal);
-      const components = storedBreakdown.length > 0
-        ? storedBreakdown.map((component: any) => ({
-            ...component,
-            amount: round3((Number(component.amount) || 0) * ratio)
-          }))
-        : [{
-            component_id: 'tax-component-legacy-19',
-            code: 'TVA_LEGACY_19',
-            label: 'TVA 19% (repli historique)',
-            kind: 'VAT',
-            rate: 19,
-            amount: round3(taxTotal * ratio)
-          }];
+    if (
+      !Number.isFinite(netTotal) ||
+      netTotal < 0 ||
+      !Number.isFinite(taxTotal) ||
+      taxTotal < 0 ||
+      (taxTotal > 0 && storedBreakdown.length === 0)
+    ) {
+      return {
+        refunded_ht: 0,
+        refunded_tva: 0,
+        tax_breakdown: [],
+        tax_breakdown_json: '[]',
+        error:
+          'Cette vente ne contient pas de ventilation TVA et ne peut pas être remboursée. Les ventes créées avant la Phase B doivent être recréées.'
+      };
+    }
 
-      const taxForLine = round3(
-        components.reduce((sum: number, component: any) => sum + (Number(component.amount) || 0), 0)
-      );
-      refundedHt = round3(refundedHt + (amount - taxForLine));
-      refundedTva = round3(refundedTva + taxForLine);
+    const ratio = netTotal > 0 ? Math.min(1, amount / netTotal) : 0;
+    const components = storedBreakdown.map((component: any) => ({
+      ...component,
+      amount: round3((Number(component.amount) || 0) * ratio)
+    }));
 
-      for (const component of components) {
-        const key = `${component.kind}|${component.rate ?? 'fixed'}`;
-        const existing = aggregate.get(key);
-        if (existing) {
-          existing.amount = round3(existing.amount + (Number(component.amount) || 0));
-          existing.base = round3(existing.base + (amount - taxForLine));
-        } else {
-          aggregate.set(key, {
-            component_id: component.component_id || component.code,
-            code: component.code,
-            label: component.label,
-            kind: component.kind,
-            rate: component.rate ?? null,
-            amount: round3(Number(component.amount) || 0),
-            base: round3(amount - taxForLine)
-          });
-        }
-      }
-    } else {
-      // Legacy rows predate the frozen breakdown: preserve the 19% extraction.
-      const ht = round3(amount / 1.19);
-      const tva = round3(amount - ht);
-      refundedHt = round3(refundedHt + ht);
-      refundedTva = round3(refundedTva + tva);
-      const key = 'VAT|19';
+    const taxForLine = round3(
+      components.reduce((sum: number, component: any) => sum + (Number(component.amount) || 0), 0)
+    );
+    refundedHt = round3(refundedHt + (amount - taxForLine));
+    refundedTva = round3(refundedTva + taxForLine);
+
+    for (const component of components) {
+      const key = `${component.kind}|${component.rate ?? 'fixed'}`;
       const existing = aggregate.get(key);
       if (existing) {
-        existing.amount = round3(existing.amount + tva);
-        existing.base = round3(existing.base + ht);
+        existing.amount = round3(existing.amount + (Number(component.amount) || 0));
+        existing.base = round3(existing.base + (amount - taxForLine));
       } else {
         aggregate.set(key, {
-          component_id: 'tax-component-legacy-19',
-          code: 'TVA_LEGACY_19',
-          label: 'TVA 19% (repli historique)',
-          kind: 'VAT',
-          rate: 19,
-          amount: tva,
-          base: ht
+          component_id: component.component_id || component.code,
+          code: component.code,
+          label: component.label,
+          kind: component.kind,
+          rate: component.rate ?? null,
+          amount: round3(Number(component.amount) || 0),
+          base: round3(amount - taxForLine)
         });
       }
     }
@@ -964,6 +949,10 @@ export function processRefund(saleId: string, req: Request, res: Response) {
   const totalRefunded = calc.totalRefunded;
   const processedRefundItems = calc.processedItems;
   const refundTax = computeRefundTax(processedRefundItems);
+  if (refundTax.error) {
+    res.status(409).json({ error: refundTax.error });
+    return;
+  }
 
   const capacities = computeRefundCapacities(db, sale);
 

@@ -947,6 +947,25 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
     expect(res.body.cashier_name).toBe('Session Cashier');
   });
 
+  it('refuse l’encaissement sans profil de vente configuré au lieu de retomber sur 19%', async () => {
+    const db = getDb();
+    db.prepare("DELETE FROM settings WHERE key = 'default_sale_tax_profile_id'").run();
+
+    const res = await request(app)
+      .post('/api/sales')
+      .send({
+        session_id: 'ses-01',
+        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        cash_paid: 3.000,
+        cash_tendered: 3.000
+      });
+
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/Aucun profil fiscal de vente/i);
+    const count: any = db.prepare('SELECT COUNT(*) as count FROM sales').get();
+    expect(count.count).toBe(0);
+  });
+
   it('refuse une vente dont le profil contient une taxe non-TVA au lieu de deviner', async () => {
     const db = getDb();
     const now = new Date().toISOString();

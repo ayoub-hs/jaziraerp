@@ -6,22 +6,13 @@ export const ESC = 0x1b;
 export const GS = 0x1d;
 
 function saleVatLines(sale: SaleSummary): Array<{ rate: number; amount: number }> {
-  const breakdown = Array.isArray(sale.tax_breakdown)
-    ? sale.tax_breakdown.filter(component => component.kind === 'VAT')
-    : [];
-  if (breakdown.length > 0) {
-    return breakdown.map(component => ({
+  if (!Array.isArray(sale.tax_breakdown)) return [];
+  return sale.tax_breakdown
+    .filter(component => component.kind === 'VAT')
+    .map(component => ({
       rate: Number(component.rate) || 0,
       amount: Number(component.amount) || 0
     }));
-  }
-  const rate = Number(sale.tva_rate);
-  return [
-    {
-      rate: Number.isFinite(rate) && rate > 0 && rate <= 1 ? rate * 100 : 19,
-      amount: Number(sale.tva_amount) || 0
-    }
-  ];
 }
 
 function formatVatRate(rate: number): string {

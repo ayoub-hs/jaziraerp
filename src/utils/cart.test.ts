@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   getProductPriceForCustomer,
   getProductPackPrice,
@@ -14,6 +14,46 @@ import type { Customer, Product, CartItem, PackSize } from '../types/index.js';
 import { clearTaxCatalogCache, refreshTaxCatalog } from '../services/taxCatalog.js';
 
 describe('Cart Utilities', () => {
+  beforeEach(async () => {
+    clearTaxCatalogCache();
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        default_sale_tax_profile_id: 'profile-19-default',
+        profiles: [
+          {
+            id: 'profile-19-default',
+            code: 'SALE_19',
+            label: 'Ventes 19%',
+            applies_to: 'SALE',
+            active: 1,
+            components: [
+              {
+                id: 'vat-19-default',
+                code: 'TVA_19',
+                label: 'TVA 19%',
+                kind: 'VAT',
+                calc_type: 'PERCENT',
+                rate: 19,
+                fixed_amount: null,
+                base: 'LINE_GROSS',
+                price_includes: 1,
+                in_vat_base: 0,
+                active: 1
+              }
+            ]
+          }
+        ]
+      })
+    })) as any;
+    await refreshTaxCatalog();
+  });
+
+  afterEach(() => {
+    clearTaxCatalogCache();
+    vi.restoreAllMocks();
+  });
+
   const dummyProduct: Product = {
     id: 'prod-1',
     family_id: 'fam-1',

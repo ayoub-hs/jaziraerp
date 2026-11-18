@@ -63,15 +63,17 @@ missing default falls back to the draft 19% profile and never crashes checkout.
 - Shared pure engine in `shared/tax.ts`, used by the server and the POS cart.
 - Per-line VAT is extracted from the TTC line after a pro-rata global-discount
   allocation; the result is frozen on `sale_items` and `sales`.
-- Receipts print one VAT line per rate from the frozen breakdown; legacy rows
-  fall back to 19%.
+- Receipts print one VAT line per rate from the frozen breakdown.
 - Refunds store `refunded_ht`, `refunded_tva` and their own breakdown.
 - Checkout accepts only VAT components for now; FODEC/excise/timbre and other
   added taxes return a clear `422` until B4.
+- No pre-B3 compatibility: a sale without a frozen breakdown is not printable as
+  a compliant receipt and cannot be refunded. Dev databases can be reset; this
+  is a greenfield pre-production schema.
 
 **Acceptance:** mixed 19/7 baskets, a 0.100 DT global discount and a full refund
-pass with `sum(net) + sum(tax) == total`; existing 19%-only tests stay green;
-legacy rows still print and refund at 19%.
+pass with `sum(net) + sum(tax) == total`; existing 19%-only tests stay green
+through a seeded 19% profile, not a code fallback.
 
 ### B4 — Purchases, landed cost and input tax
 

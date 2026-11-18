@@ -1,6 +1,6 @@
 import { Customer, CartItem, Product, PackSize } from '../types/index.js';
 import { roundMoney } from './formatters.js';
-import { allocateDiscount, computeLineTax, type TaxComponentLike } from '../../shared/tax.js';
+import { allocateDiscount, computeLineTax } from '../../shared/tax.js';
 import { findSaleProfile, getCachedTaxCatalog } from '../services/taxCatalog.js';
 
 export interface CartTotals {
@@ -88,28 +88,13 @@ export function getProductPackPrice(
   return roundMoney(finalPrice);
 }
 
-const LEGACY_VAT: TaxComponentLike = {
-  id: 'tax-component-legacy-19',
-  code: 'TVA_LEGACY_19',
-  label: 'TVA 19% (repli historique)',
-  kind: 'VAT',
-  calc_type: 'PERCENT',
-  rate: 19,
-  fixed_amount: null,
-  base: 'LINE_GROSS',
-  price_includes: 1,
-  in_vat_base: 0,
-  active: 1,
-  effective_from: null,
-  effective_to: null
-};
-
 /**
  * Calculates totals for current cart contents, taking into account per-item and per-sale discounts.
  *
  * Prices are TTC. The configured sale tax profile is applied per line (with the
- * default profile for items without one); when no catalogue is cached the
- * historical 19% fallback keeps the cart usable offline.
+ * default profile for items without one). There is no implicit 19% fallback:
+ * when no catalogue/profile is available the cart shows the TTC total without a
+ * VAT split, and the server refuses the sale until tax is configured.
  */
 export function calculateCartTotals(items: CartItem[], saleDiscount: number = 0): CartTotals {
   let rawTotalTTC = 0;
@@ -154,10 +139,9 @@ export function calculateCartTotals(items: CartItem[], saleDiscount: number = 0)
   items.forEach((item, index) => {
     const discountedTotal = roundMoney(netLineTotals[index] - allocated[index]);
     const profile = findSaleProfile(catalog, item.tax_profile_id);
-    const components =
-      profile && profile.components.length > 0
-        ? profile.components.filter(component => component.kind === 'VAT')
-        : [LEGACY_VAT];
+    const components = profile
+      ? profile.components.filter(component => component.kind === 'VAT')
+      : [];
 
     const line = computeLineTax(discountedTotal, components);
     subtotalHT = roundMoney(subtotalHT + line.net);

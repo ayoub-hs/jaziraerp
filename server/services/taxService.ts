@@ -66,7 +66,6 @@ export interface TaxProfile {
 export interface EffectiveTaxProfile {
   profile: TaxProfile | null;
   source: 'PRODUCT' | 'DEFAULT' | 'NONE';
-  legacy_fallback: boolean;
 }
 
 export interface TaxLineResult {
@@ -178,8 +177,9 @@ export function getDefaultTaxProfileId(
  * Resolves the profile that should price a sale line.
  *
  * Precedence: the SKU's own active profile, then the install's default sale
- * profile. `legacy_fallback` is true only when neither exists; the caller keeps
- * the historical 19% behaviour until an admin configures tax (B3 replaces it).
+ * profile. There is no implicit 19% fallback: a fresh install seeds a draft
+ * SALE_STANDARD profile, and if an admin removes every profile the sale is
+ * refused until tax is configured.
  */
 export function resolveSaleTaxProfile(
   db: DatabaseType = getDb(),
@@ -196,8 +196,7 @@ export function resolveSaleTaxProfile(
     if (row) {
       return {
         profile: attachComponents(db, row),
-        source: 'PRODUCT',
-        legacy_fallback: false
+        source: 'PRODUCT'
       };
     }
   }
@@ -210,13 +209,12 @@ export function resolveSaleTaxProfile(
     if (row) {
       return {
         profile: attachComponents(db, row),
-        source: 'DEFAULT',
-        legacy_fallback: false
+        source: 'DEFAULT'
       };
     }
   }
 
-  return { profile: null, source: 'NONE', legacy_fallback: true };
+  return { profile: null, source: 'NONE' };
 }
 
 function isEffectiveOn(component: TaxComponentLike, date: string): boolean {
@@ -226,23 +224,7 @@ function isEffectiveOn(component: TaxComponentLike, date: string): boolean {
   return true;
 }
 
-/** The historical 19% assumption, used only when no sale profile is configured. */
-const LEGACY_19: TaxComponentLike = {
-  id: 'tax-component-legacy-19',
-  code: 'TVA_LEGACY_19',
-  label: 'TVA 19% (repli historique)',
-  kind: 'VAT',
-  calc_type: 'PERCENT',
-  rate: 19,
-  fixed_amount: null,
-  base: 'LINE_GROSS',
-  price_includes: 1,
-  in_vat_base: 0,
-  active: 1,
-  effective_from: null,
-  effective_to: null
-};
-
+/** A sale cannot be priced without a configured sale tax profile. */
 export interface SaleTaxLineInput {
   id: string;
   product_id?: string | null;
@@ -286,7 +268,10 @@ function saleComponentsForProfile(
   date: string
 ): { components: TaxComponentLike[]; profileCode: string | null } {
   if (!profile) {
-    return { components: [LEGACY_19], profileCode: 'LEGACY_19' };
+    throw new TaxCalculationError(
+      422,
+      'Aucun profil fiscal de vente n’est configuré. Configurez un profil TVA dans Paramètres → Fiscalité avant d’encaisser.'
+    );
   }
 
   const active = profile.components.filter(component => isEffectiveOn(component, date));

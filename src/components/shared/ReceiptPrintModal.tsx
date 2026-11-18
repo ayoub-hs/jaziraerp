@@ -79,7 +79,7 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
             date: p.date || pending.created_at,
             customer_name: p.customer_name || 'Passager',
             subtotal_ht: subtotalHT,
-            tva_rate: Number(p.tva_rate) || 0.19,
+            tva_rate: Number(p.tva_rate) || 0,
             tva_amount: tvaAmount,
             tax_breakdown: Array.isArray(p.tax_breakdown) ? p.tax_breakdown : undefined,
             total_ttc: totalTTC,
