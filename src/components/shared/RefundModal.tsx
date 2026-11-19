@@ -283,8 +283,12 @@ export const RefundModal: React.FC<RefundModalProps> = ({
         throw new Error(data.error || 'Échec du remboursement');
       }
 
+      const data = await res.json().catch(() => ({}));
       clearRequestKey();
-      setSuccess(`Remboursement validé avec succès pour ${qty} x ${item.description}`);
+      const avoir = data?.credit_note?.credit_note_number
+        ? ` Avoir ${data.credit_note.credit_note_number} généré.`
+        : '';
+      setSuccess(`Remboursement validé avec succès pour ${qty} x ${item.description}.${avoir}`);
       onRefundCompleted();
       setTimeout(() => {
         onClose();

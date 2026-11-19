@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 import { RefundModal } from '../shared/RefundModal.js';
+import { CreditNotePrintModal } from '../shared/CreditNotePrintModal.js';
 import { DateInput } from '../shared/DateInput.js';
 
 interface SalesHistoryTabProps {
@@ -53,6 +54,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
 
   // Refund Modal
   const [refundModalSaleId, setRefundModalSaleId] = useState<string | null>(null);
+  const [creditNoteId, setCreditNoteId] = useState<string | null>(null);
 
   const fetchSales = async (currentOffset = 0, append = false) => {
     if (isFetchingRef.current) return;
@@ -486,6 +488,16 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                             <div className="text-pos-badge text-rose-400 mt-1">
                               Raison : {rf.reason || 'Retour article'} • Espèces: {formatMoney(rf.cash_refunded)} • Crédit réduit: {formatMoney(rf.credit_reduced)}
                             </div>
+                            {rf.credit_note_id && (
+                              <button
+                                type="button"
+                                onClick={() => setCreditNoteId(rf.credit_note_id)}
+                                className="mt-2 inline-flex items-center gap-1.5 min-h-[36px] px-2.5 py-1 rounded-lg bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 text-on-surface text-pos-badge font-bold"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                                Avoir {rf.credit_note_number}
+                              </button>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -563,6 +575,13 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
         onClose={() => setRefundModalSaleId(null)}
         onRefundCompleted={handleRefundSuccess}
         initialSaleId={refundModalSaleId}
+      />
+
+      {/* Credit note (avoir) printable document */}
+      <CreditNotePrintModal
+        isOpen={Boolean(creditNoteId)}
+        creditNoteId={creditNoteId}
+        onClose={() => setCreditNoteId(null)}
       />
     </>
   );

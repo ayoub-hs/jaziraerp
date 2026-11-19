@@ -519,6 +519,48 @@ export type WithholdingDirection = 'RECEIVED' | 'ISSUED';
 export type WithholdingPartyType = 'CUSTOMER' | 'SUPPLIER';
 export type WithholdingStatus = 'DRAFT' | 'VALIDATED' | 'DECLARED' | 'CANCELLED';
 
+export interface CreditNoteItem {
+  id: string;
+  sale_item_id: string;
+  description: string;
+  quantity_refunded: number;
+  amount_refunded: number;
+  unit_price?: number;
+}
+
+export interface CreditNote {
+  id: string;
+  credit_note_number: string;
+  refund_id: string;
+  refund_number?: string | null;
+  sale_id: string;
+  date: string;
+  customer_id?: string | null;
+  customer_name?: string | null;
+  customer_tax_id?: string | null;
+  customer_address?: string | null;
+  original_document_ref: string;
+  subtotal_ht: number;
+  tva_amount: number;
+  total_ttc: number;
+  tax_breakdown?: Array<{
+    code?: string;
+    label?: string;
+    kind?: string;
+    rate?: number | null;
+    amount: number;
+    base?: number;
+  }>;
+  reason?: string | null;
+  shop_name: string;
+  shop_address?: string | null;
+  shop_phone?: string | null;
+  shop_tax_id?: string | null;
+  status: 'ISSUED' | 'CANCELLED';
+  created_at: string;
+  items?: CreditNoteItem[];
+}
+
 export interface WithholdingCertificate {
   id: string;
   certificate_number: string;
