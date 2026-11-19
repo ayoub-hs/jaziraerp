@@ -1502,14 +1502,32 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="font-bold text-on-surface-variant block mb-1">N° Certificat (Optionnel)</label>
+                  <label className="font-bold text-on-surface-variant block mb-1">N° Certificat (optionnel)</label>
                   <input
                     type="text"
                     value={formCertNumber}
                     onChange={e => setFormCertNumber(e.target.value)}
-                    placeholder="Auto-généré si vide"
+                    placeholder="ex: 39665 ou FAC-2026-0045"
                     className="w-full p-2 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface focus:outline-none"
                   />
+                  <p className="text-[10px] text-on-surface-variant mt-1">
+                    Convention comptable : utilisez le n° de facture. Il doit rester unique ; ajoutez un suffixe si plusieurs certificats concernent la même facture.
+                  </p>
+                  {formInvoiceRef.trim() && (
+                    formCertNumber.trim() === formInvoiceRef.trim() ? (
+                      <span className="inline-block mt-1 text-[10px] font-bold text-emerald-300">
+                        N° certificat = n° facture
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setFormCertNumber(formInvoiceRef.trim())}
+                        className="mt-1 text-[10px] font-bold text-primary hover:underline"
+                      >
+                        Utiliser la réf. facture ({formInvoiceRef.trim()})
+                      </button>
+                    )
+                  )}
                 </div>
               </div>
 
@@ -1607,8 +1625,12 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                   <input
                     type="text"
                     value={formInvoiceRef}
-                    onChange={e => setFormInvoiceRef(e.target.value)}
-                    placeholder="ex: FAC-2026-0045"
+                    onChange={e => {
+                      const value = e.target.value;
+                      setFormInvoiceRef(value);
+                      if (!formCertNumber.trim()) setFormCertNumber(value.trim());
+                    }}
+                    placeholder="ex: 39665 / FAC-2026-0045"
                     className="w-full p-2 border border-surface-container-highest/60 rounded-xl font-mono bg-surface-container-high text-on-surface focus:outline-none"
                   />
                 </div>

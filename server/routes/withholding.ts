@@ -697,7 +697,10 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
         .prepare('SELECT id FROM withholding_certificates WHERE certificate_number = ?')
         .get(requestedCertificateNumber);
       if (duplicate) {
-        res.status(409).json({ error: `La référence de certificat ${requestedCertificateNumber} est déjà utilisée.` });
+        res.status(409).json({
+          error: `La référence de certificat ${requestedCertificateNumber} est déjà utilisée. ` +
+            'Si plusieurs certificats concernent la même facture, ajoutez un suffixe (ex: 39665-2).'
+        });
         return;
       }
     }

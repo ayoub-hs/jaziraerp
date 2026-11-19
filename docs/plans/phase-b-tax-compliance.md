@@ -121,6 +121,9 @@ and insufficient stock are rejected.
   historical certificates. Rates are still `DRAFT` pending sign-off.
 - Certificate references can be explicit (the real portal/supplier reference)
   and must be unique; otherwise the app generates `CRS-YYYY-XXXX`.
+- The accountant convention is to use the invoice number as the certificate
+  reference (e.g. `39665`); the creation form suggests it when the invoice
+  reference is entered and still enforces uniqueness.
 - A real, verified TEJ platform XML (declarant `1819647Q`, 2026-11,
   `RS7_000002`, 1%, beneficiary `0029548J`/PP) is reproduced canonically by the
   generator and validates against the pinned XSD.

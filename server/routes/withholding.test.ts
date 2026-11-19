@@ -135,6 +135,20 @@ describe('Plateforme TEJ & Retenue à la Source API', () => {
     expect(xml.text).toContain('<MontantTTC>3515408</MontantTTC>');
     expect(xml.text).toContain('<MontantRS>35154</MontantRS>');
     expect(xml.text).toContain('<MontantNetServi>3480254</MontantNetServi>');
+
+    const duplicate = await request(app)
+      .post('/api/withholding')
+      .send({
+        direction: 'ISSUED',
+        party_type: 'SUPPLIER',
+        certificate_number: '39665',
+        party_name: 'Autre Fournisseur',
+        operation_date: '2026-11-04',
+        gross_amount: 100,
+        rate_percent: 1
+      });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.error).toMatch(/déjà utilisée/);
   });
 
   it('rejects illegal withholding tax rates', async () => {
