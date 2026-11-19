@@ -186,6 +186,34 @@ describe('TEJ declaration lifecycle', () => {
     expect(certificateRow(certificate.id).ht_amount).toBe(900);
   });
 
+  it('queues a cancellation even after a filed certificate was edited', async () => {
+    const certificate = await createIssuedCertificate();
+    const initial = await generate();
+    await setDeclarationStatus(initial.body.id, 'FILED');
+    await setDeclarationStatus(initial.body.id, 'ACCEPTED');
+
+    const edited = await request(app)
+      .put(`/api/withholding/${certificate.id}`)
+      .send({ ht_amount: 950, vat_amount: 0, ttc_amount: 950 });
+    expect(edited.status).toBe(200);
+    expect(edited.body).toMatchObject({ tej_action: 'MODIFY', tej_status: 'DRAFT' });
+
+    const cancelled = await request(app)
+      .put(`/api/withholding/${certificate.id}`)
+      .send({ status: 'CANCELLED', notes: 'Annulation après correction' });
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body).toMatchObject({ status: 'CANCELLED', tej_action: 'CANCEL' });
+
+    const rectificative = await generate();
+    expect(rectificative.status).toBe(201);
+    expect(rectificative.body).toMatchObject({
+      acte_depot: 1,
+      add_count: 0,
+      modify_count: 0,
+      cancel_count: 1
+    });
+  });
+
   it('queues AnnulerCertificats after a filed certificate is cancelled', async () => {
     const certificate = await createIssuedCertificate();
     const initial = await generate();

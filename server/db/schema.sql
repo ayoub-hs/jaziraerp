@@ -457,6 +457,29 @@ CREATE TABLE IF NOT EXISTS supplier_payment_allocations (
     amount_allocated REAL NOT NULL
 );
 
+-- Supplier credit notes can be applied to open debt without a cash movement.
+CREATE TABLE IF NOT EXISTS supplier_credit_applications (
+    id TEXT PRIMARY KEY,
+    supplier_id TEXT NOT NULL REFERENCES suppliers(id),
+    date TEXT NOT NULL,
+    amount REAL NOT NULL CHECK (amount > 0),
+    notes TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_supplier_credit_apps_supplier
+    ON supplier_credit_applications(supplier_id, date);
+
+CREATE TABLE IF NOT EXISTS supplier_credit_allocations (
+    id TEXT PRIMARY KEY,
+    application_id TEXT NOT NULL REFERENCES supplier_credit_applications(id) ON DELETE CASCADE,
+    ticket_id TEXT NOT NULL REFERENCES supplier_debt_tickets(id) ON DELETE CASCADE,
+    amount_allocated REAL NOT NULL CHECK (amount_allocated > 0)
+);
+
+CREATE INDEX IF NOT EXISTS idx_supplier_credit_alloc_ticket
+    ON supplier_credit_allocations(ticket_id);
+
 -- 8. Returnable Containers
 CREATE TABLE IF NOT EXISTS container_types (
     id TEXT PRIMARY KEY,

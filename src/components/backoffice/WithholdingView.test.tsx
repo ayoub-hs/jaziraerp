@@ -66,4 +66,66 @@ describe('WithholdingView TEJ export', () => {
       expect(clickedHref).toContain('blob:tej-declaration');
     });
   });
+
+  it('opens the TEJ certificate editor with the stored fields', async () => {
+    global.fetch = vi.fn(async (url: string) => {
+      if (url === '/api/withholding') {
+        return {
+          ok: true,
+          json: async () => [{
+            id: 'cert-1',
+            certificate_number: 'CRS-2026-0001',
+            direction: 'ISSUED',
+            party_type: 'SUPPLIER',
+            party_name: 'Fournisseur Test',
+            party_tax_id: '7654321B',
+            operation_date: '2026-11-19',
+            gross_amount: 1000,
+            rate_percent: 1.5,
+            withheld_amount: 15,
+            net_amount: 985,
+            amount_words: '...',
+            tej_operation_code: 'RS7_000001',
+            beneficiary_id_type: 'MF',
+            beneficiary_category: 'PM',
+            beneficiary_resident: 1,
+            beneficiary_phone: '+216 74 000 000',
+            fiscal_year: '2026',
+            cnpc: 0,
+            p_charge: 0,
+            ht_amount: 1000,
+            vat_rate: 0,
+            vat_amount: 0,
+            ttc_amount: 1000,
+            tej_taxes_json: '[{"code":"FODEC","taux":1,"amount":10}]',
+            tej_status: 'FILED',
+            tej_action: 'MODIFY',
+            status: 'VALIDATED',
+            created_at: '2026-11-19T08:00:00.000Z',
+            updated_at: '2026-11-19T08:00:00.000Z'
+          }]
+        };
+      }
+      if (url === '/api/withholding/declarations?limit=24') {
+        return { ok: true, json: async () => [] };
+      }
+      return { ok: false, json: async () => ({ error: `Unhandled ${url}` }) };
+    }) as any;
+
+    render(<WithholdingView customers={[]} suppliers={[]} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('CRS-2026-0001')).toBeTruthy();
+    });
+    fireEvent.click(screen.getByTitle('Modifier les données TEJ'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Modifier le certificat')).toBeTruthy();
+    });
+    expect(
+      (screen.getAllByRole('combobox') as HTMLSelectElement[]).some(select => select.value === 'RS7_000001')
+    ).toBe(true);
+    expect(screen.getByDisplayValue('FODEC')).toBeTruthy();
+    expect(screen.getByText(/déclaration rectificative \(ModifierCertificats\)/i)).toBeTruthy();
+  });
 });

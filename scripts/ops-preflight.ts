@@ -176,6 +176,8 @@ async function main(): Promise<void> {
         ['document_sequences', 'last_number'],
         ['purchase_returns', 'return_number'],
         ['purchase_return_items', 'quantity_returned'],
+        ['supplier_credit_applications', 'amount'],
+        ['supplier_credit_allocations', 'amount_allocated'],
         ['tej_declarations', 'file_hash']
       ];
       const missingColumns: string[] = [];

@@ -78,6 +78,8 @@ import { FiscalPeriodsPanel } from './FiscalPeriodsPanel.js';
 import { SalesHistoryTab } from './SalesHistoryTab.js';
 import { CustomerStatementModal } from './CustomerStatementModal.js';
 import { PurchaseDetailModal } from './PurchaseDetailModal.js';
+import { SupplierCreditModal } from './SupplierCreditModal.js';
+import { SupplierStatementModal } from './SupplierStatementModal.js';
 import { BatchDetailModal } from './BatchDetailModal.js';
 import { OrdersTab } from './OrdersTab.js';
 import { PreparationSlipModal } from './PreparationSlipModal.js';
@@ -242,6 +244,8 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   // Supplier ledger drill-down & debt payment
   const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
   const [supplierTickets, setSupplierTickets] = useState<SupplierDebtTicket[]>([]);
+  const [creditSupplier, setCreditSupplier] = useState<Supplier | null>(null);
+  const [statementSupplier, setStatementSupplier] = useState<Supplier | null>(null);
   const [supplierDebtPayAmount, setSupplierDebtPayAmount] = useState('');
   const [supplierActionNotice, setSupplierActionNotice] = useState<string | null>(null);
   const [isPayingSupplierDebt, setIsPayingSupplierDebt] = useState(false);
@@ -2677,6 +2681,26 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                       </div>
                     </div>
 
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setCreditSupplier(selectedSupplier)}
+                        disabled={Number(selectedSupplier.credit_balance) <= 0 || Number(selectedSupplier.total_debt) <= 0}
+                        className="min-h-[40px] px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-emerald-500/20 disabled:opacity-40"
+                      >
+                        <Wallet className="w-3.5 h-3.5" />
+                        Appliquer le crédit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setStatementSupplier(selectedSupplier)}
+                        className="min-h-[40px] px-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60 text-on-surface text-xs font-bold inline-flex items-center gap-1.5 hover:bg-surface-container-highest"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        Relevé fournisseur
+                      </button>
+                    </div>
+
                     {/* FIFO Debt Repayment */}
                     <div className="bg-rose-950/20 p-3.5 rounded-xl border border-rose-500/30 space-y-2">
                       <span className="text-xs font-bold text-rose-300 block flex items-center gap-1.5">
@@ -4114,6 +4138,38 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           loadBackofficeData();
         }}
         onPrintDeliveryNote={onPrintDeliveryNote}
+      />
+
+      <SupplierCreditModal
+        isOpen={Boolean(creditSupplier)}
+        supplier={creditSupplier}
+        onClose={() => setCreditSupplier(null)}
+        onApplied={() => {
+          const supplier = creditSupplier;
+          if (!supplier) return;
+          void (async () => {
+            try {
+              const supRes = await fetch('/api/suppliers');
+              if (supRes.ok) {
+                const list = await supRes.json();
+                setSuppliers(list);
+                const updated = list.find((s: Supplier) => s.id === supplier.id);
+                if (updated) setSelectedSupplier(updated);
+              }
+              const ticketRes = await fetch(`/api/suppliers/${supplier.id}/tickets`);
+              if (ticketRes.ok) setSupplierTickets(await ticketRes.json());
+              onRefreshData();
+            } catch {
+              // The modal already shows the server error; keep the last list.
+            }
+          })();
+        }}
+      />
+
+      <SupplierStatementModal
+        isOpen={Boolean(statementSupplier)}
+        supplierId={statementSupplier?.id || null}
+        onClose={() => setStatementSupplier(null)}
       />
     </div>
   );

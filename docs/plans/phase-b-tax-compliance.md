@@ -96,6 +96,10 @@ through a seeded 19% profile, not a code fallback.
 - A return reduces that purchase's open supplier debt first; any excess becomes
   `suppliers.credit_balance`. Stock is reduced with a no-negative-stock guard,
   and the return date is fiscal-period guarded.
+- Available supplier credit can be applied FIFO to open debt tickets
+  (`supplier_credit_applications` / `supplier_credit_allocations`), without a
+  cash movement. A supplier statement reconciles purchases, payments, returns,
+  open debt and available credit.
 - The draft VAT return subtracts recoverable VAT from purchase returns.
 - One purchase-level profile and one VAT component per line; per-supplier or
   per-item purchase profiles remain a later slice.
@@ -135,6 +139,10 @@ and insufficient stock are rejected.
   portal upload is accepted.
 - The UI collects the TEJ fields and `TaxeAdditionnelle` lines on certificate
   creation, shows declaration history and records filing/acceptance/rejection.
+- The certificate table also exposes an edit action and a cancellation action.
+  Editing a filed certificate queues a rectificative; cancelling it queues
+  `AnnulerCertificats`, even after a correction, because the linked declaration
+  still proves it was filed.
 
 **Acceptance:** a generated declaration validates with `xmllint`; missing
 certificate fields return `422` with a field list; the existing TEJ guarding

@@ -888,11 +888,20 @@ withholdingRouter.put('/:id', (req: Request, res: Response) => {
     ];
     const touchesTejFields = TEJ_MUTABLE_FIELDS.some(field => req.body[field] !== undefined);
     const nextStatus = req.body.status !== undefined ? req.body.status : existing.status;
+    const linkedDeclaration = existing.tej_declaration_id
+      ? db.prepare('SELECT status FROM tej_declarations WHERE id = ?').get(existing.tej_declaration_id) as
+        | { status?: string }
+        | undefined
+      : undefined;
+    const wasFiled =
+      existing.tej_status === 'FILED' ||
+      existing.tej_status === 'ACCEPTED' ||
+      (linkedDeclaration?.status === 'FILED' || linkedDeclaration?.status === 'ACCEPTED');
     let nextTejAction: 'ADD' | 'MODIFY' | 'CANCEL' | null | undefined;
     let nextTejStatus: string | undefined;
 
     if (nextStatus === 'CANCELLED' && existing.status !== 'CANCELLED') {
-      if (existing.tej_status === 'FILED' || existing.tej_status === 'ACCEPTED') {
+      if (wasFiled) {
         nextTejAction = 'CANCEL';
       } else {
         // Never filed: dropping the pending ADD is enough.
@@ -900,8 +909,7 @@ withholdingRouter.put('/:id', (req: Request, res: Response) => {
       }
       nextTejStatus = 'DRAFT';
     } else if (existing.status === 'CANCELLED' && nextStatus !== 'CANCELLED') {
-      const wasDeclared = existing.tej_status === 'FILED' || existing.tej_status === 'ACCEPTED';
-      nextTejAction = wasDeclared ? 'MODIFY' : 'ADD';
+      nextTejAction = wasFiled ? 'MODIFY' : 'ADD';
       nextTejStatus = 'DRAFT';
     } else if (
       touchesTejFields &&

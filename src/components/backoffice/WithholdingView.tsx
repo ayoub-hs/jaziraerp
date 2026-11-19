@@ -1,17 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  FileText, 
-  Download, 
-  Mail, 
-  Plus, 
-  Search, 
-  CheckCircle, 
-  AlertCircle, 
-  Calendar, 
-  Printer, 
+import {
+  FileText,
+  Download,
+  Mail,
+  Plus,
+  Search,
+  CheckCircle,
+  AlertCircle,
+  Calendar,
+  Printer,
   X,
   Building2,
-  DollarSign
+  DollarSign,
+  Pencil,
+  Ban
 } from 'lucide-react';
 import type { WithholdingCertificate, Customer, Supplier, TejDeclaration } from '../../types/index.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
@@ -45,6 +47,53 @@ function declarationStatusClass(status: string): string {
       return 'bg-surface-container-highest text-on-surface-variant border-surface-container-highest';
     default:
       return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+  }
+}
+
+interface TejTaxLine {
+  code: string;
+  taux: string;
+  amount: string;
+}
+
+interface TejEditForm {
+  tej_operation_code: string;
+  beneficiary_id_type: 'MF' | 'CIN' | 'PASSPORT' | 'RESIDENCE' | 'OTHER';
+  beneficiary_category: 'PP' | 'PM' | '';
+  beneficiary_resident: boolean;
+  beneficiary_birth_date: string;
+  beneficiary_country: string;
+  beneficiary_activity: string;
+  beneficiary_phone: string;
+  fiscal_year: string;
+  cnpc: boolean;
+  p_charge: boolean;
+  ht_amount: string;
+  vat_rate: string;
+  vat_amount: string;
+  ttc_amount: string;
+  notes: string;
+  taxes: TejTaxLine[];
+}
+
+const TEJ_ACTION_LABELS: Record<string, string> = {
+  ADD: 'Ajout en attente',
+  MODIFY: 'Modification en attente',
+  CANCEL: 'Annulation en attente'
+};
+
+function parseCertificateTaxes(raw: string | null | undefined): TejTaxLine[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((item: any) => ({
+      code: String(item?.code || ''),
+      taux: item?.taux === undefined || item?.taux === null ? '' : String(item.taux),
+      amount: item?.amount === undefined || item?.amount === null ? '' : String(item.amount)
+    }));
+  } catch {
+    return [];
   }
 }
 
@@ -96,6 +145,50 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
   const [formTtc, setFormTtc] = useState('');
   const [formVatRate, setFormVatRate] = useState('');
   const [formTaxes, setFormTaxes] = useState<Array<{ code: string; taux: string; amount: string }>>([]);
+
+  // Edit / cancel lifecycle state
+  const [editCert, setEditCert] = useState<WithholdingCertificate | null>(null);
+  const [editForm, setEditForm] = useState<TejEditForm | null>(null);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [cancelCert, setCancelCert] = useState<WithholdingCertificate | null>(null);
+  const [cancelReason, setCancelReason] = useState('');
+  const [cancelSaving, setCancelSaving] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  const openEditCertificate = (cert: WithholdingCertificate) => {
+    setEditCert(cert);
+    setEditError(null);
+    setEditForm({
+      tej_operation_code: cert.tej_operation_code || '',
+      beneficiary_id_type: cert.beneficiary_id_type || 'MF',
+      beneficiary_category: cert.beneficiary_category || '',
+      beneficiary_resident: cert.beneficiary_resident !== 0,
+      beneficiary_birth_date: cert.beneficiary_birth_date || '',
+      beneficiary_country: cert.beneficiary_country || 'TN',
+      beneficiary_activity: cert.beneficiary_activity || '',
+      beneficiary_phone: cert.beneficiary_phone || '',
+      fiscal_year: cert.fiscal_year || cert.operation_date.slice(0, 4),
+      cnpc: cert.cnpc === 1,
+      p_charge: cert.p_charge === 1,
+      ht_amount: cert.ht_amount === null || cert.ht_amount === undefined ? '' : String(cert.ht_amount),
+      vat_rate: cert.vat_rate === null || cert.vat_rate === undefined ? '' : String(cert.vat_rate),
+      vat_amount: cert.vat_amount === null || cert.vat_amount === undefined ? '' : String(cert.vat_amount),
+      ttc_amount: cert.ttc_amount === null || cert.ttc_amount === undefined ? '' : String(cert.ttc_amount),
+      notes: cert.notes || '',
+      taxes: parseCertificateTaxes(cert.tej_taxes_json)
+    });
+  };
+
+  const openCancelCertificate = (cert: WithholdingCertificate) => {
+    setCancelCert(cert);
+    setCancelReason('');
+    setCancelError(null);
+  };
+
+  const updateEditField = <K extends keyof TejEditForm>(key: K, value: TejEditForm[K]) => {
+    setEditForm(prev => (prev ? { ...prev, [key]: value } : prev));
+  };
 
   const loadDeclarations = () => {
     setDeclarationLoading(true);
@@ -300,6 +393,106 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
       onRefreshData?.();
     } catch (err: any) {
       showFeedback(err.message, true);
+    }
+  };
+
+  const saveCertificateEdit = async () => {
+    if (!editCert || !editForm) return;
+    const incompleteTax = editForm.taxes.some(tax => {
+      const hasCode = tax.code.trim() !== '';
+      const hasAmount = tax.amount.trim() !== '';
+      return hasCode !== hasAmount;
+    });
+    if (incompleteTax) {
+      setEditError('Complétez le code et le montant de chaque taxe additionnelle.');
+      return;
+    }
+
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      const taxes = editForm.taxes
+        .filter(tax => tax.code.trim() !== '' && tax.amount.trim() !== '')
+        .map(tax => ({
+          code: tax.code.trim(),
+          ...(tax.taux.trim() !== '' ? { taux: Number(tax.taux) } : {}),
+          amount: Number(tax.amount)
+        }));
+      const res = await fetch(`/api/withholding/${editCert.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tej_operation_code: editForm.tej_operation_code || null,
+          beneficiary_id_type: editForm.beneficiary_id_type,
+          beneficiary_category: editForm.beneficiary_category || null,
+          beneficiary_resident: editForm.beneficiary_resident ? 1 : 0,
+          beneficiary_birth_date: editForm.beneficiary_birth_date || null,
+          beneficiary_country: editForm.beneficiary_country.trim() || null,
+          beneficiary_activity: editForm.beneficiary_activity.trim() || null,
+          beneficiary_phone: editForm.beneficiary_phone.trim() || null,
+          fiscal_year: editForm.fiscal_year.trim(),
+          cnpc: editForm.cnpc ? 1 : 0,
+          p_charge: editForm.p_charge ? 1 : 0,
+          ht_amount: editForm.ht_amount.trim() === '' ? null : Number(editForm.ht_amount),
+          vat_rate: editForm.vat_rate.trim() === '' ? null : Number(editForm.vat_rate),
+          vat_amount: editForm.vat_amount.trim() === '' ? null : Number(editForm.vat_amount),
+          ttc_amount: editForm.ttc_amount.trim() === '' ? null : Number(editForm.ttc_amount),
+          tej_taxes: taxes,
+          notes: editForm.notes.trim() || null
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Modification du certificat impossible.');
+      setEditCert(null);
+      setEditForm(null);
+      showFeedback(
+        `Certificat ${editCert.certificate_number} mis à jour` +
+        (data.tej_action === 'MODIFY' ? ' — déclaration rectificative en attente.' : '.')
+      );
+      loadCertificates();
+      loadDeclarations();
+    } catch (err: any) {
+      setEditError(err.message || 'Modification du certificat impossible.');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const confirmCancelCertificate = async () => {
+    if (!cancelCert) return;
+    const reason = cancelReason.trim();
+    if (reason.length < 3) {
+      setCancelError('Indiquez un motif d’annulation (3 caractères minimum).');
+      return;
+    }
+    setCancelSaving(true);
+    setCancelError(null);
+    try {
+      const notes = [
+        cancelCert.notes || '',
+        `[Annulation ${new Date().toLocaleDateString('fr-FR')}] ${reason}`
+      ].filter(Boolean).join('\n');
+      const res = await fetch(`/api/withholding/${cancelCert.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'CANCELLED', notes })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Annulation du certificat impossible.');
+      const needsDeclaration = data.tej_action === 'CANCEL';
+      showFeedback(
+        needsDeclaration
+          ? `Certificat ${cancelCert.certificate_number} annulé — déclaration AnnulerCertificats en attente.`
+          : `Certificat ${cancelCert.certificate_number} annulé.`
+      );
+      setCancelCert(null);
+      setCancelReason('');
+      loadCertificates();
+      loadDeclarations();
+    } catch (err: any) {
+      setCancelError(err.message || 'Annulation du certificat impossible.');
+    } finally {
+      setCancelSaving(false);
     }
   };
 
@@ -680,6 +873,27 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                     <div className="text-[9px] font-sans font-semibold text-on-surface-variant">
                       {cert.tej_operation_code || 'TEJ à compléter'}
                     </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1 text-[9px] font-sans">
+                      <span className="px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant font-bold uppercase">
+                        {cert.tej_status || 'DRAFT'}
+                      </span>
+                      {cert.status === 'CANCELLED' && (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold uppercase">
+                          Annulé
+                        </span>
+                      )}
+                      {cert.tej_action && (
+                        <span className={`px-1.5 py-0.5 rounded border font-bold ${
+                          cert.tej_action === 'CANCEL'
+                            ? 'bg-rose-500/10 text-rose-300 border-rose-500/30'
+                            : cert.tej_action === 'MODIFY'
+                            ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                            : 'bg-sky-500/10 text-sky-300 border-sky-500/30'
+                        }`}>
+                          {TEJ_ACTION_LABELS[cert.tej_action] || cert.tej_action}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="p-3 text-on-surface-variant whitespace-nowrap">{formatDate(cert.operation_date)}</td>
                   <td className="p-3">
@@ -715,6 +929,24 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                       >
                         <Mail className="w-3.5 h-3.5" />
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditCertificate(cert)}
+                        className="p-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface rounded-lg transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center"
+                        title="Modifier les données TEJ"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
+                      {cert.status !== 'CANCELLED' && (
+                        <button
+                          type="button"
+                          onClick={() => openCancelCertificate(cert)}
+                          className="p-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 rounded-lg transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center"
+                          title="Annuler le certificat"
+                        >
+                          <Ban className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -894,6 +1126,339 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                 className="min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-xs font-bold disabled:opacity-50"
               >
                 Confirmer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TEJ certificate edit modal */}
+      {editCert && editForm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3">
+          <div className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col border border-surface-container-highest/60">
+            <div className="px-5 py-4 border-b border-surface-container-highest/60 flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-black">Modifier le certificat</h2>
+                <p className="text-xs text-on-surface-variant font-mono">
+                  {editCert.certificate_number} · {editCert.party_name}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setEditCert(null); setEditForm(null); }}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-surface-container-high"
+                aria-label="Fermer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-200">
+                {editCert.tej_status === 'FILED' || editCert.tej_status === 'ACCEPTED'
+                  ? 'Ce certificat a déjà été déposé. Toute modification crée une déclaration rectificative (ModifierCertificats) à générer et déposer.'
+                  : 'Les données du certificat peuvent être corrigées avant le dépôt TEJ.'}
+              </div>
+
+              {editError && (
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-semibold text-rose-300 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  {editError}
+                </div>
+              )}
+
+              <form onSubmit={e => { e.preventDefault(); void saveCertificateEdit(); }} className="space-y-4">
+                <label className="block">
+                  <span className="text-[11px] font-bold uppercase text-on-surface-variant">Code d’opération TEJ</span>
+                  <select
+                    value={editForm.tej_operation_code}
+                    onChange={e => updateEditField('tej_operation_code', e.target.value)}
+                    className="mt-1 w-full p-2.5 rounded-xl bg-surface-container-low border border-surface-container-highest/60 text-xs text-on-surface outline-none focus:border-primary/60"
+                  >
+                    <option value="">-- Choisir le code officiel --</option>
+                    {TEJ_OPERATION_CODES.map(operation => (
+                      <option key={operation.code} value={operation.code}>
+                        {operation.code} — {operation.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="text-[11px] font-bold uppercase text-on-surface-variant">Type d’identifiant</span>
+                    <select
+                      value={editForm.beneficiary_id_type}
+                      onChange={e => updateEditField('beneficiary_id_type', e.target.value as TejEditForm['beneficiary_id_type'])}
+                      className="mt-1 w-full p-2.5 rounded-xl bg-surface-container-low border border-surface-container-highest/60 text-xs text-on-surface outline-none focus:border-primary/60"
+                    >
+                      <option value="MF">Matricule fiscal</option>
+                      <option value="CIN">CIN</option>
+                      <option value="PASSPORT">Passeport</option>
+                      <option value="RESIDENCE">Carte de séjour</option>
+                      <option value="OTHER">Autre identifiant fiscal</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-[11px] font-bold uppercase text-on-surface-variant">Catégorie</span>
+                    <select
+                      value={editForm.beneficiary_category}
+                      onChange={e => updateEditField('beneficiary_category', e.target.value as TejEditForm['beneficiary_category'])}
+                      className="mt-1 w-full p-2.5 rounded-xl bg-surface-container-low border border-surface-container-highest/60 text-xs text-on-surface outline-none focus:border-primary/60"
+                    >
+                      <option value="">-- Choisir --</option>
+                      <option value="PM">Personne morale (PM)</option>
+                      <option value="PP">Personne physique (PP)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-on-surface-variant">
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={editForm.beneficiary_resident} onChange={e => updateEditField('beneficiary_resident', e.target.checked)} />
+                    Résident
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={editForm.cnpc} onChange={e => updateEditField('cnpc', e.target.checked)} />
+                    CNPC
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="checkbox" checked={editForm.p_charge} onChange={e => updateEditField('p_charge', e.target.checked)} />
+                    Prise en charge
+                  </label>
+                </div>
+
+                {editForm.beneficiary_id_type !== 'MF' && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="block">
+                      <span className="text-[11px] font-bold uppercase text-on-surface-variant">Date de naissance</span>
+                      <DateInput
+                        value={editForm.beneficiary_birth_date}
+                        onChange={value => updateEditField('beneficiary_birth_date', value)}
+                        valueFormat="ISO"
+                        className="mt-1 w-full min-h-[44px]"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[11px] font-bold uppercase text-on-surface-variant">Pays (ISO)</span>
+                      <input
+                        type="text"
+                        maxLength={3}
+                        value={editForm.beneficiary_country}
+                        onChange={e => updateEditField('beneficiary_country', e.target.value.toUpperCase())}
+                        className="mt-1 w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-surface-container-highest/60 text-xs font-mono text-on-surface outline-none focus:border-primary/60"
+                      />
+                    </label>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="text-[11px] font-bold uppercase text-on-surface-variant">Activité</span>
+                    <input
+                      type="text"
+                      value={editForm.beneficiary_activity}
+                      onChange={e => updateEditField('beneficiary_activity', e.target.value)}
+                      className="mt-1 w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-surface-container-highest/60 text-xs text-on-surface outline-none focus:border-primary/60"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[11px] font-bold uppercase text-on-surface-variant">Téléphone</span>
+                    <input
+                      type="text"
+                      value={editForm.beneficiary_phone}
+                      onChange={e => updateEditField('beneficiary_phone', e.target.value)}
+                      className="mt-1 w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-surface-container-highest/60 text-xs text-on-surface outline-none focus:border-primary/60"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="text-[11px] font-bold uppercase text-on-surface-variant">Année de facturation</span>
+                    <input
+                      type="number"
+                      min={2000}
+                      max={2100}
+                      value={editForm.fiscal_year}
+                      onChange={e => updateEditField('fiscal_year', e.target.value)}
+                      className="mt-1 w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-surface-container-highest/60 text-xs font-mono text-on-surface outline-none focus:border-primary/60"
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-4 gap-2">
+                  <label className="block">
+                    <span className="text-[10px] font-bold uppercase text-on-surface-variant">HT</span>
+                    <input type="number" step="0.001" min="0" value={editForm.ht_amount} onChange={e => updateEditField('ht_amount', e.target.value)} className="mt-1 w-full min-h-[40px] px-2 rounded-lg bg-surface-container-low border border-surface-container-highest/60 text-xs font-mono text-on-surface outline-none focus:border-primary/60" />
+                  </label>
+                  <label className="block">
+                    <span className="text-[10px] font-bold uppercase text-on-surface-variant">Taux TVA %</span>
+                    <input type="number" step="0.01" min="0" max="100" value={editForm.vat_rate} onChange={e => updateEditField('vat_rate', e.target.value)} className="mt-1 w-full min-h-[40px] px-2 rounded-lg bg-surface-container-low border border-surface-container-highest/60 text-xs font-mono text-on-surface outline-none focus:border-primary/60" />
+                  </label>
+                  <label className="block">
+                    <span className="text-[10px] font-bold uppercase text-on-surface-variant">TVA</span>
+                    <input type="number" step="0.001" min="0" value={editForm.vat_amount} onChange={e => updateEditField('vat_amount', e.target.value)} className="mt-1 w-full min-h-[40px] px-2 rounded-lg bg-surface-container-low border border-surface-container-highest/60 text-xs font-mono text-on-surface outline-none focus:border-primary/60" />
+                  </label>
+                  <label className="block">
+                    <span className="text-[10px] font-bold uppercase text-on-surface-variant">TTC</span>
+                    <input type="number" step="0.001" min="0" value={editForm.ttc_amount} onChange={e => updateEditField('ttc_amount', e.target.value)} className="mt-1 w-full min-h-[40px] px-2 rounded-lg bg-surface-container-low border border-surface-container-highest/60 text-xs font-mono text-on-surface outline-none focus:border-primary/60" />
+                  </label>
+                </div>
+
+                <div className="space-y-2 border-t border-surface-container-highest/60 pt-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300">Taxes additionnelles TEJ</span>
+                    <button
+                      type="button"
+                      onClick={() => updateEditField('taxes', [...editForm.taxes, { code: '', taux: '', amount: '' }])}
+                      className="min-h-[32px] px-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/20"
+                    >
+                      + Ajouter
+                    </button>
+                  </div>
+                  {editForm.taxes.length === 0 && (
+                    <p className="text-[10px] text-on-surface-variant">Aucune taxe additionnelle.</p>
+                  )}
+                  {editForm.taxes.map((tax, index) => (
+                    <div key={index} className="grid grid-cols-12 gap-2 items-end">
+                      <input
+                        type="text"
+                        value={tax.code}
+                        onChange={e => {
+                          const next = [...editForm.taxes];
+                          next[index] = { ...next[index], code: e.target.value.toUpperCase() };
+                          updateEditField('taxes', next);
+                        }}
+                        placeholder="Code"
+                        className="col-span-5 min-h-[40px] px-2 rounded-lg bg-surface-container-low border border-surface-container-highest/60 text-xs font-mono text-on-surface outline-none focus:border-primary/60"
+                      />
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max="100"
+                        value={tax.taux}
+                        onChange={e => {
+                          const next = [...editForm.taxes];
+                          next[index] = { ...next[index], taux: e.target.value };
+                          updateEditField('taxes', next);
+                        }}
+                        placeholder="Taux %"
+                        className="col-span-2 min-h-[40px] px-2 rounded-lg bg-surface-container-low border border-surface-container-highest/60 text-xs font-mono text-on-surface outline-none focus:border-primary/60"
+                      />
+                      <input
+                        type="number"
+                        step="0.001"
+                        min="0"
+                        value={tax.amount}
+                        onChange={e => {
+                          const next = [...editForm.taxes];
+                          next[index] = { ...next[index], amount: e.target.value };
+                          updateEditField('taxes', next);
+                        }}
+                        placeholder="Montant"
+                        className="col-span-3 min-h-[40px] px-2 rounded-lg bg-surface-container-low border border-surface-container-highest/60 text-xs font-mono text-on-surface outline-none focus:border-primary/60"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateEditField('taxes', editForm.taxes.filter((_, i) => i !== index))}
+                        className="col-span-2 min-h-[40px] rounded-lg border border-rose-500/30 bg-rose-500/10 text-[10px] font-bold text-rose-300 hover:bg-rose-500/20"
+                      >
+                        Retirer
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <label className="block">
+                  <span className="text-[11px] font-bold uppercase text-on-surface-variant">Notes</span>
+                  <textarea
+                    rows={2}
+                    value={editForm.notes}
+                    onChange={e => updateEditField('notes', e.target.value)}
+                    className="mt-1 w-full p-3 rounded-xl bg-surface-container-low border border-surface-container-highest/60 text-xs text-on-surface outline-none focus:border-primary/60"
+                  />
+                </label>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-surface-container-highest/60">
+                  <button
+                    type="button"
+                    onClick={() => { setEditCert(null); setEditForm(null); }}
+                    className="min-h-[44px] px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 text-xs font-bold text-on-surface"
+                  >
+                    Annuler
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={editSaving}
+                    className="min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-xs font-bold disabled:opacity-50"
+                  >
+                    {editSaving ? 'Enregistrement…' : 'Enregistrer'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TEJ certificate cancellation modal */}
+      {cancelCert && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3">
+          <div className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4 border border-surface-container-highest/60">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-black">Annuler le certificat</h2>
+              <button
+                type="button"
+                onClick={() => setCancelCert(null)}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-surface-container-high"
+                aria-label="Fermer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+              <strong>{cancelCert.certificate_number}</strong> · {cancelCert.party_name}
+              <p className="mt-1">
+                {cancelCert.tej_status === 'FILED' || cancelCert.tej_status === 'ACCEPTED'
+                  ? 'Ce certificat a déjà été déposé. Une déclaration AnnulerCertificats sera mise en attente pour régularisation.'
+                  : 'Ce certificat n’a pas encore été déposé. Il sera annulé sans déclaration TEJ.'}
+              </p>
+            </div>
+
+            {cancelError && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-semibold text-rose-300">
+                {cancelError}
+              </div>
+            )}
+
+            <label className="block">
+              <span className="text-[11px] font-bold uppercase text-on-surface-variant">Motif d’annulation *</span>
+              <textarea
+                rows={3}
+                value={cancelReason}
+                onChange={e => setCancelReason(e.target.value)}
+                className="mt-1 w-full p-3 rounded-xl bg-surface-container-low border border-surface-container-highest/60 text-xs text-on-surface outline-none focus:border-primary/60"
+              />
+            </label>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCancelCert(null)}
+                className="min-h-[44px] px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 text-xs font-bold text-on-surface"
+              >
+                Retour
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmCancelCertificate()}
+                disabled={cancelSaving || cancelReason.trim().length < 3}
+                className="min-h-[44px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold disabled:opacity-50"
+              >
+                {cancelSaving ? 'Annulation…' : 'Confirmer l’annulation'}
               </button>
             </div>
           </div>

@@ -11,6 +11,7 @@ import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { computePurchaseTax, TaxCalculationError } from '../services/taxService.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { createPurchaseReturn, PurchaseReturnError } from '../services/purchaseReturnService.js';
+import { applySupplierCredit, SupplierCreditError } from '../services/supplierCreditService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { getShopSettingsFromDb } from './settings.js';
 
@@ -298,6 +299,173 @@ const handleSupplierPayment = (req: Request, res: Response) => {
 suppliersRouter.post('/:id/payments', handleSupplierPayment);
 suppliersRouter.post('/:id/debt/repay', handleSupplierPayment);
 suppliersRouter.post('/:id/pay-debt', handleSupplierPayment);
+
+// GET /api/suppliers/:id/statement - document ledger (purchases, payments, returns)
+suppliersRouter.get('/:id/statement', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const supplier: any = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(req.params.id);
+    if (!supplier) {
+      res.status(404).json({ error: 'Supplier not found' });
+      return;
+    }
+
+    const purchases = db.prepare(`
+      SELECT id, purchase_number as reference, date, total_amount, payment_status, payment_method, created_at
+      FROM purchases WHERE supplier_id = ?
+    `).all(req.params.id) as any[];
+    const payments = db.prepare(`
+      SELECT id, date, amount, payment_method, notes, created_at
+      FROM supplier_payments WHERE supplier_id = ?
+    `).all(req.params.id) as any[];
+    const returns = db.prepare(`
+      SELECT id, return_number as reference, date, total_ttc, reason, created_at
+      FROM purchase_returns WHERE supplier_id = ?
+    `).all(req.params.id) as any[];
+
+    const paidAtPurchase = purchases.filter(row => row.payment_status === 'PAID');
+    const entries: any[] = [
+      ...purchases.map(row => ({
+        id: row.id,
+        entry_type: 'PURCHASE',
+        reference: row.reference,
+        date: row.date,
+        description: row.payment_status === 'PAID' ? 'Achat payé' : 'Achat à crédit',
+        debit: round3(Number(row.total_amount) || 0),
+        credit: 0,
+        created_at: row.created_at
+      })),
+      ...payments.map(row => ({
+        id: row.id,
+        entry_type: 'PAYMENT',
+        reference: row.payment_method || 'Règlement',
+        date: row.date,
+        description: row.notes || 'Règlement fournisseur',
+        debit: 0,
+        credit: round3(Number(row.amount) || 0),
+        created_at: row.created_at
+      })),
+      ...paidAtPurchase.map(row => ({
+        id: `${row.id}-paid`,
+        entry_type: 'PAYMENT',
+        reference: row.payment_method || 'Comptant',
+        date: row.date,
+        description: 'Règlement comptant à l’achat',
+        debit: 0,
+        credit: round3(Number(row.total_amount) || 0),
+        created_at: row.created_at
+      })),
+      ...returns.map(row => ({
+        id: row.id,
+        entry_type: 'PURCHASE_RETURN',
+        reference: row.reference,
+        date: row.date,
+        description: row.reason || 'Retour fournisseur',
+        debit: 0,
+        credit: round3(Number(row.total_ttc) || 0),
+        created_at: row.created_at
+      }))
+    ].sort((a, b) => {
+      const dateCompare = String(a.date).localeCompare(String(b.date));
+      return dateCompare !== 0 ? dateCompare : String(a.created_at).localeCompare(String(b.created_at));
+    });
+
+    let running = 0;
+    const withRunning = entries.map(entry => {
+      running = round3(running + entry.debit - entry.credit);
+      return { ...entry, running_balance: running };
+    });
+
+    const totalDebit = round3(withRunning.reduce((sum, entry) => sum + entry.debit, 0));
+    const totalCredit = round3(withRunning.reduce((sum, entry) => sum + entry.credit, 0));
+    const debtSummary: any = db.prepare(`
+      SELECT COALESCE(SUM(remaining_amount), 0) as total_debt
+      FROM supplier_debt_tickets
+      WHERE supplier_id = ? AND status IN ('UNPAID', 'PARTIALLY_PAID')
+    `).get(req.params.id);
+    const openDebt = round3(Number(debtSummary?.total_debt) || 0);
+    const creditBalance = round3(Number(supplier.credit_balance) || 0);
+    const documentNet = round3(totalDebit - totalCredit);
+    const netPosition = round3(openDebt - creditBalance);
+
+    res.json({
+      supplier: {
+        id: supplier.id,
+        name: supplier.name,
+        phone: supplier.phone,
+        address: supplier.address,
+        matricule_fiscal: supplier.matricule_fiscal
+      },
+      entries: withRunning,
+      summary: {
+        purchase_total: round3(purchases.reduce((sum, row) => sum + (Number(row.total_amount) || 0), 0)),
+        payment_total: round3(
+          payments.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) +
+          paidAtPurchase.reduce((sum, row) => sum + (Number(row.total_amount) || 0), 0)
+        ),
+        return_total: round3(returns.reduce((sum, row) => sum + (Number(row.total_ttc) || 0), 0)),
+        total_debit: totalDebit,
+        total_credit: totalCredit,
+        document_net: documentNet,
+        open_debt: openDebt,
+        credit_balance: creditBalance,
+        net_position: netPosition,
+        reconciled: Math.abs(documentNet - netPosition) < 0.002
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors du relevé fournisseur.' });
+  }
+});
+
+// POST /api/suppliers/:id/credit/apply - settle open debt from supplier credit
+suppliersRouter.post('/:id/credit/apply', (req: Request, res: Response) => {
+  let date: string;
+  try {
+    date = requirePastTimestamp(req.body?.date, 'date d’application du crédit') ?? new Date().toISOString();
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+    return;
+  }
+
+  const db = getDb();
+  try {
+    ensurePeriodOpen(db, date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
+
+  const idem = beginIdempotentRequest(db, req, res, 'SUPPLIER_CREDIT_APPLY', req.params.id);
+  if (idem.kind === 'REPLAYED') return;
+  const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;
+
+  try {
+    const result = applySupplierCredit(db, {
+      supplierId: req.params.id,
+      amount: req.body?.amount,
+      date,
+      notes: req.body?.notes,
+      requestId
+    });
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'SUPPLIER_CREDIT_APPLIED',
+      entity_type: 'SUPPLIER_CREDIT_APPLICATION',
+      entity_id: result.application.id,
+      after: result
+    });
+    res.json(result);
+  } catch (err) {
+    if (err instanceof SupplierCreditError) {
+      res.status(err.status).json({ error: err.message });
+      return;
+    }
+    res.status(400).json({ error: sanitizeErrorMessage(err, 'Échec de l’application du crédit fournisseur') });
+  }
+});
 
 // ==========================================
 // Purchases (Raw Materials & Resale Goods)
