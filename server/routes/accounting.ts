@@ -4,6 +4,7 @@ import { getDb } from '../db/index.js';
 import { round3, addMoney, subtractMoney, multiplyMoney } from '../utils/money.js';
 import { getMaterialUnitCosts } from '../services/costingService.js';
 import { tunisDayRangeUTC, isFilterDay, isOnOrAfterBusinessDay } from '../utils/businessDate.js';
+import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 
 export const accountingRouter = Router();
 
@@ -45,6 +46,16 @@ accountingRouter.post('/expenses', (req: Request, res: Response) => {
   if (expenseDateMs > Date.now() + CLOCK_SKEW_MS) {
     res.status(400).json({ error: `La date de dépense (${date}) est dans le futur.` });
     return;
+  }
+
+  try {
+    ensurePeriodOpen(db, date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
   }
 
   // REGISTER_CASH expenses move real drawer cash: require an OPEN session.

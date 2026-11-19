@@ -31,6 +31,7 @@ import { commercialPaperRouter } from './routes/commercialPaper.js';
 import { cashiersRouter } from './routes/cashiers.js';
 import { taxRouter } from './routes/tax.js';
 import { creditNotesRouter } from './routes/creditNotes.js';
+import { fiscalRouter } from './routes/fiscal.js';
 import { swaggerRouter } from './routes/swagger.js';
 import { backupService } from './services/backupService.js';
 import { apiHeaders, lockGuard, originGuard } from './middleware/apiSecurity.js';
@@ -131,6 +132,7 @@ app.use('/api/commercial-paper', requireModule('commercial_paper'), commercialPa
 app.use('/api/cashiers', cashiersRouter);
 app.use('/api/tax', taxRouter);
 app.use('/api/credit-notes', creditNotesRouter);
+app.use('/api/fiscal', fiscalRouter);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

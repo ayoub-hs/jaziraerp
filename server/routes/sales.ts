@@ -10,6 +10,7 @@ import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { allocateDiscount } from '../../shared/tax.js';
 import { getShopSettingsFromDb } from './settings.js';
 import { nextDocumentNumber, nextInvoiceNumber } from '../services/documentNumbering.js';
+import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import {
   SaleError,
   createSale,
@@ -1010,6 +1011,16 @@ export function processRefund(saleId: string, req: Request, res: Response) {
   if (refundDateMs > Date.now() + CLOCK_SKEW_MS) {
     res.status(400).json({ error: `La date de remboursement (${date}) est dans le futur.` });
     return;
+  }
+
+  try {
+    ensurePeriodOpen(db, date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
   }
   if (session) {
     const sessionOpenedMs = new Date(session.opened_at).getTime();

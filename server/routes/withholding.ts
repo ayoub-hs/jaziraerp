@@ -13,6 +13,7 @@ import {
   TejDeclarationError,
   type TejCertificate
 } from '../services/tejDeclarationService.js';
+import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 
 export const withholdingRouter = Router();
 
@@ -291,6 +292,16 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
     if (!normalizedOperationDate) {
       res.status(400).json({ error: 'Date d\'opération invalide (format AAAA-MM-JJ).' });
       return;
+    }
+
+    try {
+      ensurePeriodOpen(getDb(), normalizedOperationDate);
+    } catch (err) {
+      if (err instanceof FiscalPeriodError) {
+        res.status(err.status).json({ error: err.message, code: err.code });
+        return;
+      }
+      throw err;
     }
 
     const gross = Number(gross_amount);

@@ -18,6 +18,19 @@ CREATE TABLE IF NOT EXISTS document_sequences (
     PRIMARY KEY (document_type, period_key)
 );
 
+-- Fiscal periods: a missing row is OPEN. Locking a month blocks new sales,
+-- refunds, purchases and expenses dated in that month.
+CREATE TABLE IF NOT EXISTS fiscal_periods (
+    period_key TEXT PRIMARY KEY,
+    status TEXT NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'LOCKED')),
+    locked_at TEXT,
+    locked_by TEXT,
+    unlocked_at TEXT,
+    unlocked_by TEXT,
+    notes TEXT,
+    updated_at TEXT NOT NULL
+);
+
 INSERT OR IGNORE INTO settings (key, value) VALUES 
     ('shop_name', 'Société Al Jazira SHSP'),
     ('shop_subtitle', ''),

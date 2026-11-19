@@ -3,6 +3,7 @@ import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { getMaterialUnitCosts } from '../services/costingService.js';
 import { tunisDayRangeUTC, normalizeFilterDay } from '../utils/businessDate.js';
+import { requireAdmin } from '../middleware/adminGuard.js';
 
 export const reportsRouter = Router();
 
@@ -476,5 +477,212 @@ reportsRouter.get('/inventory-valuation', (req: Request, res: Response) => {
   } catch (err: any) {
     console.error('Error generating inventory-valuation report:', err);
     res.status(500).json({ error: 'Erreur interne lors de la valorisation du stock', details: err?.message || String(err) });
+  }
+});
+
+// ==========================================
+// 8. VAT return (draft) — sales output VAT minus recoverable purchase VAT
+// ==========================================
+interface VatRateRow {
+  rate: number;
+  output_base: number;
+  output_vat: number;
+  input_base: number;
+  input_vat: number;
+}
+
+function parseTaxBreakdown(raw: unknown): any[] {
+  if (typeof raw !== 'string' || raw.trim() === '') return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function addVatRates(
+  map: Map<number, VatRateRow>,
+  rows: any[],
+  mode: 'output' | 'input'
+): void {
+  for (const row of rows) {
+    for (const component of parseTaxBreakdown(row.tax_breakdown_json)) {
+      if (component?.kind !== 'VAT') continue;
+      const rate = Number(component.rate);
+      if (!Number.isFinite(rate)) continue;
+      const entry = map.get(rate) || {
+        rate,
+        output_base: 0,
+        output_vat: 0,
+        input_base: 0,
+        input_vat: 0
+      };
+      const base = round3(Number(component.base) || 0);
+      const amount = round3(Number(component.amount) || 0);
+      if (mode === 'output') {
+        entry.output_base = round3(entry.output_base + base);
+        entry.output_vat = round3(entry.output_vat + amount);
+      } else if (component.recoverable !== 0) {
+        entry.input_base = round3(entry.input_base + base);
+        entry.input_vat = round3(entry.input_vat + amount);
+      }
+      map.set(rate, entry);
+    }
+  }
+}
+
+reportsRouter.get('/vat-return', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const from = req.query.from ? normalizeFilterDay(req.query.from) : null;
+    const to = req.query.to ? normalizeFilterDay(req.query.to) : null;
+    if (!from || !to) {
+      res.status(400).json({ error: 'Paramètres from et to requis (AAAA-MM-JJ).' });
+      return;
+    }
+    if (from > to) {
+      res.status(400).json({ error: 'La date de début doit précéder la date de fin.' });
+      return;
+    }
+
+    const start = tunisDayRangeUTC(from).start;
+    const end = tunisDayRangeUTC(to).end;
+
+    const sales = db.prepare(`
+      SELECT subtotal_ht, tva_amount, total_ttc, tax_breakdown_json
+      FROM sales WHERE date >= ? AND date < ?
+    `).all(start, end) as any[];
+    const refunds = db.prepare(`
+      SELECT refunded_ht, refunded_tva, total_refunded, tax_breakdown_json
+      FROM refunds WHERE date >= ? AND date < ?
+    `).all(start, end) as any[];
+    const purchases = db.prepare(`
+      SELECT subtotal_ht, tva_amount, tax_amount, recoverable_tax_amount,
+        non_recoverable_tax_amount, tax_breakdown_json
+      FROM purchases WHERE date >= ? AND date < ?
+    `).all(start, end) as any[];
+
+    const salesHt = round3(sales.reduce((sum, row) => sum + (Number(row.subtotal_ht) || 0), 0));
+    const salesVat = round3(sales.reduce((sum, row) => sum + (Number(row.tva_amount) || 0), 0));
+    const salesTtc = round3(sales.reduce((sum, row) => sum + (Number(row.total_ttc) || 0), 0));
+    const refundedHt = round3(refunds.reduce((sum, row) => sum + (Number(row.refunded_ht) || 0), 0));
+    const refundedVat = round3(refunds.reduce((sum, row) => sum + (Number(row.refunded_tva) || 0), 0));
+    const refundedTtc = round3(refunds.reduce((sum, row) => sum + (Number(row.total_refunded) || 0), 0));
+    const purchasesHt = round3(purchases.reduce((sum, row) => sum + (Number(row.subtotal_ht) || 0), 0));
+    const purchaseTax = round3(purchases.reduce((sum, row) => sum + (Number(row.tax_amount) || 0), 0));
+
+    const rates = new Map<number, VatRateRow>();
+    addVatRates(rates, sales, 'output');
+    addVatRates(rates, refunds, 'output');
+    addVatRates(rates, purchases, 'input');
+
+    const rateRows = [...rates.values()].map(row => ({
+      ...row,
+      net_output_vat: round3(row.output_vat - (row.input_vat || 0))
+    }));
+    const inputVat = round3(rateRows.reduce((sum, row) => sum + row.input_vat, 0));
+    const outputVat = round3(salesVat - refundedVat);
+
+    res.json({
+      kind: 'VAT_RETURN',
+      status: 'DRAFT',
+      period: { from, to },
+      sales: { ht: salesHt, vat: salesVat, ttc: salesTtc },
+      refunds: { ht: refundedHt, vat: refundedVat, ttc: refundedTtc },
+      net_sales: {
+        ht: round3(salesHt - refundedHt),
+        vat: outputVat,
+        ttc: round3(salesTtc - refundedTtc)
+      },
+      purchases: {
+        ht: purchasesHt,
+        tax: purchaseTax,
+        recoverable_vat: inputVat,
+        non_recoverable_tax: round3(
+          purchases.reduce((sum, row) => sum + (Number(row.non_recoverable_tax_amount) || 0), 0)
+        )
+      },
+      vat_due: round3(outputVat - inputVat),
+      rates: rateRows,
+      legal_note:
+        'Brouillon de travail. Le taux, la base, la déductibilité et la période doivent être validés par l’expert-comptable avant dépôt.'
+    });
+  } catch (err: any) {
+    console.error('Error generating VAT return:', err);
+    res.status(500).json({ error: 'Erreur lors du calcul de la déclaration TVA.' });
+  }
+});
+
+// ==========================================
+// 9. Withholding return (draft) — issued certificates by TEJ operation code
+// ==========================================
+reportsRouter.get('/withholding-return', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const year = Number(req.query.year);
+    const month = Number(req.query.month);
+    if (!Number.isInteger(year) || year < 2000 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) {
+      res.status(400).json({ error: 'Paramètres year et month requis (month: 1-12).' });
+      return;
+    }
+
+    const startDay = `${year}-${String(month).padStart(2, '0')}-01`;
+    const nextMonth = new Date(Date.UTC(year, month, 1));
+    const nextDay = `${nextMonth.getUTCFullYear()}-${String(nextMonth.getUTCMonth() + 1).padStart(2, '0')}-01`;
+    const start = tunisDayRangeUTC(startDay).start;
+    const end = tunisDayRangeUTC(nextDay).start;
+
+    const certificates = db.prepare(`
+      SELECT certificate_number, tej_operation_code, gross_amount, ht_amount, vat_amount,
+        withheld_amount, net_amount, status, tej_status
+      FROM withholding_certificates
+      WHERE direction = 'ISSUED' AND operation_date >= ? AND operation_date < ?
+      ORDER BY certificate_number ASC
+    `).all(start, end) as any[];
+
+    const groups = new Map<string, {
+      operation_code: string;
+      certificate_count: number;
+      gross_amount: number;
+      withheld_amount: number;
+      net_amount: number;
+    }>();
+
+    for (const cert of certificates) {
+      const code = cert.tej_operation_code || 'UNMAPPED';
+      const group = groups.get(code) || {
+        operation_code: code,
+        certificate_count: 0,
+        gross_amount: 0,
+        withheld_amount: 0,
+        net_amount: 0
+      };
+      group.certificate_count += 1;
+      group.gross_amount = round3(group.gross_amount + (Number(cert.gross_amount) || 0));
+      group.withheld_amount = round3(group.withheld_amount + (Number(cert.withheld_amount) || 0));
+      group.net_amount = round3(group.net_amount + (Number(cert.net_amount) || 0));
+      groups.set(code, group);
+    }
+
+    const rows = [...groups.values()];
+    res.json({
+      kind: 'WITHHOLDING_RETURN',
+      status: 'DRAFT',
+      period: { year, month },
+      certificate_count: certificates.length,
+      totals: {
+        gross_amount: round3(rows.reduce((sum, row) => sum + row.gross_amount, 0)),
+        withheld_amount: round3(rows.reduce((sum, row) => sum + row.withheld_amount, 0)),
+        net_amount: round3(rows.reduce((sum, row) => sum + row.net_amount, 0))
+      },
+      rows,
+      unmapped_count: certificates.filter(cert => !cert.tej_operation_code).length,
+      legal_note:
+        'Brouillon de travail. Les codes d’opération, taux, bases et seuils doivent être validés avant dépôt TEJ.'
+    });
+  } catch (err: any) {
+    console.error('Error generating withholding return:', err);
+    res.status(500).json({ error: 'Erreur lors du calcul de la déclaration de retenue.' });
   }
 });

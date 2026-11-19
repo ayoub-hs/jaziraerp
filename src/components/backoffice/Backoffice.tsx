@@ -74,6 +74,7 @@ import { ManageCategoriesModal } from './ManageCategoriesModal.js';
 import { ReportsTab } from './ReportsTab.js';
 import { ShopSettingsPanel } from './ShopSettingsPanel.js';
 import { TaxSettingsPanel } from './TaxSettingsPanel.js';
+import { FiscalPeriodsPanel } from './FiscalPeriodsPanel.js';
 import { SalesHistoryTab } from './SalesHistoryTab.js';
 import { CustomerStatementModal } from './CustomerStatementModal.js';
 import { PurchaseDetailModal } from './PurchaseDetailModal.js';
@@ -3879,6 +3880,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           <div className="space-y-6">
             <ShopSettingsPanel />
             <TaxSettingsPanel />
+            <FiscalPeriodsPanel />
           </div>
         )}
       </main>

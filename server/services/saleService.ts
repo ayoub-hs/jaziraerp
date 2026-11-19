@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { isUniqueViolation } from '../db/index.js';
 import { round3, addMoney, multiplyMoney } from '../utils/money.js';
 import { computeSaleTax, TaxCalculationError } from './taxService.js';
+import { ensurePeriodOpen, FiscalPeriodError } from './fiscalPeriodService.js';
 import { calculateContainersNeeded } from '../utils/container.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { validateSalePayment } from '../utils/payments.js';
@@ -248,6 +249,15 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
   }
   if (parsedDate.getTime() > Date.now() + CLOCK_SKEW_MS) {
     throw new SaleError(400, { error: `La date de vente (${date}) est dans le futur.` });
+  }
+
+  try {
+    ensurePeriodOpen(db, date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      throw new SaleError(err.status, { error: err.message, code: err.code });
+    }
+    throw err;
   }
 
   // Validate Customer if provided

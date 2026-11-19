@@ -148,14 +148,24 @@ configured mentions appear on A4/thermal documents and stay white in print.
 
 ### B7 — Fiscal year and reports
 
-- Fiscal-year settings and close/reopen policy.
-- VAT return by rate/component, withholding return by operation code, revenue
-  and expense reports reconciled to ledger totals.
-- Locked periods reject writes; reports remain reproducible from frozen
-  breakdowns.
+**Status:** implemented (provisional; legal close/report policy still open).
 
-**Acceptance:** golden report fixtures for a closed month/year; a write into a
-locked period is rejected; totals match the sum of document breakdowns.
+- `fiscal_periods` locks a calendar month; a missing row is OPEN.
+- Locking a month blocks new sales (online and offline sync), refunds, purchases,
+  expenses and withholding certificates dated in it. Reopening requires an
+  ADMIN reason and writes an audit entry.
+- Closing a fiscal year locks its 12 months according to
+  `fiscal_year_start_month`.
+- Draft VAT return: sales/refunds by rate, recoverable purchase VAT and
+  `vat_due`, computed from frozen breakdowns.
+- Draft withholding return: issued certificates grouped by TEJ operation code.
+- Admin-only UI lists periods, locks/opens them, closes a year and runs the two
+  draft declarations.
+- Locked periods do not prevent reading history or printing existing documents.
+
+**Acceptance:** a locked month rejects sale/expense writes with `PERIOD_LOCKED`;
+unlocking with a reason restores writes; a year close locks 12 periods; VAT
+totals reconcile sales minus refunds; withholding groups by operation code.
 
 ### B8 — Acceptance
 

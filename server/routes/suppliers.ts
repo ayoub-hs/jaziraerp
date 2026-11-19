@@ -9,6 +9,7 @@ import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { requireFinitePositive, requireFiniteNonNegative, requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { computePurchaseTax, TaxCalculationError } from '../services/taxService.js';
+import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 
 export const suppliersRouter = Router();
 export const purchasesRouter = Router();
@@ -381,6 +382,16 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
   } catch (err: any) {
     res.status(400).json({ error: err.message });
     return;
+  }
+
+  try {
+    ensurePeriodOpen(getDb(), date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
   }
 
   let rawItems = Array.isArray(items) ? [...items] : [];
