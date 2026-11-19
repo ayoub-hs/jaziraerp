@@ -283,6 +283,15 @@ const handleSupplierPayment = (req: Request, res: Response) => {
       WHERE supplier_id = ? AND status IN ('UNPAID', 'PARTIALLY_PAID')
     `).get(req.params.id);
 
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'SUPPLIER_PAYMENT_RECORDED',
+      entity_type: 'SUPPLIER_PAYMENT',
+      entity_id: result.payment_id,
+      after: {
+        ...result,
+        remaining_balance: round3(debtSummary?.total_debt || 0)
+      }
+    });
 
     res.status(200).json({
       success: true,

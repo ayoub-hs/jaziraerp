@@ -5,11 +5,14 @@ import {
   requireFinitePositive,
   requireFiniteNonNegative,
   requireOptionalFinitePositive,
-  requireOptionalFiniteNonNegative
+  requireOptionalFiniteNonNegative,
+  requirePastTimestamp
 } from '../utils/validation.js';
 import { recordContainerTransaction } from '../services/containerService.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
+import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const containersRouter = Router();
 
@@ -170,12 +173,36 @@ containersRouter.get('/loans', (req: Request, res: Response) => {
 // POST /api/containers/transactions - GIVE or RETURN containers (separate from sales checkout)
 containersRouter.post('/transactions', (req: Request, res: Response) => {
   const db = getDb();
+  let date: string;
+  try {
+    date = requirePastTimestamp(req.body?.date, 'date de la transaction') ?? new Date().toISOString();
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+    return;
+  }
+
+  try {
+    ensurePeriodOpen(db, date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
+
   const idem = beginIdempotentRequest(db, req, res, 'CONTAINER_TRANSACTION', req.body?.customer_id);
   if (idem.kind === 'REPLAYED') return;
   const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;
 
   try {
-    const result = recordContainerTransaction(db, req.body);
+    const result = recordContainerTransaction(db, { ...req.body, date });
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'CONTAINER_TRANSACTION_CREATED',
+      entity_type: 'CONTAINER_TRANSACTION',
+      entity_id: result.transaction_id,
+      after: result
+    });
     if (requestId) {
       completeRequest(db, requestId, {
         statusCode: 201,

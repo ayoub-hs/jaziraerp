@@ -5,6 +5,7 @@ import { round3 } from '../utils/money.js';
 import { tunisDayRangeUTC, isFilterDay } from '../utils/businessDate.js';
 import { requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const inventoryRouter = Router();
 
@@ -302,6 +303,21 @@ const handleAdjust = (req: Request, res: Response) => {
     return;
   }
 
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'INVENTORY_ADJUSTMENT_CREATED',
+    entity_type: 'INVENTORY_ADJUSTMENT',
+    entity_id: adjustmentId,
+    after: {
+      id: adjustmentId,
+      item_type,
+      item_id: itemId,
+      quantity_delta: delta,
+      reason: reason.trim(),
+      date: validDate,
+      new_stock: updatedStock
+    }
+  });
+
   res.status(201).json({
     success: true,
     id: adjustmentId,
@@ -361,6 +377,12 @@ inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
 
   try {
     rollbackTx();
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'INVENTORY_ADJUSTMENT_DELETED',
+      entity_type: 'INVENTORY_ADJUSTMENT',
+      entity_id: adj.id,
+      before: adj
+    });
     res.json({ success: true, id: req.params.id, message: 'Stock adjustment rolled back and deleted' });
   } catch (err: any) {
     res.status(500).json({ error: err.message });

@@ -11,6 +11,7 @@ import {
   ValidationError,
   sanitizeErrorMessage
 } from '../utils/validation.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const productsRouter = Router();
 
@@ -1134,6 +1135,12 @@ productsRouter.post('/', (req: Request, res: Response) => {
     LEFT JOIN product_families pf ON p.family_id = pf.id
     WHERE p.id = ?
   `).get(id);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'PRODUCT_CREATED',
+    entity_type: 'PRODUCT',
+    entity_id: id,
+    after: created
+  });
   res.status(201).json(created);
 });
 
@@ -1292,6 +1299,13 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
     LEFT JOIN product_families pf ON p.family_id = pf.id
     WHERE p.id = ?
   `).get(req.params.id);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'PRODUCT_UPDATED',
+    entity_type: 'PRODUCT',
+    entity_id: String(req.params.id),
+    before: existing,
+    after: updated
+  });
   res.json(updated);
 });
 
@@ -1559,6 +1573,12 @@ productsRouter.delete('/:id', (req: Request, res: Response) => {
   }
 
   db.prepare('DELETE FROM products WHERE id = ?').run(req.params.id);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'PRODUCT_DELETED',
+    entity_type: 'PRODUCT',
+    entity_id: String(req.params.id),
+    before: product
+  });
   res.json({ success: true, soft_deleted: false, id: req.params.id, message: 'Product deleted permanently' });
 });
 

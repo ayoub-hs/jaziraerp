@@ -9,6 +9,7 @@ import {
   ValidationError,
   sanitizeErrorMessage
 } from '../utils/validation.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const materialsRouter = Router();
 
@@ -242,6 +243,12 @@ materialsRouter.post('/', (req: Request, res: Response) => {
     WHERE m.id = ?
   `).get(id);
 
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'MATERIAL_CREATED',
+    entity_type: 'RAW_MATERIAL',
+    entity_id: id,
+    after: created
+  });
   res.status(201).json(created);
 });
 
@@ -302,6 +309,13 @@ materialsRouter.put('/:id', (req: Request, res: Response) => {
     WHERE m.id = ?
   `).get(req.params.id);
 
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'MATERIAL_UPDATED',
+    entity_type: 'RAW_MATERIAL',
+    entity_id: String(req.params.id),
+    before: existing,
+    after: updated
+  });
   res.json(updated);
 });
 
@@ -345,5 +359,11 @@ materialsRouter.delete('/:id', (req: Request, res: Response) => {
   }
 
   db.prepare('DELETE FROM raw_materials WHERE id = ?').run(req.params.id);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'MATERIAL_DELETED',
+    entity_type: 'RAW_MATERIAL',
+    entity_id: String(req.params.id),
+    before: material
+  });
   res.json({ success: true, soft_deleted: false, id: req.params.id, message: 'Material deleted permanently' });
 });

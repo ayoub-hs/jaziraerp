@@ -182,8 +182,10 @@ configured mentions appear on A4/thermal documents and stay white in print.
 - Locking a month blocks new sales (online and offline sync), refunds, purchases,
   expenses, withholding certificates, customer/supplier payments, wallet
   top-ups, inventory adjustments and rollbacks, commercial-paper creation and
-  dated status transitions, and register cash movements/closures dated in it.
-  Reopening requires an ADMIN reason and writes an audit entry.
+  dated status transitions, production batches, container transactions, and
+  register open/movements/closures dated in it. Reopening requires an ADMIN
+  reason and writes an audit entry. The full matrix is
+  `docs/operations/fiscal-lock-matrix.md`.
 - Closing a fiscal year locks its 12 months according to
   `fiscal_year_start_month`. Open register sessions must be closed before their
   month is locked, otherwise the Z report would change after the close.
@@ -193,6 +195,12 @@ configured mentions appear on A4/thermal documents and stay white in print.
 - Admin-only UI lists periods, locks/opens them, closes a year and runs the two
   draft declarations. Withholding certificates, credit notes and every report
   endpoint require an ADMIN bearer session; cashiers receive 403.
+- Money and status writes append to the hash-chained `audit_log`: customer and
+  supplier payments, wallet top-ups, expenses, inventory adjustments and
+  rollbacks, register open/movement/close, production batches, container
+  transactions, commercial-paper create/status, purchase returns, supplier
+  credit applications, withholding certificates, TEJ declarations, and
+  product/material create/update/delete.
 - Locked periods do not prevent reading history or printing existing documents.
 
 **Acceptance:** a locked month rejects sale/expense writes with `PERIOD_LOCKED`;

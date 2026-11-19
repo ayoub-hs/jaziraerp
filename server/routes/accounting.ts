@@ -5,6 +5,7 @@ import { round3, addMoney, subtractMoney, multiplyMoney } from '../utils/money.j
 import { getMaterialUnitCosts } from '../services/costingService.js';
 import { tunisDayRangeUTC, isFilterDay, isOnOrAfterBusinessDay } from '../utils/businessDate.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const accountingRouter = Router();
 
@@ -115,6 +116,12 @@ accountingRouter.post('/expenses', (req: Request, res: Response) => {
   expenseTx();
 
   const created = db.prepare('SELECT * FROM general_expenses WHERE id = ?').get(expenseId);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'EXPENSE_CREATED',
+    entity_type: 'GENERAL_EXPENSE',
+    entity_id: expenseId,
+    after: created
+  });
   res.status(201).json(created);
 });
 
@@ -186,6 +193,13 @@ accountingRouter.delete('/expenses/:id', (req: Request, res: Response) => {
     db.prepare('DELETE FROM general_expenses WHERE id = ?').run(req.params.id);
   });
   deleteTx();
+
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'EXPENSE_DELETED',
+    entity_type: 'GENERAL_EXPENSE',
+    entity_id: exp.id,
+    before: exp
+  });
 
   res.json({ success: true, id: req.params.id, message: 'Expense deleted' });
 });

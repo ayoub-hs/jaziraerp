@@ -7,6 +7,7 @@ import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
 import { requireFinitePositive, requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const customersRouter = Router();
 
@@ -297,6 +298,12 @@ const handleCustomerPayment = (req: Request, res: Response) => {
       date: validDate ?? undefined,
       requestId
     });
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'CUSTOMER_PAYMENT_RECORDED',
+      entity_type: 'CUSTOMER_PAYMENT',
+      entity_id: result.payment_id,
+      after: result
+    });
     res.status(200).json(result);
   } catch (err: any) {
     res.status(400).json({ error: sanitizeErrorMessage(err, 'Échec du paiement client') });
@@ -377,6 +384,17 @@ const handleWalletTopUp = (req: Request, res: Response) => {
   topUpTx();
 
   const updated: any = db.prepare('SELECT wallet_balance FROM customers WHERE id = ?').get(req.params.id);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'CUSTOMER_WALLET_TOP_UP',
+    entity_type: 'CUSTOMER_WALLET_TRANSACTION',
+    entity_id: txId,
+    after: {
+      transaction_id: txId,
+      customer_id: req.params.id,
+      top_up_amount: topUpAmount,
+      new_wallet_balance: updated?.wallet_balance ?? null
+    }
+  });
   res.status(201).json({
     transaction_id: txId,
     customer_id: req.params.id,

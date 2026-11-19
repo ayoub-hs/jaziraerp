@@ -8,6 +8,7 @@ import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
 import { businessDateISO, normalizeFilterDay } from '../utils/businessDate.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const commercialPaperRouter = Router();
 
@@ -260,6 +261,12 @@ commercialPaperRouter.post('/', (req: Request, res: Response) => {
   createTx();
 
   const created = db.prepare('SELECT * FROM commercial_paper WHERE id = ?').get(id);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'COMMERCIAL_PAPER_CREATED',
+    entity_type: 'COMMERCIAL_PAPER',
+    entity_id: id,
+    after: created
+  });
   res.status(201).json(created);
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Erreur lors de la création de l\'effet de commerce.' });
@@ -373,6 +380,13 @@ commercialPaperRouter.put('/:id/status', (req: Request, res: Response) => {
     );
 
     const updated = db.prepare('SELECT * FROM commercial_paper WHERE id = ?').get(req.params.id);
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'COMMERCIAL_PAPER_STATUS_CHANGED',
+      entity_type: 'COMMERCIAL_PAPER',
+      entity_id: String(req.params.id),
+      before: existing,
+      after: updated
+    });
     res.json(updated);
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Erreur lors de la mise à jour du statut de l\'effet.' });

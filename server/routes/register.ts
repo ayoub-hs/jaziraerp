@@ -8,6 +8,7 @@ import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
 import { requireFinitePositive, requireFiniteNonNegative } from '../utils/validation.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const registerRouter = Router();
 
@@ -212,6 +213,16 @@ registerRouter.post('/open', (req: Request, res: Response) => {
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
+  try {
+    ensurePeriodOpen(db, now);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
+
   // The partial unique index idx_one_open_session_per_counter makes the
   // check-then-insert above atomic: a concurrent open for the same counter
   // fails here and maps to the same 400 instead of a 500.
@@ -241,6 +252,12 @@ registerRouter.post('/open', (req: Request, res: Response) => {
   }
 
   const created: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(id);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'REGISTER_SESSION_OPENED',
+    entity_type: 'REGISTER_SESSION',
+    entity_id: id,
+    after: created
+  });
   res.status(201).json(created);
 });
 
@@ -330,7 +347,14 @@ const handleCashMovement = (req: Request, res: Response) => {
     return body;
   });
 
-  res.status(201).json(movementTx());
+  const movementResult: any = movementTx();
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'REGISTER_CASH_MOVEMENT_CREATED',
+    entity_type: 'REGISTER_CASH_MOVEMENT',
+    entity_id: movementResult.movement?.id || null,
+    after: movementResult.movement
+  });
+  res.status(201).json(movementResult);
 };
 
 // POST /api/register/movement & /cash-movement - log cash in or cash out during session
@@ -455,6 +479,19 @@ registerRouter.post('/close', (req: Request, res: Response) => {
     FROM sales
     WHERE session_id = ? AND status != 'CANCELLED'
   `).get(session_id);
+
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'REGISTER_SESSION_CLOSED',
+    entity_type: 'REGISTER_SESSION',
+    entity_id: String(session_id),
+    after: {
+      session_number: closedSession.session_number,
+      counted_cash: closedSession.counted_cash,
+      expected_cash: closedSession.expected_cash,
+      difference: closedSession.difference,
+      status: 'CLOSED'
+    }
+  });
 
   res.json({
     ...closedSession,

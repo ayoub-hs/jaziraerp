@@ -4,7 +4,9 @@ import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { calculateBatchRequirements, ProductionValidationError } from '../services/costingService.js';
-import { requireFinitePositive, ValidationError } from '../utils/validation.js';
+import { requireFinitePositive, requirePastTimestamp, ValidationError } from '../utils/validation.js';
+import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const productionRouter = Router();
 
@@ -66,7 +68,7 @@ productionRouter.post('/batches', (req: Request, res: Response) => {
     units_produced,
     batch_volume,
     batch_volume_liters,
-    date = new Date().toISOString(),
+    date: rawDate = new Date().toISOString(),
     notes = '',
     batch_number
   } = req.body;
@@ -100,6 +102,24 @@ productionRouter.post('/batches', (req: Request, res: Response) => {
   }
 
   const db = getDb();
+  let date: string;
+  try {
+    date = requirePastTimestamp(rawDate, 'date du lot') ?? new Date().toISOString();
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+    return;
+  }
+
+  try {
+    ensurePeriodOpen(db, date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
+
   const formulation: any = db.prepare('SELECT * FROM formulations WHERE id = ?').get(formulation_id);
   if (!formulation) {
     res.status(404).json({ error: 'Formulation not found' });
@@ -255,6 +275,23 @@ productionRouter.post('/batches', (req: Request, res: Response) => {
     JOIN raw_materials rm ON mc.material_id = rm.id
     WHERE mc.batch_id = ?
   `).all(batchId);
+
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'PRODUCTION_BATCH_CREATED',
+    entity_type: 'PRODUCTION_BATCH',
+    entity_id: batchId,
+    after: {
+      id: batchId,
+      batch_number: finalBatchNumber,
+      date,
+      formulation_id,
+      target_product_id,
+      units_produced: batchRequirements.targetOutputUnits,
+      batch_volume: batchRequirements.batchVolume,
+      total_batch_cost: batchRequirements.totalBatchCost,
+      cost_per_unit: batchRequirements.costPerUnit
+    }
+  });
 
   res.status(201).json({
     ...createdBatch,

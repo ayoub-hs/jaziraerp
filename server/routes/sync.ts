@@ -801,6 +801,16 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           failMovement(err.message);
           return;
         }
+
+        try {
+          ensurePeriodOpen(db, movDate);
+        } catch (err) {
+          if (err instanceof FiscalPeriodError) {
+            failMovement(err.message);
+            return;
+          }
+          throw err;
+        }
         const movSession: any = payload.session_id
           ? db.prepare('SELECT id, status FROM register_sessions WHERE id = ?').get(payload.session_id)
           : null;
@@ -903,6 +913,16 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         } catch (err: any) {
           failContainer(err.message);
           return;
+        }
+
+        try {
+          ensurePeriodOpen(db, containerDate);
+        } catch (err) {
+          if (err instanceof FiscalPeriodError) {
+            failContainer(err.message);
+            return;
+          }
+          throw err;
         }
 
         const customer: any = db.prepare('SELECT id FROM customers WHERE id = ?').get(customer_id);
@@ -1027,6 +1047,18 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           } catch (err: any) {
             failed.push({ temp_client_id, action_type, reason: err.message });
             return;
+          }
+        }
+
+        if (stock_delta !== undefined || stock_quantity !== undefined) {
+          try {
+            ensurePeriodOpen(db, movementDate);
+          } catch (err) {
+            if (err instanceof FiscalPeriodError) {
+              failed.push({ temp_client_id, action_type, reason: err.message });
+              return;
+            }
+            throw err;
           }
         }
 
