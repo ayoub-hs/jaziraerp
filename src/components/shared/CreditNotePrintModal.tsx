@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { X, Printer, FileText, AlertCircle } from 'lucide-react';
+import { X, Printer, FileText, AlertCircle, Ban } from 'lucide-react';
 import type { CreditNote } from '../../types/index.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { DocumentCancelModal } from './DocumentCancelModal.js';
+import { isAdminAuthenticated } from '../../services/adminSession.js';
 
 interface CreditNotePrintModalProps {
   isOpen: boolean;
@@ -28,6 +30,8 @@ export const CreditNotePrintModal: React.FC<CreditNotePrintModalProps> = ({
   const [note, setNote] = useState<CreditNote | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     if (!isOpen || !creditNoteId) {
@@ -55,21 +59,37 @@ export const CreditNotePrintModal: React.FC<CreditNotePrintModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, creditNoteId]);
+  }, [isOpen, creditNoteId, refreshKey]);
 
   if (!isOpen) return null;
 
   const taxLines = (note?.tax_breakdown || []).filter(component => component.kind === 'VAT');
 
   return (
+    <>
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 print:static print:block print:bg-white print:p-0">
       <div className="bg-surface-container text-on-surface rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto border border-surface-container-highest/60 print:max-w-none print:max-h-none print:overflow-visible print:border-0 print:shadow-none print:bg-white">
         <div className="flex items-center justify-between px-5 py-3 border-b border-surface-container-highest/60 print:hidden">
           <h2 className="text-sm font-black flex items-center gap-2">
             <FileText className="w-4 h-4 text-emerald-400" />
             Avoir {note?.credit_note_number || ''}
+            {note?.status === 'CANCELLED' && (
+              <span className="px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[10px] uppercase">
+                Annulé
+              </span>
+            )}
           </h2>
           <div className="flex items-center gap-2">
+            {isAdminAuthenticated() && note?.status === 'ISSUED' && (
+              <button
+                type="button"
+                onClick={() => setCancelOpen(true)}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-bold flex items-center gap-1.5 hover:bg-rose-500/20"
+              >
+                <Ban className="w-4 h-4" />
+                Annuler l’avoir
+              </button>
+            )}
             <button
               type="button"
               onClick={() => window.print()}
@@ -116,6 +136,12 @@ export const CreditNotePrintModal: React.FC<CreditNotePrintModalProps> = ({
                 <div>Facture d’origine : <span className="font-mono font-bold">{note.original_document_ref}</span></div>
               </div>
             </div>
+
+            {note.status === 'CANCELLED' && (
+              <div className="border-2 border-rose-700 bg-rose-50 text-rose-800 p-3 text-center font-black uppercase tracking-widest">
+                Avoir annulé — {note.cancellation_reason || 'sans motif'}
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-6">
               <div>
@@ -204,5 +230,25 @@ export const CreditNotePrintModal: React.FC<CreditNotePrintModalProps> = ({
         )}
       </div>
     </div>
+
+    <DocumentCancelModal
+      isOpen={cancelOpen}
+      title="Annuler l’avoir"
+      documentNumber={note?.credit_note_number || ''}
+      warning="L’avoir reste archivé avec son numéro. L’annulation ne supprime ni le remboursement ni le mouvement de stock déjà enregistrés."
+      onClose={() => setCancelOpen(false)}
+      onConfirm={async reason => {
+        if (!note) return;
+        const res = await fetch(`/api/credit-notes/${note.id}/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Annulation de l’avoir impossible.');
+        setRefreshKey(key => key + 1);
+      }}
+    />
+    </>
   );
 };

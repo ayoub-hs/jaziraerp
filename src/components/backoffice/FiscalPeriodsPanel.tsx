@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Calendar, Lock, Unlock, FileText, AlertTriangle, RefreshCw } from 'lucide-react';
+import { Calendar, Lock, Unlock, FileText, AlertTriangle, RefreshCw, Archive } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
 
 interface FiscalPeriod {
@@ -132,6 +132,35 @@ export const FiscalPeriodsPanel: React.FC = () => {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Calcul retenue impossible.');
       setWithholdingReport(data);
+    } catch (err: any) {
+      showMessage(err.message, 'error');
+    } finally {
+      setReportLoading(false);
+    }
+  };
+
+  const runLegalArchive = async () => {
+    setReportLoading(true);
+    try {
+      const [y, m] = reportMonth.split('-').map(Number);
+      const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+      const from = `${reportMonth}-01`;
+      const to = `${reportMonth}-${String(lastDay).padStart(2, '0')}`;
+      const res = await fetch(`/api/exports/legal-archive?from=${from}&to=${to}`);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Génération de l’archive impossible.');
+      }
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = `archive-legale-${from.replace(/-/g, '')}-${to.replace(/-/g, '')}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      showMessage(`Archive légale générée pour ${reportMonth}.`);
     } catch (err: any) {
       showMessage(err.message, 'error');
     } finally {
@@ -279,6 +308,15 @@ export const FiscalPeriodsPanel: React.FC = () => {
             className="min-h-[44px] px-4 rounded-xl border border-surface-container-highest/60 text-xs font-bold text-on-surface disabled:opacity-50"
           >
             Déclaration retenue
+          </button>
+          <button
+            type="button"
+            onClick={() => void runLegalArchive()}
+            disabled={reportLoading}
+            className="min-h-[44px] px-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs font-bold text-emerald-300 disabled:opacity-50 inline-flex items-center gap-1.5"
+          >
+            <Archive className="w-4 h-4" />
+            Archive légale
           </button>
         </div>
 

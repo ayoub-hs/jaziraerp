@@ -584,6 +584,10 @@ CREATE TABLE IF NOT EXISTS sales (
     tax_breakdown_json TEXT,
     invoice_number TEXT UNIQUE,
     invoice_issued_at TEXT,
+    invoice_status TEXT NOT NULL DEFAULT 'NONE' CHECK (invoice_status IN ('NONE', 'ISSUED', 'CANCELLED')),
+    invoice_cancelled_at TEXT,
+    invoice_cancelled_by TEXT,
+    invoice_cancellation_reason TEXT,
     created_at TEXT NOT NULL
 );
 
@@ -659,6 +663,9 @@ CREATE TABLE IF NOT EXISTS credit_notes (
     shop_phone TEXT,
     shop_tax_id TEXT,
     status TEXT NOT NULL DEFAULT 'ISSUED' CHECK (status IN ('ISSUED', 'CANCELLED')),
+    cancelled_at TEXT,
+    cancelled_by TEXT,
+    cancellation_reason TEXT,
     created_at TEXT NOT NULL
 );
 
@@ -681,6 +688,10 @@ CREATE TABLE IF NOT EXISTS delivery_notes (
     id TEXT PRIMARY KEY,
     sale_id TEXT NOT NULL UNIQUE REFERENCES sales(id) ON DELETE CASCADE,
     number TEXT NOT NULL UNIQUE,
+    status TEXT NOT NULL DEFAULT 'ISSUED' CHECK (status IN ('ISSUED', 'CANCELLED')),
+    cancelled_at TEXT,
+    cancelled_by TEXT,
+    cancellation_reason TEXT,
     created_at TEXT NOT NULL
 );
 

@@ -34,6 +34,8 @@ export const ShopSettingsPanel: React.FC = () => {
   const [receiptLegalMentions, setReceiptLegalMentions] = useState('');
   const [invoiceLegalMentions, setInvoiceLegalMentions] = useState('');
   const [deliveryNoteLegalMentions, setDeliveryNoteLegalMentions] = useState('');
+  const [documentRetentionYears, setDocumentRetentionYears] = useState('');
+  const [documentRetentionNote, setDocumentRetentionNote] = useState('');
   const [defaultRetailMarkup, setDefaultRetailMarkup] = useState('');
   const [defaultWholesaleMarkup, setDefaultWholesaleMarkup] = useState('');
   const [enabledModules, setEnabledModules] = useState<ERPModule[]>(() => getEnabledModules());
@@ -100,6 +102,8 @@ export const ShopSettingsPanel: React.FC = () => {
       setReceiptLegalMentions(cached.receipt_legal_mentions || '');
       setInvoiceLegalMentions(cached.invoice_legal_mentions || '');
       setDeliveryNoteLegalMentions(cached.delivery_note_legal_mentions || '');
+      setDocumentRetentionYears(cached.document_retention_years || '');
+      setDocumentRetentionNote(cached.document_retention_note || '');
       setWithholdingAgent(cached.withholding_agent === '1');
       setDefaultRetailMarkup(cached.default_retail_markup_percent || '');
       setDefaultWholesaleMarkup(cached.default_wholesale_markup_percent || '');
@@ -115,6 +119,8 @@ export const ShopSettingsPanel: React.FC = () => {
         setReceiptLegalMentions(data.receipt_legal_mentions || '');
         setInvoiceLegalMentions(data.invoice_legal_mentions || '');
         setDeliveryNoteLegalMentions(data.delivery_note_legal_mentions || '');
+        setDocumentRetentionYears(data.document_retention_years || '');
+        setDocumentRetentionNote(data.document_retention_note || '');
         setWithholdingAgent(data.withholding_agent === '1');
         setDefaultRetailMarkup(data.default_retail_markup_percent || '');
         setDefaultWholesaleMarkup(data.default_wholesale_markup_percent || '');
@@ -201,6 +207,8 @@ export const ShopSettingsPanel: React.FC = () => {
         receipt_legal_mentions: receiptLegalMentions,
         invoice_legal_mentions: invoiceLegalMentions,
         delivery_note_legal_mentions: deliveryNoteLegalMentions,
+        document_retention_years: documentRetentionYears,
+        document_retention_note: documentRetentionNote,
         default_retail_markup_percent: defaultRetailMarkup,
         default_wholesale_markup_percent: defaultWholesaleMarkup,
         withholding_agent: withholdingAgent ? '1' : '0',
@@ -644,6 +652,37 @@ export const ShopSettingsPanel: React.FC = () => {
                 disabled={isLoading || isSaving}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-xs font-medium text-on-surface bg-surface-container-high disabled:opacity-50"
               />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                  Conservation (années)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={99}
+                  value={documentRetentionYears}
+                  onChange={e => setDocumentRetentionYears(e.target.value)}
+                  placeholder="À valider"
+                  disabled={isLoading || isSaving}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-xs font-medium text-on-surface bg-surface-container-high disabled:opacity-50"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                  Note de conservation
+                </label>
+                <input
+                  type="text"
+                  maxLength={500}
+                  value={documentRetentionNote}
+                  onChange={e => setDocumentRetentionNote(e.target.value)}
+                  placeholder="Ex: durée à confirmer par l’expert-comptable"
+                  disabled={isLoading || isSaving}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-xs font-medium text-on-surface bg-surface-container-high disabled:opacity-50"
+                />
+              </div>
             </div>
           </div>
         </div>

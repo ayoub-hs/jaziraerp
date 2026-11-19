@@ -40,6 +40,8 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       receipt_legal_mentions: '',
       invoice_legal_mentions: '',
       delivery_note_legal_mentions: '',
+      document_retention_years: '',
+      document_retention_note: '',
       enabled_modules: expect.any(String)
     });
   });
@@ -81,6 +83,8 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       receipt_legal_mentions: '',
       invoice_legal_mentions: '',
       delivery_note_legal_mentions: '',
+      document_retention_years: '',
+      document_retention_note: '',
       enabled_modules: expect.any(String)
     });
 
@@ -110,6 +114,8 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       receipt_legal_mentions: '',
       invoice_legal_mentions: '',
       delivery_note_legal_mentions: '',
+      document_retention_years: '',
+      document_retention_note: '',
       enabled_modules: expect.any(String)
     });
   });

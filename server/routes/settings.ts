@@ -33,6 +33,8 @@ const MAX_LENGTHS: Record<string, number> = {
   receipt_legal_mentions: 500,
   invoice_legal_mentions: 1000,
   delivery_note_legal_mentions: 1000,
+  document_retention_years: 4,
+  document_retention_note: 500,
   enabled_modules: 1000
 };
 
@@ -59,6 +61,8 @@ const WHITELIST_KEYS = [
   'receipt_legal_mentions',
   'invoice_legal_mentions',
   'delivery_note_legal_mentions',
+  'document_retention_years',
+  'document_retention_note',
   'enabled_modules'
 ] as const;
 
@@ -85,13 +89,15 @@ export interface ShopSettings {
   receipt_legal_mentions: string;
   invoice_legal_mentions: string;
   delivery_note_legal_mentions: string;
+  document_retention_years: string;
+  document_retention_note: string;
   enabled_modules: string;
 }
 
 export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   const rows: any[] = db.prepare(`
     SELECT key, value FROM settings 
-    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'withholding_agent', 'legal_form', 'taxpayer_category', 'tax_residence', 'activity', 'email', 'fiscal_year_start_month', 'vat_regime', 'default_sale_tax_profile_id', 'default_purchase_tax_profile_id', 'receipt_legal_mentions', 'invoice_legal_mentions', 'delivery_note_legal_mentions', 'enabled_modules')
+    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'withholding_agent', 'legal_form', 'taxpayer_category', 'tax_residence', 'activity', 'email', 'fiscal_year_start_month', 'vat_regime', 'default_sale_tax_profile_id', 'default_purchase_tax_profile_id', 'receipt_legal_mentions', 'invoice_legal_mentions', 'delivery_note_legal_mentions', 'document_retention_years', 'document_retention_note', 'enabled_modules')
   `).all();
 
   const settings: ShopSettings = {
@@ -117,6 +123,8 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     receipt_legal_mentions: '',
     invoice_legal_mentions: '',
     delivery_note_legal_mentions: '',
+    document_retention_years: '',
+    document_retention_note: '',
     enabled_modules: JSON.stringify(SHIPPED_MODULES)
   };
 

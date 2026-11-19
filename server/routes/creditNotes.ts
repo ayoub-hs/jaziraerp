@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { getDb } from '../db/index.js';
 import { normalizeFilterDay } from '../utils/businessDate.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const creditNotesRouter = Router();
 // An avoir is an issued legal document; reading it is an admin action.
@@ -50,6 +51,55 @@ creditNotesRouter.get('/', (req: Request, res: Response) => {
     res.json(rows.map(row => ({ ...row, tax_breakdown: parseBreakdown(row.tax_breakdown_json) })));
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Erreur lors de la récupération des avoirs.' });
+  }
+});
+
+// POST /api/credit-notes/:id/cancel - void an issued avoir without deleting it
+creditNotesRouter.post('/:id/cancel', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const reason = String(req.body?.reason || '').trim();
+    if (reason.length < 3) {
+      res.status(400).json({ error: 'Le motif d’annulation est obligatoire (3 caractères minimum).' });
+      return;
+    }
+
+    const note: any = db.prepare('SELECT * FROM credit_notes WHERE id = ?').get(req.params.id);
+    if (!note) {
+      res.status(404).json({ error: 'Avoir introuvable.' });
+      return;
+    }
+    if (note.status === 'CANCELLED') {
+      res.status(409).json({ error: 'Cet avoir est déjà annulé.' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    db.prepare(`
+      UPDATE credit_notes
+      SET status = 'CANCELLED',
+          cancelled_at = ?,
+          cancelled_by = ?,
+          cancellation_reason = ?
+      WHERE id = ?
+    `).run(now, req.auth?.cashier_name || 'Administrateur', reason, note.id);
+
+    const updated: any = db.prepare('SELECT * FROM credit_notes WHERE id = ?').get(note.id);
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'CREDIT_NOTE_CANCELLED',
+      entity_type: 'CREDIT_NOTE',
+      entity_id: note.id,
+      before: note,
+      after: updated,
+      metadata: { reason }
+    });
+
+    res.json({
+      ...updated,
+      tax_breakdown: parseBreakdown(updated.tax_breakdown_json)
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors de l’annulation de l’avoir.' });
   }
 });
 

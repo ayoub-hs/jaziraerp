@@ -11,6 +11,7 @@ import { allocateDiscount } from '../../shared/tax.js';
 import { getShopSettingsFromDb } from './settings.js';
 import { nextDocumentNumber, nextInvoiceNumber } from '../services/documentNumbering.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { requireAdmin } from '../middleware/adminGuard.js';
 import {
   SaleError,
   createSale,
@@ -193,7 +194,7 @@ salesRouter.post('/:id/invoice', (req: Request, res: Response) => {
           const invoiceNumber = nextInvoiceNumber(db, year);
           db.prepare(`
             UPDATE sales
-            SET invoice_number = ?, invoice_issued_at = ?
+            SET invoice_number = ?, invoice_issued_at = ?, invoice_status = 'ISSUED'
             WHERE id = ? AND invoice_number IS NULL
           `).run(invoiceNumber, new Date().toISOString(), current.id);
           return findSale();
@@ -223,6 +224,60 @@ salesRouter.post('/:id/invoice', (req: Request, res: Response) => {
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Erreur lors de l’émission de la facture.' });
   }
+});
+
+// POST /api/sales/:id/invoice/cancel - cancel an issued invoice without reusing its number
+salesRouter.post('/:id/invoice/cancel', requireAdmin, (req: Request, res: Response) => {
+  const db = getDb();
+  const reason = String(req.body?.reason || '').trim();
+  if (reason.length < 3) {
+    res.status(400).json({ error: 'Le motif d’annulation est obligatoire (3 caractères minimum).' });
+    return;
+  }
+
+  const sale: any = db.prepare(`
+    SELECT id, receipt_number, invoice_number, invoice_issued_at, invoice_status
+    FROM sales WHERE id = ? OR receipt_number = ?
+  `).get(req.params.id, req.params.id);
+  if (!sale) {
+    res.status(404).json({ error: 'Vente introuvable.' });
+    return;
+  }
+  if (!sale.invoice_number) {
+    res.status(400).json({ error: 'Aucune facture n’a été émise pour cette vente.' });
+    return;
+  }
+  if (sale.invoice_status === 'CANCELLED') {
+    res.status(409).json({ error: 'Cette facture est déjà annulée.' });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  db.prepare(`
+    UPDATE sales
+    SET invoice_status = 'CANCELLED',
+        invoice_cancelled_at = ?,
+        invoice_cancelled_by = ?,
+        invoice_cancellation_reason = ?
+    WHERE id = ?
+  `).run(now, req.auth?.cashier_name || 'Administrateur', reason, sale.id);
+
+  const updated: any = db.prepare(`
+    SELECT id, receipt_number, invoice_number, invoice_issued_at, invoice_status,
+      invoice_cancelled_at, invoice_cancelled_by, invoice_cancellation_reason
+    FROM sales WHERE id = ?
+  `).get(sale.id);
+
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'INVOICE_CANCELLED',
+    entity_type: 'SALE',
+    entity_id: sale.id,
+    before: sale,
+    after: updated,
+    metadata: { reason }
+  });
+
+  res.json(updated);
 });
 
 // GET /api/sales/:id - get single sale with full receipt & A4 invoice breakdown
@@ -404,6 +459,52 @@ salesRouter.get('/:id/delivery-note', (req: Request, res: Response) => {
   }
 
   res.json(note);
+});
+
+// POST /api/sales/:id/delivery-note/cancel - void a delivery note, keeping its number
+salesRouter.post('/:id/delivery-note/cancel', requireAdmin, (req: Request, res: Response) => {
+  const db = getDb();
+  const reason = String(req.body?.reason || '').trim();
+  if (reason.length < 3) {
+    res.status(400).json({ error: 'Le motif d’annulation est obligatoire (3 caractères minimum).' });
+    return;
+  }
+
+  const sale: any = db.prepare('SELECT id, receipt_number FROM sales WHERE id = ?').get(req.params.id);
+  if (!sale) {
+    res.status(404).json({ error: 'Vente introuvable.' });
+    return;
+  }
+  const note: any = db.prepare('SELECT * FROM delivery_notes WHERE sale_id = ?').get(sale.id);
+  if (!note) {
+    res.status(404).json({ error: 'Bon de livraison introuvable.' });
+    return;
+  }
+  if (note.status === 'CANCELLED') {
+    res.status(409).json({ error: 'Ce bon de livraison est déjà annulé.' });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  db.prepare(`
+    UPDATE delivery_notes
+    SET status = 'CANCELLED',
+        cancelled_at = ?,
+        cancelled_by = ?,
+        cancellation_reason = ?
+    WHERE id = ?
+  `).run(now, req.auth?.cashier_name || 'Administrateur', reason, note.id);
+
+  const updated: any = db.prepare('SELECT * FROM delivery_notes WHERE id = ?').get(note.id);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'DELIVERY_NOTE_CANCELLED',
+    entity_type: 'DELIVERY_NOTE',
+    entity_id: note.id,
+    before: note,
+    after: updated,
+    metadata: { reason }
+  });
+  res.json(updated);
 });
 
 // POST /api/sales - process POS checkout with split tender, wallet validation, and drawer kick

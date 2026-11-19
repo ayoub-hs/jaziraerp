@@ -175,6 +175,13 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('sales', 'tax_breakdown_json', 'TEXT');
   ensureColumn('sales', 'invoice_number', 'TEXT');
   ensureColumn('sales', 'invoice_issued_at', 'TEXT');
+  ensureColumn('sales', 'invoice_status', "TEXT NOT NULL DEFAULT 'NONE'");
+  ensureColumn('sales', 'invoice_cancelled_at', 'TEXT');
+  ensureColumn('sales', 'invoice_cancelled_by', 'TEXT');
+  ensureColumn('sales', 'invoice_cancellation_reason', 'TEXT');
+  ensureColumn('credit_notes', 'cancelled_at', 'TEXT');
+  ensureColumn('credit_notes', 'cancelled_by', 'TEXT');
+  ensureColumn('credit_notes', 'cancellation_reason', 'TEXT');
   ensureColumn('sale_items', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
   ensureColumn('sale_items', 'discount_allocated', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('sale_items', 'net_total', 'REAL');
@@ -356,6 +363,19 @@ export function getDb(customPath?: string): DatabaseType {
       CREATE INDEX IF NOT EXISTS idx_client_orders_customer ON client_orders(customer_id);
       CREATE INDEX IF NOT EXISTS idx_client_order_items_order ON client_order_items(order_id);
     `);
+    ensureColumn('delivery_notes', 'status', "TEXT NOT NULL DEFAULT 'ISSUED'");
+    ensureColumn('delivery_notes', 'cancelled_at', 'TEXT');
+    ensureColumn('delivery_notes', 'cancelled_by', 'TEXT');
+    ensureColumn('delivery_notes', 'cancellation_reason', 'TEXT');
+    try {
+      db.prepare(`
+        UPDATE sales
+        SET invoice_status = 'ISSUED'
+        WHERE invoice_number IS NOT NULL AND invoice_status = 'NONE'
+      `).run();
+    } catch {
+      // Ignore during a partial upgrade; the next boot retries.
+    }
     // One open session per counter, enforced at the DB level so concurrent
     // POST /api/register/open calls cannot both succeed (check-then-insert race).
     // Pre-existing duplicate OPENs (from before the index) are reconciled first:

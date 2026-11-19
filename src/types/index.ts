@@ -343,6 +343,10 @@ export interface SaleSummary {
   id: string;
   receipt_number: string;
   invoice_number?: string | null;
+  invoice_status?: 'NONE' | 'ISSUED' | 'CANCELLED';
+  invoice_cancelled_at?: string | null;
+  invoice_cancelled_by?: string | null;
+  invoice_cancellation_reason?: string | null;
   session_id?: string | null;
   date: string;
   customer_id?: string | null;
@@ -402,6 +406,10 @@ export interface DeliveryNote {
   id: string;
   sale_id: string;
   number: string;
+  status?: 'ISSUED' | 'CANCELLED';
+  cancelled_at?: string | null;
+  cancelled_by?: string | null;
+  cancellation_reason?: string | null;
   created_at: string;
 }
 
@@ -558,6 +566,9 @@ export interface CreditNote {
   shop_phone?: string | null;
   shop_tax_id?: string | null;
   status: 'ISSUED' | 'CANCELLED';
+  cancelled_at?: string | null;
+  cancelled_by?: string | null;
+  cancellation_reason?: string | null;
   created_at: string;
   items?: CreditNoteItem[];
 }

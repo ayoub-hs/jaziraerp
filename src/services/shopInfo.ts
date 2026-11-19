@@ -23,6 +23,8 @@ export interface ShopInfo {
   receipt_legal_mentions?: string;
   invoice_legal_mentions?: string;
   delivery_note_legal_mentions?: string;
+  document_retention_years?: string;
+  document_retention_note?: string;
   enabled_modules?: string;
 }
 

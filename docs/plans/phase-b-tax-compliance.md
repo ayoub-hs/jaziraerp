@@ -151,7 +151,7 @@ hash verification and the status lifecycle are covered by tests.
 
 ### B6 — Documents, numbering and credit notes
 
-**Status:** credit notes, invoice numbering and configurable legal mentions implemented; policy/retention still open.
+**Status:** credit notes, invoice numbering, configurable legal mentions, cancellation and archive export implemented; legal policy/retention still open.
 
 - Every refund atomically creates a numbered avoir (`AV-YYYYMMDD-XXXX`) with a
   frozen snapshot of the shop, customer, original document reference, refund
@@ -167,12 +167,23 @@ hash verification and the status lifecycle are covered by tests.
 - Thermal receipt footers use the configured receipt mentions.
 - The avoir is printable on pure white A4 and accessible from the refund
   history.
-- Receipt, invoice and BL numbering policy, cancellation, retention and
-  e-invoicing remain open (register E1–E9).
+- Admin-only cancellation preserves the document number: invoices, BLs and
+  avoirs get `CANCELLED`, a reason, actor and timestamp, an audit entry, and a
+  printed “ANNULÉ” banner. Nothing is deleted or renumbered. Cancelling an
+  avoir does not reverse the refund; cancelling a BL does not reissue one.
+- `GET /api/exports/legal-archive?from=&to=` produces a reproducible JSON
+  bundle (documents, TEJ snapshots, fiscal periods, audit entries, manifest and
+  SHA-256). The fiscal panel exposes **Archive légale**.
+- Retention years/note are configurable settings used only in the archive
+  manifest; no automatic deletion.
+- Receipt, invoice and BL numbering policy, retention duration and e-invoicing
+  remain open (register E1–E9).
 
 **Acceptance:** a partial refund produces one avoir referencing the original
 receipt with exact tax reversal; an invoice number is issued once and reused;
-configured mentions appear on A4/thermal documents and stay white in print.
+configured mentions appear on A4/thermal documents and stay white in print;
+invoice/BL/avoir cancellation keeps the number and writes an audit entry; the
+archive hash recomputes from its payload.
 
 ### B7 — Fiscal year and reports
 

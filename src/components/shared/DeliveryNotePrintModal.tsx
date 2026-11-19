@@ -203,6 +203,12 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
                   </div>
                 </div>
 
+                {deliveryNote?.status === 'CANCELLED' && (
+                  <div className="border-2 border-rose-700 bg-rose-50 text-rose-800 p-3 text-center font-black uppercase tracking-widest mb-6">
+                    Bon de livraison annulé — {deliveryNote.cancellation_reason || 'sans motif'}
+                  </div>
+                )}
+
                 {/* Recipient Box */}
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-6">
                   <span className="text-xs font-bold text-slate-600 uppercase tracking-wider block mb-1">

@@ -11,11 +11,13 @@ import {
   Filter,
   RefreshCw,
   Plus,
-  Truck
+  Truck,
+  Ban
 } from 'lucide-react';
 import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 import { RefundModal } from '../shared/RefundModal.js';
 import { CreditNotePrintModal } from '../shared/CreditNotePrintModal.js';
+import { DocumentCancelModal } from '../shared/DocumentCancelModal.js';
 import { isAdminAuthenticated } from '../../services/adminSession.js';
 import { DateInput } from '../shared/DateInput.js';
 
@@ -56,6 +58,10 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
   // Refund Modal
   const [refundModalSaleId, setRefundModalSaleId] = useState<string | null>(null);
   const [creditNoteId, setCreditNoteId] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<{
+    type: 'INVOICE' | 'DELIVERY_NOTE';
+    number: string;
+  } | null>(null);
 
   const fetchSales = async (currentOffset = 0, append = false) => {
     if (isFetchingRef.current) return;
@@ -139,6 +145,23 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
     if (selectedSaleId) {
       handleOpenDetail({ id: selectedSaleId });
     }
+  };
+
+  const handleCancelDocument = async (reason: string) => {
+    if (!saleDetail || !cancelTarget) return;
+    const endpoint = cancelTarget.type === 'INVOICE'
+      ? `/api/sales/${saleDetail.id}/invoice/cancel`
+      : `/api/sales/${saleDetail.id}/delivery-note/cancel`;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Annulation impossible.');
+    setCancelTarget(null);
+    fetchSales(0, false);
+    await handleOpenDetail({ id: saleDetail.id });
   };
 
   return (
@@ -421,6 +444,23 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                     </div>
                   </div>
 
+                  {(saleDetail.invoice_status === 'CANCELLED' || saleDetail.delivery_note?.status === 'CANCELLED') && (
+                    <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300 space-y-1">
+                      {saleDetail.invoice_status === 'CANCELLED' && (
+                        <div>
+                          Facture <span className="font-mono font-bold">{saleDetail.invoice_number}</span> annulée
+                          {saleDetail.invoice_cancellation_reason ? ` — ${saleDetail.invoice_cancellation_reason}` : ''}.
+                        </div>
+                      )}
+                      {saleDetail.delivery_note?.status === 'CANCELLED' && (
+                        <div>
+                          Bon de livraison <span className="font-mono font-bold">{saleDetail.delivery_note.number}</span> annulé
+                          {saleDetail.delivery_note.cancellation_reason ? ` — ${saleDetail.delivery_note.cancellation_reason}` : ''}.
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Line Items Table */}
                   <div>
                     <h4 className="font-bold text-on-surface mb-2">Articles ({saleDetail.items?.length || 0})</h4>
@@ -542,6 +582,26 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                     <span>Bon de Livraison</span>
                   </button>
                 )}
+                {isAdminAuthenticated() && saleDetail?.invoice_number && saleDetail.invoice_status !== 'CANCELLED' && (
+                  <button
+                    type="button"
+                    onClick={() => setCancelTarget({ type: 'INVOICE', number: saleDetail.invoice_number })}
+                    className="min-h-[44px] px-3 py-1.5 bg-rose-500/10 border border-rose-500/30 text-rose-300 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer hover:bg-rose-500/20"
+                  >
+                    <Ban className="w-3.5 h-3.5" />
+                    <span>Annuler facture</span>
+                  </button>
+                )}
+                {isAdminAuthenticated() && saleDetail?.delivery_note && saleDetail.delivery_note.status !== 'CANCELLED' && (
+                  <button
+                    type="button"
+                    onClick={() => setCancelTarget({ type: 'DELIVERY_NOTE', number: saleDetail.delivery_note.number })}
+                    className="min-h-[44px] px-3 py-1.5 bg-rose-500/10 border border-rose-500/30 text-rose-300 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer hover:bg-rose-500/20"
+                  >
+                    <Ban className="w-3.5 h-3.5" />
+                    <span>Annuler BL</span>
+                  </button>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
@@ -576,6 +636,19 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
         onClose={() => setRefundModalSaleId(null)}
         onRefundCompleted={handleRefundSuccess}
         initialSaleId={refundModalSaleId}
+      />
+
+      <DocumentCancelModal
+        isOpen={Boolean(cancelTarget)}
+        title={cancelTarget?.type === 'INVOICE' ? 'Annuler la facture' : 'Annuler le bon de livraison'}
+        documentNumber={cancelTarget?.number || ''}
+        warning={
+          cancelTarget?.type === 'INVOICE'
+            ? 'La facture reste archivée avec son numéro. Une correction ultérieure doit passer par un avoir/remboursement ; le numéro ne sera jamais réutilisé.'
+            : 'Le bon de livraison reste archivé avec son numéro. Aucun nouveau BL ne sera réémis automatiquement pour cette vente.'
+        }
+        onClose={() => setCancelTarget(null)}
+        onConfirm={handleCancelDocument}
       />
 
       {/* Credit note (avoir) printable document */}
