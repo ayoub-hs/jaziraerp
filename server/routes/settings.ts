@@ -30,6 +30,9 @@ const MAX_LENGTHS: Record<string, number> = {
   vat_regime: 40,
   default_sale_tax_profile_id: 64,
   default_purchase_tax_profile_id: 64,
+  receipt_legal_mentions: 500,
+  invoice_legal_mentions: 1000,
+  delivery_note_legal_mentions: 1000,
   enabled_modules: 1000
 };
 
@@ -53,6 +56,9 @@ const WHITELIST_KEYS = [
   'vat_regime',
   'default_sale_tax_profile_id',
   'default_purchase_tax_profile_id',
+  'receipt_legal_mentions',
+  'invoice_legal_mentions',
+  'delivery_note_legal_mentions',
   'enabled_modules'
 ] as const;
 
@@ -76,13 +82,16 @@ export interface ShopSettings {
   vat_regime: string;
   default_sale_tax_profile_id: string;
   default_purchase_tax_profile_id: string;
+  receipt_legal_mentions: string;
+  invoice_legal_mentions: string;
+  delivery_note_legal_mentions: string;
   enabled_modules: string;
 }
 
 export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   const rows: any[] = db.prepare(`
     SELECT key, value FROM settings 
-    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'withholding_agent', 'legal_form', 'taxpayer_category', 'tax_residence', 'activity', 'email', 'fiscal_year_start_month', 'vat_regime', 'default_sale_tax_profile_id', 'default_purchase_tax_profile_id', 'enabled_modules')
+    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'withholding_agent', 'legal_form', 'taxpayer_category', 'tax_residence', 'activity', 'email', 'fiscal_year_start_month', 'vat_regime', 'default_sale_tax_profile_id', 'default_purchase_tax_profile_id', 'receipt_legal_mentions', 'invoice_legal_mentions', 'delivery_note_legal_mentions', 'enabled_modules')
   `).all();
 
   const settings: ShopSettings = {
@@ -105,6 +114,9 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     vat_regime: '',
     default_sale_tax_profile_id: '',
     default_purchase_tax_profile_id: '',
+    receipt_legal_mentions: '',
+    invoice_legal_mentions: '',
+    delivery_note_legal_mentions: '',
     enabled_modules: JSON.stringify(SHIPPED_MODULES)
   };
 

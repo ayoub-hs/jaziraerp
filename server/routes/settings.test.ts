@@ -37,6 +37,9 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       vat_regime: '',
       default_sale_tax_profile_id: 'tax-profile-sale-standard',
       default_purchase_tax_profile_id: '',
+      receipt_legal_mentions: '',
+      invoice_legal_mentions: '',
+      delivery_note_legal_mentions: '',
       enabled_modules: expect.any(String)
     });
   });
@@ -75,6 +78,9 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       vat_regime: '',
       default_sale_tax_profile_id: 'tax-profile-sale-standard',
       default_purchase_tax_profile_id: '',
+      receipt_legal_mentions: '',
+      invoice_legal_mentions: '',
+      delivery_note_legal_mentions: '',
       enabled_modules: expect.any(String)
     });
 
@@ -101,6 +107,9 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       vat_regime: '',
       default_sale_tax_profile_id: 'tax-profile-sale-standard',
       default_purchase_tax_profile_id: '',
+      receipt_legal_mentions: '',
+      invoice_legal_mentions: '',
+      delivery_note_legal_mentions: '',
       enabled_modules: expect.any(String)
     });
   });
@@ -175,6 +184,23 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       .put('/api/settings/shop')
       .send({ enabled_modules: [] });
     expect(after.status).toBe(401);
+  });
+
+  it('b) stores document legal mentions without approving them', async () => {
+    const res = await request(app)
+      .put('/api/settings/shop')
+      .send({
+        receipt_legal_mentions: 'Merci — RC 12345',
+        invoice_legal_mentions: 'SARL au capital de 10 000 DT\nRC 12345',
+        delivery_note_legal_mentions: 'Marchandises vérifiées à la livraison'
+      });
+    expect(res.status).toBe(200);
+    expect(res.body.receipt_legal_mentions).toBe('Merci — RC 12345');
+    expect(res.body.invoice_legal_mentions).toContain('capital de 10 000 DT');
+    expect(res.body.delivery_note_legal_mentions).toBe('Marchandises vérifiées à la livraison');
+
+    const getRes = await request(app).get('/api/settings/shop');
+    expect(getRes.body.invoice_legal_mentions).toContain('RC 12345');
   });
 
   it('b) forces the TEJ module when withholding_agent is enabled', async () => {

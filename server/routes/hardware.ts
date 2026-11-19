@@ -366,8 +366,13 @@ export function buildReceiptEscPosBuffer(sale: any, storeName?: string, customDb
   // Footer
   lf(2);
   push(0x1b, 0x61, 0x01); // Center
-  line('Merci de votre visite!');
-  line('Les bidons sont remboursables');
+  const receiptFooter = String(shopSettings.receipt_legal_mentions || 'Merci de votre visite!');
+  for (const rawLine of receiptFooter.split(/\r?\n/)) {
+    const clean = cleanAscii(rawLine);
+    for (let offset = 0; offset < clean.length; offset += 32) {
+      line(clean.slice(offset, offset + 32));
+    }
+  }
   lf(4);
 
   // Cut

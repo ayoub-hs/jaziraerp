@@ -181,6 +181,7 @@ real filing. Do not "fix" it by guessing operation codes or bases.
 | 2026-11-18 | B1–B9 | Implemented the per-line TTC tax mechanism, pro-rata global-discount allocation, frozen sale/refund breakdowns and rate-grouped receipts. Rates, bases, rounding and mixed-tax policy remain **UNVERIFIED**; this is an engineering implementation, not a tax opinion. | Code + tests | Engineering (provisional) |
 | 2026-11-19 | D14 / S1 | Built the official `DeclarationsRS` XML builder for issued certificates and validated a generated file against the pinned XSD (temporary copy with the archive’s duplicate tag removed). Export is labelled **BROUILLON**; TEJ portal acceptance is still untested. | Code + `xmllint` + pinned XSD | Engineering (provisional) |
 | 2026-11-19 | E4 | Every refund now creates a numbered `AV-YYYYMMDD-XXXX` avoir with shop/customer snapshots, original receipt reference and frozen tax reversal. Legal mentions, numbering policy and retention remain unsigned. | Code + refund tests | Engineering (provisional) |
+| 2026-11-19 | E1–E3 | Added atomic annual invoice numbering (`FAC-YYYY-0001`) on first print and admin-editable ticket/invoice/BL mentions. Defaults are blank; legal wording, sequences and cancellation rules remain unsigned. | Code + browser smoke | Engineering (provisional) |
 
 ## Implementation guardrails until sign-off
 

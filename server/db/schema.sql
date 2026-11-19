@@ -8,6 +8,16 @@ CREATE TABLE IF NOT EXISTS settings (
     value TEXT NOT NULL
 );
 
+-- Gapless document numbering by type and period. Used for legal documents that
+-- are issued on demand (invoices); receipts/refunds keep their existing flows.
+CREATE TABLE IF NOT EXISTS document_sequences (
+    document_type TEXT NOT NULL,
+    period_key TEXT NOT NULL,
+    last_number INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (document_type, period_key)
+);
+
 INSERT OR IGNORE INTO settings (key, value) VALUES 
     ('shop_name', 'Société Al Jazira SHSP'),
     ('shop_subtitle', ''),
@@ -475,6 +485,8 @@ CREATE TABLE IF NOT EXISTS sales (
     status TEXT NOT NULL CHECK (status IN ('COMPLETED', 'PARTIALLY_REFUNDED', 'FULLY_REFUNDED')),
     synced_from_client_id TEXT,
     tax_breakdown_json TEXT,
+    invoice_number TEXT UNIQUE,
+    invoice_issued_at TEXT,
     created_at TEXT NOT NULL
 );
 

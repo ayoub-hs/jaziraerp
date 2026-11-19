@@ -172,6 +172,8 @@ export function getDb(customPath?: string): DatabaseType {
   // Existing databases predate the tax profile link on products.
   ensureColumn('products', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
   ensureColumn('sales', 'tax_breakdown_json', 'TEXT');
+  ensureColumn('sales', 'invoice_number', 'TEXT');
+  ensureColumn('sales', 'invoice_issued_at', 'TEXT');
   ensureColumn('sale_items', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
   ensureColumn('sale_items', 'discount_allocated', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('sale_items', 'net_total', 'REAL');
@@ -214,6 +216,11 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('withholding_certificates', 'tej_status', "TEXT NOT NULL DEFAULT 'DRAFT'");
   ensureColumn('withholding_certificates', 'tej_filed_at', 'TEXT');
   ensureColumn('withholding_certificates', 'tej_file_hash', 'TEXT');
+  try {
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_invoice_number ON sales(invoice_number) WHERE invoice_number IS NOT NULL');
+  } catch (err) {
+    console.error('[db] Failed to create invoice number index:', err);
+  }
   seedTaxDefaults(db);
 
   // A PROCESSING idempotency row can only survive a crash: business writes and

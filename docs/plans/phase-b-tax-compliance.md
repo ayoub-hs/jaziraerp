@@ -123,21 +123,24 @@ tests now assert the official root and escaping; the UI exposes the export.
 
 ### B6 — Documents, numbering and credit notes
 
-**Status:** credit notes implemented; invoice/BL mention and numbering rules still open.
+**Status:** credit notes, invoice numbering and configurable legal mentions implemented; policy/retention still open.
 
 - Every refund atomically creates a numbered avoir (`AV-YYYYMMDD-XXXX`) with a
   frozen snapshot of the shop, customer, original document reference, refund
   totals and tax breakdown.
-- The avoir is printable on pure white A4 (`CreditNotePrintModal`) and is
-  accessible from the sale’s refund history.
-- `GET /api/credit-notes` and `GET /api/credit-notes/:id` expose the legal
-  document and its refunded lines.
-- Receipt, invoice and BL legal mentions, annual/register numbering policy,
-  cancellation and retention remain to be configured/signed (register E1–E9).
+- Invoices receive an annual, atomic `FAC-YYYY-0001` number on first print via
+  `POST /api/sales/:id/invoice`; retries return the same number.
+- Legal mentions for tickets, invoices and BLs are admin-editable settings and
+  are printed only when filled; they remain provisional until E1/E2 are signed.
+- Thermal receipt footers use the configured receipt mentions.
+- The avoir is printable on pure white A4 and accessible from the refund
+  history.
+- Receipt, invoice and BL numbering policy, cancellation, retention and
+  e-invoicing remain open (register E1–E9).
 
 **Acceptance:** a partial refund produces one avoir referencing the original
-receipt, with HT/TVA/TTC matching the refund and the exact tax reversal; the
-document is white in print and the dark theme does not leak.
+receipt with exact tax reversal; an invoice number is issued once and reused;
+configured mentions appear on A4/thermal documents and stay white in print.
 
 ### B7 — Fiscal year and reports
 

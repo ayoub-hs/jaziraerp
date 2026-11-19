@@ -1119,5 +1119,40 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
     expect(refund.refunded_tva).toBe(0.260);
     expect(JSON.parse(refund.tax_breakdown_json)).toHaveLength(2);
   });
+
+  it('issues one annual invoice number and reuses it on retry', async () => {
+    const saleRes = await request(app)
+      .post('/api/sales')
+      .send({
+        session_id: 'ses-01',
+        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        cash_paid: 3.000,
+        cash_tendered: 3.000
+      });
+    expect(saleRes.status).toBe(201);
+
+    const first = await request(app).post(`/api/sales/${saleRes.body.id}/invoice`);
+    expect(first.status).toBe(200);
+    expect(first.body.invoice_number).toMatch(/^FAC-\d{4}-0001$/);
+    expect(first.body.invoice_issued_at).toBeTruthy();
+
+    const retry = await request(app).post(`/api/sales/${saleRes.body.receipt_number}/invoice`);
+    expect(retry.status).toBe(200);
+    expect(retry.body.invoice_number).toBe(first.body.invoice_number);
+
+    const secondSale = await request(app)
+      .post('/api/sales')
+      .send({
+        session_id: 'ses-01',
+        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        cash_paid: 3.000,
+        cash_tendered: 3.000
+      });
+    expect(secondSale.status).toBe(201);
+    const second = await request(app).post(`/api/sales/${secondSale.body.id}/invoice`);
+    expect(second.status).toBe(200);
+    expect(second.body.invoice_number).toMatch(/^FAC-\d{4}-0002$/);
+    expect(second.body.invoice_number).not.toBe(first.body.invoice_number);
+  });
 });
 

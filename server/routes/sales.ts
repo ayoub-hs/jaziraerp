@@ -9,6 +9,7 @@ import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { allocateDiscount } from '../../shared/tax.js';
 import { getShopSettingsFromDb } from './settings.js';
+import { nextInvoiceNumber } from '../services/documentNumbering.js';
 import {
   SaleError,
   createSale,
@@ -146,6 +147,62 @@ function formatTaxRateLabel(rate: unknown): string {
   const percent = value * 100;
   return `${Number.isInteger(percent) ? percent : percent.toFixed(2)}%`;
 }
+
+// POST /api/sales/:id/invoice - issue (or return) the legal invoice number
+salesRouter.post('/:id/invoice', (req: Request, res: Response) => {
+  const db = getDb();
+  const findSale = () => db.prepare(`
+    SELECT id, receipt_number, date, invoice_number, invoice_issued_at
+    FROM sales WHERE id = ? OR receipt_number = ?
+  `).get(req.params.id, req.params.id) as any;
+
+  try {
+    let sale = findSale();
+    if (!sale) {
+      res.status(404).json({ error: 'Vente introuvable.' });
+      return;
+    }
+
+    if (!sale.invoice_number) {
+      const year = Number(String(sale.date).slice(0, 4)) || new Date().getFullYear();
+      try {
+        const issueTx = db.transaction(() => {
+          const current = findSale();
+          if (!current || current.invoice_number) return current;
+          const invoiceNumber = nextInvoiceNumber(db, year);
+          db.prepare(`
+            UPDATE sales
+            SET invoice_number = ?, invoice_issued_at = ?
+            WHERE id = ? AND invoice_number IS NULL
+          `).run(invoiceNumber, new Date().toISOString(), current.id);
+          return findSale();
+        });
+        sale = issueTx();
+        if (!sale) {
+          res.status(500).json({ error: 'Vente introuvable après émission de la facture.' });
+          return;
+        }
+        writeAudit(db, actorFromContext(req.auth), {
+          action: 'INVOICE_ISSUED',
+          entity_type: 'SALE',
+          entity_id: sale.id,
+          metadata: {
+            invoice_number: sale.invoice_number,
+            receipt_number: sale.receipt_number
+          }
+        });
+      } catch (err: any) {
+        // A concurrent request may have issued it first; return that number.
+        if (!isUniqueViolation(err)) throw err;
+        sale = findSale();
+      }
+    }
+
+    res.json(sale);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors de l’émission de la facture.' });
+  }
+});
 
 // GET /api/sales/:id - get single sale with full receipt & A4 invoice breakdown
 salesRouter.get('/:id', (req: Request, res: Response) => {
