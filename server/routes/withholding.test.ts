@@ -78,6 +78,65 @@ describe('Plateforme TEJ & Retenue à la Source API', () => {
     expect(res.body.net_amount).toBe(3480.254);
   });
 
+  it('reproduces the verified SATER 1% declaration with a custom certificate reference', async () => {
+    db.prepare(`
+      UPDATE settings SET value = '1819647Q' WHERE key = 'tax_id'
+    `).run();
+    db.prepare(`
+      UPDATE settings SET value = 'PM' WHERE key = 'taxpayer_category'
+    `).run();
+
+    const created = await request(app)
+      .post('/api/withholding')
+      .send({
+        direction: 'ISSUED',
+        party_type: 'SUPPLIER',
+        certificate_number: '39665',
+        party_name: 'SATER',
+        party_tax_id: '0029548J',
+        party_address: '000 LOT 99 Z I MGHIRA 3 FOUCHANA 2082',
+        party_email: 'finance@sater.com.tn',
+        beneficiary_phone: '99922577',
+        beneficiary_id_type: 'MF',
+        beneficiary_category: 'PP',
+        beneficiary_resident: 1,
+        beneficiary_activity: 'VTE PDTS CHIMIQUES',
+        operation_date: '2026-11-04',
+        gross_amount: 3515.408,
+        rate_percent: 1,
+        ht_amount: 2954.125,
+        vat_rate: 19,
+        vat_amount: 561.283,
+        ttc_amount: 3515.408,
+        tej_operation_code: 'RS7_000002',
+        fiscal_year: '2026',
+        cnpc: 0,
+        p_charge: 0
+      });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      certificate_number: '39665',
+      rate_percent: 1,
+      withheld_amount: 35.154,
+      net_amount: 3480.254
+    });
+
+    const xml = await request(app).get('/api/withholding/export/tej-xml?year=2026&month=11');
+    expect(xml.status).toBe(200);
+    expect(xml.text).toContain('<Identifiant>1819647Q</Identifiant>');
+    expect(xml.text).toContain('<CategorieContribuable>PM</CategorieContribuable>');
+    expect(xml.text).toContain('<Ref_certif_chez_declarant>39665</Ref_certif_chez_declarant>');
+    expect(xml.text).toContain('<DatePayement>04/11/2026</DatePayement>');
+    expect(xml.text).toContain('IdTypeOperation="RS7_000002"');
+    expect(xml.text).toContain('<TauxRS>1</TauxRS>');
+    expect(xml.text).toContain('<TauxTVA>19</TauxTVA>');
+    expect(xml.text).toContain('<MontantHT>2954125</MontantHT>');
+    expect(xml.text).toContain('<MontantTVA>561283</MontantTVA>');
+    expect(xml.text).toContain('<MontantTTC>3515408</MontantTTC>');
+    expect(xml.text).toContain('<MontantRS>35154</MontantRS>');
+    expect(xml.text).toContain('<MontantNetServi>3480254</MontantNetServi>');
+  });
+
   it('rejects illegal withholding tax rates', async () => {
     const res = await request(app)
       .post('/api/withholding')

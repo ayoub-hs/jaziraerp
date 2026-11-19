@@ -119,6 +119,11 @@ and insufficient stock are rejected.
   HT/VAT/TTC, additional taxes and TEJ status.
 - Goods withholding uses **1%** currently; `1.5%` remains accepted for
   historical certificates. Rates are still `DRAFT` pending sign-off.
+- Certificate references can be explicit (the real portal/supplier reference)
+  and must be unique; otherwise the app generates `CRS-YYYY-XXXX`.
+- A real, verified TEJ platform XML (declarant `1819647Q`, 2026-11,
+  `RS7_000002`, 1%, beneficiary `0029548J`/PP) is reproduced canonically by the
+  generator and validates against the pinned XSD.
 - The XML declaration matches the platform example
   (`standalone="yes"`); the `BROUILLON` comment can be disabled for a real
   filing through `buildTejDeclarationBatch(..., { includeDraftComment: false })`.

@@ -614,6 +614,7 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
       direction = 'RECEIVED',
       party_type = 'CUSTOMER',
       party_id = null,
+      certificate_number = null,
       party_name,
       party_tax_id = null,
       party_address = null,
@@ -679,15 +680,33 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
     const tej = normalizeTejFields(req.body, normalizedOperationDate, gross, withheld);
 
     const db = getDb();
+    const requestedCertificateNumber = certificate_number
+      ? String(certificate_number).trim()
+      : null;
+    if (requestedCertificateNumber && requestedCertificateNumber.length > 80) {
+      res.status(400).json({ error: 'La référence du certificat est trop longue (80 caractères maximum).' });
+      return;
+    }
+
     const idem = beginIdempotentRequest(db, req, res, 'WITHHOLDING_CERT', party_id || null);
     if (idem.kind === 'REPLAYED') return;
     const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;
+
+    if (requestedCertificateNumber) {
+      const duplicate: any = db
+        .prepare('SELECT id FROM withholding_certificates WHERE certificate_number = ?')
+        .get(requestedCertificateNumber);
+      if (duplicate) {
+        res.status(409).json({ error: `La référence de certificat ${requestedCertificateNumber} est déjà utilisée.` });
+        return;
+      }
+    }
 
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
 
     const createTx = db.transaction(() => {
-      const certNum = generateCertificateNumber(db);
+      const certNum = requestedCertificateNumber || generateCertificateNumber(db);
 
       db.prepare(`
         INSERT INTO withholding_certificates (
