@@ -504,7 +504,7 @@ function parseTaxBreakdown(raw: unknown): any[] {
 function addVatRates(
   map: Map<number, VatRateRow>,
   rows: any[],
-  mode: 'output' | 'input'
+  mode: 'output' | 'input' | 'input_reverse'
 ): void {
   for (const row of rows) {
     for (const component of parseTaxBreakdown(row.tax_breakdown_json)) {
@@ -524,8 +524,9 @@ function addVatRates(
         entry.output_base = round3(entry.output_base + base);
         entry.output_vat = round3(entry.output_vat + amount);
       } else if (component.recoverable !== 0) {
-        entry.input_base = round3(entry.input_base + base);
-        entry.input_vat = round3(entry.input_vat + amount);
+        const sign = mode === 'input_reverse' ? -1 : 1;
+        entry.input_base = round3(entry.input_base + sign * base);
+        entry.input_vat = round3(entry.input_vat + sign * amount);
       }
       map.set(rate, entry);
     }
@@ -562,6 +563,11 @@ reportsRouter.get('/vat-return', requireAdmin, (req: Request, res: Response) => 
         non_recoverable_tax_amount, tax_breakdown_json
       FROM purchases WHERE date >= ? AND date < ?
     `).all(start, end) as any[];
+    const purchaseReturns = db.prepare(`
+      SELECT subtotal_ht, tva_amount, tax_amount, recoverable_tax_amount,
+        non_recoverable_tax_amount, total_ttc, tax_breakdown_json
+      FROM purchase_returns WHERE date >= ? AND date < ?
+    `).all(start, end) as any[];
 
     const salesHt = round3(sales.reduce((sum, row) => sum + (Number(row.subtotal_ht) || 0), 0));
     const salesVat = round3(sales.reduce((sum, row) => sum + (Number(row.tva_amount) || 0), 0));
@@ -571,11 +577,21 @@ reportsRouter.get('/vat-return', requireAdmin, (req: Request, res: Response) => 
     const refundedTtc = round3(refunds.reduce((sum, row) => sum + (Number(row.total_refunded) || 0), 0));
     const purchasesHt = round3(purchases.reduce((sum, row) => sum + (Number(row.subtotal_ht) || 0), 0));
     const purchaseTax = round3(purchases.reduce((sum, row) => sum + (Number(row.tax_amount) || 0), 0));
+    const returnedHt = round3(purchaseReturns.reduce((sum, row) => sum + (Number(row.subtotal_ht) || 0), 0));
+    const returnedTax = round3(purchaseReturns.reduce((sum, row) => sum + (Number(row.tax_amount) || 0), 0));
+    const returnedTtc = round3(purchaseReturns.reduce((sum, row) => sum + (Number(row.total_ttc) || 0), 0));
+    const returnedRecoverableVat = round3(
+      purchaseReturns.reduce((sum, row) => sum + (Number(row.recoverable_tax_amount) || 0), 0)
+    );
+    const returnedNonRecoverableTax = round3(
+      purchaseReturns.reduce((sum, row) => sum + (Number(row.non_recoverable_tax_amount) || 0), 0)
+    );
 
     const rates = new Map<number, VatRateRow>();
     addVatRates(rates, sales, 'output');
     addVatRates(rates, refunds, 'output');
     addVatRates(rates, purchases, 'input');
+    addVatRates(rates, purchaseReturns, 'input_reverse');
 
     const rateRows = [...rates.values()].map(row => ({
       ...row,
@@ -600,8 +616,16 @@ reportsRouter.get('/vat-return', requireAdmin, (req: Request, res: Response) => 
         tax: purchaseTax,
         recoverable_vat: inputVat,
         non_recoverable_tax: round3(
-          purchases.reduce((sum, row) => sum + (Number(row.non_recoverable_tax_amount) || 0), 0)
-        )
+          purchases.reduce((sum, row) => sum + (Number(row.non_recoverable_tax_amount) || 0), 0) -
+          returnedNonRecoverableTax
+        ),
+        returns: {
+          ht: returnedHt,
+          tax: returnedTax,
+          ttc: returnedTtc,
+          recoverable_vat: returnedRecoverableVat,
+          non_recoverable_tax: returnedNonRecoverableTax
+        }
       },
       vat_due: round3(outputVat - inputVat),
       rates: rateRows,

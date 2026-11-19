@@ -312,6 +312,7 @@ CREATE TABLE IF NOT EXISTS suppliers (
     matricule_fiscal TEXT,
     email TEXT,
     active INTEGER NOT NULL DEFAULT 1,
+    credit_balance REAL NOT NULL DEFAULT 0 CHECK (credit_balance >= 0),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -364,6 +365,66 @@ CREATE TABLE IF NOT EXISTS purchase_items (
     tax_breakdown_json TEXT,
     CHECK ((item_type = 'RAW_MATERIAL' AND material_id IS NOT NULL) OR (item_type = 'RESALE_PRODUCT' AND product_id IS NOT NULL))
 );
+
+-- Purchase returns / supplier credit notes (AVF-YYYYMMDD-XXXX). The header
+-- snapshots the supplier and original purchase; items reverse the original
+-- quantity, cost and tax proportionally.
+CREATE TABLE IF NOT EXISTS purchase_returns (
+    id TEXT PRIMARY KEY,
+    return_number TEXT UNIQUE NOT NULL,
+    purchase_id TEXT NOT NULL REFERENCES purchases(id),
+    supplier_id TEXT NOT NULL REFERENCES suppliers(id),
+    date TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    supplier_name TEXT NOT NULL,
+    supplier_tax_id TEXT,
+    supplier_address TEXT,
+    shop_name TEXT NOT NULL,
+    shop_address TEXT,
+    shop_phone TEXT,
+    shop_tax_id TEXT,
+    purchase_number TEXT NOT NULL,
+    purchase_date TEXT NOT NULL,
+    subtotal_ht REAL NOT NULL DEFAULT 0,
+    tva_amount REAL NOT NULL DEFAULT 0,
+    other_tax_amount REAL NOT NULL DEFAULT 0,
+    tax_amount REAL NOT NULL DEFAULT 0,
+    recoverable_tax_amount REAL NOT NULL DEFAULT 0,
+    non_recoverable_tax_amount REAL NOT NULL DEFAULT 0,
+    total_ttc REAL NOT NULL DEFAULT 0,
+    tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
+    tax_breakdown_json TEXT,
+    debt_reduced REAL NOT NULL DEFAULT 0,
+    credit_added REAL NOT NULL DEFAULT 0,
+    notes TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_purchase_returns_purchase ON purchase_returns(purchase_id);
+CREATE INDEX IF NOT EXISTS idx_purchase_returns_supplier ON purchase_returns(supplier_id);
+CREATE INDEX IF NOT EXISTS idx_purchase_returns_date ON purchase_returns(date);
+
+CREATE TABLE IF NOT EXISTS purchase_return_items (
+    id TEXT PRIMARY KEY,
+    return_id TEXT NOT NULL REFERENCES purchase_returns(id) ON DELETE CASCADE,
+    purchase_item_id TEXT NOT NULL REFERENCES purchase_items(id),
+    item_type TEXT NOT NULL CHECK (item_type IN ('RAW_MATERIAL', 'RESALE_PRODUCT')),
+    material_id TEXT REFERENCES raw_materials(id),
+    product_id TEXT REFERENCES products(id),
+    item_name TEXT NOT NULL,
+    quantity_returned REAL NOT NULL CHECK (quantity_returned > 0),
+    unit_cost REAL NOT NULL CHECK (unit_cost >= 0),
+    subtotal_ht REAL NOT NULL DEFAULT 0,
+    tva_amount REAL NOT NULL DEFAULT 0,
+    other_tax_amount REAL NOT NULL DEFAULT 0,
+    tax_total REAL NOT NULL DEFAULT 0,
+    non_recoverable_tax_total REAL NOT NULL DEFAULT 0,
+    line_total_ttc REAL NOT NULL DEFAULT 0,
+    tax_breakdown_json TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_purchase_return_items_return ON purchase_return_items(return_id);
+CREATE INDEX IF NOT EXISTS idx_purchase_return_items_purchase_item ON purchase_return_items(purchase_item_id);
 
 -- Supplier Debt Ledger (mirrors customer_debt_tickets / customer_payments)
 CREATE TABLE IF NOT EXISTS supplier_debt_tickets (

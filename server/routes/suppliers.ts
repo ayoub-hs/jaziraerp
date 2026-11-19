@@ -10,6 +10,9 @@ import { requireFinitePositive, requireFiniteNonNegative, requirePastTimestamp, 
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { computePurchaseTax, TaxCalculationError } from '../services/taxService.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { createPurchaseReturn, PurchaseReturnError } from '../services/purchaseReturnService.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { getShopSettingsFromDb } from './settings.js';
 
 export const suppliersRouter = Router();
 export const purchasesRouter = Router();
@@ -308,16 +311,21 @@ purchasesRouter.get('/', (req: Request, res: Response) => {
       (SELECT COUNT(*) FROM purchase_items pi WHERE pi.purchase_id = p.id) as item_count,
       sdt.remaining_amount as debt_remaining,
       sdt.total_amount as debt_ticket_total,
-      CASE 
+      CASE
         WHEN p.payment_status = 'PAID' THEN p.total_amount
-        WHEN sdt.id IS NOT NULL THEN ROUND(p.total_amount - sdt.remaining_amount, 3)
+        WHEN sdt.id IS NOT NULL THEN COALESCE((
+          SELECT SUM(spa.amount_allocated)
+          FROM supplier_payment_allocations spa
+          WHERE spa.ticket_id = sdt.id
+        ), 0)
         ELSE 0
       END as cash_paid,
       CASE
         WHEN p.payment_status = 'PAID' THEN 0
         WHEN sdt.id IS NOT NULL THEN sdt.remaining_amount
         ELSE p.total_amount
-      END as debt_amount
+      END as debt_amount,
+      COALESCE((SELECT SUM(pr.total_ttc) FROM purchase_returns pr WHERE pr.purchase_id = p.id), 0) as returned_total
     FROM purchases p
     JOIN suppliers s ON p.supplier_id = s.id
     LEFT JOIN supplier_debt_tickets sdt ON sdt.purchase_id = p.id
@@ -334,16 +342,21 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
     SELECT p.*, s.name as supplier_name,
       sdt.remaining_amount as debt_remaining,
       sdt.total_amount as debt_ticket_total,
-      CASE 
+      CASE
         WHEN p.payment_status = 'PAID' THEN p.total_amount
-        WHEN sdt.id IS NOT NULL THEN ROUND(p.total_amount - sdt.remaining_amount, 3)
+        WHEN sdt.id IS NOT NULL THEN COALESCE((
+          SELECT SUM(spa.amount_allocated)
+          FROM supplier_payment_allocations spa
+          WHERE spa.ticket_id = sdt.id
+        ), 0)
         ELSE 0
       END as cash_paid,
       CASE
         WHEN p.payment_status = 'PAID' THEN 0
         WHEN sdt.id IS NOT NULL THEN sdt.remaining_amount
         ELSE p.total_amount
-      END as debt_amount
+      END as debt_amount,
+      COALESCE((SELECT SUM(pr.total_ttc) FROM purchase_returns pr WHERE pr.purchase_id = p.id), 0) as returned_total
     FROM purchases p
     JOIN suppliers s ON p.supplier_id = s.id
     LEFT JOIN supplier_debt_tickets sdt ON sdt.purchase_id = p.id
@@ -359,14 +372,101 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
     SELECT pi.*,
       COALESCE(rm.name, pr.name) as item_name,
       COALESCE(rm.category, pr.size_label) as item_category_or_size,
-      rm.unit as material_unit
+      rm.unit as material_unit,
+      COALESCE((
+        SELECT SUM(pri.quantity_returned)
+        FROM purchase_return_items pri
+        WHERE pri.purchase_item_id = pi.id
+      ), 0) as returned_quantity,
+      ROUND(pi.quantity - COALESCE((
+        SELECT SUM(pri.quantity_returned)
+        FROM purchase_return_items pri
+        WHERE pri.purchase_item_id = pi.id
+      ), 0), 3) as returnable_quantity
     FROM purchase_items pi
     LEFT JOIN raw_materials rm ON pi.material_id = rm.id
     LEFT JOIN products pr ON pi.product_id = pr.id
     WHERE pi.purchase_id = ?
   `).all(req.params.id);
 
-  res.json({ ...purchase, items });
+  const returns = db.prepare(`
+    SELECT * FROM purchase_returns
+    WHERE purchase_id = ?
+    ORDER BY date DESC, created_at DESC
+  `).all(req.params.id);
+
+  res.json({ ...purchase, items, returns });
+});
+
+// GET /api/purchases/:id/returns - supplier credit notes for this purchase
+purchasesRouter.get('/:id/returns', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const purchase = db.prepare('SELECT id FROM purchases WHERE id = ?').get(req.params.id);
+    if (!purchase) {
+      res.status(404).json({ error: 'Achat introuvable.' });
+      return;
+    }
+    const rows = db.prepare(`
+      SELECT * FROM purchase_returns
+      WHERE purchase_id = ?
+      ORDER BY date DESC, created_at DESC
+    `).all(req.params.id);
+    res.json(rows);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors de la récupération des retours fournisseur.' });
+  }
+});
+
+// POST /api/purchases/:id/returns - return goods and issue AVF credit note
+purchasesRouter.post('/:id/returns', (req: Request, res: Response) => {
+  let date: string;
+  try {
+    date = requirePastTimestamp(req.body?.date, 'date du retour') ?? new Date().toISOString();
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+    return;
+  }
+
+  const db = getDb();
+  try {
+    ensurePeriodOpen(db, date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
+
+  const idem = beginIdempotentRequest(db, req, res, 'PURCHASE_RETURN', req.params.id);
+  if (idem.kind === 'REPLAYED') return;
+  const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;
+
+  try {
+    const result = createPurchaseReturn(db, {
+      purchaseId: req.params.id,
+      date,
+      reason: req.body?.reason,
+      notes: req.body?.notes,
+      items: req.body?.items,
+      requestId,
+      shop: getShopSettingsFromDb(db)
+    });
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'PURCHASE_RETURN_CREATED',
+      entity_type: 'PURCHASE_RETURN',
+      entity_id: result.return.id,
+      after: result.return
+    });
+    res.status(201).json(result);
+  } catch (err) {
+    if (err instanceof PurchaseReturnError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    res.status(400).json({ error: sanitizeErrorMessage(err, 'Échec du retour fournisseur') });
+  }
 });
 
 // POST /api/purchases - record purchase (immediate stock increase, cash vs credit debt ticket)

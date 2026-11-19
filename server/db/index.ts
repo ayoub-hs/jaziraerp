@@ -49,6 +49,7 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('suppliers', 'active', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('suppliers', 'matricule_fiscal', 'TEXT');
   ensureColumn('suppliers', 'email', 'TEXT');
+  ensureColumn('suppliers', 'credit_balance', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('container_types', 'active', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('sale_items', 'catalog_unit_price', 'REAL');
   ensureColumn('sale_items', 'overridden', 'INTEGER NOT NULL DEFAULT 0');

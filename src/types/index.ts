@@ -336,6 +336,7 @@ export interface Supplier {
   matricule_fiscal?: string | null;
   email?: string | null;
   total_debt?: number;
+  credit_balance?: number;
 }
 
 export interface SaleSummary {
@@ -624,6 +625,71 @@ export interface TejDeclaration {
   rejected_at?: string | null;
   created_by?: string | null;
   updated_at: string;
+}
+
+export interface PurchaseReturnItem {
+  id: string;
+  return_id: string;
+  purchase_item_id: string;
+  item_type: 'RAW_MATERIAL' | 'RESALE_PRODUCT';
+  material_id?: string | null;
+  product_id?: string | null;
+  item_name: string;
+  quantity_returned: number;
+  unit_cost: number;
+  subtotal_ht: number;
+  tva_amount: number;
+  other_tax_amount: number;
+  tax_total: number;
+  non_recoverable_tax_total: number;
+  line_total_ttc: number;
+  tax_breakdown?: Array<{
+    code?: string;
+    label?: string;
+    kind?: string;
+    rate?: number | null;
+    amount: number;
+    base?: number;
+  }>;
+}
+
+export interface PurchaseReturn {
+  id: string;
+  return_number: string;
+  purchase_id: string;
+  supplier_id: string;
+  date: string;
+  reason: string;
+  supplier_name: string;
+  supplier_tax_id?: string | null;
+  supplier_address?: string | null;
+  shop_name: string;
+  shop_address?: string | null;
+  shop_phone?: string | null;
+  shop_tax_id?: string | null;
+  purchase_number: string;
+  purchase_date: string;
+  subtotal_ht: number;
+  tva_amount: number;
+  other_tax_amount: number;
+  tax_amount: number;
+  recoverable_tax_amount: number;
+  non_recoverable_tax_amount: number;
+  total_ttc: number;
+  tax_profile_id?: string | null;
+  tax_breakdown?: Array<{
+    code?: string;
+    label?: string;
+    kind?: string;
+    rate?: number | null;
+    amount: number;
+    base?: number;
+  }>;
+  debt_reduced: number;
+  credit_added: number;
+  notes?: string | null;
+  created_at: string;
+  items?: PurchaseReturnItem[];
 }
 
 

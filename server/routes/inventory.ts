@@ -124,6 +124,20 @@ inventoryRouter.get('/movements', (req: Request, res: Response) => {
       JOIN sale_items si2 ON si2.id = ri.sale_item_id
       LEFT JOIN products p5 ON p5.id = si2.product_id
       WHERE si2.base_stock_deducted > 0
+
+      UNION ALL
+
+      SELECT pri.id, pr.date, 'PURCHASE_RETURN',
+             CASE WHEN pri.item_type = 'RESALE_PRODUCT' THEN 'PRODUCT' ELSE pri.item_type END,
+             COALESCE(pri.material_id, pri.product_id),
+             COALESCE(rm6.name, p6.name),
+             -pri.quantity_returned,
+             pr.return_number,
+             COALESCE(rm6.unit, p6.size_label)
+      FROM purchase_return_items pri
+      JOIN purchase_returns pr ON pr.id = pri.return_id
+      LEFT JOIN raw_materials rm6 ON pri.material_id = rm6.id
+      LEFT JOIN products p6 ON pri.product_id = p6.id
     ) mov
     ${where}
     ORDER BY mov.date DESC

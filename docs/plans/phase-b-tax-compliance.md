@@ -89,13 +89,22 @@ through a seeded 19% profile, not a code fallback.
   breakdown are stored.
 - The purchase modal previews HT/TVA/other taxes/TTC and submits the selected
   purchase profile.
+- Purchase returns issue an internal supplier credit note (`AVF-YYYYMMDD-XXXX`,
+  atomic `document_sequences`). Each line reverses the original quantity, cost
+  and frozen tax proportionally, so returning the full remaining quantity lands
+  exactly on the original line totals.
+- A return reduces that purchase's open supplier debt first; any excess becomes
+  `suppliers.credit_balance`. Stock is reduced with a no-negative-stock guard,
+  and the return date is fiscal-period guarded.
+- The draft VAT return subtracts recoverable VAT from purchase returns.
 - One purchase-level profile and one VAT component per line; per-supplier or
-  per-item purchase profiles and purchase returns/credit notes remain later
-  slices.
+  per-item purchase profiles remain a later slice.
 
 **Acceptance:** recoverable 19% VAT stays out of stock cost; 1% non-recoverable
 FODEC enters the landed cost and the VAT base; a fixed timbre is added once and
-not capitalised; existing no-tax purchases are unchanged.
+not capitalised; existing no-tax purchases are unchanged; a partial and a full
+return reverse stock, debt and input VAT without rounding drift; over-returns
+and insufficient stock are rejected.
 
 ### B5 — TEJ declarations
 

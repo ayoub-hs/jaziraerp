@@ -1,0 +1,437 @@
+import type { Database as DatabaseType } from 'better-sqlite3';
+import { businessDateISO, businessDateKey } from '../utils/businessDate.js';
+import { round3 } from '../utils/money.js';
+import { nextDocumentNumber } from './documentNumbering.js';
+import { completeRequest } from './idempotencyService.js';
+
+export class PurchaseReturnError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.name = 'PurchaseReturnError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export interface PurchaseReturnItemInput {
+  purchase_item_id: string;
+  quantity: number;
+}
+
+export interface CreatePurchaseReturnInput {
+  purchaseId: string;
+  date: string;
+  reason: string;
+  notes?: string | null;
+  items: PurchaseReturnItemInput[];
+  requestId?: string | null;
+  shop?: {
+    shop_name?: string;
+    shop_address?: string;
+    shop_phone?: string;
+    tax_id?: string;
+  };
+}
+
+interface TaxComponent {
+  kind?: string;
+  code?: string;
+  rate?: number;
+  recoverable?: number;
+  base?: number;
+  amount?: number;
+  [key: string]: unknown;
+}
+
+function parseBreakdown(raw: unknown): TaxComponent[] {
+  if (typeof raw !== 'string' || raw.trim() === '') return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function componentKey(component: TaxComponent): string {
+  return [
+    String(component.kind || ''),
+    String(component.code || ''),
+    component.rate === undefined || component.rate === null ? '' : String(component.rate),
+    String(component.recoverable ?? '')
+  ].join('|');
+}
+
+function cumulativeAmount(
+  original: number,
+  previous: number,
+  previousQty: number,
+  returnedQty: number,
+  originalQty: number
+): number {
+  const target = round3((original * (previousQty + returnedQty)) / originalQty);
+  return Math.max(0, round3(target - previous));
+}
+
+export interface PurchaseReturnResult {
+  return: any;
+  items: any[];
+  supplier_credit_balance: number;
+}
+
+/**
+ * Creates an internal supplier credit note (avoir fournisseur) for a purchase.
+ *
+ * Quantities are checked against the original purchase minus prior returns.
+ * Monetary and tax amounts are prorated from the stored purchase line, and a
+ * final return of the remaining quantity lands exactly on the original line
+ * totals (no cumulative rounding drift).
+ */
+export function createPurchaseReturn(
+  db: DatabaseType,
+  input: CreatePurchaseReturnInput
+): PurchaseReturnResult {
+  const reason = String(input.reason || '').trim();
+  if (!reason) {
+    throw new PurchaseReturnError(400, 'Le motif du retour est obligatoire.');
+  }
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    throw new PurchaseReturnError(400, 'Au moins un article retourné est requis.');
+  }
+
+  const purchase: any = db.prepare(`
+    SELECT p.*, s.name as supplier_name, s.matricule_fiscal as supplier_tax_id,
+      s.address as supplier_address
+    FROM purchases p
+    JOIN suppliers s ON s.id = p.supplier_id
+    WHERE p.id = ?
+  `).get(input.purchaseId);
+  if (!purchase) {
+    throw new PurchaseReturnError(404, 'Achat introuvable.');
+  }
+
+  if (businessDateISO(new Date(input.date)) < businessDateISO(new Date(purchase.date))) {
+    throw new PurchaseReturnError(400, 'La date du retour ne peut pas précéder la date de l’achat.');
+  }
+
+  const seen = new Set<string>();
+  const lines: any[] = [];
+  let subtotalHt = 0;
+  let tvaAmount = 0;
+  let otherTaxAmount = 0;
+  let taxAmount = 0;
+  let nonRecoverableTaxAmount = 0;
+  let totalTtc = 0;
+  const headerComponents = new Map<string, TaxComponent>();
+
+  for (const requested of input.items) {
+    const purchaseItemId = String(requested.purchase_item_id || '').trim();
+    if (!purchaseItemId) {
+      throw new PurchaseReturnError(400, 'Identifiant de ligne d’achat manquant.');
+    }
+    if (seen.has(purchaseItemId)) {
+      throw new PurchaseReturnError(400, 'Un article ne peut apparaître qu’une fois dans le retour.');
+    }
+    seen.add(purchaseItemId);
+
+    const quantity = round3(Number(requested.quantity));
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new PurchaseReturnError(400, 'Chaque quantité retournée doit être supérieure à zéro.');
+    }
+
+    const item: any = db.prepare(`
+      SELECT pi.*, COALESCE(rm.name, pr.name) as item_name
+      FROM purchase_items pi
+      LEFT JOIN raw_materials rm ON pi.material_id = rm.id
+      LEFT JOIN products pr ON pi.product_id = pr.id
+      WHERE pi.id = ? AND pi.purchase_id = ?
+    `).get(purchaseItemId, input.purchaseId);
+    if (!item) {
+      throw new PurchaseReturnError(404, 'Ligne d’achat introuvable pour ce retour.');
+    }
+
+    const originalQty = Number(item.quantity);
+    if (!Number.isFinite(originalQty) || originalQty <= 0) {
+      throw new PurchaseReturnError(409, `Quantité d’origine invalide pour ${item.item_name || 'cet article'}.`);
+    }
+
+    const prior: any = db.prepare(`
+      SELECT
+        COALESCE(SUM(quantity_returned), 0) as quantity,
+        COALESCE(SUM(subtotal_ht), 0) as subtotal_ht,
+        COALESCE(SUM(tva_amount), 0) as tva_amount,
+        COALESCE(SUM(other_tax_amount), 0) as other_tax_amount,
+        COALESCE(SUM(tax_total), 0) as tax_total,
+        COALESCE(SUM(non_recoverable_tax_total), 0) as non_recoverable_tax_total,
+        COALESCE(SUM(line_total_ttc), 0) as line_total_ttc
+      FROM purchase_return_items
+      WHERE purchase_item_id = ?
+    `).get(purchaseItemId);
+    const previousQty = Number(prior?.quantity) || 0;
+    if (previousQty + quantity > originalQty + 0.0005) {
+      throw new PurchaseReturnError(
+        409,
+        `Quantité retournée supérieure au restant pour ${item.item_name || 'cet article'} ` +
+        `(déjà retourné: ${round3(previousQty)}, acheté: ${round3(originalQty)}).`
+      );
+    }
+
+    const lineSubtotal = cumulativeAmount(Number(item.subtotal_ht) || 0, Number(prior?.subtotal_ht) || 0, previousQty, quantity, originalQty);
+    const lineTva = cumulativeAmount(Number(item.tva_amount) || 0, Number(prior?.tva_amount) || 0, previousQty, quantity, originalQty);
+    const lineOtherTax = cumulativeAmount(Number(item.other_tax_amount) || 0, Number(prior?.other_tax_amount) || 0, previousQty, quantity, originalQty);
+    const lineTaxTotal = cumulativeAmount(Number(item.tax_total) || 0, Number(prior?.tax_total) || 0, previousQty, quantity, originalQty);
+    const lineNonRecoverable = cumulativeAmount(Number(item.non_recoverable_tax_total) || 0, Number(prior?.non_recoverable_tax_total) || 0, previousQty, quantity, originalQty);
+    const lineTotalTtc = cumulativeAmount(Number(item.line_total_ttc) || Number(item.total_cost) || 0, Number(prior?.line_total_ttc) || 0, previousQty, quantity, originalQty);
+
+    const priorComponents = new Map<string, TaxComponent>();
+    const priorRows = db.prepare(`
+      SELECT tax_breakdown_json FROM purchase_return_items WHERE purchase_item_id = ?
+    `).all(purchaseItemId) as Array<{ tax_breakdown_json: string | null }>;
+    for (const row of priorRows) {
+      for (const component of parseBreakdown(row.tax_breakdown_json)) {
+        const key = componentKey(component);
+        const current = priorComponents.get(key) || { ...component, base: 0, amount: 0 };
+        current.base = round3((Number(current.base) || 0) + (Number(component.base) || 0));
+        current.amount = round3((Number(current.amount) || 0) + (Number(component.amount) || 0));
+        priorComponents.set(key, current);
+      }
+    }
+
+    const lineComponents: TaxComponent[] = [];
+    for (const component of parseBreakdown(item.tax_breakdown_json)) {
+      const key = componentKey(component);
+      const previous = priorComponents.get(key);
+      const lineComponent: TaxComponent = {
+        ...component,
+        base: cumulativeAmount(Number(component.base) || 0, Number(previous?.base) || 0, previousQty, quantity, originalQty),
+        amount: cumulativeAmount(Number(component.amount) || 0, Number(previous?.amount) || 0, previousQty, quantity, originalQty)
+      };
+      lineComponents.push(lineComponent);
+
+      const aggregate = headerComponents.get(key) || { ...lineComponent, base: 0, amount: 0 };
+      aggregate.base = round3((Number(aggregate.base) || 0) + Number(lineComponent.base || 0));
+      aggregate.amount = round3((Number(aggregate.amount) || 0) + Number(lineComponent.amount || 0));
+      headerComponents.set(key, aggregate);
+    }
+
+    const stockRow: any = item.item_type === 'RAW_MATERIAL'
+      ? db.prepare('SELECT stock_quantity, name FROM raw_materials WHERE id = ?').get(item.material_id)
+      : db.prepare('SELECT stock_quantity, name FROM products WHERE id = ?').get(item.product_id);
+    if (!stockRow) {
+      throw new PurchaseReturnError(404, `Article introuvable en stock: ${item.item_name || ''}`);
+    }
+    if (Number(stockRow.stock_quantity) + 0.0005 < quantity) {
+      throw new PurchaseReturnError(
+        409,
+        `Stock insuffisant pour ${item.item_name || stockRow.name} : disponible ${round3(Number(stockRow.stock_quantity))}, retour demandé ${quantity}.`
+      );
+    }
+
+    subtotalHt = round3(subtotalHt + lineSubtotal);
+    tvaAmount = round3(tvaAmount + lineTva);
+    otherTaxAmount = round3(otherTaxAmount + lineOtherTax);
+    taxAmount = round3(taxAmount + lineTaxTotal);
+    nonRecoverableTaxAmount = round3(nonRecoverableTaxAmount + lineNonRecoverable);
+    totalTtc = round3(totalTtc + lineTotalTtc);
+
+    lines.push({
+      purchase_item_id: purchaseItemId,
+      item_type: item.item_type,
+      material_id: item.material_id,
+      product_id: item.product_id,
+      item_name: item.item_name || 'Article',
+      quantity_returned: quantity,
+      unit_cost: round3(Number(item.unit_cost) || 0),
+      subtotal_ht: lineSubtotal,
+      tva_amount: lineTva,
+      other_tax_amount: lineOtherTax,
+      tax_total: lineTaxTotal,
+      non_recoverable_tax_total: lineNonRecoverable,
+      line_total_ttc: lineTotalTtc,
+      tax_breakdown_json: JSON.stringify(lineComponents)
+    });
+  }
+
+  const headerBreakdown = [...headerComponents.values()];
+  const recoverableTaxAmount = round3(
+    headerBreakdown
+      .filter(component => Number(component.recoverable) !== 0)
+      .reduce((sum, component) => sum + (Number(component.amount) || 0), 0)
+  );
+
+  const debtTicket: any = db.prepare(`
+    SELECT * FROM supplier_debt_tickets WHERE purchase_id = ? ORDER BY date ASC LIMIT 1
+  `).get(input.purchaseId);
+  const debtReduced = debtTicket
+    ? round3(Math.min(totalTtc, Number(debtTicket.remaining_amount) || 0))
+    : 0;
+  const creditAdded = round3(totalTtc - debtReduced);
+
+  const id = crypto.randomUUID();
+  const returnNumber = nextDocumentNumber(db, {
+    documentType: 'PURCHASE_RETURN',
+    prefix: 'AVF',
+    periodKey: businessDateKey(new Date(input.date)),
+    padding: 4
+  });
+  const now = new Date().toISOString();
+  const shopSupplier = {
+    name: purchase.supplier_name,
+    taxId: purchase.supplier_tax_id || null,
+    address: purchase.supplier_address || null
+  };
+  const shopSnapshot = {
+    name: input.shop?.shop_name || 'Al Jazira ERP',
+    address: input.shop?.shop_address || null,
+    phone: input.shop?.shop_phone || null,
+    taxId: input.shop?.tax_id || null
+  };
+
+  let result: PurchaseReturnResult | null = null;
+
+  const tx = db.transaction(() => {
+    db.prepare(`
+      INSERT INTO purchase_returns (
+        id, return_number, purchase_id, supplier_id, date, reason,
+        supplier_name, supplier_tax_id, supplier_address,
+        shop_name, shop_address, shop_phone, shop_tax_id,
+        purchase_number, purchase_date,
+        subtotal_ht, tva_amount, other_tax_amount, tax_amount,
+        recoverable_tax_amount, non_recoverable_tax_amount, total_ttc,
+        tax_profile_id, tax_breakdown_json, debt_reduced, credit_added,
+        notes, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      returnNumber,
+      input.purchaseId,
+      purchase.supplier_id,
+      input.date,
+      reason,
+      shopSupplier.name,
+      shopSupplier.taxId,
+      shopSupplier.address,
+      shopSnapshot.name,
+      shopSnapshot.address,
+      shopSnapshot.phone,
+      shopSnapshot.taxId,
+      purchase.purchase_number,
+      purchase.date,
+      subtotalHt,
+      tvaAmount,
+      otherTaxAmount,
+      taxAmount,
+      recoverableTaxAmount,
+      nonRecoverableTaxAmount,
+      totalTtc,
+      purchase.tax_profile_id || null,
+      headerBreakdown.length > 0 ? JSON.stringify(headerBreakdown) : null,
+      debtReduced,
+      creditAdded,
+      input.notes ? String(input.notes).trim() : null,
+      now
+    );
+
+    const insertItem = db.prepare(`
+      INSERT INTO purchase_return_items (
+        id, return_id, purchase_item_id, item_type, material_id, product_id,
+        item_name, quantity_returned, unit_cost, subtotal_ht, tva_amount,
+        other_tax_amount, tax_total, non_recoverable_tax_total, line_total_ttc,
+        tax_breakdown_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
+    const updateMaterial = db.prepare(`
+      UPDATE raw_materials
+      SET stock_quantity = stock_quantity - ?, updated_at = ?
+      WHERE id = ? AND stock_quantity >= ?
+    `);
+    const updateProduct = db.prepare(`
+      UPDATE products
+      SET stock_quantity = stock_quantity - ?, updated_at = ?
+      WHERE id = ? AND stock_quantity >= ?
+    `);
+
+    for (const line of lines) {
+      insertItem.run(
+        crypto.randomUUID(),
+        id,
+        line.purchase_item_id,
+        line.item_type,
+        line.material_id,
+        line.product_id,
+        line.item_name,
+        line.quantity_returned,
+        line.unit_cost,
+        line.subtotal_ht,
+        line.tva_amount,
+        line.other_tax_amount,
+        line.tax_total,
+        line.non_recoverable_tax_total,
+        line.line_total_ttc,
+        line.tax_breakdown_json
+      );
+
+      const updated = line.item_type === 'RAW_MATERIAL'
+        ? updateMaterial.run(line.quantity_returned, now, line.material_id, line.quantity_returned)
+        : updateProduct.run(line.quantity_returned, now, line.product_id, line.quantity_returned);
+      if (updated.changes !== 1) {
+        throw new PurchaseReturnError(
+          409,
+          `Stock insuffisant pour ${line.item_name} : le stock a changé pendant l’opération.`
+        );
+      }
+    }
+
+    if (debtTicket && debtReduced > 0) {
+      const newRemaining = round3(Number(debtTicket.remaining_amount) - debtReduced);
+      const newStatus = newRemaining === 0
+        ? 'PAID'
+        : newRemaining < Number(debtTicket.total_amount)
+        ? 'PARTIALLY_PAID'
+        : 'UNPAID';
+      db.prepare(`
+        UPDATE supplier_debt_tickets
+        SET remaining_amount = ?, status = ?, updated_at = ?
+        WHERE id = ?
+      `).run(newRemaining, newStatus, now, debtTicket.id);
+    }
+
+    if (creditAdded > 0) {
+      db.prepare(`
+        UPDATE suppliers
+        SET credit_balance = credit_balance + ?, updated_at = ?
+        WHERE id = ?
+      `).run(creditAdded, now, purchase.supplier_id);
+    }
+
+    const returnRow: any = db.prepare('SELECT * FROM purchase_returns WHERE id = ?').get(id);
+    const itemRows = db.prepare(`
+      SELECT * FROM purchase_return_items WHERE return_id = ? ORDER BY rowid ASC
+    `).all(id) as any[];
+    const supplier: any = db.prepare('SELECT credit_balance FROM suppliers WHERE id = ?')
+      .get(purchase.supplier_id);
+    result = {
+      return: returnRow,
+      items: itemRows,
+      supplier_credit_balance: round3(Number(supplier?.credit_balance) || 0)
+    };
+
+    if (input.requestId) {
+      completeRequest(db, input.requestId, {
+        statusCode: 201,
+        resourceId: id,
+        body: result
+      });
+    }
+  });
+
+  tx();
+  if (!result) {
+    throw new PurchaseReturnError(500, 'Échec de la création du retour fournisseur.');
+  }
+  return result;
+}

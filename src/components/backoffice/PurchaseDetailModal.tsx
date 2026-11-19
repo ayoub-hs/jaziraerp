@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { X, ShoppingBag, Calendar, AlertCircle, RefreshCw, Truck, CreditCard, DollarSign } from 'lucide-react';
+import { X, ShoppingBag, Calendar, AlertCircle, RefreshCw, Truck, CreditCard, DollarSign, RotateCcw, FileText } from 'lucide-react';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
+import type { PurchaseReturn } from '../../types/index.js';
+import { PurchaseReturnModal } from './PurchaseReturnModal.js';
+import { PurchaseReturnPrintModal } from '../shared/PurchaseReturnPrintModal.js';
 
 interface PurchaseItem {
   id: string;
@@ -20,6 +23,8 @@ interface PurchaseItem {
   tax_total?: number;
   non_recoverable_tax_total?: number;
   line_total_ttc?: number;
+  returned_quantity?: number;
+  returnable_quantity?: number;
 }
 
 interface PurchaseDetail {
@@ -50,9 +55,11 @@ interface PurchaseDetail {
   transfer_bank?: string | null;
   debt_remaining?: number;
   debt_amount?: number;
+  returned_total?: number;
   notes?: string | null;
   created_at: string;
   items: PurchaseItem[];
+  returns?: PurchaseReturn[];
 }
 
 interface PurchaseDetailModalProps {
@@ -69,6 +76,9 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
   const [purchase, setPurchase] = useState<PurchaseDetail | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
+  const [printReturnId, setPrintReturnId] = useState<string | null>(null);
+  const [returnSuccess, setReturnSuccess] = useState<string | null>(null);
 
   useBackButton(() => {
     onClose();
@@ -81,6 +91,9 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
     } else {
       setPurchase(null);
       setError(null);
+      setIsReturnModalOpen(false);
+      setPrintReturnId(null);
+      setReturnSuccess(null);
     }
   }, [isOpen, purchaseId]);
 
@@ -122,6 +135,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
   const remainingDebt = purchase?.debt_remaining ?? (isPaid ? 0 : purchase?.total_amount ?? 0);
 
   return (
+    <>
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200"
       onClick={e => {
@@ -154,6 +168,19 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {purchase && (purchase.items || []).some(item => (item.returnable_quantity ?? item.quantity) > 0) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setReturnSuccess(null);
+                  setIsReturnModalOpen(true);
+                }}
+                className="min-h-[44px] px-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-amber-500/20"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Retour / Avoir
+              </button>
+            )}
             <button
               type="button"
               onClick={loadPurchaseDetail}
@@ -181,6 +208,13 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
             <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-center gap-2 text-rose-300 text-xs font-semibold">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
               <span>{error}</span>
+            </div>
+          )}
+
+          {returnSuccess && (
+            <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center gap-2 text-emerald-300 text-xs font-semibold">
+              <RotateCcw className="w-4 h-4 shrink-0 text-emerald-400" />
+              <span>{returnSuccess}</span>
             </div>
           )}
 
@@ -353,6 +387,43 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                   </table>
                 </div>
               </div>
+
+              {/* Supplier credit notes */}
+              {(purchase.returns?.length || 0) > 0 && (
+                <div className="border border-amber-500/30 rounded-xl overflow-hidden">
+                  <div className="px-4 py-2.5 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-amber-200 flex items-center gap-1.5">
+                      <FileText className="w-4 h-4" />
+                      Avoirs fournisseur ({purchase.returns!.length})
+                    </h3>
+                    <span className="text-xs font-bold text-amber-200">
+                      Total retourné : <strong className="font-mono">{formatMoney(purchase.returned_total || 0)} DT</strong>
+                    </span>
+                  </div>
+                  <div className="divide-y divide-surface-container-highest/40">
+                    {purchase.returns!.map(note => (
+                      <div key={note.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div>
+                          <span className="font-mono font-bold text-on-surface">{note.return_number}</span>
+                          <span className="text-on-surface-variant ml-2">{formatDate(note.date)}</span>
+                          <span className="text-on-surface-variant ml-2">· {note.reason}</span>
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <span className="font-mono font-bold text-amber-300">{formatMoney(note.total_ttc)} DT</span>
+                          <button
+                            type="button"
+                            onClick={() => setPrintReturnId(note.id)}
+                            className="min-h-[36px] px-2.5 rounded-lg bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 text-[10px] font-bold text-on-surface inline-flex items-center gap-1"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            Imprimer
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -370,5 +441,23 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
         </div>
       </div>
     </div>
+
+    <PurchaseReturnModal
+      isOpen={isReturnModalOpen}
+      purchaseId={purchaseId}
+      onClose={() => setIsReturnModalOpen(false)}
+      onCreated={(result) => {
+        setReturnSuccess(
+          `Avoir ${result.return?.return_number || ''} créé : ${formatMoney(result.return?.total_ttc || 0)} DT.`
+        );
+        void loadPurchaseDetail();
+      }}
+    />
+    <PurchaseReturnPrintModal
+      isOpen={Boolean(printReturnId)}
+      returnId={printReturnId}
+      onClose={() => setPrintReturnId(null)}
+    />
+    </>
   );
 };

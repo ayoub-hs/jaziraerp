@@ -2631,9 +2631,16 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                     </div>
                     <div className="flex justify-between items-center mt-2 text-pos-badge">
                       <span className="text-on-surface-variant">{s.address || 'Sans adresse'}</span>
-                      <span className={`font-bold font-mono ${s.total_debt ? 'text-rose-400' : 'text-on-surface-variant'}`}>
-                        Dette : {formatMoney(s.total_debt)}
-                      </span>
+                      <div className="text-right">
+                        <span className={`font-bold font-mono ${s.total_debt ? 'text-rose-400' : 'text-on-surface-variant'}`}>
+                          Dette : {formatMoney(s.total_debt)}
+                        </span>
+                        {Number(s.credit_balance) > 0 && (
+                          <span className="block font-bold font-mono text-emerald-400">
+                            Crédit : {formatMoney(s.credit_balance)}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -2662,6 +2669,11 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                         <span className="text-lg font-black text-rose-400 font-mono tabular-nums">
                           {formatMoney(selectedSupplier.total_debt)}
                         </span>
+                        {Number(selectedSupplier.credit_balance) > 0 && (
+                          <span className="text-xs font-bold text-emerald-400 font-mono block">
+                            Crédit disponible : {formatMoney(selectedSupplier.credit_balance)} DT
+                          </span>
+                        )}
                       </div>
                     </div>
 
