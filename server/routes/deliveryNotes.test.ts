@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { businessDateKey } from '../utils/businessDate.js';
 
 describe('Delivery Notes (Bon de Livraison) API (Batch 2 Item B3)', () => {
   let saleId1: string;
@@ -99,8 +100,27 @@ describe('Delivery Notes (Bon de Livraison) API (Batch 2 Item B3)', () => {
     expect(res.status).toBe(404);
   });
 
-  it('computes next sequence from highest existing sequence (not COUNT(*)+1) even after middle sale deletion', async () => {
-    // Create sale 3
+  it('seeds the atomic BL sequence from existing daily numbers on migration', async () => {
+    const db = getDb();
+    const today = businessDateKey();
+    const sale3 = await request(app).post('/api/sales').send({
+      customer_id: 'cust-bl-1',
+      items: [{ product_id: 'prod-bl-1', quantity: 1, unit_price: 3.500 }],
+      cash_paid: 3.500
+    });
+    expect(sale3.status).toBe(201);
+
+    db.prepare(`
+      INSERT INTO delivery_notes (id, sale_id, number, created_at)
+      VALUES ('bl-legacy-7', ?, ?, '2026-10-10')
+    `).run(sale3.body.id, `BL-${today}-0007`);
+
+    const generated = await request(app).post(`/api/sales/${saleId1}/delivery-note`);
+    expect(generated.status).toBe(201);
+    expect(generated.body.number).toBe(`BL-${today}-0008`);
+  });
+
+  it('computes next sequence from highest existing sequence (not COUNT(*)+1) even after middle sale deletion', async () => {    // Create sale 3
     const resSale3 = await request(app).post('/api/sales').send({
       customer_id: 'cust-bl-1',
       items: [{ product_id: 'prod-bl-1', quantity: 1, unit_price: 3.500 }],

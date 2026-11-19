@@ -68,6 +68,41 @@ describe('InvoicePrintModal - F16: Offline & Error States', () => {
     expect(printSpy).toHaveBeenCalled();
   });
 
+  it('does not issue an invoice number on preview, only when printing', async () => {
+    const previewSale = { ...fakeSale, invoice_number: null };
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: any, init?: any) => {
+      if (String(url).includes('/invoice') && init?.method === 'POST') {
+        return {
+          ok: true,
+          json: async () => ({ invoice_number: 'FAC-2026-0001', invoice_issued_at: '2026-11-19T00:00:00.000Z' })
+        } as Response;
+      }
+      return { ok: true, json: async () => previewSale } as Response;
+    });
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+
+    render(<InvoicePrintModal isOpen={true} onClose={vi.fn()} saleId="sale-inv-100" />);
+
+    await waitFor(() => {
+      expect(screen.getAllByText('BROUILLON').length).toBeGreaterThan(0);
+    });
+    const invoiceCallsBefore = fetchMock.mock.calls.filter(
+      ([url, init]: any[]) => String(url).includes('/invoice') && init?.method === 'POST'
+    );
+    expect(invoiceCallsBefore).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /Imprimer Facture A4/i }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('FAC-2026-0001').length).toBeGreaterThan(0);
+      expect(printSpy).toHaveBeenCalled();
+    });
+    const invoiceCallsAfter = fetchMock.mock.calls.filter(
+      ([url, init]: any[]) => String(url).includes('/invoice') && init?.method === 'POST'
+    );
+    expect(invoiceCallsAfter).toHaveLength(1);
+  });
+
   it('displays offline/network error message and retry button when fetch fails', async () => {
     let callCount = 0;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {

@@ -24,6 +24,7 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
 
   const [sale, setSale] = useState<SaleSummary | null>(null);
   const [loading, setLoading] = useState(false);
+  const [isIssuingInvoice, setIsIssuingInvoice] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isOfflineDraft, setIsOfflineDraft] = useState(false);
   const shop = getShopInfo();
@@ -134,13 +135,6 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
       }
 
       const data = await res.json();
-      if (!data.invoice_number) {
-        const issue = await fetch(`/api/sales/${id}/invoice`, { method: 'POST' });
-        if (issue.ok) {
-          const issued = await issue.json().catch(() => ({}));
-          if (issued.invoice_number) data.invoice_number = issued.invoice_number;
-        }
-      }
       setSale(data);
     } catch (err: any) {
       console.warn('Failed to load invoice sale:', err);
@@ -151,7 +145,29 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
     }
   };
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
+    if (!sale || isIssuingInvoice) return;
+
+    if (!sale.invoice_number) {
+      setIsIssuingInvoice(true);
+      setError(null);
+      try {
+        const res = await fetch(`/api/sales/${sale.id}/invoice`, { method: 'POST' });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.invoice_number) {
+          throw new Error(data.error || 'Impossible d’attribuer un numéro de facture.');
+        }
+        setSale(previous => previous ? { ...previous, invoice_number: data.invoice_number } : previous);
+        // Let React paint the issued number before opening the print dialog.
+        await new Promise(resolve => setTimeout(resolve, 0));
+      } catch (err: any) {
+        setError(err.message || 'Impossible d’attribuer un numéro de facture.');
+        setIsIssuingInvoice(false);
+        return;
+      }
+      setIsIssuingInvoice(false);
+    }
+
     window.print();
   };
 
@@ -168,7 +184,9 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-headline font-bold text-on-surface">Aperçu de la Facture A4</h2>
-              <p className="text-[11px] text-on-surface-variant">Document commercial officiel</p>
+              <p className="text-[11px] text-on-surface-variant">
+                Le ticket de caisse n’est pas une facture. Le numéro FAC est attribué à la première impression de cette facture.
+              </p>
             </div>
           </div>
           <button
@@ -247,8 +265,13 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
                       FACTURE
                     </div>
                     <div className="text-xs text-slate-700 font-mono space-y-0.5">
-                      <div>Réf: <span className="font-bold">{sale.invoice_number || sale.receipt_number}</span></div>
+                      <div>Réf: <span className="font-bold">{sale.invoice_number || 'BROUILLON'}</span></div>
                       <div>Date: {formatDate(sale.date)}</div>
+                      {!sale.invoice_number && (
+                        <div className="text-[9px] text-slate-500 font-sans">
+                          N° attribué à l’impression
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -352,11 +375,11 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
           <button
             type="button"
             onClick={handlePrint}
-            disabled={!sale || loading || Boolean(error)}
+            disabled={!sale || loading || isIssuingInvoice}
             className="min-h-[44px] py-2.5 px-5 bg-secondary hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-bold rounded-xl text-xs sm:text-sm shadow transition-colors flex items-center gap-2"
           >
             <Printer className="w-4 h-4" />
-            Imprimer Facture A4
+            {isIssuingInvoice ? 'Émission du numéro…' : 'Imprimer Facture A4'}
           </button>
         </div>
       </div>

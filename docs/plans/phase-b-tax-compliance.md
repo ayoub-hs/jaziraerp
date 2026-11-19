@@ -128,8 +128,12 @@ tests now assert the official root and escaping; the UI exposes the export.
 - Every refund atomically creates a numbered avoir (`AV-YYYYMMDD-XXXX`) with a
   frozen snapshot of the shop, customer, original document reference, refund
   totals and tax breakdown.
-- Invoices receive an annual, atomic `FAC-YYYY-0001` number on first print via
-  `POST /api/sales/:id/invoice`; retries return the same number.
+- Invoices receive an annual, atomic `FAC-YYYY-0001` number **only when the A4
+  invoice is printed** via `POST /api/sales/:id/invoice`; previewing or printing
+  a ticket does not create an invoice. Retries return the same number.
+- Delivery notes keep the daily `BL-YYYYMMDD-XXXX` format but now use the same
+  atomic `document_sequences` table; the first allocation for a day is seeded
+  from existing BL numbers so an upgrade cannot repeat one.
 - Legal mentions for tickets, invoices and BLs are admin-editable settings and
   are printed only when filled; they remain provisional until E1/E2 are signed.
 - Thermal receipt footers use the configured receipt mentions.

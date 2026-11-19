@@ -9,7 +9,7 @@ import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { allocateDiscount } from '../../shared/tax.js';
 import { getShopSettingsFromDb } from './settings.js';
-import { nextInvoiceNumber } from '../services/documentNumbering.js';
+import { nextDocumentNumber, nextInvoiceNumber } from '../services/documentNumbering.js';
 import {
   SaleError,
   createSale,
@@ -32,13 +32,33 @@ export const salesRouter = Router();
 export function generateDeliveryNoteNumber(db: any): string {
   const dateStr = businessDateKey();
   const prefix = `BL-${dateStr}-`;
-  const maxRow: any = db.prepare(`
-    SELECT MAX(CAST(SUBSTR(number, ?) AS INTEGER)) as max_seq
-    FROM delivery_notes
-    WHERE number LIKE ?
-  `).get(prefix.length + 1, `${prefix}%`);
-  const seq = ((Number(maxRow?.max_seq) || 0) + 1).toString().padStart(4, '0');
-  return `${prefix}${seq}`;
+  const now = new Date().toISOString();
+
+  // Seed the atomic sequence from existing daily BLs the first time this
+  // period is used, so migrating an install cannot repeat an existing number.
+  const sequence = db.prepare(`
+    SELECT last_number FROM document_sequences
+    WHERE document_type = 'DELIVERY_NOTE' AND period_key = ?
+  `).get(dateStr) as { last_number?: number } | undefined;
+
+  if (!sequence) {
+    const maxRow: any = db.prepare(`
+      SELECT MAX(CAST(SUBSTR(number, ?) AS INTEGER)) as max_seq
+      FROM delivery_notes
+      WHERE number LIKE ?
+    `).get(prefix.length + 1, `${prefix}%`);
+    db.prepare(`
+      INSERT OR IGNORE INTO document_sequences (document_type, period_key, last_number, updated_at)
+      VALUES ('DELIVERY_NOTE', ?, ?, ?)
+    `).run(dateStr, Number(maxRow?.max_seq) || 0, now);
+  }
+
+  return nextDocumentNumber(db, {
+    documentType: 'DELIVERY_NOTE',
+    prefix: 'BL',
+    periodKey: dateStr,
+    padding: 4
+  });
 }
 
 // GET /api/sales - list sales
