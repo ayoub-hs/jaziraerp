@@ -12,6 +12,7 @@
     "start": "tsx server/index.ts",
     "test": "vitest run",
     "seed:realistic": "tsx scripts/seed.ts",
+    "ops:preflight": "tsx scripts/ops-preflight.ts",
     "test:e2e": "playwright test",
     "test:cypress": "cypress run",
     "test:invariants": "NODE_ENV=test tsx tests/invariants.ts"

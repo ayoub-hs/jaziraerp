@@ -1,5 +1,9 @@
 # Déploiement Phase 3 : Formats, Conditionnements et Coûts Unitaires
 
+> For current production deployment, backup/restore, updates and rollback, see
+> [`docs/operations/production-runbook.md`](operations/production-runbook.md).
+> The preflight/backup drill is `npm run ops:preflight`.
+
 Ce guide décrit la séquence réelle de déploiement et de migration pour la machine boutique (Shop PC).
 
 ---

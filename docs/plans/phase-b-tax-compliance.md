@@ -200,6 +200,18 @@ unauthenticated and cashier sessions cannot read withholding, avoirs or reports.
   purchase, a refund and a TEJ export.
 - Full suite, `tsc -b`, production build.
 
+### Production readiness (non-gated)
+
+- `npm run ops:preflight` checks the live SQLite file read-only, creates an
+  online snapshot, validates it with `BackupService`, migrates a throwaway copy
+  through the current schema and compares core row counts.
+- A full restore drill was run on a throwaway database: backup → mutate →
+  restore → marker/product/supplier restored, integrity OK.
+- Migration was exercised on a snapshot of the existing `data/erp.sqlite`
+  (59 tables, critical columns present, no row loss).
+- The deployment, backup/restore, update/rollback, monitoring and go-live
+  checklists live in `docs/operations/production-runbook.md`.
+
 ## Out of scope
 
 - Multi-entity, multi-warehouse, branches.
