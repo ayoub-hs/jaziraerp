@@ -123,16 +123,21 @@ tests now assert the official root and escaping; the UI exposes the export.
 
 ### B6 — Documents, numbering and credit notes
 
-- Receipt, invoice, BL and avoir templates with configurable legal mentions.
-- Numbering per document type/year/register, gapless by policy, cancellation
-  recorded rather than reused.
-- Avoir referencing the original invoice, with tax reversal matching the
-  original breakdown.
-- Print isolation remains pure white for all printable documents.
+**Status:** credit notes implemented; invoice/BL mention and numbering rules still open.
 
-**Acceptance:** document snapshots for ticket/facture/BL/avoir; a refund produces
-a numbered avoir and reverses the exact tax components; no dark-theme leak in
-print CSS.
+- Every refund atomically creates a numbered avoir (`AV-YYYYMMDD-XXXX`) with a
+  frozen snapshot of the shop, customer, original document reference, refund
+  totals and tax breakdown.
+- The avoir is printable on pure white A4 (`CreditNotePrintModal`) and is
+  accessible from the sale’s refund history.
+- `GET /api/credit-notes` and `GET /api/credit-notes/:id` expose the legal
+  document and its refunded lines.
+- Receipt, invoice and BL legal mentions, annual/register numbering policy,
+  cancellation and retention remain to be configured/signed (register E1–E9).
+
+**Acceptance:** a partial refund produces one avoir referencing the original
+receipt, with HT/TVA/TTC matching the refund and the exact tax reversal; the
+document is white in print and the dark theme does not leak.
 
 ### B7 — Fiscal year and reports
 

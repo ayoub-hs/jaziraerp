@@ -527,6 +527,36 @@ CREATE TABLE IF NOT EXISTS refund_items (
     amount_refunded REAL NOT NULL
 );
 
+-- Legal credit note (avoir) generated from a refund. Snapshots the shop and
+-- customer identity so a later edit cannot rewrite an issued document.
+CREATE TABLE IF NOT EXISTS credit_notes (
+    id TEXT PRIMARY KEY,
+    credit_note_number TEXT UNIQUE NOT NULL,
+    refund_id TEXT NOT NULL UNIQUE REFERENCES refunds(id) ON DELETE CASCADE,
+    sale_id TEXT NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    customer_id TEXT,
+    customer_name TEXT,
+    customer_tax_id TEXT,
+    customer_address TEXT,
+    original_document_ref TEXT NOT NULL,
+    subtotal_ht REAL NOT NULL DEFAULT 0,
+    tva_amount REAL NOT NULL DEFAULT 0,
+    total_ttc REAL NOT NULL DEFAULT 0,
+    tax_breakdown_json TEXT,
+    reason TEXT,
+    shop_name TEXT NOT NULL,
+    shop_address TEXT,
+    shop_phone TEXT,
+    shop_tax_id TEXT,
+    status TEXT NOT NULL DEFAULT 'ISSUED' CHECK (status IN ('ISSUED', 'CANCELLED')),
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_credit_notes_sale ON credit_notes(sale_id);
+CREATE INDEX IF NOT EXISTS idx_credit_notes_date ON credit_notes(date);
+
+
 CREATE TABLE IF NOT EXISTS client_order_deliveries (
     id TEXT PRIMARY KEY,
     order_id TEXT NOT NULL REFERENCES client_orders(id) ON DELETE CASCADE,

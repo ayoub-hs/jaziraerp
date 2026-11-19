@@ -1,0 +1,93 @@
+import { Router, Request, Response } from 'express';
+import { getDb } from '../db/index.js';
+import { normalizeFilterDay } from '../utils/businessDate.js';
+
+export const creditNotesRouter = Router();
+
+function parseBreakdown(raw: unknown): any[] {
+  if (typeof raw !== 'string' || raw.trim() === '') return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+// GET /api/credit-notes - list legal credit notes (avoirs)
+creditNotesRouter.get('/', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const { from, to, sale_id, search } = req.query;
+    let query = 'SELECT cn.*, r.refund_number FROM credit_notes cn LEFT JOIN refunds r ON r.id = cn.refund_id WHERE 1=1';
+    const params: any[] = [];
+
+    if (sale_id) {
+      query += ' AND cn.sale_id = ?';
+      params.push(String(sale_id));
+    }
+    if (from) {
+      const value = normalizeFilterDay(from);
+      query += ' AND cn.date >= ?';
+      params.push(value || String(from));
+    }
+    if (to) {
+      const value = normalizeFilterDay(to);
+      query += ' AND cn.date <= ?';
+      params.push(value || String(to));
+    }
+    if (search) {
+      query += ' AND (cn.credit_note_number LIKE ? OR cn.customer_name LIKE ? OR cn.original_document_ref LIKE ?)';
+      const term = `%${String(search)}%`;
+      params.push(term, term, term);
+    }
+
+    query += ' ORDER BY cn.date DESC, cn.created_at DESC';
+    const rows = db.prepare(query).all(...params) as any[];
+    res.json(rows.map(row => ({ ...row, tax_breakdown: parseBreakdown(row.tax_breakdown_json) })));
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors de la récupération des avoirs.' });
+  }
+});
+
+// GET /api/credit-notes/:id - full printable credit note
+creditNotesRouter.get('/:id', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const note: any = db.prepare(`
+      SELECT cn.*, r.refund_number, r.cash_refunded, r.wallet_refunded, r.credit_reduced
+      FROM credit_notes cn
+      LEFT JOIN refunds r ON r.id = cn.refund_id
+      WHERE cn.id = ?
+    `).get(req.params.id);
+
+    if (!note) {
+      res.status(404).json({ error: 'Avoir introuvable.' });
+      return;
+    }
+
+    const items = db.prepare(`
+      SELECT ri.id, ri.sale_item_id, ri.quantity_refunded, ri.amount_refunded,
+        si.unit_price, si.quick_add_name, si.is_quick_add,
+        p.name as product_name, p.size_label
+      FROM refund_items ri
+      JOIN sale_items si ON si.id = ri.sale_item_id
+      LEFT JOIN products p ON p.id = si.product_id
+      WHERE ri.refund_id = ?
+      ORDER BY ri.id ASC
+    `).all(note.refund_id) as any[];
+
+    res.json({
+      ...note,
+      tax_breakdown: parseBreakdown(note.tax_breakdown_json),
+      items: items.map(item => ({
+        ...item,
+        description: item.is_quick_add
+          ? item.quick_add_name || 'Article'
+          : [item.product_name, item.size_label].filter(Boolean).join(' · ') || 'Article'
+      }))
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors de la récupération de l’avoir.' });
+  }
+});

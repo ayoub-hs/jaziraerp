@@ -180,6 +180,7 @@ real filing. Do not "fix" it by guessing operation codes or bases.
 | 2026-11-18 | D14 | Disabled the legacy TEJ XML endpoints (`TEJ_EXPORT_NOT_COMPLIANT`) because the emitted `CertificatRetenueSource` does not validate against S1. UI now says "en attente". | Pinned XSD inspection | Engineering (safety guard) |
 | 2026-11-18 | B1–B9 | Implemented the per-line TTC tax mechanism, pro-rata global-discount allocation, frozen sale/refund breakdowns and rate-grouped receipts. Rates, bases, rounding and mixed-tax policy remain **UNVERIFIED**; this is an engineering implementation, not a tax opinion. | Code + tests | Engineering (provisional) |
 | 2026-11-19 | D14 / S1 | Built the official `DeclarationsRS` XML builder for issued certificates and validated a generated file against the pinned XSD (temporary copy with the archive’s duplicate tag removed). Export is labelled **BROUILLON**; TEJ portal acceptance is still untested. | Code + `xmllint` + pinned XSD | Engineering (provisional) |
+| 2026-11-19 | E4 | Every refund now creates a numbered `AV-YYYYMMDD-XXXX` avoir with shop/customer snapshots, original receipt reference and frozen tax reversal. Legal mentions, numbering policy and retention remain unsigned. | Code + refund tests | Engineering (provisional) |
 
 ## Implementation guardrails until sign-off
 

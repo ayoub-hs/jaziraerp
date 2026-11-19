@@ -8,6 +8,7 @@ import { completeRequest } from '../services/idempotencyService.js';
 import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { allocateDiscount } from '../../shared/tax.js';
+import { getShopSettingsFromDb } from './settings.js';
 import {
   SaleError,
   createSale,
@@ -440,6 +441,22 @@ function generateRefundNumber(db: any): string {
   return `${prefix}${seq}`;
 }
 
+/**
+ * Legal credit-note sequence. Daily per install, provisional until the
+ * accountant/lawyer signs the numbering rule in the legal register (E3).
+ */
+function generateCreditNoteNumber(db: any): string {
+  const dateStr = businessDateKey();
+  const prefix = `AV-${dateStr}-`;
+  const maxRow: any = db.prepare(`
+    SELECT MAX(CAST(SUBSTR(credit_note_number, ?) AS INTEGER)) as max_seq
+    FROM credit_notes
+    WHERE credit_note_number LIKE ?
+  `).get(prefix.length + 1, `${prefix}%`);
+  const seq = ((Number(maxRow?.max_seq) || 0) + 1).toString().padStart(4, '0');
+  return `${prefix}${seq}`;
+}
+
 // Derive a human-readable payout method from the stored split. Kept in one
 // place so the refund list and the POST response never disagree.
 export function deriveRefundMethod(cash: number, wallet: number, credit: number): string {
@@ -460,9 +477,12 @@ salesRouter.get('/:id/refunds', (req: Request, res: Response) => {
   const targetSaleId = sale ? sale.id : req.params.id;
 
   const refunds: any[] = db.prepare(`
-    SELECT r.*, rs.session_number
+    SELECT r.*, rs.session_number,
+      cn.id as credit_note_id,
+      cn.credit_note_number as credit_note_number
     FROM refunds r
     LEFT JOIN register_sessions rs ON r.session_id = rs.id
+    LEFT JOIN credit_notes cn ON cn.refund_id = r.id
     WHERE r.sale_id = ?
     ORDER BY r.date DESC, r.created_at DESC
   `).all(targetSaleId);
@@ -1100,6 +1120,14 @@ export function processRefund(saleId: string, req: Request, res: Response) {
   let updatedTicketStatus: any = null;
   let newSaleStatus = 'PARTIALLY_REFUNDED';
 
+  const creditNoteId = crypto.randomUUID();
+  let creditNoteNumber = generateCreditNoteNumber(db);
+  const creditCustomer: any = sale.customer_id
+    ? db.prepare('SELECT name, matricule_fiscal, address FROM customers WHERE id = ?').get(sale.customer_id)
+    : null;
+  const creditShop = getShopSettingsFromDb(db);
+  const originalDocumentRef = sale.invoice_number || sale.receipt_number;
+
   const buildRefundResult = () => ({
     id: refundId,
     refund_number: refundNumber,
@@ -1115,6 +1143,16 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     refund_method: deriveRefundMethod(cashPayout, walletPayout, creditReduction),
     sale_status: newSaleStatus,
     target_ticket_updated: updatedTicketStatus,
+    credit_note: {
+      id: creditNoteId,
+      credit_note_number: creditNoteNumber,
+      date,
+      original_document_ref: originalDocumentRef,
+      subtotal_ht: refundTax.refunded_ht,
+      tva_amount: refundTax.refunded_tva,
+      total_ttc: totalRefunded,
+      tax_breakdown: refundTax.tax_breakdown
+    },
     items: processedRefundItems.map(i => ({
       sale_item_id: i.sale_item.id,
       quantity_refunded: i.quantity_refunded,
@@ -1146,6 +1184,40 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       refundTax.tax_breakdown_json,
       reason,
       session ? session.id : null,
+      now
+    );
+
+    // A2. Legal credit note (avoir), frozen at issuance. It references the
+    // original receipt/invoice and reverses the refund's frozen tax breakdown.
+    db.prepare(`
+      INSERT INTO credit_notes (
+        id, credit_note_number, refund_id, sale_id, date,
+        customer_id, customer_name, customer_tax_id, customer_address,
+        original_document_ref, subtotal_ht, tva_amount, total_ttc,
+        tax_breakdown_json, reason,
+        shop_name, shop_address, shop_phone, shop_tax_id,
+        status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ISSUED', ?)
+    `).run(
+      creditNoteId,
+      creditNoteNumber,
+      refundId,
+      sale.id,
+      date,
+      sale.customer_id || null,
+      creditCustomer?.name || 'Client passager',
+      creditCustomer?.matricule_fiscal || null,
+      creditCustomer?.address || null,
+      originalDocumentRef,
+      refundTax.refunded_ht,
+      refundTax.refunded_tva,
+      totalRefunded,
+      refundTax.tax_breakdown_json,
+      reason || null,
+      creditShop.shop_name || 'Société Al Jazira SHSP',
+      creditShop.shop_address || null,
+      creditShop.shop_phone || null,
+      creditShop.tax_id || null,
       now
     );
 
@@ -1292,6 +1364,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
         // Tx aborted: reset tx-assigned outputs (processedRefundItems is only
         // read inside the tx, so it stays intact for the retry).
         refundNumber = generateRefundNumber(db);
+        creditNoteNumber = generateCreditNoteNumber(db);
         updatedTicketStatus = null;
         newSaleStatus = 'PARTIALLY_REFUNDED';
         continue;
@@ -1308,6 +1381,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       metadata: {
         sale_id: sale.id,
         refund_number: refundNumber,
+        credit_note_number: creditNoteNumber,
         total_refunded: totalRefunded
       }
     });

@@ -68,6 +68,30 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
     expect(refundRes.status).toBe(201);
     expect(refundRes.body.total_refunded).toBe(4.000);
     expect(refundRes.body.sale_status).toBe('PARTIALLY_REFUNDED');
+    expect(refundRes.body.credit_note).toMatchObject({
+      original_document_ref: saleRes.body.receipt_number,
+      total_ttc: 4.000
+    });
+    expect(refundRes.body.credit_note.credit_note_number).toMatch(/^AV-\d{8}-\d{4}$/);
+
+    const creditNote: any = db
+      .prepare('SELECT * FROM credit_notes WHERE refund_id = ?')
+      .get(refundRes.body.id);
+    expect(creditNote).toBeDefined();
+    expect(creditNote.total_ttc).toBe(4.000);
+    expect(creditNote.original_document_ref).toBe(saleRes.body.receipt_number);
+    expect(creditNote.customer_name).toBe('Ali Ben Amor');
+
+    const noteDetail = await request(app).get(`/api/credit-notes/${creditNote.id}`);
+    expect(noteDetail.status).toBe(200);
+    expect(noteDetail.body.credit_note_number).toBe(creditNote.credit_note_number);
+    expect(noteDetail.body.items).toHaveLength(1);
+    expect(noteDetail.body.items[0].quantity_refunded).toBe(2);
+    expect(noteDetail.body.items[0].amount_refunded).toBe(4.000);
+
+    const noteList = await request(app).get('/api/credit-notes');
+    expect(noteList.status).toBe(200);
+    expect(noteList.body.some((note: any) => note.id === creditNote.id)).toBe(true);
 
     // 3. Verify stock restored in DB (45 + 2 = 47)
     bleach = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-bleach');
