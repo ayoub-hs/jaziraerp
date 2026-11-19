@@ -74,6 +74,12 @@ function formatTejDate(value: string): string {
   return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
+/** Platform examples use `1`, `1.5`, `19`, not `1.00`/`19.00`. */
+function formatRate(value: unknown): string {
+  const number = Number(value);
+  return Number.isFinite(number) ? String(number) : '0';
+}
+
 function validDay(value: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(new Date(`${value}T00:00:00Z`).getTime());
 }
@@ -256,7 +262,7 @@ function buildOperation(cert: TejCertificate): string {
   const fiscalYear = cert.fiscal_year || String(cert.operation_date).slice(0, 4);
   const taxes = parseTaxes(cert.tej_taxes_json);
   const taxXml = taxes
-    .map(tax => `        <TaxeAdditionnelle${tax.taux !== undefined ? ` Taux="${Number(tax.taux).toFixed(2)}"` : ''} Code="${escapeXml(tax.code)}">${tax.amount.toFixed(3)}</TaxeAdditionnelle>`)
+    .map(tax => `        <TaxeAdditionnelle${tax.taux !== undefined ? ` Taux="${formatRate(tax.taux)}"` : ''} Code="${escapeXml(tax.code)}">${tax.amount.toFixed(3)}</TaxeAdditionnelle>`)
     .join('\n');
 
   return `      <Operation IdTypeOperation="${escapeXml(cert.tej_operation_code)}">
@@ -264,8 +270,8 @@ function buildOperation(cert: TejCertificate): string {
         <CNPC>${cert.cnpc === 1 ? 1 : 0}</CNPC>
         <P_Charge>${cert.p_charge === 1 ? 1 : 0}</P_Charge>
         <MontantHT>${toMillimes(cert.ht_amount)}</MontantHT>
-        <TauxRS>${Number(cert.rate_percent).toFixed(2)}</TauxRS>
-${cert.vat_rate !== null && cert.vat_rate !== undefined ? `        <TauxTVA>${Number(cert.vat_rate).toFixed(2)}</TauxTVA>\n` : ''}${toMillimes(cert.vat_amount) > 0 ? `        <MontantTVA>${toMillimes(cert.vat_amount)}</MontantTVA>\n` : ''}        <MontantTTC>${toMillimes(cert.ttc_amount)}</MontantTTC>
+        <TauxRS>${formatRate(cert.rate_percent)}</TauxRS>
+${cert.vat_rate !== null && cert.vat_rate !== undefined ? `        <TauxTVA>${formatRate(cert.vat_rate)}</TauxTVA>\n` : ''}${toMillimes(cert.vat_amount) > 0 ? `        <MontantTVA>${toMillimes(cert.vat_amount)}</MontantTVA>\n` : ''}        <MontantTTC>${toMillimes(cert.ttc_amount)}</MontantTTC>
         <MontantRS>${toMillimes(cert.withheld_amount)}</MontantRS>
 ${taxXml ? `${taxXml}\n` : ''}        <MontantNetServi>${toMillimes(cert.net_amount)}</MontantNetServi>
       </Operation>`;
@@ -298,6 +304,13 @@ export interface TejDeclarationBatch {
   cancel: Array<{ certificate_number: string }>;
 }
 
+export interface TejBuildOptions {
+  /** Match the platform example: <?xml ... standalone="yes"?> (default true). */
+  standalone?: boolean;
+  /** Keep the "BROUILLON" comment (default true; disable for a real filing). */
+  includeDraftComment?: boolean;
+}
+
 /**
  * Builds one official TEJ declaration batch for a period.
  * All monetary values are integer millimes; dates are DD/MM/YYYY.
@@ -311,7 +324,8 @@ export function buildTejDeclarationBatch(
   shop: TejShopProfile,
   year: number,
   month: number,
-  acteDepot: 0 | 1 = 0
+  acteDepot: 0 | 1 = 0,
+  options: TejBuildOptions = {}
 ): string {
   if (!/^\d{7}[A-Z]$/.test(String(shop.tax_id || '').trim())) {
     throw new TejDeclarationError('Matricule fiscal du déclarant invalide.', [
@@ -390,9 +404,10 @@ ${toCancel
   </AnnulerCertificats>`);
   }
 
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!-- BROUILLON — généré par Al Jazira ERP ; à valider avant dépôt TEJ. -->
-<DeclarationsRS VersionSchema="1.0">
+  return `${options.standalone === false
+    ? '<?xml version="1.0" encoding="UTF-8"?>'
+    : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'}
+${options.includeDraftComment === false ? '' : '<!-- BROUILLON — généré par Al Jazira ERP ; à valider avant dépôt TEJ. -->\n'}<DeclarationsRS VersionSchema="1.0">
   <Declarant>
     <TypeIdentifiant>1</TypeIdentifiant>
     <Identifiant>${escapeXml(String(shop.tax_id).trim())}</Identifiant>
@@ -413,13 +428,15 @@ export function buildTejDeclaration(
   shop: TejShopProfile,
   year: number,
   month: number,
-  acteDepot: 0 | 1 = 0
+  acteDepot: 0 | 1 = 0,
+  options: TejBuildOptions = {}
 ): string {
   return buildTejDeclarationBatch(
     { add: certificates, modify: [], cancel: [] },
     shop,
     year,
     month,
-    acteDepot
+    acteDepot,
+    options
   );
 }

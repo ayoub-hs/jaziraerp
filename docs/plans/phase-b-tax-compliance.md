@@ -117,6 +117,11 @@ and insufficient stock are rejected.
 - Certificates store the official fields: operation code, beneficiary ID
   type/category/residence/activity/email/phone, fiscal year, CNPC, P_Charge,
   HT/VAT/TTC, additional taxes and TEJ status.
+- Goods withholding uses **1%** currently; `1.5%` remains accepted for
+  historical certificates. Rates are still `DRAFT` pending sign-off.
+- The XML declaration matches the platform example
+  (`standalone="yes"`); the `BROUILLON` comment can be disabled for a real
+  filing through `buildTejDeclarationBatch(..., { includeDraftComment: false })`.
 - One `DeclarationsRS` batch is generated per filing month for **issued**
   certificates, matching the pinned XSD: `Declarant`, `ReferenceDeclaration`,
   `AjouterCertificats`, `ModifierCertificats`, `AnnulerCertificats`, and

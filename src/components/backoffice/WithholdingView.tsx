@@ -128,7 +128,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
   const [formDate, setFormDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [formInvoiceRef, setFormInvoiceRef] = useState('');
   const [formGrossAmount, setFormGrossAmount] = useState('');
-  const [formRate, setFormRate] = useState<number>(1.5);
+  const [formRate, setFormRate] = useState<number>(1);
   const [formNotes, setFormNotes] = useState('');
   const [formTejOperationCode, setFormTejOperationCode] = useState('');
   const [formIdType, setFormIdType] = useState<'MF' | 'CIN' | 'PASSPORT' | 'RESIDENCE' | 'OTHER'>('MF');
@@ -261,7 +261,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
     setFormDate(new Date().toISOString().split('T')[0]);
     setFormInvoiceRef('');
     setFormGrossAmount('');
-    setFormRate(1.5);
+    setFormRate(1);
     setFormNotes('');
     setFormTejOperationCode('');
     setFormIdType('MF');
@@ -1635,7 +1635,8 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                     onChange={e => setFormRate(parseFloat(e.target.value))}
                     className="w-full p-2 border border-surface-container-highest/60 rounded-xl font-bold bg-surface-container-high text-on-surface focus:outline-none"
                   >
-                    <option value={1.5}>1.5% — Marchandises & Fournitures &gt;= 1000 DT</option>
+                    <option value={1}>1% — Marchandises & Fournitures &gt;= 1000 DT (taux actuel)</option>
+                    <option value={1.5}>1.5% — Ancien taux marchandises (historique)</option>
                     <option value={5.0}>5.0% — Honoraires & Commissions (Non soumis TVA)</option>
                     <option value={10.0}>10.0% — Loyers commerciaux & résidents</option>
                     <option value={15.0}>15.0% — Honoraires professions libérales</option>

@@ -103,7 +103,7 @@ needs sign-off; `VERIFIED` = signed; `DISPUTED` = conflicting sources;
 
 | ID | Item | Current code / assumption | Question to settle | Status | Blocks |
 | --- | --- | --- | --- | --- | --- |
-| D1 | Rates | hard-coded `1.5 / 5 / 10 / 15` with labels | Confirm the 2026 rates, the nature of each, and whether the list is closed. | OPEN | Certificates, TEJ |
+| D1 | Rates | `1` current (goods/fournitures), `1.5` historical only, `5 / 10 / 15` with labels | Confirm the 2026 rates, the nature of each, and whether the list is closed. | OPEN | Certificates, TEJ |
 | D2 | Taxable base | current `gross_amount × rate`; no HT/TVA split | Is RS computed on HT, on TTC, or on a specific base per operation type? How is VAT treated? | OPEN | Certificates, TEJ |
 | D3 | Threshold | absent | Current TEJ codes mention `>= 1,000 D including VAT` for goods/services; confirm the threshold, its scope and whether it is per invoice or per supplier/year. | OPEN | Certificates, TEJ |
 | D4 | Operation code | absent; UI exposes only a rate | Which `RSx_xxxxxx` code applies to each purchase/supplier category used by this business? | OPEN | TEJ |
@@ -188,6 +188,7 @@ real filing. Do not "fix" it by guessing operation codes or bases.
 | 2026-11-19 | B4.1 | Added purchase returns / internal supplier credit notes (`AVF-YYYYMMDD-XXXX`), proportional stock and input-tax reversal, debt-first settlement, supplier credit balance and return VAT netting. Legal format, supplier acceptance, retention and numbering policy remain unsigned. | Code + tests + browser smoke | Engineering (provisional) |
 | 2026-11-19 | B4.2 | Added applying supplier credit FIFO to open debt tickets and a supplier statement reconciling purchases, payments, returns, open debt and credit. Accounting policy for offsets remains unsigned. | Code + tests + browser smoke | Engineering (provisional) |
 | 2026-11-19 | G3 / H1 | Completed the dated-write fiscal-lock matrix (production, containers, register open, offline cash/container/stock edits) and added hash-chained audit entries for payments, wallet top-ups, expenses, inventory adjustments, register sessions/movements, production batches, container transactions and commercial-paper lifecycle. Policy/retention questions remain unsigned. | Code + tests | Engineering (provisional) |
+| 2026-11-19 | D1 | Goods withholding rate set to **1% current**; **1.5% kept for historical certificates only**. A migration rebuilds the old CHECK constraint. Accountant sign-off and the full rate table remain OPEN. | Code + migration test | Engineering (provisional) |
 | 2026-11-19 | G1–G4 | Added month locks, year close, write guards and draft VAT/withholding returns computed from frozen breakdowns. Fiscal-year start, report layout, statutory reconciliation and close policy remain unsigned. | Code + tests | Engineering (provisional) |
 
 ## Implementation guardrails until sign-off

@@ -947,7 +947,7 @@ CREATE TABLE IF NOT EXISTS withholding_certificates (
     invoice_reference TEXT,
     operation_date TEXT NOT NULL,
     gross_amount REAL NOT NULL CHECK (gross_amount > 0),
-    rate_percent REAL NOT NULL CHECK (rate_percent IN (1.5, 5, 10, 15)),
+    rate_percent REAL NOT NULL CHECK (rate_percent IN (1, 1.5, 5, 10, 15)),
     withheld_amount REAL NOT NULL CHECK (withheld_amount >= 0),
     net_amount REAL NOT NULL CHECK (net_amount >= 0),
     amount_words TEXT NOT NULL,

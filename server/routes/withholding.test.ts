@@ -61,6 +61,23 @@ describe('Plateforme TEJ & Retenue à la Source API', () => {
     expect(res.body.amount_words).toContain('vingt-deux dinars et cinq cents millimes');
   });
 
+  it('accepts the current 1% purchase withholding rate', async () => {
+    const res = await request(app)
+      .post('/api/withholding')
+      .send({
+        direction: 'ISSUED',
+        party_type: 'SUPPLIER',
+        party_name: 'Fournisseur 1%',
+        operation_date: '2026-11-04',
+        gross_amount: 3515.408,
+        rate_percent: 1
+      });
+    expect(res.status).toBe(201);
+    expect(res.body.rate_percent).toBe(1);
+    expect(res.body.withheld_amount).toBe(35.154);
+    expect(res.body.net_amount).toBe(3480.254);
+  });
+
   it('rejects illegal withholding tax rates', async () => {
     const res = await request(app)
       .post('/api/withholding')

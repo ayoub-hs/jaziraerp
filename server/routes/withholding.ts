@@ -22,7 +22,7 @@ export const withholdingRouter = Router();
 // an anonymous or cashier session.
 withholdingRouter.use(requireAdmin);
 
-const WITHHOLDING_RATES = [1.5, 5, 10, 15];
+const WITHHOLDING_RATES = [1, 1.5, 5, 10, 15];
 const ID_TYPES = ['MF', 'CIN', 'PASSPORT', 'RESIDENCE', 'OTHER'];
 const TEJ_STATUSES = ['DRAFT', 'GENERATED', 'FILED', 'ACCEPTED', 'REJECTED'];
 
@@ -621,7 +621,7 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
       invoice_reference = null,
       operation_date = new Date().toISOString().split('T')[0],
       gross_amount,
-      rate_percent = 1.5,
+      rate_percent = 1,
       notes = null
     } = req.body;
 
@@ -669,7 +669,7 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
     const rate = Number(rate_percent);
     if (!WITHHOLDING_RATES.includes(rate)) {
       res.status(400).json({
-        error: `Taux de retenue invalide: ${rate}%. Taux légaux autorisés: 1.5% (marchandises/fournitures), 5% (honoraires avec TVA), 10% (honoraires sans TVA), 15% (loyers).`
+        error: `Taux de retenue invalide: ${rate}%. Taux autorisés: 1% (marchandises/fournitures — taux actuel), 1.5% (ancien taux historique), 5%, 10%, 15%.`
       });
       return;
     }

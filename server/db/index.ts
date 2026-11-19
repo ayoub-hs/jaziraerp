@@ -248,6 +248,47 @@ export function getDb(customPath?: string): DatabaseType {
   } catch {
     // Ignore during a partial upgrade; the next boot retries.
   }
+  // Existing databases created before the 1% rate have a CHECK constraint that
+  // rejects it. Rebuild the table once, preserving every row and column.
+  try {
+    const tableRow: any = db.prepare(
+      "SELECT sql FROM sqlite_master WHERE type='table' AND name='withholding_certificates'"
+    ).get();
+    const tableSql = String(tableRow?.sql || '');
+    const oldCheck = /rate_percent\s+IN\s*\(\s*1\.5\s*,\s*5\s*,\s*10\s*,\s*15\s*\)/i;
+    if (oldCheck.test(tableSql)) {
+      const match = schemaSql.match(
+        /CREATE TABLE IF NOT EXISTS withholding_certificates \([\s\S]*?\n\);/
+      );
+      if (match) {
+        db.pragma('foreign_keys = OFF');
+        try {
+          const migrate = db.transaction(() => {
+            db.exec('ALTER TABLE withholding_certificates RENAME TO withholding_certificates_rate_old');
+            db.exec(match[0]);
+            const newCols = (db.prepare('PRAGMA table_info(withholding_certificates)').all() as any[])
+              .map(column => column.name);
+            const oldCols = new Set(
+              (db.prepare('PRAGMA table_info(withholding_certificates_rate_old)').all() as any[])
+                .map(column => column.name)
+            );
+            const shared = newCols.filter(column => oldCols.has(column));
+            const list = shared.map(column => `"${column}"`).join(', ');
+            db.exec(`INSERT INTO withholding_certificates (${list}) SELECT ${list} FROM withholding_certificates_rate_old`);
+            db.exec('DROP TABLE withholding_certificates_rate_old');
+          });
+          migrate();
+        } finally {
+          db.pragma('foreign_keys = ON');
+        }
+        db.exec('CREATE INDEX IF NOT EXISTS idx_withholding_status ON withholding_certificates(status)');
+        db.exec('CREATE INDEX IF NOT EXISTS idx_withholding_date ON withholding_certificates(operation_date)');
+        db.exec('CREATE INDEX IF NOT EXISTS idx_withholding_tej_action ON withholding_certificates(tej_action)');
+      }
+    }
+  } catch (err) {
+    console.error('[db] Failed to migrate the withholding rate check:', err);
+  }
   try {
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_invoice_number ON sales(invoice_number) WHERE invoice_number IS NOT NULL');
   } catch (err) {
