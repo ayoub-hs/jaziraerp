@@ -10,7 +10,7 @@ export const reportsRouter = Router();
 // ==========================================
 // 1. Sales by Period & Customer
 // ==========================================
-reportsRouter.get('/sales-by-customer', (req: Request, res: Response) => {
+reportsRouter.get('/sales-by-customer', requireAdmin, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const { start_date, end_date, customer_id } = req.query;
@@ -154,7 +154,7 @@ reportsRouter.get('/sales-by-customer', (req: Request, res: Response) => {
 // ==========================================
 // 2. Sales by Register & Period
 // ==========================================
-reportsRouter.get('/sales-by-register', (req: Request, res: Response) => {
+reportsRouter.get('/sales-by-register', requireAdmin, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const { start_date, end_date, counter_name } = req.query;
@@ -306,7 +306,7 @@ reportsRouter.get('/sales-by-register', (req: Request, res: Response) => {
 // ==========================================
 // 3. Customer Debt Payments by Period
 // ==========================================
-reportsRouter.get('/customer-debt-payments', (req: Request, res: Response) => {
+reportsRouter.get('/customer-debt-payments', requireAdmin, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const { start_date, end_date, customer_id } = req.query;
@@ -393,7 +393,7 @@ reportsRouter.get('/customer-debt-payments', (req: Request, res: Response) => {
 // ==========================================
 // 4. Inventory Valuation Report
 // ==========================================
-reportsRouter.get('/inventory-valuation', (req: Request, res: Response) => {
+reportsRouter.get('/inventory-valuation', requireAdmin, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const { type = 'ALL' } = req.query;

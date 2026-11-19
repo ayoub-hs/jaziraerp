@@ -14,8 +14,12 @@ import {
   type TejCertificate
 } from '../services/tejDeclarationService.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { requireAdmin } from '../middleware/adminGuard.js';
 
 export const withholdingRouter = Router();
+// Certificates and TEJ declarations are legal documents: never expose them to
+// an anonymous or cashier session.
+withholdingRouter.use(requireAdmin);
 
 const WITHHOLDING_RATES = [1.5, 5, 10, 15];
 const ID_TYPES = ['MF', 'CIN', 'PASSPORT', 'RESIDENCE', 'OTHER'];

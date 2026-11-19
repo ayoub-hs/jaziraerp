@@ -152,20 +152,25 @@ configured mentions appear on A4/thermal documents and stay white in print.
 
 - `fiscal_periods` locks a calendar month; a missing row is OPEN.
 - Locking a month blocks new sales (online and offline sync), refunds, purchases,
-  expenses and withholding certificates dated in it. Reopening requires an
-  ADMIN reason and writes an audit entry.
+  expenses, withholding certificates, customer/supplier payments, wallet
+  top-ups, inventory adjustments and rollbacks, commercial-paper creation and
+  dated status transitions, and register cash movements/closures dated in it.
+  Reopening requires an ADMIN reason and writes an audit entry.
 - Closing a fiscal year locks its 12 months according to
-  `fiscal_year_start_month`.
+  `fiscal_year_start_month`. Open register sessions must be closed before their
+  month is locked, otherwise the Z report would change after the close.
 - Draft VAT return: sales/refunds by rate, recoverable purchase VAT and
   `vat_due`, computed from frozen breakdowns.
 - Draft withholding return: issued certificates grouped by TEJ operation code.
 - Admin-only UI lists periods, locks/opens them, closes a year and runs the two
-  draft declarations.
+  draft declarations. Withholding certificates, credit notes and every report
+  endpoint require an ADMIN bearer session; cashiers receive 403.
 - Locked periods do not prevent reading history or printing existing documents.
 
 **Acceptance:** a locked month rejects sale/expense writes with `PERIOD_LOCKED`;
 unlocking with a reason restores writes; a year close locks 12 periods; VAT
-totals reconcile sales minus refunds; withholding groups by operation code.
+totals reconcile sales minus refunds; withholding groups by operation code;
+unauthenticated and cashier sessions cannot read withholding, avoirs or reports.
 
 ### B8 — Acceptance
 

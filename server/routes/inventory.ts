@@ -4,6 +4,7 @@ import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { tunisDayRangeUTC, isFilterDay } from '../utils/businessDate.js';
 import { requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
+import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 
 export const inventoryRouter = Router();
 
@@ -223,6 +224,15 @@ const handleAdjust = (req: Request, res: Response) => {
   }
 
   const db = getDb();
+  try {
+    ensurePeriodOpen(db, validDate);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
   const adjustmentId = crypto.randomUUID();
   const now = new Date().toISOString();
   let updatedStock = 0;
@@ -302,6 +312,16 @@ inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
   if (!adj) {
     res.status(404).json({ error: 'Inventory adjustment not found' });
     return;
+  }
+
+  try {
+    ensurePeriodOpen(db, adj.date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
   }
 
   const now = new Date().toISOString();

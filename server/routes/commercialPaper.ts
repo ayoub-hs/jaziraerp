@@ -7,6 +7,7 @@ import { getShopSettingsFromDb } from './settings.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
 import { businessDateISO, normalizeFilterDay } from '../utils/businessDate.js';
+import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 
 export const commercialPaperRouter = Router();
 
@@ -208,6 +209,16 @@ commercialPaperRouter.post('/', (req: Request, res: Response) => {
     const normalizedIssueDate = normalizeFilterDay(issue_date) || issue_date;
     const normalizedDueDate = due_date ? (normalizeFilterDay(due_date) || due_date) : null;
 
+    try {
+      ensurePeriodOpen(db, normalizedIssueDate);
+    } catch (err) {
+      if (err instanceof FiscalPeriodError) {
+        res.status(err.status).json({ error: err.message, code: err.code });
+        return;
+      }
+      throw err;
+    }
+
   const createTx = db.transaction(() => {
   db.prepare(`
     INSERT INTO commercial_paper (
@@ -324,6 +335,22 @@ commercialPaperRouter.put('/:id/status', (req: Request, res: Response) => {
       } else {
         resolvedClearanceDate = today;
       }
+    }
+
+    const eventDate = status === 'DEPOSE'
+      ? resolvedDepositDate
+      : status === 'ENCAISSE'
+      ? resolvedClearanceDate
+      : today;
+
+    try {
+      ensurePeriodOpen(db, eventDate || today);
+    } catch (err) {
+      if (err instanceof FiscalPeriodError) {
+        res.status(err.status).json({ error: err.message, code: err.code });
+        return;
+      }
+      throw err;
     }
 
     db.prepare(`

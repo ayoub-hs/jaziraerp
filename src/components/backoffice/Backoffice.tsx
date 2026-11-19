@@ -164,6 +164,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         activeTab === 'SESSIONS' ||
         activeTab === 'SETTINGS' ||
         activeTab === 'BACKUPS' ||
+        activeTab === 'REPORTS' ||
         activeTab === 'WITHHOLDING')
     ) {
       setActiveTab('CATALOG');
@@ -1073,13 +1074,15 @@ export const Backoffice: React.FC<BackofficeProps> = ({
               <span>Grand Livre</span>
             </button>
           )}
-          <button
-            onClick={() => setActiveTab('REPORTS')}
-            className={getNavTabClass('REPORTS')}
-          >
-            <BarChart3 className="w-4 h-4" />
-            <span>Rapports</span>
-          </button>
+          {isAdmin && (
+            <button
+              onClick={() => setActiveTab('REPORTS')}
+              className={getNavTabClass('REPORTS')}
+            >
+              <BarChart3 className="w-4 h-4" />
+              <span>Rapports</span>
+            </button>
+          )}
           {isAdmin && (
             <>
               <button
@@ -1109,6 +1112,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                     activeTab === 'SESSIONS' ||
                     activeTab === 'SETTINGS' ||
                     activeTab === 'BACKUPS' ||
+                    activeTab === 'REPORTS' ||
                     activeTab === 'WITHHOLDING'
                   ) {
                     setActiveTab('CATALOG');

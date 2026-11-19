@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import request from 'supertest';
 import express from 'express';
 import fs from 'fs';
 import os from 'os';
@@ -7,7 +6,7 @@ import path from 'path';
 import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import type { Database as DatabaseType } from 'better-sqlite3';
-import { resetTestDb } from '../../tests/testApp.js';
+import { request, resetTestDb } from '../../tests/testApp.js';
 import { withholdingRouter } from './withholding.js';
 
 const __filename = fileURLToPath(import.meta.url);

@@ -7,6 +7,7 @@ import { businessDateKey, isOnOrAfterBusinessDay } from '../utils/businessDate.j
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
 import { requireFinitePositive, requireFiniteNonNegative } from '../utils/validation.js';
+import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 
 export const registerRouter = Router();
 
@@ -298,6 +299,16 @@ const handleCashMovement = (req: Request, res: Response) => {
     return;
   }
 
+  try {
+    ensurePeriodOpen(db, date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
+
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
@@ -358,6 +369,17 @@ registerRouter.post('/close', (req: Request, res: Response) => {
   }
   const counted = round3(countedRaw);
   const now = new Date().toISOString();
+
+  try {
+    ensurePeriodOpen(db, session.opened_at);
+    ensurePeriodOpen(db, now);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
 
   // Expected cash is computed from the same state the close commits: read,
   // compute and update inside one transaction, with the status as a guard.

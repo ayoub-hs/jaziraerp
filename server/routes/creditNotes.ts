@@ -1,8 +1,11 @@
 import { Router, Request, Response } from 'express';
 import { getDb } from '../db/index.js';
 import { normalizeFilterDay } from '../utils/businessDate.js';
+import { requireAdmin } from '../middleware/adminGuard.js';
 
 export const creditNotesRouter = Router();
+// An avoir is an issued legal document; reading it is an admin action.
+creditNotesRouter.use(requireAdmin);
 
 function parseBreakdown(raw: unknown): any[] {
   if (typeof raw !== 'string' || raw.trim() === '') return [];

@@ -6,6 +6,7 @@ import { allocateCustomerPayment, isTicketOverdue } from '../services/debtServic
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
 import { requireFinitePositive, requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
+import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 
 export const customersRouter = Router();
 
@@ -273,6 +274,16 @@ const handleCustomerPayment = (req: Request, res: Response) => {
   }
 
   const db = getDb();
+  try {
+    ensurePeriodOpen(db, validDate ?? new Date().toISOString());
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
+
   const idem = beginIdempotentRequest(db, req, res, 'CUSTOMER_PAYMENT', req.params.id);
   if (idem.kind === 'REPLAYED') return;
   const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;
@@ -312,6 +323,15 @@ const handleWalletTopUp = (req: Request, res: Response) => {
   }
 
   const db = getDb();
+  try {
+    ensurePeriodOpen(db, validDate);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
   // A top-up creates store credit; retries and double clicks must not credit twice.
   const idem = beginIdempotentRequest(db, req, res, 'WALLET_TOP_UP', req.params.id);
   if (idem.kind === 'REPLAYED') return;

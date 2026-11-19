@@ -233,6 +233,16 @@ const handleSupplierPayment = (req: Request, res: Response) => {
   }
 
   const db = getDb();
+  try {
+    ensurePeriodOpen(db, validDate ?? new Date().toISOString());
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
+
   const idem = beginIdempotentRequest(db, req, res, 'SUPPLIER_PAYMENT', req.params.id);
   if (idem.kind === 'REPLAYED') return;
   const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;

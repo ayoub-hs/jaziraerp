@@ -156,6 +156,16 @@ accountingRouter.delete('/expenses/:id', (req: Request, res: Response) => {
     return;
   }
 
+  try {
+    ensurePeriodOpen(db, exp.date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
+
   // A drawer expense on a closed session is part of that session's Z-report.
   // Deleting it would make the live breakdown disagree with the stored record.
   const closedLinks: any[] = db.prepare(`
