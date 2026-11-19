@@ -249,12 +249,14 @@ export function buildReceiptEscPos(
   builder.divider('=');
 
   // Footer Message
-  builder
-    .alignCenter()
-    .line('Merci de votre visite!')
-    .line('Bidons consignes remboursables')
-    .feed(3)
-    .cut(true);
+  builder.alignCenter();
+  const footer = String(getShopInfo().receipt_legal_mentions || 'Merci de votre visite!');
+  for (const rawLine of footer.split(/\r?\n/)) {
+    for (let offset = 0; offset < rawLine.length; offset += builder.getLineWidth()) {
+      builder.line(rawLine.slice(offset, offset + builder.getLineWidth()));
+    }
+  }
+  builder.feed(3).cut(true);
 
   return builder.toUint8Array();
 }

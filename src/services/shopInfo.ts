@@ -20,6 +20,9 @@ export interface ShopInfo {
   vat_regime?: string;
   default_sale_tax_profile_id?: string;
   default_purchase_tax_profile_id?: string;
+  receipt_legal_mentions?: string;
+  invoice_legal_mentions?: string;
+  delivery_note_legal_mentions?: string;
   enabled_modules?: string;
 }
 
@@ -45,6 +48,9 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   vat_regime: '',
   default_sale_tax_profile_id: '',
   default_purchase_tax_profile_id: '',
+  receipt_legal_mentions: '',
+  invoice_legal_mentions: '',
+  delivery_note_legal_mentions: '',
   enabled_modules: ''
 };
 
@@ -87,6 +93,9 @@ export function getShopInfo(): ShopInfo {
           vat_regime: parsed.vat_regime ?? '',
           default_sale_tax_profile_id: parsed.default_sale_tax_profile_id ?? '',
           default_purchase_tax_profile_id: parsed.default_purchase_tax_profile_id ?? '',
+          receipt_legal_mentions: parsed.receipt_legal_mentions ?? '',
+          invoice_legal_mentions: parsed.invoice_legal_mentions ?? '',
+          delivery_note_legal_mentions: parsed.delivery_note_legal_mentions ?? '',
           enabled_modules: parsed.enabled_modules ?? ''
         };
       }
@@ -122,6 +131,9 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     vat_regime: info.vat_regime !== undefined ? info.vat_regime : current.vat_regime,
     default_sale_tax_profile_id: info.default_sale_tax_profile_id !== undefined ? info.default_sale_tax_profile_id : current.default_sale_tax_profile_id,
     default_purchase_tax_profile_id: info.default_purchase_tax_profile_id !== undefined ? info.default_purchase_tax_profile_id : current.default_purchase_tax_profile_id,
+    receipt_legal_mentions: info.receipt_legal_mentions !== undefined ? info.receipt_legal_mentions : current.receipt_legal_mentions,
+    invoice_legal_mentions: info.invoice_legal_mentions !== undefined ? info.invoice_legal_mentions : current.invoice_legal_mentions,
+    delivery_note_legal_mentions: info.delivery_note_legal_mentions !== undefined ? info.delivery_note_legal_mentions : current.delivery_note_legal_mentions,
     enabled_modules: info.enabled_modules !== undefined ? info.enabled_modules : current.enabled_modules
   };
 

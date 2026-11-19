@@ -134,6 +134,13 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
       }
 
       const data = await res.json();
+      if (!data.invoice_number) {
+        const issue = await fetch(`/api/sales/${id}/invoice`, { method: 'POST' });
+        if (issue.ok) {
+          const issued = await issue.json().catch(() => ({}));
+          if (issued.invoice_number) data.invoice_number = issued.invoice_number;
+        }
+      }
       setSale(data);
     } catch (err: any) {
       console.warn('Failed to load invoice sale:', err);
@@ -294,6 +301,12 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
                   </tbody>
                 </table>
               </div>
+
+              {shop.invoice_legal_mentions ? (
+                <div className="mb-4 pt-3 border-t border-slate-200 text-[10px] leading-relaxed text-slate-600 whitespace-pre-line">
+                  {shop.invoice_legal_mentions}
+                </div>
+              ) : null}
 
               {/* Bottom Totals & Signature */}
               <div className="pt-4 border-t border-slate-200">

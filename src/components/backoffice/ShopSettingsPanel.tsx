@@ -31,6 +31,9 @@ export const ShopSettingsPanel: React.FC = () => {
   const [shopAddress, setShopAddress] = useState('');
   const [shopPhone, setShopPhone] = useState('');
   const [taxId, setTaxId] = useState('');
+  const [receiptLegalMentions, setReceiptLegalMentions] = useState('');
+  const [invoiceLegalMentions, setInvoiceLegalMentions] = useState('');
+  const [deliveryNoteLegalMentions, setDeliveryNoteLegalMentions] = useState('');
   const [defaultRetailMarkup, setDefaultRetailMarkup] = useState('');
   const [defaultWholesaleMarkup, setDefaultWholesaleMarkup] = useState('');
   const [enabledModules, setEnabledModules] = useState<ERPModule[]>(() => getEnabledModules());
@@ -94,6 +97,9 @@ export const ShopSettingsPanel: React.FC = () => {
       setShopAddress(cached.shop_address);
       setShopPhone(cached.shop_phone);
       setTaxId(cached.tax_id);
+      setReceiptLegalMentions(cached.receipt_legal_mentions || '');
+      setInvoiceLegalMentions(cached.invoice_legal_mentions || '');
+      setDeliveryNoteLegalMentions(cached.delivery_note_legal_mentions || '');
       setWithholdingAgent(cached.withholding_agent === '1');
       setDefaultRetailMarkup(cached.default_retail_markup_percent || '');
       setDefaultWholesaleMarkup(cached.default_wholesale_markup_percent || '');
@@ -106,6 +112,9 @@ export const ShopSettingsPanel: React.FC = () => {
         setShopAddress(data.shop_address);
         setShopPhone(data.shop_phone);
         setTaxId(data.tax_id);
+        setReceiptLegalMentions(data.receipt_legal_mentions || '');
+        setInvoiceLegalMentions(data.invoice_legal_mentions || '');
+        setDeliveryNoteLegalMentions(data.delivery_note_legal_mentions || '');
         setWithholdingAgent(data.withholding_agent === '1');
         setDefaultRetailMarkup(data.default_retail_markup_percent || '');
         setDefaultWholesaleMarkup(data.default_wholesale_markup_percent || '');
@@ -189,6 +198,9 @@ export const ShopSettingsPanel: React.FC = () => {
         shop_address: shopAddress,
         shop_phone: shopPhone,
         tax_id: taxId,
+        receipt_legal_mentions: receiptLegalMentions,
+        invoice_legal_mentions: invoiceLegalMentions,
+        delivery_note_legal_mentions: deliveryNoteLegalMentions,
         default_retail_markup_percent: defaultRetailMarkup,
         default_wholesale_markup_percent: defaultWholesaleMarkup,
         withholding_agent: withholdingAgent ? '1' : '0',
@@ -226,6 +238,9 @@ export const ShopSettingsPanel: React.FC = () => {
       setShopAddress(saved.shop_address);
       setShopPhone(saved.shop_phone);
       setTaxId(saved.tax_id);
+      setReceiptLegalMentions(saved.receipt_legal_mentions || '');
+      setInvoiceLegalMentions(saved.invoice_legal_mentions || '');
+      setDeliveryNoteLegalMentions(saved.delivery_note_legal_mentions || '');
       setWithholdingAgent(saved.withholding_agent === '1');
       setDefaultRetailMarkup(saved.default_retail_markup_percent || '');
       setDefaultWholesaleMarkup(saved.default_wholesale_markup_percent || '');
@@ -575,6 +590,61 @@ export const ShopSettingsPanel: React.FC = () => {
               className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
             />
             <p className="text-pos-badge text-on-surface-variant/70 mt-1">Identifiant fiscal légal (max 30 caractères).</p>
+          </div>
+        </div>
+
+        {/* Legal mentions printed on documents */}
+        <div className="pt-3 border-t border-surface-container-highest/40">
+          <h2 className="text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-2">
+            Mentions légales des documents
+          </h2>
+          <p className="text-pos-badge text-on-surface-variant/70 mb-3">
+            Texte libre imprimé sur les documents. Les mentions obligatoires doivent être validées
+            par le registre légal (E1/E2) ; laissez vide tant qu’elles ne sont pas confirmées.
+          </p>
+          <div className="grid grid-cols-1 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                Ticket de caisse — mentions
+              </label>
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={receiptLegalMentions}
+                onChange={e => setReceiptLegalMentions(e.target.value)}
+                placeholder="Ex: RC, TVA, mentions légales…"
+                disabled={isLoading || isSaving}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-xs font-medium text-on-surface bg-surface-container-high disabled:opacity-50"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                Facture A4 — mentions
+              </label>
+              <textarea
+                rows={3}
+                maxLength={1000}
+                value={invoiceLegalMentions}
+                onChange={e => setInvoiceLegalMentions(e.target.value)}
+                placeholder="Ex: forme juridique, capital, RC, banque, conditions de paiement…"
+                disabled={isLoading || isSaving}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-xs font-medium text-on-surface bg-surface-container-high disabled:opacity-50"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                Bon de livraison — mentions
+              </label>
+              <textarea
+                rows={2}
+                maxLength={1000}
+                value={deliveryNoteLegalMentions}
+                onChange={e => setDeliveryNoteLegalMentions(e.target.value)}
+                placeholder="Ex: réserves, signature, conditions de transport…"
+                disabled={isLoading || isSaving}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-xs font-medium text-on-surface bg-surface-container-high disabled:opacity-50"
+              />
+            </div>
           </div>
         </div>
 

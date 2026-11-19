@@ -292,6 +292,12 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
                   </div>
                 )}
 
+                {shop.delivery_note_legal_mentions ? (
+                  <div className="mb-4 pt-3 border-t border-slate-200 text-[10px] leading-relaxed text-slate-600 whitespace-pre-line">
+                    {shop.delivery_note_legal_mentions}
+                  </div>
+                ) : null}
+
                 {/* Two Signature Boxes (Carrier / Receiver) */}
                 <div className="grid grid-cols-2 gap-6 pt-2">
                   <div className="border border-dashed border-slate-300 rounded-xl p-4 text-center h-32 flex flex-col justify-between bg-slate-50/50">

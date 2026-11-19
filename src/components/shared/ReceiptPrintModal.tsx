@@ -310,8 +310,11 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
 
               {/* Footer Notice */}
               <div className="text-center pt-3 text-xs space-y-0.5">
-                <div>Merci de votre visite!</div>
-                <div>Les bidons consignés sont remboursables</div>
+                {shop.receipt_legal_mentions ? (
+                  <div className="whitespace-pre-line">{shop.receipt_legal_mentions}</div>
+                ) : (
+                  <div>Merci de votre visite!</div>
+                )}
               </div>
             </div>
           )}
