@@ -216,6 +216,30 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('withholding_certificates', 'tej_status', "TEXT NOT NULL DEFAULT 'DRAFT'");
   ensureColumn('withholding_certificates', 'tej_filed_at', 'TEXT');
   ensureColumn('withholding_certificates', 'tej_file_hash', 'TEXT');
+  ensureColumn('withholding_certificates', 'tej_action', "TEXT CHECK (tej_action IN ('ADD', 'MODIFY', 'CANCEL'))");
+  ensureColumn('withholding_certificates', 'tej_declaration_id', 'TEXT REFERENCES tej_declarations(id) ON DELETE SET NULL');
+  ensureColumn('withholding_certificates', 'tej_accepted_at', 'TEXT');
+  try {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_withholding_tej_action ON withholding_certificates(tej_action)');
+  } catch {
+    // Ignore during a partial upgrade.
+  }
+  try {
+    // Existing dev data: derive the pending TEJ action from its lifecycle.
+    db.prepare(`
+      UPDATE withholding_certificates
+      SET tej_action = CASE
+        WHEN direction != 'ISSUED' THEN NULL
+        WHEN status = 'CANCELLED' THEN NULL
+        WHEN tej_status IN ('FILED', 'ACCEPTED') THEN NULL
+        WHEN tej_status = 'REJECTED' THEN 'MODIFY'
+        ELSE 'ADD'
+      END
+      WHERE tej_action IS NULL
+    `).run();
+  } catch {
+    // Ignore during a partial upgrade; the next boot retries.
+  }
   try {
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_invoice_number ON sales(invoice_number) WHERE invoice_number IS NOT NULL');
   } catch (err) {

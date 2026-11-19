@@ -210,7 +210,8 @@ describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
     expect(badParams.status).toBe(400);
 
     const emptyMonth = await request(app).get('/api/withholding/export/tej-xml?year=2020&month=1');
-    expect(emptyMonth.status).toBe(404);
+    expect(emptyMonth.status).toBe(422);
+    expect(emptyMonth.body.error).toMatch(/aucun certificat/i);
   });
 
   it('R-05 rejects invalid withholding enums with a 400', async () => {

@@ -41,6 +41,7 @@ export interface TejCertificate {
   vat_amount: number | null;
   ttc_amount: number | null;
   tej_taxes_json: string | null;
+  tej_action?: 'ADD' | 'MODIFY' | 'CANCEL' | null;
 }
 
 export class TejDeclarationError extends Error {
@@ -291,12 +292,22 @@ ${parseTaxes(cert.tej_taxes_json).map(tax => `          <TotalTaxeAdditionnelle 
     </Certificat>`;
 }
 
+export interface TejDeclarationBatch {
+  add: TejCertificate[];
+  modify: TejCertificate[];
+  cancel: Array<{ certificate_number: string }>;
+}
+
 /**
  * Builds one official TEJ declaration batch for a period.
  * All monetary values are integer millimes; dates are DD/MM/YYYY.
+ *
+ * The XSD allows AjouterCertificats, ModifierCertificats and
+ * AnnulerCertificats in that order. Additions/modifications carry the full
+ * certificate; cancellations only carry the declarant reference.
  */
-export function buildTejDeclaration(
-  certificates: TejCertificate[],
+export function buildTejDeclarationBatch(
+  batch: TejDeclarationBatch,
   shop: TejShopProfile,
   year: number,
   month: number,
@@ -315,15 +326,68 @@ export function buildTejDeclaration(
   if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
     throw new TejDeclarationError('Période de déclaration invalide.', ['Année ou mois invalide.']);
   }
-  if (certificates.length === 0) {
-    throw new TejDeclarationError('Aucun certificat à déclarer.', ['La période ne contient aucun certificat émis.']);
+  if (acteDepot !== 0 && acteDepot !== 1) {
+    throw new TejDeclarationError('Acte de dépôt invalide.', ['ActeDepot doit être 0 (initiale) ou 1 (rectificative).']);
   }
 
-  const errors = certificates.flatMap(cert =>
+  const toAdd = batch.add || [];
+  const toModify = batch.modify || [];
+  const toCancel = batch.cancel || [];
+  if (toAdd.length + toModify.length + toCancel.length === 0) {
+    throw new TejDeclarationError('Aucun certificat à déclarer.', [
+      'La période ne contient aucun certificat en attente.'
+    ]);
+  }
+
+  const fullCertificates = [...toAdd, ...toModify];
+  const errors = fullCertificates.flatMap(cert =>
     validateCertificateForTej(cert).map(error => `${cert.certificate_number}: ${error}`)
   );
+  const seen = new Set<string>();
+  for (const ref of [...fullCertificates, ...toCancel]) {
+    const number = String(ref.certificate_number || '').trim();
+    if (!number) {
+      errors.push('Référence de certificat manquante.');
+      continue;
+    }
+    if (seen.has(number)) {
+      errors.push(`${number}: certificat présent plusieurs fois dans la déclaration.`);
+    }
+    seen.add(number);
+  }
   if (errors.length > 0) {
     throw new TejDeclarationError('Certificats incomplets pour TEJ.', errors);
+  }
+
+  const sections: string[] = [];
+  if (toAdd.length > 0) {
+    sections.push(`  <AjouterCertificats>
+${toAdd
+  .slice()
+  .sort((a, b) => String(a.certificate_number).localeCompare(String(b.certificate_number)))
+  .map(buildCertificate)
+  .join('\n')}
+  </AjouterCertificats>`);
+  }
+  if (toModify.length > 0) {
+    sections.push(`  <ModifierCertificats>
+${toModify
+  .slice()
+  .sort((a, b) => String(a.certificate_number).localeCompare(String(b.certificate_number)))
+  .map(buildCertificate)
+  .join('\n')}
+  </ModifierCertificats>`);
+  }
+  if (toCancel.length > 0) {
+    sections.push(`  <AnnulerCertificats>
+${toCancel
+  .slice()
+  .sort((a, b) => String(a.certificate_number).localeCompare(String(b.certificate_number)))
+  .map(cert => `    <Certificat>
+      <Ref_certif_chez_declarant>${escapeXml(cert.certificate_number)}</Ref_certif_chez_declarant>
+    </Certificat>`)
+  .join('\n')}
+  </AnnulerCertificats>`);
   }
 
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -335,16 +399,27 @@ export function buildTejDeclaration(
     <CategorieContribuable>${escapeXml(shop.taxpayer_category)}</CategorieContribuable>
   </Declarant>
   <ReferenceDeclaration>
-    <ActeDepot>${acteDepot === 1 ? 1 : 0}</ActeDepot>
+    <ActeDepot>${acteDepot}</ActeDepot>
     <AnneeDepot>${year}</AnneeDepot>
     <MoisDepot>${String(month).padStart(2, '0')}</MoisDepot>
   </ReferenceDeclaration>
-  <AjouterCertificats>
-${certificates
-  .slice()
-  .sort((a, b) => String(a.certificate_number).localeCompare(String(b.certificate_number)))
-  .map(buildCertificate)
-  .join('\n')}
-  </AjouterCertificats>
+${sections.join('\n')}
 </DeclarationsRS>`;
+}
+
+/** Convenience wrapper for a declaration that only adds certificates. */
+export function buildTejDeclaration(
+  certificates: TejCertificate[],
+  shop: TejShopProfile,
+  year: number,
+  month: number,
+  acteDepot: 0 | 1 = 0
+): string {
+  return buildTejDeclarationBatch(
+    { add: certificates, modify: [], cancel: [] },
+    shop,
+    year,
+    month,
+    acteDepot
+  );
 }

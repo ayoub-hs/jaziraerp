@@ -595,9 +595,34 @@ export interface WithholdingCertificate {
   ttc_amount?: number | null;
   tej_taxes_json?: string | null;
   tej_status?: 'DRAFT' | 'GENERATED' | 'FILED' | 'ACCEPTED' | 'REJECTED';
+  tej_action?: 'ADD' | 'MODIFY' | 'CANCEL' | null;
+  tej_declaration_id?: string | null;
+  tej_accepted_at?: string | null;
   status: WithholdingStatus;
   notes?: string | null;
   created_at: string;
+  updated_at: string;
+}
+
+export type TejDeclarationStatus = 'GENERATED' | 'FILED' | 'ACCEPTED' | 'REJECTED' | 'SUPERSEDED';
+
+export interface TejDeclaration {
+  id: string;
+  year: number;
+  month: number;
+  acte_depot: 0 | 1;
+  status: TejDeclarationStatus;
+  file_hash: string;
+  add_count: number;
+  modify_count: number;
+  cancel_count: number;
+  portal_reference?: string | null;
+  rejection_reason?: string | null;
+  generated_at: string;
+  filed_at?: string | null;
+  accepted_at?: string | null;
+  rejected_at?: string | null;
+  created_by?: string | null;
   updated_at: string;
 }
 

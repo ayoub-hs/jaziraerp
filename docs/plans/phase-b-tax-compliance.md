@@ -99,14 +99,24 @@ not capitalised; existing no-tax purchases are unchanged.
 
 ### B5 — TEJ declarations
 
-**Status:** implemented (draft export; legal values and portal acceptance still open).
+**Status:** implemented (draft export + lifecycle; legal values and portal acceptance still open).
 
 - Certificates store the official fields: operation code, beneficiary ID
   type/category/residence/activity/email/phone, fiscal year, CNPC, P_Charge,
-  HT/VAT/TTC, taxes and TEJ status.
+  HT/VAT/TTC, additional taxes and TEJ status.
 - One `DeclarationsRS` batch is generated per filing month for **issued**
   certificates, matching the pinned XSD: `Declarant`, `ReferenceDeclaration`,
-  `AjouterCertificats`, per-certificate `TotalPayement`.
+  `AjouterCertificats`, `ModifierCertificats`, `AnnulerCertificats`, and
+  per-certificate `TotalPayement`.
+- Every issued certificate carries a pending `tej_action` (`ADD`, `MODIFY` or
+  `CANCEL`). Editing a filed/accepted certificate queues a rectificative
+  modification; cancelling it queues an `AnnulerCertificats` entry.
+- Each generated file is stored byte-for-byte in `tej_declarations` with its
+  SHA-256 hash, counts, optional portal reference and status
+  (`GENERATED` → `FILED` → `ACCEPTED` / `REJECTED`, plus `SUPERSEDED`). The
+  download endpoint re-verifies the stored hash.
+- A rectificative (`ActeDepot=1`) is forced when pending corrections exist or
+  the period was already filed.
 - Amounts are integer millimes; dates are `DD/MM/YYYY`; operation codes come
   from the XSD’s closed list.
 - The generated file is validated against a temporary copy of the XSD in tests
@@ -114,12 +124,13 @@ not capitalised; existing no-tax purchases are unchanged.
   `docs/compliance/tej-2026-09/SOURCE.md`).
 - Export is labelled `BROUILLON` until the register is signed and a real TEJ
   portal upload is accepted.
-- The UI collects the TEJ fields on certificate creation and enables the monthly
-  XML export.
+- The UI collects the TEJ fields and `TaxeAdditionnelle` lines on certificate
+  creation, shows declaration history and records filing/acceptance/rejection.
 
 **Acceptance:** a generated declaration validates with `xmllint`; missing
 certificate fields return `422` with a field list; the existing TEJ guarding
-tests now assert the official root and escaping; the UI exposes the export.
+tests now assert the official root and escaping; add/modify/cancel batches,
+hash verification and the status lifecycle are covered by tests.
 
 ### B6 — Documents, numbering and credit notes
 

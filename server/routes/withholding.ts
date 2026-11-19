@@ -9,12 +9,13 @@ import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
 import { isTejOperationCode } from '../../shared/tejOperations.js';
 import {
-  buildTejDeclaration,
+  buildTejDeclarationBatch,
   TejDeclarationError,
   type TejCertificate
 } from '../services/tejDeclarationService.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const withholdingRouter = Router();
 // Certificates and TEJ declarations are legal documents: never expose them to
@@ -200,6 +201,357 @@ function responderError(res: Response, error: unknown): void {
   res.status(400).json({ error: error instanceof Error ? error.message : 'Requête invalide.' });
 }
 
+function declarationMetadata(row: any) {
+  return {
+    id: row.id,
+    year: row.year,
+    month: row.month,
+    acte_depot: row.acte_depot,
+    status: row.status,
+    file_hash: row.file_hash,
+    add_count: row.add_count,
+    modify_count: row.modify_count,
+    cancel_count: row.cancel_count,
+    portal_reference: row.portal_reference,
+    rejection_reason: row.rejection_reason,
+    generated_at: row.generated_at,
+    filed_at: row.filed_at,
+    accepted_at: row.accepted_at,
+    rejected_at: row.rejected_at,
+    created_by: row.created_by,
+    updated_at: row.updated_at
+  };
+}
+
+/**
+ * Generates one immutable TEJ file snapshot. Pending ADD/MODIFY/CANCEL actions
+ * dated in the requested month are included; a rectificative is forced when
+ * corrections exist or the period was already filed.
+ */
+function generateTejDeclaration(
+  req: Request,
+  year: number,
+  month: number,
+  requestedActe: 0 | 1
+): { row: any; xml: string } {
+  const db = getDb();
+  const startDay = `${year}-${String(month).padStart(2, '0')}-01`;
+  const nextMonth = new Date(Date.UTC(year, month, 1));
+  const nextDay = `${nextMonth.getUTCFullYear()}-${String(nextMonth.getUTCMonth() + 1).padStart(2, '0')}-01`;
+  const rangeStart = tunisDayRangeUTC(startDay).start;
+  const rangeEnd = tunisDayRangeUTC(nextDay).start;
+
+  const rows = db.prepare(`
+    SELECT * FROM withholding_certificates
+    WHERE direction = 'ISSUED'
+      AND operation_date >= ? AND operation_date < ?
+      AND tej_action IS NOT NULL
+      AND (status != 'CANCELLED' OR tej_action = 'CANCEL')
+    ORDER BY certificate_number ASC
+  `).all(rangeStart, rangeEnd) as any[];
+
+  if (rows.length === 0) {
+    throw new TejDeclarationError('Aucun certificat en attente pour cette période.', [
+      'Ajoutez ou modifiez un certificat émis, puis relancez la génération.'
+    ]);
+  }
+
+  const toAdd = rows.filter(row => row.tej_action === 'ADD') as TejCertificate[];
+  const toModify = rows.filter(row => row.tej_action === 'MODIFY') as TejCertificate[];
+  const cancelRows = rows.filter(row => row.tej_action === 'CANCEL');
+  const toCancel = cancelRows.map(row => ({ certificate_number: String(row.certificate_number) }));
+
+  const priorFiled = db.prepare(`
+    SELECT id FROM tej_declarations
+    WHERE year = ? AND month = ? AND status IN ('FILED', 'ACCEPTED')
+    LIMIT 1
+  `).get(year, month);
+  const acteDepot: 0 | 1 = toModify.length + toCancel.length > 0 || priorFiled || requestedActe === 1 ? 1 : 0;
+
+  const shop = getShopSettingsFromDb(db);
+  const xml = buildTejDeclarationBatch(
+    { add: toAdd, modify: toModify, cancel: toCancel },
+    shop,
+    year,
+    month,
+    acteDepot
+  );
+  const hash = crypto.createHash('sha256').update(xml, 'utf8').digest('hex');
+  const now = new Date().toISOString();
+  const id = crypto.randomUUID();
+  const actor = actorFromContext(req.auth);
+
+  const generateTx = db.transaction(() => {
+    // Only one GENERATED declaration per period may be current; older drafts
+    // stay as history but their certificates are relinked below.
+    const previous = db.prepare(`
+      SELECT id FROM tej_declarations
+      WHERE year = ? AND month = ? AND status = 'GENERATED'
+    `).all(year, month) as Array<{ id: string }>;
+    for (const draft of previous) {
+      db.prepare('UPDATE withholding_certificates SET tej_declaration_id = NULL WHERE tej_declaration_id = ?')
+        .run(draft.id);
+      db.prepare("UPDATE tej_declarations SET status = 'SUPERSEDED', updated_at = ? WHERE id = ?")
+        .run(now, draft.id);
+    }
+
+    db.prepare(`
+      INSERT INTO tej_declarations (
+        id, year, month, acte_depot, status, file_hash, xml_content,
+        add_count, modify_count, cancel_count, generated_at, created_by, updated_at
+      ) VALUES (?, ?, ?, ?, 'GENERATED', ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id,
+      year,
+      month,
+      acteDepot,
+      hash,
+      xml,
+      toAdd.length,
+      toModify.length,
+      toCancel.length,
+      now,
+      actor.cashier_name,
+      now
+    );
+
+    const insertItem = db.prepare(`
+      INSERT INTO tej_declaration_items (declaration_id, certificate_id, certificate_number, action)
+      VALUES (?, ?, ?, ?)
+    `);
+    const markCertificate = db.prepare(`
+      UPDATE withholding_certificates
+      SET tej_status = 'GENERATED', tej_file_hash = ?, tej_declaration_id = ?, updated_at = ?
+      WHERE id = ?
+    `);
+
+    for (const certificate of [...toAdd, ...toModify]) {
+      insertItem.run(id, certificate.id, certificate.certificate_number, certificate.tej_action || 'ADD');
+      markCertificate.run(hash, id, now, certificate.id);
+    }
+    for (const row of cancelRows) {
+      insertItem.run(id, row.id, row.certificate_number, 'CANCEL');
+      markCertificate.run(hash, id, now, row.id);
+    }
+  });
+  generateTx();
+
+  const row: any = db.prepare('SELECT * FROM tej_declarations WHERE id = ?').get(id);
+  writeAudit(db, actor, {
+    action: 'TEJ_DECLARATION_GENERATED',
+    entity_type: 'TEJ_DECLARATION',
+    entity_id: id,
+    after: declarationMetadata(row)
+  });
+  return { row, xml };
+}
+
+// POST /api/withholding/declarations - generate and snapshot a TEJ file
+withholdingRouter.post('/declarations', (req: Request, res: Response) => {
+  try {
+    const year = Number(req.body?.year);
+    const month = Number(req.body?.month);
+    if (!Number.isInteger(year) || year < 2000 || year > 2100 || !Number.isInteger(month) || month < 1 || month > 12) {
+      res.status(400).json({ error: 'Paramètres year et month requis (month: 1-12).' });
+      return;
+    }
+    const requestedActe = req.body?.acte_depot === 1 || req.body?.acte_depot === '1' ? 1 : 0;
+    const { row } = generateTejDeclaration(req, year, month, requestedActe as 0 | 1);
+    res.status(201).json(declarationMetadata(row));
+  } catch (err) {
+    responderError(res, err);
+  }
+});
+
+// GET /api/withholding/declarations - declaration history
+withholdingRouter.get('/declarations', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const params: any[] = [];
+    let where = 'WHERE 1=1';
+    if (req.query.year !== undefined) {
+      const year = Number(req.query.year);
+      if (!Number.isInteger(year)) {
+        res.status(400).json({ error: 'Année invalide.' });
+        return;
+      }
+      where += ' AND year = ?';
+      params.push(year);
+    }
+    if (req.query.month !== undefined) {
+      const month = Number(req.query.month);
+      if (!Number.isInteger(month) || month < 1 || month > 12) {
+        res.status(400).json({ error: 'Mois invalide.' });
+        return;
+      }
+      where += ' AND month = ?';
+      params.push(month);
+    }
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    const rows = db.prepare(`
+      SELECT id, year, month, acte_depot, status, file_hash, add_count, modify_count,
+        cancel_count, portal_reference, rejection_reason, generated_at, filed_at,
+        accepted_at, rejected_at, created_by, updated_at
+      FROM tej_declarations
+      ${where}
+      ORDER BY generated_at DESC
+      LIMIT ?
+    `).all(...params, limit) as any[];
+    res.json(rows);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors de la récupération des déclarations TEJ.' });
+  }
+});
+
+// GET /api/withholding/declarations/:id - declaration with its certificates
+withholdingRouter.get('/declarations/:id', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const row: any = db.prepare('SELECT * FROM tej_declarations WHERE id = ?').get(req.params.id);
+    if (!row) {
+      res.status(404).json({ error: 'Déclaration TEJ introuvable.' });
+      return;
+    }
+    const items = db.prepare(`
+      SELECT certificate_id, certificate_number, action
+      FROM tej_declaration_items
+      WHERE declaration_id = ?
+      ORDER BY certificate_number ASC
+    `).all(req.params.id);
+    res.json({ ...declarationMetadata(row), items });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors de la récupération de la déclaration TEJ.' });
+  }
+});
+
+// GET /api/withholding/declarations/:id/xml - download the exact filed snapshot
+withholdingRouter.get('/declarations/:id/xml', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const row: any = db.prepare('SELECT * FROM tej_declarations WHERE id = ?').get(req.params.id);
+    if (!row) {
+      res.status(404).json({ error: 'Déclaration TEJ introuvable.' });
+      return;
+    }
+    const hash = crypto.createHash('sha256').update(String(row.xml_content), 'utf8').digest('hex');
+    if (hash !== row.file_hash) {
+      res.status(409).json({ error: 'Le fichier TEJ stocké ne correspond plus à son empreinte.' });
+      return;
+    }
+    res.setHeader('X-TEJ-File-Hash', row.file_hash);
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="TEJ-${row.year}-${String(row.month).padStart(2, '0')}-${row.acte_depot === 1 ? 'R' : 'I'}.xml"`
+    );
+    res.send(row.xml_content);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors du téléchargement de la déclaration TEJ.' });
+  }
+});
+
+// POST /api/withholding/declarations/:id/status - portal lifecycle
+withholdingRouter.post('/declarations/:id/status', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const before: any = db.prepare('SELECT * FROM tej_declarations WHERE id = ?').get(req.params.id);
+    if (!before) {
+      res.status(404).json({ error: 'Déclaration TEJ introuvable.' });
+      return;
+    }
+
+    const status = String(req.body?.status || '').trim().toUpperCase();
+    const allowed =
+      (status === 'FILED' && before.status === 'GENERATED') ||
+      (status === 'ACCEPTED' && before.status === 'FILED') ||
+      (status === 'REJECTED' && (before.status === 'GENERATED' || before.status === 'FILED'));
+    if (!allowed) {
+      res.status(409).json({
+        error: `Transition invalide de ${before.status} vers ${status || '(vide)'}.`
+      });
+      return;
+    }
+
+    const rejectionReason = status === 'REJECTED'
+      ? String(req.body?.rejection_reason || '').trim()
+      : null;
+    if (status === 'REJECTED' && rejectionReason!.length < 3) {
+      res.status(400).json({ error: 'Le motif de rejet est obligatoire.' });
+      return;
+    }
+    const portalReference = req.body?.portal_reference
+      ? String(req.body.portal_reference).trim().slice(0, 120)
+      : null;
+    const now = new Date().toISOString();
+    const actor = actorFromContext(req.auth);
+
+    const transitionTx = db.transaction(() => {
+      const items = db.prepare(`
+        SELECT certificate_id, certificate_number, action
+        FROM tej_declaration_items
+        WHERE declaration_id = ?
+      `).all(req.params.id) as any[];
+
+      for (const item of items) {
+        if (status === 'FILED') {
+          db.prepare(`
+            UPDATE withholding_certificates
+            SET tej_status = 'FILED', tej_filed_at = ?, tej_action = NULL, updated_at = ?
+            WHERE id = ?
+          `).run(now, now, item.certificate_id);
+        } else if (status === 'ACCEPTED') {
+          db.prepare(`
+            UPDATE withholding_certificates
+            SET tej_status = 'ACCEPTED', tej_accepted_at = ?, updated_at = ?
+            WHERE id = ?
+          `).run(now, now, item.certificate_id);
+        } else {
+          db.prepare(`
+            UPDATE withholding_certificates
+            SET tej_status = 'REJECTED',
+                tej_action = CASE WHEN ? = 'CANCEL' THEN 'CANCEL' ELSE 'MODIFY' END,
+                updated_at = ?
+            WHERE id = ?
+          `).run(item.action, now, item.certificate_id);
+        }
+      }
+
+      if (status === 'FILED') {
+        db.prepare(`
+          UPDATE tej_declarations
+          SET status = 'FILED', filed_at = ?, portal_reference = COALESCE(?, portal_reference), updated_at = ?
+          WHERE id = ?
+        `).run(now, portalReference, now, req.params.id);
+      } else if (status === 'ACCEPTED') {
+        db.prepare(`
+          UPDATE tej_declarations
+          SET status = 'ACCEPTED', accepted_at = ?, portal_reference = COALESCE(?, portal_reference), updated_at = ?
+          WHERE id = ?
+        `).run(now, portalReference, now, req.params.id);
+      } else {
+        db.prepare(`
+          UPDATE tej_declarations
+          SET status = 'REJECTED', rejected_at = ?, rejection_reason = ?, updated_at = ?
+          WHERE id = ?
+        `).run(now, rejectionReason, now, req.params.id);
+      }
+    });
+    transitionTx();
+
+    const after: any = db.prepare('SELECT * FROM tej_declarations WHERE id = ?').get(req.params.id);
+    writeAudit(db, actor, {
+      action: `TEJ_DECLARATION_${status}`,
+      entity_type: 'TEJ_DECLARATION',
+      entity_id: req.params.id,
+      before: declarationMetadata(before),
+      after: declarationMetadata(after)
+    });
+    res.json(declarationMetadata(after));
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors de la mise à jour du statut TEJ.' });
+  }
+});
+
 // GET /api/withholding - list certificates
 withholdingRouter.get('/', (req: Request, res: Response) => {
   try {
@@ -347,8 +699,8 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
           beneficiary_resident, beneficiary_birth_date, beneficiary_country,
           beneficiary_activity, beneficiary_phone, fiscal_year, cnpc, p_charge,
           ht_amount, vat_rate, vat_amount, ttc_amount, tej_taxes_json, tej_status,
-          status, notes, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALIDATED', ?, ?, ?)
+          tej_action, status, notes, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'VALIDATED', ?, ?, ?)
       `).run(
         id,
         certNum,
@@ -383,6 +735,7 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
         tej.ttc_amount,
         tej.tej_taxes_json,
         tej.tej_status,
+        resolvedDirection === 'ISSUED' ? 'ADD' : null,
         notes ? String(notes).trim() : null,
         now,
         now
@@ -397,6 +750,12 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
     createTx();
 
     const created = db.prepare('SELECT * FROM withholding_certificates WHERE id = ?').get(id);
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'WITHHOLDING_CERTIFICATE_CREATED',
+      entity_type: 'WITHHOLDING_CERTIFICATE',
+      entity_id: id,
+      after: created
+    });
     res.status(201).json(created);
   } catch (err: any) {
     if (err?.message && !String(err.message).includes('SQLITE')) {
@@ -518,16 +877,85 @@ withholdingRouter.put('/:id', (req: Request, res: Response) => {
       set('tej_status', status);
     }
 
+    // A filed/approved certificate cannot be silently rewritten: editing it
+    // queues a rectificative (MODIFY), and cancelling it queues Annuler.
+    const TEJ_MUTABLE_FIELDS = [
+      'tej_operation_code', 'beneficiary_id_type', 'beneficiary_category',
+      'beneficiary_resident', 'beneficiary_birth_date', 'beneficiary_country',
+      'beneficiary_activity', 'beneficiary_phone', 'fiscal_year', 'cnpc',
+      'p_charge', 'ht_amount', 'vat_rate', 'vat_amount', 'ttc_amount',
+      'tej_taxes_json', 'tej_taxes'
+    ];
+    const touchesTejFields = TEJ_MUTABLE_FIELDS.some(field => req.body[field] !== undefined);
+    const nextStatus = req.body.status !== undefined ? req.body.status : existing.status;
+    let nextTejAction: 'ADD' | 'MODIFY' | 'CANCEL' | null | undefined;
+    let nextTejStatus: string | undefined;
+
+    if (nextStatus === 'CANCELLED' && existing.status !== 'CANCELLED') {
+      if (existing.tej_status === 'FILED' || existing.tej_status === 'ACCEPTED') {
+        nextTejAction = 'CANCEL';
+      } else {
+        // Never filed: dropping the pending ADD is enough.
+        nextTejAction = null;
+      }
+      nextTejStatus = 'DRAFT';
+    } else if (existing.status === 'CANCELLED' && nextStatus !== 'CANCELLED') {
+      const wasDeclared = existing.tej_status === 'FILED' || existing.tej_status === 'ACCEPTED';
+      nextTejAction = wasDeclared ? 'MODIFY' : 'ADD';
+      nextTejStatus = 'DRAFT';
+    } else if (
+      touchesTejFields &&
+      nextStatus !== 'CANCELLED' &&
+      ['FILED', 'ACCEPTED', 'REJECTED'].includes(existing.tej_status)
+    ) {
+      nextTejAction = 'MODIFY';
+      nextTejStatus = 'DRAFT';
+    }
+
+    if (nextTejAction !== undefined) set('tej_action', nextTejAction);
+    if (nextTejStatus !== undefined) set('tej_status', nextTejStatus);
+
     if (updates.length === 0) {
       res.status(400).json({ error: 'Aucun champ à mettre à jour.' });
       return;
     }
 
-    set('updated_at', new Date().toISOString());
-    db.prepare(`UPDATE withholding_certificates SET ${updates.join(', ')} WHERE id = ?`)
-      .run(...params, req.params.id);
+    const updatedAt = new Date().toISOString();
+    set('updated_at', updatedAt);
+    const tejChanged =
+      touchesTejFields ||
+      (req.body.status !== undefined && req.body.status !== existing.status);
+
+    const updateTx = db.transaction(() => {
+      // Editing a certificate invalidates any unfiled draft that contains it:
+      // the stored XML would no longer match the current certificate data.
+      if (tejChanged) {
+        const drafts = db.prepare(`
+          SELECT DISTINCT declaration_id
+          FROM tej_declaration_items i
+          JOIN tej_declarations d ON d.id = i.declaration_id
+          WHERE i.certificate_id = ? AND d.status = 'GENERATED'
+        `).all(req.params.id) as Array<{ declaration_id: string }>;
+        for (const draft of drafts) {
+          db.prepare("UPDATE tej_declarations SET status = 'SUPERSEDED', updated_at = ? WHERE id = ?")
+            .run(updatedAt, draft.declaration_id);
+          db.prepare('UPDATE withholding_certificates SET tej_declaration_id = NULL WHERE tej_declaration_id = ?')
+            .run(draft.declaration_id);
+        }
+      }
+      db.prepare(`UPDATE withholding_certificates SET ${updates.join(', ')} WHERE id = ?`)
+        .run(...params, req.params.id);
+    });
+    updateTx();
 
     const updated = db.prepare('SELECT * FROM withholding_certificates WHERE id = ?').get(req.params.id);
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'WITHHOLDING_CERTIFICATE_UPDATED',
+      entity_type: 'WITHHOLDING_CERTIFICATE',
+      entity_id: req.params.id,
+      before: existing,
+      after: updated
+    });
     res.json(updated);
   } catch (err: any) {
     if (err?.message && !String(err.message).includes('SQLITE')) {
@@ -539,6 +967,8 @@ withholdingRouter.put('/:id', (req: Request, res: Response) => {
 });
 
 // GET /api/withholding/export/tej-xml?year=YYYY&month=M&acte=0|1
+// Legacy download endpoint. It now snapshots a declaration too; the admin UI
+// uses POST /declarations so it can track the returned declaration id.
 withholdingRouter.get('/export/tej-xml', (req: Request, res: Response) => {
   try {
     const year = Number(req.query.year);
@@ -549,38 +979,9 @@ withholdingRouter.get('/export/tej-xml', (req: Request, res: Response) => {
       return;
     }
 
-    const db = getDb();
-    const startDay = `${year}-${String(month).padStart(2, '0')}-01`;
-    const nextMonthDate = new Date(Date.UTC(year, month, 1));
-    const nextDay = `${nextMonthDate.getUTCFullYear()}-${String(nextMonthDate.getUTCMonth() + 1).padStart(2, '0')}-01`;
-    const rangeStart = tunisDayRangeUTC(startDay).start;
-    const rangeEnd = tunisDayRangeUTC(nextDay).start;
-
-    const certificates = db.prepare(`
-      SELECT * FROM withholding_certificates
-      WHERE direction = 'ISSUED' AND operation_date >= ? AND operation_date < ?
-      ORDER BY certificate_number ASC
-    `).all(rangeStart, rangeEnd) as TejCertificate[];
-
-    if (certificates.length === 0) {
-      res.status(404).json({ error: 'Aucun certificat émis pour cette période.' });
-      return;
-    }
-
-    const shop = getShopSettingsFromDb(db);
-    const xml = buildTejDeclaration(certificates, shop, year, month, acte as 0 | 1);
-    const generatedAt = new Date().toISOString();
-    const hash = crypto.createHash('sha256').update(xml, 'utf8').digest('hex');
-    const update = db.prepare(`
-      UPDATE withholding_certificates
-      SET tej_status = 'GENERATED', tej_file_hash = ?, updated_at = ?
-      WHERE id = ?
-    `);
-    const markTx = db.transaction(() => {
-      for (const certificate of certificates) update.run(hash, generatedAt, certificate.id);
-    });
-    markTx();
-
+    const { row, xml } = generateTejDeclaration(req, year, month, acte as 0 | 1);
+    res.setHeader('X-TEJ-Declaration-Id', row.id);
+    res.setHeader('X-TEJ-File-Hash', row.file_hash);
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="TEJ-${year}-${String(month).padStart(2, '0')}.xml"`);
     res.send(xml);
@@ -601,8 +1002,29 @@ withholdingRouter.get('/:id/tej-xml', (req: Request, res: Response) => {
     const day = String(cert.operation_date).slice(0, 10);
     const year = Number(day.slice(0, 4));
     const month = Number(day.slice(5, 7));
+
+    // If the certificate already belongs to a generated snapshot, serve that
+    // exact file instead of inventing a new one-certificate declaration.
+    if (cert.tej_declaration_id) {
+      const declaration: any = db.prepare('SELECT * FROM tej_declarations WHERE id = ?')
+        .get(cert.tej_declaration_id);
+      if (declaration) {
+        res.setHeader('X-TEJ-File-Hash', declaration.file_hash);
+        res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="${cert.certificate_number}-TEJ.xml"`);
+        res.send(declaration.xml_content);
+        return;
+      }
+    }
+
     const shop = getShopSettingsFromDb(db);
-    const xml = buildTejDeclaration([cert as TejCertificate], shop, year, month, 0);
+    const action = cert.tej_action || 'ADD';
+    const batch = action === 'CANCEL'
+      ? { add: [], modify: [], cancel: [{ certificate_number: cert.certificate_number }] }
+      : action === 'MODIFY'
+      ? { add: [], modify: [cert as TejCertificate], cancel: [] }
+      : { add: [cert as TejCertificate], modify: [], cancel: [] };
+    const xml = buildTejDeclarationBatch(batch, shop, year, month, action === 'ADD' ? 0 : 1);
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${cert.certificate_number}-TEJ.xml"`);
     res.send(xml);

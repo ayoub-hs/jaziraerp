@@ -13,7 +13,7 @@ import {
   Building2,
   DollarSign
 } from 'lucide-react';
-import type { WithholdingCertificate, Customer, Supplier } from '../../types/index.js';
+import type { WithholdingCertificate, Customer, Supplier, TejDeclaration } from '../../types/index.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { DateInput } from '../shared/DateInput.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
@@ -25,14 +25,39 @@ interface WithholdingViewProps {
   onRefreshData?: () => void;
 }
 
+const TEJ_DECLARATION_STATUS_LABELS: Record<string, string> = {
+  GENERATED: 'Générée',
+  FILED: 'Déposée',
+  ACCEPTED: 'Acceptée',
+  REJECTED: 'Rejetée',
+  SUPERSEDED: 'Remplacée'
+};
+
+function declarationStatusClass(status: string): string {
+  switch (status) {
+    case 'ACCEPTED':
+      return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+    case 'FILED':
+      return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+    case 'REJECTED':
+      return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
+    case 'SUPERSEDED':
+      return 'bg-surface-container-highest text-on-surface-variant border-surface-container-highest';
+    default:
+      return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+  }
+}
+
 export const WithholdingView: React.FC<WithholdingViewProps> = ({
   customers,
   suppliers = [],
   onRefreshData
 }) => {
   const [certificates, setCertificates] = useState<WithholdingCertificate[]>([]);
+  const [declarations, setDeclarations] = useState<TejDeclaration[]>([]);
   const { keyFor, clear: clearRequestKey } = useRequestKey();
   const [loading, setLoading] = useState(false);
+  const [declarationLoading, setDeclarationLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [selectedDirection, setSelectedDirection] = useState<'ALL' | 'CLIENT' | 'FOURNISSEUR'>('ALL');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -70,6 +95,20 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
   const [formVat, setFormVat] = useState('');
   const [formTtc, setFormTtc] = useState('');
   const [formVatRate, setFormVatRate] = useState('');
+  const [formTaxes, setFormTaxes] = useState<Array<{ code: string; taux: string; amount: string }>>([]);
+
+  const loadDeclarations = () => {
+    setDeclarationLoading(true);
+    fetch('/api/withholding/declarations?limit=24')
+      .then(res => res.json())
+      .then(data => {
+        if (Array.isArray(data)) setDeclarations(data);
+      })
+      .catch(err => {
+        console.warn('Failed to load TEJ declarations:', err);
+      })
+      .finally(() => setDeclarationLoading(false));
+  };
 
   const loadCertificates = () => {
     setLoading(true);
@@ -88,6 +127,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
 
   useEffect(() => {
     loadCertificates();
+    loadDeclarations();
   }, []);
 
   const showFeedback = (message: string, isError = false) => {
@@ -144,6 +184,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
     setFormVat('');
     setFormTtc('');
     setFormVatRate('');
+    setFormTaxes([]);
     setIsCreateModalOpen(true);
   };
 
@@ -222,7 +263,14 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                 ht_amount: formHt.trim() === '' ? undefined : Number(formHt),
                 vat_rate: formVatRate.trim() === '' ? undefined : Number(formVatRate),
                 vat_amount: formVat.trim() === '' ? undefined : Number(formVat),
-                ttc_amount: formTtc.trim() === '' ? undefined : Number(formTtc)
+                ttc_amount: formTtc.trim() === '' ? undefined : Number(formTtc),
+                tej_taxes: formTaxes
+                  .filter(tax => tax.code.trim() !== '' && tax.amount.trim() !== '')
+                  .map(tax => ({
+                    code: tax.code.trim(),
+                    ...(tax.taux.trim() !== '' ? { taux: Number(tax.taux) } : {}),
+                    amount: Number(tax.amount)
+                  }))
               }
             : {})
         })
@@ -246,21 +294,122 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
       setFormVat('');
       setFormTtc('');
       setFormVatRate('');
+      setFormTaxes([]);
       loadCertificates();
+      loadDeclarations();
       onRefreshData?.();
     } catch (err: any) {
       showFeedback(err.message, true);
     }
   };
 
-  const handleExportXML = () => {
-    const [year, month] = exportMonth.split('-');
-    const link = document.createElement('a');
-    link.href = `/api/withholding/export/tej-xml?year=${year}&month=${Number(month)}`;
-    link.download = `TEJ-${year}-${String(month).padStart(2, '0')}.xml`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+  const downloadDeclarationXml = async (declaration: Pick<TejDeclaration, 'id' | 'year' | 'month' | 'acte_depot'>) => {
+    try {
+      const res = await fetch(`/api/withholding/declarations/${declaration.id}/xml`);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Téléchargement TEJ impossible.');
+      }
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = `TEJ-${declaration.year}-${String(declaration.month).padStart(2, '0')}-${declaration.acte_depot === 1 ? 'R' : 'I'}.xml`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (err: any) {
+      showFeedback(err.message, true);
+    }
+  };
+
+  const handleExportXML = async () => {
+    const [year, month] = exportMonth.split('-').map(Number);
+    if (!year || !month) {
+      showFeedback('Choisissez un mois TEJ valide.', true);
+      return;
+    }
+    setDeclarationLoading(true);
+    try {
+      const res = await fetch('/api/withholding/declarations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ year, month })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const details = Array.isArray(data.details) && data.details.length > 0
+          ? ` ${data.details.slice(0, 3).join(' · ')}`
+          : '';
+        throw new Error(`${data.error || 'Génération TEJ impossible.'}${details}`);
+      }
+
+      await downloadDeclarationXml(data);
+
+      showFeedback(
+        `Déclaration ${data.acte_depot === 1 ? 'rectificative' : 'initiale'} ${year}-${String(month).padStart(2, '0')} générée ` +
+        `(+${data.add_count} / ~${data.modify_count} / −${data.cancel_count}).`
+      );
+      loadDeclarations();
+      loadCertificates();
+    } catch (err: any) {
+      showFeedback(err.message, true);
+    } finally {
+      setDeclarationLoading(false);
+    }
+  };
+
+  const [declarationAction, setDeclarationAction] = useState<{
+    declaration: TejDeclaration;
+    status: 'FILED' | 'ACCEPTED' | 'REJECTED';
+  } | null>(null);
+  const [declarationReference, setDeclarationReference] = useState('');
+  const [declarationReason, setDeclarationReason] = useState('');
+
+  const openDeclarationAction = (
+    declaration: TejDeclaration,
+    status: 'FILED' | 'ACCEPTED' | 'REJECTED'
+  ) => {
+    setDeclarationAction({ declaration, status });
+    setDeclarationReference(declaration.portal_reference || '');
+    setDeclarationReason('');
+  };
+
+  const submitDeclarationAction = async () => {
+    if (!declarationAction) return;
+    const { declaration, status } = declarationAction;
+    const rejectionReason = declarationReason.trim();
+    if (status === 'REJECTED' && rejectionReason.length < 3) {
+      showFeedback('Le motif du rejet est obligatoire.', true);
+      return;
+    }
+
+    setDeclarationLoading(true);
+    try {
+      const res = await fetch(`/api/withholding/declarations/${declaration.id}/status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status,
+          ...(declarationReference.trim() ? { portal_reference: declarationReference.trim() } : {}),
+          ...(status === 'REJECTED' ? { rejection_reason: rejectionReason } : {})
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Mise à jour du statut TEJ impossible.');
+      const statusLabel = status === 'FILED' ? 'déposée' : status === 'ACCEPTED' ? 'acceptée' : 'rejetée';
+      showFeedback(
+        `Déclaration ${declaration.year}-${String(declaration.month).padStart(2, '0')} : ${statusLabel}.`
+      );
+      setDeclarationAction(null);
+      loadDeclarations();
+      loadCertificates();
+    } catch (err: any) {
+      showFeedback(err.message, true);
+    } finally {
+      setDeclarationLoading(false);
+    }
   };
 
   const handleSendEmail = async (cert: WithholdingCertificate) => {
@@ -307,8 +456,9 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={handleExportXML}
-            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-700 hover:bg-emerald-600 text-white rounded-xl text-xs font-bold transition-all shadow-xs min-h-[44px]"
+            onClick={() => void handleExportXML()}
+            disabled={declarationLoading}
+            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-all shadow-xs min-h-[44px]"
             title="Générer la déclaration TEJ officielle (brouillon) pour le mois sélectionné"
           >
             <Download className="w-4 h-4" />
@@ -333,6 +483,109 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
           validé contre le XSD. Les taux, codes d’opération et bases restent à confirmer par le
           registre légal avant tout dépôt.
         </span>
+      </div>
+
+      {/* TEJ declaration snapshots and portal lifecycle */}
+      <div className="bg-surface-container border border-surface-container-highest/60 rounded-2xl p-4 shadow-xs">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-black uppercase tracking-wider text-on-surface">Déclarations TEJ générées</h2>
+            <p className="text-[11px] text-on-surface-variant mt-0.5">
+              Chaque fichier est figé avec son empreinte SHA-256. Le dépôt, l’acceptation ou le rejet se tracent ici.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={loadDeclarations}
+            disabled={declarationLoading}
+            className="min-h-[36px] px-3 rounded-xl border border-surface-container-highest/60 text-[11px] font-bold text-on-surface hover:bg-surface-container-high disabled:opacity-50"
+          >
+            Actualiser
+          </button>
+        </div>
+
+        <div className="mt-3 space-y-2">
+          {declarations.length === 0 && (
+            <p className="text-xs text-on-surface-variant">
+              {declarationLoading ? 'Chargement des déclarations…' : 'Aucune déclaration TEJ générée pour le moment.'}
+            </p>
+          )}
+          {declarations.map(declaration => (
+            <div
+              key={declaration.id}
+              className="rounded-xl border border-surface-container-highest/60 bg-surface-container-low p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono font-black text-sm text-on-surface">
+                    {declaration.year}-{String(declaration.month).padStart(2, '0')}
+                  </span>
+                  <span className="text-[10px] font-bold uppercase text-on-surface-variant">
+                    {declaration.acte_depot === 1 ? 'Rectificative' : 'Initiale'}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${declarationStatusClass(declaration.status)}`}>
+                    {TEJ_DECLARATION_STATUS_LABELS[declaration.status] || declaration.status}
+                  </span>
+                </div>
+                <div className="text-[10px] text-on-surface-variant mt-1">
+                  +{declaration.add_count} ajout(s) · ~{declaration.modify_count} modification(s) · −{declaration.cancel_count} annulation(s)
+                  {' · '}Générée le {formatDate(declaration.generated_at)}
+                  {' · '}<span className="font-mono">{declaration.file_hash.slice(0, 12)}…</span>
+                  {declaration.portal_reference ? ` · Réf. ${declaration.portal_reference}` : ''}
+                </div>
+                {declaration.rejection_reason && (
+                  <div className="text-[10px] text-rose-300 mt-1">Motif du rejet : {declaration.rejection_reason}</div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void downloadDeclarationXml(declaration)}
+                  className="min-h-[36px] px-3 rounded-lg bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 text-[10px] font-bold text-on-surface inline-flex items-center gap-1"
+                >
+                  <Download className="w-3.5 h-3.5" /> XML
+                </button>
+                {declaration.status === 'GENERATED' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openDeclarationAction(declaration, 'FILED')}
+                      className="min-h-[36px] px-3 rounded-lg bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold text-sky-300 hover:bg-sky-500/25"
+                    >
+                      Déposée
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openDeclarationAction(declaration, 'REJECTED')}
+                      className="min-h-[36px] px-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-[10px] font-bold text-rose-300 hover:bg-rose-500/20"
+                    >
+                      Rejetée
+                    </button>
+                  </>
+                )}
+                {declaration.status === 'FILED' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => openDeclarationAction(declaration, 'ACCEPTED')}
+                      className="min-h-[36px] px-3 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/25"
+                    >
+                      Acceptée
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openDeclarationAction(declaration, 'REJECTED')}
+                      className="min-h-[36px] px-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-[10px] font-bold text-rose-300 hover:bg-rose-500/20"
+                    >
+                      Rejetée
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {actionFeedback && (
@@ -568,6 +821,79 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
               >
                 <Printer className="w-4 h-4" />
                 <span>Imprimer</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TEJ declaration status dialog */}
+      {declarationAction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-surface-container-highest/60 text-on-surface">
+            <div className="flex items-center justify-between pb-3 border-b border-surface-container-highest/60">
+              <h3 className="text-base font-bold text-on-surface">
+                Déclaration {declarationAction.declaration.year}-{String(declarationAction.declaration.month).padStart(2, '0')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDeclarationAction(null)}
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center p-1 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
+                aria-label="Fermer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-on-surface-variant">
+              {declarationAction.status === 'FILED' && 'Confirmez le dépôt du fichier sur la plateforme TEJ.'}
+              {declarationAction.status === 'ACCEPTED' && 'Confirmez que la plateforme TEJ a accepté cette déclaration.'}
+              {declarationAction.status === 'REJECTED' && 'Indiquez le motif du rejet. Les certificats repasseront en modification.'}
+            </p>
+
+            {declarationAction.status !== 'REJECTED' ? (
+              <label className="block">
+                <span className="text-[11px] font-bold uppercase text-on-surface-variant">
+                  Référence TEJ (optionnel)
+                </span>
+                <input
+                  type="text"
+                  value={declarationReference}
+                  onChange={e => setDeclarationReference(e.target.value)}
+                  maxLength={120}
+                  placeholder="ex: TEJ-2026-0001"
+                  className="mt-1 w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-surface-container-highest/60 text-sm font-mono text-on-surface outline-none focus:border-primary/60"
+                />
+              </label>
+            ) : (
+              <label className="block">
+                <span className="text-[11px] font-bold uppercase text-on-surface-variant">
+                  Motif du rejet *
+                </span>
+                <textarea
+                  rows={3}
+                  value={declarationReason}
+                  onChange={e => setDeclarationReason(e.target.value)}
+                  className="mt-1 w-full p-3 rounded-xl bg-surface-container-low border border-surface-container-highest/60 text-sm text-on-surface outline-none focus:border-primary/60"
+                />
+              </label>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-surface-container-highest/60">
+              <button
+                type="button"
+                onClick={() => setDeclarationAction(null)}
+                className="min-h-[44px] px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 text-xs font-bold text-on-surface"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => void submitDeclarationAction()}
+                disabled={declarationLoading}
+                className="min-h-[44px] px-4 rounded-xl bg-primary text-on-primary text-xs font-bold disabled:opacity-50"
+              >
+                Confirmer
               </button>
             </div>
           </div>
@@ -884,6 +1210,86 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                     Si HT/TVA/TTC sont vides : HT = TTC = montant brut et TVA = 0. Les montants sont
                     envoyés en millimes à TEJ.
                   </p>
+
+                  <div className="space-y-2 border-t border-emerald-500/20 pt-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-black uppercase tracking-wider text-emerald-300">
+                        Taxes additionnelles TEJ
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setFormTaxes([...formTaxes, { code: '', taux: '', amount: '' }])}
+                        className="min-h-[32px] px-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/20"
+                      >
+                        + Ajouter
+                      </button>
+                    </div>
+                    {formTaxes.length === 0 && (
+                      <p className="text-[10px] text-on-surface-variant">
+                        Aucune taxe additionnelle. Ajoutez une ligne si le certificat en comporte.
+                      </p>
+                    )}
+                    {formTaxes.map((tax, index) => (
+                      <div key={index} className="grid grid-cols-12 gap-2 items-end">
+                        <div className="col-span-5">
+                          <label className="text-[10px] font-bold text-on-surface-variant block mb-1">Code</label>
+                          <input
+                            type="text"
+                            value={tax.code}
+                            onChange={e => {
+                              const next = [...formTaxes];
+                              next[index] = { ...next[index], code: e.target.value.toUpperCase() };
+                              setFormTaxes(next);
+                            }}
+                            placeholder="ex: FODEC"
+                            className="w-full p-2 border border-surface-container-highest/60 rounded-xl font-mono bg-surface-container-high text-on-surface focus:outline-none"
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <label className="text-[10px] font-bold text-on-surface-variant block mb-1">Taux %</label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            max="100"
+                            value={tax.taux}
+                            onChange={e => {
+                              const next = [...formTaxes];
+                              next[index] = { ...next[index], taux: e.target.value };
+                              setFormTaxes(next);
+                            }}
+                            placeholder="0"
+                            className="w-full p-2 border border-surface-container-highest/60 rounded-xl font-mono bg-surface-container-high text-on-surface focus:outline-none"
+                          />
+                        </div>
+                        <div className="col-span-3">
+                          <label className="text-[10px] font-bold text-on-surface-variant block mb-1">Montant (DT)</label>
+                          <input
+                            type="number"
+                            step="0.001"
+                            min="0"
+                            value={tax.amount}
+                            onChange={e => {
+                              const next = [...formTaxes];
+                              next[index] = { ...next[index], amount: e.target.value };
+                              setFormTaxes(next);
+                            }}
+                            placeholder="0.000"
+                            className="w-full p-2 border border-surface-container-highest/60 rounded-xl font-mono bg-surface-container-high text-on-surface focus:outline-none"
+                          />
+                        </div>
+                        <div className="col-span-2">
+                          <button
+                            type="button"
+                            onClick={() => setFormTaxes(formTaxes.filter((_, i) => i !== index))}
+                            className="w-full min-h-[36px] rounded-lg border border-rose-500/30 bg-rose-500/10 text-[10px] font-bold text-rose-300 hover:bg-rose-500/20"
+                          >
+                            Retirer
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 

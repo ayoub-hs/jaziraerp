@@ -801,6 +801,44 @@ CREATE INDEX IF NOT EXISTS idx_commercial_paper_due_date ON commercial_paper(due
 CREATE INDEX IF NOT EXISTS idx_commercial_paper_direction ON commercial_paper(direction);
 
 -- 19. Plateforme TEJ & Fiscal Withholding Certificates (Retenue à la Source)
+-- A declaration is one generated TEJ file for a period. Certificates point at
+-- the declaration that last carried them, while tej_action is the pending
+-- action for the next generation (ADD / MODIFY / CANCEL).
+CREATE TABLE IF NOT EXISTS tej_declarations (
+    id TEXT PRIMARY KEY,
+    year INTEGER NOT NULL,
+    month INTEGER NOT NULL,
+    acte_depot INTEGER NOT NULL CHECK (acte_depot IN (0, 1)),
+    status TEXT NOT NULL DEFAULT 'GENERATED'
+        CHECK (status IN ('GENERATED', 'FILED', 'ACCEPTED', 'REJECTED', 'SUPERSEDED')),
+    file_hash TEXT NOT NULL,
+    xml_content TEXT NOT NULL,
+    add_count INTEGER NOT NULL DEFAULT 0,
+    modify_count INTEGER NOT NULL DEFAULT 0,
+    cancel_count INTEGER NOT NULL DEFAULT 0,
+    portal_reference TEXT,
+    rejection_reason TEXT,
+    generated_at TEXT NOT NULL,
+    filed_at TEXT,
+    accepted_at TEXT,
+    rejected_at TEXT,
+    created_by TEXT,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_tej_declarations_period ON tej_declarations(year, month);
+CREATE INDEX IF NOT EXISTS idx_tej_declarations_status ON tej_declarations(status);
+
+CREATE TABLE IF NOT EXISTS tej_declaration_items (
+    declaration_id TEXT NOT NULL REFERENCES tej_declarations(id) ON DELETE CASCADE,
+    certificate_id TEXT NOT NULL,
+    certificate_number TEXT NOT NULL,
+    action TEXT NOT NULL CHECK (action IN ('ADD', 'MODIFY', 'CANCEL')),
+    PRIMARY KEY (declaration_id, certificate_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_tej_declaration_items_cert ON tej_declaration_items(certificate_id);
+
 CREATE TABLE IF NOT EXISTS withholding_certificates (
     id TEXT PRIMARY KEY,
     certificate_number TEXT UNIQUE NOT NULL,
@@ -837,6 +875,9 @@ CREATE TABLE IF NOT EXISTS withholding_certificates (
     tej_status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (tej_status IN ('DRAFT', 'GENERATED', 'FILED', 'ACCEPTED', 'REJECTED')),
     tej_filed_at TEXT,
     tej_file_hash TEXT,
+    tej_action TEXT CHECK (tej_action IN ('ADD', 'MODIFY', 'CANCEL')),
+    tej_declaration_id TEXT REFERENCES tej_declarations(id) ON DELETE SET NULL,
+    tej_accepted_at TEXT,
     status TEXT NOT NULL CHECK (status IN ('DRAFT', 'VALIDATED', 'DECLARED', 'CANCELLED')),
     notes TEXT,
     created_at TEXT NOT NULL,
