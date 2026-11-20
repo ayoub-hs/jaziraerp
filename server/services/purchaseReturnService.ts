@@ -204,9 +204,12 @@ export function createPurchaseReturn(
     for (const component of parseBreakdown(item.tax_breakdown_json)) {
       const key = componentKey(component);
       const previous = priorComponents.get(key);
+      const originalBase = component.base === undefined || component.base === null
+        ? Number(item.subtotal_ht) || 0
+        : Number(component.base) || 0;
       const lineComponent: TaxComponent = {
         ...component,
-        base: cumulativeAmount(Number(component.base) || 0, Number(previous?.base) || 0, previousQty, quantity, originalQty),
+        base: cumulativeAmount(originalBase, Number(previous?.base) || 0, previousQty, quantity, originalQty),
         amount: cumulativeAmount(Number(component.amount) || 0, Number(previous?.amount) || 0, previousQty, quantity, originalQty)
       };
       lineComponents.push(lineComponent);

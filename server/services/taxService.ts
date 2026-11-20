@@ -562,7 +562,12 @@ export function computePurchaseTax(
       tax_total: taxTotal,
       non_recoverable_tax_total: nonRecoverable,
       line_total_ttc: round3(line.net + taxTotal),
-      tax_breakdown_json: JSON.stringify(line.components)
+      tax_breakdown_json: JSON.stringify(
+        line.components.map(component => ({
+          ...component,
+          base: round3(line.net)
+        }))
+      )
     });
   }
 

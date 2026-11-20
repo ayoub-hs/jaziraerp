@@ -17,8 +17,9 @@ import {
 } from 'lucide-react';
 import { formatMoney, formatDate, formatDateTime, parseDateToISO } from '../../utils/formatters.js';
 import { exportToCsv } from '../../utils/csv.js';
+import { AgingReturnsPanel } from './AgingReturnsPanel.js';
 
-type ReportType = 'SALES_CUSTOMER' | 'SALES_REGISTER' | 'DEBT_PAYMENTS' | 'INVENTORY_VALUATION';
+type ReportType = 'SALES_CUSTOMER' | 'SALES_REGISTER' | 'DEBT_PAYMENTS' | 'INVENTORY_VALUATION' | 'AGING_RETURNS';
 
 const toLocalDMYString = (d: Date): string => {
   const day = String(d.getDate()).padStart(2, '0');
@@ -50,6 +51,7 @@ export const ReportsTab: React.FC = () => {
   const [inventoryValuationData, setInventoryValuationData] = useState<any>(null);
 
   const fetchReportData = async () => {
+    if (activeReport === 'AGING_RETURNS') return;
     if (activeReport !== 'INVENTORY_VALUATION') {
       const isoStart = parseDateToISO(startDate);
       const isoEnd = parseDateToISO(endDate);
@@ -691,14 +693,16 @@ export const ReportsTab: React.FC = () => {
         </div>
 
         {/* Export CSV Button */}
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          className="px-4 py-2 bg-primary-container hover:bg-primary text-on-primary-container font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all shrink-0"
-        >
-          <Download className="w-4 h-4 stroke-[2.5]" />
-          <span>Exporter CSV</span>
-        </button>
+        {activeReport !== 'AGING_RETURNS' && (
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="px-4 py-2 bg-primary-container hover:bg-primary text-on-primary-container font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-[0_0_20px_rgba(16,185,129,0.3)] transition-all shrink-0"
+          >
+            <Download className="w-4 h-4 stroke-[2.5]" />
+            <span>Exporter CSV</span>
+          </button>
+        )}
       </div>
 
       {/* Sub-Reports Selector Tabs */}
@@ -754,10 +758,23 @@ export const ReportsTab: React.FC = () => {
           <Package className="w-4 h-4" />
           <span>4. Valorisation du Stock</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveReport('AGING_RETURNS')}
+          className={`px-3.5 py-2 rounded-lg flex items-center gap-2 transition-all ${
+            activeReport === 'AGING_RETURNS'
+              ? 'bg-primary-container text-on-primary-container font-bold shadow-[0_0_15px_rgba(16,185,129,0.25)]'
+              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+          }`}
+        >
+          <PieChart className="w-4 h-4" />
+          <span>5. Âges & Retours</span>
+        </button>
       </div>
 
       {/* Filter Control Bar (only for time-ranged reports) */}
-      {activeReport !== 'INVENTORY_VALUATION' && (
+      {activeReport !== 'INVENTORY_VALUATION' && activeReport !== 'AGING_RETURNS' && (
         <div className="bg-surface-container p-3.5 rounded-xl shadow-sm border border-surface-container-highest/60 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-1.5 text-on-surface font-bold text-xs uppercase tracking-wider">
@@ -991,6 +1008,9 @@ export const ReportsTab: React.FC = () => {
       {renderFinancialCharts()}
 
       {/* Main Report Data Tables */}
+      {activeReport === 'AGING_RETURNS' ? (
+        <AgingReturnsPanel />
+      ) : (
       <div className="rounded-xl bg-surface-container border border-surface-container-highest/60 shadow-xl overflow-hidden flex flex-col max-h-[calc(100vh-280px)]">
         {/* 1. SALES BY CUSTOMER TABLE */}
         {activeReport === 'SALES_CUSTOMER' && (
@@ -1196,6 +1216,7 @@ export const ReportsTab: React.FC = () => {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 };

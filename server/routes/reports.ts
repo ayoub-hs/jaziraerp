@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { getMaterialUnitCosts } from '../services/costingService.js';
-import { tunisDayRangeUTC, normalizeFilterDay } from '../utils/businessDate.js';
+import { tunisDayRangeUTC, normalizeFilterDay, businessDateISO } from '../utils/businessDate.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
 
 export const reportsRouter = Router();
@@ -504,7 +504,7 @@ function parseTaxBreakdown(raw: unknown): any[] {
 function addVatRates(
   map: Map<number, VatRateRow>,
   rows: any[],
-  mode: 'output' | 'input' | 'input_reverse'
+  mode: 'output' | 'output_reverse' | 'input' | 'input_reverse'
 ): void {
   for (const row of rows) {
     for (const component of parseTaxBreakdown(row.tax_breakdown_json)) {
@@ -520,9 +520,10 @@ function addVatRates(
       };
       const base = round3(Number(component.base) || 0);
       const amount = round3(Number(component.amount) || 0);
-      if (mode === 'output') {
-        entry.output_base = round3(entry.output_base + base);
-        entry.output_vat = round3(entry.output_vat + amount);
+      if (mode === 'output' || mode === 'output_reverse') {
+        const sign = mode === 'output_reverse' ? -1 : 1;
+        entry.output_base = round3(entry.output_base + sign * base);
+        entry.output_vat = round3(entry.output_vat + sign * amount);
       } else if (component.recoverable !== 0) {
         const sign = mode === 'input_reverse' ? -1 : 1;
         entry.input_base = round3(entry.input_base + sign * base);
@@ -589,7 +590,7 @@ reportsRouter.get('/vat-return', requireAdmin, (req: Request, res: Response) => 
 
     const rates = new Map<number, VatRateRow>();
     addVatRates(rates, sales, 'output');
-    addVatRates(rates, refunds, 'output');
+    addVatRates(rates, refunds, 'output_reverse');
     addVatRates(rates, purchases, 'input');
     addVatRates(rates, purchaseReturns, 'input_reverse');
 
@@ -708,5 +709,232 @@ reportsRouter.get('/withholding-return', requireAdmin, (req: Request, res: Respo
   } catch (err: any) {
     console.error('Error generating withholding return:', err);
     res.status(500).json({ error: 'Erreur lors du calcul de la déclaration de retenue.' });
+  }
+});
+
+// ==========================================
+// 10. Customer / supplier aging
+// ==========================================
+interface AgingRow {
+  party_id: string;
+  party_name: string;
+  phone: string | null;
+  total: number;
+  current: number;
+  days_31_60: number;
+  days_61_90: number;
+  days_over_90: number;
+  oldest_days: number;
+  ticket_count: number;
+}
+
+function agingBucket(ageDays: number): keyof Pick<AgingRow, 'current' | 'days_31_60' | 'days_61_90' | 'days_over_90'> {
+  if (ageDays <= 30) return 'current';
+  if (ageDays <= 60) return 'days_31_60';
+  if (ageDays <= 90) return 'days_61_90';
+  return 'days_over_90';
+}
+
+function buildAgingReport(
+  rows: Array<{ party_id: string; party_name: string; phone: string | null; date: string; remaining_amount: number }>,
+  asOf: string
+): { buckets: Record<string, number>; total: number; parties: AgingRow[] } {
+  const asOfEnd = new Date(tunisDayRangeUTC(asOf).end).getTime();
+  const byParty = new Map<string, AgingRow>();
+  for (const row of rows) {
+    const remaining = round3(Number(row.remaining_amount) || 0);
+    if (remaining <= 0) continue;
+    const ticketMs = new Date(row.date).getTime();
+    const ageDays = Number.isFinite(ticketMs)
+      ? Math.max(0, Math.floor((asOfEnd - 1 - ticketMs) / 86_400_000))
+      : 0;
+    const entry = byParty.get(row.party_id) || {
+      party_id: row.party_id,
+      party_name: row.party_name,
+      phone: row.phone,
+      total: 0,
+      current: 0,
+      days_31_60: 0,
+      days_61_90: 0,
+      days_over_90: 0,
+      oldest_days: 0,
+      ticket_count: 0
+    };
+    entry.total = round3(entry.total + remaining);
+    const bucketKey = agingBucket(ageDays);
+    (entry as any)[bucketKey] = round3((Number((entry as any)[bucketKey]) || 0) + remaining);
+    entry.oldest_days = Math.max(entry.oldest_days, ageDays);
+    entry.ticket_count += 1;
+    byParty.set(row.party_id, entry);
+  }
+  const parties = [...byParty.values()].sort((a, b) => b.total - a.total);
+  const buckets = {
+    current: round3(parties.reduce((sum, row) => sum + row.current, 0)),
+    days_31_60: round3(parties.reduce((sum, row) => sum + row.days_31_60, 0)),
+    days_61_90: round3(parties.reduce((sum, row) => sum + row.days_61_90, 0)),
+    days_over_90: round3(parties.reduce((sum, row) => sum + row.days_over_90, 0))
+  };
+  return {
+    buckets,
+    total: round3(parties.reduce((sum, row) => sum + row.total, 0)),
+    parties
+  };
+}
+
+reportsRouter.get('/customer-aging', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const asOf = req.query.as_of ? normalizeFilterDay(req.query.as_of) : businessDateISO();
+    if (!asOf) {
+      res.status(400).json({ error: 'Date d’arrêté invalide (AAAA-MM-JJ).' });
+      return;
+    }
+    const db = getDb();
+    const rows = db.prepare(`
+      SELECT cdt.customer_id as party_id, c.name as party_name, c.phone,
+        cdt.date, cdt.remaining_amount
+      FROM customer_debt_tickets cdt
+      JOIN customers c ON c.id = cdt.customer_id
+      WHERE cdt.status IN ('UNPAID', 'PARTIALLY_PAID')
+    `).all() as any[];
+    const report = buildAgingReport(rows, asOf);
+    res.json({
+      kind: 'CUSTOMER_AGING',
+      as_of: asOf,
+      buckets: report.buckets,
+      total: report.total,
+      customers: report.parties.map(row => ({
+        customer_id: row.party_id,
+        customer_name: row.party_name,
+        phone: row.phone,
+        total: row.total,
+        current: row.current,
+        days_31_60: row.days_31_60,
+        days_61_90: row.days_61_90,
+        days_over_90: row.days_over_90,
+        oldest_days: row.oldest_days,
+        ticket_count: row.ticket_count
+      }))
+    });
+  } catch (err: any) {
+    console.error('Error generating customer aging:', err);
+    res.status(500).json({ error: 'Erreur lors du calcul de l’aging client.' });
+  }
+});
+
+reportsRouter.get('/supplier-aging', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const asOf = req.query.as_of ? normalizeFilterDay(req.query.as_of) : businessDateISO();
+    if (!asOf) {
+      res.status(400).json({ error: 'Date d’arrêté invalide (AAAA-MM-JJ).' });
+      return;
+    }
+    const db = getDb();
+    const rows = db.prepare(`
+      SELECT sdt.supplier_id as party_id, s.name as party_name, s.phone,
+        sdt.date, sdt.remaining_amount
+      FROM supplier_debt_tickets sdt
+      JOIN suppliers s ON s.id = sdt.supplier_id
+      WHERE sdt.status IN ('UNPAID', 'PARTIALLY_PAID')
+    `).all() as any[];
+    const report = buildAgingReport(rows, asOf);
+    res.json({
+      kind: 'SUPPLIER_AGING',
+      as_of: asOf,
+      buckets: report.buckets,
+      total: report.total,
+      suppliers: report.parties.map(row => ({
+        supplier_id: row.party_id,
+        supplier_name: row.party_name,
+        phone: row.phone,
+        total: row.total,
+        current: row.current,
+        days_31_60: row.days_31_60,
+        days_61_90: row.days_61_90,
+        days_over_90: row.days_over_90,
+        oldest_days: row.oldest_days,
+        ticket_count: row.ticket_count
+      }))
+    });
+  } catch (err: any) {
+    console.error('Error generating supplier aging:', err);
+    res.status(500).json({ error: 'Erreur lors du calcul de l’aging fournisseur.' });
+  }
+});
+
+// ==========================================
+// 11. Purchase returns report
+// ==========================================
+reportsRouter.get('/purchase-returns', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const from = req.query.from ? normalizeFilterDay(req.query.from) : null;
+    const to = req.query.to ? normalizeFilterDay(req.query.to) : null;
+    if (!from || !to) {
+      res.status(400).json({ error: 'Paramètres from et to requis (AAAA-MM-JJ).' });
+      return;
+    }
+    if (from > to) {
+      res.status(400).json({ error: 'La date de début doit précéder la date de fin.' });
+      return;
+    }
+    const db = getDb();
+    const start = tunisDayRangeUTC(from).start;
+    const end = tunisDayRangeUTC(to).end;
+    const rows = db.prepare(`
+      SELECT id, return_number, date, supplier_id, supplier_name, purchase_number,
+        subtotal_ht, tva_amount, tax_amount, total_ttc, debt_reduced, credit_added, reason
+      FROM purchase_returns
+      WHERE date >= ? AND date < ?
+      ORDER BY date ASC, created_at ASC
+    `).all(start, end) as any[];
+
+    const bySupplier = new Map<string, any>();
+    for (const row of rows) {
+      const entry = bySupplier.get(row.supplier_id) || {
+        supplier_id: row.supplier_id,
+        supplier_name: row.supplier_name,
+        count: 0,
+        ht: 0,
+        tax: 0,
+        ttc: 0,
+        debt_reduced: 0,
+        credit_added: 0
+      };
+      entry.count += 1;
+      entry.ht = round3(entry.ht + (Number(row.subtotal_ht) || 0));
+      entry.tax = round3(entry.tax + (Number(row.tax_amount) || 0));
+      entry.ttc = round3(entry.ttc + (Number(row.total_ttc) || 0));
+      entry.debt_reduced = round3(entry.debt_reduced + (Number(row.debt_reduced) || 0));
+      entry.credit_added = round3(entry.credit_added + (Number(row.credit_added) || 0));
+      bySupplier.set(row.supplier_id, entry);
+    }
+
+    res.json({
+      kind: 'PURCHASE_RETURNS',
+      status: 'FINAL',
+      period: { from, to },
+      totals: {
+        count: rows.length,
+        ht: round3(rows.reduce((sum, row) => sum + (Number(row.subtotal_ht) || 0), 0)),
+        tax: round3(rows.reduce((sum, row) => sum + (Number(row.tax_amount) || 0), 0)),
+        ttc: round3(rows.reduce((sum, row) => sum + (Number(row.total_ttc) || 0), 0)),
+        debt_reduced: round3(rows.reduce((sum, row) => sum + (Number(row.debt_reduced) || 0), 0)),
+        credit_added: round3(rows.reduce((sum, row) => sum + (Number(row.credit_added) || 0), 0))
+      },
+      by_supplier: [...bySupplier.values()].sort((a, b) => b.ttc - a.ttc),
+      returns: rows.map(row => ({
+        id: row.id,
+        return_number: row.return_number,
+        date: row.date,
+        supplier_name: row.supplier_name,
+        purchase_number: row.purchase_number,
+        total_ttc: round3(Number(row.total_ttc) || 0),
+        debt_reduced: round3(Number(row.debt_reduced) || 0),
+        credit_added: round3(Number(row.credit_added) || 0),
+        reason: row.reason
+      }))
+    });
+  } catch (err: any) {
+    console.error('Error generating purchase returns report:', err);
+    res.status(500).json({ error: 'Erreur lors du calcul du rapport des retours fournisseur.' });
   }
 });

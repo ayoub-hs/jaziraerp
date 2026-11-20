@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<DeclarationsRS VersionSchema="1.0">
+  <Declarant>
+    <TypeIdentifiant>1</TypeIdentifiant>
+    <Identifiant>1234567A</Identifiant>
+    <CategorieContribuable>PM</CategorieContribuable>
+  </Declarant>
+  <ReferenceDeclaration>
+    <ActeDepot>0</ActeDepot>
+    <AnneeDepot>2026</AnneeDepot>
+    <MoisDepot>03</MoisDepot>
+  </ReferenceDeclaration>
+  <AjouterCertificats>
+    <Certificat>
+    <Beneficiaire>
+      <IdTaxpayer>
+        <MatriculeFiscal>
+          <TypeIdentifiant>1</TypeIdentifiant>
+          <Identifiant>7654321B</Identifiant>
+          <CategorieContribuable>PP</CategorieContribuable>
+        </MatriculeFiscal>
+      </IdTaxpayer>
+      <Resident>1</Resident>
+      <NometprenonOuRaisonsociale>Fournisseur Golden</NometprenonOuRaisonsociale>
+      <Adresse>Rue Golden, Tunis</Adresse>
+      <Activite>Fournitures</Activite>
+      <InfosContact>
+        <AdresseMail>golden@example.tn</AdresseMail>
+        <NumTel>71234567</NumTel>
+      </InfosContact>
+    </Beneficiaire>
+      <DatePayement>15/03/2026</DatePayement>
+      <Ref_certif_chez_declarant>FAC-2026-0001</Ref_certif_chez_declarant>
+      <ListeOperations>
+      <Operation IdTypeOperation="RS7_000001">
+        <AnneeFacturation>2026</AnneeFacturation>
+        <CNPC>0</CNPC>
+        <P_Charge>0</P_Charge>
+        <MontantHT>1000000</MontantHT>
+        <TauxRS>1</TauxRS>
+        <TauxTVA>19</TauxTVA>
+        <MontantTVA>190000</MontantTVA>
+        <MontantTTC>1190000</MontantTTC>
+        <MontantRS>11900</MontantRS>
+        <MontantNetServi>1178100</MontantNetServi>
+      </Operation>
+      </ListeOperations>
+      <TotalPayement>
+        <TotalMontantHT>1000000</TotalMontantHT>
+        <TotalMontantTVA>190000</TotalMontantTVA>
+        <TotalMontantTTC>1190000</TotalMontantTTC>
+        <TotalMontantRS>11900</TotalMontantRS>
+        <TotalMontantNetServi>1178100</TotalMontantNetServi>
+      </TotalPayement>
+    </Certificat>
+  </AjouterCertificats>
+</DeclarationsRS>

@@ -216,6 +216,9 @@ archive hash recomputes from its payload.
 - Draft VAT return: sales/refunds by rate, recoverable purchase VAT and
   `vat_due`, computed from frozen breakdowns.
 - Draft withholding return: issued certificates grouped by TEJ operation code.
+- Management reports: customer and supplier aging (0-30 / 31-60 / 61-90 / 90+
+  days) and purchase returns by supplier/period. These are non-statutory
+  management views, not filed returns.
 - Admin-only UI lists periods, locks/opens them, closes a year and runs the two
   draft declarations. Withholding certificates, credit notes and every report
   endpoint require an ADMIN bearer session; cashiers receive 403.

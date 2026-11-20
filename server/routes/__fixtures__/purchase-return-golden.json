@@ -1,0 +1,20 @@
+{
+  "return_number": "AVF-20260315-0001",
+  "subtotal_ht": 50,
+  "tva_amount": 9.5,
+  "tax_amount": 9.5,
+  "total_ttc": 59.5,
+  "debt_reduced": 59.5,
+  "credit_added": 0,
+  "items": [
+    {
+      "item_name": "Matiere Golden",
+      "quantity_returned": 10,
+      "unit_cost": 5,
+      "subtotal_ht": 50,
+      "tva_amount": 9.5,
+      "tax_total": 9.5,
+      "line_total_ttc": 59.5
+    }
+  ]
+}
