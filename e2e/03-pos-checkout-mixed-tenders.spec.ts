@@ -44,21 +44,21 @@ test.describe('POS Checkout & Mixed Tender Scenarios', () => {
     await expect(plusBtn).toBeVisible();
     await plusBtn.click();
 
-    // 5. Click Encaisser button in POS summary
-    const checkoutBtn = page.locator('button:has-text("Encaisser")').first();
-    await expect(checkoutBtn).toBeEnabled({ timeout: 5000 });
-    await checkoutBtn.click();
-
-    // 6. Checkout Modal opens
-    const checkoutModal = page.locator('.fixed.inset-0').filter({ hasText: 'Total Net à Payer' });
+    // 5. Open the full checkout form (mixed tenders)
+    const fullCheckoutBtn = page.locator('button[title*="Chèques"]').first();
+    await expect(fullCheckoutBtn).toBeVisible();
+    await fullCheckoutBtn.click();
+    const checkoutModal = page.locator('.fixed.inset-0').filter({ hasText: 'Encaisser la Vente' });
     await expect(checkoutModal).toBeVisible({ timeout: 5000 });
+    await checkoutModal.locator('button[aria-label="Fermer"]').first().click();
+    await expect(checkoutModal).not.toBeVisible({ timeout: 5000 });
 
-    // 7. Validate and complete sale
-    const validateBtn = page.locator('button:has-text("Valider et ouvrir le tiroir")');
-    await expect(validateBtn).toBeEnabled({ timeout: 5000 });
-    await validateBtn.click();
+    // 6. Complete the direct inline sale
+    const directValidateBtn = page.getByRole('button', { name: /Valider & Encaisser/ }).first();
+    await expect(directValidateBtn).toBeEnabled({ timeout: 5000 });
+    await directValidateBtn.click();
 
-    // 8. The sale completes and POS resets for the next ticket
+    // 7. The sale completes and POS resets for the next ticket
     await expect(page.getByText('Le ticket est vide')).toBeVisible({ timeout: 10000 });
   });
 });

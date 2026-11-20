@@ -14,7 +14,7 @@ export class BackupService {
   private timer: NodeJS.Timeout | null = null;
 
   constructor(backupDir?: string) {
-    this.backupDir = backupDir || path.join(process.cwd(), 'backups');
+    this.backupDir = backupDir || process.env.BACKUP_DIR || path.join(process.cwd(), 'backups');
     this.ensureDir();
   }
 

@@ -1,0 +1,11 @@
+# Optional: only needed when the service writes file logs instead of journald.
+# The shipped unit logs to the systemd journal by default.
+/var/log/jazira-erp/*.log {
+  daily
+  rotate 30
+  compress
+  delaycompress
+  missingok
+  notifempty
+  copytruncate
+}

@@ -1,0 +1,25 @@
+[Unit]
+Description=Al Jazira ERP
+After=network.target
+
+[Service]
+Type=simple
+User=jazira
+Group=jazira
+WorkingDirectory=/opt/jazira-erp
+Environment=NODE_ENV=production
+Environment=HOST=127.0.0.1
+Environment=PORT=3000
+Environment=DATABASE_PATH=/var/lib/jazira-erp/erp.sqlite
+Environment=BACKUP_DIR=/var/backups/jazira
+Environment=TZ=Africa/Tunis
+# Set only when the browser UI is served from a different origin:
+# Environment=ALLOWED_ORIGINS=https://erp.example.tn
+ExecStart=/usr/bin/npm start
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

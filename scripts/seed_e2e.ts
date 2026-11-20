@@ -1,0 +1,36 @@
+import Database from 'better-sqlite3';
+import { seedDevDatabase } from './seed_dev.js';
+
+/**
+ * Deterministic E2E seed. Reuses the dev catalogue, then patches the shop
+ * profile so TEJ and the full module set are available.
+ */
+export function seedE2eDatabase(targetDbPath?: string): string {
+  const dbPath = targetDbPath || process.env.DATABASE_PATH || '/tmp/jazira-e2e.sqlite';
+  seedDevDatabase(dbPath);
+
+  const db = new Database(dbPath);
+  db.pragma('journal_mode = WAL');
+  const set = db.prepare(`
+    INSERT INTO settings (key, value) VALUES (?, ?)
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value
+  `);
+  set.run('tax_id', '1234567A');
+  set.run('taxpayer_category', 'PM');
+  set.run('shop_address', 'Tunis');
+  set.run('shop_phone', '+216 71 000 000');
+  set.run('enabled_modules', JSON.stringify([
+    'manufacturing',
+    'management_reporting',
+    'commercial_paper',
+    'online_ordering',
+    'tej_withholding'
+  ]));
+  db.close();
+  console.log(`[E2E Seed] Ready at ${dbPath}`);
+  return dbPath;
+}
+
+if (process.argv[1] && process.argv[1].endsWith('seed_e2e.ts')) {
+  seedE2eDatabase();
+}

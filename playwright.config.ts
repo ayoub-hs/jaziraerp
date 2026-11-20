@@ -12,7 +12,7 @@ export default defineConfig({
   retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: 'http://127.0.0.1:5174',
+    baseURL: 'http://127.0.0.1:5176',
     storageState: 'test-results/.auth/admin.json',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
@@ -50,16 +50,16 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: 'npm run dev:server',
-      url: 'http://127.0.0.1:3000/api/health',
-      reuseExistingServer: true,
-      timeout: 30000
+      command: 'bash scripts/start-e2e-server.sh',
+      url: 'http://127.0.0.1:3002/api/health',
+      reuseExistingServer: false,
+      timeout: 60000
     },
     {
-      command: 'npm run dev:client',
-      url: 'http://127.0.0.1:5174',
-      reuseExistingServer: true,
-      timeout: 30000
+      command: 'npx vite --config vite.e2e.config.ts',
+      url: 'http://127.0.0.1:5176',
+      reuseExistingServer: false,
+      timeout: 60000
     }
   ]
 });

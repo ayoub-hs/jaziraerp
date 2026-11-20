@@ -105,15 +105,16 @@ test.describe('POS - Cart Hold & Customer Account Workflow', () => {
       await expect(unselectButton).toBeVisible();
       await expect(page.locator('span:has-text("Mohamed")').first()).toBeVisible();
 
-      // 4. Open Checkout Modal
-      const encaisserButton = page.locator('button:has-text("Encaisser")').first();
-      await encaisserButton.click();
+      // 4. Open the full checkout form and verify customer details
+      const fullCheckoutBtn = page.locator('button[title*="Chèques"]').first();
+      await expect(fullCheckoutBtn).toBeVisible();
+      await fullCheckoutBtn.click();
 
-      const checkoutModal = page.locator('.fixed.inset-0').filter({ hasText: 'Total Net à Payer' });
+      const checkoutModal = page.locator('.fixed.inset-0').filter({ hasText: 'Encaisser la Vente' });
       await expect(checkoutModal).toBeVisible({ timeout: 5000 });
+      await expect(checkoutModal.getByText(/Mohamed/).first()).toBeVisible();
 
-      // Close Checkout Modal
-      const closeBtn = page.locator('button[aria-label="Fermer"]').first();
+      const closeBtn = checkoutModal.locator('button[aria-label="Fermer"]').first();
       if (await closeBtn.isVisible()) {
         await closeBtn.click();
       }

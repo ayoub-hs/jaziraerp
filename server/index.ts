@@ -143,6 +143,61 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString() });
 });
 
+// Readiness probe for monitoring/launchers: DB reachable and writable, backups
+// fresh enough, disk not critically low. No host paths or filesystem details.
+app.get('/api/health/ready', (req, res) => {
+  const checks: Record<string, string> = {};
+  let critical = false;
+
+  try {
+    const db = getDb();
+    db.prepare('SELECT 1').get();
+    const dbPath = process.env.DATABASE_PATH || path.join(process.cwd(), 'data/erp.sqlite');
+    if (dbPath !== ':memory:') {
+      fs.accessSync(path.dirname(dbPath), fs.constants.W_OK);
+    }
+    checks.db = 'ok';
+  } catch {
+    checks.db = 'down';
+    critical = true;
+  }
+
+  try {
+    const backups = backupService.listBackups();
+    if (backups.length === 0) {
+      checks.backups = 'missing';
+    } else {
+      const ageHours = (Date.now() - new Date(backups[0].created_at).getTime()) / 3_600_000;
+      checks.backups = ageHours <= 48 ? 'ok' : 'stale';
+    }
+  } catch {
+    checks.backups = 'error';
+  }
+
+  try {
+    const dbPath = process.env.DATABASE_PATH || path.join(process.cwd(), 'data/erp.sqlite');
+    if (typeof (fs as any).statfsSync === 'function' && dbPath !== ':memory:') {
+      const stats: any = (fs as any).statfsSync(path.dirname(dbPath));
+      const total = Number(stats.blocks) * Number(stats.bsize);
+      const free = Number(stats.bavail) * Number(stats.bsize);
+      const percentFree = total > 0 ? (free / total) * 100 : 100;
+      checks.disk = percentFree < 2 ? 'critical' : percentFree < 10 ? 'low' : 'ok';
+      if (checks.disk === 'critical') critical = true;
+    } else {
+      checks.disk = 'unknown';
+    }
+  } catch {
+    checks.disk = 'unknown';
+  }
+
+  const degraded = Object.values(checks).some(value => value !== 'ok' && value !== 'unknown');
+  res.status(critical ? 503 : 200).json({
+    status: critical ? 'down' : degraded ? 'degraded' : 'ok',
+    checks,
+    time: new Date().toISOString()
+  });
+});
+
 // Fallback for unhandled /api routes
 app.all('/api/*', (req, res) => {
   res.status(404).json({ error: `Cannot ${req.method} ${req.path}` });

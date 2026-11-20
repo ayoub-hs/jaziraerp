@@ -47,6 +47,10 @@ the API from the same process.
 
 ### systemd unit
 
+Ready-to-copy templates live in `deploy/` (`jazira-erp.service`,
+`jazira-erp.logrotate`, `deploy/README.md`). Edit the user and paths before
+installing.
+
 ```ini
 [Unit]
 Description=Al Jazira ERP
@@ -194,6 +198,8 @@ Rollback:
 ## 7. Monitoring and logs
 
 - Health: `GET /api/health` every minute from the host or a tailnet monitor.
+  `GET /api/health/ready` adds DB writability, backup age and disk checks;
+  `503` means DB/disk critical.
 - Disk: alert at 20% free; SQLite needs room for WAL, backups and the
   pre-restore snapshot.
 - Backup age: the newest file in `backups/` must be < 24h old; the startup check

@@ -9,7 +9,7 @@ import path from 'path';
  * being blocked by the PIN overlay. Test-only; the token is gitignored.
  */
 export default async function globalSetup(): Promise<void> {
-  const base = process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:5174';
+  const base = process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:5176';
   const res = await fetch(`${base}/api/auth/session`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

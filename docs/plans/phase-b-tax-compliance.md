@@ -254,6 +254,11 @@ unauthenticated and cashier sessions cannot read withholding, avoirs or reports.
   (59 tables, critical columns present, no row loss).
 - The deployment, backup/restore, update/rollback, monitoring and go-live
   checklists live in `docs/operations/production-runbook.md`.
+- Ready-to-copy systemd/logrotate templates are in `deploy/`;
+  `/api/health/ready` reports DB writability, backup age and disk without
+  exposing host paths.
+- Playwright uses a dedicated seeded database on 3002 and Vite on 5176, so the
+  full E2E suite is deterministic and never touches the live installation.
 
 ## Out of scope
 
