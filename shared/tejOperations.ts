@@ -202,3 +202,24 @@ export const TEJ_OPERATION_CODE_SET = new Set(TEJ_OPERATION_CODES.map(item => it
 export function isTejOperationCode(value: unknown): value is string {
   return typeof value === 'string' && TEJ_OPERATION_CODE_SET.has(value);
 }
+
+
+/**
+ * TEJ portal mapping for the RS7 family only: acquisitions of goods,
+ * equipment and services of 1,000 DT TTC or more. It does not apply to
+ * honoraires, loyers, commissions or other withholding families. Checked
+ * directly in the portal's certificate form on 2026-11-20; the rate is part
+ * of the declaration coherence check, not just a free input.
+ */
+export const TEJ_RS7_OPERATION_RATES: Record<string, number> = {
+  RS7_000001: 1.5,
+  RS7_000002: 1,
+  RS7_000003: 0.5,
+  RS7_000006: 0
+};
+
+export function expectedTejOperationRate(code: unknown): number | null {
+  return typeof code === 'string' && Object.prototype.hasOwnProperty.call(TEJ_RS7_OPERATION_RATES, code)
+    ? TEJ_RS7_OPERATION_RATES[code]
+    : null;
+}

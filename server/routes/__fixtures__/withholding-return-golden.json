@@ -3,21 +3,21 @@
   "status": "DRAFT",
   "period": { "year": 2026, "month": 3 },
   "certificate_count": 2,
-  "totals": { "gross_amount": 1500, "withheld_amount": 17.5, "net_amount": 1482.5 },
+  "totals": { "gross_amount": 1500, "withheld_amount": 20, "net_amount": 1480 },
   "rows": [
     {
       "operation_code": "RS7_000001",
       "certificate_count": 1,
       "gross_amount": 1000,
-      "withheld_amount": 10,
-      "net_amount": 990
+      "withheld_amount": 15,
+      "net_amount": 985
     },
     {
       "operation_code": "RS7_000002",
       "certificate_count": 1,
       "gross_amount": 500,
-      "withheld_amount": 7.5,
-      "net_amount": 492.5
+      "withheld_amount": 5,
+      "net_amount": 495
     }
   ],
   "unmapped_count": 0,

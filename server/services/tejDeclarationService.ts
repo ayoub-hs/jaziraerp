@@ -1,5 +1,5 @@
 import { round3 } from '../utils/money.js';
-import { isTejOperationCode } from '../../shared/tejOperations.js';
+import { expectedTejOperationRate, isTejOperationCode } from '../../shared/tejOperations.js';
 
 export interface TejShopProfile {
   shop_name: string;
@@ -176,6 +176,13 @@ export function validateCertificateForTej(cert: TejCertificate): string[] {
   }
   if (!Number.isFinite(Number(cert.rate_percent)) || Number(cert.rate_percent) < 0 || Number(cert.rate_percent) > 100) {
     errors.push('Taux de retenue invalide.');
+  } else {
+    const expectedRate = expectedTejOperationRate(cert.tej_operation_code);
+    if (expectedRate !== null && Math.abs(Number(cert.rate_percent) - expectedRate) > 0.001) {
+      errors.push(
+        `Le taux ${cert.rate_percent}% ne correspond pas au code ${cert.tej_operation_code} (taux attendu : ${expectedRate}%).`
+      );
+    }
   }
   if (!Number.isFinite(Number(cert.ht_amount)) || Number(cert.ht_amount) < 0) {
     errors.push('Montant HT manquant ou invalide.');

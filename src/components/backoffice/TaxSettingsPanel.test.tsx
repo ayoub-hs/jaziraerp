@@ -46,6 +46,17 @@ const profile = {
   is_default_purchase: false
 };
 
+const purchaseProfile = {
+  ...profile,
+  id: 'tax-profile-purchase-standard',
+  code: 'PURCHASE_STANDARD',
+  label: 'Achats — TVA 19% (à vérifier)',
+  applies_to: 'PURCHASE' as const,
+  components: [{ ...component, applies_to: 'PURCHASE' as const, sort_order: 10 }],
+  is_default_sale: false,
+  is_default_purchase: true
+};
+
 const shop: ShopInfo = {
   shop_name: 'Al Jazira',
   shop_subtitle: '',
@@ -85,7 +96,7 @@ function mockFetch() {
       return { ok: true, json: async () => ({ ...component, ...body, id: 'new-component' }) };
     }
     if (url === '/api/tax/profiles' && (!options || !options.method || options.method === 'GET')) {
-      return { ok: true, json: async () => [profile] };
+      return { ok: true, json: async () => [profile, purchaseProfile] };
     }
     if (url === '/api/tax/products' && (!options || !options.method || options.method === 'GET')) {
       return {
@@ -100,7 +111,10 @@ function mockFetch() {
             tax_profile_id: null,
             family_name: 'Savon',
             tax_profile_code: null,
-            tax_profile_label: null
+            tax_profile_label: null,
+            purchase_tax_profile_id: null,
+            purchase_tax_profile_code: null,
+            purchase_tax_profile_label: null
           }
         ]
       };
@@ -178,8 +192,8 @@ describe('TaxSettingsPanel', () => {
   it('assigns a sale tax profile to a product', async () => {
     render(<TaxSettingsPanel />);
 
-    await waitFor(() => expect(screen.getByLabelText(/Profil fiscal de Savon/i)).toBeTruthy());
-    fireEvent.change(screen.getByLabelText(/Profil fiscal de Savon/i), {
+    await waitFor(() => expect(screen.getByLabelText(/Profil fiscal de vente de Savon/i)).toBeTruthy());
+    fireEvent.change(screen.getByLabelText(/Profil fiscal de vente de Savon/i), {
       target: { value: profile.id }
     });
 
@@ -190,6 +204,22 @@ describe('TaxSettingsPanel', () => {
       );
       expect(calls).toHaveLength(1);
       expect(JSON.parse(calls[0][1].body).tax_profile_id).toBe(profile.id);
+    });
+  });
+
+  it('assigns a purchase tax profile to a product', async () => {
+    render(<TaxSettingsPanel />);
+
+    const selector = await screen.findByLabelText(/Profil fiscal d'achat de Savon/i);
+    fireEvent.change(selector, { target: { value: purchaseProfile.id } });
+
+    await waitFor(() => {
+      const calls = (global.fetch as any).mock.calls.filter(
+        ([url, options]: any[]) =>
+          url === '/api/tax/products/prod-1' && options?.method === 'PUT'
+      );
+      expect(calls).toHaveLength(1);
+      expect(JSON.parse(calls[0][1].body).purchase_tax_profile_id).toBe(purchaseProfile.id);
     });
   });
 });

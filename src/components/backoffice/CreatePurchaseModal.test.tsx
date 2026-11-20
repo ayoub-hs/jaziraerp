@@ -23,6 +23,39 @@ const product: Product = {
   active: 1
 };
 
+const reducedPurchaseProfile: TaxProfile = {
+  ...({
+    id: 'pp2',
+    code: 'PURCHASE_5',
+    label: 'Achats 5%',
+    applies_to: 'PURCHASE',
+    active: 1,
+    components: [
+      {
+        id: 'vat5',
+        code: 'TVA_5_ACHAT',
+        label: 'TVA 5% achat',
+        kind: 'VAT',
+        calc_type: 'PERCENT',
+        rate: 5,
+        fixed_amount: null,
+        base: 'LINE_NET',
+        price_includes: 0,
+        in_vat_base: 0,
+        recoverable: 1,
+        applies_to: 'PURCHASE',
+        verification_status: 'DRAFT',
+        active: 1,
+        created_at: '2026-01-01',
+        updated_at: '2026-01-01',
+        sort_order: 10
+      }
+    ],
+    created_at: '2026-01-01',
+    updated_at: '2026-01-01'
+  } as TaxProfile)
+};
+
 const purchaseProfile: TaxProfile = {
   id: 'pp1',
   code: 'PURCHASE_19',
@@ -59,7 +92,7 @@ describe('CreatePurchaseModal purchase tax', () => {
     vi.restoreAllMocks();
     global.fetch = vi.fn(async (url: string, options?: any) => {
       if (url.includes('/api/tax/profiles')) {
-        return { ok: true, json: async () => [purchaseProfile] };
+        return { ok: true, json: async () => [purchaseProfile, reducedPurchaseProfile] };
       }
       if (url === '/api/settings/shop') {
         return {
@@ -68,7 +101,25 @@ describe('CreatePurchaseModal purchase tax', () => {
         };
       }
       if (url === '/api/purchases' && options?.method === 'POST') {
-        return { ok: true, json: async () => ({ id: 'po-1' }) };
+        return {
+          ok: true,
+          json: async () => ({
+            id: 'po-1',
+            purchase_number: 'PO-20261120-0001',
+            supplier_invoice_number: '20262803',
+            total_amount: 23.8
+          })
+        };
+      }
+      if (url === '/api/withholding/from-purchase/po-1') {
+        return {
+          ok: true,
+          json: async () => ({
+            certificate_number: '20262803',
+            withheld_amount: 0.238,
+            net_amount: 23.562
+          })
+        };
       }
       return { ok: false, json: async () => ({ error: `Unhandled ${url}` }) };
     }) as any;
@@ -88,7 +139,7 @@ describe('CreatePurchaseModal purchase tax', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('option', { name: /Achats 19%/i })).toBeTruthy();
+      expect(screen.getAllByRole('option', { name: /Achats 19%/i }).length).toBeGreaterThan(0);
     });
 
     fireEvent.change(screen.getAllByRole('combobox')[1], {
@@ -127,6 +178,65 @@ describe('CreatePurchaseModal purchase tax', () => {
         quantity: 2,
         unit_cost: 10
       });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Achat enregistré/i)).toBeTruthy();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Générer le certificat RS/i }));
+    await waitFor(() => {
+      expect(screen.getByText('20262803')).toBeTruthy();
+    });
+  });
+
+  it('submits an explicit line tax profile override and previews its rate', async () => {
+    const { container } = render(
+      <CreatePurchaseModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        suppliers={[supplier]}
+        materials={[]}
+        products={[product]}
+        initialSupplierId="s1"
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('option', { name: /Achats 19%/i }).length).toBeGreaterThan(0);
+    });
+
+    fireEvent.change(screen.getAllByRole('combobox')[1], {
+      target: { value: 'RESALE_PRODUCT' }
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: /Produit Test/i })).toBeTruthy();
+    });
+    fireEvent.change(screen.getAllByRole('combobox')[2], {
+      target: { value: 'p1' }
+    });
+
+    const row = container.querySelector('tbody tr');
+    const inputs = row!.querySelectorAll('input');
+    fireEvent.change(inputs[0], { target: { value: '2' } });
+
+    const lineProfile = screen.getByLabelText(/Profil fiscal de la ligne/i);
+    fireEvent.change(lineProfile, { target: { value: 'pp2' } });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('21.000').length).toBeGreaterThan(0);
+    });
+    expect(screen.getAllByText('1.000').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /Enregistrer la Réception/i }));
+
+    await waitFor(() => {
+      const calls = (global.fetch as any).mock.calls.filter(
+        ([url, options]: any[]) => url === '/api/purchases' && options?.method === 'POST'
+      );
+      expect(calls).toHaveLength(1);
+      const body = JSON.parse(calls[0][1].body);
+      expect(body.items[0].tax_profile_id).toBe('pp2');
     });
   });
 });

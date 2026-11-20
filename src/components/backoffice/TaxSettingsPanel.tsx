@@ -178,7 +178,7 @@ export const TaxSettingsPanel: React.FC = () => {
     if (!query) return products.slice(0, 100);
     return products
       .filter(product =>
-        [product.name, product.family_name, product.barcode, product.tax_profile_code]
+        [product.name, product.family_name, product.barcode, product.tax_profile_code, product.purchase_tax_profile_code]
           .filter(Boolean)
           .some(value => String(value).toLowerCase().includes(query))
       )
@@ -408,6 +408,36 @@ export const TaxSettingsPanel: React.FC = () => {
         })
       );
       showStatus('Profil fiscal de l’article mis à jour.');
+    } catch (err: any) {
+      showStatus(err.message, 'error');
+    } finally {
+      setAssigningProductId(null);
+    }
+  };
+
+  const handleAssignPurchaseProduct = async (productId: string, profileId: string) => {
+    setAssigningProductId(productId);
+    try {
+      const res = await fetch(`/api/tax/products/${productId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ purchase_tax_profile_id: profileId || null })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Assignation impossible.');
+      setProducts(previous =>
+        previous.map(product => {
+          if (product.id !== productId) return product;
+          const profile = purchaseProfiles.find(item => item.id === profileId);
+          return {
+            ...product,
+            purchase_tax_profile_id: profileId || null,
+            purchase_tax_profile_code: profile?.code || null,
+            purchase_tax_profile_label: profile?.label || null
+          };
+        })
+      );
+      showStatus('Profil fiscal d’achat de l’article mis à jour.');
     } catch (err: any) {
       showStatus(err.message, 'error');
     } finally {
@@ -795,7 +825,7 @@ export const TaxSettingsPanel: React.FC = () => {
           <div>
             <h2 className="text-sm font-black text-on-surface uppercase tracking-wide">Affectation des articles</h2>
             <p className="text-[11px] text-on-surface-variant mt-1">
-              Laissez « Profil par défaut » pour suivre le profil de vente global.
+              Laissez « Profil par défaut » pour suivre le profil global. Les profils d'achat s'appliquent aux réceptions.
             </p>
           </div>
           <label className="relative block w-full sm:w-72">
@@ -816,8 +846,9 @@ export const TaxSettingsPanel: React.FC = () => {
               <tr>
                 <th className="py-2 pr-3">Article</th>
                 <th className="py-2 pr-3">Code-barres</th>
-                <th className="py-2 pr-3">Profil actuel</th>
-                <th className="py-2">Profil fiscal</th>
+                <th className="py-2 pr-3">Profil vente actuel</th>
+                <th className="py-2 pr-3">Profil vente</th>
+                <th className="py-2">Profil achat</th>
               </tr>
             </thead>
             <tbody>
@@ -833,12 +864,12 @@ export const TaxSettingsPanel: React.FC = () => {
                   <td className="py-2 pr-3 text-on-surface-variant">
                     {product.tax_profile_code || 'Défaut'}
                   </td>
-                  <td className="py-2">
+                  <td className="py-2 pr-3">
                     <select
                       value={product.tax_profile_id || ''}
                       disabled={assigningProductId === product.id}
                       onChange={e => void handleAssignProduct(product.id, e.target.value)}
-                      aria-label={`Profil fiscal de ${product.name}`}
+                      aria-label={`Profil fiscal de vente de ${product.name}`}
                       className="w-full min-h-[40px] px-2 rounded-lg bg-surface-container-low border border-surface-container-highest/60 text-xs text-on-surface outline-none focus:border-primary/60 disabled:opacity-50"
                     >
                       <option value="">Profil par défaut</option>
@@ -849,11 +880,27 @@ export const TaxSettingsPanel: React.FC = () => {
                       ))}
                     </select>
                   </td>
+                  <td className="py-2">
+                    <select
+                      value={product.purchase_tax_profile_id || ''}
+                      disabled={assigningProductId === product.id}
+                      onChange={e => void handleAssignPurchaseProduct(product.id, e.target.value)}
+                      aria-label={`Profil fiscal d'achat de ${product.name}`}
+                      className="w-full min-h-[40px] px-2 rounded-lg bg-surface-container-low border border-surface-container-highest/60 text-xs text-on-surface outline-none focus:border-primary/60 disabled:opacity-50"
+                    >
+                      <option value="">Automatique (fournisseur / boutique)</option>
+                      {purchaseProfiles.map(profile => (
+                        <option key={profile.id} value={profile.id}>
+                          {profile.label} ({profile.code})
+                        </option>
+                      ))}
+                    </select>
+                  </td>
                 </tr>
               ))}
               {filteredProducts.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="py-6 text-center text-on-surface-variant">
+                  <td colSpan={5} className="py-6 text-center text-on-surface-variant">
                     Aucun article correspondant.
                   </td>
                 </tr>

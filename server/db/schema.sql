@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS raw_materials (
     latest_supplier_id TEXT REFERENCES suppliers(id),
     latest_purchase_cost REAL NOT NULL DEFAULT 0 CHECK (latest_purchase_cost >= 0), -- in TND (3 decimals)
     low_stock_threshold REAL NOT NULL DEFAULT 0 CHECK (low_stock_threshold >= 0),
+    purchase_tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -195,6 +196,7 @@ CREATE TABLE IF NOT EXISTS products (
     category TEXT,
     type TEXT NOT NULL DEFAULT 'RESALE',
     tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
+    purchase_tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
     image_url TEXT,
     active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
@@ -313,6 +315,15 @@ CREATE TABLE IF NOT EXISTS suppliers (
     email TEXT,
     active INTEGER NOT NULL DEFAULT 1,
     credit_balance REAL NOT NULL DEFAULT 0 CHECK (credit_balance >= 0),
+    default_purchase_tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
+    beneficiary_category TEXT CHECK (beneficiary_category IN ('PP', 'PM')),
+    beneficiary_id_type TEXT CHECK (beneficiary_id_type IN ('MF', 'CIN', 'PASSPORT', 'RESIDENCE', 'OTHER')),
+    beneficiary_resident INTEGER NOT NULL DEFAULT 1 CHECK (beneficiary_resident IN (0, 1)),
+    beneficiary_country TEXT,
+    beneficiary_activity TEXT,
+    beneficiary_phone TEXT,
+    beneficiary_birth_date TEXT,
+    default_tej_operation_code TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -321,7 +332,9 @@ CREATE TABLE IF NOT EXISTS purchases (
     id TEXT PRIMARY KEY,
     purchase_number TEXT UNIQUE NOT NULL,
     supplier_id TEXT NOT NULL REFERENCES suppliers(id),
+    supplier_invoice_number TEXT,
     date TEXT NOT NULL,
+    payment_date TEXT,
     total_amount REAL NOT NULL CHECK (total_amount >= 0),
     subtotal_ht REAL NOT NULL DEFAULT 0,
     tva_amount REAL NOT NULL DEFAULT 0,
@@ -356,6 +369,7 @@ CREATE TABLE IF NOT EXISTS purchase_items (
     quantity REAL NOT NULL CHECK (quantity > 0),
     unit_cost REAL NOT NULL CHECK (unit_cost >= 0),
     total_cost REAL NOT NULL CHECK (total_cost >= 0),
+    tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
     subtotal_ht REAL NOT NULL DEFAULT 0,
     tva_amount REAL NOT NULL DEFAULT 0,
     other_tax_amount REAL NOT NULL DEFAULT 0,
@@ -940,6 +954,7 @@ CREATE TABLE IF NOT EXISTS withholding_certificates (
     direction TEXT NOT NULL CHECK (direction IN ('RECEIVED', 'ISSUED')),
     party_type TEXT NOT NULL CHECK (party_type IN ('CUSTOMER', 'SUPPLIER')),
     party_id TEXT,
+    purchase_id TEXT REFERENCES purchases(id) ON DELETE SET NULL,
     party_name TEXT NOT NULL,
     party_tax_id TEXT,
     party_address TEXT,
@@ -947,7 +962,7 @@ CREATE TABLE IF NOT EXISTS withholding_certificates (
     invoice_reference TEXT,
     operation_date TEXT NOT NULL,
     gross_amount REAL NOT NULL CHECK (gross_amount > 0),
-    rate_percent REAL NOT NULL CHECK (rate_percent IN (1, 1.5, 5, 10, 15)),
+    rate_percent REAL NOT NULL CHECK (rate_percent IN (0, 0.5, 1, 1.5, 5, 10, 15)),
     withheld_amount REAL NOT NULL CHECK (withheld_amount >= 0),
     net_amount REAL NOT NULL CHECK (net_amount >= 0),
     amount_words TEXT NOT NULL,
@@ -981,6 +996,27 @@ CREATE TABLE IF NOT EXISTS withholding_certificates (
 
 CREATE INDEX IF NOT EXISTS idx_withholding_status ON withholding_certificates(status);
 CREATE INDEX IF NOT EXISTS idx_withholding_date ON withholding_certificates(operation_date);
+
+-- RS withheld from a supplier invoice reduces the supplier debt without a cash
+-- payment: the withheld amount is paid to the tax administration instead.
+CREATE TABLE IF NOT EXISTS supplier_withholding_allocations (
+    id TEXT PRIMARY KEY,
+    supplier_id TEXT NOT NULL REFERENCES suppliers(id),
+    purchase_id TEXT REFERENCES purchases(id) ON DELETE SET NULL,
+    ticket_id TEXT NOT NULL REFERENCES supplier_debt_tickets(id) ON DELETE CASCADE,
+    certificate_id TEXT NOT NULL REFERENCES withholding_certificates(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    amount REAL NOT NULL CHECK (amount > 0),
+    reversed_at TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_supplier_withholding_supplier
+    ON supplier_withholding_allocations(supplier_id, date);
+CREATE INDEX IF NOT EXISTS idx_supplier_withholding_ticket
+    ON supplier_withholding_allocations(ticket_id);
+CREATE INDEX IF NOT EXISTS idx_supplier_withholding_certificate
+    ON supplier_withholding_allocations(certificate_id);
 
 
 

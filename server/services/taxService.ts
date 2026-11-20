@@ -159,6 +159,33 @@ export function getTaxProfile(
   return row ? attachComponents(db, row) : undefined;
 }
 
+/**
+ * Validates a manually assigned purchase tax profile (supplier default, SKU or
+ * raw material override) and returns the normalized id. An empty value clears
+ * the assignment; there is no implicit profile.
+ */
+export function normalizePurchaseTaxProfileId(
+  db: DatabaseType,
+  value: unknown,
+  label = 'profil fiscal d’achat'
+): string | null {
+  const id =
+    value === undefined || value === null ? null : String(value).trim() || null;
+  if (!id) return null;
+
+  const profile = getTaxProfile(db, id);
+  if (!profile) {
+    throw new TaxCalculationError(422, `Le ${label} est introuvable.`);
+  }
+  if (profile.applies_to !== 'PURCHASE') {
+    throw new TaxCalculationError(422, `Le ${label} doit être un profil d’achat.`);
+  }
+  if (profile.active !== 1) {
+    throw new TaxCalculationError(422, `Le ${label} est inactif.`);
+  }
+  return id;
+}
+
 export function getDefaultTaxProfileId(
   db: DatabaseType,
   appliesTo: 'SALE' | 'PURCHASE'
@@ -407,6 +434,7 @@ export interface PurchaseTaxLineInput {
   quantity: number;
   unit_cost: number;
   line_total: number;
+  tax_profile_id?: string | null;
 }
 
 export interface PurchaseTaxLineResult extends PurchaseTaxLineInput {
@@ -476,49 +504,69 @@ export function computePurchaseTax(
   date = new Date().toISOString().slice(0, 10),
   profileIdOverride?: string | null
 ): PurchaseTaxSummary {
-  const profileId =
+  const documentProfileId =
     profileIdOverride === undefined
       ? getDefaultTaxProfileId(db, 'PURCHASE')
       : profileIdOverride;
-  if (!profileId) return emptyPurchaseTax(items);
+  const hasLineProfiles = items.some(item =>
+    item.tax_profile_id !== undefined &&
+    item.tax_profile_id !== null &&
+    String(item.tax_profile_id).trim() !== ''
+  );
+  if (!documentProfileId && !hasLineProfiles) return emptyPurchaseTax(items);
 
-  const profile = getTaxProfile(db, profileId);
-  if (!profile || profile.active !== 1 || profile.applies_to !== 'PURCHASE') {
-    throw new TaxCalculationError(
-      422,
-      'Le profil fiscal d’achat par défaut est introuvable ou inactif. Corrigez Paramètres → Fiscalité.'
-    );
-  }
+  const profileCache = new Map<
+    string,
+    { percent: TaxProfileComponent[]; fixed: TaxProfileComponent[] }
+  >();
 
-  const active = profile.components.filter(component => isEffectiveOn(component, date));
-  const fixed = active.filter(component => component.calc_type === 'FIXED');
-  const percent = active.filter(component => component.calc_type !== 'FIXED');
+  const loadProfile = (id: string) => {
+    const cached = profileCache.get(id);
+    if (cached) return cached;
 
-  if (percent.some(component => component.price_includes === 1)) {
-    throw new TaxCalculationError(
-      422,
-      'Les prix d’achat sont saisis HT. Les composants d’achat doivent être ajoutés au net, pas inclus dans le prix.'
-    );
-  }
-
-  const vatComponents = percent.filter(component => component.kind === 'VAT');
-  if (vatComponents.length > 1) {
-    throw new TaxCalculationError(
-      422,
-      'Un profil d’achat ne peut contenir qu’un seul taux de TVA par ligne pour le moment.'
-    );
-  }
-
-  for (const component of fixed) {
-    if (component.base !== 'DOCUMENT_NET') {
+    const profile = getTaxProfile(db, id);
+    if (!profile || profile.active !== 1 || profile.applies_to !== 'PURCHASE') {
       throw new TaxCalculationError(
         422,
-        `La taxe fixe ${component.code} doit utiliser la base DOCUMENT_NET.`
+        'Un profil fiscal d’achat est introuvable ou inactif. Corrigez Paramètres → Fiscalité.'
       );
     }
-  }
 
-  const componentById = new Map(percent.map(component => [component.id, component]));
+    const active = profile.components.filter(component => isEffectiveOn(component, date));
+    const fixed = active.filter(component => component.calc_type === 'FIXED');
+    const percent = active.filter(component => component.calc_type !== 'FIXED');
+
+    if (percent.some(component => component.price_includes === 1)) {
+      throw new TaxCalculationError(
+        422,
+        'Les prix d’achat sont saisis HT. Les composants d’achat doivent être ajoutés au net, pas inclus dans le prix.'
+      );
+    }
+
+    const vatComponents = percent.filter(component => component.kind === 'VAT');
+    if (vatComponents.length > 1) {
+      throw new TaxCalculationError(
+        422,
+        'Un profil d’achat ne peut contenir qu’un seul taux de TVA par ligne pour le moment.'
+      );
+    }
+
+    for (const component of fixed) {
+      if (component.base !== 'DOCUMENT_NET') {
+        throw new TaxCalculationError(
+          422,
+          `La taxe fixe ${component.code} doit utiliser la base DOCUMENT_NET.`
+        );
+      }
+    }
+
+    const result = { percent, fixed };
+    profileCache.set(id, result);
+    return result;
+  };
+
+  const documentProfile = documentProfileId ? loadProfile(documentProfileId) : null;
+  const documentFixed = documentProfile?.fixed || [];
   const lines: PurchaseTaxLineResult[] = [];
   const aggregate = new Map<
     string,
@@ -526,6 +574,26 @@ export function computePurchaseTax(
   >();
 
   for (const item of items) {
+    const requestedLineProfile =
+      item.tax_profile_id === undefined || item.tax_profile_id === null
+        ? ''
+        : String(item.tax_profile_id).trim();
+    const lineProfileId = requestedLineProfile || documentProfileId || null;
+    const lineProfile = lineProfileId ? loadProfile(lineProfileId) : null;
+
+    if (
+      lineProfile &&
+      lineProfile.fixed.length > 0 &&
+      lineProfileId !== documentProfileId
+    ) {
+      throw new TaxCalculationError(
+        422,
+        'Un profil fiscal par article ne peut pas contenir de taxe fixe. Placez la taxe fixe sur le profil global de l’achat.'
+      );
+    }
+
+    const percent = lineProfile?.percent || [];
+    const componentById = new Map(percent.map(component => [component.id, component]));
     const line = computeLineTax(item.line_total, percent, date);
     let tvaAmount = 0;
     let nonRecoverable = 0;
@@ -538,7 +606,7 @@ export function computePurchaseTax(
         nonRecoverable = round3(nonRecoverable + component.amount);
       }
 
-      const key = `${component.kind}|${component.rate ?? 'fixed'}`;
+      const key = `${component.kind}|${component.code}|${component.rate ?? 'fixed'}|${recoverable}`;
       const existing = aggregate.get(key);
       if (existing) {
         existing.amount = round3(existing.amount + component.amount);
@@ -556,6 +624,7 @@ export function computePurchaseTax(
     const taxTotal = line.tax_total;
     lines.push({
       ...item,
+      tax_profile_id: lineProfileId,
       subtotal_ht: line.net,
       tva_amount: tvaAmount,
       other_tax_amount: round3(taxTotal - tvaAmount),
@@ -575,11 +644,9 @@ export function computePurchaseTax(
     lines.reduce((sum, line) => sum + line.subtotal_ht, 0)
   );
 
-  // Fixed document taxes are added once, after all lines.
-  let fixedTaxTotal = 0;
-  for (const component of fixed) {
+  // Fixed document taxes are added once from the purchase-level profile.
+  for (const component of documentFixed) {
     const amount = round3(Number(component.fixed_amount) || 0);
-    fixedTaxTotal = round3(fixedTaxTotal + amount);
     const key = `${component.kind}|fixed|${component.id}`;
     aggregate.set(key, {
       component_id: component.id,
@@ -623,7 +690,7 @@ export function computePurchaseTax(
     recoverable_tax_amount: recoverableTax,
     non_recoverable_tax_amount: nonRecoverableTax,
     total_ttc: totalTtc,
-    tax_profile_id: profileId,
+    tax_profile_id: documentProfileId || null,
     tax_breakdown: taxBreakdown,
     tax_breakdown_json: JSON.stringify(taxBreakdown)
   };

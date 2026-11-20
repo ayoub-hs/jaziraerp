@@ -12,6 +12,7 @@ import {
   sanitizeErrorMessage
 } from '../utils/validation.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { normalizePurchaseTaxProfileId } from '../services/taxService.js';
 
 export const productsRouter = Router();
 
@@ -855,10 +856,22 @@ productsRouter.post('/', (req: Request, res: Response) => {
     low_stock_threshold = 5,
     retail_price = 0,
     wholesale_price = 0,
-    container_type_id = null
+    container_type_id = null,
+    purchase_tax_profile_id
   } = req.body;
 
   const db = getDb();
+  let purchaseProfileId: string | null;
+  try {
+    purchaseProfileId = normalizePurchaseTaxProfileId(
+      db,
+      purchase_tax_profile_id,
+      'profil fiscal d’achat de l’article'
+    );
+  } catch (err: any) {
+    res.status(err.status || 400).json({ error: err.message });
+    return;
+  }
   let family: any;
   // Set when the family does not exist yet; inserted inside the creation transaction below.
   let pendingFamily: { id: string; name: string; category: string; type: string; formulation_id: string | null } | null = null;
@@ -1051,8 +1064,9 @@ productsRouter.post('/', (req: Request, res: Response) => {
       id, family_id, name, size_label, size_volume, barcode,
       isbn, author, publisher, is_service,
       stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price,
-      container_type_id, category, type, image_url, active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      container_type_id, category, type, image_url, purchase_tax_profile_id,
+      active, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
   `);
 
   try {
@@ -1086,6 +1100,7 @@ productsRouter.post('/', (req: Request, res: Response) => {
         itemCategory,
         itemType,
         req.body.image_url ? String(req.body.image_url) : null,
+        purchaseProfileId,
         now,
         now
       );
@@ -1161,7 +1176,8 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
     wholesale_price,
     cost_reference,
     container_type_id,
-    active
+    active,
+    purchase_tax_profile_id
   } = req.body;
 
   const db = getDb();
@@ -1181,8 +1197,16 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
   let validStock: number | undefined;
   let validThreshold: number | undefined;
   let validSizeVolume: number | undefined;
+  let validPurchaseProfileId: string | null | undefined;
 
   try {
+    if (purchase_tax_profile_id !== undefined) {
+      validPurchaseProfileId = normalizePurchaseTaxProfileId(
+        db,
+        purchase_tax_profile_id,
+        'profil fiscal d’achat de l’article'
+      );
+    }
     validRetail = requireOptionalFiniteNonNegative(retail_price, 'prix de détail (retail_price)');
     validWholesale = requireOptionalFiniteNonNegative(wholesale_price, 'prix de gros (wholesale_price)');
 
@@ -1266,6 +1290,13 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
         now,
         req.params.id
       );
+
+      if (validPurchaseProfileId !== undefined) {
+        db.prepare('UPDATE products SET purchase_tax_profile_id = ? WHERE id = ?').run(
+          validPurchaseProfileId,
+          req.params.id
+        );
+      }
 
       if (validStock !== undefined) {
         const oldQty = Number(existing.stock_quantity) || 0;

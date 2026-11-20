@@ -133,6 +133,9 @@ export interface TaxProductRow {
   tax_profile_id?: string | null;
   tax_profile_code?: string | null;
   tax_profile_label?: string | null;
+  purchase_tax_profile_id?: string | null;
+  purchase_tax_profile_code?: string | null;
+  purchase_tax_profile_label?: string | null;
   family_name?: string;
 }
 
@@ -147,6 +150,7 @@ export interface Product {
   size_label?: string | null;
   size_volume?: number | null;
   tax_profile_id?: string | null;
+  purchase_tax_profile_id?: string | null;
   barcode?: string | null;
   isbn?: string | null;
   author?: string | null;
@@ -306,6 +310,7 @@ export interface RawMaterial {
   latest_purchase_cost?: number;
   latest_supplier_id?: string | null;
   latest_supplier_name?: string | null;
+  purchase_tax_profile_id?: string | null;
   updated_at?: string;
 }
 
@@ -337,6 +342,15 @@ export interface Supplier {
   email?: string | null;
   total_debt?: number;
   credit_balance?: number;
+  default_purchase_tax_profile_id?: string | null;
+  beneficiary_category?: 'PP' | 'PM' | null;
+  beneficiary_id_type?: 'MF' | 'CIN' | 'PASSPORT' | 'RESIDENCE' | 'OTHER' | null;
+  beneficiary_resident?: number | null;
+  beneficiary_country?: string | null;
+  beneficiary_activity?: string | null;
+  beneficiary_phone?: string | null;
+  beneficiary_birth_date?: string | null;
+  default_tej_operation_code?: string | null;
 }
 
 export interface SaleSummary {
@@ -579,6 +593,7 @@ export interface WithholdingCertificate {
   direction: WithholdingDirection;
   party_type: WithholdingPartyType;
   party_id?: string | null;
+  purchase_id?: string | null;
   party_name: string;
   party_tax_id?: string | null;
   party_address?: string | null;

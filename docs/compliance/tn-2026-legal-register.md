@@ -103,10 +103,10 @@ needs sign-off; `VERIFIED` = signed; `DISPUTED` = conflicting sources;
 
 | ID | Item | Current code / assumption | Question to settle | Status | Blocks |
 | --- | --- | --- | --- | --- | --- |
-| D1 | Rates | `1` current (goods/fournitures), `1.5` historical only, `5 / 10 / 15` with labels | Confirm the 2026 rates, the nature of each, and whether the list is closed. | OPEN | Certificates, TEJ |
+| D1 | Rates | RS7 **acquisitions of goods/equipment/services ≥ 1,000 DT TTC** checked in the TEJ form 2026-11-20: `RS7_000001 = 1.5%`, `RS7_000002 = 1%`, `RS7_000003 = 0.5%`, `RS7_000006 = 0%`. Chiffre Conseil's 2026 table maps these to IS 20% → 1%, other IS rates → 1.5%, IS 10%/2/3 → 0.5%, exempt → 0%. `5 / 10 / 15` apply to other operation families. | Confirm the other operation families and whether the list is closed. | PARTIAL | Certificates, TEJ |
 | D2 | Taxable base | current `gross_amount × rate`; no HT/TVA split | Is RS computed on HT, on TTC, or on a specific base per operation type? How is VAT treated? | OPEN | Certificates, TEJ |
 | D3 | Threshold | absent | Current TEJ codes mention `>= 1,000 D including VAT` for goods/services; confirm the threshold, its scope and whether it is per invoice or per supplier/year. | OPEN | Certificates, TEJ |
-| D4 | Operation code | absent; UI exposes only a rate | Which `RSx_xxxxxx` code applies to each purchase/supplier category used by this business? | OPEN | TEJ |
+| D4 | Operation code | UI exposes the official code list; RS7 rate mapping checked in the TEJ form | Which `RSx_xxxxxx` code applies to each purchase/supplier category used by this business outside the RS7 family? | PARTIAL | TEJ |
 | D5 | CNPC | absent | When is the non-double-taxation convention flag `1`? Which countries and evidence? | OPEN | TEJ |
 | D6 | P_Charge | absent | When is "prise en charge" `1`? | OPEN | TEJ |
 | D7 | Beneficiary identity | only name, optional MF, optional email | Which ID type is required for local suppliers (MF, CIN, passport, residence card, other)? Is date of birth required for individuals? | OPEN | TEJ |
@@ -116,7 +116,7 @@ needs sign-off; `VERIFIED` = signed; `DISPUTED` = conflicting sources;
 | D11 | Certificate numbering | `CRS-YYYY-NNNN` | Is an internal reference acceptable as `Ref_certif_chez_declarant`? Any format/length limit? | OPEN | TEJ |
 | D12 | Filing deadline and penalties | not modelled | Deadline by regime, late-filing penalty, and whether the app must warn before it. | OPEN | TEJ |
 | D13 | TEJ obligation | `withholding_agent` flag | Which businesses must use TEJ from 2026, and does the flag correctly capture the obligation? | OPEN | TEJ |
-| D14 | Official XML acceptance | current hand-built `CertificatRetenueSource` XML | Confirm the pinned XSD set and run a test upload in the TEJ sandbox/production before enabling export. | OPEN | TEJ |
+| D14 | Official XML acceptance | SODEMAP `20262803` PM XML accepted by TEJ on 2026-11-20 (user-confirmed, no portal reference captured); SHA-256 `c4b3a2d0…` | Capture the formal portal receipt/reference and confirm the remaining code families. | PARTIAL | TEJ |
 
 #### D-findings from the pinned schema (not legal advice)
 
@@ -137,6 +137,10 @@ The current `buildTejXml()` output is **not schema-valid**:
    and no ID-type/category fields.
 7. The declarant must be identified by matricule fiscal in `7 digits + letter`
    form; the app's free-text `tax_id` is not validated.
+8. The portal requires the file name
+   `[MATRICULEFISCAL]-[EXERCICE]-[MM]-[CODE_ACTE].xml` (for example
+   `0001238L-2024-01-0.xml`). A friendly name such as `TEJ-2026-11.xml` is
+   rejected with “Nom de fichier invalide” before the XML is read.
 
 **Consequence:** disable or clearly watermark the current TEJ export before any
 real filing. Do not "fix" it by guessing operation codes or bases.
@@ -190,6 +194,11 @@ real filing. Do not "fix" it by guessing operation codes or bases.
 | 2026-11-19 | G3 / H1 | Completed the dated-write fiscal-lock matrix (production, containers, register open, offline cash/container/stock edits) and added hash-chained audit entries for payments, wallet top-ups, expenses, inventory adjustments, register sessions/movements, production batches, container transactions and commercial-paper lifecycle. Policy/retention questions remain unsigned. | Code + tests | Engineering (provisional) |
 | 2026-11-19 | D1 | Goods withholding rate set to **1% current**; **1.5% kept for historical certificates only**. A migration rebuilds the old CHECK constraint. Accountant sign-off and the full rate table remain OPEN. | Code + migration test | Engineering (provisional) |
 | 2026-11-19 | D1 / D4 / D7 / S1 | Real TEJ platform XML confirmed working for SATER (`1819647Q`, 2026-11, `RS7_000002`, 1%, beneficiary `0029548J` declared PP). Our generator reproduces it canonically and validates against the pinned XSD, including the exact VAT millime (`561283`) and a custom certificate reference (`39665`). This confirms this specific operation/category/rate, not the whole rate table. | Real portal XML + code + XSD | Engineering (provisional) |
+| 2026-11-20 | D7 / D8 | Real SODEMAP invoice `20262803`: the first XML with `PM` was accepted by TEJ, and the full MF `1168830/P/A/M/000` decodes to category `M` = PM. Earlier PP note corrected. File: TTC base `3094.000`, RS `30.940`, operation `RS7_000002`, filename `1819647Q-2026-11-0.xml`. | Real accepted XML + TEJ XSD | Engineering (provisional) |
+| 2026-11-20 | D7 / D8 | Added a shared MF parser: full 13-character MF category codes `M`/`C`/`P`/`N`/`E`, with `M` → PM and `C`/`P` → PP; core 8-character MF returns no category. The certificate form auto-fills PP/PM from a full MF and stores the 8-character identifier required by TEJ. | Code + tests | Engineering (provisional) |
+| 2026-11-20 | D1 / D4 / D14 | Checked the TEJ certificate form directly: the RS7 family binds rate to code — `RS7_000001 = 1.5%`, `RS7_000002 = 1%`, `RS7_000003 = 0.5%`, `RS7_000006 = 0%`. The app now auto-fills the rate from the selected RS7 code and validates the pair at export. Other RS families/rates remain open. | TEJ portal form + code/tests | Engineering (provisional) |
+| 2026-11-20 | D1 / D4 | Confirmed the RS7 mapping is restricted to acquisitions of goods, equipment and services ≥ 1,000 DT TTC; it is not a general withholding table. Cross-checked with Chiffre Conseil's 2026 guide: IS 20% → 1%, other IS rates → 1.5%, IS 10%/2/3 → 0.5%, exempt → 0%. The portal code labels still mention 15%/10% but the rate field is the operative value. | TEJ form + Chiffre Conseil 2026 | Engineering (provisional) |
+| 2026-11-20 | B8 / C0 | Engineering C0 complete: live migration, browser smoke, full suite, E2E, preflight and restore drill passed. Real SODEMAP `20262803` PM XML accepted by TEJ (user-confirmed; no formal portal reference captured). Legal sign-off, formal portal receipt, statutory report layouts and the remaining non-gated slices stay open. | Live DB + tests + browser + TEJ acceptance | Engineering (provisional) |
 | 2026-11-19 | G1–G4 | Added month locks, year close, write guards and draft VAT/withholding returns computed from frozen breakdowns. Fiscal-year start, report layout, statutory reconciliation and close policy remain unsigned. | Code + tests | Engineering (provisional) |
 
 ## Implementation guardrails until sign-off

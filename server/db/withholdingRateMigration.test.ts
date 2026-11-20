@@ -20,7 +20,7 @@ describe('withholding rate CHECK migration', () => {
     const schema = fs
       .readFileSync(path.join(__dirname, '../db/schema.sql'), 'utf8')
       .replace(
-        'rate_percent IN (1, 1.5, 5, 10, 15)',
+        'rate_percent IN (0, 0.5, 1, 1.5, 5, 10, 15)',
         'rate_percent IN (1.5, 5, 10, 15)'
       );
 
@@ -50,20 +50,19 @@ describe('withholding rate CHECK migration', () => {
       const tableSql: any = migrated
         .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='withholding_certificates'")
         .get();
-      expect(String(tableSql.sql)).toContain('rate_percent IN (1, 1.5, 5, 10, 15)');
+      expect(String(tableSql.sql)).toContain('rate_percent IN (0, 0.5, 1, 1.5, 5, 10, 15)');
 
       expect(() => {
-        migrated.prepare(`
+        const insert = migrated.prepare(`
           INSERT INTO withholding_certificates (
             id, certificate_number, direction, party_type, party_name,
             operation_date, gross_amount, rate_percent, withheld_amount,
             net_amount, amount_words, status, created_at, updated_at
-          ) VALUES (
-            'new-cert', 'CRS-NEW-1', 'ISSUED', 'SUPPLIER', 'Fournisseur 1%',
-            '2026-11-04', 3515.408, 1, 35.154, 3480.254, 'trente-cinq dinars',
-            'VALIDATED', '2026-11-04T00:00:00.000Z', '2026-11-04T00:00:00.000Z'
-          )
-        `).run();
+          ) VALUES (?, ?, 'ISSUED', 'SUPPLIER', ?, '2026-11-04', 1000, ?, ?, ?, 'montant', 'VALIDATED', '2026-11-04T00:00:00.000Z', '2026-11-04T00:00:00.000Z')
+        `);
+        insert.run('new-cert-1', 'CRS-NEW-1', 'Fournisseur 1%', 1, 10, 990);
+        insert.run('new-cert-05', 'CRS-NEW-05', 'Fournisseur 0,5%', 0.5, 5, 995);
+        insert.run('new-cert-0', 'CRS-NEW-0', 'Fournisseur exonéré', 0, 0, 1000);
       }).not.toThrow();
     } finally {
       migrated.close();

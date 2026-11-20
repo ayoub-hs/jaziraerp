@@ -170,8 +170,29 @@ export function getDb(customPath?: string): DatabaseType {
   const schemaPath = path.join(__dirname, 'schema.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
   db.exec(schemaSql);
-  // Existing databases predate the tax profile link on products.
+  // Existing databases predate the tax profile links. These run after schema
+  // execution because the referenced tax_profiles table must exist first.
   ensureColumn('products', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
+  ensureColumn('products', 'purchase_tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
+  ensureColumn('suppliers', 'default_purchase_tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
+  ensureColumn('suppliers', 'beneficiary_category', "TEXT CHECK (beneficiary_category IN ('PP', 'PM'))");
+  ensureColumn('suppliers', 'beneficiary_id_type', "TEXT CHECK (beneficiary_id_type IN ('MF', 'CIN', 'PASSPORT', 'RESIDENCE', 'OTHER'))");
+  ensureColumn('suppliers', 'beneficiary_resident', 'INTEGER NOT NULL DEFAULT 1 CHECK (beneficiary_resident IN (0, 1))');
+  ensureColumn('suppliers', 'beneficiary_country', 'TEXT');
+  ensureColumn('suppliers', 'beneficiary_activity', 'TEXT');
+  ensureColumn('suppliers', 'beneficiary_phone', 'TEXT');
+  ensureColumn('suppliers', 'beneficiary_birth_date', 'TEXT');
+  ensureColumn('suppliers', 'default_tej_operation_code', 'TEXT');
+  ensureColumn('raw_materials', 'purchase_tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
+  ensureColumn('purchase_items', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
+  ensureColumn('purchases', 'supplier_invoice_number', 'TEXT');
+  ensureColumn('purchases', 'payment_date', 'TEXT');
+  ensureColumn('withholding_certificates', 'purchase_id', 'TEXT REFERENCES purchases(id) ON DELETE SET NULL');
+  try {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_withholding_purchase ON withholding_certificates(purchase_id)');
+  } catch {
+    // The table may not exist during a partial upgrade; the next boot retries.
+  }
   ensureColumn('sales', 'tax_breakdown_json', 'TEXT');
   ensureColumn('sales', 'invoice_number', 'TEXT');
   ensureColumn('sales', 'invoice_issued_at', 'TEXT');
@@ -248,15 +269,21 @@ export function getDb(customPath?: string): DatabaseType {
   } catch {
     // Ignore during a partial upgrade; the next boot retries.
   }
-  // Existing databases created before the 1% rate have a CHECK constraint that
-  // rejects it. Rebuild the table once, preserving every row and column.
+  // Existing databases may have a CHECK constraint that predates the current
+  // rate set (0%, 0.5%, 1%, 1.5%, 5%, 10%, 15%). Rebuild once, preserving rows.
   try {
     const tableRow: any = db.prepare(
       "SELECT sql FROM sqlite_master WHERE type='table' AND name='withholding_certificates'"
     ).get();
     const tableSql = String(tableRow?.sql || '');
-    const oldCheck = /rate_percent\s+IN\s*\(\s*1\.5\s*,\s*5\s*,\s*10\s*,\s*15\s*\)/i;
-    if (oldCheck.test(tableSql)) {
+    const rateCheck = /rate_percent\s+IN\s*\(([^)]*)\)/i.exec(tableSql);
+    const allowedRates = rateCheck
+      ? rateCheck[1].split(',').map(value => Number(value.trim())).filter(Number.isFinite)
+      : [];
+    const needsRateMigration =
+      rateCheck !== null &&
+      (!allowedRates.includes(0) || !allowedRates.includes(0.5));
+    if (needsRateMigration) {
       const match = schemaSql.match(
         /CREATE TABLE IF NOT EXISTS withholding_certificates \([\s\S]*?\n\);/
       );

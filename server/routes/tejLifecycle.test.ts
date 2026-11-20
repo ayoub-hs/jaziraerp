@@ -124,6 +124,9 @@ describe('TEJ declaration lifecycle', () => {
     expect(xml.status).toBe(200);
     expect(xml.text.startsWith('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>')).toBe(true);
     expect(xml.headers['x-tej-file-hash']).toBe(generated.body.file_hash);
+    expect(xml.headers['content-disposition']).toMatch(
+      /filename="1234567A-\d{4}-\d{2}-0\.xml"/
+    );
     expect(xml.text).toContain('<AjouterCertificats>');
     expect(xml.text).toContain('<TaxeAdditionnelle Taux="1" Code="FODEC">10.000</TaxeAdditionnelle>');
     expect(xml.text).not.toContain('<ModifierCertificats>');

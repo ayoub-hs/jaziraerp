@@ -19,7 +19,8 @@ import type { WithholdingCertificate, Customer, Supplier, TejDeclaration } from 
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { DateInput } from '../shared/DateInput.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
-import { TEJ_OPERATION_CODES } from '../../../shared/tejOperations.js';
+import { TEJ_OPERATION_CODES, expectedTejOperationRate } from '../../../shared/tejOperations.js';
+import { parseTunisianMf } from '../../../shared/tunisianMf.js';
 
 interface WithholdingViewProps {
   customers: Customer[];
@@ -132,7 +133,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
   const [formNotes, setFormNotes] = useState('');
   const [formTejOperationCode, setFormTejOperationCode] = useState('');
   const [formIdType, setFormIdType] = useState<'MF' | 'CIN' | 'PASSPORT' | 'RESIDENCE' | 'OTHER'>('MF');
-  const [formCategory, setFormCategory] = useState<'PP' | 'PM' | ''>('PM');
+  const [formCategory, setFormCategory] = useState<'PP' | 'PM' | ''>('');
   const [formResident, setFormResident] = useState(true);
   const [formBirthDate, setFormBirthDate] = useState('');
   const [formCountry, setFormCountry] = useState('TN');
@@ -265,7 +266,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
     setFormNotes('');
     setFormTejOperationCode('');
     setFormIdType('MF');
-    setFormCategory('PM');
+    setFormCategory('');
     setFormResident(true);
     setFormBirthDate('');
     setFormCountry('TN');
@@ -281,13 +282,22 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
     setIsCreateModalOpen(true);
   };
 
+  const formMfInfo = parseTunisianMf(formMatricule);
+
+  const applyMfValue = (value: string) => {
+    setFormMatricule(value);
+    const info = parseTunisianMf(value);
+    if (info.category) setFormCategory(info.category);
+    if (info.core) setFormIdType('MF');
+  };
+
   const handlePartySelect = (id: string) => {
     setFormPartyId(id);
     if (formDirection === 'CLIENT') {
       const c = customers.find(x => x.id === id);
       if (c) {
         setFormPartyName(c.name);
-        setFormMatricule(c.matricule_fiscal || '');
+        applyMfValue(c.matricule_fiscal || '');
         setFormAddress(c.address || '');
         setFormEmail(c.email || '');
         setFormPhone(c.phone || '');
@@ -296,7 +306,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
       const s = suppliers.find(x => x.id === id);
       if (s) {
         setFormPartyName(s.name);
-        setFormMatricule(s.matricule_fiscal || '');
+        applyMfValue(s.matricule_fiscal || '');
         setFormAddress(s.address || '');
         setFormEmail(s.email || '');
         setFormPhone(s.phone || '');
@@ -332,7 +342,9 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
           party_type: formDirection === 'CLIENT' ? 'CUSTOMER' : 'SUPPLIER',
           party_id: formPartyId || null,
           party_name: formPartyName.trim(),
-          party_tax_id: formMatricule.trim() || null,
+          party_tax_id: formIdType === 'MF'
+            ? (formMfInfo.core || formMatricule.trim() || null)
+            : (formMatricule.trim() || null),
           party_address: formAddress.trim() || null,
           party_email: formEmail.trim() || null,
           operation_date: formDate,
@@ -1569,10 +1581,34 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                   <input
                     type="text"
                     value={formMatricule}
-                    onChange={e => setFormMatricule(e.target.value)}
-                    placeholder="ex: 1234567A"
+                    onChange={e => applyMfValue(e.target.value)}
+                    placeholder="ex: 1168830/P/A/M/000 ou 1168830P"
                     className="w-full p-2 border border-surface-container-highest/60 rounded-xl font-mono bg-surface-container-high text-on-surface focus:outline-none"
                   />
+                  {formMfInfo.category && (
+                    <p className="mt-1 text-[10px] font-semibold text-emerald-300">
+                      MF complet : catégorie {formMfInfo.categoryCode} → {formMfInfo.category}
+                      {formMfInfo.core ? ` · identifiant TEJ : ${formMfInfo.core}` : ''}
+                    </p>
+                  )}
+                  {formMfInfo.isFull && !formMfInfo.category && (
+                    <p className="mt-1 text-[10px] font-semibold text-amber-300">
+                      {formMfInfo.categoryLabel || 'Catégorie PP/PM à confirmer.'}
+                    </p>
+                  )}
+                  {!formMfInfo.isFull && formMfInfo.core && (
+                    <p className="mt-1 text-[10px] text-on-surface-variant">
+                      MF court : catégorie PP/PM non déterminable. Utilisez le MF complet à 13 caractères.
+                    </p>
+                  )}
+                  {formMfInfo.normalized && !formMfInfo.isValid && formMfInfo.issues.length > 0 && (
+                    <p className="mt-1 text-[10px] text-rose-300">{formMfInfo.issues[0]}</p>
+                  )}
+                  {formMfInfo.category && formCategory && formCategory !== formMfInfo.category && (
+                    <p className="mt-1 text-[10px] text-amber-300">
+                      Le MF indique {formMfInfo.category}, mais la catégorie sélectionnée est {formCategory}.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -1657,8 +1693,10 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                     onChange={e => setFormRate(parseFloat(e.target.value))}
                     className="w-full p-2 border border-surface-container-highest/60 rounded-xl font-bold bg-surface-container-high text-on-surface focus:outline-none"
                   >
-                    <option value={1}>1% — Marchandises & Fournitures &gt;= 1000 DT (taux actuel)</option>
-                    <option value={1.5}>1.5% — Ancien taux marchandises (historique)</option>
+                    <option value={0}>0% — Fournisseur exonéré (RS7_000006)</option>
+                    <option value={0.5}>0.5% — IS 10% ou déduction 2/3 (RS7_000003)</option>
+                    <option value={1}>1% — IS 15% (RS7_000002)</option>
+                    <option value={1.5}>1.5% — IS autre que 15% et 10% (RS7_000001)</option>
                     <option value={5.0}>5.0% — Honoraires & Commissions (Non soumis TVA)</option>
                     <option value={10.0}>10.0% — Loyers commerciaux & résidents</option>
                     <option value={15.0}>15.0% — Honoraires professions libérales</option>
@@ -1676,7 +1714,12 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                     <label className="font-bold text-on-surface-variant block mb-1">Code d’opération TEJ *</label>
                     <select
                       value={formTejOperationCode}
-                      onChange={e => setFormTejOperationCode(e.target.value)}
+                      onChange={e => {
+                        const code = e.target.value;
+                        setFormTejOperationCode(code);
+                        const expectedRate = expectedTejOperationRate(code);
+                        if (expectedRate !== null) setFormRate(expectedRate);
+                      }}
                       className="w-full p-2 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface focus:outline-none"
                     >
                       <option value="">-- Choisir le code officiel --</option>
@@ -1686,6 +1729,11 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                         </option>
                       ))}
                     </select>
+                    {expectedTejOperationRate(formTejOperationCode) !== null && (
+                      <p className="mt-1 text-[10px] text-emerald-300">
+                        Taux TEJ imposé par ce code (acquisitions ≥ 1 000 DT TTC) : {expectedTejOperationRate(formTejOperationCode)}%
+                      </p>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">

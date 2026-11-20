@@ -7,7 +7,8 @@ import { getShopSettingsFromDb } from './settings.js';
 import { normalizeFilterDay, tunisDayRangeUTC } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
-import { isTejOperationCode } from '../../shared/tejOperations.js';
+import { expectedTejOperationRate, isTejOperationCode } from '../../shared/tejOperations.js';
+import { normalizeMfForTej, parseTunisianMf } from '../../shared/tunisianMf.js';
 import {
   buildTejDeclarationBatch,
   TejDeclarationError,
@@ -22,7 +23,7 @@ export const withholdingRouter = Router();
 // an anonymous or cashier session.
 withholdingRouter.use(requireAdmin);
 
-const WITHHOLDING_RATES = [1, 1.5, 5, 10, 15];
+const WITHHOLDING_RATES = [0, 0.5, 1, 1.5, 5, 10, 15];
 const ID_TYPES = ['MF', 'CIN', 'PASSPORT', 'RESIDENCE', 'OTHER'];
 const TEJ_STATUSES = ['DRAFT', 'GENERATED', 'FILED', 'ACCEPTED', 'REJECTED'];
 
@@ -199,6 +200,23 @@ function responderError(res: Response, error: unknown): void {
     return;
   }
   res.status(400).json({ error: error instanceof Error ? error.message : 'Requête invalide.' });
+}
+
+function tejDownloadFileName(
+  taxId: string,
+  year: number | string,
+  month: number | string,
+  acte: number | string
+): string {
+  const declarant = String(taxId || '').trim().toUpperCase();
+  const monthCode = String(Number(month)).padStart(2, '0');
+  const acteCode = Number(acte) === 1 ? '1' : '0';
+  return `${declarant}-${year}-${monthCode}-${acteCode}.xml`;
+}
+
+function declarantFromTejSnapshot(xml: string, fallbackTaxId: string): string {
+  const match = /<Declarant>[\s\S]*?<Identifiant>([^<]+)<\/Identifiant>/.exec(xml);
+  return match ? match[1].trim() : fallbackTaxId;
 }
 
 function declarationMetadata(row: any) {
@@ -438,11 +456,13 @@ withholdingRouter.get('/declarations/:id/xml', (req: Request, res: Response) => 
       res.status(409).json({ error: 'Le fichier TEJ stocké ne correspond plus à son empreinte.' });
       return;
     }
+    const shop = getShopSettingsFromDb(db);
+    const declarant = declarantFromTejSnapshot(String(row.xml_content), shop.tax_id);
     res.setHeader('X-TEJ-File-Hash', row.file_hash);
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="TEJ-${row.year}-${String(row.month).padStart(2, '0')}-${row.acte_depot === 1 ? 'R' : 'I'}.xml"`
+      `attachment; filename="${tejDownloadFileName(declarant, row.year, row.month, row.acte_depot)}"`
     );
     res.send(row.xml_content);
   } catch (err: any) {
@@ -550,6 +570,313 @@ withholdingRouter.post('/declarations/:id/status', (req: Request, res: Response)
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Erreur lors de la mise à jour du statut TEJ.' });
   }
+});
+
+// POST /api/withholding/from-purchase/:purchaseId
+// Generates a DRAFT RS certificate from a submitted supplier invoice. The
+// certificate stays linked to the purchase and uses the supplier's stored TEJ
+// defaults; it is never filed automatically.
+withholdingRouter.post('/from-purchase/:purchaseId', (req: Request, res: Response) => {
+  const db = getDb();
+  const purchase: any = db.prepare(`
+    SELECT p.*,
+      s.name AS supplier_name,
+      s.matricule_fiscal,
+      s.email AS supplier_email,
+      s.address AS supplier_address,
+      s.phone AS supplier_phone,
+      s.beneficiary_category,
+      s.beneficiary_id_type,
+      s.beneficiary_resident,
+      s.beneficiary_country,
+      s.beneficiary_activity,
+      s.beneficiary_phone,
+      s.beneficiary_birth_date,
+      s.default_tej_operation_code
+    FROM purchases p
+    JOIN suppliers s ON s.id = p.supplier_id
+    WHERE p.id = ?
+  `).get(req.params.purchaseId);
+
+  if (!purchase) {
+    res.status(404).json({ error: 'Achat introuvable.' });
+    return;
+  }
+
+  const existing: any = db.prepare(`
+    SELECT *
+    FROM withholding_certificates
+    WHERE purchase_id = ? AND status != 'CANCELLED'
+    ORDER BY created_at DESC
+    LIMIT 1
+  `).get(purchase.id);
+  if (existing) {
+    res.status(200).json({ ...existing, already_exists: true });
+    return;
+  }
+
+  const details: string[] = [];
+  if (!purchase.default_tej_operation_code) {
+    details.push('Renseignez le code d’opération TEJ par défaut dans la fiche fournisseur.');
+  }
+  const rate = expectedTejOperationRate(purchase.default_tej_operation_code);
+  if (!purchase.default_tej_operation_code) {
+    // Already reported above.
+  } else if (rate === null) {
+    details.push('La génération automatique est limitée aux codes RS7 (acquisitions de marchandises, matériel, équipements et services).');
+  }
+  if (!purchase.matricule_fiscal) details.push('Matricule fiscal du fournisseur manquant.');
+  if (!purchase.beneficiary_category) {
+    const parsed = parseTunisianMf(purchase.matricule_fiscal);
+    if (!parsed.category) {
+      details.push('Catégorie PP/PM du fournisseur manquante (MF complet ou confirmation manuelle).');
+    }
+  }
+  if (!purchase.supplier_email) details.push('Email du fournisseur manquant.');
+  if (!purchase.supplier_address) details.push('Adresse du fournisseur manquante.');
+  if (!purchase.beneficiary_activity) details.push('Activité TEJ du fournisseur manquante.');
+  if (!purchase.beneficiary_phone && !purchase.supplier_phone) {
+    details.push('Téléphone TEJ du fournisseur manquant.');
+  }
+  if (details.length > 0) {
+    res.status(422).json({
+      error: 'Fiche fournisseur incomplète pour générer le certificat RS.',
+      details
+    });
+    return;
+  }
+  if (rate === null) {
+    res.status(422).json({ error: 'Taux TEJ introuvable pour ce code d’opération.' });
+    return;
+  }
+
+  const code = String(purchase.default_tej_operation_code);
+  const category =
+    purchase.beneficiary_category ||
+    parseTunisianMf(purchase.matricule_fiscal).category;
+  const phone = purchase.beneficiary_phone || purchase.supplier_phone;
+  const invoiceReference = String(
+    purchase.supplier_invoice_number || purchase.purchase_number
+  ).trim();
+  if (!invoiceReference) {
+    res.status(422).json({ error: 'Référence de facture fournisseur manquante.' });
+    return;
+  }
+
+  const duplicateNumber: any = db.prepare(
+    'SELECT id FROM withholding_certificates WHERE certificate_number = ?'
+  ).get(invoiceReference);
+  if (duplicateNumber) {
+    res.status(409).json({
+      error: `La référence de certificat ${invoiceReference} est déjà utilisée.`
+    });
+    return;
+  }
+
+  const openTicket: any = db.prepare(`
+    SELECT *
+    FROM supplier_debt_tickets
+    WHERE purchase_id = ? AND status IN ('UNPAID', 'PARTIALLY_PAID')
+    ORDER BY date ASC, created_at ASC
+    LIMIT 1
+  `).get(purchase.id);
+  const ticketRemaining = openTicket
+    ? round3(Number(openTicket.remaining_amount) || 0)
+    : 0;
+  if (!openTicket) {
+    res.status(409).json({
+      error: 'Aucune dette fournisseur ouverte à imputer. Générez le certificat RS avant de régler l’achat.'
+    });
+    return;
+  }
+
+  let operationDate = String(purchase.payment_date || purchase.date).slice(0, 10);
+  if (req.body?.operation_date) {
+    const requested = normalizeFilterDay(req.body.operation_date);
+    if (!requested) {
+      res.status(400).json({ error: 'Date de paiement invalide.' });
+      return;
+    }
+    operationDate = requested;
+  }
+  if (new Date(`${operationDate}T00:00:00Z`).getTime() > Date.now() + 60 * 60 * 1000) {
+    res.status(400).json({ error: 'La date de paiement ne peut pas être dans le futur.' });
+    return;
+  }
+  try {
+    ensurePeriodOpen(db, operationDate);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
+
+  let breakdown: any[] = [];
+  try {
+    const parsed = JSON.parse(String(purchase.tax_breakdown_json || '[]'));
+    if (Array.isArray(parsed)) breakdown = parsed;
+  } catch {
+    breakdown = [];
+  }
+  const timbre = round3(
+    breakdown
+      .filter(component => component && component.kind === 'TIMBRE')
+      .reduce((sum, component) => sum + (Number(component.amount) || 0), 0)
+  );
+  const base = round3(Number(purchase.total_amount) - timbre);
+  if (base < 1000) {
+    res.status(409).json({
+      error: `Le seuil TEJ de 1 000 DT TTC n’est pas atteint (base ${base.toFixed(3)} DT).`
+    });
+    return;
+  }
+
+  const ht = round3(Number(purchase.subtotal_ht) || 0);
+  const vat = round3(Number(purchase.tva_amount) || 0);
+  if (Math.abs(round3(ht + vat) - base) > 0.001) {
+    res.status(422).json({
+      error: 'La génération automatique ne prend en charge que la TVA et le timbre.',
+      details: [
+        'Le montant TTC hors timbre doit être égal à HT + TVA. Saisissez le certificat manuellement si l’achat contient d’autres taxes.'
+      ]
+    });
+    return;
+  }
+
+  const withheld = round3((base * rate) / 100);
+  if (withheld > ticketRemaining + 0.0005) {
+    res.status(409).json({
+      error: `La retenue (${withheld.toFixed(3)} DT) dépasse le reste dû au fournisseur (${ticketRemaining.toFixed(3)} DT).`
+    });
+    return;
+  }
+  const vatComponent = breakdown.find(component => component && component.kind === 'VAT');
+  let tej;
+  try {
+    tej = normalizeTejFields(
+      {
+        tej_operation_code: code,
+        beneficiary_id_type: purchase.beneficiary_id_type || 'MF',
+        beneficiary_category: category,
+        beneficiary_resident: purchase.beneficiary_resident,
+        beneficiary_birth_date: purchase.beneficiary_birth_date,
+        beneficiary_country: purchase.beneficiary_country,
+        beneficiary_activity: purchase.beneficiary_activity,
+        beneficiary_phone: phone,
+        fiscal_year: operationDate.slice(0, 4),
+        cnpc: 0,
+        p_charge: 0,
+        ht_amount: ht,
+        vat_rate: vatComponent?.rate ?? null,
+        vat_amount: vat,
+        ttc_amount: base,
+        tej_taxes: []
+      },
+      operationDate,
+      base,
+      withheld
+    );
+  } catch (err: any) {
+    res.status(422).json({ error: err.message });
+    return;
+  }
+
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const certificateNumber = invoiceReference;
+  const insertTx = db.transaction(() => {
+    db.prepare(`
+      INSERT INTO withholding_certificates (
+        id, certificate_number, direction, party_type, party_id,
+        party_name, party_tax_id, party_address, party_email,
+        invoice_reference, purchase_id, operation_date,
+        gross_amount, rate_percent, withheld_amount, net_amount, amount_words,
+        tej_operation_code, beneficiary_id_type, beneficiary_category,
+        beneficiary_resident, beneficiary_birth_date, beneficiary_country,
+        beneficiary_activity, beneficiary_phone, fiscal_year, cnpc, p_charge,
+        ht_amount, vat_rate, vat_amount, ttc_amount, tej_taxes_json,
+        tej_status, tej_action, status, notes, created_at, updated_at
+      ) VALUES (?, ?, 'ISSUED', 'SUPPLIER', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', 'ADD', 'VALIDATED', ?, ?, ?)
+    `).run(
+      id,
+      certificateNumber,
+      purchase.supplier_id,
+      purchase.supplier_name,
+      normalizeMfForTej(purchase.matricule_fiscal) || String(purchase.matricule_fiscal).trim(),
+      purchase.supplier_address,
+      purchase.supplier_email,
+      invoiceReference,
+      purchase.id,
+      operationDate,
+      base,
+      rate,
+      withheld,
+      tej.net_amount,
+      amountToFrenchWordsTND(withheld),
+      tej.tej_operation_code,
+      tej.beneficiary_id_type,
+      tej.beneficiary_category,
+      tej.beneficiary_resident,
+      tej.beneficiary_birth_date,
+      tej.beneficiary_country,
+      tej.beneficiary_activity,
+      tej.beneficiary_phone,
+      tej.fiscal_year,
+      tej.cnpc,
+      tej.p_charge,
+      tej.ht_amount,
+      tej.vat_rate,
+      tej.vat_amount,
+      tej.ttc_amount,
+      tej.tej_taxes_json,
+      `Généré depuis l’achat ${purchase.purchase_number}`,
+      now,
+      now
+    );
+
+    const newRemaining = round3(ticketRemaining - withheld);
+    db.prepare(`
+      UPDATE supplier_debt_tickets
+      SET remaining_amount = ?, status = ?, updated_at = ?
+      WHERE id = ?
+    `).run(
+      newRemaining,
+      newRemaining === 0 ? 'PAID' : 'PARTIALLY_PAID',
+      now,
+      openTicket.id
+    );
+    db.prepare(`
+      INSERT INTO supplier_withholding_allocations (
+        id, supplier_id, purchase_id, ticket_id, certificate_id,
+        date, amount, reversed_at, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
+    `).run(
+      crypto.randomUUID(),
+      purchase.supplier_id,
+      purchase.id,
+      openTicket.id,
+      id,
+      operationDate,
+      withheld,
+      now
+    );
+  });
+  insertTx();
+
+  const created: any = db.prepare('SELECT * FROM withholding_certificates WHERE id = ?').get(id);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'WITHHOLDING_CERTIFICATE_CREATED',
+    entity_type: 'WITHHOLDING_CERTIFICATE',
+    entity_id: id,
+    after: created
+  });
+  res.status(201).json({
+    ...created,
+    withholding_applied: withheld,
+    ticket_remaining: round3(ticketRemaining - withheld)
+  });
 });
 
 // GET /api/withholding - list certificates
@@ -670,7 +997,7 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
     const rate = Number(rate_percent);
     if (!WITHHOLDING_RATES.includes(rate)) {
       res.status(400).json({
-        error: `Taux de retenue invalide: ${rate}%. Taux autorisés: 1% (marchandises/fournitures — taux actuel), 1.5% (ancien taux historique), 5%, 10%, 15%.`
+        error: `Taux de retenue invalide: ${rate}%. Taux autorisés: 0% (exonéré), 0.5% (IS 10% / déduction 2/3), 1% (IS 15%), 1.5% (IS autre que 15% et 10%), 5%, 10%, 15%.`
       });
       return;
     }
@@ -730,7 +1057,9 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
         resolvedPartyType,
         party_id,
         String(party_name).trim(),
-        party_tax_id ? String(party_tax_id).trim() : null,
+        tej.beneficiary_id_type === 'MF' && party_tax_id
+          ? (normalizeMfForTej(party_tax_id) || String(party_tax_id).trim())
+          : (party_tax_id ? String(party_tax_id).trim() : null),
         party_address ? String(party_address).trim() : null,
         party_email ? String(party_email).trim() : null,
         invoice_reference ? String(invoice_reference).trim() : null,
@@ -975,6 +1304,63 @@ withholdingRouter.put('/:id', (req: Request, res: Response) => {
       }
       db.prepare(`UPDATE withholding_certificates SET ${updates.join(', ')} WHERE id = ?`)
         .run(...params, req.params.id);
+
+      // Cancelling a purchase-linked certificate releases the RS retention back
+      // onto the supplier debt; re-activating it applies the retention again.
+      if (nextStatus === 'CANCELLED' && existing.status !== 'CANCELLED') {
+        const allocation: any = db.prepare(`
+          SELECT * FROM supplier_withholding_allocations
+          WHERE certificate_id = ? AND reversed_at IS NULL
+          ORDER BY created_at DESC LIMIT 1
+        `).get(req.params.id);
+        if (allocation) {
+          const ticket: any = db.prepare('SELECT * FROM supplier_debt_tickets WHERE id = ?')
+            .get(allocation.ticket_id);
+          if (ticket) {
+            const remaining = round3(Math.min(
+              Number(ticket.total_amount) || 0,
+              (Number(ticket.remaining_amount) || 0) + Number(allocation.amount)
+            ));
+            db.prepare(`
+              UPDATE supplier_debt_tickets SET remaining_amount = ?, status = ?, updated_at = ?
+              WHERE id = ?
+            `).run(
+              remaining,
+              remaining === 0 ? 'PAID' : (remaining >= Number(ticket.total_amount) ? 'UNPAID' : 'PARTIALLY_PAID'),
+              updatedAt,
+              ticket.id
+            );
+          }
+          db.prepare('UPDATE supplier_withholding_allocations SET reversed_at = ? WHERE id = ?')
+            .run(updatedAt, allocation.id);
+        }
+      } else if (existing.status === 'CANCELLED' && nextStatus !== 'CANCELLED') {
+        const allocation: any = db.prepare(`
+          SELECT * FROM supplier_withholding_allocations
+          WHERE certificate_id = ? AND reversed_at IS NOT NULL
+          ORDER BY created_at DESC LIMIT 1
+        `).get(req.params.id);
+        if (allocation) {
+          const ticket: any = db.prepare('SELECT * FROM supplier_debt_tickets WHERE id = ?')
+            .get(allocation.ticket_id);
+          const remaining = Number(ticket?.remaining_amount) || 0;
+          if (!ticket || remaining + 0.0005 < Number(allocation.amount)) {
+            throw new Error('Impossible de réactiver le certificat : le reste dû au fournisseur est insuffisant pour réappliquer la retenue.');
+          }
+          const newRemaining = round3(remaining - Number(allocation.amount));
+          db.prepare(`
+            UPDATE supplier_debt_tickets SET remaining_amount = ?, status = ?, updated_at = ?
+            WHERE id = ?
+          `).run(
+            newRemaining,
+            newRemaining === 0 ? 'PAID' : 'PARTIALLY_PAID',
+            updatedAt,
+            ticket.id
+          );
+          db.prepare('UPDATE supplier_withholding_allocations SET reversed_at = NULL WHERE id = ?')
+            .run(allocation.id);
+        }
+      }
     });
     updateTx();
 
@@ -1010,10 +1396,14 @@ withholdingRouter.get('/export/tej-xml', (req: Request, res: Response) => {
     }
 
     const { row, xml } = generateTejDeclaration(req, year, month, acte as 0 | 1);
+    const shop = getShopSettingsFromDb(getDb());
     res.setHeader('X-TEJ-Declaration-Id', row.id);
     res.setHeader('X-TEJ-File-Hash', row.file_hash);
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="TEJ-${year}-${String(month).padStart(2, '0')}.xml"`);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${tejDownloadFileName(shop.tax_id, year, month, acte)}"`
+    );
     res.send(xml);
   } catch (err) {
     responderError(res, err);
@@ -1039,9 +1429,14 @@ withholdingRouter.get('/:id/tej-xml', (req: Request, res: Response) => {
       const declaration: any = db.prepare('SELECT * FROM tej_declarations WHERE id = ?')
         .get(cert.tej_declaration_id);
       if (declaration) {
+        const shop = getShopSettingsFromDb(db);
+        const declarant = declarantFromTejSnapshot(String(declaration.xml_content), shop.tax_id);
         res.setHeader('X-TEJ-File-Hash', declaration.file_hash);
         res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-        res.setHeader('Content-Disposition', `attachment; filename="${cert.certificate_number}-TEJ.xml"`);
+        res.setHeader(
+          'Content-Disposition',
+          `attachment; filename="${tejDownloadFileName(declarant, declaration.year, declaration.month, declaration.acte_depot)}"`
+        );
         res.send(declaration.xml_content);
         return;
       }
@@ -1054,9 +1449,13 @@ withholdingRouter.get('/:id/tej-xml', (req: Request, res: Response) => {
       : action === 'MODIFY'
       ? { add: [], modify: [cert as TejCertificate], cancel: [] }
       : { add: [cert as TejCertificate], modify: [], cancel: [] };
-    const xml = buildTejDeclarationBatch(batch, shop, year, month, action === 'ADD' ? 0 : 1);
+    const acte = action === 'ADD' ? 0 : 1;
+    const xml = buildTejDeclarationBatch(batch, shop, year, month, acte);
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${cert.certificate_number}-TEJ.xml"`);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${tejDownloadFileName(shop.tax_id, year, month, acte)}"`
+    );
     res.send(xml);
   } catch (err) {
     responderError(res, err);

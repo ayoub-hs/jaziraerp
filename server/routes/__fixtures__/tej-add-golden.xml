@@ -37,20 +37,20 @@
         <CNPC>0</CNPC>
         <P_Charge>0</P_Charge>
         <MontantHT>1000000</MontantHT>
-        <TauxRS>1</TauxRS>
+        <TauxRS>1.5</TauxRS>
         <TauxTVA>19</TauxTVA>
         <MontantTVA>190000</MontantTVA>
         <MontantTTC>1190000</MontantTTC>
-        <MontantRS>11900</MontantRS>
-        <MontantNetServi>1178100</MontantNetServi>
+        <MontantRS>17850</MontantRS>
+        <MontantNetServi>1172150</MontantNetServi>
       </Operation>
       </ListeOperations>
       <TotalPayement>
         <TotalMontantHT>1000000</TotalMontantHT>
         <TotalMontantTVA>190000</TotalMontantTVA>
         <TotalMontantTTC>1190000</TotalMontantTTC>
-        <TotalMontantRS>11900</TotalMontantRS>
-        <TotalMontantNetServi>1178100</TotalMontantNetServi>
+        <TotalMontantRS>17850</TotalMontantRS>
+        <TotalMontantNetServi>1172150</TotalMontantNetServi>
       </TotalPayement>
     </Certificat>
   </AjouterCertificats>

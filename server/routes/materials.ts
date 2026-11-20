@@ -10,6 +10,7 @@ import {
   sanitizeErrorMessage
 } from '../utils/validation.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { normalizePurchaseTaxProfileId } from '../services/taxService.js';
 
 export const materialsRouter = Router();
 
@@ -167,7 +168,8 @@ materialsRouter.post('/', (req: Request, res: Response) => {
     initial_stock,
     latest_supplier_id = null,
     latest_purchase_cost = 0,
-    low_stock_threshold = 0
+    low_stock_threshold = 0,
+    purchase_tax_profile_id
   } = req.body;
 
   if (!name?.trim() || !category?.trim() || !unit?.trim()) {
@@ -176,6 +178,17 @@ materialsRouter.post('/', (req: Request, res: Response) => {
   }
 
   const db = getDb();
+  let purchaseProfileId: string | null;
+  try {
+    purchaseProfileId = normalizePurchaseTaxProfileId(
+      db,
+      purchase_tax_profile_id,
+      'profil fiscal d’achat de la matière'
+    );
+  } catch (err: any) {
+    res.status(err.status || 400).json({ error: err.message });
+    return;
+  }
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
@@ -204,8 +217,9 @@ materialsRouter.post('/', (req: Request, res: Response) => {
   const insert = db.prepare(`
     INSERT INTO raw_materials (
       id, name, category, unit, stock_quantity, latest_supplier_id,
-      latest_purchase_cost, low_stock_threshold, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      latest_purchase_cost, low_stock_threshold, purchase_tax_profile_id,
+      created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   // Insert + initial price history are one atomic unit: a history-write
@@ -220,6 +234,7 @@ materialsRouter.post('/', (req: Request, res: Response) => {
       latest_supplier_id,
       cost,
       threshold,
+      purchaseProfileId,
       now,
       now
     );
@@ -254,7 +269,14 @@ materialsRouter.post('/', (req: Request, res: Response) => {
 
 // PUT /api/materials/:id - update material metadata
 materialsRouter.put('/:id', (req: Request, res: Response) => {
-  const { name, category, unit, low_stock_threshold, latest_supplier_id } = req.body;
+  const {
+    name,
+    category,
+    unit,
+    low_stock_threshold,
+    latest_supplier_id,
+    purchase_tax_profile_id
+  } = req.body;
   const db = getDb();
 
   const existing: any = db.prepare('SELECT * FROM raw_materials WHERE id = ?').get(req.params.id);
@@ -265,7 +287,15 @@ materialsRouter.put('/:id', (req: Request, res: Response) => {
 
   let validThreshold: number | undefined;
   let validCost: number | undefined;
+  let validPurchaseProfileId: string | null | undefined;
   try {
+    if (purchase_tax_profile_id !== undefined) {
+      validPurchaseProfileId = normalizePurchaseTaxProfileId(
+        db,
+        purchase_tax_profile_id,
+        'profil fiscal d’achat de la matière'
+      );
+    }
     validThreshold = requireOptionalFiniteNonNegative(low_stock_threshold, 'seuil de stock bas');
     validCost = requireOptionalFiniteNonNegative(req.body.latest_purchase_cost, "coût d'achat");
   } catch (err: any) {
@@ -281,6 +311,7 @@ materialsRouter.put('/:id', (req: Request, res: Response) => {
         unit = COALESCE(?, unit),
         low_stock_threshold = COALESCE(?, low_stock_threshold),
         latest_supplier_id = COALESCE(?, latest_supplier_id),
+        purchase_tax_profile_id = CASE WHEN ? = 1 THEN ? ELSE purchase_tax_profile_id END,
         updated_at = ?
     WHERE id = ?
   `).run(
@@ -289,6 +320,8 @@ materialsRouter.put('/:id', (req: Request, res: Response) => {
     unit !== undefined ? unit.trim() : null,
     validThreshold !== undefined ? validThreshold : null,
     latest_supplier_id !== undefined ? latest_supplier_id : null,
+    validPurchaseProfileId !== undefined ? 1 : 0,
+    validPurchaseProfileId ?? null,
     now,
     req.params.id
   );

@@ -10,6 +10,7 @@ import {
   listTaxComponents,
   listTaxProfiles,
   resolveSaleTaxProfile,
+  TaxCalculationError,
   type TaxAppliesTo,
   type TaxBase,
   type TaxCalcType,
@@ -477,6 +478,23 @@ function profileUsage(db = getDb(), id: string) {
   const products = db
     .prepare('SELECT COUNT(*) as count FROM products WHERE tax_profile_id = ?')
     .get(id) as { count: number };
+  const purchaseProducts = db
+    .prepare('SELECT COUNT(*) as count FROM products WHERE purchase_tax_profile_id = ?')
+    .get(id) as { count: number };
+  const purchaseMaterials = db
+    .prepare('SELECT COUNT(*) as count FROM raw_materials WHERE purchase_tax_profile_id = ?')
+    .get(id) as { count: number };
+  const purchaseSuppliers = db
+    .prepare('SELECT COUNT(*) as count FROM suppliers WHERE default_purchase_tax_profile_id = ?')
+    .get(id) as { count: number };
+  const purchaseHistory = db
+    .prepare(`
+      SELECT
+        (SELECT COUNT(*) FROM purchases WHERE tax_profile_id = ?) +
+        (SELECT COUNT(*) FROM purchase_items WHERE tax_profile_id = ?) +
+        (SELECT COUNT(*) FROM purchase_returns WHERE tax_profile_id = ?) as count
+    `)
+    .get(id, id, id) as { count: number };
   const isDefaultSale =
     (db.prepare("SELECT value FROM settings WHERE key = 'default_sale_tax_profile_id'").get() as any)
       ?.value === id;
@@ -485,6 +503,11 @@ function profileUsage(db = getDb(), id: string) {
       ?.value === id;
   return {
     product_count: Number(products.count) || 0,
+    purchase_assignment_count:
+      (Number(purchaseProducts.count) || 0) +
+      (Number(purchaseMaterials.count) || 0) +
+      (Number(purchaseSuppliers.count) || 0) +
+      (Number(purchaseHistory.count) || 0),
     is_default_sale: isDefaultSale,
     is_default_purchase: isDefaultPurchase
   };
@@ -591,6 +614,10 @@ taxRouter.put('/profiles/:id', (req: Request, res: Response) => {
         fail(res, 409, 'Ce profil est assigné à des articles de vente.');
         return;
       }
+      if (appliesTo === 'SALE' && usage.purchase_assignment_count > 0) {
+        fail(res, 409, 'Ce profil est assigné à des achats (articles, matières ou fournisseurs).');
+        return;
+      }
     }
 
     const now = new Date().toISOString();
@@ -652,6 +679,10 @@ taxRouter.delete('/profiles/:id', (req: Request, res: Response) => {
       fail(res, 409, 'Ce profil est assigné à des articles. Réassignez-les d’abord.');
       return;
     }
+    if (usage.purchase_assignment_count > 0) {
+      fail(res, 409, 'Ce profil est assigné à des achats (articles, matières ou fournisseurs). Réassignez-les d’abord.');
+      return;
+    }
 
     db.prepare('DELETE FROM tax_profiles WHERE id = ?').run(existing.id);
     auditTax(req, 'TAX_PROFILE_DELETED', 'TAX_PROFILE', existing.id, existing, null);
@@ -670,9 +701,13 @@ taxRouter.get('/products', (req: Request, res: Response) => {
         p.id, p.name, p.size_label, p.barcode, p.active, p.tax_profile_id,
         tp.code as tax_profile_code,
         tp.label as tax_profile_label,
+        p.purchase_tax_profile_id,
+        ptp.code as purchase_tax_profile_code,
+        ptp.label as purchase_tax_profile_label,
         COALESCE(pf.name, p.name) as family_name
       FROM products p
       LEFT JOIN tax_profiles tp ON tp.id = p.tax_profile_id
+      LEFT JOIN tax_profiles ptp ON ptp.id = p.purchase_tax_profile_id
       LEFT JOIN product_families pf ON pf.id = p.family_id
       WHERE p.active = 1
       ORDER BY COALESCE(pf.name, p.name) ASC, p.size_label ASC
@@ -683,59 +718,79 @@ taxRouter.get('/products', (req: Request, res: Response) => {
   }
 });
 
-// PUT /api/tax/products/:productId - assign or clear a sale profile
+// PUT /api/tax/products/:productId - assign or clear sale and/or purchase profiles
 taxRouter.put('/products/:productId', (req: Request, res: Response) => {
   try {
     const db = getDb();
     const product: any = db
-      .prepare('SELECT id, name, tax_profile_id FROM products WHERE id = ?')
+      .prepare('SELECT id, name, tax_profile_id, purchase_tax_profile_id FROM products WHERE id = ?')
       .get(req.params.productId);
     if (!product) {
       fail(res, 404, 'Article introuvable.');
       return;
     }
 
-    const raw = req.body?.tax_profile_id;
-    const profileId = raw === null || raw === undefined || raw === '' ? null : String(raw).trim();
+    const body = req.body || {};
+    const hasSale = Object.prototype.hasOwnProperty.call(body, 'tax_profile_id');
+    const hasPurchase = Object.prototype.hasOwnProperty.call(body, 'purchase_tax_profile_id');
+    if (!hasSale && !hasPurchase) {
+      fail(res, 400, 'Indiquez tax_profile_id ou purchase_tax_profile_id.');
+      return;
+    }
 
-    if (profileId) {
+    const resolveProfile = (
+      raw: unknown,
+      expected: 'SALE' | 'PURCHASE',
+      label: string
+    ): string | null => {
+      const profileId =
+        raw === null || raw === undefined || raw === '' ? null : String(raw).trim() || null;
+      if (!profileId) return null;
       const profile: any = db
         .prepare('SELECT id, applies_to, active FROM tax_profiles WHERE id = ?')
         .get(profileId);
       if (!profile) {
-        fail(res, 404, 'Profil fiscal introuvable.');
-        return;
+        throw new TaxCalculationError(404, 'Profil fiscal introuvable.');
       }
       if (profile.active !== 1) {
-        fail(res, 409, 'Ce profil fiscal est inactif.');
-        return;
+        throw new TaxCalculationError(409, 'Ce profil fiscal est inactif.');
       }
-      if (profile.applies_to !== 'SALE') {
-        fail(res, 409, 'Un article de vente doit utiliser un profil SALE.');
-        return;
+      if (profile.applies_to !== expected) {
+        throw new TaxCalculationError(
+          409,
+          `Un ${label} doit utiliser un profil ${expected}.`
+        );
       }
-    }
+      return profileId;
+    };
 
-    db.prepare('UPDATE products SET tax_profile_id = ?, updated_at = ? WHERE id = ?').run(
-      profileId,
-      new Date().toISOString(),
-      product.id
-    );
+    const saleProfileId = hasSale
+      ? resolveProfile(body.tax_profile_id, 'SALE', 'article de vente')
+      : product.tax_profile_id;
+    const purchaseProfileId = hasPurchase
+      ? resolveProfile(body.purchase_tax_profile_id, 'PURCHASE', 'article d’achat')
+      : product.purchase_tax_profile_id;
+
+    db.prepare(`
+      UPDATE products
+      SET tax_profile_id = ?, purchase_tax_profile_id = ?, updated_at = ?
+      WHERE id = ?
+    `).run(saleProfileId, purchaseProfileId, new Date().toISOString(), product.id);
 
     const updated = db
-      .prepare('SELECT id, name, tax_profile_id FROM products WHERE id = ?')
+      .prepare('SELECT id, name, tax_profile_id, purchase_tax_profile_id FROM products WHERE id = ?')
       .get(product.id);
     auditTax(
       req,
       'PRODUCT_TAX_PROFILE_ASSIGNED',
       'PRODUCT',
       product.id,
-      { tax_profile_id: product.tax_profile_id },
-      { tax_profile_id: profileId }
+      { tax_profile_id: product.tax_profile_id, purchase_tax_profile_id: product.purchase_tax_profile_id },
+      { tax_profile_id: saleProfileId, purchase_tax_profile_id: purchaseProfileId }
     );
     res.json(updated);
   } catch (err: any) {
-    fail(res, 400, err.message || 'Erreur lors de l’assignation du profil fiscal.');
+    fail(res, err.status || 400, err.message || 'Erreur lors de l’assignation du profil fiscal.');
   }
 });
 

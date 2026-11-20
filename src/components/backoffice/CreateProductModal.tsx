@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Package, AlertCircle, Plus, Edit2, Trash2, Camera, Upload, Image as ImageIcon, BookOpen, FlaskConical } from 'lucide-react';
-import type { Product, ProductFamily, Formulation, ContainerType, PackSize, ProductPackagingItem } from '../../types/index.js';
+import type { Product, ProductFamily, Formulation, ContainerType, PackSize, ProductPackagingItem, TaxProfile } from '../../types/index.js';
 import { formatMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
@@ -90,6 +90,8 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   const [stockQuantity, setStockQuantity] = useState('0');
   const [lowStockThreshold, setLowStockThreshold] = useState('5');
   const [containerTypeId, setContainerTypeId] = useState('');
+  const [purchaseTaxProfileId, setPurchaseTaxProfileId] = useState('');
+  const [purchaseTaxProfiles, setPurchaseTaxProfiles] = useState<TaxProfile[]>([]);
   const [imageUrl, setImageUrl] = useState<string>('');
   const [imageUploading, setImageUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -240,6 +242,22 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
     setWholesalePrice(rounded.toFixed(3));
   };
 
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    fetch('/api/tax/profiles?applies_to=PURCHASE&active=1')
+      .then(res => (res.ok ? res.json() : []))
+      .then((data: TaxProfile[]) => {
+        if (!cancelled) setPurchaseTaxProfiles(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!cancelled) setPurchaseTaxProfiles([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
   // Sync fields when editing
   useEffect(() => {
     if (familyToEdit) {
@@ -276,6 +294,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       setStockQuantity(String(productToEdit.stock_quantity ?? 0));
       setLowStockThreshold(String(productToEdit.low_stock_threshold ?? 5));
       setContainerTypeId(productToEdit.container_type_id || '');
+      setPurchaseTaxProfileId(productToEdit.purchase_tax_profile_id || '');
       setSelectedFamilyId(productToEdit.family_id || '');
       setSkuActive(productToEdit.active !== 0);
       setImageUrl(productToEdit.image_url || '');
@@ -337,6 +356,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       setStockQuantity('0');
       setLowStockThreshold('5');
       setContainerTypeId('');
+      setPurchaseTaxProfileId('');
       setFamilyActive(true);
       setSkuActive(true);
       setExistingPacks([]);
@@ -646,6 +666,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
             stock_quantity: parseFloat(stockQuantity) || 0,
             low_stock_threshold: parseFloat(lowStockThreshold) || 5,
             container_type_id: containerTypeId || null,
+            purchase_tax_profile_id: purchaseTaxProfileId || null,
             image_url: imageUrl || null,
             active: skuActive ? 1 : 0
           })
@@ -719,6 +740,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
           stock_quantity: parseFloat(stockQuantity) || 0,
           low_stock_threshold: parseFloat(lowStockThreshold) || 5,
           container_type_id: containerTypeId || null,
+          purchase_tax_profile_id: purchaseTaxProfileId || null,
           image_url: imageUrl || null,
           packaging_items: isManufactured && packagingLines.length > 0 ? packagingLines.map(l => ({
             material_id: l.material_id,
@@ -1634,6 +1656,27 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     </select>
                   </div>
                 )}
+
+                <div className="col-span-2">
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Profil fiscal d'achat
+                  </label>
+                  <select
+                    value={purchaseTaxProfileId}
+                    onChange={e => setPurchaseTaxProfileId(e.target.value)}
+                    className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary outline-none bg-surface-container text-on-surface"
+                  >
+                    <option value="" className="bg-surface-container text-on-surface">Automatique (fournisseur / boutique)</option>
+                    {purchaseTaxProfiles.map(profile => (
+                      <option key={profile.id} value={profile.id} className="bg-surface-container text-on-surface">
+                        {profile.label} ({profile.code})
+                      </option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-[10px] text-on-surface-variant">
+                    S'applique aux réceptions de cet article, avant le profil du fournisseur.
+                  </p>
+                </div>
 
                 {/* Packs & Multipliers Repeater */}
                 <div className="col-span-2 pt-3 border-t border-surface-container-highest/60">

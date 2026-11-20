@@ -67,6 +67,59 @@ describe('WithholdingView TEJ export', () => {
     });
   });
 
+  it('auto-fills the RS7 rate from the selected TEJ operation code', async () => {
+    render(<WithholdingView customers={[]} suppliers={[]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Nouveau Certificat/i }));
+    const directionSelect = (screen.getAllByRole('combobox') as HTMLSelectElement[]).find(
+      select => [...select.options].some(option => option.value === 'FOURNISSEUR')
+    );
+    expect(directionSelect).toBeTruthy();
+    fireEvent.change(directionSelect!, { target: { value: 'FOURNISSEUR' } });
+
+    const codeSelect = (await screen.findAllByRole('combobox') as HTMLSelectElement[]).find(
+      select => [...select.options].some(option => option.value === 'RS7_000002')
+    ) as HTMLSelectElement;
+    const rateSelect = (screen.getAllByRole('combobox') as HTMLSelectElement[]).find(
+      select => [...select.options].some(option => option.value === '0.5')
+    ) as HTMLSelectElement;
+    expect(codeSelect).toBeTruthy();
+    expect(rateSelect).toBeTruthy();
+
+    fireEvent.change(codeSelect, { target: { value: 'RS7_000002' } });
+    expect(rateSelect.value).toBe('1');
+
+    fireEvent.change(codeSelect, { target: { value: 'RS7_000003' } });
+    expect(rateSelect.value).toBe('0.5');
+
+    fireEvent.change(codeSelect, { target: { value: 'RS7_000006' } });
+    expect(rateSelect.value).toBe('0');
+
+    fireEvent.change(codeSelect, { target: { value: 'RS7_000001' } });
+    expect(rateSelect.value).toBe('1.5');
+  });
+
+  it('derives the PP/PM category from the full matricule fiscal', async () => {
+    render(<WithholdingView customers={[]} suppliers={[]} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Nouveau Certificat/i }));
+    const mfInput = screen.getByPlaceholderText(/1168830\/P\/A\/M\/000/i);
+    const categorySelect = (screen.getAllByRole('combobox') as HTMLSelectElement[]).find(
+      select => [...select.options].some(option => option.value === 'PM') &&
+        [...select.options].some(option => option.value === 'PP')
+    );
+    expect(categorySelect).toBeTruthy();
+    expect(categorySelect!.value).toBe('');
+
+    fireEvent.change(mfInput, { target: { value: '1168830/P/A/M/000' } });
+    expect(categorySelect!.value).toBe('PM');
+    expect(screen.getByText(/catégorie M → PM/i)).toBeTruthy();
+
+    fireEvent.change(mfInput, { target: { value: '1168830/P/A/C/000' } });
+    expect(categorySelect!.value).toBe('PP');
+    expect(screen.getByText(/catégorie C → PP/i)).toBeTruthy();
+  });
+
   it('opens the TEJ certificate editor with the stored fields', async () => {
     global.fetch = vi.fn(async (url: string) => {
       if (url === '/api/withholding') {

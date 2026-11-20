@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, FlaskConical, AlertCircle } from 'lucide-react';
-import type { Supplier, RawMaterial } from '../../types/index.js';
+import type { Supplier, RawMaterial, TaxProfile } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 
 interface CreateMaterialModalProps {
@@ -49,6 +49,8 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
   const [latestPurchaseCost, setLatestPurchaseCost] = useState('0.000');
   const [lowStockThreshold, setLowStockThreshold] = useState('10');
   const [supplierId, setSupplierId] = useState('');
+  const [purchaseTaxProfileId, setPurchaseTaxProfileId] = useState('');
+  const [purchaseTaxProfiles, setPurchaseTaxProfiles] = useState<TaxProfile[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -75,6 +77,7 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
         setLatestPurchaseCost(String(materialToEdit.latest_purchase_cost ?? materialToEdit.current_cost_per_unit ?? '0.000'));
         setLowStockThreshold(String(materialToEdit.low_stock_threshold ?? 10));
         setSupplierId(materialToEdit.latest_supplier_id || '');
+        setPurchaseTaxProfileId(materialToEdit.purchase_tax_profile_id || '');
       } else {
         setName('');
         setCategory('surfactant');
@@ -84,7 +87,21 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
         setLatestPurchaseCost('0.000');
         setLowStockThreshold('10');
         setSupplierId('');
+        setPurchaseTaxProfileId('');
       }
+
+      let cancelled = false;
+      fetch('/api/tax/profiles?applies_to=PURCHASE&active=1')
+        .then(res => (res.ok ? res.json() : []))
+        .then((data: TaxProfile[]) => {
+          if (!cancelled) setPurchaseTaxProfiles(Array.isArray(data) ? data : []);
+        })
+        .catch(() => {
+          if (!cancelled) setPurchaseTaxProfiles([]);
+        });
+      return () => {
+        cancelled = true;
+      };
     }
   }, [isOpen, materialToEdit]);
 
@@ -116,7 +133,8 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
             unit: unit.trim(),
             low_stock_threshold: parseFloat(lowStockThreshold) || 0,
             latest_purchase_cost: parseFloat(latestPurchaseCost) || 0,
-            latest_supplier_id: supplierId || null
+            latest_supplier_id: supplierId || null,
+            purchase_tax_profile_id: purchaseTaxProfileId || null
           }
         : {
             name: finalName,
@@ -125,7 +143,8 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
             stock_quantity: parseFloat(stockQuantity) || 0,
             latest_purchase_cost: parseFloat(latestPurchaseCost) || 0,
             low_stock_threshold: parseFloat(lowStockThreshold) || 0,
-            latest_supplier_id: supplierId || null
+            latest_supplier_id: supplierId || null,
+            purchase_tax_profile_id: purchaseTaxProfileId || null
           };
 
       const res = await fetch(url, {
@@ -315,6 +334,27 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
                 <option key={s.id} value={s.id} className="bg-surface-container text-on-surface">{s.name}</option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-on-surface-variant mb-1">
+              Profil fiscal d'achat
+            </label>
+            <select
+              value={purchaseTaxProfileId}
+              onChange={e => setPurchaseTaxProfileId(e.target.value)}
+              className="w-full text-xs font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
+            >
+              <option value="" className="bg-surface-container text-on-surface">Automatique (fournisseur / boutique)</option>
+              {purchaseTaxProfiles.map(profile => (
+                <option key={profile.id} value={profile.id} className="bg-surface-container text-on-surface">
+                  {profile.label} ({profile.code})
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[10px] text-on-surface-variant">
+              S'applique aux réceptions de cette matière, avant le profil du fournisseur.
+            </p>
           </div>
           </div>
 

@@ -8,7 +8,8 @@ import { businessDateKey } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { requireFinitePositive, requireFiniteNonNegative, requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
-import { computePurchaseTax, TaxCalculationError } from '../services/taxService.js';
+import { computePurchaseTax, normalizePurchaseTaxProfileId, TaxCalculationError } from '../services/taxService.js';
+import { isTejOperationCode } from '../../shared/tejOperations.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { createPurchaseReturn, PurchaseReturnError } from '../services/purchaseReturnService.js';
 import { applySupplierCredit, SupplierCreditError } from '../services/supplierCreditService.js';
@@ -18,6 +19,75 @@ import { getShopSettingsFromDb } from './settings.js';
 export const suppliersRouter = Router();
 export const purchasesRouter = Router();
 suppliersRouter.use('/purchases', purchasesRouter);
+
+const TEJ_BENEFICIARY_ID_TYPES = ['MF', 'CIN', 'PASSPORT', 'RESIDENCE', 'OTHER'];
+const TEJ_BENEFICIARY_CATEGORIES = ['PP', 'PM'];
+
+/**
+ * Validates the supplier-level TEJ defaults. Returns only the fields present in
+ * the request so PUT can leave unspecified columns untouched.
+ */
+function normalizeSupplierTejInput(body: any): Record<string, any> {
+  const result: Record<string, any> = {};
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(body, key);
+
+  if (has('beneficiary_category')) {
+    const raw = body.beneficiary_category;
+    const value = raw === null || raw === '' ? null : String(raw).trim().toUpperCase();
+    if (value !== null && !TEJ_BENEFICIARY_CATEGORIES.includes(value)) {
+      throw new Error('La catégorie TEJ doit être PP ou PM.');
+    }
+    result.beneficiary_category = value;
+  }
+  if (has('beneficiary_id_type')) {
+    const raw = body.beneficiary_id_type;
+    const value = raw === null || raw === '' ? 'MF' : String(raw).trim().toUpperCase();
+    if (!TEJ_BENEFICIARY_ID_TYPES.includes(value)) {
+      throw new Error('Type d’identifiant TEJ invalide.');
+    }
+    result.beneficiary_id_type = value;
+  }
+  if (has('beneficiary_resident')) {
+    const value = Number(body.beneficiary_resident);
+    if (value !== 0 && value !== 1) {
+      throw new Error('L’indicateur de résidence TEJ doit être 0 ou 1.');
+    }
+    result.beneficiary_resident = value;
+  }
+  if (has('beneficiary_country')) {
+    const raw = body.beneficiary_country;
+    const value = raw === null || raw === '' ? null : String(raw).trim().toUpperCase();
+    if (value !== null && !/^[A-Z]{2,3}$/.test(value)) {
+      throw new Error('Le pays TEJ doit être un code ISO (ex: TN).');
+    }
+    result.beneficiary_country = value;
+  }
+  if (has('beneficiary_activity')) {
+    const raw = body.beneficiary_activity;
+    result.beneficiary_activity = raw === null || raw === '' ? null : String(raw).trim();
+  }
+  if (has('beneficiary_phone')) {
+    const raw = body.beneficiary_phone;
+    result.beneficiary_phone = raw === null || raw === '' ? null : String(raw).trim();
+  }
+  if (has('beneficiary_birth_date')) {
+    const raw = body.beneficiary_birth_date;
+    const value = raw === null || raw === '' ? null : String(raw).trim();
+    if (value !== null && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      throw new Error('Date de naissance TEJ invalide (AAAA-MM-JJ).');
+    }
+    result.beneficiary_birth_date = value;
+  }
+  if (has('default_tej_operation_code')) {
+    const raw = body.default_tej_operation_code;
+    const value = raw === null || raw === '' ? null : String(raw).trim().toUpperCase();
+    if (value !== null && !isTejOperationCode(value)) {
+      throw new Error('Code d’opération TEJ inconnu.');
+    }
+    result.default_tej_operation_code = value;
+  }
+  return result;
+}
 
 function generatePurchaseNumber(db: any): string {
   const dateStr = businessDateKey();
@@ -107,7 +177,22 @@ suppliersRouter.get('/:id', (req: Request, res: Response) => {
 
 // POST /api/suppliers - create supplier
 suppliersRouter.post('/', (req: Request, res: Response) => {
-  const { name, phone = null, address = null, matricule_fiscal = null, email = null } = req.body;
+  const {
+    name,
+    phone = null,
+    address = null,
+    matricule_fiscal = null,
+    email = null,
+    default_purchase_tax_profile_id = null
+  } = req.body;
+
+  let tejFields: Record<string, any>;
+  try {
+    tejFields = normalizeSupplierTejInput(req.body);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+    return;
+  }
 
   if (!name) {
     res.status(400).json({ error: 'Supplier name is required.' });
@@ -115,12 +200,31 @@ suppliersRouter.post('/', (req: Request, res: Response) => {
   }
 
   const db = getDb();
+  let purchaseProfileId: string | null;
+  try {
+    purchaseProfileId = normalizePurchaseTaxProfileId(
+      db,
+      default_purchase_tax_profile_id,
+      'profil fiscal d’achat du fournisseur'
+    );
+  } catch (err: any) {
+    res.status(err.status || 400).json({ error: err.message });
+    return;
+  }
+
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
   db.prepare(`
-    INSERT INTO suppliers (id, name, phone, address, matricule_fiscal, email, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO suppliers (
+      id, name, phone, address, matricule_fiscal, email,
+      default_purchase_tax_profile_id,
+      beneficiary_category, beneficiary_id_type, beneficiary_resident,
+      beneficiary_country, beneficiary_activity, beneficiary_phone,
+      beneficiary_birth_date, default_tej_operation_code,
+      created_at, updated_at
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     name.trim(),
@@ -128,6 +232,15 @@ suppliersRouter.post('/', (req: Request, res: Response) => {
     address ? String(address).trim() : null,
     matricule_fiscal ? String(matricule_fiscal).trim() : null,
     email ? String(email).trim() : null,
+    purchaseProfileId,
+    tejFields.beneficiary_category ?? null,
+    tejFields.beneficiary_id_type ?? 'MF',
+    tejFields.beneficiary_resident ?? 1,
+    tejFields.beneficiary_country ?? null,
+    tejFields.beneficiary_activity ?? null,
+    tejFields.beneficiary_phone ?? null,
+    tejFields.beneficiary_birth_date ?? null,
+    tejFields.default_tej_operation_code ?? null,
     now,
     now
   );
@@ -138,13 +251,35 @@ suppliersRouter.post('/', (req: Request, res: Response) => {
 
 // PUT /api/suppliers/:id - update supplier
 suppliersRouter.put('/:id', (req: Request, res: Response) => {
-  const { name, phone, address, matricule_fiscal, email } = req.body;
+  const { name, phone, address, matricule_fiscal, email, default_purchase_tax_profile_id } = req.body;
   const db = getDb();
 
   const existing: any = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(req.params.id);
   if (!existing) {
     res.status(404).json({ error: 'Supplier not found' });
     return;
+  }
+
+  let tejFields: Record<string, any>;
+  try {
+    tejFields = normalizeSupplierTejInput(req.body);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+    return;
+  }
+
+  let purchaseProfileId: string | null | undefined;
+  if (default_purchase_tax_profile_id !== undefined) {
+    try {
+      purchaseProfileId = normalizePurchaseTaxProfileId(
+        db,
+        default_purchase_tax_profile_id,
+        'profil fiscal d’achat du fournisseur'
+      );
+    } catch (err: any) {
+      res.status(err.status || 400).json({ error: err.message });
+      return;
+    }
   }
 
   const now = new Date().toISOString();
@@ -155,6 +290,7 @@ suppliersRouter.put('/:id', (req: Request, res: Response) => {
         address = ?,
         matricule_fiscal = ?,
         email = ?,
+        default_purchase_tax_profile_id = CASE WHEN ? = 1 THEN ? ELSE default_purchase_tax_profile_id END,
         updated_at = ?
     WHERE id = ?
   `).run(
@@ -163,9 +299,21 @@ suppliersRouter.put('/:id', (req: Request, res: Response) => {
     address !== undefined ? (address ? String(address).trim() : null) : existing.address,
     matricule_fiscal !== undefined ? (matricule_fiscal ? String(matricule_fiscal).trim() : null) : existing.matricule_fiscal,
     email !== undefined ? (email ? String(email).trim() : null) : existing.email,
+    purchaseProfileId !== undefined ? 1 : 0,
+    purchaseProfileId ?? null,
     now,
     req.params.id
   );
+
+  const tejKeys = Object.keys(tejFields);
+  if (tejKeys.length > 0) {
+    const sets = tejKeys.map(key => `${key} = ?`).join(', ');
+    db.prepare(`UPDATE suppliers SET ${sets}, updated_at = ? WHERE id = ?`).run(
+      ...tejKeys.map(key => tejFields[key]),
+      now,
+      req.params.id
+    );
+  }
 
   const updated = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(req.params.id);
   res.json(updated);
@@ -331,6 +479,13 @@ suppliersRouter.get('/:id/statement', (req: Request, res: Response) => {
       SELECT id, return_number as reference, date, total_ttc, reason, created_at
       FROM purchase_returns WHERE supplier_id = ?
     `).all(req.params.id) as any[];
+    const withholdings = db.prepare(`
+      SELECT a.id, a.date, a.amount, a.created_at,
+        c.certificate_number as reference, c.party_name
+      FROM supplier_withholding_allocations a
+      JOIN withholding_certificates c ON c.id = a.certificate_id
+      WHERE a.supplier_id = ? AND a.reversed_at IS NULL
+    `).all(req.params.id) as any[];
 
     const paidAtPurchase = purchases.filter(row => row.payment_status === 'PAID');
     const entries: any[] = [
@@ -373,9 +528,19 @@ suppliersRouter.get('/:id/statement', (req: Request, res: Response) => {
         debit: 0,
         credit: round3(Number(row.total_ttc) || 0),
         created_at: row.created_at
+      })),
+      ...withholdings.map(row => ({
+        id: row.id,
+        entry_type: 'WITHHOLDING',
+        reference: row.reference,
+        date: row.date,
+        description: `Retenue à la source — ${row.party_name}`,
+        debit: 0,
+        credit: round3(Number(row.amount) || 0),
+        created_at: row.created_at
       }))
     ].sort((a, b) => {
-      const dateCompare = String(a.date).localeCompare(String(b.date));
+      const dateCompare = String(a.date).slice(0, 10).localeCompare(String(b.date).slice(0, 10));
       return dateCompare !== 0 ? dateCompare : String(a.created_at).localeCompare(String(b.created_at));
     });
 
@@ -413,6 +578,9 @@ suppliersRouter.get('/:id/statement', (req: Request, res: Response) => {
           paidAtPurchase.reduce((sum, row) => sum + (Number(row.total_amount) || 0), 0)
         ),
         return_total: round3(returns.reduce((sum, row) => sum + (Number(row.total_ttc) || 0), 0)),
+        withholding_total: round3(
+          withholdings.reduce((sum, row) => sum + (Number(row.amount) || 0), 0)
+        ),
         total_debit: totalDebit,
         total_credit: totalCredit,
         document_net: documentNet,
@@ -502,7 +670,12 @@ purchasesRouter.get('/', (req: Request, res: Response) => {
         WHEN sdt.id IS NOT NULL THEN sdt.remaining_amount
         ELSE p.total_amount
       END as debt_amount,
-      COALESCE((SELECT SUM(pr.total_ttc) FROM purchase_returns pr WHERE pr.purchase_id = p.id), 0) as returned_total
+      COALESCE((SELECT SUM(pr.total_ttc) FROM purchase_returns pr WHERE pr.purchase_id = p.id), 0) as returned_total,
+      COALESCE((
+        SELECT SUM(swa.amount)
+        FROM supplier_withholding_allocations swa
+        WHERE swa.purchase_id = p.id AND swa.reversed_at IS NULL
+      ), 0) as withholding_amount
     FROM purchases p
     JOIN suppliers s ON p.supplier_id = s.id
     LEFT JOIN supplier_debt_tickets sdt ON sdt.purchase_id = p.id
@@ -533,7 +706,12 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
         WHEN sdt.id IS NOT NULL THEN sdt.remaining_amount
         ELSE p.total_amount
       END as debt_amount,
-      COALESCE((SELECT SUM(pr.total_ttc) FROM purchase_returns pr WHERE pr.purchase_id = p.id), 0) as returned_total
+      COALESCE((SELECT SUM(pr.total_ttc) FROM purchase_returns pr WHERE pr.purchase_id = p.id), 0) as returned_total,
+      COALESCE((
+        SELECT SUM(swa.amount)
+        FROM supplier_withholding_allocations swa
+        WHERE swa.purchase_id = p.id AND swa.reversed_at IS NULL
+      ), 0) as withholding_amount
     FROM purchases p
     JOIN suppliers s ON p.supplier_id = s.id
     LEFT JOIN supplier_debt_tickets sdt ON sdt.purchase_id = p.id
@@ -650,7 +828,9 @@ purchasesRouter.post('/:id/returns', (req: Request, res: Response) => {
 purchasesRouter.post('/', (req: Request, res: Response) => {
   const {
     supplier_id,
+    supplier_invoice_number = null,
     date: rawDate = new Date().toISOString(),
+    payment_date = null,
     notes = '',
     items = [],
     payment_method = 'CASH',
@@ -666,6 +846,18 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
   let date: string;
   try {
     date = requirePastTimestamp(rawDate, "date de l'achat") ?? new Date().toISOString();
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+    return;
+  }
+
+  let paymentDate: string;
+  try {
+    paymentDate = requirePastTimestamp(payment_date ?? date, 'date de paiement') ?? date;
+    if (paymentDate.slice(0, 10) < date.slice(0, 10)) {
+      res.status(400).json({ error: 'La date de paiement ne peut pas précéder la date d’achat.' });
+      return;
+    }
   } catch (err: any) {
     res.status(400).json({ error: err.message });
     return;
@@ -730,6 +922,23 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       return;
     }
 
+    // Line override > item default > purchase header > supplier default > shop default.
+    // The header profile is applied by computePurchaseTax when a line has no profile.
+    let itemProfileId = item.tax_profile_id !== undefined && item.tax_profile_id !== null
+      ? String(item.tax_profile_id).trim() || null
+      : null;
+    if (!itemProfileId) {
+      const itemId = itemType === 'RAW_MATERIAL' ? item.material_id : item.product_id;
+      const table = itemType === 'RAW_MATERIAL' ? 'raw_materials' : 'products';
+      const defaultRow: any = itemId
+        ? db.prepare(`SELECT purchase_tax_profile_id FROM ${table} WHERE id = ?`).get(itemId)
+        : null;
+      itemProfileId = defaultRow?.purchase_tax_profile_id || null;
+    }
+    if (!itemProfileId && req.body.tax_profile_id === undefined) {
+      itemProfileId = supplier.default_purchase_tax_profile_id || null;
+    }
+
     totalAmount = addMoney(totalAmount, lineTotal);
     processedItems.push({
       ...item,
@@ -737,7 +946,8 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       quantity: qty,
       unit_cost: unitCost,
       total_cost: lineTotal,
-      line_total: lineTotal
+      line_total: lineTotal,
+      tax_profile_id: itemProfileId
     });
   }
 
@@ -746,7 +956,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     const requestedProfileId = req.body.tax_profile_id;
     const taxProfileOverride =
       requestedProfileId === undefined
-        ? undefined
+        ? (supplier.default_purchase_tax_profile_id || undefined)
         : String(requestedProfileId).trim() || null;
     purchaseTax = computePurchaseTax(
       db,
@@ -839,7 +1049,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     // 1. Insert purchase record with multi-tender support
     db.prepare(`
       INSERT INTO purchases (
-        id, purchase_number, supplier_id, date, total_amount,
+        id, purchase_number, supplier_id, supplier_invoice_number, date, payment_date, total_amount,
         subtotal_ht, tva_amount, other_tax_amount, tax_amount,
         recoverable_tax_amount, non_recoverable_tax_amount,
         tax_profile_id, tax_breakdown_json,
@@ -848,12 +1058,14 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
         check_number, check_bank, traite_number, traite_bank, traite_due_date,
         transfer_reference, transfer_bank
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       purchaseId,
       purchaseNumber,
       supplier_id,
+      supplier_invoice_number ? String(supplier_invoice_number).trim() : null,
       date,
+      paymentDate,
       totalAmount,
       purchaseTax.subtotal_ht,
       purchaseTax.tva_amount,
@@ -884,9 +1096,10 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       INSERT INTO purchase_items (
         id, purchase_id, item_type, material_id, product_id, quantity,
         unit_cost, total_cost, subtotal_ht, tva_amount, other_tax_amount,
-        tax_total, non_recoverable_tax_total, line_total_ttc, tax_breakdown_json
+        tax_total, non_recoverable_tax_total, line_total_ttc, tax_breakdown_json,
+        tax_profile_id
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
@@ -906,7 +1119,8 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
         item.tax_total,
         item.non_recoverable_tax_total,
         item.line_total_ttc,
-        item.tax_breakdown_json
+        item.tax_breakdown_json,
+        item.tax_profile_id || null
       );
 
       if (item.item_type === 'RAW_MATERIAL') {
@@ -1096,7 +1310,9 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     id: purchaseId,
     purchase_number: purchaseNumber,
     supplier_id,
+    supplier_invoice_number: supplier_invoice_number ? String(supplier_invoice_number).trim() : null,
     date,
+    payment_date: paymentDate,
     total_amount: totalAmount,
     subtotal_ht: purchaseTax.subtotal_ht,
     tva_amount: purchaseTax.tva_amount,
@@ -1116,7 +1332,9 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       id: purchaseId,
       purchase_number: purchaseNumber,
       supplier_id,
+      supplier_invoice_number: supplier_invoice_number ? String(supplier_invoice_number).trim() : null,
       date,
+      payment_date: paymentDate,
       total_amount: totalAmount,
       subtotal_ht: purchaseTax.subtotal_ht,
       tva_amount: purchaseTax.tva_amount,

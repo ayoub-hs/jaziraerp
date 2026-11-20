@@ -27,6 +27,8 @@ export interface PurchaseLineItem {
   item_id: string;
   quantity: number;
   unit_cost: number;
+  /** Explicit line override. Empty means item default, then the purchase profile. */
+  tax_profile_id?: string | null;
 }
 
 interface CreatePurchaseModalProps {
@@ -50,7 +52,9 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
 }) => {
   const [supplierId, setSupplierId] = useState('');
   const [purchaseDate, setPurchaseDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [notes, setNotes] = useState('');
+  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [paymentDateTouched, setPaymentDateTouched] = useState(false);
+  const [supplierInvoiceNumber, setSupplierInvoiceNumber] = useState('');
   
   // Payment Mode & Multi-Tender States
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CHEQUE' | 'TRAITE' | 'VIREMENT' | 'CREDIT' | 'SPLIT'>('CASH');
@@ -77,14 +81,20 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       item_type: 'RAW_MATERIAL',
       item_id: '',
       quantity: 1,
-      unit_cost: 0
+      unit_cost: 0,
+      tax_profile_id: ''
     }
   ]);
   const [taxProfiles, setTaxProfiles] = useState<TaxProfile[]>([]);
   const [taxProfileId, setTaxProfileId] = useState('');
+  const [shopDefaultTaxProfileId, setShopDefaultTaxProfileId] = useState('');
   const [taxLoading, setTaxLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [createdPurchase, setCreatedPurchase] = useState<any | null>(null);
+  const [rsCertificate, setRsCertificate] = useState<any | null>(null);
+  const [rsError, setRsError] = useState<string | null>(null);
+  const [generatingRs, setGeneratingRs] = useState(false);
 
   useBackButton(() => {
     onClose();
@@ -95,9 +105,15 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setError(null);
+      setCreatedPurchase(null);
+      setRsCertificate(null);
+      setRsError(null);
+      setGeneratingRs(false);
       setSupplierId(initialSupplierId || (suppliers.length > 0 ? suppliers[0].id : ''));
       setPurchaseDate(new Date().toISOString().slice(0, 10));
-      setNotes('');
+      setPaymentDate(new Date().toISOString().slice(0, 10));
+      setPaymentDateTouched(false);
+      setSupplierInvoiceNumber('');
       setPaymentMethod('CASH');
       setCashPaid(0);
       setCheckPaid(0);
@@ -122,7 +138,8 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
           item_type: 'RAW_MATERIAL',
           item_id: firstMat ? firstMat.id : '',
           quantity: 1,
-          unit_cost: firstMat ? (firstMat.latest_purchase_cost || 0) : 0
+          unit_cost: firstMat ? (firstMat.latest_purchase_cost || 0) : 0,
+          tax_profile_id: ''
         }
       ]);
     }
@@ -152,6 +169,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         }
         if (cancelled) return;
         setTaxProfiles(profiles);
+        setShopDefaultTaxProfileId(defaultId);
         const selected =
           profiles.find(profile => profile.id === defaultId)?.id ||
           profiles[0]?.id ||
@@ -173,19 +191,53 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
     };
   }, [isOpen]);
 
+  // Supplier default wins over the shop default; an explicit header choice is
+  // kept until the supplier changes.
+  useEffect(() => {
+    if (!isOpen) return;
+    const supplier = suppliers.find(item => item.id === supplierId);
+    const preferred =
+      supplier?.default_purchase_tax_profile_id ||
+      shopDefaultTaxProfileId ||
+      taxProfiles[0]?.id ||
+      '';
+    setTaxProfileId(preferred);
+  }, [isOpen, supplierId, suppliers, shopDefaultTaxProfileId, taxProfiles]);
+
+  const resolveLineProfile = (item: PurchaseLineItem): TaxProfile | null => {
+    if (item.tax_profile_id) {
+      const explicit = taxProfiles.find(profile => profile.id === item.tax_profile_id);
+      if (explicit) return explicit;
+    }
+    const master =
+      item.item_type === 'RAW_MATERIAL'
+        ? materials.find(material => material.id === item.item_id)
+        : products.find(product => product.id === item.item_id);
+    const masterProfileId = master?.purchase_tax_profile_id;
+    if (masterProfileId) {
+      const masterProfile = taxProfiles.find(profile => profile.id === masterProfileId);
+      if (masterProfile) return masterProfile;
+    }
+    return taxProfiles.find(profile => profile.id === taxProfileId) || null;
+  };
+
   const purchaseTax = useMemo(() => {
-    const profile = taxProfiles.find(item => item.id === taxProfileId);
-    const active = (profile?.components || []).filter(component => component.active !== 0);
-    const percent = active.filter(
-      component => component.calc_type !== 'FIXED' && component.price_includes === 0
+    const headerProfile = taxProfiles.find(item => item.id === taxProfileId);
+    const headerActive = (headerProfile?.components || []).filter(
+      component => component.active !== 0
     );
-    const fixed = active.filter(component => component.calc_type === 'FIXED');
+    const fixed = headerActive.filter(component => component.calc_type === 'FIXED');
 
     let subtotal = 0;
     let tva = 0;
     let other = 0;
 
     for (const item of items) {
+      const profile = resolveLineProfile(item);
+      const active = (profile?.components || []).filter(component => component.active !== 0);
+      const percent = active.filter(
+        component => component.calc_type !== 'FIXED' && component.price_includes === 0
+      );
       const lineHt = roundMoney((Number(item.quantity) || 0) * (Number(item.unit_cost) || 0));
       const line = computeLineTax(lineHt, percent, purchaseDate);
       subtotal = roundMoney(subtotal + line.net);
@@ -210,7 +262,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       other,
       total: roundMoney(subtotal + tva + other)
     };
-  }, [items, purchaseDate, taxProfileId, taxProfiles]);
+  }, [items, purchaseDate, taxProfileId, taxProfiles, materials, products]);
 
   const totalAmount = purchaseTax.total;
 
@@ -281,7 +333,8 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         item_type: 'RAW_MATERIAL',
         item_id: firstMat ? firstMat.id : '',
         quantity: 1,
-        unit_cost: firstMat ? (firstMat.latest_purchase_cost || 0) : 0
+        unit_cost: firstMat ? (firstMat.latest_purchase_cost || 0) : 0,
+        tax_profile_id: ''
       }
     ]);
   };
@@ -300,7 +353,8 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
           ...item,
           item_type: 'RAW_MATERIAL',
           item_id: mat ? mat.id : '',
-          unit_cost: mat ? (mat.latest_purchase_cost || 0) : 0
+          unit_cost: mat ? (mat.latest_purchase_cost || 0) : 0,
+          tax_profile_id: ''
         };
       } else {
         const prod = products[0];
@@ -308,7 +362,8 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
           ...item,
           item_type: 'RESALE_PRODUCT',
           item_id: prod ? prod.id : '',
-          unit_cost: prod ? (prod.cost_reference || 0) : 0
+          unit_cost: prod ? (prod.cost_reference || 0) : 0,
+          tax_profile_id: ''
         };
       }
     }));
@@ -332,9 +387,16 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       return {
         ...item,
         item_id: selectedItemId,
-        unit_cost: defaultCost
+        unit_cost: defaultCost,
+        tax_profile_id: ''
       };
     }));
+  };
+
+  const handleLineTaxProfileChange = (id: string, profileId: string) => {
+    setItems(prev => prev.map(item =>
+      item.id === id ? { ...item, tax_profile_id: profileId || '' } : item
+    ));
   };
 
   const handleQuantityChange = (id: string, qty: number) => {
@@ -386,7 +448,9 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       const payload = {
         supplier_id: supplierId,
         date: purchaseDate ? new Date(purchaseDate).toISOString() : new Date().toISOString(),
-        notes: notes.trim(),
+        payment_date: paymentDate ? new Date(paymentDate).toISOString() : undefined,
+        supplier_invoice_number: supplierInvoiceNumber.trim() || undefined,
+        notes: '',
         payment_method: paymentMethod,
         tax_profile_id: taxProfileId,
         cash_paid: Number(cashPaid) || 0,
@@ -406,7 +470,8 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
           material_id: it.item_type === 'RAW_MATERIAL' ? it.item_id : null,
           product_id: it.item_type === 'RESALE_PRODUCT' ? it.item_id : null,
           quantity: Number(it.quantity),
-          unit_cost: Number(it.unit_cost)
+          unit_cost: Number(it.unit_cost),
+          tax_profile_id: it.tax_profile_id || undefined
         }))
       };
 
@@ -421,12 +486,42 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         throw new Error(data.error || "Échec de l'enregistrement de l'achat");
       }
 
-      onSuccess();
-      onClose();
+      const created = await res.json().catch(() => null);
+      if (created?.id) {
+        setCreatedPurchase(created);
+      } else {
+        onSuccess();
+        onClose();
+      }
     } catch (err: any) {
       setError(err.message || "Erreur lors de l'enregistrement de la réception d'achat");
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleGenerateRsCertificate = async () => {
+    if (!createdPurchase?.id) return;
+    setGeneratingRs(true);
+    setRsError(null);
+    try {
+      const res = await fetch(`/api/withholding/from-purchase/${createdPurchase.id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ operation_date: paymentDate || purchaseDate })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const details = Array.isArray(data.details) && data.details.length > 0
+          ? ` ${data.details.join(' ')}`
+          : '';
+        throw new Error(`${data.error || 'Génération du certificat RS impossible.'}${details}`);
+      }
+      setRsCertificate(data);
+    } catch (err: any) {
+      setRsError(err.message || 'Génération du certificat RS impossible.');
+    } finally {
+      setGeneratingRs(false);
     }
   };
 
@@ -447,7 +542,10 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             </div>
           </div>
           <button
-            onClick={onClose}
+            onClick={() => {
+              if (createdPurchase) onSuccess();
+              onClose();
+            }}
             aria-label="Fermer"
             className="min-w-[44px] min-h-[44px] rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high flex items-center justify-center transition-colors cursor-pointer"
           >
@@ -455,6 +553,82 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
           </button>
         </div>
 
+        {createdPurchase ? (
+          <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4 text-sm">
+            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-1">
+              <div className="flex items-center gap-2 font-bold text-emerald-300">
+                <CheckCircle2 className="w-5 h-5" />
+                Achat enregistré
+              </div>
+              <p className="text-on-surface">
+                {createdPurchase.purchase_number}
+                {createdPurchase.supplier_invoice_number
+                  ? ` · Facture ${createdPurchase.supplier_invoice_number}`
+                  : ''}
+              </p>
+              <p className="font-mono text-on-surface-variant">
+                Total TTC : {Number(createdPurchase.total_amount || 0).toFixed(3)} DT
+              </p>
+            </div>
+
+            {rsCertificate ? (
+              <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-4 space-y-1">
+                <div className="font-bold text-sky-300">Certificat RS créé en brouillon</div>
+                <p className="font-mono text-on-surface">{rsCertificate.certificate_number}</p>
+                <p className="text-on-surface-variant">
+                  Retenue {Number(rsCertificate.withheld_amount || 0).toFixed(3)} DT ·
+                  Net {Number(rsCertificate.net_amount || 0).toFixed(3)} DT
+                </p>
+                <p className="text-[11px] text-on-surface-variant">
+                  Retrouvez-le dans l’onglet TEJ pour vérification avant dépôt.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-surface-container-highest/60 bg-surface-container-high/40 p-4 space-y-2">
+                <p className="font-bold text-on-surface">Certificat de retenue à la source</p>
+                <p className="text-xs text-on-surface-variant">
+                  Génère un brouillon TEJ à partir de cette facture et des valeurs TEJ de la fiche fournisseur.
+                </p>
+                <div>
+                  <label className="font-bold text-on-surface-variant block mb-1">Date de paiement / opération</label>
+                  <DateInput
+                    value={paymentDate}
+                    onChange={value => setPaymentDate(value)}
+                    valueFormat="ISO"
+                    className="w-full min-h-[44px]"
+                  />
+                </div>
+                {rsError && (
+                  <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-xs text-rose-300">
+                    {rsError}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void handleGenerateRsCertificate()}
+                  disabled={generatingRs}
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold"
+                >
+                  <FileCheck2 className="w-4 h-4" />
+                  {generatingRs ? 'Génération...' : 'Générer le certificat RS'}
+                </button>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-surface-container-highest/60">
+              <button
+                type="button"
+                onClick={() => {
+                  onSuccess();
+                  onClose();
+                }}
+                className="min-h-[44px] px-4 rounded-xl bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 text-xs font-bold text-on-surface"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4 text-xs">
           {error && (
@@ -492,7 +666,10 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
               <DateInput
                 required
                 value={purchaseDate}
-                onChange={setPurchaseDate}
+                onChange={value => {
+                  setPurchaseDate(value);
+                  if (!paymentDateTouched) setPaymentDate(value);
+                }}
                 valueFormat="ISO"
                 className="w-full min-h-[44px]"
               />
@@ -503,10 +680,30 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
               <input
                 type="text"
                 placeholder="ex: Facture #8841"
-                value={notes}
-                onChange={e => setNotes(e.target.value)}
+                value={supplierInvoiceNumber}
+                onChange={e => setSupplierInvoiceNumber(e.target.value)}
                 className="w-full px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 rounded-xl text-xs text-on-surface focus:ring-1 focus:ring-primary focus:outline-none min-h-[44px]"
               />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label className="font-bold text-on-surface-variant block mb-1">
+                Date de paiement
+              </label>
+              <DateInput
+                value={paymentDate}
+                onChange={value => {
+                  setPaymentDate(value);
+                  setPaymentDateTouched(true);
+                }}
+                valueFormat="ISO"
+                className="w-full min-h-[44px]"
+              />
+              <p className="mt-1 text-[10px] text-on-surface-variant">
+                Par défaut la date d'achat. Utilisée comme date d'opération du certificat RS.
+              </p>
             </div>
           </div>
 
@@ -540,7 +737,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-surface-container-highest/40 bg-surface-container">
-                    {items.map((item) => {
+                    {items.map((item, itemIndex) => {
                       const lineTotal = (Number(item.quantity) || 0) * (Number(item.unit_cost) || 0);
 
                       return (
@@ -584,6 +781,19 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                                 ))}
                               </select>
                             )}
+                            <select
+                              aria-label={`Profil fiscal de la ligne ${itemIndex + 1}`}
+                              value={item.tax_profile_id || ''}
+                              onChange={e => handleLineTaxProfileChange(item.id, e.target.value)}
+                              className="mt-1 w-full px-2 py-1 border border-surface-container-highest/60 rounded-lg text-[10px] font-semibold text-on-surface-variant bg-surface-container-high/70"
+                            >
+                              <option value="">Profil automatique (article / achat)</option>
+                              {taxProfiles.map(profile => (
+                                <option key={profile.id} value={profile.id}>
+                                  {profile.code} — {profile.label}
+                                </option>
+                              ))}
+                            </select>
                           </td>
 
                           <td className="p-2">
@@ -1038,6 +1248,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

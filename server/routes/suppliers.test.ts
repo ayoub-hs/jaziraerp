@@ -512,4 +512,355 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     expect(material.latest_purchase_cost).toBe(10.000);
     resetTestDb();
   });
+
+  it('applies supplier, item and line purchase tax profiles with deterministic precedence', async () => {
+    const appDb = resetTestDb();
+    appDb.prepare(`
+      INSERT INTO suppliers (id, name, created_at, updated_at)
+      VALUES ('sup-pref', 'Supplier Pref', '2026-01-01', '2026-01-01')
+    `).run();
+    appDb.prepare(`
+      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
+      VALUES ('mat-pref', 'Material Pref', 'solvent', 'L', 0, 0, '2026-01-01', '2026-01-01')
+    `).run();
+    appDb.prepare(`
+      INSERT INTO products (id, name, stock_quantity, cost_reference, retail_price, wholesale_price, created_at, updated_at)
+      VALUES ('prod-pref', 'Product Pref', 0, 0, 20, 15, '2026-01-01', '2026-01-01')
+    `).run();
+
+    addPurchaseTaxComponent(appDb, 'pc-pref-19', 'TVA_19_PREF', 'VAT', {
+      rate: 19,
+      recoverable: 1
+    });
+    addPurchaseTaxComponent(appDb, 'pc-pref-5', 'TVA_5_PREF', 'VAT', {
+      rate: 5,
+      recoverable: 1
+    });
+    addPurchaseTaxProfile(appDb, 'pp-pref-19', 'PURCHASE_PREF_19', ['pc-pref-19']);
+    addPurchaseTaxProfile(appDb, 'pp-pref-5', 'PURCHASE_PREF_5', ['pc-pref-5']);
+    addPurchaseTaxProfile(appDb, 'pp-pref-none', 'PURCHASE_PREF_NONE', []);
+
+    appDb.prepare(`
+      UPDATE suppliers SET default_purchase_tax_profile_id = 'pp-pref-19' WHERE id = 'sup-pref'
+    `).run();
+    appDb.prepare(`
+      UPDATE products SET purchase_tax_profile_id = 'pp-pref-5' WHERE id = 'prod-pref'
+    `).run();
+    // addPurchaseTaxProfile sets the shop default as a side effect; use the
+    // neutral profile so we prove supplier/item defaults, not the shop default.
+    appDb.prepare(`
+      UPDATE settings SET value = 'pp-pref-none' WHERE key = 'default_purchase_tax_profile_id'
+    `).run();
+
+    const items = [
+      { item_type: 'RAW_MATERIAL', material_id: 'mat-pref', quantity: 2, unit_cost: 10.000 },
+      { item_type: 'RESALE_PRODUCT', product_id: 'prod-pref', quantity: 2, unit_cost: 10.000 }
+    ];
+
+    // No header and no line override: supplier default for the material,
+    // item default for the product (item wins over supplier).
+    const supplierAndItem = await request(app).post('/api/purchases').send({
+      supplier_id: 'sup-pref',
+      payment_status: 'CREDIT',
+      items
+    });
+    expect(supplierAndItem.status).toBe(201);
+    expect(supplierAndItem.body.subtotal_ht).toBe(40.000);
+    expect(supplierAndItem.body.tva_amount).toBe(4.800); // 3.800 + 1.000
+    expect(supplierAndItem.body.items[0].tax_profile_id).toBe('pp-pref-19');
+    expect(supplierAndItem.body.items[1].tax_profile_id).toBe('pp-pref-5');
+    const stored = appDb.prepare(`
+      SELECT material_id, product_id, tax_profile_id
+      FROM purchase_items WHERE purchase_id = ?
+      ORDER BY material_id IS NULL ASC
+    `).all(supplierAndItem.body.id) as any[];
+    expect(stored[0].tax_profile_id).toBe('pp-pref-19');
+    expect(stored[1].tax_profile_id).toBe('pp-pref-5');
+
+    // An explicit purchase header beats the supplier default for lines without
+    // an item default, but the product's own profile still wins.
+    const header = await request(app).post('/api/purchases').send({
+      supplier_id: 'sup-pref',
+      payment_status: 'CREDIT',
+      tax_profile_id: 'pp-pref-none',
+      items
+    });
+    expect(header.status).toBe(201);
+    expect(header.body.tva_amount).toBe(1.000);
+    expect(header.body.items[0].tax_profile_id).toBeNull();
+    expect(header.body.items[1].tax_profile_id).toBe('pp-pref-5');
+
+    // A line override beats both the item default and the header.
+    const lineOverride = await request(app).post('/api/purchases').send({
+      supplier_id: 'sup-pref',
+      payment_status: 'CREDIT',
+      tax_profile_id: 'pp-pref-none',
+      items: [
+        { ...items[0], tax_profile_id: 'pp-pref-5' },
+        items[1]
+      ]
+    });
+    expect(lineOverride.status).toBe(201);
+    expect(lineOverride.body.tva_amount).toBe(2.000);
+    expect(lineOverride.body.items[0].tax_profile_id).toBe('pp-pref-5');
+  });
+
+  it('stores purchase tax defaults on suppliers, products and materials and rejects sale profiles', async () => {
+    const appDb = resetTestDb();
+    addPurchaseTaxComponent(appDb, 'pc-api-19', 'TVA_19_API', 'VAT', {
+      rate: 19,
+      recoverable: 1
+    });
+    addPurchaseTaxProfile(appDb, 'pp-api-19', 'PURCHASE_API_19', ['pc-api-19']);
+
+    const supplier = await request(app).post('/api/suppliers').send({
+      name: 'Pref Supplier',
+      default_purchase_tax_profile_id: 'pp-api-19'
+    });
+    expect(supplier.status).toBe(201);
+    expect(supplier.body.default_purchase_tax_profile_id).toBe('pp-api-19');
+
+    const product = await request(app).post('/api/products').send({
+      name: 'Pref Product',
+      category: 'Divers',
+      type: 'RESALE',
+      retail_price: 2,
+      wholesale_price: 1,
+      purchase_tax_profile_id: 'pp-api-19'
+    });
+    expect(product.status).toBe(201);
+    expect(product.body.purchase_tax_profile_id).toBe('pp-api-19');
+
+    const material = await request(app).post('/api/materials').send({
+      name: 'Pref Material',
+      category: 'solvent',
+      unit: 'L',
+      purchase_tax_profile_id: 'pp-api-19'
+    });
+    expect(material.status).toBe(201);
+    expect(material.body.purchase_tax_profile_id).toBe('pp-api-19');
+
+    const invalidSupplier = await request(app).post('/api/suppliers').send({
+      name: 'Bad Supplier',
+      default_purchase_tax_profile_id: 'tax-profile-sale-standard'
+    });
+    expect(invalidSupplier.status).toBe(422);
+    expect(invalidSupplier.body.error).toMatch(/profil d’achat/i);
+
+    const invalidProduct = await request(app).post('/api/products').send({
+      name: 'Bad Product',
+      category: 'Divers',
+      type: 'RESALE',
+      purchase_tax_profile_id: 'tax-profile-sale-standard'
+    });
+    expect(invalidProduct.status).toBe(422);
+
+    appDb.prepare(`
+      UPDATE settings SET value = '' WHERE key = 'default_purchase_tax_profile_id'
+    `).run();
+    const deleted = await request(app).delete('/api/tax/profiles/pp-api-19');
+    expect(deleted.status).toBe(409);
+    expect(deleted.body.error).toMatch(/achats/i);
+
+    const cleared = await request(app)
+      .put(`/api/suppliers/${supplier.body.id}`)
+      .send({ default_purchase_tax_profile_id: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.default_purchase_tax_profile_id).toBeNull();
+
+    const clearedProduct = await request(app)
+      .put(`/api/products/${product.body.id}`)
+      .send({ purchase_tax_profile_id: null });
+    expect(clearedProduct.status).toBe(200);
+    expect(clearedProduct.body.purchase_tax_profile_id).toBeNull();
+
+    const clearedMaterial = await request(app)
+      .put(`/api/materials/${material.body.id}`)
+      .send({ purchase_tax_profile_id: null });
+    expect(clearedMaterial.status).toBe(200);
+    expect(clearedMaterial.body.purchase_tax_profile_id).toBeNull();
+
+    const deletedAfterClear = await request(app).delete('/api/tax/profiles/pp-api-19');
+    expect(deletedAfterClear.status).toBe(200);
+  });
+
+  it('generates a purchase-linked RS certificate from the supplier TEJ profile', async () => {
+    const appDb = resetTestDb();
+    const setSetting = (key: string, value: string) => {
+      appDb.prepare(`
+        INSERT INTO settings (key, value) VALUES (?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value
+      `).run(key, value);
+    };
+    setSetting('tax_id', '1819647Q');
+    setSetting('taxpayer_category', 'PM');
+    setSetting('shop_name', 'SOCIETE HAJ SAMAIL PROPRIETE SHSP');
+    appDb.prepare(`
+      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
+      VALUES ('mat-rs', 'SABICOL L 7', 'solvent', 'L', 0, 0, '2026-01-01', '2026-01-01')
+    `).run();
+
+    addPurchaseTaxComponent(appDb, 'pc-rs-vat', 'TVA_19_RS', 'VAT', {
+      rate: 19,
+      recoverable: 1
+    });
+    addPurchaseTaxComponent(appDb, 'pc-rs-timbre', 'TIMBRE_RS', 'TIMBRE', {
+      calc_type: 'FIXED',
+      fixed_amount: 1,
+      base: 'DOCUMENT_NET',
+      recoverable: 0
+    });
+    addPurchaseTaxProfile(appDb, 'pp-rs-invoice', 'PURCHASE_RS_INVOICE', [
+      'pc-rs-vat',
+      'pc-rs-timbre'
+    ]);
+
+    const supplier = await request(app).post('/api/suppliers').send({
+      name: 'SODEMAP',
+      phone: '36131955',
+      address: 'AV Teboulbi km 9 Chiaha, Sfax',
+      matricule_fiscal: '1168830/P/A/M/000',
+      email: 'contact@sodemap.tn',
+      beneficiary_category: 'PM',
+      beneficiary_id_type: 'MF',
+      beneficiary_activity: 'Vente MP Cosmétique & Détergent',
+      default_tej_operation_code: 'RS7_000002'
+    });
+    expect(supplier.status).toBe(201);
+    expect(supplier.body).toMatchObject({
+      beneficiary_category: 'PM',
+      default_tej_operation_code: 'RS7_000002'
+    });
+
+    const purchase = await request(app).post('/api/purchases').send({
+      supplier_id: supplier.body.id,
+      supplier_invoice_number: '20262803',
+      date: '2026-11-10T10:00:00.000Z',
+      payment_date: '2026-11-15T10:00:00.000Z',
+      payment_status: 'CREDIT',
+      items: [
+        {
+          item_type: 'RAW_MATERIAL',
+          material_id: 'mat-rs',
+          quantity: 200,
+          unit_cost: 13
+        }
+      ]
+    });
+    expect(purchase.status).toBe(201);
+    expect(purchase.body).toMatchObject({
+      supplier_invoice_number: '20262803',
+      payment_date: '2026-11-15T10:00:00.000Z',
+      subtotal_ht: 2600,
+      tva_amount: 494,
+      total_amount: 3095
+    });
+
+    const certificate = await request(app).post(
+      `/api/withholding/from-purchase/${purchase.body.id}`
+    );
+    expect(certificate.status).toBe(201);
+    expect(certificate.body).toMatchObject({
+      purchase_id: purchase.body.id,
+      certificate_number: '20262803',
+      invoice_reference: '20262803',
+      operation_date: '2026-11-15',
+      party_tax_id: '1168830P',
+      beneficiary_category: 'PM',
+      gross_amount: 3094,
+      ht_amount: 2600,
+      vat_amount: 494,
+      ttc_amount: 3094,
+      rate_percent: 1,
+      withheld_amount: 30.94,
+      net_amount: 3063.06,
+      tej_operation_code: 'RS7_000002',
+      tej_status: 'DRAFT'
+    });
+
+    const ticket: any = appDb.prepare(
+      'SELECT * FROM supplier_debt_tickets WHERE purchase_id = ?'
+    ).get(purchase.body.id);
+    expect(ticket.remaining_amount).toBe(3064.06);
+    expect(ticket.status).toBe('PARTIALLY_PAID');
+    const allocation: any = appDb.prepare(
+      'SELECT * FROM supplier_withholding_allocations WHERE certificate_id = ?'
+    ).get(certificate.body.id);
+    expect(allocation.amount).toBe(30.94);
+    expect(allocation.reversed_at).toBeNull();
+
+    const purchaseDetail = await request(app).get(`/api/purchases/${purchase.body.id}`);
+    expect(purchaseDetail.status).toBe(200);
+    expect(purchaseDetail.body.withholding_amount).toBe(30.94);
+    expect(purchaseDetail.body.debt_remaining).toBe(3064.06);
+
+    const statement = await request(app).get(`/api/suppliers/${supplier.body.id}/statement`);
+    expect(statement.status).toBe(200);
+    expect(statement.body.summary.withholding_total).toBe(30.94);
+    expect(statement.body.summary.reconciled).toBe(true);
+    expect(statement.body.entries.some((entry: any) => entry.entry_type === 'WITHHOLDING')).toBe(true);
+    expect(statement.body.entries[statement.body.entries.length - 1].running_balance).toBe(3064.06);
+
+    const duplicate = await request(app).post(
+      `/api/withholding/from-purchase/${purchase.body.id}`
+    );
+    expect(duplicate.status).toBe(200);
+    expect(duplicate.body.id).toBe(certificate.body.id);
+    expect(duplicate.body.already_exists).toBe(true);
+
+    const cancelled = await request(app)
+      .put(`/api/withholding/${certificate.body.id}`)
+      .send({ status: 'CANCELLED' });
+    expect(cancelled.status).toBe(200);
+    expect(
+      (appDb.prepare('SELECT remaining_amount FROM supplier_debt_tickets WHERE id = ?').get(ticket.id) as any).remaining_amount
+    ).toBe(3095);
+    expect(
+      (appDb.prepare('SELECT reversed_at FROM supplier_withholding_allocations WHERE id = ?').get(allocation.id) as any).reversed_at
+    ).not.toBeNull();
+
+    const reactivated = await request(app)
+      .put(`/api/withholding/${certificate.body.id}`)
+      .send({ status: 'VALIDATED' });
+    expect(reactivated.status).toBe(200);
+    expect(
+      (appDb.prepare('SELECT remaining_amount FROM supplier_debt_tickets WHERE id = ?').get(ticket.id) as any).remaining_amount
+    ).toBe(3064.06);
+    expect(
+      (appDb.prepare('SELECT reversed_at FROM supplier_withholding_allocations WHERE id = ?').get(allocation.id) as any).reversed_at
+    ).toBeNull();
+
+    const secondPurchase = await request(app).post('/api/purchases').send({
+      supplier_id: supplier.body.id,
+      supplier_invoice_number: '20262804',
+      date: '2026-11-10T10:00:00.000Z',
+      payment_date: '2026-11-15T10:00:00.000Z',
+      payment_status: 'CREDIT',
+      items: [
+        {
+          item_type: 'RAW_MATERIAL',
+          material_id: 'mat-rs',
+          quantity: 200,
+          unit_cost: 13
+        }
+      ]
+    });
+    expect(secondPurchase.status).toBe(201);
+    const overridden = await request(app)
+      .post(`/api/withholding/from-purchase/${secondPurchase.body.id}`)
+      .send({ operation_date: '2026-11-17' });
+    expect(overridden.status).toBe(201);
+    expect(overridden.body.operation_date).toBe('2026-11-17');
+
+    const xml = await request(app).get('/api/withholding/export/tej-xml?year=2026&month=11');
+    expect(xml.status, JSON.stringify(xml.body)).toBe(200);
+    expect(xml.text).toMatch(
+      /<Identifiant>1168830P<\/Identifiant>\s*<CategorieContribuable>PM<\/CategorieContribuable>/
+    );
+    expect(xml.text).toContain('<MontantHT>2600000</MontantHT>');
+    expect(xml.text).toContain('<MontantTVA>494000</MontantTVA>');
+    expect(xml.text).toContain('<MontantTTC>3094000</MontantTTC>');
+    expect(xml.text).toContain('<MontantRS>30940</MontantRS>');
+    expect(xml.text).toContain('<MontantNetServi>3063060</MontantNetServi>');
+  });
 });

@@ -123,6 +123,9 @@ describe('Plateforme TEJ & Retenue à la Source API', () => {
 
     const xml = await request(app).get('/api/withholding/export/tej-xml?year=2026&month=11');
     expect(xml.status).toBe(200);
+    expect(xml.headers['content-disposition']).toContain(
+      'filename="1819647Q-2026-11-0.xml"'
+    );
     expect(xml.text).toContain('<Identifiant>1819647Q</Identifiant>');
     expect(xml.text).toContain('<CategorieContribuable>PM</CategorieContribuable>');
     expect(xml.text).toContain('<Ref_certif_chez_declarant>39665</Ref_certif_chez_declarant>');
@@ -149,6 +152,172 @@ describe('Plateforme TEJ & Retenue à la Source API', () => {
       });
     expect(duplicate.status).toBe(409);
     expect(duplicate.body.error).toMatch(/déjà utilisée/);
+  });
+
+  it('reproduces the real SODEMAP 20262803 TTC-base RS certificate', async () => {
+    db.prepare(`
+      INSERT INTO settings (key, value) VALUES ('tax_id', '1819647Q')
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `).run();
+    db.prepare(`
+      INSERT INTO settings (key, value) VALUES ('taxpayer_category', 'PM')
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `).run();
+    db.prepare(`
+      INSERT INTO settings (key, value) VALUES ('shop_name', 'SOCIETE HAJ SAMAIL PROPRIETE SHSP')
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `).run();
+
+    const created = await request(app)
+      .post('/api/withholding')
+      .send({
+        direction: 'ISSUED',
+        party_type: 'SUPPLIER',
+        certificate_number: '20262803',
+        party_name: 'SODEMAP',
+        party_tax_id: '1168830/P/A/M/000',
+        party_address: 'AV Teboulbi km 9 Chiaha, Sfax',
+        party_email: 'contact@sodemap.tn',
+        beneficiary_phone: '36131955',
+        beneficiary_id_type: 'MF',
+        beneficiary_category: 'PM',
+        beneficiary_resident: 1,
+        beneficiary_activity: 'Vente MP Cosmétique & Détergent',
+        invoice_reference: '20262803',
+        operation_date: '2026-11-10',
+        gross_amount: 3094.000,
+        rate_percent: 1,
+        ht_amount: 2600.000,
+        vat_rate: 19,
+        vat_amount: 494.000,
+        ttc_amount: 3094.000,
+        tej_operation_code: 'RS7_000002',
+        fiscal_year: '2026',
+        cnpc: 0,
+        p_charge: 0
+      });
+
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      certificate_number: '20262803',
+      party_tax_id: '1168830P',
+      gross_amount: 3094,
+      ht_amount: 2600,
+      vat_amount: 494,
+      ttc_amount: 3094,
+      rate_percent: 1,
+      withheld_amount: 30.940,
+      net_amount: 3063.060,
+      tej_operation_code: 'RS7_000002'
+    });
+
+    const xml = await request(app).get('/api/withholding/export/tej-xml?year=2026&month=11');
+    expect(xml.status).toBe(200);
+    expect(xml.text).toContain('<Identifiant>1819647Q</Identifiant>');
+    expect(xml.text).toContain('<Identifiant>1168830P</Identifiant>');
+    expect(xml.text).toMatch(
+      /<Identifiant>1168830P<\/Identifiant>\s*<CategorieContribuable>PM<\/CategorieContribuable>/
+    );
+    expect(xml.text).toContain('<NometprenonOuRaisonsociale>SODEMAP</NometprenonOuRaisonsociale>');
+    expect(xml.text).toContain('<Activite>Vente MP Cosmétique &amp; Détergent</Activite>');
+    expect(xml.text).toContain('<DatePayement>10/11/2026</DatePayement>');
+    expect(xml.text).toContain('<Ref_certif_chez_declarant>20262803</Ref_certif_chez_declarant>');
+    expect(xml.text).toContain('IdTypeOperation="RS7_000002"');
+    expect(xml.text).toContain('<MontantHT>2600000</MontantHT>');
+    expect(xml.text).toContain('<MontantTVA>494000</MontantTVA>');
+    expect(xml.text).toContain('<MontantTTC>3094000</MontantTTC>');
+    expect(xml.text).toContain('<MontantRS>30940</MontantRS>');
+    expect(xml.text).toContain('<MontantNetServi>3063060</MontantNetServi>');
+  });
+
+  it('accepts the exempt 0% and 0.5% RS7 purchase rates', async () => {
+    const exempt = await request(app)
+      .post('/api/withholding')
+      .send({
+        direction: 'ISSUED',
+        party_type: 'SUPPLIER',
+        certificate_number: 'EXEMPT-001',
+        party_name: 'Fournisseur Exonéré',
+        party_tax_id: '9876543C',
+        party_address: 'Tunis',
+        party_email: 'compta@exempt.tn',
+        beneficiary_phone: '71234567',
+        beneficiary_id_type: 'MF',
+        beneficiary_category: 'PM',
+        beneficiary_resident: 1,
+        operation_date: '2026-11-10',
+        gross_amount: 1000,
+        rate_percent: 0,
+        ht_amount: 1000,
+        vat_amount: 0,
+        ttc_amount: 1000,
+        tej_operation_code: 'RS7_000006',
+        fiscal_year: '2026'
+      });
+    expect(exempt.status).toBe(201);
+    expect(exempt.body.withheld_amount).toBe(0);
+    expect(exempt.body.net_amount).toBe(1000);
+
+    const reduced = await request(app)
+      .post('/api/withholding')
+      .send({
+        direction: 'ISSUED',
+        party_type: 'SUPPLIER',
+        certificate_number: 'REDUCED-001',
+        party_name: 'Fournisseur 0,5%',
+        party_tax_id: '9876543D',
+        party_address: 'Tunis',
+        party_email: 'compta@reduced.tn',
+        beneficiary_phone: '71234568',
+        beneficiary_id_type: 'MF',
+        beneficiary_category: 'PM',
+        beneficiary_resident: 1,
+        operation_date: '2026-11-10',
+        gross_amount: 1000,
+        rate_percent: 0.5,
+        ht_amount: 1000,
+        vat_amount: 0,
+        ttc_amount: 1000,
+        tej_operation_code: 'RS7_000003',
+        fiscal_year: '2026'
+      });
+    expect(reduced.status).toBe(201);
+    expect(reduced.body.withheld_amount).toBe(5);
+    expect(reduced.body.net_amount).toBe(995);
+  });
+
+  it('rejects an RS7 operation code whose rate does not match the TEJ form mapping', async () => {
+    const created = await request(app)
+      .post('/api/withholding')
+      .send({
+        direction: 'ISSUED',
+        party_type: 'SUPPLIER',
+        certificate_number: 'MISMATCH-001',
+        party_name: 'Fournisseur Mismatch',
+        party_tax_id: '9876543B',
+        party_address: 'Sfax',
+        party_email: 'compta@mismatch.tn',
+        beneficiary_phone: '74123456',
+        beneficiary_id_type: 'MF',
+        beneficiary_category: 'PM',
+        beneficiary_resident: 1,
+        operation_date: '2026-11-10',
+        gross_amount: 1000,
+        rate_percent: 1.5,
+        ht_amount: 1000,
+        vat_rate: 0,
+        vat_amount: 0,
+        ttc_amount: 1000,
+        tej_operation_code: 'RS7_000002',
+        fiscal_year: '2026',
+        cnpc: 0,
+        p_charge: 0
+      });
+    expect(created.status).toBe(201);
+
+    const xml = await request(app).get('/api/withholding/export/tej-xml?year=2026&month=11');
+    expect(xml.status).toBe(422);
+    expect(xml.body.details.join(' ')).toMatch(/taux attendu : 1%/i);
   });
 
   it('rejects illegal withholding tax rates', async () => {

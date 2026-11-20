@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, ShoppingBag, Calendar, AlertCircle, RefreshCw, Truck, CreditCard, DollarSign, RotateCcw, FileText } from 'lucide-react';
+import { X, ShoppingBag, Calendar, AlertCircle, RefreshCw, Truck, CreditCard, DollarSign, RotateCcw, FileText, FileCheck2 } from 'lucide-react';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import type { PurchaseReturn } from '../../types/index.js';
@@ -32,7 +32,9 @@ interface PurchaseDetail {
   purchase_number: string;
   supplier_id: string;
   supplier_name: string;
+  supplier_invoice_number?: string | null;
   date: string;
+  payment_date?: string | null;
   total_amount: number;
   subtotal_ht?: number;
   tva_amount?: number;
@@ -55,6 +57,7 @@ interface PurchaseDetail {
   transfer_bank?: string | null;
   debt_remaining?: number;
   debt_amount?: number;
+  withholding_amount?: number;
   returned_total?: number;
   notes?: string | null;
   created_at: string;
@@ -79,6 +82,9 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
   const [printReturnId, setPrintReturnId] = useState<string | null>(null);
   const [returnSuccess, setReturnSuccess] = useState<string | null>(null);
+  const [rsCertificate, setRsCertificate] = useState<any | null>(null);
+  const [rsError, setRsError] = useState<string | null>(null);
+  const [generatingRs, setGeneratingRs] = useState(false);
 
   useBackButton(() => {
     onClose();
@@ -94,6 +100,9 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
       setIsReturnModalOpen(false);
       setPrintReturnId(null);
       setReturnSuccess(null);
+      setRsCertificate(null);
+      setRsError(null);
+      setGeneratingRs(false);
     }
   }, [isOpen, purchaseId]);
 
@@ -134,6 +143,29 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
   const downPayment = purchase?.cash_paid ?? (isPaid ? purchase?.total_amount ?? 0 : 0);
   const remainingDebt = purchase?.debt_remaining ?? (isPaid ? 0 : purchase?.total_amount ?? 0);
 
+  const handleGenerateRsCertificate = async () => {
+    if (!purchaseId) return;
+    setGeneratingRs(true);
+    setRsError(null);
+    try {
+      const res = await fetch(`/api/withholding/from-purchase/${purchaseId}`, {
+        method: 'POST'
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const details = Array.isArray(data.details) && data.details.length > 0
+          ? ` ${data.details.join(' ')}`
+          : '';
+        throw new Error(`${data.error || 'Génération du certificat RS impossible.'}${details}`);
+      }
+      setRsCertificate(data);
+    } catch (err: any) {
+      setRsError(err.message || 'Génération du certificat RS impossible.');
+    } finally {
+      setGeneratingRs(false);
+    }
+  };
+
   return (
     <>
     <div
@@ -163,6 +195,9 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
               </div>
               <p className="text-xs text-on-surface-variant mt-0.5">
                 {purchase?.supplier_name || 'Chargement fournisseur...'}
+                {purchase?.supplier_invoice_number
+                  ? ` · Facture ${purchase.supplier_invoice_number}`
+                  : ''}
               </p>
             </div>
           </div>
@@ -179,6 +214,17 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
               >
                 <RotateCcw className="w-4 h-4" />
                 Retour / Avoir
+              </button>
+            )}
+            {purchase && (
+              <button
+                type="button"
+                onClick={() => void handleGenerateRsCertificate()}
+                disabled={generatingRs}
+                className="min-h-[44px] px-3 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-200 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-sky-500/20 disabled:opacity-50"
+              >
+                <FileCheck2 className="w-4 h-4" />
+                {generatingRs ? 'Génération...' : 'Certificat RS'}
               </button>
             )}
             <button
@@ -229,6 +275,18 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
             </div>
           ) : (
             <>
+              {rsCertificate && (
+                <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-200">
+                  Certificat RS créé en brouillon : <strong className="font-mono">{rsCertificate.certificate_number}</strong>
+                  {' · '}Retenue {formatMoney(rsCertificate.withheld_amount || 0)} DT
+                </div>
+              )}
+              {rsError && (
+                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+                  {rsError}
+                </div>
+              )}
+
               {/* Summary Cards */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-surface-container-high p-4 rounded-xl border border-surface-container-highest/60">
                 <div>
@@ -237,6 +295,11 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                     <Calendar className="w-3.5 h-3.5 text-on-surface-variant" />
                     <span>{formatDate(purchase.date)}</span>
                   </div>
+                  {purchase.payment_date && purchase.payment_date.slice(0, 10) !== purchase.date.slice(0, 10) && (
+                    <div className="mt-0.5 text-[10px] text-on-surface-variant">
+                      Payé le {formatDate(purchase.payment_date)}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -268,6 +331,11 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                   >
                     {formatMoney(remainingDebt)} DT
                   </span>
+                  {Number(purchase.withholding_amount || 0) > 0 && (
+                    <span className="mt-0.5 block text-[10px] text-on-surface-variant">
+                      RS retenue : {formatMoney(purchase.withholding_amount || 0)} DT
+                    </span>
+                  )}
                 </div>
               </div>
 

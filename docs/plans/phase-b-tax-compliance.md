@@ -101,8 +101,17 @@ through a seeded 19% profile, not a code fallback.
   cash movement. A supplier statement reconciles purchases, payments, returns,
   open debt and available credit.
 - The draft VAT return subtracts recoverable VAT from purchase returns.
-- One purchase-level profile and one VAT component per line; per-supplier or
-  per-item purchase profiles remain a later slice.
+- Purchase tax profile precedence is explicit line override → item default
+  (`products.purchase_tax_profile_id` / `raw_materials.purchase_tax_profile_id`)
+  → purchase header → supplier default
+  (`suppliers.default_purchase_tax_profile_id`) → shop default. The line profile
+  is frozen on `purchase_items.tax_profile_id`; one VAT component per line is
+  still enforced. Profiles assigned to supplies, items, suppliers or purchase
+  history cannot be deleted or switched to the other tax side.
+- The purchase modal offers a per-line override and auto-selects the supplier
+  default; Product, Material and Supplier admin forms can set the persistent
+  defaults, and the tax settings table exposes sale and purchase profiles per
+  article.
 
 **Acceptance:** recoverable 19% VAT stays out of stock cost; 1% non-recoverable
 FODEC enters the landed cost and the VAT base; a fixed timbre is added once and
@@ -117,8 +126,11 @@ and insufficient stock are rejected.
 - Certificates store the official fields: operation code, beneficiary ID
   type/category/residence/activity/email/phone, fiscal year, CNPC, P_Charge,
   HT/VAT/TTC, additional taxes and TEJ status.
-- Goods withholding uses **1%** currently; `1.5%` remains accepted for
-  historical certificates. Rates are still `DRAFT` pending sign-off.
+- The TEJ certificate form binds the RS7 purchase codes to rates:
+  `RS7_000001 = 1.5%`, `RS7_000002 = 1%`, `RS7_000003 = 0.5%`,
+  `RS7_000006 = 0%`. The app auto-fills the rate from the code and rejects a
+  mismatch at export. Other RS families and the wider rate table remain
+  `DRAFT` pending sign-off.
 - Certificate references can be explicit (the real portal/supplier reference)
   and must be unique; otherwise the app generates `CRS-YYYY-XXXX`.
 - The accountant convention is to use the invoice number as the certificate
@@ -237,11 +249,15 @@ unauthenticated and cashier sessions cannot read withholding, avoirs or reports.
 
 ### B8 — Acceptance
 
+**Status:** engineering C0 complete; legal sign-off and formal TEJ receipt still open.
+
 - Accountant/lawyer completes the register sign-off block.
 - Golden TEJ file accepted by the TEJ sandbox/production (record the receipt).
+  The SODEMAP `20262803` PM XML was accepted on 2026-11-20 (user-confirmed);
+  the formal portal reference is still missing.
 - Browser smoke of settings, catalogue tax assignment, a mixed-rate sale, a
-  purchase, a refund and a TEJ export.
-- Full suite, `tsc -b`, production build.
+  purchase, a refund and a TEJ export. _Done for the purchase/RS flow._
+- Full suite, `tsc -b`, production build. _Done._
 
 ### Production readiness (non-gated)
 
