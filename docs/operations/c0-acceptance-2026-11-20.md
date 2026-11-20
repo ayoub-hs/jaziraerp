@@ -20,6 +20,8 @@
 - `npm run ops:preflight`: 13 checks, 0 failures, 62 tables, no row loss.
 - `npm run ops:restore-drill`: backup → mutate → restore passed.
 - Production build successful.
+- Customer and supplier aging golden fixtures frozen and asserted exactly.
+- Supplier credit now carries forward automatically when the requested amount exceeds open debt; a no-debt request is a successful no-op and the balance stays available.
 
 ## TEJ evidence
 
@@ -37,4 +39,3 @@ No formal portal reference/receipt was recorded. The acceptance is recorded as u
 - Accountant/lawyer sign-off of `docs/compliance/tn-2026-legal-register.md`.
 - Formal TEJ portal receipt/reference for the accepted declaration.
 - Statutory VAT/withholding report layouts and filing rules.
-- Remaining non-gated items: aging golden fixture, supplier credit carry-forward.
