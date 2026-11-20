@@ -628,12 +628,14 @@ suppliersRouter.post('/:id/credit/apply', (req: Request, res: Response) => {
       notes: req.body?.notes,
       requestId
     });
-    writeAudit(db, actorFromContext(req.auth), {
-      action: 'SUPPLIER_CREDIT_APPLIED',
-      entity_type: 'SUPPLIER_CREDIT_APPLICATION',
-      entity_id: result.application.id,
-      after: result
-    });
+    if (result.application) {
+      writeAudit(db, actorFromContext(req.auth), {
+        action: 'SUPPLIER_CREDIT_APPLIED',
+        entity_type: 'SUPPLIER_CREDIT_APPLICATION',
+        entity_id: result.application.id,
+        after: result
+      });
+    }
     res.json(result);
   } catch (err) {
     if (err instanceof SupplierCreditError) {

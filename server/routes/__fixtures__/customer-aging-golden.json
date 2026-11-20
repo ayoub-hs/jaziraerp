@@ -1,0 +1,37 @@
+{
+  "kind": "CUSTOMER_AGING",
+  "as_of": "2026-06-30",
+  "buckets": {
+    "current": 100,
+    "days_31_60": 25,
+    "days_61_90": 50,
+    "days_over_90": 75
+  },
+  "total": 250,
+  "customers": [
+    {
+      "customer_id": "cust-age-1",
+      "customer_name": "Client Âgé 1",
+      "phone": "111",
+      "total": 150,
+      "current": 100,
+      "days_31_60": 0,
+      "days_61_90": 50,
+      "days_over_90": 0,
+      "oldest_days": 81,
+      "ticket_count": 2
+    },
+    {
+      "customer_id": "cust-age-2",
+      "customer_name": "Client Âgé 2",
+      "phone": "222",
+      "total": 100,
+      "current": 0,
+      "days_31_60": 25,
+      "days_61_90": 0,
+      "days_over_90": 75,
+      "oldest_days": 149,
+      "ticket_count": 2
+    }
+  ]
+}

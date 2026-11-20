@@ -39,7 +39,7 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
 
   const credit = Number(supplier?.credit_balance) || 0;
   const debt = Number(supplier?.total_debt) || 0;
-  const maxApplicable = useMemo(() => Math.min(credit, debt), [credit, debt]);
+  const defaultApplicable = useMemo(() => Math.min(credit, debt), [credit, debt]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -50,11 +50,11 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
       return;
     }
     setDate(new Date().toISOString().slice(0, 10));
-    setAmount(maxApplicable > 0 ? String(Math.round(maxApplicable * 1000) / 1000) : '');
+    setAmount(defaultApplicable > 0 ? String(Math.round(defaultApplicable * 1000) / 1000) : '');
     setNotes('');
     setError(null);
     setSuccess(null);
-  }, [isOpen, supplier?.id, maxApplicable]);
+  }, [isOpen, supplier?.id, defaultApplicable]);
 
   if (!isOpen || !supplier) return null;
 
@@ -62,13 +62,12 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
   const amountValid =
     Number.isFinite(numericAmount) &&
     numericAmount > 0 &&
-    numericAmount <= credit + 0.0005 &&
-    numericAmount <= debt + 0.0005;
+    numericAmount <= credit + 0.0005;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!amountValid) {
-      setError('Montant invalide : il doit être positif et ne pas dépasser le crédit ni la dette.');
+      setError('Montant invalide : il doit être positif et ne pas dépasser le crédit disponible.');
       return;
     }
     setLoading(true);
@@ -93,9 +92,13 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Application du crédit impossible.');
       clearRequestKey();
+      const applied = Number(data.applied_amount ?? data.application?.amount ?? 0);
+      const carried = Number(data.carried_forward ?? data.supplier_credit_balance ?? 0);
       setSuccess(
-        `Crédit appliqué : ${formatMoney(data.application?.amount || 0)} DT sur ` +
-        `${data.allocations?.length || 0} billet(s). Reste disponible : ${formatMoney(data.supplier_credit_balance || 0)} DT.`
+        applied > 0
+          ? `Crédit appliqué : ${formatMoney(applied)} DT sur ${data.allocations?.length || 0} billet(s). ` +
+            `Reporté : ${formatMoney(carried)} DT.`
+          : `Aucune dette ouverte à compenser. Crédit reporté : ${formatMoney(carried)} DT.`
       );
       setAmount('');
       setNotes('');
@@ -151,9 +154,13 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
           </div>
         )}
 
-        {maxApplicable <= 0 ? (
+        {credit <= 0 ? (
           <p className="text-xs text-on-surface-variant rounded-xl border border-surface-container-highest/60 bg-surface-container-low p-3">
-            Aucun crédit applicable : il faut à la fois un crédit disponible et une dette ouverte.
+            Aucun crédit fournisseur disponible.
+          </p>
+        ) : debt <= 0 ? (
+          <p className="text-xs text-on-surface-variant rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+            Aucune dette ouverte à compenser. Le crédit de {formatMoney(credit)} DT reste reporté sur les prochains achats.
           </p>
         ) : (
           <form onSubmit={submit} className="space-y-3">
@@ -164,7 +171,7 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
                   type="number"
                   step="0.001"
                   min="0.001"
-                  max={maxApplicable}
+                  max={credit}
                   value={amount}
                   onChange={e => setAmount(e.target.value)}
                   className="mt-1 w-full min-h-[44px] px-3 rounded-xl bg-surface-container-low border border-surface-container-highest/60 text-sm font-mono text-on-surface outline-none focus:border-primary/60"
@@ -180,6 +187,12 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
                 />
               </label>
             </div>
+
+            {numericAmount > debt + 0.0005 && (
+              <p className="text-[10px] text-on-surface-variant">
+                La dette ouverte est de {formatMoney(debt)} DT. L’excédent sera reporté sur le crédit fournisseur.
+              </p>
+            )}
 
             <label className="block">
               <span className="text-[11px] font-bold uppercase text-on-surface-variant">Notes</span>

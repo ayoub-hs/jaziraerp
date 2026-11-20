@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import {
   app,
   getDb,
@@ -6,6 +9,13 @@ import {
   resetTestDb,
   unauthenticatedRequest
 } from '../../tests/testApp.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+function fixtureJson(name: string): any {
+  return JSON.parse(fs.readFileSync(path.join(__dirname, '__fixtures__', name), 'utf8'));
+}
 
 function seedAging(): void {
   const db = getDb();
@@ -117,6 +127,7 @@ describe('Aging and purchase-return reports', () => {
       days_over_90: 75,
       ticket_count: 2
     });
+    expect(res.body).toEqual(fixtureJson('customer-aging-golden.json'));
   });
 
   it('groups supplier debt into the same buckets', async () => {
@@ -140,6 +151,7 @@ describe('Aging and purchase-return reports', () => {
       days_31_60: 200,
       days_over_90: 100
     });
+    expect(res.body).toEqual(fixtureJson('supplier-aging-golden.json'));
   });
 
   it('summarises purchase returns by supplier for a period', async () => {

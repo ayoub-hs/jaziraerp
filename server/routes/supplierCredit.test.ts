@@ -128,7 +128,7 @@ describe('Supplier credit settlement and statement', () => {
     expect(statement.body.entries[statement.body.entries.length - 1].running_balance).toBe(59.5);
   });
 
-  it('rejects more credit than is available or than the open debt', async () => {
+  it('carries forward credit that cannot be applied to the open debt', async () => {
     const paidPurchase = await createPurchase({ quantity: 100, unitCost: 5, paid: true });
     const paidItem = await purchaseItemId(paidPurchase.id);
     await returnQuantity(paidPurchase.id, paidItem, 10); // 59.5 credit
@@ -139,9 +139,7 @@ describe('Supplier credit settlement and statement', () => {
     expect(tooMuch.status).toBe(409);
     expect(tooMuch.body.error).toMatch(/crédit disponible insuffisant/i);
 
-    const creditPurchase = await createPurchase({ quantity: 1, unitCost: 100, paid: false }); // 119 debt
-    expect(creditPurchase.id).toBeTruthy();
-
+    await createPurchase({ quantity: 1, unitCost: 100, paid: false }); // 119 debt
     // Build credit above the open debt (3 x 59.5 = 178.5).
     for (let i = 0; i < 2; i++) {
       const extraPaid = await createPurchase({ quantity: 100, unitCost: 5, paid: true });
@@ -152,19 +150,43 @@ describe('Supplier credit settlement and statement', () => {
     const aboveDebt = await request(app)
       .post('/api/suppliers/sup-credit/credit/apply')
       .send({ amount: 130, date: businessDateISO() });
-    expect(aboveDebt.status).toBe(409);
-    expect(aboveDebt.body.error).toMatch(/dépasse la dette ouverte/i);
+    expect(aboveDebt.status).toBe(200);
+    expect(aboveDebt.body).toMatchObject({
+      requested_amount: 130,
+      applied_amount: 119,
+      carried_forward: 59.5,
+      supplier_credit_balance: 59.5
+    });
+    expect(aboveDebt.body.application.amount).toBe(119);
+    expect(aboveDebt.body.allocations).toHaveLength(1);
 
-    const exactDebt = await request(app)
-      .post('/api/suppliers/sup-credit/credit/apply')
-      .send({ amount: 119, date: businessDateISO() });
-    expect(exactDebt.status).toBe(200);
+    const db = getDb();
+    expect((db.prepare('SELECT credit_balance FROM suppliers WHERE id = ?')
+      .get('sup-credit') as any).credit_balance).toBe(59.5);
+    expect((db.prepare('SELECT COUNT(*) as c FROM supplier_credit_applications').get() as any).c).toBe(1);
+
+    const statement = await request(app).get('/api/suppliers/sup-credit/statement');
+    expect(statement.status).toBe(200);
+    expect(statement.body.summary).toMatchObject({
+      open_debt: 0,
+      credit_balance: 59.5,
+      net_position: -59.5,
+      reconciled: true
+    });
 
     const noDebt = await request(app)
       .post('/api/suppliers/sup-credit/credit/apply')
       .send({ amount: 0.001, date: businessDateISO() });
-    expect(noDebt.status).toBe(409);
-    expect(noDebt.body.error).toMatch(/crédit disponible insuffisant|dette ouverte/i);
+    expect(noDebt.status).toBe(200);
+    expect(noDebt.body).toMatchObject({
+      application: null,
+      allocations: [],
+      requested_amount: 0.001,
+      applied_amount: 0,
+      carried_forward: 59.5,
+      supplier_credit_balance: 59.5
+    });
+    expect((db.prepare('SELECT COUNT(*) as c FROM supplier_credit_applications').get() as any).c).toBe(1);
   });
 
   it('is idempotent and audited', async () => {

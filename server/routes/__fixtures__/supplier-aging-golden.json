@@ -1,0 +1,25 @@
+{
+  "kind": "SUPPLIER_AGING",
+  "as_of": "2026-06-30",
+  "buckets": {
+    "current": 0,
+    "days_31_60": 200,
+    "days_61_90": 0,
+    "days_over_90": 100
+  },
+  "total": 300,
+  "suppliers": [
+    {
+      "supplier_id": "sup-age-1",
+      "supplier_name": "Fournisseur Âgé 1",
+      "phone": "333",
+      "total": 300,
+      "current": 0,
+      "days_31_60": 200,
+      "days_61_90": 0,
+      "days_over_90": 100,
+      "oldest_days": 180,
+      "ticket_count": 2
+    }
+  ]
+}
