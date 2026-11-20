@@ -131,8 +131,17 @@ that the backup is bad. A `FAIL` means stop and fix the host/database.
   (`suppliers.credit_balance`, `withholding_certificates.tej_action`,
   `fiscal_periods`, `purchase_returns`, `tej_declarations`, etc.).
 
-It does **not** prove the last restore swap on the live host. Do the full
-restore drill on a staging VM or a copied database with the server stopped:
+It does **not** prove the last restore swap on the live host. A disposable
+end-to-end check is available as:
+
+```bash
+npm run ops:restore-drill
+```
+
+It creates a temporary seeded database, takes a backup, mutates it, restores
+the backup, verifies the marker/product/supplier and deletes the drill. Do the
+full host-level drill on a staging VM or a copied database with the server
+stopped:
 
 1. Stop the server.
 2. Copy the production DB and `backups/` to the staging VM.
