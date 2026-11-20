@@ -1,4 +1,5 @@
 import type { Database as DatabaseType } from 'better-sqlite3';
+import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 import { businessDateISO, businessDateKey } from '../utils/businessDate.js';
 import { round3 } from '../utils/money.js';
 import { nextDocumentNumber } from './documentNumbering.js';
@@ -287,7 +288,7 @@ export function createPurchaseReturn(
     address: purchase.supplier_address || null
   };
   const shopSnapshot = {
-    name: input.shop?.shop_name || 'Al Jazira ERP',
+    name: input.shop?.shop_name || DEFAULT_SHOP_NAME,
     address: input.shop?.shop_address || null,
     phone: input.shop?.shop_phone || null,
     taxId: input.shop?.tax_id || null

@@ -1,11 +1,11 @@
 export const openApiSpec = {
   openapi: '3.0.3',
   info: {
-    title: 'Al Jazira SHSP ERP & POS API',
+    title: 'ERP & POS API',
     version: '1.0.0',
-    description: 'RESTful API for Al Jazira ERP/POS — single-operator manufacturing, wholesale, bookstore & stationery (Librairie-Papeterie) retail system with offline synchronization.',
+    description: 'RESTful API for the per-install ERP & POS — sales, purchases, stock, documents, tax and offline synchronization.',
     contact: {
-      name: 'Al Jazira SHSP Support'
+      name: 'ERP Support'
     }
   },
   servers: [

@@ -87,6 +87,7 @@ export async function saveEnabledModules(
 ): Promise<boolean> {
   const canonical = normalizeModules(modules);
   const jsonStr = JSON.stringify(canonical);
+  const previous = getShopInfo();
 
   setCachedShopInfo({
     enabled_modules: jsonStr,
@@ -106,12 +107,16 @@ export async function saveEnabledModules(
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
-    if (!res.ok) return false;
+    if (!res.ok) {
+      setCachedShopInfo(previous);
+      return false;
+    }
 
     const saved = await res.json().catch(() => null);
     if (saved) setCachedShopInfo(saved);
     return true;
   } catch (err) {
+    setCachedShopInfo(previous);
     console.warn('[Modules] Failed to persist module settings to server:', err);
     return false;
   }

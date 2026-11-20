@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { getShopInfo } from '../../services/shopInfo.js';
+import { DEFAULT_SHOP_NAME } from '../../../shared/branding.js';
 import { 
   Landmark, 
   Plus, 
@@ -48,6 +50,8 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
   const [transitionBank, setTransitionBank] = useState('');
   const [transitionDate, setTransitionDate] = useState(() => new Date().toISOString().split('T')[0]);
 
+  const shopName = getShopInfo().shop_name || DEFAULT_SHOP_NAME;
+
   // Create form state
   const [formType, setFormType] = useState<'CHEQUE' | 'TRAITE'>('CHEQUE');
   const [formDirection, setFormDirection] = useState<'CLIENT' | 'FOURNISSEUR'>('CLIENT');
@@ -56,7 +60,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
   const [formBankName, setFormBankName] = useState('BIAT');
   const [formAmount, setFormAmount] = useState('');
   const [formDrawerName, setFormDrawerName] = useState('');
-  const [formPayeeName, setFormPayeeName] = useState('Société Al Jazira SHSP');
+  const [formPayeeName, setFormPayeeName] = useState(shopName);
   const [formIssueDate, setFormIssueDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [formDueDate, setFormDueDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [formNotes, setFormNotes] = useState('');
@@ -92,12 +96,12 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
       const c = customers.find(x => x.id === id);
       if (c) {
         setFormDrawerName(c.name);
-        setFormPayeeName('Société Al Jazira SHSP');
+        setFormPayeeName(shopName);
       }
     } else {
       const s = suppliers.find(x => x.id === id);
       if (s) {
-        setFormDrawerName('Société Al Jazira SHSP');
+        setFormDrawerName(shopName);
         setFormPayeeName(s.name);
       }
     }

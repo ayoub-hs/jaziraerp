@@ -414,7 +414,7 @@ ${toCancel
   return `${options.standalone === false
     ? '<?xml version="1.0" encoding="UTF-8"?>'
     : '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'}
-${options.includeDraftComment === false ? '' : '<!-- BROUILLON — généré par Al Jazira ERP ; à valider avant dépôt TEJ. -->\n'}<DeclarationsRS VersionSchema="1.0">
+${options.includeDraftComment === false ? '' : '<!-- BROUILLON — généré par le logiciel ; à valider avant dépôt TEJ. -->\n'}<DeclarationsRS VersionSchema="1.0">
   <Declarant>
     <TypeIdentifiant>1</TypeIdentifiant>
     <Identifiant>${escapeXml(String(shop.tax_id).trim())}</Identifiant>

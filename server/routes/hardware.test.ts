@@ -289,7 +289,7 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
     // 1. With blank settings in DB (default after resetTestDb)
     const blankBuffer = buildReceiptEscPosBuffer(sale, undefined, db);
     const blankText = blankBuffer.toString('utf-8');
-    expect(blankText).toContain('Societe Al Jazira SHSP');
+    expect(blankText).toContain('Mon Entreprise');
     expect(blankText).not.toContain('Route de Gabes');
     expect(blankText).not.toContain('Tel:');
     expect(blankText).not.toContain('MF:');

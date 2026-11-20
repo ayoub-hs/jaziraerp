@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 import { isUniqueViolation } from '../db/index.js';
 import { round3, addMoney, multiplyMoney } from '../utils/money.js';
 import { computeSaleTax, TaxCalculationError } from './taxService.js';
@@ -651,7 +652,7 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
         checkAmount,
         words,
         drawerName,
-        'Société Al Jazira SHSP',
+        DEFAULT_SHOP_NAME,
         date.split('T')[0],
         saleId,
         customer_id || null,
@@ -687,7 +688,7 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
         traiteAmount,
         words,
         drawerName,
-        'Société Al Jazira SHSP',
+        DEFAULT_SHOP_NAME,
         date.split('T')[0],
         traite_due_date ? String(traite_due_date).trim() : null,
         saleId,

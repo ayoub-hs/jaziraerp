@@ -1,3 +1,4 @@
+import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
@@ -114,6 +115,8 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
   }
 
   const db = getDb();
+  const shopNameRow: any = db.prepare("SELECT value FROM settings WHERE key = 'shop_name'").get();
+  const shopName = shopNameRow?.value || DEFAULT_SHOP_NAME;
   const now = new Date().toISOString();
   const reconciled: any[] = [];
   const failed: any[] = [];
@@ -550,7 +553,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             checkAmount,
             amountToFrenchWordsTND(checkAmount, { checkFormatting: true }),
             customerRow?.name || 'Client',
-            'Société Al Jazira SHSP',
+            shopName,
             date.split('T')[0],
             saleId,
             validCustomerId || null,
@@ -582,7 +585,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             traiteAmount,
             amountToFrenchWordsTND(traiteAmount, { checkFormatting: true }),
             customerRow?.name || 'Client',
-            'Société Al Jazira SHSP',
+            shopName,
             date.split('T')[0],
             payload.traite_due_date ? String(payload.traite_due_date).trim() : null,
             saleId,

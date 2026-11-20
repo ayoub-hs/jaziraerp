@@ -4,6 +4,7 @@ import child_process, { execFileSync, spawnSync } from 'child_process';
 import path from 'path';
 import { getDb } from '../db/index.js';
 import { getShopSettingsFromDb } from './settings.js';
+import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 
 export const hardwareRouter = Router();
 
@@ -243,16 +244,14 @@ export function buildReceiptEscPosBuffer(sale: any, storeName?: string, customDb
     shopSettings = getShopSettingsFromDb(db);
   } catch {
     shopSettings = {
-      shop_name: 'Société Al Jazira SHSP',
+      shop_name: DEFAULT_SHOP_NAME,
       shop_subtitle: '',
       shop_address: '',
       shop_phone: '',
       tax_id: ''
     };
   }
-  const effectiveName = storeName && storeName !== 'SOCIETE AL JAZIRA'
-    ? storeName
-    : (shopSettings.shop_name || 'Société Al Jazira SHSP');
+  const effectiveName = storeName || shopSettings.shop_name || DEFAULT_SHOP_NAME;
 
   const push = (...b: number[]) => bytes.push(...b);
   const text = (str: string) => {

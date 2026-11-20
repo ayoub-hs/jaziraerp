@@ -4,6 +4,7 @@ import type { Product } from '../../types/index.js';
 import { renderCode128Barcode } from '../../services/hardware/barcode.js';
 import { formatMoney } from '../../utils/formatters.js';
 import { getShopInfo } from '../../services/shopInfo.js';
+import { DEFAULT_SHOP_NAME } from '../../../shared/branding.js';
 import { NumericInput } from '../shared/NumericInput.js';
 
 interface BarcodeLabelPrinterProps {
@@ -124,7 +125,7 @@ export const BarcodeLabelPrinter: React.FC<BarcodeLabelPrinterProps> = ({
                 >
                   <div className="w-full">
                     <span className="text-pos-badge font-bold text-slate-500 uppercase tracking-tight block">
-                      {shop.shop_name || 'Al Jazira SHSP'}
+                      {shop.shop_name || DEFAULT_SHOP_NAME}
                     </span>
                     <h4 className="text-pos-caption font-bold text-slate-900 truncate leading-tight mt-0.5">
                       {selectedProduct.name}

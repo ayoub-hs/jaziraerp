@@ -90,7 +90,8 @@ import { CashiersView } from './CashiersView.js';
 import { printZReportThermal } from '../../services/hardware/zReportPrinter.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
 import type { ZReportSessionData } from '../../services/hardware/escpos.js';
-import { subscribeShopInfo } from '../../services/shopInfo.js';
+import { getShopInfo, subscribeShopInfo } from '../../services/shopInfo.js';
+import { DEFAULT_SHOP_NAME, shopInitial } from '../../../shared/branding.js';
 import { isModuleEnabled } from '../../services/modules.js';
 import {
   getAdminSession,
@@ -141,6 +142,11 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   onPrintInvoice,
   onPrintDeliveryNote
 }) => {
+  const [shopName, setShopName] = useState(() => getShopInfo().shop_name || DEFAULT_SHOP_NAME);
+  useEffect(() => subscribeShopInfo(info => {
+    setShopName(info.shop_name || DEFAULT_SHOP_NAME);
+  }), []);
+  const brandInitial = shopInitial(shopName);
   const customerPaymentKey = useRequestKey();
   const supplierPaymentKey = useRequestKey();
   const walletTopUpKey = useRequestKey();
@@ -958,10 +964,10 @@ export const Backoffice: React.FC<BackofficeProps> = ({
       <aside className="w-full md:w-60 bg-surface-container-low text-on-surface flex md:flex-col shrink-0 overflow-x-auto border-r border-surface-container-high/80">
         <div className="p-3.5 border-b border-surface-container-high/60 hidden md:flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary-container font-black text-sm shadow-[0_0_15px_rgba(16,185,129,0.3)]">
-            J
+            {brandInitial}
           </div>
           <div className="flex flex-col">
-            <span className="font-headline font-bold text-sm text-on-surface leading-tight">Al Jazira</span>
+            <span className="font-headline font-bold text-sm text-on-surface leading-tight">{shopName}</span>
             <span className="text-[10px] font-bold text-primary uppercase tracking-widest">Back-Office ERP</span>
           </div>
         </div>
@@ -1171,7 +1177,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                   <span>/</span>
                   <span className="text-primary font-bold">Gestion des Stocks</span>
                   <span>/</span>
-                  <span>Al Jazira ERP</span>
+                  <span>{shopName}</span>
                 </div>
                 <div className="flex items-center gap-3">
                   <h1 className="font-headline text-2xl font-bold text-on-surface tracking-tight">Inventaire &amp; Catalogue</h1>

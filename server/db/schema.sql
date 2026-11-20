@@ -1,5 +1,5 @@
 -- ==========================================================
--- Al Jazira SHSP ERP — Complete SQLite Database Schema
+-- ERP & POS — Complete SQLite Database Schema
 -- ==========================================================
 
 -- 1. Configuration & Settings
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS fiscal_periods (
 );
 
 INSERT OR IGNORE INTO settings (key, value) VALUES 
-    ('shop_name', 'Société Al Jazira SHSP'),
+    ('shop_name', 'Mon Entreprise'),
     ('shop_subtitle', ''),
     ('shop_address', ''),
     ('shop_phone', ''),

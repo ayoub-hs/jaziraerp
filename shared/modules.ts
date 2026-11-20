@@ -47,6 +47,9 @@ export interface ModuleGateDefinition {
   methods: ModuleGateMethods;
 }
 
+/** Shipped modules that only change UI surfaces and own no API route. */
+export const UI_ONLY_MODULES: readonly ERPModule[] = ['bookshop', 'reseller'];
+
 export const SHIPPED_MODULES: readonly ERPModule[] = [
   'manufacturing',
   'bookshop',

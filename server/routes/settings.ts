@@ -7,6 +7,7 @@ import {
   normalizeModules,
   type ERPModule
 } from '../../shared/modules.js';
+import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
@@ -101,7 +102,7 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   `).all();
 
   const settings: ShopSettings = {
-    shop_name: 'Société Al Jazira SHSP',
+    shop_name: DEFAULT_SHOP_NAME,
     shop_subtitle: '',
     shop_address: '',
     shop_phone: '',
@@ -130,7 +131,7 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
 
   for (const row of rows) {
     if (row.key === 'shop_name') {
-      settings.shop_name = row.value || 'Société Al Jazira SHSP';
+      settings.shop_name = row.value || DEFAULT_SHOP_NAME;
     } else if (row.key in settings) {
       (settings as any)[row.key] = row.value || '';
     }

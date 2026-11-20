@@ -1,6 +1,6 @@
-/* Al Jazira ERP offline shell. Hand-written: app shell is tiny, no build plugin needed.
+/* ERP offline shell. Hand-written: app shell is tiny, no build plugin needed.
  * Rules: same-origin GET only, never touch /api/*, no automatic skipWaiting. */
-const SHELL_CACHE = 'aljazira-shell-v1';
+const SHELL_CACHE = 'erp-shell-v1';
 
 const PRECACHE_URLS = [
   '/',

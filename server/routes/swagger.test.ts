@@ -6,7 +6,7 @@ describe('Swagger / OpenAPI Documentation & Security Headers', () => {
     const res = await request(app).get('/api-docs/openapi.json');
     expect(res.status).toBe(200);
     expect(res.body.openapi).toBe('3.0.3');
-    expect(res.body.info.title).toContain('Al Jazira SHSP ERP');
+    expect(res.body.info.title).toContain('ERP & POS API');
     expect(res.body.paths).toHaveProperty('/products');
     expect(res.body.paths).toHaveProperty('/sales');
     expect(res.body.paths).toHaveProperty('/bundles');
@@ -16,7 +16,7 @@ describe('Swagger / OpenAPI Documentation & Security Headers', () => {
     const res = await request(app).get('/api-docs');
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/html');
-    expect(res.text).toContain('Al Jazira ERP & Librairie — OpenAPI 3.0');
+    expect(res.text).toContain('ERP & POS — OpenAPI 3.0');
     expect(res.text).toContain('searchInput');
   });
 

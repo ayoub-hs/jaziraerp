@@ -15,6 +15,7 @@ import { createPurchaseReturn, PurchaseReturnError } from '../services/purchaseR
 import { applySupplierCredit, SupplierCreditError } from '../services/supplierCreditService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { getShopSettingsFromDb } from './settings.js';
+import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 
 export const suppliersRouter = Router();
 export const purchasesRouter = Router();
@@ -1160,7 +1161,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     }
 
     // Retrieve shop name for commercial paper
-    let shopName = 'Al Jazira ERP';
+    let shopName = DEFAULT_SHOP_NAME;
     try {
       const shopRow: any = db.prepare("SELECT value FROM settings WHERE key = 'shop_name'").get();
       if (shopRow?.value) {

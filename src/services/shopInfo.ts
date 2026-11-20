@@ -1,4 +1,5 @@
 import { authService } from './authService.js';
+import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 
 export interface ShopInfo {
   shop_name: string;
@@ -31,7 +32,7 @@ export interface ShopInfo {
 const STORAGE_KEY = 'aljazira_shop_info';
 
 const EMPTY_SHOP_INFO: ShopInfo = {
-  shop_name: 'Société Al Jazira SHSP',
+  shop_name: DEFAULT_SHOP_NAME,
   shop_subtitle: '',
   shop_address: '',
   shop_phone: '',

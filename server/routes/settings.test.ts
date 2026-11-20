@@ -18,7 +18,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
     const res = await request(app).get('/api/settings/shop');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      shop_name: 'Société Al Jazira SHSP',
+      shop_name: 'Mon Entreprise',
       shop_subtitle: '',
       shop_address: '',
       shop_phone: '',

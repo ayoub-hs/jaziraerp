@@ -127,7 +127,7 @@ export const ShopSettingsPanel: React.FC = () => {
         if (data.enabled_modules) {
           try {
             const parsed = typeof data.enabled_modules === 'string' ? JSON.parse(data.enabled_modules) : data.enabled_modules;
-            if (Array.isArray(parsed) && parsed.length > 0) {
+            if (Array.isArray(parsed)) {
               setEnabledModules(parsed as ERPModule[]);
             }
           } catch {}
@@ -153,10 +153,17 @@ export const ShopSettingsPanel: React.FC = () => {
     }
   };
 
-  const handleApplyPreset = (preset: BusinessPreset) => {
+  const handleApplyPreset = async (preset: BusinessPreset) => {
     const mods = presetModules(preset);
+    const previous = enabledModules;
     setEnabledModules(mods);
-    saveEnabledModules(mods, preset);
+    const saved = await saveEnabledModules(mods, preset);
+    if (!saved) {
+      setEnabledModules(previous);
+      setStatusMsg({ type: 'error', text: 'Impossible d’enregistrer le profil. Vérifiez le serveur puis réessayez.' });
+      return;
+    }
+    setStatusMsg({ type: 'success', text: `Profil appliqué : ${PRESET_LABELS[preset]}.` });
   };
 
   const handleToggleModule = async (mod: ERPModule) => {
@@ -187,7 +194,11 @@ export const ShopSettingsPanel: React.FC = () => {
       ? enabledModules.filter(m => m !== mod)
       : [...enabledModules, mod];
     setEnabledModules(updated);
-    await saveEnabledModules(updated);
+    const saved = await saveEnabledModules(updated);
+    if (!saved) {
+      setEnabledModules(enabledModules);
+      setStatusMsg({ type: 'error', text: 'Impossible d’enregistrer les modules. Vérifiez le serveur puis réessayez.' });
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -212,7 +223,8 @@ export const ShopSettingsPanel: React.FC = () => {
         default_retail_markup_percent: defaultRetailMarkup,
         default_wholesale_markup_percent: defaultWholesaleMarkup,
         withholding_agent: withholdingAgent ? '1' : '0',
-        enabled_modules: JSON.stringify(enabledModules)
+        enabled_modules: JSON.stringify(enabledModules),
+        business_preset: activePreset || ''
       };
 
       const res = await fetch('/api/settings/shop', {
@@ -523,7 +535,7 @@ export const ShopSettingsPanel: React.FC = () => {
             maxLength={60}
             value={shopName}
             onChange={e => setShopName(e.target.value)}
-            placeholder="Société Al Jazira SHSP"
+            placeholder="Mon Entreprise"
             disabled={isLoading || isSaving}
             className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
           />

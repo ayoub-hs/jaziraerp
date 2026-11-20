@@ -15,7 +15,7 @@ swaggerRouter.get('/', (req: Request, res: Response) => {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Documentation API — Al Jazira ERP & Librairie</title>
+  <title>Documentation API — ERP & POS</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -157,8 +157,8 @@ swaggerRouter.get('/', (req: Request, res: Response) => {
 <body>
   <div class="header">
     <div class="title">
-      <h1>Al Jazira ERP & Librairie — OpenAPI 3.0</h1>
-      <p>Documentation interactive et hors-ligne des APIs REST (Produits, Ventes, Commandes, Librairie & Services)</p>
+      <h1>ERP & POS — OpenAPI 3.0</h1>
+      <p>Documentation interactive et hors-ligne des APIs REST (Produits, Ventes, Achats, Commandes, Fiscalité & Services)</p>
     </div>
     <div style="display: flex; gap: 10px; align-items: center;">
       <span class="badge">OpenAPI 3.0.3</span>

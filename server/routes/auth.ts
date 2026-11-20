@@ -5,6 +5,7 @@ import { hashPin, verifyPinHash } from '../services/cashierPin.js';
 import { createSession, revokeSession } from '../services/sessionService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { bearerToken, requireSession } from '../middleware/adminGuard.js';
+import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 
 export const authRouter = Router();
 
@@ -82,7 +83,7 @@ authRouter.get('/status', (req: Request, res: Response) => {
   res.json({
     configured: isConfigured,
     locked: isConfigured ? isLocked : true,
-    shop_name: shopNameRow?.value || 'Société Al Jazira SHSP'
+    shop_name: shopNameRow?.value || DEFAULT_SHOP_NAME
   });
 });
 
@@ -248,7 +249,7 @@ authRouter.post('/unlock', (req: Request, res: Response) => {
     unlocked: true,
     locked: false,
     message: 'Unlocked successfully',
-    shop_name: shopNameRow?.value || 'Société Al Jazira SHSP'
+    shop_name: shopNameRow?.value || DEFAULT_SHOP_NAME
   });
 });
 

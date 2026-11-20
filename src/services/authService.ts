@@ -3,6 +3,8 @@
  * Supports online verification with backend and offline fallback via Web Crypto SHA-256 hash caching.
  */
 
+import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
+
 export async function computeSha256(text: string): Promise<string> {
   const clean = text.trim();
   const subtle = (typeof window !== 'undefined' ? window.crypto?.subtle : undefined) ||
@@ -114,9 +116,9 @@ export class AuthService {
 
   public getShopName(): string {
     if (typeof localStorage !== 'undefined') {
-      return localStorage.getItem(STORAGE_KEYS.SHOP_NAME) || 'Société Al Jazira SHSP';
+      return localStorage.getItem(STORAGE_KEYS.SHOP_NAME) || DEFAULT_SHOP_NAME;
     }
-    return 'Société Al Jazira SHSP';
+    return DEFAULT_SHOP_NAME;
   }
 
   public setShopName(name: string): void {

@@ -177,7 +177,7 @@ export const PurchaseReturnPrintModal: React.FC<PurchaseReturnPrintModalProps> =
             </div>
 
             <div className="text-[10px] text-slate-500 border-t border-slate-300 pt-2">
-              Document interne généré par Al Jazira ERP. À valider avec le fournisseur avant tout traitement comptable définitif.
+              Document interne généré par le logiciel. À valider avec le fournisseur avant tout traitement comptable définitif.
             </div>
           </div>
         )}

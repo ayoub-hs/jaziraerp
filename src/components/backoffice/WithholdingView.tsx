@@ -21,6 +21,8 @@ import { DateInput } from '../shared/DateInput.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
 import { TEJ_OPERATION_CODES, expectedTejOperationRate } from '../../../shared/tejOperations.js';
 import { parseTunisianMf } from '../../../shared/tunisianMf.js';
+import { getShopInfo } from '../../services/shopInfo.js';
+import { DEFAULT_SHOP_NAME } from '../../../shared/branding.js';
 
 interface WithholdingViewProps {
   customers: Customer[];
@@ -1013,7 +1015,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                 </div>
                 <div className="space-y-1">
                   <span className="font-bold underline">ORGANISME PAYEUR (Émetteur) :</span>
-                  <div><strong>Société :</strong> Al Jazira SHSP</div>
+                  <div><strong>Société :</strong> {getShopInfo().shop_name || DEFAULT_SHOP_NAME}</div>
                   <div><strong>Réf Facture :</strong> {printCert.invoice_reference || 'N/A'}</div>
                 </div>
               </div>

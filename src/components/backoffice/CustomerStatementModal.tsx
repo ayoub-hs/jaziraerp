@@ -6,6 +6,7 @@ import { exportToCsv } from '../../utils/csv.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { getShopInfo } from '../../services/shopInfo.js';
+import { DEFAULT_SHOP_NAME, APP_NAME } from '../../../shared/branding.js';
 
 export interface StatementEntry {
   id: string;
@@ -539,13 +540,13 @@ export const CustomerStatementModal: React.FC<CustomerStatementModalProps> = ({
           {/* Signature Box */}
           <div className="pt-4 border-t border-slate-300 flex justify-between items-end">
             <div className="text-xs text-slate-500 italic">
-              Document généré par JaziraERP • Arrêté à un solde de dette de {formatMoney(debt.final_balance)}
+              Document généré par {APP_NAME} • Arrêté à un solde de dette de {formatMoney(debt.final_balance)}
             </div>
             <div className="w-56 border border-dashed border-slate-400 rounded-lg p-3 text-center h-24 flex flex-col justify-between">
               <span className="text-xs font-bold text-slate-600 uppercase">
                 Cachet et Signature Société
               </span>
-              <span className="text-xs text-slate-600 italic">Pour Al Jazira SHSP</span>
+              <span className="text-xs text-slate-600 italic">Pour {getShopInfo().shop_name || DEFAULT_SHOP_NAME}</span>
             </div>
           </div>
         </div>

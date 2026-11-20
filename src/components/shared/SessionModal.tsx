@@ -1,3 +1,4 @@
+import { DEFAULT_SHOP_NAME, APP_NAME } from '../../../shared/branding.js';
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Lock, Unlock, AlertTriangle, AlertCircle, CheckCircle, Printer, Store, DollarSign, Coins, Banknote } from 'lucide-react';
 import type { RegisterSession } from '../../types/index.js';
@@ -1054,7 +1055,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
             >
               {/* Shop Header */}
               <div className="text-center pb-2 border-b-2 border-dashed border-black">
-                <div className="font-black text-sm uppercase tracking-wide">{shop.shop_name || 'Société Al Jazira SHSP'}</div>
+                <div className="font-black text-sm uppercase tracking-wide">{shop.shop_name || DEFAULT_SHOP_NAME}</div>
                 {shop.shop_subtitle && <div className="text-[11px] font-semibold">{shop.shop_subtitle}</div>}
                 {shop.shop_address && <div className="text-[10px]">{shop.shop_address}</div>}
                 {shop.shop_phone && <div className="text-[10px]">Tél : {shop.shop_phone}</div>}
@@ -1289,7 +1290,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
 
               {/* Document Seal & Timestamp */}
               <div className="text-center pt-2 text-[10px] text-black/80 space-y-0.5">
-                <div>Al Jazira SHSP ERP • Logiciel de Caisse NF525</div>
+                <div>{APP_NAME} • Logiciel de Caisse NF525</div>
                 <div>Document édité le {formatDateTime(new Date().toISOString())}</div>
               </div>
             </div>

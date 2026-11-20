@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 import { round3, addMoney, subtractMoney } from '../utils/money.js';
 import { completeRequest } from './idempotencyService.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
@@ -331,7 +332,7 @@ export function allocateSupplierPayment(
         );
       }
 
-      let shopName = 'Al Jazira ERP';
+      let shopName = DEFAULT_SHOP_NAME;
       try {
         const shopRow: any = db.prepare("SELECT value FROM settings WHERE key = 'shop_name'").get();
         if (shopRow?.value) {

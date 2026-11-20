@@ -30,6 +30,8 @@ import { webBluetoothPrinter, type BluetoothPrinterStatus } from '../../services
 import { nativeSppPrinter, type SppPrinterStatus } from '../../services/hardware/nativeSpp.js';
 import { AuthCredentialsModal } from './AuthCredentialsModal.js';
 import { authService } from '../../services/authService.js';
+import { getShopInfo, subscribeShopInfo } from '../../services/shopInfo.js';
+import { DEFAULT_SHOP_NAME, shopInitial } from '../../../shared/branding.js';
 
 interface HeaderProps {
   currentView: 'DESKTOP_POS' | 'MOBILE_REGISTER' | 'BACKOFFICE';
@@ -68,6 +70,11 @@ export const Header: React.FC<HeaderProps> = ({
   openSessions = [],
   onSelectSession
 }) => {
+  const [shopName, setShopName] = useState(() => getShopInfo().shop_name || DEFAULT_SHOP_NAME);
+  useEffect(() => subscribeShopInfo(info => {
+    setShopName(info.shop_name || DEFAULT_SHOP_NAME);
+  }), []);
+  const brandInitial = shopInitial(shopName);
   const [usbStatus, setUsbStatus] = useState<UsbPrinterStatus>(webUsbPrinter.getStatus());
   const [btStatus, setBtStatus] = useState<BluetoothPrinterStatus>(webBluetoothPrinter.getStatus());
   const [sppStatus, setSppStatus] = useState<SppPrinterStatus>(nativeSppPrinter.getStatus());
@@ -195,10 +202,10 @@ export const Header: React.FC<HeaderProps> = ({
         )}
         <div className={`${currentView === 'BACKOFFICE' ? 'hidden' : 'flex'} items-center gap-2 min-w-0 shrink`}>
           <div className="w-7 h-7 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center font-black font-headline text-sm shadow-[0_0_10px_rgba(16,185,129,0.3)] shrink-0">
-            J
+            {brandInitial}
           </div>
           <span className="text-sm font-bold font-headline tracking-tight text-on-surface truncate whitespace-nowrap">
-            Al Jazira
+            {shopName}
           </span>
         </div>
 
@@ -391,11 +398,11 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-primary-container text-on-primary-container flex items-center justify-center font-black font-headline text-base shadow-[0_0_16px_rgba(16,185,129,0.3)] ring-1 ring-primary/30">
-              J
+              {brandInitial}
             </div>
             <div>
               <h1 className="text-base font-bold font-headline tracking-tight text-on-surface leading-tight">
-                Al Jazira
+                {shopName}
               </h1>
               <p className="text-[10px] text-primary uppercase font-bold tracking-widest leading-none">
                 POS Suite

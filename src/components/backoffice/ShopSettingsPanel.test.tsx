@@ -68,6 +68,45 @@ describe('ShopSettingsPanel', () => {
     });
   });
 
+  it('treats an empty enabled_modules array as core-only', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/settings/shop')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            shop_name: 'Mon Entreprise',
+            shop_subtitle: '',
+            shop_address: '',
+            shop_phone: '',
+            tax_id: '',
+            withholding_agent: '0',
+            enabled_modules: '[]'
+          })
+        });
+      }
+      if (url.includes('/api/settings')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+      }
+      if (url.includes('/api/auth/status')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ configured: true, locked: false, shop_name: 'Mon Entreprise' })
+        });
+      }
+      if (url.includes('/api/orders/pending-count')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ count: 0 }) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+    }) as any;
+
+    render(<ShopSettingsPanel />);
+
+    await waitFor(() => {
+      expect(screen.getByText('0 / 7 modules actifs')).toBeTruthy();
+      expect(screen.getByText('Profil : Caisse seulement')).toBeTruthy();
+    });
+  });
+
   it('renders the Sécurité section with unconfigured state and triggers modal on click', async () => {
     vi.spyOn(authService, 'isConfigured').mockReturnValue(false);
     vi.spyOn(authService, 'syncStatus').mockResolvedValue({

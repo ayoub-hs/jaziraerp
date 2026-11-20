@@ -1,7 +1,7 @@
 {
-  "name": "Société Al Jazira SHSP",
-  "short_name": "Al Jazira",
-  "description": "Al Jazira SHSP ERP & POS",
+  "name": "ERP & POS",
+  "short_name": "ERP",
+  "description": "ERP & POS — Gestion, caisse et fiscalité",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

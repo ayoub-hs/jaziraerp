@@ -9,6 +9,7 @@ import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { allocateDiscount } from '../../shared/tax.js';
 import { getShopSettingsFromDb } from './settings.js';
+import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 import { nextDocumentNumber, nextInvoiceNumber } from '../services/documentNumbering.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
@@ -341,7 +342,7 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
   const shopTaxRow: any = db.prepare("SELECT value FROM settings WHERE key = 'tax_id'").get();
 
   const receiptFormat = {
-    shop_name: shopNameRow?.value || 'Société Al Jazira SHSP',
+    shop_name: shopNameRow?.value || DEFAULT_SHOP_NAME,
     shop_subtitle: shopSubtitleRow?.value || '',
     shop_address: shopAddressRow?.value || '',
     shop_phone: shopPhoneRow?.value || '',
@@ -1403,7 +1404,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       totalRefunded,
       refundTax.tax_breakdown_json,
       reason || null,
-      creditShop.shop_name || 'Société Al Jazira SHSP',
+      creditShop.shop_name || DEFAULT_SHOP_NAME,
       creditShop.shop_address || null,
       creditShop.shop_phone || null,
       creditShop.tax_id || null,

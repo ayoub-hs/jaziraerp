@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import type { Customer, CartItem, RegisterSession, CommercialPaper } from '../../types/index.js';
 import { calculateCartTotals, validateSplitPayment, buildPaymentPayload, calculateContainersNeeded } from '../../utils/cart.js';
+import { getShopInfo } from '../../services/shopInfo.js';
+import { DEFAULT_SHOP_NAME } from '../../../shared/branding.js';
 import { formatMoney, roundMoney } from '../../utils/formatters.js';
 import { webUsbPrinter } from '../../services/hardware/webusb.js';
 import { webBluetoothPrinter } from '../../services/hardware/webbluetooth.js';
@@ -563,7 +565,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       amount: parseFloat(checkPaid) || 0,
       amount_words: '',
       drawer_name: customer?.name || 'Client Passager',
-      payee_name: 'Al Jazira',
+      payee_name: getShopInfo().shop_name || DEFAULT_SHOP_NAME,
       issue_date: new Date().toISOString().split('T')[0],
       due_date: checkDueDate,
       status: 'EN_PORTEFEUILLE',
@@ -587,7 +589,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
       amount: parseFloat(traitePaid) || 0,
       amount_words: '',
       drawer_name: customer?.name || 'Client',
-      payee_name: 'Al Jazira',
+      payee_name: getShopInfo().shop_name || DEFAULT_SHOP_NAME,
       issue_date: new Date().toISOString().split('T')[0],
       due_date: traiteDueDate,
       status: 'EN_PORTEFEUILLE',

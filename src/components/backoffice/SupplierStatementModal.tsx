@@ -231,7 +231,7 @@ export const SupplierStatementModal: React.FC<SupplierStatementModalProps> = ({
             </div>
 
             <div className="text-[10px] text-slate-500 border-t border-slate-300 pt-2">
-              Document de gestion généré par Al Jazira ERP. Les avoirs fournisseur sont des documents internes à valider avec le fournisseur.
+              Document de gestion généré par le logiciel. Les avoirs fournisseur sont des documents internes à valider avec le fournisseur.
             </div>
           </div>
         )}

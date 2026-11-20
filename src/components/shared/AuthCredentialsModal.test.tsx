@@ -15,7 +15,7 @@ describe('AuthCredentialsModal - Visual Contrast & Setup Inputs', () => {
     );
 
     // Organization / shop name input
-    const shopInput = screen.getByDisplayValue('Société Al Jazira SHSP');
+    const shopInput = screen.getByDisplayValue('Mon Entreprise');
     expect(shopInput.className).toContain('text-slate-950');
     expect(shopInput.className).toContain('bg-white');
 

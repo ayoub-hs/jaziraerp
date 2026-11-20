@@ -10,7 +10,7 @@ export interface AdminSessionInfo {
 
 const TOKEN_KEY = 'aljazira_admin_token';
 const SESSION_KEY = 'aljazira_admin_session';
-const FETCH_PATCH_FLAG = '__aljaziraAdminAuthFetchInstalled';
+const FETCH_PATCH_FLAG = '__erpAdminAuthFetchInstalled';
 
 type Listener = (session: AdminSessionInfo | null) => void;
 const listeners = new Set<Listener>();

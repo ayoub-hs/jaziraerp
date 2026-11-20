@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Shield, KeyRound, Lock, AlertCircle, CheckCircle, RefreshCw } from 'lucide-react';
 import { authService } from '../../services/authService.js';
 import { useBackButton } from '../../utils/backButton.js';
+import { DEFAULT_SHOP_NAME } from '../../../shared/branding.js';
 
 interface AuthCredentialsModalProps {
   isOpen: boolean;
@@ -17,7 +18,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
   onSuccess
 }) => {
   // Setup fields
-  const [shopName, setShopName] = useState('Société Al Jazira SHSP');
+  const [shopName, setShopName] = useState(DEFAULT_SHOP_NAME);
   const [setupPin, setSetupPin] = useState('');
   const [confirmSetupPin, setConfirmSetupPin] = useState('');
   const [setupPassword, setSetupPassword] = useState('');

@@ -3,6 +3,7 @@ import { X, Printer, PackageCheck, ClipboardList, CheckSquare } from 'lucide-rea
 import type { ClientOrder, ClientOrderRequestedContainer } from '../../types/index.js';
 import { formatDate, formatDateTime } from '../../utils/formatters.js';
 import { getShopInfo } from '../../services/shopInfo.js';
+import { DEFAULT_SHOP_NAME } from '../../../shared/branding.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 
@@ -84,10 +85,10 @@ export const PreparationSlipModal: React.FC<PreparationSlipModalProps> = ({
             <div className="flex items-start justify-between border-b-2 border-slate-900 pb-4">
               <div>
                 <h1 className="text-lg font-black uppercase tracking-wide text-slate-900">
-                  {shop.shop_name || 'Société Al Jazira SHSP'}
+                  {shop.shop_name || DEFAULT_SHOP_NAME}
                 </h1>
                 <p className="text-xs text-slate-600 font-medium">
-                  {shop.shop_subtitle || 'Détergents & Produits d’Hygiène'}
+                  {shop.shop_subtitle}
                 </p>
                 {shop.shop_phone && (
                   <p className="text-xs text-slate-600 font-mono mt-0.5">Tél : {shop.shop_phone}</p>
