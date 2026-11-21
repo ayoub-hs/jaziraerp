@@ -10,6 +10,9 @@ describe('PWA offline shell (static contract)', () => {
     expect(fs.existsSync(manifestPath)).toBe(true);
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
     expect(manifest.display).toBe('standalone');
+    expect(manifest.orientation).toBe('any');
+    expect(manifest.background_color).toBe('#0b1326');
+    expect(manifest.theme_color).toBe('#0b1326');
     expect(typeof manifest.name).toBe('string');
     expect(manifest.name.length).toBeGreaterThan(0);
     for (const icon of manifest.icons) {
