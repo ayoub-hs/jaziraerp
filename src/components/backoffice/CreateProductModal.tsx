@@ -89,6 +89,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
   const [costReference, setCostReference] = useState('0.000');
   const [stockQuantity, setStockQuantity] = useState('0');
   const [lowStockThreshold, setLowStockThreshold] = useState('5');
+  const [stockPolicy, setStockPolicy] = useState<NonNullable<Product['stock_policy']>>('ALLOW_NEGATIVE');
   const [containerTypeId, setContainerTypeId] = useState('');
   const [purchaseTaxProfileId, setPurchaseTaxProfileId] = useState('');
   const [purchaseTaxProfiles, setPurchaseTaxProfiles] = useState<TaxProfile[]>([]);
@@ -293,6 +294,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
       setCostReference(productToEdit.cost_reference ? productToEdit.cost_reference.toFixed(3) : '0.000');
       setStockQuantity(String(productToEdit.stock_quantity ?? 0));
       setLowStockThreshold(String(productToEdit.low_stock_threshold ?? 5));
+      setStockPolicy(productToEdit.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE');
       setContainerTypeId(productToEdit.container_type_id || '');
       setPurchaseTaxProfileId(productToEdit.purchase_tax_profile_id || '');
       setSelectedFamilyId(productToEdit.family_id || '');
@@ -665,6 +667,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
             wholesale_price: parseFloat(wholesalePrice) || 0,
             stock_quantity: parseFloat(stockQuantity) || 0,
             low_stock_threshold: parseFloat(lowStockThreshold) || 5,
+            stock_policy: stockPolicy,
             container_type_id: containerTypeId || null,
             purchase_tax_profile_id: purchaseTaxProfileId || null,
             image_url: imageUrl || null,
@@ -739,6 +742,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
           wholesale_price: parseFloat(wholesalePrice) || 0,
           stock_quantity: parseFloat(stockQuantity) || 0,
           low_stock_threshold: parseFloat(lowStockThreshold) || 5,
+          stock_policy: stockPolicy,
           container_type_id: containerTypeId || null,
           purchase_tax_profile_id: purchaseTaxProfileId || null,
           image_url: imageUrl || null,
@@ -1637,6 +1641,24 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                     onChange={e => setLowStockThreshold(e.target.value)}
                     className="w-full text-xs font-bold font-mono px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary outline-none bg-surface-container text-on-surface"
                   />
+                </div>
+
+                <div className="col-span-2">
+                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                    Politique de stock à la vente
+                  </label>
+                  <select
+                    value={stockPolicy}
+                    onChange={e => setStockPolicy(e.target.value === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE')}
+                    className="w-full text-xs font-semibold px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:border-primary outline-none bg-surface-container text-on-surface"
+                  >
+                    <option value="ALLOW_NEGATIVE">Autoriser le stock négatif (recommandé)</option>
+                    <option value="BLOCK">Bloquer la vente si le stock est insuffisant</option>
+                  </select>
+                  <p className="text-pos-badge text-on-surface-variant/70 mt-1">
+                    Le mode bloquant s'applique aux ventes en ligne. Une vente hors ligne déjà effectuée est
+                    toujours synchronisée et apparaît dans le rapport de stock négatif.
+                  </p>
                 </div>
 
                 {isManufacturing && (

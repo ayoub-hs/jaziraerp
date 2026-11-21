@@ -40,7 +40,8 @@ import type {
   ContainerType,
   CartItem, 
   RegisterSession,
-  PackSize
+  PackSize,
+  NegativeStockItem
 } from '../../types/index.js';
 import { calculateCartTotals, buildPaymentPayload, getProductPriceForCustomer, getProductPackPrice, calculateContainersNeeded, recalculateCartForCustomer, getPriceSourceLabel } from '../../utils/cart.js';
 import { formatMoney, roundMoney, sanitizeNumericInput } from '../../utils/formatters.js';
@@ -141,7 +142,11 @@ interface DesktopPosProps {
   onOpenSessionModal?: () => void;
   onRefreshData: () => void;
   onPopDrawer: () => void;
-  onProcessSale: (saleData: any) => Promise<{ sale_id: string; receipt_number: string } | null>;
+  onProcessSale: (saleData: any) => Promise<{
+    sale_id: string;
+    receipt_number: string;
+    negative_stock_items?: NegativeStockItem[];
+  } | null>;
   onPrintReceipt: (saleId: string) => void;
   onPrintInvoice: (saleId: string) => void;
   onPrintDeliveryNote?: (saleId: string) => void;
@@ -359,7 +364,9 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     totalTTC: number;
     changeDue: number;
     paymentMode: string;
+    negativeStockItems?: NegativeStockItem[];
   } | null>(null);
+  const negativeStockNotification = lastSaleNotification?.negativeStockItems || [];
 
   // Live scale weight & stability
   const [scaleNetWeight, setScaleNetWeight] = useState<number>(0.000);
@@ -562,7 +569,8 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
           receiptNumber: result.receipt_number,
           totalTTC: total,
           changeDue: change,
-          paymentMode: inlinePaymentMode
+          paymentMode: inlinePaymentMode,
+          negativeStockItems: result.negative_stock_items
         });
 
         // Clear cart and reset state. The stored draft is cleared synchronously
@@ -1704,27 +1712,43 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
 
         {/* Sale Completion Notification Toast */}
         {lastSaleNotification && (
-          <div className="mx-3 mt-2 p-3 rounded-xl bg-primary-container text-on-primary-container border border-primary/40 shadow-xl flex items-center justify-between gap-2 animate-in fade-in slide-in-from-top-2 duration-200">
+          <div className={`mx-3 mt-2 p-3 rounded-xl border shadow-xl flex items-center justify-between gap-2 animate-in fade-in slide-in-from-top-2 duration-200 ${
+            negativeStockNotification.length > 0
+              ? 'bg-tertiary-container/30 text-tertiary border-tertiary/50'
+              : 'bg-primary-container text-on-primary-container border-primary/40'
+          }`}>
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-5 h-5 text-on-primary-container shrink-0" />
+              {negativeStockNotification.length > 0 ? (
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+              ) : (
+                <CheckCircle2 className="w-5 h-5 text-on-primary-container shrink-0" />
+              )}
               <div>
                 <div className="text-xs font-bold">
-                  Vente #{lastSaleNotification.receiptNumber} validée !
+                  Vente #{lastSaleNotification.receiptNumber} validée
+                  {negativeStockNotification.length > 0 ? ' — stock négatif' : ' !'}
                 </div>
                 <div className="text-pos-caption opacity-90">
                   Total : {formatMoney(lastSaleNotification.totalTTC)}
                   {lastSaleNotification.changeDue > 0 && (
-                    <span className="font-extrabold underline ml-1.5 text-on-primary-container">
+                    <span className="font-extrabold underline ml-1.5">
                       • RENDU : {formatMoney(lastSaleNotification.changeDue)}
                     </span>
                   )}
                 </div>
+                {negativeStockNotification.length > 0 && (
+                  <div className="text-pos-caption font-semibold mt-0.5">
+                    {negativeStockNotification
+                      .map(item => `${item.name} (reste ${item.stock_after.toFixed(3)})`)
+                      .join(' · ')}
+                  </div>
+                )}
               </div>
             </div>
             <button
               type="button"
               onClick={() => setLastSaleNotification(null)}
-              className="p-1 rounded-lg hover:bg-black/20 text-on-primary-container"
+              className="p-1 rounded-lg hover:bg-black/20"
             >
               <X className="w-4 h-4" />
             </button>

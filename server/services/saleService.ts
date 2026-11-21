@@ -10,6 +10,8 @@ import { validateSalePayment } from '../utils/payments.js';
 import { disabledPaymentMethodError } from './paymentSettingsService.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { completeRequest } from './idempotencyService.js';
+import { writeAudit } from './auditLog.js';
+import type { NegativeStockItem, StockPolicy } from '../../shared/stock.js';
 
 /**
  * Sanity ceilings. These are not stock rules (negative stock is intentional for
@@ -194,6 +196,8 @@ export interface CreateSaleResult {
   should_kick_drawer: boolean;
   debt_ticket: any;
   container_loans: any[];
+  /** Catalog lines whose stock went below zero because of this sale. */
+  negative_stock_items: NegativeStockItem[];
   items: any[];
   sale: any;
 }
@@ -349,6 +353,8 @@ export function createSale(
     let baseStockDeducted = qty;
     let packMultiplier = 1;
     let catalogUnitPrice: number | null = null;
+    let stockPolicy: StockPolicy = 'ALLOW_NEGATIVE';
+    let productName: string | null = null;
 
     const resolvedQuickAddName = item.quick_add_name || item.description || item.name;
     if (item.is_quick_add) {
@@ -364,6 +370,8 @@ export function createSale(
       if (!product) {
         throw new SaleError(404, { error: `Product not found: ${item.product_id}` });
       }
+      productName = product.size_label ? `${product.name} (${product.size_label})` : String(product.name);
+      stockPolicy = product.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE';
 
       if (product.is_service === 1) {
         baseStockDeducted = 0; // Services (photocopies, printing, binding) do not consume physical stock
@@ -413,7 +421,10 @@ export function createSale(
       overridden: isOverridden,
       discount_amount: discountAmount,
       line_total: lineTotal,
-      loan_container: loanContainer
+      loan_container: loanContainer,
+      // Transient fields used by the stock guard/report; not inserted into sale_items.
+      product_name: productName,
+      stock_policy: stockPolicy
     });
   }
 
@@ -529,6 +540,7 @@ export function createSale(
   let receiptNumber = generateReceiptNumber(db);
   let createdTicket: any = null;
   const containerLoansCreated: any[] = [];
+  const negativeStockItems: NegativeStockItem[] = [];
 
   const buildResult = (): CreateSaleResult => ({
     id: saleId,
@@ -565,6 +577,7 @@ export function createSale(
     should_kick_drawer: openCashDrawer,
     debt_ticket: createdTicket,
     container_loans: containerLoansCreated,
+    negative_stock_items: negativeStockItems,
     items: processedItems,
     sale: {
       id: saleId,
@@ -606,17 +619,60 @@ export function createSale(
   });
 
   const saleTx = db.transaction(() => {
-    // A. Deduct stock for catalog items
-    const deductStock = db.prepare(`
+    // A retried transaction (receipt-number clash) must not duplicate flags
+    // from the rolled-back attempt.
+    negativeStockItems.length = 0;
+    containerLoansCreated.length = 0;
+
+    // A. Deduct stock for catalog items. The guarded statement is the policy
+    // gate: a BLOCK SKU can never be taken negative by an online sale, and the
+    // check + update are one atomic statement (no read-then-write race).
+    const deductUnconditional = db.prepare(`
       UPDATE products
       SET stock_quantity = stock_quantity - ?,
           updated_at = ?
       WHERE id = ?
+      RETURNING stock_quantity
+    `);
+    const deductIfAvailable = db.prepare(`
+      UPDATE products
+      SET stock_quantity = stock_quantity - ?,
+          updated_at = ?
+      WHERE id = ? AND stock_quantity >= ?
+      RETURNING stock_quantity
     `);
 
     for (const item of processedItems) {
       if (item.base_stock_deducted > 0 && item.product_id) {
-        deductStock.run(item.base_stock_deducted, now, item.product_id);
+        const blocked = !syncMode && item.stock_policy === 'BLOCK';
+        const row: any = blocked
+          ? deductIfAvailable.get(item.base_stock_deducted, now, item.product_id, item.base_stock_deducted)
+          : deductUnconditional.get(item.base_stock_deducted, now, item.product_id);
+
+        if (!row) {
+          const current: any = db.prepare('SELECT name, size_label, stock_quantity FROM products WHERE id = ?')
+            .get(item.product_id);
+          const available = round3(Number(current?.stock_quantity) || 0);
+          const label = current?.size_label ? `${current.name} (${current.size_label})` : (current?.name || item.product_id);
+          throw new SaleError(409, {
+            error: `Stock insuffisant pour ${label} : ${available.toFixed(3)} disponible(s), ${Number(item.base_stock_deducted).toFixed(3)} demandé(s). Cet article est configuré en « bloquer si stock insuffisant ».`,
+            code: 'STOCK_BLOCKED',
+            product_id: item.product_id,
+            available,
+            requested: round3(Number(item.base_stock_deducted))
+          });
+        }
+
+        const stockAfter = round3(Number(row.stock_quantity) || 0);
+        if (stockAfter < 0) {
+          negativeStockItems.push({
+            product_id: item.product_id,
+            name: item.product_name || String(item.product_id),
+            quantity: round3(Number(item.base_stock_deducted)),
+            stock_before: round3(stockAfter + Number(item.base_stock_deducted)),
+            stock_after: stockAfter
+          });
+        }
       }
     }
 
@@ -894,7 +950,31 @@ export function createSale(
       }
     }
 
-    // G. Late offline sale: keep the audit trail explicit and reconcile the
+    // G. A sale that takes a SKU negative is recorded in the hash-chained
+    // audit log; the current negative quantities are also exposed by the
+    // admin stock-discrepancy report.
+    if (negativeStockItems.length > 0) {
+      writeAudit(
+        db,
+        {
+          session_id: session?.id ?? null,
+          cashier_id: resolvedCashierId,
+          cashier_name: resolvedCashierName || 'Système',
+          role: resolvedCashierId ? 'CASHIER' : 'SYSTEM'
+        },
+        {
+          action: 'STOCK_WENT_NEGATIVE',
+          entity_type: 'SALE',
+          entity_id: saleId,
+          metadata: {
+            receipt_number: receiptNumber,
+            items: negativeStockItems
+          }
+        }
+      );
+    }
+
+    // H. Late offline sale: keep the audit trail explicit and reconcile the
     // closed session without losing the adjustment.
     if (session && session.status === 'CLOSED') {
       db.prepare(`

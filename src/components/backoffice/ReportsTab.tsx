@@ -13,13 +13,14 @@ import {
   Filter,
   ArrowUpRight,
   TrendingUp,
-  PieChart
+  PieChart,
+  AlertTriangle
 } from 'lucide-react';
 import { formatMoney, formatDate, formatDateTime, parseDateToISO } from '../../utils/formatters.js';
 import { exportToCsv } from '../../utils/csv.js';
 import { AgingReturnsPanel } from './AgingReturnsPanel.js';
 
-type ReportType = 'SALES_CUSTOMER' | 'SALES_REGISTER' | 'DEBT_PAYMENTS' | 'INVENTORY_VALUATION' | 'AGING_RETURNS';
+type ReportType = 'SALES_CUSTOMER' | 'SALES_REGISTER' | 'DEBT_PAYMENTS' | 'INVENTORY_VALUATION' | 'NEGATIVE_STOCK' | 'AGING_RETURNS';
 
 const toLocalDMYString = (d: Date): string => {
   const day = String(d.getDate()).padStart(2, '0');
@@ -49,6 +50,7 @@ export const ReportsTab: React.FC = () => {
   const [salesByRegisterData, setSalesByRegisterData] = useState<any>(null);
   const [debtPaymentsData, setDebtPaymentsData] = useState<any>(null);
   const [inventoryValuationData, setInventoryValuationData] = useState<any>(null);
+  const [negativeStockData, setNegativeStockData] = useState<any>(null);
 
   const fetchReportData = async () => {
     if (activeReport === 'AGING_RETURNS') return;
@@ -87,6 +89,13 @@ export const ReportsTab: React.FC = () => {
       } else if (activeReport === 'INVENTORY_VALUATION') {
         const res = await fetch('/api/reports/inventory-valuation');
         if (res.ok) setInventoryValuationData(await res.json());
+        else {
+          const errData = await res.json().catch(() => ({}));
+          setFetchError(errData.error || `Erreur chargement rapport (${res.status})`);
+        }
+      } else if (activeReport === 'NEGATIVE_STOCK') {
+        const res = await fetch('/api/reports/negative-stock');
+        if (res.ok) setNegativeStockData(await res.json());
         else {
           const errData = await res.json().catch(() => ({}));
           setFetchError(errData.error || `Erreur chargement rapport (${res.status})`);
@@ -210,6 +219,32 @@ export const ReportsTab: React.FC = () => {
       exportToCsv(
         `inventory_valuation_${new Date().toISOString().slice(0, 10)}`,
         ['Désignation', 'Catégorie', 'Type', 'Stock Actuel', 'Coût Unitaire (DT)', 'Valeur Coût Total (DT)', 'Prix Vente Détail (DT)', 'Valeur Stock Détail (DT)'],
+        [...productRows, ...materialRows]
+      );
+    } else if (activeReport === 'NEGATIVE_STOCK') {
+      const productRows = (negativeStockData?.products || []).map((p: any) => [
+        p.name,
+        p.category,
+        p.family_name || '—',
+        p.size_label || '—',
+        Number(p.stock_quantity || 0).toFixed(3),
+        Number(p.unit_cost || 0).toFixed(3),
+        Number(p.stock_cost_value || 0).toFixed(3),
+        p.stock_policy || 'ALLOW_NEGATIVE'
+      ]);
+      const materialRows = (negativeStockData?.materials || []).map((m: any) => [
+        m.name,
+        m.category,
+        '—',
+        m.unit || '—',
+        Number(m.stock_quantity || 0).toFixed(3),
+        Number(m.unit_cost || 0).toFixed(3),
+        Number(m.stock_cost_value || 0).toFixed(3),
+        '—'
+      ]);
+      exportToCsv(
+        `negative_stock_${new Date().toISOString().slice(0, 10)}`,
+        ['Désignation', 'Catégorie', 'Famille / SKU', 'Unité', 'Stock Négatif', 'Coût Unitaire (DT)', 'Impact Valeur (DT)', 'Politique'],
         [...productRows, ...materialRows]
       );
     }
@@ -761,6 +796,19 @@ export const ReportsTab: React.FC = () => {
 
         <button
           type="button"
+          onClick={() => setActiveReport('NEGATIVE_STOCK')}
+          className={`px-3.5 py-2 rounded-lg flex items-center gap-2 transition-all ${
+            activeReport === 'NEGATIVE_STOCK'
+              ? 'bg-tertiary-container text-on-tertiary-container font-bold shadow-[0_0_15px_rgba(255,185,95,0.25)]'
+              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+          }`}
+        >
+          <AlertTriangle className="w-4 h-4" />
+          <span>5. Stock Négatif</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveReport('AGING_RETURNS')}
           className={`px-3.5 py-2 rounded-lg flex items-center gap-2 transition-all ${
             activeReport === 'AGING_RETURNS'
@@ -769,12 +817,12 @@ export const ReportsTab: React.FC = () => {
           }`}
         >
           <PieChart className="w-4 h-4" />
-          <span>5. Âges & Retours</span>
+          <span>6. Âges & Retours</span>
         </button>
       </div>
 
       {/* Filter Control Bar (only for time-ranged reports) */}
-      {activeReport !== 'INVENTORY_VALUATION' && activeReport !== 'AGING_RETURNS' && (
+      {activeReport !== 'INVENTORY_VALUATION' && activeReport !== 'NEGATIVE_STOCK' && activeReport !== 'AGING_RETURNS' && (
         <div className="bg-surface-container p-3.5 rounded-xl shadow-sm border border-surface-container-highest/60 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-1.5 text-on-surface font-bold text-xs uppercase tracking-wider">
@@ -1004,6 +1052,31 @@ export const ReportsTab: React.FC = () => {
         </div>
       )}
 
+      {activeReport === 'NEGATIVE_STOCK' && negativeStockData?.summary && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-tertiary/30">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Références Négatives</span>
+            <span className="font-headline font-bold text-tertiary text-base">
+              {negativeStockData.summary.product_count} Articles • {negativeStockData.summary.material_count} Matières
+            </span>
+          </div>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Unités Manquantes</span>
+            <span className="font-headline font-bold text-on-surface text-xl tabular-nums">
+              {Number(negativeStockData.summary.product_shortage_units || 0).toFixed(3)}
+            </span>
+          </div>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Impact Coût</span>
+            <span className="font-headline font-bold text-tertiary text-xl tabular-nums">{formatMoney(negativeStockData.summary.grand_total_cost_impact)}</span>
+          </div>
+          <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
+            <span className="text-on-surface-variant text-xs uppercase font-semibold block">Ventes Signalées</span>
+            <span className="font-headline font-bold text-secondary text-xl tabular-nums">{negativeStockData.recent_events?.length || 0}</span>
+          </div>
+        </div>
+      )}
+
       {/* Modern Financial Visual Charts & Statistics */}
       {renderFinancialCharts()}
 
@@ -1215,7 +1288,111 @@ export const ReportsTab: React.FC = () => {
             </table>
           </div>
         )}
+        {/* 5. NEGATIVE STOCK / INVENTORY DISCREPANCY */}
+        {activeReport === 'NEGATIVE_STOCK' && (
+          <div className="overflow-x-auto overflow-y-auto flex-1">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead className="sticky top-0 bg-surface-container-high text-on-surface-variant z-10 shadow-xs border-b border-surface-container-highest/80 select-none">
+                <tr className="font-semibold uppercase tracking-wider text-[11px]">
+                  <th className="py-3 px-3.5">Désignation</th>
+                  <th className="py-3 px-3">Catégorie</th>
+                  <th className="py-3 px-3">Type</th>
+                  <th className="py-3 px-3 text-center">Stock</th>
+                  <th className="py-3 px-3 text-right">Coût Unitaire</th>
+                  <th className="py-3 px-3 text-right text-tertiary">Impact Valeur</th>
+                  <th className="py-3 px-3 text-center">Politique</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-surface-container-highest/40 text-on-surface">
+                {(negativeStockData?.products || [])
+                  .filter((p: any) => !searchFilter || (p.name || '').toLowerCase().includes(searchFilter.toLowerCase()) || (p.category || '').toLowerCase().includes(searchFilter.toLowerCase()))
+                  .map((p: any) => (
+                    <tr key={`np-${p.id}`} className="hover:bg-surface-container-high/40 transition-colors">
+                      <td className="py-2.5 px-3.5 font-bold text-on-surface">
+                        {p.name} {p.size_label && `(${p.size_label})`}
+                        {p.family_name && p.family_name !== p.name && (
+                          <span className="block text-[10px] font-normal text-on-surface-variant">{p.family_name}</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-on-surface-variant">{p.category}</td>
+                      <td className="py-2.5 px-3">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-secondary/15 text-secondary border border-secondary/20">
+                          PRODUIT
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-mono font-bold text-tertiary tabular-nums">
+                        {Number(p.stock_quantity).toFixed(3)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(p.unit_cost)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-tertiary tabular-nums">{formatMoney(p.stock_cost_value)}</td>
+                      <td className="py-2.5 px-3 text-center">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                          p.stock_policy === 'BLOCK'
+                            ? 'bg-error/15 text-error border-error/30'
+                            : 'bg-surface-container-high text-on-surface-variant border-surface-container-highest/60'
+                        }`}>
+                          {p.stock_policy === 'BLOCK' ? 'BLOQUER' : 'AUTORISÉ'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+
+                {(negativeStockData?.materials || [])
+                  .filter((m: any) => !searchFilter || (m.name || '').toLowerCase().includes(searchFilter.toLowerCase()) || (m.category || '').toLowerCase().includes(searchFilter.toLowerCase()))
+                  .map((m: any) => (
+                    <tr key={`nm-${m.id}`} className="hover:bg-surface-container-high/40 bg-surface-container-low/50 transition-colors">
+                      <td className="py-2.5 px-3.5 font-bold text-on-surface">{m.name}</td>
+                      <td className="py-2.5 px-3 text-on-surface-variant">{m.category}</td>
+                      <td className="py-2.5 px-3">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-tertiary/15 text-tertiary border border-tertiary/20">
+                          MATIÈRE ({m.unit})
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-center font-mono font-bold text-tertiary tabular-nums">
+                        {Number(m.stock_quantity).toFixed(3)} {m.unit}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(m.unit_cost)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-tertiary tabular-nums">{formatMoney(m.stock_cost_value)}</td>
+                      <td className="py-2.5 px-3 text-center text-on-surface-variant">—</td>
+                    </tr>
+                  ))}
+
+                {(!negativeStockData?.products || (negativeStockData.products.length === 0 && negativeStockData.materials?.length === 0)) && (
+                  <tr>
+                    <td colSpan={7} className="p-8 text-center text-on-surface-variant">
+                      Aucun stock négatif. Les niveaux de stock sont cohérents.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
+      )}
+
+      {activeReport === 'NEGATIVE_STOCK' && (negativeStockData?.recent_events?.length || 0) > 0 && (
+        <div className="rounded-xl bg-surface-container border border-surface-container-highest/60 shadow-md p-4 space-y-2">
+          <h3 className="text-xs font-headline font-bold text-on-surface uppercase tracking-wider flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-tertiary" />
+            Dernières ventes ayant passé un stock en négatif
+          </h3>
+          <ul className="space-y-1.5 text-xs text-on-surface-variant">
+            {negativeStockData.recent_events.slice(0, 15).map((event: any, index: number) => (
+              <li key={`${event.sale_id}-${index}`} className="flex flex-wrap gap-x-2 gap-y-0.5">
+                <span className="font-mono text-on-surface-variant/80">{formatDateTime(event.at)}</span>
+                <span className="font-bold text-on-surface">Reçu {event.receipt_number || event.sale_id}</span>
+                <span>· {event.actor_name}</span>
+                <span className="text-tertiary">
+                  {event.items.map((item: any) => `${item.name} → ${Number(item.stock_after).toFixed(3)}`).join(' · ')}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-pos-badge text-on-surface-variant/60">
+            Ces événements sont figés dans le journal d'audit. Un ajustement d'inventaire reste la correction comptable.
+          </p>
+        </div>
       )}
     </div>
   );

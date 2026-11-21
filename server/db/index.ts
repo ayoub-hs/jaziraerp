@@ -58,6 +58,7 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('products', 'author', 'TEXT');
   ensureColumn('products', 'publisher', 'TEXT');
   ensureColumn('products', 'is_service', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('products', 'stock_policy', "TEXT NOT NULL DEFAULT 'ALLOW_NEGATIVE'");
   ensureColumn('production_batches', 'batch_volume', 'REAL');
   ensureColumn('sales', 'check_paid', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('sales', 'card_paid', 'REAL NOT NULL DEFAULT 0');

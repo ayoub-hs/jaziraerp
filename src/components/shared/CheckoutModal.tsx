@@ -14,9 +14,10 @@ import {
   Landmark,
   Layers,
   FileCheck2,
-  ArrowRightLeft
+  ArrowRightLeft,
+  AlertTriangle
 } from 'lucide-react';
-import type { Customer, CartItem, RegisterSession, CommercialPaper } from '../../types/index.js';
+import type { Customer, CartItem, RegisterSession, CommercialPaper, NegativeStockItem } from '../../types/index.js';
 import { calculateCartTotals, validateSplitPayment, buildPaymentPayload, calculateContainersNeeded } from '../../utils/cart.js';
 import { getShopInfo } from '../../services/shopInfo.js';
 import { getEnabledPaymentMethods } from '../../services/paymentMethods.js';
@@ -60,7 +61,11 @@ interface CheckoutModalProps {
     transfer_bank?: string;
     card_reference?: string;
     total_discount?: number;
-  }) => Promise<{ sale_id: string; receipt_number: string } | null>;
+  }) => Promise<{
+    sale_id: string;
+    receipt_number: string;
+    negative_stock_items?: NegativeStockItem[];
+  } | null>;
   onPrintReceipt: (saleId: string) => void;
   onPrintInvoice: (saleId: string) => void;
   onPrintDeliveryNote?: (saleId: string) => void;
@@ -117,7 +122,11 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const isSubmittingRef = useRef<boolean>(false);
   const cashInputRef = useRef<HTMLInputElement>(null);
   const startNextSaleBtnRef = useRef<HTMLButtonElement>(null);
-  const [completedSale, setCompletedSale] = useState<{ sale_id: string; receipt_number: string } | null>(null);
+  const [completedSale, setCompletedSale] = useState<{
+    sale_id: string;
+    receipt_number: string;
+    negative_stock_items?: NegativeStockItem[];
+  } | null>(null);
   const [autoAdvanceSeconds, setAutoAdvanceSeconds] = useState<number | null>(null);
   const [isPrintingDirect, setIsPrintingDirect] = useState(false);
   const [printSuccessMessage, setPrintSuccessMessage] = useState<string | null>(null);
@@ -703,6 +712,25 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   N° Reçu : <span className="text-primary font-mono font-bold">{completedSale.receipt_number}</span>
                 </p>
               </div>
+
+              {completedSale.negative_stock_items && completedSale.negative_stock_items.length > 0 && (
+                <div className="text-left bg-tertiary-container/20 border border-tertiary/40 text-tertiary rounded-xl p-3 space-y-1">
+                  <p className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4" />
+                    Stock passé en négatif
+                  </p>
+                  <ul className="text-pos-caption space-y-0.5">
+                    {completedSale.negative_stock_items.map(item => (
+                      <li key={item.product_id}>
+                        {item.name} : reste {item.stock_after.toFixed(3)} après une sortie de {item.quantity.toFixed(3)}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-pos-badge opacity-80">
+                    Vérifiez la marchandise ou créez un ajustement d'inventaire.
+                  </p>
+                </div>
+              )}
 
               {changeDue > 0 && (
                 <div className="bg-primary/10 border border-primary/20 rounded-xl p-3 inline-block">

@@ -318,6 +318,22 @@ describe('SQLite Database Schema & Integrity', () => {
       }).toThrow(/CHECK constraint failed/);
     });
 
+    it('defaults stock policy to ALLOW_NEGATIVE and rejects unknown policies', () => {
+      const inserted: any = db.prepare(`
+        INSERT INTO products (id, name, created_at, updated_at)
+        VALUES ('pr-policy-default', 'Default policy', '2026-09-07', '2026-09-07')
+        RETURNING stock_policy
+      `).get();
+      expect(inserted.stock_policy).toBe('ALLOW_NEGATIVE');
+
+      expect(() => {
+        db.prepare(`
+          INSERT INTO products (id, name, stock_policy, created_at, updated_at)
+          VALUES ('pr-policy-bad', 'Bad policy', 'NOPE', '2026-09-07', '2026-09-07')
+        `).run();
+      }).toThrow(/CHECK constraint failed/);
+    });
+
     it('enforces customer and supplier payments amount > 0', () => {
       db.prepare(`
         INSERT INTO customers (id, name, type, created_at, updated_at)

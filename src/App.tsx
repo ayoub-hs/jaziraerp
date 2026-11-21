@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
-import type { 
-  Product, 
-  ProductFamily, 
-  Customer, 
-  ContainerType, 
+import type {
+  Product,
+  ProductFamily,
+  Customer,
+  ContainerType,
   RegisterSession,
-  Cashier
+  Cashier,
+  NegativeStockItem
 } from './types/index.js';
 import { syncManager, type SyncState } from './services/syncManager.js';
 import { newRequestId } from './services/idempotency.js';
@@ -405,7 +406,11 @@ export default function App() {
     }
   };
 
-  const handleProcessSale = async (saleData: any): Promise<{ sale_id: string; receipt_number: string } | null> => {
+  const handleProcessSale = async (saleData: any): Promise<{
+    sale_id: string;
+    receipt_number: string;
+    negative_stock_items?: NegativeStockItem[];
+  } | null> => {
     if (!getCashierSession()) {
       setNeedsCashierIdentity(true);
       throw new Error('Identifiez le caissier avec son code PIN avant de finaliser la vente.');
@@ -462,7 +467,8 @@ export default function App() {
       triggerDrawerIfCash(Number(fullPayload.cash_paid || 0), currentView);
       return {
         sale_id: data.sale_id || data.id,
-        receipt_number: data.receipt_number
+        receipt_number: data.receipt_number,
+        negative_stock_items: Array.isArray(data.negative_stock_items) ? data.negative_stock_items : []
       };
     } else {
       // Offline mode: queue in IndexedDB

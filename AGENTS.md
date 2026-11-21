@@ -57,6 +57,7 @@ At the end, if you found a non-obvious project fact (a command, gotcha, or conve
   - A family is created only when you want one tile with a size picker, or when you want to see sales by product across sizes. Otherwise leave it off.
 
 ## Verified gotchas
+- Stock policy is per SKU (`products.stock_policy`): `ALLOW_NEGATIVE` is the default; `BLOCK` is enforced atomically only for online sales, never for sync of an already-completed offline sale. A sale that takes a SKU negative returns `negative_stock_items` and appends a `STOCK_WENT_NEGATIVE` audit entry; the admin report is `GET /api/reports/negative-stock`.
 - Switching App views unmounts the POS, so the active cart lives in `usePersistentCart` (a browser-local draft keyed by view + register session, cleared synchronously on a completed sale or hold) and the keyboard-wedge listener is started/stopped with the POS mount. Do not reintroduce cart `useState` in DesktopPos/MobileRegister or leave `scannerService.start()` inside a callback-subscription effect.
 - `getDb(customPath)` opens a throwaway connection: it never replaces the module singleton. API tests that drive the routers must call `getDb()` (no argument, with `DATABASE_PATH` set) or they inspect a different database than the one the app uses.
 - `BackupService` writes snapshots to `cwd/backups`, and `DATABASE_PATH` overrides the live file for both the app and restore — point both at a copy before probing restore.

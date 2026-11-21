@@ -481,6 +481,108 @@ reportsRouter.get('/inventory-valuation', requireAdmin, (req: Request, res: Resp
 });
 
 // ==========================================
+// 4b. Negative stock / inventory discrepancy report
+// ==========================================
+reportsRouter.get('/negative-stock', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+
+    const products: any[] = db.prepare(`
+      SELECT
+        p.id,
+        p.name,
+        p.size_label,
+        p.barcode,
+        p.stock_quantity,
+        p.low_stock_threshold,
+        p.stock_policy,
+        p.active,
+        COALESCE(pf.name, p.name) as family_name,
+        COALESCE(pf.category, p.category, 'General') as category,
+        ROUND(p.cost_reference, 3) as unit_cost,
+        ROUND(p.stock_quantity * p.cost_reference, 3) as stock_cost_value
+      FROM products p
+      LEFT JOIN product_families pf ON p.family_id = pf.id
+      WHERE p.stock_quantity < 0
+      ORDER BY p.stock_quantity ASC, p.name ASC
+    `).all();
+
+    const materials: any[] = db.prepare(`
+      SELECT
+        id,
+        name,
+        category,
+        unit,
+        stock_quantity,
+        low_stock_threshold,
+        active,
+        ROUND(COALESCE(latest_purchase_cost, 0), 3) as unit_cost,
+        ROUND(stock_quantity * COALESCE(latest_purchase_cost, 0), 3) as stock_cost_value
+      FROM raw_materials
+      WHERE stock_quantity < 0
+      ORDER BY stock_quantity ASC, name ASC
+    `).all();
+
+    const recentEvents: any[] = (db.prepare(`
+      SELECT at, entity_id, actor_name, metadata_json
+      FROM audit_log
+      WHERE action = 'STOCK_WENT_NEGATIVE'
+      ORDER BY at DESC
+      LIMIT 100
+    `).all() as any[]).flatMap((row: any) => {
+      try {
+        const meta = JSON.parse(row.metadata_json || '{}');
+        return [{
+          at: row.at,
+          sale_id: row.entity_id,
+          actor_name: row.actor_name,
+          receipt_number: meta.receipt_number || null,
+          items: Array.isArray(meta.items) ? meta.items : []
+        }];
+      } catch {
+        return [];
+      }
+    });
+
+    const productShortageUnits = products.reduce(
+      (sum, p) => sum + Math.abs(Number(p.stock_quantity) || 0),
+      0
+    );
+    const materialShortageUnits = materials.reduce(
+      (sum, m) => sum + Math.abs(Number(m.stock_quantity) || 0),
+      0
+    );
+    const productCostImpact = products.reduce(
+      (sum, p) => sum + Math.abs(Number(p.stock_cost_value) || 0),
+      0
+    );
+    const materialCostImpact = materials.reduce(
+      (sum, m) => sum + Math.abs(Number(m.stock_cost_value) || 0),
+      0
+    );
+
+    res.json({
+      generated_at: new Date().toISOString(),
+      products,
+      materials,
+      recent_events: recentEvents,
+      summary: {
+        product_count: products.length,
+        material_count: materials.length,
+        product_shortage_units: round3(productShortageUnits),
+        material_shortage_units: round3(materialShortageUnits),
+        product_cost_impact: round3(productCostImpact),
+        material_cost_impact: round3(materialCostImpact),
+        grand_total_cost_impact: round3(productCostImpact + materialCostImpact)
+      }
+    });
+  } catch (err: any) {
+    console.error('Error generating negative stock report:', err);
+    res.status(500).json({ error: 'Erreur interne lors du rapport de stock négatif', details: err?.message || String(err) });
+  }
+});
+
+// ==========================================
 // 8. VAT return (draft) — sales output VAT minus recoverable purchase VAT
 // ==========================================
 interface VatRateRow {

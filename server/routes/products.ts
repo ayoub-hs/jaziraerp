@@ -13,6 +13,7 @@ import {
 } from '../utils/validation.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { normalizePurchaseTaxProfileId } from '../services/taxService.js';
+import { isStockPolicy } from '../../shared/stock.js';
 
 export const productsRouter = Router();
 
@@ -857,8 +858,14 @@ productsRouter.post('/', (req: Request, res: Response) => {
     retail_price = 0,
     wholesale_price = 0,
     container_type_id = null,
-    purchase_tax_profile_id
+    purchase_tax_profile_id,
+    stock_policy = 'ALLOW_NEGATIVE'
   } = req.body;
+
+  if (!isStockPolicy(stock_policy)) {
+    res.status(400).json({ error: "stock_policy doit être 'ALLOW_NEGATIVE' ou 'BLOCK'." });
+    return;
+  }
 
   const db = getDb();
   let purchaseProfileId: string | null;
@@ -1064,9 +1071,9 @@ productsRouter.post('/', (req: Request, res: Response) => {
       id, family_id, name, size_label, size_volume, barcode,
       isbn, author, publisher, is_service,
       stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price,
-      container_type_id, category, type, image_url, purchase_tax_profile_id,
+      container_type_id, category, type, stock_policy, image_url, purchase_tax_profile_id,
       active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
   `);
 
   try {
@@ -1099,6 +1106,7 @@ productsRouter.post('/', (req: Request, res: Response) => {
         container_type_id || null,
         itemCategory,
         itemType,
+        stock_policy,
         req.body.image_url ? String(req.body.image_url) : null,
         purchaseProfileId,
         now,
@@ -1177,8 +1185,14 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
     cost_reference,
     container_type_id,
     active,
-    purchase_tax_profile_id
+    purchase_tax_profile_id,
+    stock_policy
   } = req.body;
+
+  if (stock_policy !== undefined && !isStockPolicy(stock_policy)) {
+    res.status(400).json({ error: "stock_policy doit être 'ALLOW_NEGATIVE' ou 'BLOCK'." });
+    return;
+  }
 
   const db = getDb();
   const existing: any = db.prepare('SELECT * FROM products WHERE id = ?').get(req.params.id);
@@ -1261,6 +1275,7 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
             image_url = CASE WHEN ? = 1 THEN ? ELSE image_url END,
             category = COALESCE(?, category),
             type = COALESCE(?, type),
+            stock_policy = COALESCE(?, stock_policy),
             family_id = CASE WHEN ? = 1 THEN ? ELSE family_id END,
             active = COALESCE(?, active),
             updated_at = ?
@@ -1284,6 +1299,7 @@ productsRouter.put('/:id', (req: Request, res: Response) => {
         req.body.image_url !== undefined ? (req.body.image_url || null) : null,
         req.body.category !== undefined ? (req.body.category ? String(req.body.category).trim() : null) : null,
         req.body.type !== undefined ? req.body.type : null,
+        stock_policy !== undefined ? stock_policy : null,
         req.body.family_id !== undefined ? 1 : 0,
         req.body.family_id !== undefined ? (req.body.family_id || null) : null,
         active !== undefined ? Number(active) : null,

@@ -255,6 +255,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             server_id: sale.sale_id,
             receipt_number: sale.receipt_number,
             ticket_number: sale.debt_ticket?.ticket_number,
+            negative_stock_items: sale.negative_stock_items,
             status: 'SYNCED'
           });
         } catch (err) {

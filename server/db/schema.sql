@@ -189,6 +189,7 @@ CREATE TABLE IF NOT EXISTS products (
     is_service INTEGER NOT NULL DEFAULT 0, -- 1 for services (photocopies, binding) exempt from stock deduction
     stock_quantity REAL NOT NULL DEFAULT 0,
     low_stock_threshold REAL NOT NULL DEFAULT 5 CHECK (low_stock_threshold >= 0),
+    stock_policy TEXT NOT NULL DEFAULT 'ALLOW_NEGATIVE' CHECK (stock_policy IN ('ALLOW_NEGATIVE', 'BLOCK')),
     cost_reference REAL NOT NULL DEFAULT 0 CHECK (cost_reference >= 0), -- auto-suggested, read-only (in TND)
     retail_price REAL NOT NULL DEFAULT 0 CHECK (retail_price >= 0),   -- in TND (3 decimals)
     wholesale_price REAL NOT NULL DEFAULT 0 CHECK (wholesale_price >= 0), -- in TND (3 decimals)
@@ -1072,3 +1073,4 @@ CREATE TABLE IF NOT EXISTS audit_log (
 
 CREATE INDEX IF NOT EXISTS idx_audit_log_at ON audit_log(at);
 CREATE INDEX IF NOT EXISTS idx_audit_log_entity ON audit_log(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_audit_log_action_at ON audit_log(action, at);

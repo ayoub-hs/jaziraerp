@@ -35,7 +35,8 @@ import type {
   CartItem, 
   RegisterSession,
   ContainerType,
-  PackSize
+  PackSize,
+  NegativeStockItem
 } from '../../types/index.js';
 import { calculateCartTotals, getProductPriceForCustomer, getProductPackPrice, calculateContainersNeeded, recalculateCartForCustomer, getPriceSourceLabel } from '../../utils/cart.js';
 import { formatMoney, roundMoney } from '../../utils/formatters.js';
@@ -69,7 +70,11 @@ interface MobileRegisterProps {
   activeSession: RegisterSession | null;
   onOpenSessionModal?: () => void;
   onRefreshData: () => void;
-  onProcessSale: (saleData: any) => Promise<{ sale_id: string; receipt_number: string } | null>;
+  onProcessSale: (saleData: any) => Promise<{
+    sale_id: string;
+    receipt_number: string;
+    negative_stock_items?: NegativeStockItem[];
+  } | null>;
   onPrintReceipt: (saleId: string) => void;
   onPrintInvoice: (saleId: string) => void;
   onPrintDeliveryNote?: (saleId: string) => void;

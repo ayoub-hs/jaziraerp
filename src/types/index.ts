@@ -1,3 +1,7 @@
+import type { StockPolicy } from '../../shared/stock.js';
+
+export type { NegativeStockItem } from '../../shared/stock.js';
+
 export type CustomerType = 'RETAIL' | 'WHOLESALE' | 'RESELLER';
 
 export interface Customer {
@@ -158,6 +162,7 @@ export interface Product {
   is_service?: number;
   stock_quantity: number;
   low_stock_threshold: number;
+  stock_policy?: StockPolicy;
   cost_reference: number;
   retail_price: number;
   wholesale_price: number;

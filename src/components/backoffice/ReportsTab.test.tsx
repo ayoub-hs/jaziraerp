@@ -133,6 +133,71 @@ describe('ReportsTab Financial Modernization & Analytics', () => {
     });
   });
 
+  it('renders the negative-stock discrepancy report with current shortages and recent events', async () => {
+    const mockNegativeStock = {
+      products: [
+        {
+          id: 'p-neg',
+          name: 'Javel 5L',
+          size_label: '5L',
+          family_name: 'Javel',
+          category: 'Entretien',
+          stock_quantity: -3,
+          unit_cost: 2,
+          stock_cost_value: -6,
+          stock_policy: 'ALLOW_NEGATIVE'
+        }
+      ],
+      materials: [
+        {
+          id: 'm-neg',
+          name: 'Sel fin',
+          category: 'Matière',
+          unit: 'kg',
+          stock_quantity: -1,
+          unit_cost: 1.5,
+          stock_cost_value: -1.5
+        }
+      ],
+      recent_events: [
+        {
+          at: '2026-11-21T10:00:00Z',
+          sale_id: 'sale-neg',
+          receipt_number: 'REC-0001',
+          actor_name: 'Ahmed',
+          items: [{ name: 'Javel 5L (5L)', stock_after: -3 }]
+        }
+      ],
+      summary: {
+        product_count: 1,
+        material_count: 1,
+        product_shortage_units: 3,
+        material_shortage_units: 1,
+        grand_total_cost_impact: 7.5
+      }
+    };
+
+    const fetchSpy = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/reports/negative-stock')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(mockNegativeStock) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+    global.fetch = fetchSpy;
+    window.fetch = fetchSpy;
+
+    render(<ReportsTab />);
+    fireEvent.click(screen.getByText(/5\. Stock Négatif/i));
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/Javel 5L/).length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText(/Sel fin/)).toBeTruthy();
+      expect(screen.getByText(/7\.500 DT/)).toBeTruthy();
+      expect(screen.getByText(/Reçu REC-0001/)).toBeTruthy();
+      expect(screen.getByText(/Dernières ventes ayant passé un stock en négatif/i)).toBeTruthy();
+    });
+  });
+
   it('manages date form strictly in DD/MM/YYYY (JJ/MM/AAAA) format with presets and validation', async () => {
     const fetchSpy = vi.fn().mockResolvedValue({
       ok: true,

@@ -32,5 +32,11 @@ test.describe('Backoffice Inventory, Formulations & Executive Reports', () => {
     await expect(reportsTab).toBeVisible();
     await reportsTab.click();
     await expect(page.getByText('Encaissé Immédiat')).toBeVisible({ timeout: 5000 });
+
+    // 6. Negative-stock discrepancy report (admin-only, management view)
+    await page.getByRole('button', { name: '5. Stock Négatif' }).click();
+    await expect(page.getByText('Unités Manquantes')).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText('Impact Coût')).toBeVisible();
+    await expect(page.getByText(/Aucun stock négatif|Politique/i).first()).toBeVisible();
   });
 });
