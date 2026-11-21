@@ -156,8 +156,8 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   const [activeTab, setActiveTab] = useState<BackofficeTab>(() => {
     if (
       typeof window !== 'undefined' &&
-      window.location.pathname.includes('/orders') &&
-      getAdminSession()?.role === 'ADMIN'
+      getAdminSession() &&
+      window.location.pathname.includes('/orders')
     ) {
       return 'ORDERS';
     }
@@ -167,6 +167,13 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   const [adminSession, setAdminSession] = useState<AdminSessionInfo | null>(() => getAdminSession());
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
   const isAdmin = adminSession?.role === 'ADMIN';
+  const canManageOrders = Boolean(adminSession);
+
+  useEffect(() => {
+    if (!canManageOrders && activeTab === 'ORDERS') {
+      setActiveTab('CATALOG');
+    }
+  }, [canManageOrders, activeTab]);
 
   useEffect(() => {
     return subscribeAdminSession(setAdminSession);
@@ -175,8 +182,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   useEffect(() => {
     if (
       !isAdmin &&
-      (activeTab === 'ORDERS' ||
-        activeTab === 'ARCHIVES' ||
+      (activeTab === 'ARCHIVES' ||
         activeTab === 'CASHIERS' ||
         activeTab === 'SESSIONS' ||
         activeTab === 'SETTINGS' ||
@@ -992,7 +998,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             <Receipt className="w-4 h-4" />
             <span>Ventes</span>
           </button>
-          {isAdmin && (
+          {canManageOrders && (
             <button
               onClick={() => {
                 setActiveTab('ORDERS');
@@ -1179,7 +1185,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         )}
 
         {/* 0b. ORDERS TAB */}
-        {activeTab === 'ORDERS' && isAdmin && (
+        {activeTab === 'ORDERS' && canManageOrders && (
           <OrdersTab
             products={products}
             customers={customers}
@@ -1187,6 +1193,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             onConvertOrder={setOrderToConvert}
             onPrintPreparationSlip={setOrderForPreparationSlip}
             readOnly={!isModuleEnabled('online_ordering')}
+            canCancel={isAdmin}
           />
         )}
 

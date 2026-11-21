@@ -39,6 +39,8 @@ interface OrdersTabProps {
   onPrintPreparationSlip?: (order: ClientOrder) => void;
   /** Historical order consultation when the online-ordering module is disabled. */
   readOnly?: boolean;
+  /** Cancellation is destructive and remains ADMIN-only. */
+  canCancel?: boolean;
 }
 
 export const OrdersTab: React.FC<OrdersTabProps> = ({
@@ -47,7 +49,8 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   containerTypes,
   onConvertOrder,
   onPrintPreparationSlip,
-  readOnly = false
+  readOnly = false,
+  canCancel = true
 }) => {
   const { keyFor, clear: clearRequestKey } = useRequestKey();
   const [orders, setOrders] = useState<ClientOrder[]>([]);
@@ -605,7 +608,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                         )}
 
                         {/* Cancel Button */}
-                        {!readOnly && order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (
+                        {!readOnly && canCancel && order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (
                           <button
                             type="button"
                             onClick={() => {

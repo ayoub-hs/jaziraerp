@@ -13,7 +13,7 @@ import { ValidationError, validateOrderQuantity } from '../utils/validation.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
 import { computeExpectedCatalogPrice } from '../services/saleService.js';
-import { requireAdmin } from '../middleware/adminGuard.js';
+import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 
 export class OrderError extends Error {
   public status: number;
@@ -134,7 +134,7 @@ export function cancelClientOrder(db: any, orderId: string, rawReason: unknown) 
 }
 
 // GET /api/orders/pending-count - count of orders waiting for attention
-clientOrdersRouter.get('/pending-count', requireAdmin, (req: Request, res: Response) => {
+clientOrdersRouter.get('/pending-count', requireSession, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const row: any = db.prepare(`
@@ -148,7 +148,7 @@ clientOrdersRouter.get('/pending-count', requireAdmin, (req: Request, res: Respo
 });
 
 // GET /api/orders - list orders
-clientOrdersRouter.get('/', requireAdmin, (req: Request, res: Response) => {
+clientOrdersRouter.get('/', requireSession, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const { status, customer_id, delivery_zone_id, limit = '100', offset = '0' } = req.query;
@@ -238,7 +238,7 @@ clientOrdersRouter.get('/', requireAdmin, (req: Request, res: Response) => {
 });
 
 // GET /api/orders/:id - get single order by ID or order_number
-clientOrdersRouter.get('/:id', requireAdmin, (req: Request, res: Response) => {
+clientOrdersRouter.get('/:id', requireSession, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const order: any = db.prepare(`
@@ -505,7 +505,7 @@ clientOrdersRouter.post('/', (req: Request, res: Response) => {
 });
 
 // PATCH /api/orders/:id/status - update order status
-clientOrdersRouter.patch('/:id/status', requireAdmin, (req: Request, res: Response) => {
+clientOrdersRouter.patch('/:id/status', requireSession, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const { status: newStatus, cancellation_reason } = req.body;
@@ -515,6 +515,10 @@ clientOrdersRouter.patch('/:id/status', requireAdmin, (req: Request, res: Respon
     }
 
     if (newStatus === 'CANCELLED') {
+      if (req.auth?.role !== 'ADMIN') {
+        res.status(403).json({ error: 'Seul un administrateur peut annuler une commande.', code: 'ADMIN_REQUIRED' });
+        return;
+      }
       const updated = cancelClientOrder(db, req.params.id, cancellation_reason);
       res.json(updated);
       return;
@@ -589,7 +593,7 @@ clientOrdersRouter.post('/:id/cancel', requireAdmin, (req: Request, res: Respons
 });
 
 // PUT /api/orders/:id - edit order at NEW or CONFIRMED
-clientOrdersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
+clientOrdersRouter.put('/:id', requireSession, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const order: any = db.prepare('SELECT * FROM client_orders WHERE id = ?').get(req.params.id);
@@ -830,7 +834,7 @@ export function translateSaleError(message: string): string {
 }
 
 // POST /api/orders/:id/convert - convert client order into sale and delivery note
-clientOrdersRouter.post('/:id/convert', requireAdmin, (req: Request, res: Response) => {
+clientOrdersRouter.post('/:id/convert', requireSession, (req: Request, res: Response) => {
   const db = getDb();
 
   // 1. Idempotency gate with scope = order id
