@@ -61,7 +61,8 @@ describe('module model invariants', () => {
       accountingRouter: 'management_reporting',
       withholdingRouter: 'tej_withholding',
       clientOrdersRouter: 'online_ordering',
-      deliveryZonesRouter: 'online_ordering'
+      deliveryZonesRouter: 'online_ordering',
+      portalIngestRouter: 'online_ordering'
     };
 
     for (const [router, module] of Object.entries(optionalRouters)) {

@@ -9,6 +9,9 @@ const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  * - auth: status/unlock/setup/change (setup only works before configuration)
  * - backups/restore: disaster recovery, guarded by its own master-password check
  * - health: liveness probe used by the launcher
+ * - portal/orders: a separate-node machine ingest that only creates a NEW order;
+ *   it touches no stock, cash or register state, and the owner processes it
+ *   after unlocking. It has its own rotating token.
  */
 const LOCK_ALLOWLIST = new Set([
   '/api/health',
@@ -16,7 +19,8 @@ const LOCK_ALLOWLIST = new Set([
   '/api/auth/unlock',
   '/api/auth/setup',
   '/api/auth/change',
-  '/api/backups/restore'
+  '/api/backups/restore',
+  '/api/portal/orders'
 ]);
 
 function fullPath(req: Request): string {

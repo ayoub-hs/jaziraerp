@@ -17,7 +17,11 @@ import {
   ChevronRight,
   ArrowRight,
   Trash2,
-  DollarSign
+  DollarSign,
+  KeyRound,
+  Copy,
+  Check,
+  ShieldOff
 } from 'lucide-react';
 import type { 
   ClientOrder, 
@@ -42,6 +46,8 @@ interface OrdersTabProps {
   readOnly?: boolean;
   /** Cancellation is destructive and remains ADMIN-only. */
   canCancel?: boolean;
+  /** Portal token rotation/disable is ADMIN-only. */
+  canManagePortalToken?: boolean;
 }
 
 export const OrdersTab: React.FC<OrdersTabProps> = ({
@@ -51,7 +57,8 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   onConvertOrder,
   onPrintPreparationSlip,
   readOnly = false,
-  canCancel = true
+  canCancel = true,
+  canManagePortalToken = false
 }) => {
   const { keyFor, clear: clearRequestKey } = useRequestKey();
   const [orders, setOrders] = useState<ClientOrder[]>([]);
@@ -60,6 +67,17 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Portal ingest token (admin only, shown once on rotation)
+  const [portalTokenStatus, setPortalTokenStatus] = useState<{
+    configured: boolean;
+    enabled: boolean;
+    rotated_at: string | null;
+  } | null>(null);
+  const [portalTokenPlain, setPortalTokenPlain] = useState<string | null>(null);
+  const [portalTokenBusy, setPortalTokenBusy] = useState(false);
+  const [portalTokenError, setPortalTokenError] = useState<string | null>(null);
+  const [portalTokenCopied, setPortalTokenCopied] = useState(false);
 
   // Modal: Create / Edit
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -87,7 +105,10 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   useEffect(() => {
     loadOrders();
     loadZones();
-  }, []);
+    if (canManagePortalToken) {
+      loadPortalTokenStatus();
+    }
+  }, [canManagePortalToken]);
 
   const loadOrders = async () => {
     try {
@@ -115,6 +136,67 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       }
     } catch {
       // non-blocking
+    }
+  };
+
+  const loadPortalTokenStatus = async () => {
+    try {
+      const res = await fetch('/api/orders/portal-token');
+      if (res.ok) {
+        setPortalTokenStatus(await res.json());
+      }
+    } catch {
+      // non-blocking; orders remain usable
+    }
+  };
+
+  const rotatePortalToken = async () => {
+    if (!window.confirm("Générer un nouveau jeton ? L'ancien jeton du portail cessera immédiatement de fonctionner.")) {
+      return;
+    }
+    setPortalTokenBusy(true);
+    setPortalTokenError(null);
+    setPortalTokenCopied(false);
+    try {
+      const res = await fetch('/api/orders/portal-token/rotate', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Impossible de générer le jeton portail.');
+      setPortalTokenPlain(data.token);
+      setPortalTokenStatus({ configured: data.configured, enabled: data.enabled, rotated_at: data.rotated_at });
+    } catch (err: any) {
+      setPortalTokenError(err.message || 'Impossible de générer le jeton portail.');
+    } finally {
+      setPortalTokenBusy(false);
+    }
+  };
+
+  const disablePortalToken = async () => {
+    if (!window.confirm("Désactiver le portail ? Toute commande en ligne sera refusée jusqu'à la génération d'un nouveau jeton.")) {
+      return;
+    }
+    setPortalTokenBusy(true);
+    setPortalTokenError(null);
+    setPortalTokenPlain(null);
+    try {
+      const res = await fetch('/api/orders/portal-token/disable', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Impossible de désactiver le jeton portail.');
+      setPortalTokenStatus(data);
+    } catch (err: any) {
+      setPortalTokenError(err.message || 'Impossible de désactiver le jeton portail.');
+    } finally {
+      setPortalTokenBusy(false);
+    }
+  };
+
+  const copyPortalToken = async () => {
+    if (!portalTokenPlain) return;
+    try {
+      await navigator.clipboard.writeText(portalTokenPlain);
+      setPortalTokenCopied(true);
+      setTimeout(() => setPortalTokenCopied(false), 2500);
+    } catch {
+      setPortalTokenError('Copie automatique impossible. Sélectionnez le jeton manuellement.');
     }
   };
 
@@ -407,6 +489,96 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
         <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs font-semibold flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           Module Commandes en Ligne désactivé — consultation seule. Réactivez-le pour créer, modifier ou convertir des commandes.
+        </div>
+      )}
+
+      {canManagePortalToken && (
+        <div className="bg-surface-container rounded-2xl border border-surface-container-highest/60 shadow-sm p-4 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+                <KeyRound className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-on-surface">Portail de commandes — nœud séparé</h2>
+                <p className="text-xs text-on-surface-variant mt-0.5">
+                  Le portail appelle <code className="font-mono text-primary">POST /api/portal/orders</code> avec ce
+                  jeton. Il ne partage jamais la base SQLite ni le processus du POS.
+                </p>
+              </div>
+            </div>
+            <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border shrink-0 ${
+              portalTokenStatus?.enabled
+                ? 'bg-primary/15 text-primary border-primary/30'
+                : portalTokenStatus?.configured
+                  ? 'bg-tertiary/15 text-tertiary border-tertiary/30'
+                  : 'bg-surface-container-high text-on-surface-variant border-surface-container-highest/60'
+            }`}>
+              {portalTokenStatus?.enabled ? 'Actif' : portalTokenStatus?.configured ? 'Désactivé' : 'Non configuré'}
+            </span>
+          </div>
+
+          {portalTokenPlain && (
+            <div className="p-3 rounded-xl border border-primary/30 bg-primary/10 space-y-2">
+              <p className="text-xs font-bold text-primary flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4" />
+                Copiez ce jeton maintenant : il ne sera plus affiché.
+              </p>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  readOnly
+                  value={portalTokenPlain}
+                  aria-label="Jeton d'ingestion du portail"
+                  onFocus={e => e.currentTarget.select()}
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-surface-container-lowest border border-surface-container-highest/60 font-mono text-[11px] text-on-surface"
+                />
+                <button
+                  type="button"
+                  onClick={copyPortalToken}
+                  className="min-h-[40px] px-3 py-2 rounded-lg bg-primary-container text-on-primary-container text-xs font-bold flex items-center justify-center gap-1.5 hover:opacity-90"
+                >
+                  {portalTokenCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                  {portalTokenCopied ? 'Copié' : 'Copier'}
+                </button>
+              </div>
+              <p className="text-[10px] text-on-surface-variant">
+                Stockez-le dans l'environnement du nœud portail, jamais dans ce back-office ni dans un ticket.
+              </p>
+            </div>
+          )}
+
+          {portalTokenError && (
+            <div className="p-2.5 rounded-lg border border-error/30 bg-error-container/20 text-error text-xs font-semibold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              {portalTokenError}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={rotatePortalToken}
+              disabled={portalTokenBusy || readOnly}
+              className="min-h-[40px] px-3.5 py-2 rounded-lg bg-primary-container text-on-primary-container text-xs font-bold flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90"
+            >
+              <KeyRound className="w-4 h-4" />
+              {portalTokenBusy ? 'Traitement…' : portalTokenStatus?.configured ? 'Renouveler le jeton' : 'Générer un jeton'}
+            </button>
+            <button
+              type="button"
+              onClick={disablePortalToken}
+              disabled={portalTokenBusy || readOnly || !portalTokenStatus?.enabled}
+              className="min-h-[40px] px-3.5 py-2 rounded-lg bg-surface-container-high border border-surface-container-highest/60 text-on-surface text-xs font-bold flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-surface-bright"
+            >
+              <ShieldOff className="w-4 h-4" />
+              Désactiver le portail
+            </button>
+            {portalTokenStatus?.rotated_at && (
+              <span className="text-[10px] text-on-surface-variant">
+                Dernière rotation : {new Date(portalTokenStatus.rotated_at).toLocaleString('fr-FR')}
+              </span>
+            )}
+          </div>
         </div>
       )}
 

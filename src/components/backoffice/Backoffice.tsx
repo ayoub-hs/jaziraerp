@@ -1201,6 +1201,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             onPrintPreparationSlip={setOrderForPreparationSlip}
             readOnly={!isModuleEnabled('online_ordering')}
             canCancel={isAdmin}
+            canManagePortalToken={isAdmin}
           />
         )}
 

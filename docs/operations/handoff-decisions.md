@@ -35,13 +35,20 @@ They apply to the single-install ERP handoff to a third-party shop.
 
 ## Client portal
 
-- The portal is a separate narrow frontend surface, not part of the admin SPA.
-- If it runs on its own Tailscale-tagged node, it calls one authenticated,
-  idempotent ingest endpoint on the ERP; it never shares the SQLite file.
-- Orders arrive as `NEW`; the portal has retry/ack semantics and a token that
-  can be rotated or disabled.
-- The old `docs/plans/client-ordering.md` same-process topology is stale until
-  rewritten to match this decision.
+- The portal is a separate narrow frontend + backend + data store, not part of
+  the admin SPA. It runs on its own Tailscale-tagged node and never shares the
+  ERP SQLite file or process.
+- It calls one authenticated, idempotent ingest endpoint on the ERP
+  (`POST /api/portal/orders`); it never reaches admin APIs, stock or cash.
+- Orders arrive as `NEW`; the portal has retry/ack semantics and a 256-bit
+  token that is stored hashed in the ERP and can be rotated or disabled in
+  Commandes → Portail. Rotating invalidates the old token immediately.
+- The ingest stays available while the register is locked: it creates a `NEW`
+  order and touches no stock, cash or register state. The owner processes it
+  after unlocking.
+- The ERP re-prices every line from its catalog and enforces the zone minimum
+  and delivery fee; the portal's displayed price is not authoritative.
+- `docs/plans/client-ordering.md` is rewritten to this separate-node topology.
 
 ## Sale write path
 

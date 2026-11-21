@@ -460,4 +460,64 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
     expect(recordedCalls[2].key).not.toBe(recordedCalls[0].key);
     expect(recordedCalls[2].key).not.toBe(recordedCalls[1].key);
   });
+
+  it('rotates and disables the portal ingest token for admins', async () => {
+    let status: { configured: boolean; enabled: boolean; rotated_at: string | null } = {
+      configured: false,
+      enabled: false,
+      rotated_at: null
+    };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url: any, opts: any) => {
+      const u = String(url);
+      if (u === '/api/orders' && !opts?.method) {
+        return Promise.resolve({ ok: true, json: async () => [] } as any);
+      }
+      if (u.includes('/api/delivery-zones')) {
+        return Promise.resolve({ ok: true, json: async () => mockZones } as any);
+      }
+      if (u === '/api/orders/portal-token' && !opts?.method) {
+        return Promise.resolve({ ok: true, json: async () => status } as any);
+      }
+      if (u === '/api/orders/portal-token/rotate') {
+        status = { configured: true, enabled: true, rotated_at: '2026-11-21T10:00:00.000Z' };
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ ...status, token: 'jaz_test_token', warning: 'once' })
+        } as any);
+      }
+      if (u === '/api/orders/portal-token/disable') {
+        status = { ...status, enabled: false };
+        return Promise.resolve({ ok: true, json: async () => status } as any);
+      }
+      return Promise.reject(new Error(`Unhandled URL: ${u}`));
+    });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+    render(
+      <OrdersTab
+        products={mockProducts}
+        customers={mockCustomers}
+        containerTypes={[]}
+        canManagePortalToken={true}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Portail de commandes — nœud séparé/i)).toBeDefined();
+      expect(screen.getByText('Non configuré')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Générer un jeton/i }));
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('jaz_test_token')).toBeDefined();
+      expect(screen.getByText('Actif')).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Désactiver le portail/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Désactivé')).toBeDefined();
+      expect(screen.queryByDisplayValue('jaz_test_token')).toBeNull();
+    });
+  });
 });

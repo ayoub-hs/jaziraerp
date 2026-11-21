@@ -18,7 +18,7 @@ cashiers and the `/api/reports/*` read surfaces.
 | `commercial_paper` | `/api/commercial-paper` | writes only; portfolio reads stay available |
 | `management_reporting` | `/api/accounting` | writes only; cash-flow/valuation reads stay available |
 | `tej_withholding` | `/api/withholding` | writes only; compliance-locked when `withholding_agent=1` |
-| `online_ordering` | `/api/orders`, `/api/delivery-zones` | writes only; historical orders/zones stay readable |
+| `online_ordering` | `/api/orders`, `/api/delivery-zones`, `/api/portal` | writes only; historical orders/zones stay readable |
 
 ## Read-only UI for disabled modules
 

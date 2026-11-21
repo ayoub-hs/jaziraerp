@@ -7,104 +7,61 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { round3, addMoney } from '../utils/money.js';
-import { businessDateKey, normalizeFilterDay } from '../utils/businessDate.js';
+import { normalizeFilterDay } from '../utils/businessDate.js';
 import { normalizePhone } from '../utils/phone.js';
 import { ValidationError, validateOrderQuantity } from '../utils/validation.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
-import { computeExpectedCatalogPrice } from '../services/saleService.js';
+import {
+  createClientOrder,
+  OrderError,
+  prepareOrderItems
+} from '../services/clientOrderService.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
-
-export class OrderError extends Error {
-  public status: number;
-  constructor(message: string, status: number = 400) {
-    super(message);
-    this.name = 'OrderError';
-    this.status = status;
-  }
-}
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import {
+  disablePortalToken,
+  getPortalTokenStatus,
+  rotatePortalToken
+} from '../services/portalTokenService.js';
 
 export const clientOrdersRouter = Router();
 
-export function generateOrderNumber(db: any): string {
-  const dateStr = businessDateKey();
-  const prefix = `ORD-${dateStr}-`;
-  const maxRow: any = db.prepare(`
-    SELECT MAX(CAST(SUBSTR(order_number, ?) AS INTEGER)) as max_seq
-    FROM client_orders
-    WHERE order_number LIKE ?
-  `).get(prefix.length + 1, `${prefix}%`);
-  const seq = ((Number(maxRow?.max_seq) || 0) + 1).toString().padStart(4, '0');
-  return `${prefix}${seq}`;
-}
+// ==========================================
+// Portal ingest token (admin only)
+// ==========================================
 
-// Helper to calculate items and totals
-export function prepareOrderItems(db: any, rawItems: any[], customer: any) {
-  if (!Array.isArray(rawItems) || rawItems.length === 0) {
-    throw new ValidationError('La commande doit contenir au moins un article.');
-  }
+clientOrdersRouter.get('/portal-token', requireAdmin, (req: Request, res: Response) => {
+  res.json(getPortalTokenStatus(getDb()));
+});
 
-  const itemsToInsert: any[] = [];
-  let subtotal = 0;
+clientOrdersRouter.post('/portal-token/rotate', requireAdmin, (req: Request, res: Response) => {
+  const db = getDb();
+  const rotated = rotatePortalToken(db);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'PORTAL_TOKEN_ROTATED',
+    entity_type: 'SETTINGS',
+    entity_id: 'portal_ingest_token',
+    metadata: { rotated_at: rotated.rotated_at }
+  });
+  res.status(201).json({
+    ...rotated,
+    warning: "Ce jeton ne sera plus affiché. Copiez-le maintenant dans la configuration du portail."
+  });
+});
 
-  for (const item of rawItems) {
-    if (!item.product_id) {
-      throw new ValidationError("L'identifiant du produit est obligatoire pour chaque article.");
-    }
+clientOrdersRouter.post('/portal-token/disable', requireAdmin, (req: Request, res: Response) => {
+  const db = getDb();
+  const status = disablePortalToken(db);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'PORTAL_TOKEN_DISABLED',
+    entity_type: 'SETTINGS',
+    entity_id: 'portal_ingest_token',
+    metadata: { disabled_at: new Date().toISOString() }
+  });
+  res.json(status);
+});
 
-    const product: any = db.prepare('SELECT * FROM products WHERE id = ?').get(item.product_id);
-    if (!product) {
-      throw new ValidationError(`Produit introuvable: ${item.product_id}`);
-    }
-
-    const qty = validateOrderQuantity(
-      item.quantity ?? item.ordered_quantity,
-      product,
-      `quantité pour le produit "${product.name}"`
-    );
-
-    let packMultiplier = 1;
-    let packSizeId: string | null = null;
-    if (item.pack_size_id) {
-      const ps: any = db.prepare('SELECT * FROM product_pack_sizes WHERE id = ? AND product_id = ?').get(item.pack_size_id, product.id);
-      if (!ps) {
-        throw new ValidationError(`Conditionnement introuvable pour le produit: ${product.name}`);
-      }
-      packSizeId = ps.id;
-      packMultiplier = Number(ps.multiplier) || 1;
-    }
-
-    let containerTypeId: string | null = null;
-    if (item.container_type_id) {
-      const ct: any = db.prepare('SELECT id FROM container_types WHERE id = ?').get(item.container_type_id);
-      if (!ct) {
-        throw new ValidationError(`Type de contenant introuvable: ${item.container_type_id}`);
-      }
-      containerTypeId = ct.id;
-    }
-
-    const catalogPrice = computeExpectedCatalogPrice(db, product, customer, packSizeId, packMultiplier);
-    const unitPriceTtc = catalogPrice ?? Number(product.retail_price);
-    const lineTotalTtc = round3(unitPriceTtc * qty);
-    subtotal = addMoney(subtotal, lineTotalTtc);
-
-    itemsToInsert.push({
-      id: `item-${crypto.randomUUID()}`,
-      product_id: product.id,
-      pack_size_id: packSizeId,
-      container_type_id: containerTypeId,
-      ordered_quantity: qty,
-      delivered_quantity: null,
-      pack_multiplier: packMultiplier,
-      unit_price_ttc: unitPriceTtc,
-      catalog_unit_price_snapshot: unitPriceTtc,
-      line_total_ttc: lineTotalTtc,
-      notes: item.notes ? String(item.notes).trim() : null
-    });
-  }
-
-  return { itemsToInsert, subtotalTtc: round3(subtotal) };
-}
 
 // Shared cancellation logic for POST /:id/cancel and PATCH /:id/status -> CANCELLED
 export function cancelClientOrder(db: any, orderId: string, rawReason: unknown) {
@@ -333,166 +290,23 @@ clientOrdersRouter.post('/', (req: Request, res: Response) => {
       }
     }
 
-    const resolvedCustomerName = customer_name || guest_name || customer?.name || null;
-    if (!resolvedCustomerName || typeof resolvedCustomerName !== 'string' || !resolvedCustomerName.trim()) {
-      res.status(400).json({ error: 'Le nom du client est obligatoire.' });
-      return;
-    }
-
-    const resolvedRawPhone = customer_phone || phone || customer?.phone || null;
-    if (!resolvedRawPhone || typeof resolvedRawPhone !== 'string') {
-      res.status(400).json({ error: 'Le numéro de téléphone est obligatoire.' });
-      return;
-    }
-
-    let normalizedPhone: string;
-    try {
-      normalizedPhone = normalizePhone(resolvedRawPhone);
-    } catch {
-      res.status(400).json({ error: 'Numéro de téléphone invalide (8 chiffres requis).' });
-      return;
-    }
-
-    let expectedDay: string | null = null;
-    if (expected_delivery_date !== null && expected_delivery_date !== undefined && expected_delivery_date !== '') {
-      expectedDay = normalizeFilterDay(expected_delivery_date);
-      if (!expectedDay) {
-        res.status(400).json({ error: 'Date de livraison prévue invalide (format AAAA-MM-JJ).' });
-        return;
-      }
-    }
-
-    if (!delivery_address || typeof delivery_address !== 'string' || !delivery_address.trim()) {
-      res.status(400).json({ error: "L'adresse de livraison est obligatoire." });
-      return;
-    }
-
-    // Validate zone
-    if (!delivery_zone_id) {
-      res.status(400).json({ error: 'La zone de livraison est obligatoire.' });
-      return;
-    }
-
-    const zone: any = db.prepare('SELECT * FROM delivery_zones WHERE id = ?').get(delivery_zone_id);
-    if (!zone || zone.active !== 1) {
-      res.status(400).json({ error: 'Zone de livraison introuvable ou inactive.' });
-      return;
-    }
-
-    // Payment preference validation
-    if (!['CASH_ON_DELIVERY', 'CREDIT_ACCOUNT'].includes(payment_preference)) {
-      res.status(400).json({ error: 'Mode de paiement invalide (CASH_ON_DELIVERY ou CREDIT_ACCOUNT requis).' });
-      return;
-    }
-
-    if (!customer && payment_preference === 'CREDIT_ACCOUNT') {
-      res.status(400).json({ error: 'Les commandes à crédit nécessitent un compte client.' });
-      return;
-    }
-
-    // Compute prices and totals
-    const prep = prepareOrderItems(db, items, customer);
-    const preparedItems = prep.itemsToInsert;
-    const subtotalTtc = prep.subtotalTtc;
-
-    // Minimum order validation
-    if (subtotalTtc < zone.min_order_amount) {
-      res.status(400).json({
-        error: `Le montant minimum de commande pour la zone ${zone.name} est de ${zone.min_order_amount.toFixed(3)} DT (actuel: ${subtotalTtc.toFixed(3)} DT).`
-      });
-      return;
-    }
-
-    const deliveryFee = round3(Number(zone.delivery_fee) || 0);
-    const totalTtc = addMoney(subtotalTtc, deliveryFee);
-
-    // Credit limit warning check
-    let creditWarning = false;
-    if (customer && customer.credit_limit !== null && payment_preference === 'CREDIT_ACCOUNT') {
-      const openDebt: any = db.prepare(`
-        SELECT COALESCE(SUM(remaining_amount), 0) as debt
-        FROM customer_debt_tickets
-        WHERE customer_id = ? AND status IN ('UNPAID', 'PARTIALLY_PAID')
-      `).get(customer.id);
-
-      const openOrders: any = db.prepare(`
-        SELECT COALESCE(SUM(total_ttc), 0) as open_orders_total
-        FROM client_orders
-        WHERE customer_id = ? AND status IN ('NEW', 'CONFIRMED', 'PREPARING', 'OUT_FOR_DELIVERY') AND payment_preference = 'CREDIT_ACCOUNT'
-      `).get(customer.id);
-
-      const totalExposure = addMoney(Number(openDebt?.debt) || 0, Number(openOrders?.open_orders_total) || 0);
-      if (addMoney(totalExposure, totalTtc) > customer.credit_limit) {
-        creditWarning = true;
-      }
-    }
-
-    const requestedContainersCount = Array.isArray(containers_requested)
-      ? containers_requested.reduce((sum: number, entry: any) => sum + Math.max(0, Number(entry?.quantity) || 0), 0)
-      : 0;
-    const loanCount = Math.max(0, Number(loan_containers_requested) || 0) || Math.round(requestedContainersCount);
-
-    const orderId = `ord-${crypto.randomUUID()}`;
-    const accessToken = crypto.randomBytes(32).toString('hex');
-    const now = new Date().toISOString();
-
-    let createdOrder: any = null;
-
-    const createOrderTx = db.transaction(() => {
-      const orderNumber = generateOrderNumber(db);
-
-      db.prepare(`
-        INSERT INTO client_orders (
-          id, order_number, source, customer_id, customer_name, customer_phone,
-          delivery_address, delivery_zone_id, subtotal_ttc, delivery_fee, total_ttc,
-          payment_preference, loan_containers_requested, expected_delivery_date, notes, status,
-          idempotency_key, access_token, created_at, updated_at
-        ) VALUES (
-          ?, ?, 'MANUAL_ENTRY', ?, ?, ?,
-          ?, ?, ?, ?, ?,
-          ?, ?, ?, ?, 'NEW',
-          ?, ?, ?, ?
-        )
-      `).run(
-        orderId, orderNumber, customer ? customer.id : null, String(resolvedCustomerName).trim(), normalizedPhone,
-        delivery_address.trim(), zone.id, subtotalTtc, deliveryFee, totalTtc,
-        payment_preference, loanCount, expectedDay, notes ? String(notes).trim() : null,
-        rawRequestId, accessToken, now, now
-      );
-
-      const insertItemStmt = db.prepare(`
-        INSERT INTO client_order_items (
-          id, order_id, product_id, pack_size_id, container_type_id,
-          ordered_quantity, delivered_quantity, pack_multiplier, unit_price_ttc,
-          catalog_unit_price_snapshot, line_total_ttc, notes
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-
-      for (const item of preparedItems) {
-        insertItemStmt.run(
-          item.id, orderId, item.product_id, item.pack_size_id, item.container_type_id,
-          item.ordered_quantity, item.delivered_quantity, item.pack_multiplier, item.unit_price_ttc,
-          item.catalog_unit_price_snapshot, item.line_total_ttc, item.notes
-        );
-      }
-
-      const insertedOrder: any = db.prepare('SELECT * FROM client_orders WHERE id = ?').get(orderId);
-      createdOrder = {
-        ...insertedOrder,
-        items: preparedItems,
-        credit_warning: creditWarning
-      };
-
-      if (requestId) {
-        completeRequest(db, requestId, {
-          statusCode: 201,
-          body: createdOrder,
-          resourceId: orderId
-        });
-      }
+    const createdOrder = createClientOrder(db, {
+      source: 'MANUAL_ENTRY',
+      customer,
+      customerName: customer_name || guest_name,
+      customerPhone: customer_phone || phone,
+      deliveryAddress: delivery_address,
+      deliveryZoneId: delivery_zone_id,
+      items,
+      paymentPreference: payment_preference,
+      loanContainersRequested: loan_containers_requested,
+      containersRequested: containers_requested,
+      expectedDeliveryDate: expected_delivery_date,
+      notes,
+      idempotencyKey: rawRequestId,
+      requestId
     });
 
-    createOrderTx();
     res.status(201).json(createdOrder);
   } catch (err: any) {
     if (err instanceof OrderError || err instanceof ValidationError) {
