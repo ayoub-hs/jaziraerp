@@ -20,6 +20,7 @@ import { NumericInput } from '../shared/NumericInput.js';
 import { TUNISIAN_BANKS } from '../shared/TraitePrintModal.js';
 import { computeLineTax } from '../../../shared/tax.js';
 import { roundMoney } from '../../utils/formatters.js';
+import { isModuleEnabled } from '../../services/modules.js';
 
 export interface PurchaseLineItem {
   id: string;
@@ -95,6 +96,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   const [rsCertificate, setRsCertificate] = useState<any | null>(null);
   const [rsError, setRsError] = useState<string | null>(null);
   const [generatingRs, setGeneratingRs] = useState(false);
+  const tejEnabled = isModuleEnabled('tej_withholding');
 
   useBackButton(() => {
     onClose();
@@ -501,7 +503,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   };
 
   const handleGenerateRsCertificate = async () => {
-    if (!createdPurchase?.id) return;
+    if (!createdPurchase?.id || !tejEnabled) return;
     setGeneratingRs(true);
     setRsError(null);
     try {
@@ -571,7 +573,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
               </p>
             </div>
 
-            {rsCertificate ? (
+            {tejEnabled && (rsCertificate ? (
               <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-4 space-y-1">
                 <div className="font-bold text-sky-300">Certificat RS créé en brouillon</div>
                 <p className="font-mono text-on-surface">{rsCertificate.certificate_number}</p>
@@ -613,7 +615,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                   {generatingRs ? 'Génération...' : 'Générer le certificat RS'}
                 </button>
               </div>
-            )}
+            ))}
 
             <div className="flex justify-end gap-2 pt-2 border-t border-surface-container-highest/60">
               <button
