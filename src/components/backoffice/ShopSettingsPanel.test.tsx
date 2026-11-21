@@ -202,6 +202,75 @@ describe('ShopSettingsPanel', () => {
     expect(disabledOnlineOrdering).toBe(false);
   });
 
+  it('clears business_preset when a granular toggle makes the selection custom', async () => {
+    render(<ShopSettingsPanel />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Librairie & Services de Copie')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByText('Librairie & Services de Copie'));
+
+    await waitFor(() => {
+      const putBodies = (global.fetch as any).mock.calls
+        .filter(([url, opts]: any[]) => url.includes('/api/settings/shop') && opts?.method === 'PUT')
+        .map(([, opts]: any[]) => JSON.parse(opts.body));
+      const body = putBodies[putBodies.length - 1];
+      expect(body.business_preset).toBe('');
+      expect(body.modules_configured).toBe('1');
+      expect(JSON.parse(body.enabled_modules)).toContain('bookshop');
+    });
+  });
+
+  it('rolls the visible selection back when a granular save fails', async () => {
+    global.fetch = vi.fn().mockImplementation((url: string, opts?: any) => {
+      if (url.includes('/api/settings/shop') && opts?.method === 'PUT') {
+        return Promise.resolve({ ok: false, json: () => Promise.resolve({ error: 'nope' }) });
+      }
+      if (url.includes('/api/settings/shop')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            shop_name: 'Mon Entreprise',
+            shop_subtitle: '',
+            shop_address: '',
+            shop_phone: '',
+            tax_id: '',
+            withholding_agent: '0',
+            modules_configured: '1',
+            enabled_modules: JSON.stringify([
+              'manufacturing',
+              'management_reporting',
+              'commercial_paper',
+              'online_ordering',
+              'tej_withholding'
+            ])
+          })
+        });
+      }
+      if (url.includes('/api/settings')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+      }
+      if (url.includes('/api/auth/status')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ configured: true, locked: false, shop_name: 'Mon Entreprise' })
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+    }) as any;
+
+    render(<ShopSettingsPanel />);
+
+    await waitFor(() => expect(screen.getByText('5 / 7 modules actifs')).toBeTruthy());
+    fireEvent.click(screen.getByText('Librairie & Services de Copie'));
+
+    await waitFor(() => {
+      expect(screen.getByText('5 / 7 modules actifs')).toBeTruthy();
+      expect(screen.getByText(/Impossible d’enregistrer les modules/i)).toBeTruthy();
+    });
+  });
+
   it('saves the withholding agent flag and forces TEJ into the modules payload', async () => {
     render(<ShopSettingsPanel />);
 

@@ -59,6 +59,8 @@ export const ShopSettingsPanel: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
+  const [isModuleSaving, setIsModuleSaving] = useState(false);
+  const isModuleSavingRef = useRef(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -150,24 +152,33 @@ export const ShopSettingsPanel: React.FC = () => {
   };
 
   const handleApplyPreset = async (preset: BusinessPreset) => {
+    if (isModuleSavingRef.current) return;
+    isModuleSavingRef.current = true;
+    setIsModuleSaving(true);
     const mods = presetModules(preset);
     const previous = enabledModules;
     setEnabledModules(mods);
-    const saved = await saveEnabledModules(mods, preset);
-    if (!saved) {
-      setEnabledModules(previous);
-      setStatusMsg({ type: 'error', text: 'Impossible d’enregistrer le profil. Vérifiez le serveur puis réessayez.' });
-      return;
+    try {
+      const saved = await saveEnabledModules(mods, preset);
+      if (!saved) {
+        setEnabledModules(previous);
+        setStatusMsg({ type: 'error', text: 'Impossible d’enregistrer le profil. Vérifiez le serveur puis réessayez.' });
+        return;
+      }
+      setStatusMsg({ type: 'success', text: `Profil appliqué : ${PRESET_LABELS[preset]}.` });
+    } finally {
+      isModuleSavingRef.current = false;
+      setIsModuleSaving(false);
     }
-    setStatusMsg({ type: 'success', text: `Profil appliqué : ${PRESET_LABELS[preset]}.` });
   };
 
   const handleToggleModule = async (mod: ERPModule) => {
+    if (isModuleSavingRef.current) return;
     if (mod === 'tej_withholding' && withholdingAgent) return;
     const isEnabled = enabledModules.includes(mod);
 
-    // Disabling the order surface leaves existing orders unreadable until it is
-    // re-enabled; warn with the real count before writing the setting.
+    // Disabling the order surface can hide its management UI; historical orders
+    // stay readable server-side, but warn with the real count before writing.
     if (isEnabled && mod === 'online_ordering') {
       try {
         const res = await fetch('/api/orders/pending-count');
@@ -176,7 +187,7 @@ export const ShopSettingsPanel: React.FC = () => {
           const count = Number(data?.count) || 0;
           if (count > 0) {
             const proceed = window.confirm(
-              `Attention : ${count} commande(s) en attente. En désactivant ce module, elles ne pourront plus être consultées ni converties tant qu'il reste désactivé.\n\nContinuer ?`
+              `Attention : ${count} commande(s) en attente. En désactivant ce module, leur gestion ne sera plus accessible depuis ce menu tant qu'il reste désactivé.\n\nContinuer ?`
             );
             if (!proceed) return;
           }
@@ -189,17 +200,25 @@ export const ShopSettingsPanel: React.FC = () => {
     const updated = isEnabled
       ? enabledModules.filter(m => m !== mod)
       : [...enabledModules, mod];
+    const nextPreset = presetForModules(updated) || '';
+    isModuleSavingRef.current = true;
+    setIsModuleSaving(true);
     setEnabledModules(updated);
-    const saved = await saveEnabledModules(updated);
-    if (!saved) {
-      setEnabledModules(enabledModules);
-      setStatusMsg({ type: 'error', text: 'Impossible d’enregistrer les modules. Vérifiez le serveur puis réessayez.' });
+    try {
+      const saved = await saveEnabledModules(updated, nextPreset);
+      if (!saved) {
+        setEnabledModules(enabledModules);
+        setStatusMsg({ type: 'error', text: 'Impossible d’enregistrer les modules. Vérifiez le serveur puis réessayez.' });
+      }
+    } finally {
+      isModuleSavingRef.current = false;
+      setIsModuleSaving(false);
     }
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSavingRef.current) return;
+    if (isSavingRef.current || isModuleSavingRef.current) return;
     isSavingRef.current = true;
     setIsSaving(true);
     setStatusMsg(null);
@@ -429,7 +448,8 @@ export const ShopSettingsPanel: React.FC = () => {
                     key={presetId}
                     type="button"
                     onClick={() => handleApplyPreset(presetId)}
-                    className="p-2.5 rounded-xl border border-surface-container-highest/60 bg-surface-container hover:bg-surface-bright text-on-surface text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer group active:scale-[0.98]"
+                    disabled={isModuleSaving}
+                    className="p-2.5 rounded-xl border border-surface-container-highest/60 bg-surface-container hover:bg-surface-bright text-on-surface text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer group active:scale-[0.98] disabled:opacity-50 disabled:cursor-wait"
                   >
                     <IconComp className="w-4 h-4 text-primary group-hover:scale-110 transition-transform" />
                     <span className="text-[11px] font-bold leading-tight">{PRESET_LABELS[presetId]}</span>
@@ -455,7 +475,11 @@ export const ShopSettingsPanel: React.FC = () => {
                     onClick={() => {
                       if (!isForced) void handleToggleModule(modKey);
                     }}
-                    className={`p-3 rounded-xl border flex items-start justify-between gap-3 cursor-pointer select-none transition-all ${
+                    className={`p-3 rounded-xl border flex items-start justify-between gap-3 select-none transition-all ${
+                      isModuleSaving
+                        ? 'opacity-50 cursor-wait'
+                        : 'cursor-pointer'
+                    } ${
                       isEnabled
                         ? 'bg-surface-container border-primary/40 shadow-xs'
                         : 'bg-surface-container/40 border-surface-container-highest/40 opacity-60'
@@ -483,7 +507,7 @@ export const ShopSettingsPanel: React.FC = () => {
                       <input
                         type="checkbox"
                         checked={isEnabled}
-                        disabled={isForced}
+                        disabled={isForced || isModuleSaving}
                         onChange={() => {}} // Handled by container onClick
                         className="w-4 h-4 text-primary rounded cursor-pointer accent-primary disabled:cursor-not-allowed"
                       />
@@ -498,6 +522,7 @@ export const ShopSettingsPanel: React.FC = () => {
             <input
               type="checkbox"
               checked={withholdingAgent}
+              disabled={isModuleSaving || isSaving}
               onChange={e => {
                 const checked = e.target.checked;
                 setWithholdingAgent(checked);
@@ -507,7 +532,7 @@ export const ShopSettingsPanel: React.FC = () => {
                   );
                 }
               }}
-              className="w-4 h-4 mt-0.5 text-primary rounded border-surface-container-highest focus:ring-primary accent-primary"
+              className="w-4 h-4 mt-0.5 text-primary rounded border-surface-container-highest focus:ring-primary accent-primary disabled:cursor-not-allowed"
             />
             <div className="min-w-0">
               <span className="text-xs font-bold text-on-surface">
@@ -882,7 +907,7 @@ export const ShopSettingsPanel: React.FC = () => {
         <div className="pt-3 border-t border-surface-container-highest/40 flex items-center justify-end">
           <button
             type="submit"
-            disabled={isLoading || isSaving}
+            disabled={isLoading || isSaving || isModuleSaving}
             className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold text-sm shadow-sm transition-all active:scale-95 cursor-pointer min-h-[44px]"
           >
             {isSaving ? (

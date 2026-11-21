@@ -81,10 +81,13 @@ export function isModuleEnabled(module: ERPModule): boolean {
 }
 
 /**
- * Persists the optional module selection to the server and refreshes the cache.
- * The server is the source of truth; localStorage is only a read-through cache.
+ * Serializes module writes. Two overlapping toggles must not race their
+ * optimistic cache writes/rollbacks: the last server state and the cache have
+ * to agree even if the first request fails.
  */
-export async function saveEnabledModules(
+let moduleSaveQueue: Promise<void> = Promise.resolve();
+
+async function persistEnabledModules(
   modules: readonly ERPModule[],
   preset?: BusinessPreset | ''
 ): Promise<boolean> {
@@ -123,4 +126,17 @@ export async function saveEnabledModules(
     console.warn('[Modules] Failed to persist module settings to server:', err);
     return false;
   }
+}
+
+/**
+ * Persists the optional module selection to the server and refreshes the cache.
+ * The server is the source of truth; localStorage is only a read-through cache.
+ */
+export function saveEnabledModules(
+  modules: readonly ERPModule[],
+  preset?: BusinessPreset | ''
+): Promise<boolean> {
+  const task = moduleSaveQueue.then(() => persistEnabledModules(modules, preset));
+  moduleSaveQueue = task.then(() => undefined, () => undefined);
+  return task;
 }
