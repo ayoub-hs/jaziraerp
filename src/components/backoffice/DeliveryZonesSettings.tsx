@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Truck, Plus, Edit2, Trash2, CheckCircle2, AlertCircle, RefreshCw, X, Power } from 'lucide-react';
 import type { DeliveryZone } from '../../types/index.js';
 import { formatMoney } from '../../utils/formatters.js';
+import { describeApiError, readApiError } from '../../utils/apiError.js';
 
 export const DeliveryZonesSettings: React.FC = () => {
   const [zones, setZones] = useState<DeliveryZone[]>([]);
@@ -31,7 +32,7 @@ export const DeliveryZonesSettings: React.FC = () => {
       setError(null);
       const res = await fetch('/api/delivery-zones');
       if (!res.ok) {
-        throw new Error('Erreur lors du chargement des zones de livraison');
+        throw new Error(describeApiError(await readApiError(res, 'Erreur lors du chargement des zones de livraison'), 'Erreur lors du chargement des zones de livraison'));
       }
       const data: DeliveryZone[] = await res.json();
       setZones(data);
@@ -75,8 +76,7 @@ export const DeliveryZonesSettings: React.FC = () => {
         body: JSON.stringify({ active: newStatus })
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Erreur lors de la mise à jour du statut');
+        throw new Error(describeApiError(await readApiError(res, 'Erreur lors de la mise à jour du statut'), 'Erreur lors de la mise à jour du statut'));
       }
       setSuccessMsg(`Zone "${zone.name}" ${newStatus ? 'activée' : 'désactivée'}.`);
       await loadZones();
@@ -126,8 +126,7 @@ export const DeliveryZonesSettings: React.FC = () => {
       });
 
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Erreur lors de l'enregistrement de la zone");
+        throw new Error(describeApiError(await readApiError(res, "Erreur lors de l'enregistrement de la zone"), "Erreur lors de l'enregistrement de la zone"));
       }
 
       setIsFormOpen(false);
@@ -152,8 +151,7 @@ export const DeliveryZonesSettings: React.FC = () => {
       });
 
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Erreur lors de la suppression de la zone');
+        throw new Error(describeApiError(await readApiError(res, 'Erreur lors de la suppression de la zone'), 'Erreur lors de la suppression de la zone'));
       }
 
       setSuccessMsg(`Zone "${zoneToDelete.name}" supprimée avec succès.`);

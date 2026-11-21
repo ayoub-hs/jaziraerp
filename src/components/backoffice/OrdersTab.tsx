@@ -30,6 +30,7 @@ import type {
 import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
 import { DateInput } from '../shared/DateInput.js';
+import { describeApiError, readApiError } from '../../utils/apiError.js';
 
 interface OrdersTabProps {
   products: Product[];
@@ -94,7 +95,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       setError(null);
       const res = await fetch('/api/orders');
       if (!res.ok) {
-        throw new Error('Erreur lors du chargement des commandes');
+        throw new Error(describeApiError(await readApiError(res, 'Erreur lors du chargement des commandes'), 'Erreur lors du chargement des commandes'));
       }
       const data: ClientOrder[] = await res.json();
       setOrders(data);
@@ -254,8 +255,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
           body: JSON.stringify(payload)
         });
         if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || 'Erreur lors de la modification de la commande');
+          throw new Error(describeApiError(await readApiError(res, 'Erreur lors de la modification de la commande'), 'Erreur lors de la modification de la commande'));
         }
         clearRequestKey();
         setSuccessMsg(`Commande ${editingOrder.order_number} modifiée avec succès.`);
@@ -269,8 +269,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
           body: JSON.stringify(payload)
         });
         if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || 'Erreur lors de la création de la commande');
+          throw new Error(describeApiError(await readApiError(res, 'Erreur lors de la création de la commande'), 'Erreur lors de la création de la commande'));
         }
         clearRequestKey();
         setSuccessMsg('Nouvelle commande enregistrée avec succès.');
@@ -294,8 +293,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
         body: JSON.stringify({ status: nextStatus })
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Erreur lors de la mise à jour du statut');
+        throw new Error(describeApiError(await readApiError(res, 'Erreur lors de la mise à jour du statut'), 'Erreur lors de la mise à jour du statut'));
       }
       await loadOrders();
     } catch (err: any) {
@@ -320,8 +318,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
         body: JSON.stringify({ reason: trimmed })
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || "Erreur lors de l'annulation de la commande");
+        throw new Error(describeApiError(await readApiError(res, "Erreur lors de l'annulation de la commande"), "Erreur lors de l'annulation de la commande"));
       }
       setCancellingOrder(null);
       setCancellationReason('');
