@@ -35,6 +35,7 @@ import { updateRegisterSessionState } from './utils/keepScreen.js';
 import { useBackButton } from './utils/backButton.js';
 import { UpdateBanner } from './components/shared/UpdateBanner.js';
 import { DebugOverlay } from './components/shared/DebugOverlay.js';
+import { AppErrorBoundary } from './components/shared/AppErrorBoundary.js';
 
 export default function App() {
   const [currentView, setCurrentView] = useState<'DESKTOP_POS' | 'MOBILE_REGISTER' | 'BACKOFFICE'>('DESKTOP_POS');
@@ -483,7 +484,8 @@ export default function App() {
 
       {/* Main View Area */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        {currentView === 'DESKTOP_POS' && (
+        <AppErrorBoundary variant="view" resetKey={currentView}>
+          {currentView === 'DESKTOP_POS' && (
           <DesktopPos
             products={products}
             families={families}
@@ -537,8 +539,22 @@ export default function App() {
             />
           </div>
         )}
+        </AppErrorBoundary>
       </div>
 
+      <AppErrorBoundary
+        variant="modal"
+        resetKey={[
+          isSessionModalOpen,
+          isCashMovementOpen,
+          isCashierSwitchOpen,
+          isLocked,
+          needsModuleSetup,
+          printReceiptSaleId,
+          printInvoiceSaleId,
+          printDeliveryNoteSaleId
+        ].join('|')}
+      >
       {/* Session Modal (Open / Close Session) */}
       <SessionModal
         isOpen={isSessionModalOpen}
@@ -615,6 +631,7 @@ export default function App() {
         isLocked={isLocked}
         onUnlocked={() => setIsLocked(false)}
       />
+      </AppErrorBoundary>
       </>)}
     </div>
   );
