@@ -44,11 +44,17 @@ import { useBackButton } from './utils/backButton.js';
 import { UpdateBanner } from './components/shared/UpdateBanner.js';
 import { DebugOverlay } from './components/shared/DebugOverlay.js';
 import { AppErrorBoundary } from './components/shared/AppErrorBoundary.js';
+import {
+  backofficeTabPath,
+  isBackofficePath,
+  readBackofficeTabFromPath
+} from './utils/backofficeRoute.js';
 
 export default function App() {
   const [currentView, setCurrentView] = useState<'DESKTOP_POS' | 'MOBILE_REGISTER' | 'BACKOFFICE'>(() => {
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
-      return 'MOBILE_REGISTER';
+    if (typeof window !== 'undefined') {
+      if (isBackofficePath(window.location.pathname)) return 'BACKOFFICE';
+      if (window.innerWidth < 768) return 'MOBILE_REGISTER';
     }
     return 'DESKTOP_POS';
   });
@@ -90,6 +96,38 @@ export default function App() {
   // Native mobile only: no same-origin server until the cashier saves its URL.
   const [serverUrl, setServerUrl] = useState<string>(() => getServerUrl());
   const prevSyncStateRef = useRef<SyncState>('ONLINE_SYNCED');
+
+  /**
+   * View navigation owns the URL: the POS stays at "/", the back-office uses
+   * /backoffice/<tab> deep links. One SPA, no separate /pos or /mobile route.
+   */
+  const selectView = (view: 'DESKTOP_POS' | 'MOBILE_REGISTER' | 'BACKOFFICE') => {
+    setCurrentView(view);
+    if (typeof window === 'undefined' || !window.history?.pushState) return;
+    const nextPath = view === 'BACKOFFICE'
+      ? (readBackofficeTabFromPath(window.location.pathname) ? window.location.pathname : backofficeTabPath('CATALOG'))
+      : '/';
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({ view }, '', nextPath);
+    }
+  };
+
+  // Browser back/forward: a back-office path restores the back-office view; a
+  // POS path restores the responsive POS view.
+  useEffect(() => {
+    const onPopState = () => {
+      if (isBackofficePath(window.location.pathname)) {
+        setCurrentView('BACKOFFICE');
+      } else {
+        setCurrentView(prev => {
+          if (prev !== 'BACKOFFICE') return prev;
+          return window.innerWidth < 768 ? 'MOBILE_REGISTER' : 'DESKTOP_POS';
+        });
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   // PWA update banner: a new deploy is cached and waits until the user reloads.
   useEffect(() => {
@@ -381,7 +419,7 @@ export default function App() {
       return true;
     }
     if (currentView === 'BACKOFFICE') {
-      setCurrentView('MOBILE_REGISTER');
+      selectView('MOBILE_REGISTER');
       return true;
     }
     return false;
@@ -554,7 +592,7 @@ export default function App() {
       {/* Shared App Header */}
       <Header
         currentView={currentView}
-        onSelectView={setCurrentView}
+        onSelectView={selectView}
         activeSession={activeSession}
         currentCashier={currentCashier}
         onOpenCashierSwitch={() => setIsCashierSwitchOpen(true)}

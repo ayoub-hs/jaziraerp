@@ -32,14 +32,23 @@ import type {
   Product, 
   ProductFamily, 
   Customer, 
-  CartItem, 
   RegisterSession,
   ContainerType,
   PackSize,
   NegativeStockItem
 } from '../../types/index.js';
 import { calculateCartTotals, getProductPriceForCustomer, getProductPackPrice, calculateContainersNeeded, recalculateCartForCustomer, getPriceSourceLabel } from '../../utils/cart.js';
-import { formatMoney, roundMoney } from '../../utils/formatters.js';
+import {
+  addProductToCartLine,
+  findProductByBarcode,
+  removeCartItem,
+  toggleCartItemContainerLoan,
+  updateCartItemDiscount,
+  updateCartItemQuantity,
+  updateCartItemUnitPrice
+} from '../../utils/posCart.js';
+import { buildSaleRequestPayload } from '../../utils/saleRequest.js';
+import { formatMoney } from '../../utils/formatters.js';
 import { playBeep, playErrorBeep, vibrateError } from '../../utils/audio.js';
 import { CheckoutModal } from '../shared/CheckoutModal.js';
 import { FamilySizesModal } from '../shared/FamilySizesModal.js';
@@ -296,32 +305,14 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
     if (!cleanCode) return;
 
     if (activeTab === 'REGISTER') {
-      let matchedProduct: Product | undefined;
-      let matchedPackSize: PackSize | undefined;
-      let packMultiplier = 1;
-      let packLabel: string | undefined;
+      const match = findProductByBarcode(products, cleanCode);
 
-      for (const p of products) {
-        if (p.barcode && p.barcode.toLowerCase() === cleanCode.toLowerCase()) {
-          matchedProduct = p;
-          break;
-        }
-        const ps = p.pack_sizes?.find(s => s.barcode && s.barcode.toLowerCase() === cleanCode.toLowerCase());
-        if (ps) {
-          matchedProduct = p;
-          matchedPackSize = ps;
-          packMultiplier = ps.multiplier;
-          packLabel = ps.pack_label;
-          break;
-        }
-      }
-
-      if (matchedProduct) {
+      if (match) {
         playBeep();
-        addProductToCart(matchedProduct, packMultiplier, packLabel, matchedPackSize);
+        addProductToCart(match.product, match.packMultiplier, match.packLabel, match.packSize);
         setScanAlert({
           type: 'success',
-          message: `Ajouté : ${matchedProduct.name}${packMultiplier > 1 ? ` (${packLabel || `Pack x${packMultiplier}`})` : ''}`
+          message: `Ajouté : ${match.product.name}${match.packMultiplier > 1 ? ` (${match.packLabel || `Pack x${match.packMultiplier}`})` : ''}`
         });
       } else {
         playErrorBeep();
@@ -364,87 +355,30 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
     packLabel?: string,
     packSize?: PackSize | null
   ) => {
-    const resolvedPackSize =
-      packSize ??
-      (packMultiplier > 1
-        ? product.pack_sizes?.find(s => s.multiplier === packMultiplier && (!packLabel || s.pack_label === packLabel))
-        : undefined);
-    const unitPrice = getProductPackPrice(product, selectedCustomer, resolvedPackSize, packMultiplier);
-
-    setCart(prev => {
-      const idx = prev.findIndex(
-        i =>
-          i.product_id === product.id &&
-          i.pack_multiplier === packMultiplier &&
-          i.selected_pack_size_id === resolvedPackSize?.id
-      );
-      if (idx >= 0) {
-        const copy = [...prev];
-        copy[idx] = { ...copy[idx], quantity: copy[idx].quantity + 1 };
-        return copy;
-      }
-      const container = containerTypes.find(c => c.id === product.container_type_id);
-      return [
-        ...prev,
-        {
-          cart_item_id: 'mob_' + Date.now() + '_' + Math.random(),
-          product_id: product.id,
-          tax_profile_id: product.tax_profile_id || null,
-          name: product.name,
-          size_label: product.size_label,
-          barcode: product.barcode,
-          unit_price: unitPrice,
-          quantity: 1,
-          pack_multiplier: packMultiplier,
-          pack_label: packLabel || resolvedPackSize?.pack_label,
-          selected_pack_size_id: resolvedPackSize?.id,
-          discount_amount: 0,
-          container_type_id: product.container_type_id || null,
-          container_capacity_liters: container?.capacity_liters ?? null,
-          loan_container: Boolean(selectedCustomer && product.container_type_id)
-        }
-      ];
-    });
+    setCart(prev =>
+      addProductToCartLine(prev, product, selectedCustomer, containerTypes, {
+        packMultiplier,
+        packLabel,
+        packSize,
+        idPrefix: 'mob'
+      })
+    );
   };
 
   const handleToggleContainerLoan = (cartItemId: string) => {
-    setCart(prev =>
-      prev.map(item =>
-        item.cart_item_id === cartItemId
-          ? { ...item, loan_container: !item.loan_container }
-          : item
-      )
-    );
+    setCart(prev => toggleCartItemContainerLoan(prev, cartItemId));
   };
 
   const handleUpdateUnitPrice = (cartItemId: string, newPrice: number) => {
-    setCart(prev =>
-      prev.map(item =>
-        item.cart_item_id === cartItemId
-          ? { ...item, unit_price: Math.max(0, roundMoney(newPrice)), price_overridden: true }
-          : item
-      )
-    );
+    setCart(prev => updateCartItemUnitPrice(prev, cartItemId, newPrice));
   };
 
   const handleUpdateItemDiscount = (cartItemId: string, amount: number) => {
-    setCart(prev =>
-      prev.map(item =>
-        item.cart_item_id === cartItemId
-          ? { ...item, discount_amount: Math.max(0, roundMoney(amount)) }
-          : item
-      )
-    );
+    setCart(prev => updateCartItemDiscount(prev, cartItemId, amount));
   };
 
   const handleUpdateQuantity = (cartItemId: string, newQty: number) => {
-    if (newQty <= 0) {
-      setCart(prev => prev.filter(i => i.cart_item_id !== cartItemId));
-      return;
-    }
-    setCart(prev =>
-      prev.map(i => (i.cart_item_id === cartItemId ? { ...i, quantity: newQty } : i))
-    );
+    setCart(prev => updateCartItemQuantity(prev, cartItemId, newQty));
   };
 
   // Filter products for Register tab
@@ -471,37 +405,16 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
     if (e.key === 'Enter') {
       const q = searchQuery.trim();
       if (!q) return;
-      const rawQ = q.replace(/[-\s]/g, '').toLowerCase();
 
-      let matchedProduct: Product | undefined;
-      let matchedPackSize: PackSize | undefined;
-      let packMultiplier = 1;
-      let packLabel: string | undefined;
+      const match = findProductByBarcode(products, q);
 
-      for (const p of products) {
-        const rawBarcode = p.barcode?.replace(/[-\s]/g, '').toLowerCase();
-        const rawIsbn = p.isbn?.replace(/[-\s]/g, '').toLowerCase();
-        if ((rawBarcode && rawBarcode === rawQ) || (rawIsbn && rawIsbn === rawQ)) {
-          matchedProduct = p;
-          break;
-        }
-        const ps = p.pack_sizes?.find(s => s.barcode && s.barcode.replace(/[-\s]/g, '').toLowerCase() === rawQ);
-        if (ps) {
-          matchedProduct = p;
-          matchedPackSize = ps;
-          packMultiplier = ps.multiplier;
-          packLabel = ps.pack_label;
-          break;
-        }
-      }
-
-      if (matchedProduct) {
+      if (match) {
         playBeep();
-        addProductToCart(matchedProduct, packMultiplier, packLabel, matchedPackSize);
+        addProductToCart(match.product, match.packMultiplier, match.packLabel, match.packSize);
         setSearchQuery('');
         setScanAlert({
           type: 'success',
-          message: `Ajouté au panier : ${matchedProduct.name}${packLabel ? ` (${packLabel})` : ''}`
+          message: `Ajouté au panier : ${match.product.name}${match.packLabel ? ` (${match.packLabel})` : ''}`
         });
         e.preventDefault();
         return;
@@ -1882,44 +1795,13 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
         customer={selectedCustomer}
         saleDiscount={saleDiscount}
         onCompleteSale={async tender => {
-          const payload = {
-            customer_id: selectedCustomer?.id || null,
-            items: cart.map(item => ({
-              product_id: item.product_id || null,
-              pack_size_id: item.selected_pack_size_id || null,
-              description: item.name,
-              quantity: item.quantity,
-              unit_price: item.unit_price,
-              pack_multiplier: item.pack_multiplier || 1,
-              discount_amount: item.discount_amount || 0,
-              container_type_id: item.container_type_id || null,
-              container_capacity_liters: item.container_capacity_liters || null,
-              loan_container: Boolean(item.loan_container)
-            })),
-            total_discount: tender.total_discount !== undefined ? tender.total_discount : saleDiscount,
-            subtotal_ht: totals.subtotalHT,
-            tva_rate: totals.tvaRate,
-            tva_amount: totals.tvaAmount,
-            tax_breakdown: totals.taxBreakdown,
-            total_ttc: totals.totalTTC,
-            cash_paid: tender.cash_paid,
-            cash_tendered: tender.cash_tendered !== undefined ? tender.cash_tendered : tender.cash_paid,
-            wallet_paid: tender.wallet_paid,
-            credit_amount: tender.credit_amount,
-            check_paid: tender.check_paid || 0,
-            card_paid: tender.card_paid || 0,
-            traite_paid: tender.traite_paid || 0,
-            transfer_paid: tender.transfer_paid || 0,
-            check_number: tender.check_number || null,
-            check_bank: tender.check_bank || null,
-            check_due_date: tender.check_due_date || null,
-            traite_number: tender.traite_number || null,
-            traite_bank: tender.traite_bank || null,
-            traite_due_date: tender.traite_due_date || null,
-            transfer_reference: tender.transfer_reference || null,
-            transfer_bank: tender.transfer_bank || null,
-            card_reference: tender.card_reference || null
-          };
+          const payload = buildSaleRequestPayload({
+            cart,
+            customer: selectedCustomer,
+            totals,
+            saleDiscount,
+            tender
+          });
           const result = await onProcessSale(payload);
           onRefreshData();
           return result;

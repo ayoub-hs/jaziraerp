@@ -102,6 +102,11 @@ import {
   type AdminSessionInfo
 } from '../../services/adminSession.js';
 import { AdminLoginModal } from '../shared/AdminLoginModal.js';
+import {
+  backofficeTabPath,
+  readBackofficeTabFromPath,
+  type BackofficeTab
+} from '../../utils/backofficeRoute.js';
 
 interface BackofficeProps {
   products: Product[];
@@ -114,25 +119,6 @@ interface BackofficeProps {
   onPrintInvoice?: (saleId: string) => void;
   onPrintDeliveryNote?: (saleId: string) => void;
 }
-
-type BackofficeTab = 
-  | 'SALES'
-  | 'ORDERS'
-  | 'CATALOG' 
-  | 'MATERIALS' 
-  | 'PRODUCTION' 
-  | 'CUSTOMERS' 
-  | 'SUPPLIERS' 
-  | 'CONTAINERS' 
-  | 'COMMERCIAL_PAPER'
-  | 'WITHHOLDING'
-  | 'CASHIERS'
-  | 'SESSIONS' 
-  | 'ACCOUNTING'
-  | 'REPORTS'
-  | 'BACKUPS'
-  | 'ARCHIVES'
-  | 'SETTINGS';
 
 export const Backoffice: React.FC<BackofficeProps> = ({
   products,
@@ -154,15 +140,41 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   const supplierPaymentKey = useRequestKey();
   const walletTopUpKey = useRequestKey();
   const [activeTab, setActiveTab] = useState<BackofficeTab>(() => {
-    if (
-      typeof window !== 'undefined' &&
-      getAdminSession() &&
-      window.location.pathname.includes('/orders')
-    ) {
-      return 'ORDERS';
+    if (typeof window !== 'undefined') {
+      return readBackofficeTabFromPath(window.location.pathname) || 'CATALOG';
     }
     return 'CATALOG';
   });
+
+  const selectTab = (tab: BackofficeTab) => {
+    setActiveTab(tab);
+    if (typeof window !== 'undefined' && window.history?.pushState) {
+      const path = backofficeTabPath(tab);
+      if (window.location.pathname !== path) {
+        window.history.pushState({ view: 'BACKOFFICE', tab }, '', path);
+      }
+    }
+  };
+
+  // Permission/module fallbacks change the tab programmatically: keep the URL
+  // in step without adding a history entry the cashier never asked for.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const path = backofficeTabPath(activeTab);
+    if (window.location.pathname !== path) {
+      window.history.replaceState({ view: 'BACKOFFICE', tab: activeTab }, '', path);
+    }
+  }, [activeTab]);
+
+  // Browser back/forward between back-office tabs.
+  useEffect(() => {
+    const onPopState = () => {
+      const tab = readBackofficeTabFromPath(window.location.pathname);
+      if (tab) setActiveTab(tab);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const [adminSession, setAdminSession] = useState<AdminSessionInfo | null>(() => getAdminSession());
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
@@ -992,7 +1004,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         </div>
         <nav className="flex md:flex-col p-2 gap-1 text-xs font-semibold">
           <button
-            onClick={() => setActiveTab('SALES')}
+            onClick={() => selectTab('SALES')}
             className={getNavTabClass('SALES')}
           >
             <Receipt className="w-4 h-4" />
@@ -1000,12 +1012,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           </button>
           {canManageOrders && (
             <button
-              onClick={() => {
-                setActiveTab('ORDERS');
-                if (typeof window !== 'undefined' && window.history?.pushState) {
-                  window.history.pushState({}, '', '/backoffice/orders');
-                }
-              }}
+              onClick={() => selectTab('ORDERS')}
               className={getNavTabClass('ORDERS')}
             >
               <ShoppingBag className="w-4 h-4" />
@@ -1013,7 +1020,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             </button>
           )}
           <button
-            onClick={() => setActiveTab('CATALOG')}
+            onClick={() => selectTab('CATALOG')}
             className={getNavTabClass('CATALOG')}
           >
             <Package className="w-4 h-4" />
@@ -1022,14 +1029,14 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           {isModuleEnabled('manufacturing') && (
             <>
               <button
-                onClick={() => setActiveTab('MATERIALS')}
+                onClick={() => selectTab('MATERIALS')}
                 className={getNavTabClass('MATERIALS')}
               >
                 <FlaskConical className="w-4 h-4" />
                 <span>Matières Premières</span>
               </button>
               <button
-                onClick={() => setActiveTab('PRODUCTION')}
+                onClick={() => selectTab('PRODUCTION')}
                 className={getNavTabClass('PRODUCTION')}
               >
                 <Layers className="w-4 h-4" />
@@ -1038,14 +1045,14 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             </>
           )}
           <button
-            onClick={() => setActiveTab('CUSTOMERS')}
+            onClick={() => selectTab('CUSTOMERS')}
             className={getNavTabClass('CUSTOMERS')}
           >
             <Users className="w-4 h-4" />
             <span>Clients & Créances</span>
           </button>
           <button
-            onClick={() => setActiveTab('SUPPLIERS')}
+            onClick={() => selectTab('SUPPLIERS')}
             className={getNavTabClass('SUPPLIERS')}
           >
             <Truck className="w-4 h-4" />
@@ -1053,7 +1060,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           </button>
           {isModuleEnabled('manufacturing') && (
             <button
-              onClick={() => setActiveTab('CONTAINERS')}
+              onClick={() => selectTab('CONTAINERS')}
               className={getNavTabClass('CONTAINERS')}
             >
               <Box className="w-4 h-4" />
@@ -1061,7 +1068,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             </button>
           )}
           <button
-            onClick={() => setActiveTab('COMMERCIAL_PAPER')}
+            onClick={() => selectTab('COMMERCIAL_PAPER')}
             className={getNavTabClass('COMMERCIAL_PAPER')}
           >
             <Landmark className="w-4 h-4" />
@@ -1069,7 +1076,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           </button>
           {isAdmin && (
             <button
-              onClick={() => setActiveTab('WITHHOLDING')}
+              onClick={() => selectTab('WITHHOLDING')}
               className={getNavTabClass('WITHHOLDING')}
             >
               <Receipt className="w-4 h-4" />
@@ -1079,14 +1086,14 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           {isAdmin && (
             <>
               <button
-                onClick={() => setActiveTab('CASHIERS')}
+                onClick={() => selectTab('CASHIERS')}
                 className={getNavTabClass('CASHIERS')}
               >
                 <UserCheck className="w-4 h-4" />
                 <span>Caissiers</span>
               </button>
               <button
-                onClick={() => setActiveTab('SESSIONS')}
+                onClick={() => selectTab('SESSIONS')}
                 className={getNavTabClass('SESSIONS')}
               >
                 <History className="w-4 h-4" />
@@ -1096,7 +1103,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           )}
           {isModuleEnabled('management_reporting') && (
             <button
-              onClick={() => setActiveTab('ACCOUNTING')}
+              onClick={() => selectTab('ACCOUNTING')}
               className={getNavTabClass('ACCOUNTING')}
             >
               <TrendingUp className="w-4 h-4" />
@@ -1105,7 +1112,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           )}
           {isAdmin && (!isModuleEnabled('manufacturing') || !isModuleEnabled('management_reporting')) && (
             <button
-              onClick={() => setActiveTab('ARCHIVES')}
+              onClick={() => selectTab('ARCHIVES')}
               className={getNavTabClass('ARCHIVES')}
             >
               <Archive className="w-4 h-4" />
@@ -1114,7 +1121,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           )}
           {isAdmin && (
             <button
-              onClick={() => setActiveTab('REPORTS')}
+              onClick={() => selectTab('REPORTS')}
               className={getNavTabClass('REPORTS')}
             >
               <BarChart3 className="w-4 h-4" />
@@ -1124,14 +1131,14 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           {isAdmin && (
             <>
               <button
-                onClick={() => setActiveTab('BACKUPS')}
+                onClick={() => selectTab('BACKUPS')}
                 className={getNavTabClass('BACKUPS')}
               >
                 <Database className="w-4 h-4" />
                 <span>Sauvegardes</span>
               </button>
               <button
-                onClick={() => setActiveTab('SETTINGS')}
+                onClick={() => selectTab('SETTINGS')}
                 className={getNavTabClass('SETTINGS')}
               >
                 <Settings className="w-4 h-4" />

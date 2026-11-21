@@ -38,5 +38,18 @@ test.describe('Backoffice Inventory, Formulations & Executive Reports', () => {
     await expect(page.getByText('Unités Manquantes')).toBeVisible({ timeout: 5000 });
     await expect(page.getByText('Impact Coût')).toBeVisible();
     await expect(page.getByText(/Aucun stock négatif|Politique/i).first()).toBeVisible();
+
+    // 7. Back-office tabs are addressable and survive a reload.
+    await expect(page).toHaveURL(/\/backoffice\/reports$/);
+    await page.reload();
+    await expect(page.getByText('Rapports Financiers & Opérationnels')).toBeVisible({ timeout: 15000 });
+    await expect(page).toHaveURL(/\/backoffice\/reports$/);
+
+    // 8. Switching tabs and returning to the POS updates the URL, not a new view.
+    await page.getByRole('button', { name: 'Catalogue & Articles' }).click();
+    await expect(page).toHaveURL(/\/backoffice\/catalog$/);
+    await page.getByRole('button', { name: 'Comptoir de Vente' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.locator('input[placeholder*="Rechercher des produits"]').first()).toBeVisible({ timeout: 10000 });
   });
 });
