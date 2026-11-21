@@ -9,10 +9,37 @@ import { clientDb } from '../../db/clientDb.js';
 describe('F13: Quick-Edit and Container transactions offline queue fallback', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  it('hides bookshop copy and pack controls when the module is disabled', () => {
+    localStorage.setItem('aljazira_shop_info', JSON.stringify({
+      shop_name: 'Mon Entreprise',
+      modules_configured: '1',
+      enabled_modules: '[]'
+    }));
+
+    render(
+      <MobileRegister
+        products={[]}
+        families={[]}
+        customers={[]}
+        containerTypes={[]}
+        activeSession={null}
+        onRefreshData={vi.fn()}
+        onProcessSale={vi.fn()}
+        onPrintReceipt={vi.fn()}
+        onPrintInvoice={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByTitle('Photocopies & Tirages')).toBeNull();
+    expect(screen.queryByTitle('Packs & Lots Promotionnels')).toBeNull();
   });
 
   it('MobileRegister quick-edit queues stock_delta when stock changed, and omits stock keys on price-only edit', async () => {

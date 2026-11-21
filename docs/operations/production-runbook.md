@@ -84,8 +84,11 @@ Keep `WorkingDirectory` at the repo root: `BackupService` writes to
 
 1. Open the app, create the master password and PIN. There are no default
    production credentials.
-2. Complete the business preset and enabled modules. `inventory` is core and
-   cannot be disabled.
+2. Complete the business preset and enabled modules **from the server host
+   (loopback)**. The first-run module endpoint intentionally refuses LAN peers
+   so a remote client cannot pre-empt the owner's setup. `inventory` is core and
+   cannot be disabled. Subsequent module changes require an ADMIN session and
+   work from any authorized client.
 3. In **Paramètres → Fiscalité**, enter the shop legal profile, VAT/FODEC/
    timbre components and default sale/purchase profiles. All values start as
    `DRAFT`; do not mark them `VERIFIED` before the register is signed.

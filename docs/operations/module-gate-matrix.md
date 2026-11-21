@@ -20,6 +20,25 @@ cashiers and the `/api/reports/*` read surfaces.
 | `tej_withholding` | `/api/withholding` | writes only; compliance-locked when `withholding_agent=1` |
 | `online_ordering` | `/api/orders`, `/api/delivery-zones` | writes only; historical orders/zones stay readable |
 
+## Core data paths that may write optional tables
+
+The contract is **gate surfaces, not data paths**. Core sales, purchases,
+inventory, refunds, supplier payments and offline sync must keep working when a
+business module is switched off. They may therefore write rows owned by an
+optional module:
+
+| Core path | Optional table it may write | Why it stays core |
+|---|---|---|
+| Sales / sync cheque or traite tender | `commercial_paper` | The payment tender is part of the sale, not portfolio management. |
+| Purchases / supplier debt payments | `commercial_paper` | The issued instrument is part of the supplier payment. |
+| Purchases / purchase returns / inventory adjustments | `raw_materials` stock and price history | Inventory and supplier documents are core legal/data paths. |
+| Product family / packaging / container links | `formulations`, `product_packaging_items`, `container_types` | Product identity and packaging remain readable when manufacturing is off. |
+| Sales / sync / order conversion container loans | `container_transactions`, `customer_container_loans` | The movement happened as part of a core sale/delivery. |
+
+These writes are intentional and are **not** a module-enablement bypass. If a
+future requirement changes to “module off means no new rows,” every row above
+needs an explicit guard and a migration/backfill decision.
+
 ## UI-only modules
 
 | Module | Effect |
