@@ -3,16 +3,11 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3, addMoney } from '../utils/money.js';
-import { computeSaleTax, TaxCalculationError } from '../services/taxService.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
-import { calculateContainersNeeded } from '../utils/container.js';
+import { createSale, SaleError } from '../services/saleService.js';
 import { businessDateKey } from '../utils/businessDate.js';
-import { computeExpectedCatalogPrice } from './sales.js';
-import { validateSalePayment } from '../utils/payments.js';
 import { requirePastTimestamp } from '../utils/validation.js';
-import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { findCompletedRequest } from '../services/idempotencyService.js';
-import { disabledPaymentMethodError } from '../services/paymentSettingsService.js';
 
 export const syncRouter = Router();
 
@@ -188,9 +183,10 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           return;
         };
 
+        const date = payload?.date || op.created_at || now;
         if (payload?.date !== undefined && payload?.date !== null && payload?.date !== '') {
           const parsedTime = Date.parse(String(payload.date));
-          if (isNaN(parsedTime)) {
+          if (Number.isNaN(parsedTime)) {
             failSale('Date de vente invalide ou illisible');
             return;
           }
@@ -199,567 +195,75 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             return;
           }
         }
-
-        if (!Array.isArray(payload.items) || payload.items.length === 0) {
-          failSale('At least one line item is required');
-          return;
-        }
-
-        const saleId = crypto.randomUUID();
-        const receiptNumber = generateReceiptNumber(db);
-        const date = payload?.date || op.created_at || now;
-
         try {
-          ensurePeriodOpen(db, date);
-        } catch (err) {
-          if (err instanceof FiscalPeriodError) {
-            failSale(err.message);
-            return;
-          }
-          throw err;
-        }
-
-        // Unknown customer must fail loudly (never silently convert to walk-in:
-        // that would change wallet/credit semantics). Mirrors online 404.
-        let customerRow: any = null;
-        if (payload.customer_id) {
-          customerRow = db.prepare('SELECT id, name, type, reseller_discount_percent, credit_limit FROM customers WHERE id = ?').get(payload.customer_id) || null;
-          if (!customerRow) {
-            failSale(`Customer not found: ${payload.customer_id}`);
-            return;
-          }
-        }
-
-        // Session resolution (offline-lenient by design + acceptance tests:
-        // offline sales physically happened, so cash must stay recorded even
-        // with a stale/missing session id). Prefer the queued session when it
-        // is still OPEN, else fall back to the latest OPEN session, else null
-        // (legacy session-less insert). Online POST /api/sales stays strict.
-        // Never move a queued sale to a different counter: if the session it
-        // belongs to exists (even if now CLOSED), attach it there. Late cash is
-        // reconciled onto the closed session below.
-        let sessionRow: any = null;
-        if (payload.session_id) {
-          sessionRow = db.prepare('SELECT id, status, expected_cash, counted_cash, difference, notes FROM register_sessions WHERE id = ?').get(payload.session_id);
-        }
-        const validSessionId: string | null = sessionRow ? sessionRow.id : null;
-        const validCustomerId: string | null = customerRow ? payload.customer_id : null;
-
-        // Cashier attribution parity with online sales.
-        let resolvedCashierId: string | null = null;
-        let resolvedCashierName: string | null = null;
-        if (payload.cashier_id) {
-          const cashier: any = db.prepare('SELECT id, name, active FROM cashiers WHERE id = ?').get(String(payload.cashier_id).trim());
-          if (!cashier) {
-            failSale(`Caissier introuvable: ${payload.cashier_id}`);
-            return;
-          }
-          if (cashier.active !== 1) {
-            failSale(`Caissier désactivé: ${cashier.name}`);
-            return;
-          }
-          resolvedCashierId = cashier.id;
-          resolvedCashierName = cashier.name;
-        }
-
-        // Process line items (same rules as online POST /api/sales)
-        let computedSubtotal = 0;
-        const processedItems: any[] = [];
-        let itemsValid = true;
-
-        for (const item of payload.items || []) {
-          const qty = Number(item.quantity);
-          if (!Number.isFinite(qty) || qty <= 0) {
-            failSale('Quantity must be greater than 0');
-            itemsValid = false;
-            break;
-          }
-          if (qty > 1_000_000) {
-            failSale(`Quantité trop élevée (${qty}) : maximum 1 000 000 par ligne.`);
-            itemsValid = false;
-            break;
-          }
-          const unitPriceRaw = Number(item.unit_price);
-          if (!Number.isFinite(unitPriceRaw)) {
-            failSale('unit_price must be a finite number');
-            itemsValid = false;
-            break;
-          }
-          const unitPrice = round3(unitPriceRaw);
-          const discountRaw = Number(item.discount_amount) || 0;
-          if (!Number.isFinite(discountRaw) || discountRaw < 0) {
-            failSale('discount_amount must be a finite non-negative number');
-            itemsValid = false;
-            break;
-          }
-          const discountAmount = round3(discountRaw);
-          const lineTotal = round3(unitPrice * qty - discountAmount);
-          if (lineTotal < 0) {
-            failSale('Line total cannot be negative');
-            itemsValid = false;
-            break;
-          }
-          if (lineTotal > 1_000_000) {
-            failSale(`Montant de ligne trop élevé (${lineTotal.toFixed(3)} DT) : maximum 1 000 000 DT.`);
-            itemsValid = false;
-            break;
-          }
-
-          const isQuickAdd = item.is_quick_add ? 1 : 0;
-          let packMultiplier = 1;
-          let baseDeducted = 0;
-          let catalogUnitPrice: number | null = null;
-
-          if (isQuickAdd) {
-            const resolvedQuickName = item.quick_add_name || item.description || item.name;
-            if (!resolvedQuickName || String(resolvedQuickName).trim().length === 0) {
-              failSale('Quick-add items must have a name');
-              itemsValid = false;
-              break;
-            }
-            baseDeducted = 0;
-          } else {
-            if (!item.product_id) {
-              failSale('product_id is required for catalog items');
-              itemsValid = false;
-              break;
-            }
-            const prodRow: any = db.prepare('SELECT * FROM products WHERE id = ?').get(item.product_id);
-            if (!prodRow) {
-              failSale(`Product not found: ${item.product_id}`);
-              itemsValid = false;
-              break;
-            }
-            if (item.pack_size_id) {
-              const packSize: any = db.prepare('SELECT * FROM product_pack_sizes WHERE id = ?').get(item.pack_size_id);
-              if (!packSize) {
-                failSale(`Pack size not found: ${item.pack_size_id}`);
-                itemsValid = false;
-                break;
-              }
-              if (packSize.product_id !== item.product_id) {
-                failSale(`Pack size ${item.pack_size_id} does not belong to product ${item.product_id}`);
-                itemsValid = false;
-                break;
-              }
-              packMultiplier = packSize.multiplier;
-            } else {
-              const pm = Number(item.pack_multiplier);
-              packMultiplier = item.pack_multiplier === undefined || item.pack_multiplier === null || item.pack_multiplier === '' ? 1 : pm;
-              if (!Number.isFinite(packMultiplier) || packMultiplier < 1) {
-                failSale('pack_multiplier must be a finite number >= 1');
-                itemsValid = false;
-                break;
-              }
-            }
-            baseDeducted = qty * packMultiplier;
-            catalogUnitPrice = computeExpectedCatalogPrice(db, prodRow, customerRow, item.pack_size_id, packMultiplier);
-          }
-
-          if (item.loan_container && !validCustomerId) {
-            failSale('Loaning a container requires selecting a customer.');
-            itemsValid = false;
-            break;
-          }
-
-          const resolvedQuickName = item.quick_add_name || item.description || item.name || null;
-          computedSubtotal = addMoney(computedSubtotal, lineTotal);
-          processedItems.push({
-            id: crypto.randomUUID(),
-            product_id: item.product_id || null,
-            is_quick_add: isQuickAdd,
-            quick_add_name: resolvedQuickName,
-            pack_size_id: item.pack_size_id || null,
-            pack_multiplier: packMultiplier,
-            quantity: qty,
-            base_stock_deducted: baseDeducted,
-            unit_price: unitPrice,
-            catalog_unit_price: catalogUnitPrice,
-            discount_amount: discountAmount,
-            line_total: lineTotal
-          });
-        }
-        if (!itemsValid) return;
-
-        const rawDiscount = round3(Number(payload.total_discount) || 0);
-        let taxSummary;
-        try {
-          taxSummary = computeSaleTax(
+          const sale = createSale(
             db,
-            processedItems,
-            rawDiscount,
-            String(date).slice(0, 10)
+            {
+              session_id: payload.session_id || null,
+              customer_id: payload.customer_id || null,
+              date,
+              items: (payload.items || []).map((item: any) => ({
+                product_id: item.product_id,
+                is_quick_add: item.is_quick_add,
+                quick_add_name: item.quick_add_name,
+                name: item.name,
+                description: item.description,
+                pack_size_id: item.pack_size_id,
+                pack_multiplier: item.pack_multiplier,
+                quantity: item.quantity,
+                unit_price: item.unit_price,
+                discount_amount: item.discount_amount,
+                loan_container: item.loan_container,
+                container_type_id: item.container_type_id
+              })),
+              total_discount: payload.total_discount,
+              cash_paid: payload.cash_paid,
+              cash_tendered: payload.cash_tendered,
+              check_paid: payload.check_paid,
+              card_paid: payload.card_paid,
+              wallet_paid: payload.wallet_paid,
+              credit_amount: payload.credit_amount,
+              traite_paid: payload.traite_paid,
+              transfer_paid: payload.transfer_paid,
+              check_number: payload.check_number,
+              check_bank: payload.check_bank,
+              card_reference: payload.card_reference,
+              traite_number: payload.traite_number,
+              traite_bank: payload.traite_bank,
+              traite_due_date: payload.traite_due_date,
+              transfer_reference: payload.transfer_reference,
+              transfer_bank: payload.transfer_bank,
+              cashier_id: payload.cashier_id || null,
+              synced_from_client_id: temp_client_id || null
+            },
+            {
+              mode: 'SYNC',
+              allowMissingSession: true,
+              allowClosedSession: true,
+              shopName
+            }
           );
-        } catch (err) {
-          if (err instanceof TaxCalculationError) {
-            failSale(err.message);
-            return;
-          }
-          throw err;
-        }
-        const totalTTC = taxSummary.total_ttc;
-        for (let index = 0; index < processedItems.length; index++) {
-          const line = taxSummary.lines[index];
-          processedItems[index] = {
-            ...processedItems[index],
-            tax_profile_id: line.tax_profile_id,
-            tax_profile_code: line.tax_profile_code,
-            discount_allocated: line.discount_allocated,
-            net_total: line.net_total,
-            tax_total: line.tax_total,
-            tax_breakdown_json: line.tax_breakdown_json
-          };
-        }
 
-        // Shared payment validation: invalid ops go to failed/needs_review, never silently accepted.
-        // change_given is computed server-side; any client-supplied value is ignored.
-        const payment = validateSalePayment({
-          total_ttc: totalTTC,
-          subtotal: computedSubtotal,
-          total_discount: rawDiscount,
-          cash_paid: payload.cash_paid,
-          cash_tendered: payload.cash_tendered,
-          check_paid: payload.check_paid,
-          card_paid: payload.card_paid,
-          wallet_paid: walletAmount,
-          credit_amount: payload.credit_amount,
-          traite_paid: payload.traite_paid,
-          transfer_paid: payload.transfer_paid
-        });
-        if (!payment.ok) {
-          failed.push({
+          if (clientId) {
+            db.prepare('INSERT OR IGNORE INTO sync_processed (client_id, action_type, processed_at) VALUES (?, ?, ?)')
+              .run(clientId, 'SALE', now);
+          }
+
+          reconciled.push({
             temp_client_id,
             action_type: 'SALE',
-            reason: payment.error
+            server_id: sale.sale_id,
+            receipt_number: sale.receipt_number,
+            ticket_number: sale.debt_ticket?.ticket_number,
+            status: 'SYNCED'
           });
-          return;
-        }
-        const cashAmount = payment.cash_paid;
-        const checkAmount = payment.check_paid;
-        const cardAmount = payment.card_paid;
-        const creditAmount = payment.credit_amount;
-        const traiteAmount = payment.traite_paid;
-        const transferAmount = payment.transfer_paid;
-        const changeGiven = payment.change_given;
-
-        const disabledTender = disabledPaymentMethodError(db, {
-          CASH: cashAmount,
-          CARD: cardAmount,
-          CHECK: checkAmount,
-          TRAITE: traiteAmount,
-          TRANSFER: transferAmount,
-          WALLET: payment.wallet_paid,
-          CREDIT: creditAmount
-        });
-        if (disabledTender) {
-          failSale(disabledTender);
-          return;
-        }
-
-        // Credit parity with online sales: unpaid balance requires a customer.
-        // Never silently drop the ticket (that would lose the debt record).
-        if (creditAmount > 0 && !validCustomerId) {
-          failSale('Credit sale (unpaid balance) requires selecting a customer');
-          return;
-        }
-
-        if (traiteAmount > 0 && !validCustomerId) {
-          failSale("Une traite nécessite obligatoirement la sélection d'un compte client (B2B).");
-          return;
-        }
-
-        if (creditAmount > 0 && customerRow && customerRow.credit_limit !== null && customerRow.credit_limit !== undefined) {
-          const openDebt: any = db.prepare(`
-            SELECT COALESCE(SUM(remaining_amount), 0) as debt
-            FROM customer_debt_tickets
-            WHERE customer_id = ? AND status IN ('UNPAID', 'PARTIALLY_PAID')
-          `).get(validCustomerId);
-          const exposure = round3((Number(openDebt?.debt) || 0) + creditAmount);
-          const limit = Number(customerRow.credit_limit);
-          if (Number.isFinite(limit) && exposure > limit) {
-            failSale(`Plafond de crédit dépassé pour ${customerRow.name}: encours ${exposure.toFixed(3)} DT, plafond ${limit.toFixed(3)} DT.`);
+        } catch (err) {
+          if (err instanceof SaleError) {
+            failSale(err.body?.error || err.message);
             return;
           }
+          throw err;
         }
-
-        // Deduct stock only for validated sales
-        // (DOUBLE-SELLING RISK ACCEPTED: proceed into negative if needed)
-        for (const item of processedItems) {
-          if (item.base_stock_deducted > 0 && item.product_id) {
-            db.prepare(`
-              UPDATE products
-              SET stock_quantity = stock_quantity - ?,
-                  updated_at = ?
-              WHERE id = ?
-            `).run(item.base_stock_deducted, now, item.product_id);
-          }
-        }
-
-        // Insert sale
-        db.prepare(`
-          INSERT INTO sales (
-            id, receipt_number, session_id, date, customer_id,
-            subtotal_ht, tva_rate, tva_amount, total_ttc, total_discount,
-            cash_paid, check_paid, card_paid, wallet_paid, credit_amount,
-            traite_paid, transfer_paid, change_given,
-            check_number, check_bank, card_reference,
-            traite_number, traite_bank, traite_due_date,
-            transfer_reference, transfer_bank, transfer_status,
-            cashier_id, cashier_name,
-            status, synced_from_client_id, tax_breakdown_json, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?)
-        `).run(
-          saleId,
-          receiptNumber,
-          validSessionId,
-          date,
-          validCustomerId,
-          taxSummary.subtotal_ht,
-          taxSummary.tva_rate,
-          taxSummary.tva_amount,
-          taxSummary.total_ttc,
-          rawDiscount,
-          cashAmount,
-          checkAmount,
-          cardAmount,
-          walletAmount,
-          creditAmount,
-          traiteAmount,
-          transferAmount,
-          changeGiven,
-          payload.check_number ? String(payload.check_number).trim() : null,
-          payload.check_bank ? String(payload.check_bank).trim() : null,
-          payload.card_reference ? String(payload.card_reference).trim() : null,
-          payload.traite_number ? String(payload.traite_number).trim() : null,
-          payload.traite_bank ? String(payload.traite_bank).trim() : null,
-          payload.traite_due_date ? String(payload.traite_due_date).trim() : null,
-          payload.transfer_reference ? String(payload.transfer_reference).trim() : null,
-          payload.transfer_bank ? String(payload.transfer_bank).trim() : null,
-          'EN_ATTENTE',
-          resolvedCashierId,
-          resolvedCashierName,
-          temp_client_id,
-          taxSummary.tax_breakdown_json,
-          now
-        );
-
-        // Commercial paper comes after the sale row (sale_id FK), with the same
-        // duplicate guard and wording as the online path.
-        if (checkAmount > 0) {
-          const paperNum = payload.check_number ? String(payload.check_number).trim() : `CHQ-${receiptNumber}`;
-          const existingPaper: any = db.prepare("SELECT id FROM commercial_paper WHERE paper_number = ? AND type = 'CHEQUE'").get(paperNum);
-          if (existingPaper) {
-            failSale(`Numéro de chèque déjà enregistré: ${paperNum}`);
-            return;
-          }
-          const bankName = payload.check_bank ? String(payload.check_bank).trim() : 'Banque';
-          db.prepare(`
-            INSERT INTO commercial_paper (
-              id, paper_number, type, direction, bank_name, agency,
-              amount, amount_words, drawer_name, payee_name, issue_date,
-              due_date, status, deposit_date, deposit_bank, clearance_date,
-              sale_id, purchase_id, customer_id, supplier_id, notes,
-              created_at, updated_at
-            ) VALUES (?, ?, 'CHEQUE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, NULL, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement vente comptoir (sync)', ?, ?)
-          `).run(
-            crypto.randomUUID(),
-            paperNum,
-            bankName,
-            checkAmount,
-            amountToFrenchWordsTND(checkAmount, { checkFormatting: true }),
-            customerRow?.name || 'Client',
-            shopName,
-            date.split('T')[0],
-            saleId,
-            validCustomerId || null,
-            now,
-            now
-          );
-        }
-
-        if (traiteAmount > 0) {
-          const paperNum = payload.traite_number ? String(payload.traite_number).trim() : `TRT-${receiptNumber}`;
-          const existingPaper: any = db.prepare("SELECT id FROM commercial_paper WHERE paper_number = ? AND type = 'TRAITE'").get(paperNum);
-          if (existingPaper) {
-            failSale(`Numéro de traite déjà enregistré: ${paperNum}`);
-            return;
-          }
-          const bankName = payload.traite_bank ? String(payload.traite_bank).trim() : 'Banque';
-          db.prepare(`
-            INSERT INTO commercial_paper (
-              id, paper_number, type, direction, bank_name, agency,
-              amount, amount_words, drawer_name, payee_name, issue_date,
-              due_date, status, deposit_date, deposit_bank, clearance_date,
-              sale_id, purchase_id, customer_id, supplier_id, notes,
-              created_at, updated_at
-            ) VALUES (?, ?, 'TRAITE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, ?, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement traite vente comptoir (sync)', ?, ?)
-          `).run(
-            crypto.randomUUID(),
-            paperNum,
-            bankName,
-            traiteAmount,
-            amountToFrenchWordsTND(traiteAmount, { checkFormatting: true }),
-            customerRow?.name || 'Client',
-            shopName,
-            date.split('T')[0],
-            payload.traite_due_date ? String(payload.traite_due_date).trim() : null,
-            saleId,
-            validCustomerId || null,
-            now,
-            now
-          );
-        }
-
-        // A sale that syncs after the register closed still belongs to that
-        // session: reconcile its cash onto the stored Z instead of losing it.
-        if (sessionRow?.status === 'CLOSED') {
-          const newExpected = round3((Number(sessionRow.expected_cash) || 0) + cashAmount);
-          const counted = sessionRow.counted_cash;
-          const newDifference = counted !== null && counted !== undefined
-            ? round3(Number(counted) - newExpected)
-            : sessionRow.difference;
-          const syncNote = `[Sync ${now}] Vente ${receiptNumber}${cashAmount > 0 ? ` +${cashAmount.toFixed(3)} DT` : ''}`;
-          const mergedNotes = sessionRow.notes ? `${sessionRow.notes}\n${syncNote}` : syncNote;
-          db.prepare('UPDATE register_sessions SET expected_cash = ?, difference = ?, notes = ? WHERE id = ?')
-            .run(newExpected, newDifference, mergedNotes, sessionRow.id);
-        }
-
-        // Insert items
-        const insertItem = db.prepare(`
-          INSERT INTO sale_items (
-            id, sale_id, product_id, is_quick_add, quick_add_name,
-            pack_size_id, pack_multiplier, quantity, quantity_refunded,
-            base_stock_deducted, unit_price, catalog_unit_price, overridden,
-            discount_amount, line_total,
-            tax_profile_id, discount_allocated, net_total, tax_total, tax_breakdown_json
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `);
-
-        for (const item of processedItems) {
-          const overridden = (item.catalog_unit_price !== null && item.catalog_unit_price !== undefined)
-            ? (round3(Number(item.unit_price)) !== round3(Number(item.catalog_unit_price)) ? 1 : 0)
-            : 0;
-          insertItem.run(
-            item.id,
-            saleId,
-            item.product_id,
-            item.is_quick_add,
-            item.quick_add_name,
-            item.pack_size_id,
-            item.pack_multiplier,
-            item.quantity,
-            item.base_stock_deducted,
-            item.unit_price,
-            item.catalog_unit_price,
-            overridden,
-            item.discount_amount,
-            item.line_total,
-            item.tax_profile_id,
-            item.discount_allocated,
-            item.net_total,
-            item.tax_total,
-            item.tax_breakdown_json
-          );
-        }
-
-        // Wallet deduction
-        if (walletAmount > 0 && validCustomerId) {
-          const deduct = db.prepare(`
-            UPDATE customers
-            SET wallet_balance = wallet_balance - ?, updated_at = ?
-            WHERE id = ? AND wallet_balance >= ?
-          `).run(walletAmount, now, validCustomerId, walletAmount);
-
-          if (deduct.changes === 0) {
-            throw new Error(`INSUFFICIENT_WALLET: Solde portefeuille insuffisant (${walletAmount.toFixed(3)} DT requis)`);
-          }
-
-          db.prepare(`
-            INSERT INTO customer_wallet_transactions (id, customer_id, date, type, amount, reference_id, notes, created_at)
-            VALUES (?, ?, ?, 'SALE_PAYMENT', ?, ?, 'Offline sale sync payment', ?)
-          `).run(crypto.randomUUID(), validCustomerId, date, walletAmount, saleId, now);
-        }
-
-        // Credit debt ticket
-        let createdTicketNumber = null;
-        if (creditAmount > 0 && validCustomerId) {
-          createdTicketNumber = generateTicketNumber(db);
-          db.prepare(`
-            INSERT INTO customer_debt_tickets (
-              id, ticket_number, customer_id, sale_id, date,
-              total_amount, remaining_amount, status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'UNPAID', ?, ?)
-          `).run(
-            crypto.randomUUID(),
-            createdTicketNumber,
-            validCustomerId,
-            saleId,
-            date,
-            creditAmount,
-            creditAmount,
-            now,
-            now
-          );
-        }
-
-        // Process container loans for items with loan_container = true
-        if (validCustomerId && Array.isArray(payload.items)) {
-          for (const item of payload.items) {
-            if (item.loan_container && item.product_id) {
-              const prod: any = db.prepare(`
-                SELECT p.container_type_id, p.size_label, p.name, ct.capacity_liters 
-                FROM products p 
-                LEFT JOIN container_types ct ON p.container_type_id = ct.id 
-                WHERE p.id = ?
-              `).get(item.product_id);
-              const containerTypeId = item.container_type_id || (prod && prod.container_type_id);
-              if (containerTypeId) {
-                const ct: any = db.prepare('SELECT capacity_liters FROM container_types WHERE id = ?').get(containerTypeId);
-                const capacityLiters = ct?.capacity_liters ?? prod?.capacity_liters ?? null;
-                const cQty = calculateContainersNeeded(
-                  item.quantity,
-                  item.pack_multiplier,
-                  prod?.size_label,
-                  capacityLiters,
-                  prod?.name || item.quick_add_name
-                );
-
-                if (cQty > 0) {
-                  db.prepare(`
-                    INSERT INTO container_transactions (id, date, customer_id, container_type_id, action, quantity, notes, created_at)
-                    VALUES (?, ?, ?, ?, 'GIVE', ?, ?, ?)
-                  `).run(crypto.randomUUID(), date, validCustomerId, containerTypeId, cQty, `Prêt consigne vente ${receiptNumber}`, now);
-
-                  db.prepare(`
-                    UPDATE container_types
-                    SET stock_quantity = stock_quantity - ?
-                    WHERE id = ?
-                  `).run(cQty, containerTypeId);
-
-                  db.prepare(`
-                    INSERT INTO customer_container_loans (id, customer_id, container_type_id, quantity_owed)
-                    VALUES (?, ?, ?, ?)
-                    ON CONFLICT(customer_id, container_type_id)
-                    DO UPDATE SET quantity_owed = quantity_owed + excluded.quantity_owed
-                  `).run(crypto.randomUUID(), validCustomerId, containerTypeId, cQty);
-                }
-              }
-            }
-          }
-        }
-
-        if (clientId) {
-          db.prepare('INSERT OR IGNORE INTO sync_processed (client_id, action_type, processed_at) VALUES (?, ?, ?)').run(clientId, 'SALE', now);
-        }
-
-        reconciled.push({
-          temp_client_id,
-          action_type: 'SALE',
-          server_id: saleId,
-          receipt_number: receiptNumber,
-          ticket_number: createdTicketNumber,
-          status: 'SYNCED'
-        });
       } else if (action_type === 'CASH_MOVEMENT') {
         const clientId = temp_client_id || payload?.temp_client_id;
         // Cross-path replay after a lost online response.

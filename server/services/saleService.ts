@@ -101,6 +101,7 @@ export interface CreateSaleItemInput {
   name?: string;
   description?: string;
   pack_size_id?: string | null;
+  pack_multiplier?: number | string | null;
   quantity: number | string;
   unit_price: number | string;
   discount_amount?: number | string;
@@ -109,7 +110,7 @@ export interface CreateSaleItemInput {
 }
 
 export interface CreateSaleInput {
-  session_id: string; // Already resolved, non-null, open session
+  session_id?: string | null;
   customer_id?: string | null;
   date?: string;
   items: CreateSaleItemInput[];
@@ -134,6 +135,20 @@ export interface CreateSaleInput {
   cashier_name?: string | null;
   /** Optional online idempotency claim, already inserted by the HTTP route. */
   request_id?: string | null;
+  /** Offline queue identity, persisted on the sale for replay detection. */
+  synced_from_client_id?: string | null;
+}
+
+export interface CreateSaleOptions {
+  /**
+   * SYNC keeps the cashier-charged price and permits stale/missing sessions;
+   * ONLINE requires an OPEN session and strict catalog pricing.
+   */
+  mode?: 'ONLINE' | 'SYNC';
+  allowMissingSession?: boolean;
+  allowClosedSession?: boolean;
+  shopName?: string;
+  paperNoteSuffix?: string;
 }
 
 export interface CreateSaleResult {
@@ -183,9 +198,14 @@ export interface CreateSaleResult {
   sale: any;
 }
 
-export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
+export function createSale(
+  db: any,
+  input: CreateSaleInput,
+  options: CreateSaleOptions = {}
+): CreateSaleResult {
+  const syncMode = options.mode === 'SYNC';
   const {
-    session_id,
+    session_id = null,
     customer_id = null,
     date = new Date().toISOString(),
     items = [],
@@ -208,7 +228,8 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     transfer_bank = null,
     cashier_id = null,
     cashier_name = null,
-    request_id = null
+    request_id = null,
+    synced_from_client_id = null
   } = input;
 
   if (!Array.isArray(items) || items.length === 0) {
@@ -217,19 +238,20 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
 
   const now = new Date().toISOString();
 
-  // Validate Register Session: Register must be open to process a sale
-  if (!session_id) {
+  // Register policy differs between the online and offline adapters.
+  let session: any = null;
+  if (session_id) {
+    session = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(session_id) || null;
+    if (!session && !(syncMode && options.allowMissingSession)) {
+      throw new SaleError(400, { error: `Session de caisse introuvable: ${session_id}` });
+    }
+  } else if (!(syncMode && options.allowMissingSession)) {
     throw new SaleError(400, {
       error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour finaliser une vente. (Register is closed. An active open register session is required).'
     });
   }
 
-  const session = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(session_id);
-  if (!session) {
-    throw new SaleError(400, { error: `Session de caisse introuvable: ${session_id}` });
-  }
-
-  if (session.status !== 'OPEN') {
+  if (session && session.status !== 'OPEN' && !(syncMode && options.allowClosedSession)) {
     throw new SaleError(400, {
       error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour finaliser une vente. (Register is closed. An active open register session is required).'
     });
@@ -243,8 +265,8 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     throw new SaleError(400, { error: `Date de vente invalide: ${date}` });
   }
   const CLOCK_SKEW_MS = 60 * 60 * 1000;
-  const openedAtMs = new Date(session.opened_at).getTime();
-  if (!Number.isNaN(openedAtMs) && parsedDate.getTime() < openedAtMs - CLOCK_SKEW_MS) {
+  const openedAtMs = session ? new Date(session.opened_at).getTime() : NaN;
+  if (!syncMode && session && !Number.isNaN(openedAtMs) && parsedDate.getTime() < openedAtMs - CLOCK_SKEW_MS) {
     throw new SaleError(400, {
       error: `La date de vente (${date}) précède l'ouverture de la session de caisse.`
     });
@@ -354,6 +376,13 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
           throw new SaleError(400, { error: `Pack size ${item.pack_size_id} does not belong to product ${item.product_id}` });
         }
         packMultiplier = packSize.multiplier;
+        baseStockDeducted = qty * packMultiplier;
+      } else if (item.pack_multiplier !== undefined && item.pack_multiplier !== null && item.pack_multiplier !== '') {
+        const pm = Number(item.pack_multiplier);
+        if (!Number.isFinite(pm) || pm < 1) {
+          throw new SaleError(400, { error: 'pack_multiplier must be a finite number >= 1' });
+        }
+        packMultiplier = pm;
         baseStockDeducted = qty * packMultiplier;
       }
       catalogUnitPrice = computeExpectedCatalogPrice(db, product, customer, item.pack_size_id, packMultiplier);
@@ -505,7 +534,7 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     id: saleId,
     sale_id: saleId,
     receipt_number: receiptNumber,
-    session_id: session_id || null,
+    session_id: session?.id ?? null,
     date,
     customer_id,
     subtotal_ht: taxSummary.subtotal_ht,
@@ -541,7 +570,7 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
       id: saleId,
       sale_id: saleId,
       receipt_number: receiptNumber,
-      session_id: session_id || null,
+      session_id: session?.id ?? null,
       date,
       customer_id,
       subtotal_ht: taxSummary.subtotal_ht,
@@ -607,7 +636,7 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
     `).run(
       saleId,
       receiptNumber,
-      session_id || null,
+      session?.id ?? null,
       date,
       customer_id || null,
       taxSummary.subtotal_ht,
@@ -634,7 +663,7 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
       'EN_ATTENTE',
       resolvedCashierId,
       resolvedCashierName,
-      null,
+      synced_from_client_id,
       taxSummary.tax_breakdown_json,
       now
     );
@@ -666,7 +695,7 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
         checkAmount,
         words,
         drawerName,
-        DEFAULT_SHOP_NAME,
+        options.shopName || DEFAULT_SHOP_NAME,
         date.split('T')[0],
         saleId,
         customer_id || null,
@@ -702,7 +731,7 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
         traiteAmount,
         words,
         drawerName,
-        DEFAULT_SHOP_NAME,
+        options.shopName || DEFAULT_SHOP_NAME,
         date.split('T')[0],
         traite_due_date ? String(traite_due_date).trim() : null,
         saleId,
@@ -863,6 +892,33 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
           }
         }
       }
+    }
+
+    // G. Late offline sale: keep the audit trail explicit and reconcile the
+    // closed session without losing the adjustment.
+    if (session && session.status === 'CLOSED') {
+      db.prepare(`
+        INSERT INTO register_session_adjustments
+          (id, session_id, sale_id, amount, reason, actor, created_at)
+        VALUES (?, ?, ?, ?, 'LATE_SYNC_SALE', ?, ?)
+      `).run(
+        crypto.randomUUID(),
+        session.id,
+        saleId,
+        cashAmount,
+        resolvedCashierName || 'SYNC',
+        now
+      );
+
+      const newExpected = round3((Number(session.expected_cash) || 0) + cashAmount);
+      const counted = session.counted_cash;
+      const newDifference = counted !== null && counted !== undefined
+        ? round3(Number(counted) - newExpected)
+        : session.difference;
+      const syncNote = `[Sync ${now}] Vente ${receiptNumber}${cashAmount > 0 ? ` +${cashAmount.toFixed(3)} DT` : ''}`;
+      const mergedNotes = session.notes ? `${session.notes}\n${syncNote}` : syncNote;
+      db.prepare('UPDATE register_sessions SET expected_cash = ?, difference = ?, notes = ? WHERE id = ?')
+        .run(newExpected, newDifference, mergedNotes, session.id);
     }
 
     if (request_id) {

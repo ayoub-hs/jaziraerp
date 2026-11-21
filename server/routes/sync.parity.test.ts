@@ -143,6 +143,12 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     expect(session.counted_cash).toBe(10);
     expect(session.difference).toBe(0);
     expect(session.notes).toContain('Vente');
+
+    const adjustment: any = getDb()
+      .prepare('SELECT sale_id, amount, reason FROM register_session_adjustments WHERE session_id = ?')
+      .get(sessionId);
+    expect(adjustment.amount).toBe(10);
+    expect(adjustment.reason).toBe('LATE_SYNC_SALE');
   });
 
   it('Y-05 requires a reason for a container correction and marks it', async () => {
@@ -250,5 +256,35 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     }));
     expect(dup.body.failed).toHaveLength(1);
     expect(dup.body.failed[0].reason).toContain('déjà enregistré');
+  });
+
+  it('golden matrix: the same cart has identical totals, tax and stock online and offline', async () => {
+    seed();
+    const sessionId = await openSession();
+    const cart = [{ product_id: 'p', quantity: 2, unit_price: 10 }];
+
+    const online = await request(app).post('/api/sales').send({
+      session_id: sessionId,
+      items: cart,
+      cash_paid: 20,
+      client_request_id: 'golden-online'
+    });
+    expect(online.status).toBe(201);
+    expect(online.body.total_ttc).toBe(20);
+
+    const offline = await flush(saleOp('golden-offline', {
+      session_id: sessionId,
+      items: cart,
+      cash_paid: 20
+    }));
+    expect(offline.body.failed).toHaveLength(0);
+
+    const onlineRow: any = getDb().prepare('SELECT * FROM sales WHERE id = ?').get(online.body.sale_id);
+    const offlineRow: any = getDb().prepare("SELECT * FROM sales WHERE synced_from_client_id = 'golden-offline'").get();
+    expect(offlineRow.total_ttc).toBe(onlineRow.total_ttc);
+    expect(offlineRow.subtotal_ht).toBe(onlineRow.subtotal_ht);
+    expect(offlineRow.tva_amount).toBe(onlineRow.tva_amount);
+    expect(offlineRow.tax_breakdown_json).toBe(onlineRow.tax_breakdown_json);
+    expect((getDb().prepare("SELECT stock_quantity FROM products WHERE id='p'").get() as any).stock_quantity).toBe(96);
   });
 });

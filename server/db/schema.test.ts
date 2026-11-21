@@ -55,6 +55,7 @@ describe('SQLite Database Schema & Integrity', () => {
       'container_transactions',
       'register_sessions',
       'register_cash_movements',
+      'register_session_adjustments',
       'sales',
       'sale_items',
       'refunds',

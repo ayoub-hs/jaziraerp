@@ -562,6 +562,21 @@ CREATE TABLE IF NOT EXISTS register_cash_movements (
     created_at TEXT NOT NULL
 );
 
+-- Append-only reconciliation for sales that sync after their session closed.
+CREATE TABLE IF NOT EXISTS register_session_adjustments (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES register_sessions(id) ON DELETE CASCADE,
+    sale_id TEXT NOT NULL,
+    amount REAL NOT NULL CHECK (amount >= 0),
+    reason TEXT NOT NULL,
+    actor TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_register_session_adjustments_session
+    ON register_session_adjustments(session_id, created_at);
+
+
 -- 10. Sales, Cart Items & Split Payments
 CREATE TABLE IF NOT EXISTS sales (
     id TEXT PRIMARY KEY,
