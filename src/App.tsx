@@ -138,6 +138,15 @@ export default function App() {
       // Offline: keep the cached catalogue or fall back to 19%.
     });
 
+    // Another device may have changed modules while this tab was hidden.
+    const refreshShopInfoOnReturn = () => {
+      if (document.visibilityState === 'visible') {
+        void fetchShopInfo();
+      }
+    };
+    document.addEventListener('visibilitychange', refreshShopInfoOnReturn);
+    window.addEventListener('focus', refreshShopInfoOnReturn);
+
     const checkScheduledCashier = () => {
       fetch('/api/cashiers/active-scheduled')
         .then(r => r.json())
@@ -175,7 +184,11 @@ export default function App() {
 
     // Periodic check every 60 seconds to switch when an automatic shift begins
     const cashierShiftInterval = setInterval(checkScheduledCashier, 60000);
-    return () => clearInterval(cashierShiftInterval);
+    return () => {
+      clearInterval(cashierShiftInterval);
+      document.removeEventListener('visibilitychange', refreshShopInfoOnReturn);
+      window.removeEventListener('focus', refreshShopInfoOnReturn);
+    };
   }, []);
 
   // Responsive default view detection (if mobile screen on load, default to MOBILE_REGISTER)

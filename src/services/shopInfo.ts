@@ -153,21 +153,35 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     }
   }
 
-  if (updated.shop_name) {
-    authService.setShopName(updated.shop_name);
+  notifyShopInfo(updated);
+}
+
+function notifyShopInfo(info: ShopInfo): void {
+  if (info.shop_name) {
+    authService.setShopName(info.shop_name);
   }
 
   shopInfoListeners.forEach(listener => {
     try {
-      listener(updated);
+      listener(info);
     } catch (e) {
       console.warn('[ShopInfo] Listener error:', e);
     }
   });
 
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('shop-info-updated', { detail: updated }));
+    window.dispatchEvent(new CustomEvent('shop-info-updated', { detail: info }));
   }
+}
+
+// Another tab may change shop/module settings. Re-read the cache and notify
+// subscribers so module-gated surfaces do not stay stale until a reload.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', event => {
+    if (event.key === STORAGE_KEY) {
+      notifyShopInfo(getShopInfo());
+    }
+  });
 }
 
 /**
