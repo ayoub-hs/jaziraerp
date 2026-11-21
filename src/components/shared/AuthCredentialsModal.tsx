@@ -11,13 +11,16 @@ interface AuthCredentialsModalProps {
   mode: 'SETUP' | 'CHANGE';
   onClose: () => void;
   onSuccess?: () => void;
+  /** First-run setup must not be dismissed without credentials. */
+  dismissible?: boolean;
 }
 
 export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
   isOpen,
   mode,
   onClose,
-  onSuccess
+  onSuccess,
+  dismissible = true
 }) => {
   // Setup fields. Start from the configured install name so enabling security
   // never silently overwrites it with the neutral fallback.
@@ -68,6 +71,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (!dismissible) return;
         event.preventDefault();
         onClose();
         return;
@@ -91,7 +95,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
       document.removeEventListener('keydown', handleKeyDown);
       previousFocus?.focus?.();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, dismissible]);
 
   if (!isOpen) return null;
 
@@ -243,6 +247,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
               </p>
             </div>
           </div>
+          {dismissible && (
           <button
             onClick={onClose}
             aria-label="Fermer"
@@ -250,6 +255,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
           >
             <X className="w-4 h-4" />
           </button>
+          )}
         </div>
 
         {/* Modal Body */}

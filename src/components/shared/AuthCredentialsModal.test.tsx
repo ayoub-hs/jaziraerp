@@ -59,6 +59,19 @@ describe('AuthCredentialsModal - Visual Contrast & Setup Inputs', () => {
     expect(screen.getByDisplayValue('Boutique Test')).toBeTruthy();
   });
 
+  it('cannot be dismissed before first-run credentials are configured', () => {
+    render(
+      <AuthCredentialsModal
+        isOpen={true}
+        mode="SETUP"
+        dismissible={false}
+        onClose={() => {}}
+      />
+    );
+
+    expect(screen.queryByRole('button', { name: 'Fermer' })).toBeNull();
+  });
+
   it('renders CHANGE mode inputs with explicit high-contrast text-on-surface styling', () => {
     render(
       <AuthCredentialsModal

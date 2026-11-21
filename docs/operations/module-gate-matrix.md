@@ -20,6 +20,17 @@ cashiers and the `/api/reports/*` read surfaces.
 | `tej_withholding` | `/api/withholding` | writes only; compliance-locked when `withholding_agent=1` |
 | `online_ordering` | `/api/orders`, `/api/delivery-zones` | writes only; historical orders/zones stay readable |
 
+## Read-only UI for disabled modules
+
+Disabling a `WRITES` module hides its write actions, not its history:
+
+- `tej_withholding`, `commercial_paper` and `online_ordering` keep their
+  back-office tab for ADMIN/authorized users with a “consultation seule”
+  banner; create/edit/cancel/convert actions are hidden, print/download stays.
+- `manufacturing` and `management_reporting` expose **Archives Modules**
+  (materials, production batches, expenses) when either module is disabled.
+- The API still returns `200` for historical reads; writes remain `403 MODULE_DISABLED`.
+
 ## Core data paths that may write optional tables
 
 The contract is **gate surfaces, not data paths**. Core sales, purchases,
