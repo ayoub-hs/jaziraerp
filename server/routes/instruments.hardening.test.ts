@@ -198,7 +198,7 @@ describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
     expect(second.status).toBe(201);
 
     const monthly = await request(app)
-      .get(`/api/withholding/export/tej-xml?year=${year}&month=${Number(month)}`);
+      .post(`/api/withholding/export/tej-xml?year=${year}&month=${Number(month)}`);
     expect(monthly.status).toBe(200);
     expect(monthly.headers['content-type']).toContain('xml');
     expect(monthly.text).toContain('<DeclarationsRS VersionSchema="1.0">');
@@ -206,10 +206,10 @@ describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
     expect(monthly.text).toContain(second.body.certificate_number);
     expect(monthly.text).not.toContain('PK');
 
-    const badParams = await request(app).get('/api/withholding/export/tej-xml?year=abc&month=99');
+    const badParams = await request(app).post('/api/withholding/export/tej-xml?year=abc&month=99');
     expect(badParams.status).toBe(400);
 
-    const emptyMonth = await request(app).get('/api/withholding/export/tej-xml?year=2020&month=1');
+    const emptyMonth = await request(app).post('/api/withholding/export/tej-xml?year=2020&month=1');
     expect(emptyMonth.status).toBe(422);
     expect(emptyMonth.body.error).toMatch(/aucun certificat/i);
   });

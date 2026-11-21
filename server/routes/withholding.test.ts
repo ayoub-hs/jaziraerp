@@ -121,7 +121,7 @@ describe('Plateforme TEJ & Retenue à la Source API', () => {
       net_amount: 3480.254
     });
 
-    const xml = await request(app).get('/api/withholding/export/tej-xml?year=2026&month=11');
+    const xml = await request(app).post('/api/withholding/export/tej-xml?year=2026&month=11');
     expect(xml.status).toBe(200);
     expect(xml.headers['content-disposition']).toContain(
       'filename="1819647Q-2026-11-0.xml"'
@@ -211,7 +211,7 @@ describe('Plateforme TEJ & Retenue à la Source API', () => {
       tej_operation_code: 'RS7_000002'
     });
 
-    const xml = await request(app).get('/api/withholding/export/tej-xml?year=2026&month=11');
+    const xml = await request(app).post('/api/withholding/export/tej-xml?year=2026&month=11');
     expect(xml.status).toBe(200);
     expect(xml.text).toContain('<Identifiant>1819647Q</Identifiant>');
     expect(xml.text).toContain('<Identifiant>1168830P</Identifiant>');
@@ -315,7 +315,7 @@ describe('Plateforme TEJ & Retenue à la Source API', () => {
       });
     expect(created.status).toBe(201);
 
-    const xml = await request(app).get('/api/withholding/export/tej-xml?year=2026&month=11');
+    const xml = await request(app).post('/api/withholding/export/tej-xml?year=2026&month=11');
     expect(xml.status).toBe(422);
     expect(xml.body.details.join(' ')).toMatch(/taux attendu : 1%/i);
   });
@@ -399,7 +399,7 @@ describe('Plateforme TEJ & Retenue à la Source API', () => {
       });
     expect(createRes.status).toBe(201);
 
-    const xmlRes = await request(app).get(
+    const xmlRes = await request(app).post(
       `/api/withholding/export/tej-xml?year=2026&month=4`
     );
     expect(xmlRes.status).toBe(422);
@@ -436,7 +436,7 @@ describe('Plateforme TEJ & Retenue à la Source API', () => {
         });
       expect(createRes.status).toBe(201);
 
-      const xmlRes = await request(app).get(
+      const xmlRes = await request(app).post(
         '/api/withholding/export/tej-xml?year=2026&month=4'
       );
       expect(xmlRes.status).toBe(200);

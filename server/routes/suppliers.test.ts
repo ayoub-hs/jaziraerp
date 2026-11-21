@@ -852,7 +852,7 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     expect(overridden.status).toBe(201);
     expect(overridden.body.operation_date).toBe('2026-11-17');
 
-    const xml = await request(app).get('/api/withholding/export/tej-xml?year=2026&month=11');
+    const xml = await request(app).post('/api/withholding/export/tej-xml?year=2026&month=11');
     expect(xml.status, JSON.stringify(xml.body)).toBe(200);
     expect(xml.text).toMatch(
       /<Identifiant>1168830P<\/Identifiant>\s*<CategorieContribuable>PM<\/CategorieContribuable>/

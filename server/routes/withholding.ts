@@ -1382,10 +1382,11 @@ withholdingRouter.put('/:id', (req: Request, res: Response) => {
   }
 });
 
-// GET /api/withholding/export/tej-xml?year=YYYY&month=M&acte=0|1
-// Legacy download endpoint. It now snapshots a declaration too; the admin UI
-// uses POST /declarations so it can track the returned declaration id.
-withholdingRouter.get('/export/tej-xml', (req: Request, res: Response) => {
+// POST /api/withholding/export/tej-xml?year=YYYY&month=M&acte=0|1
+// Legacy download endpoint. It snapshots a declaration too, so it must be a
+// write request: GET would bypass the module/lock/origin write guards. The
+// admin UI uses POST /declarations so it can track the returned declaration id.
+withholdingRouter.post('/export/tej-xml', (req: Request, res: Response) => {
   try {
     const year = Number(req.query.year);
     const month = Number(req.query.month);

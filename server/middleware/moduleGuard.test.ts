@@ -88,4 +88,31 @@ describe('module guards', () => {
       .run();
     expect((await request(app).post('/api/materials').send({})).status).toBe(403);
   });
+
+  it('gates the TEJ snapshot export as a write, not as a GET read', async () => {
+    setModules([]);
+
+    // The export snapshots a declaration and relinks certificates. It must not
+    // be reachable through the WRITES gate while TEJ is disabled.
+    const disabled = await request(app)
+      .post('/api/withholding/export/tej-xml?year=2026&month=11');
+    expect(disabled.status).toBe(403);
+    expect(disabled.body.module).toBe('tej_withholding');
+
+    // The old GET spelling must not exist as a mutation route.
+    const oldGet = await request(app)
+      .get('/api/withholding/export/tej-xml?year=2026&month=11');
+    expect(oldGet.status).toBe(404);
+  });
+
+  it('applies the register lock to the TEJ snapshot export', async () => {
+    setModules(['tej_withholding']);
+    const db = getDb();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')").run();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_locked', 'true')").run();
+
+    const locked = await request(app)
+      .post('/api/withholding/export/tej-xml?year=2026&month=11');
+    expect(locked.status).toBe(423);
+  });
 });

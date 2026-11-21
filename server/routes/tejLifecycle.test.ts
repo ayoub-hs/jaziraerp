@@ -355,7 +355,7 @@ describe('TEJ declaration lifecycle', () => {
   it('keeps the legacy export endpoint working with declaration headers', async () => {
     await createIssuedCertificate();
     const { year, month } = currentPeriod();
-    const exported = await request(app).get(
+    const exported = await request(app).post(
       `/api/withholding/export/tej-xml?year=${year}&month=${month}`
     );
     expect(exported.status).toBe(200);
