@@ -2,8 +2,11 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-DB="${DATABASE_PATH:-/tmp/jazira-e2e.sqlite}"
-rm -f "$DB" "$DB-wal" "$DB-shm"
+DB="${DATABASE_PATH:-$(mktemp -u /tmp/jazira-e2e-XXXXXX.sqlite)}"
+cleanup() {
+  rm -f "$DB" "$DB-wal" "$DB-shm"
+}
+trap cleanup EXIT
 
 DATABASE_PATH="$DB" npx tsx scripts/seed_e2e.ts
 DATABASE_PATH="$DB" HOST=127.0.0.1 PORT=3002 npx tsx server/index.ts

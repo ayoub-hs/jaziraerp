@@ -11,7 +11,12 @@ describe('business-neutral branding contract', () => {
     expect(android).toContain('<string name="app_name">ERP &amp; POS</string>');
     expect(android).not.toContain('JaziraERP');
     expect(read('capacitor.config.ts')).not.toContain("appName: 'JaziraERP'");
-    expect(read('android/app/src/main/assets/capacitor.config.json')).not.toContain('"appName": "JaziraERP"');
+    // `npx cap sync` generates this file and android/.gitignore excludes it, so
+    // a clean clone/CI run must not require it. When present, keep the guard.
+    const generatedCapacitorConfig = 'android/app/src/main/assets/capacitor.config.json';
+    if (fs.existsSync(path.join(root, generatedCapacitorConfig))) {
+      expect(read(generatedCapacitorConfig)).not.toContain('"appName": "JaziraERP"');
+    }
     expect(read('index.html')).toContain('<title>ERP & POS</title>');
     expect(read('public/manifest.webmanifest')).toContain('"name": "ERP & POS"');
   });

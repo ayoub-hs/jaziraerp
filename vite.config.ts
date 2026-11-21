@@ -28,6 +28,14 @@ function resolveBuildId(): string {
 const currentBuildId = resolveBuildId();
 process.env.VITE_BUILD_ID = currentBuildId;
 
+// Vitest may run from two worktrees or from a developer terminal and an agent
+// at the same time. A fixed database path makes those runs corrupt each other.
+const testDbPath = path.join(
+  os.tmpdir(),
+  `erp-test-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite`
+);
+process.env.ERP_TEST_DB_PATH = testDbPath;
+
 export default defineConfig({
   define: {
     'import.meta.env.VITE_BUILD_ID': JSON.stringify(currentBuildId)
@@ -61,8 +69,9 @@ export default defineConfig({
     fileParallelism: false,
     maxWorkers: 1,
     include: ['server/**/*.test.ts', 'src/**/*.test.ts', 'src/**/*.test.tsx', 'tests/**/*.test.ts'],
+    globalTeardown: './tests/globalTeardown.ts',
     env: {
-      DATABASE_PATH: path.join(os.tmpdir(), 'erp-test.sqlite'),
+      DATABASE_PATH: testDbPath,
       HARDWARE_DISABLED: '1'
     }
   }
