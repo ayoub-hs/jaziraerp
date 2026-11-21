@@ -1,0 +1,63 @@
+# Handoff decisions — 2026-11-21
+
+These decisions supersede the implementation details in older plan documents.
+They apply to the single-install ERP handoff to a third-party shop.
+
+## Stock policy
+
+- Negative stock is **allowed by default**. This is intentional for bulk liquids
+  and for offline sales, where the goods have already left the shop.
+- A sale that takes a SKU negative must be visibly flagged, and the owner must
+  have a negative-stock / inventory-discrepancy report.
+- A per-product `BLOCK` policy may be enabled later for shops that want a hard
+  register block. Sync of an already-completed offline sale is never rejected
+  by that policy; it records the discrepancy instead.
+- A global `WHERE stock_quantity >= ?` guard is explicitly **not** the default.
+
+## Late offline sales
+
+- A sale syncing after its register session closed remains attached to that
+  session.
+- The reconciliation is recorded as an append-only
+  `register_session_adjustments` row (sale, amount, reason, timestamp, actor).
+- The stored Z figures may be updated for compatibility, but the adjustment
+  record is the audit source. The original close event is never deleted.
+
+## Cart durability
+
+- The active cart is persisted as a draft in IndexedDB, separate from manually
+  held carts.
+- Switching views, refreshing or reopening the app restores the draft for the
+  same counter/session; a completed sale clears it.
+- Scanner ownership is scoped to the POS view; it must not remain active while
+  the back-office is open.
+
+## Client portal
+
+- The portal is a separate narrow frontend surface, not part of the admin SPA.
+- If it runs on its own Tailscale-tagged node, it calls one authenticated,
+  idempotent ingest endpoint on the ERP; it never shares the SQLite file.
+- Orders arrive as `NEW`; the portal has retry/ack semantics and a token that
+  can be rotated or disabled.
+- The old `docs/plans/client-ordering.md` same-process topology is stale until
+  rewritten to match this decision.
+
+## Sale write path
+
+- There is one sale persistence path. Online and sync are adapters around the
+  same core, not two independent `INSERT INTO sales` implementations.
+- Online policy: strict OPEN session, catalog-price validation, online
+  idempotency.
+- Sync policy: honor the cashier-charged price snapshot, allow stale/closed
+  sessions, and reconcile late cash explicitly.
+
+## Handoff order
+
+1. Sale-core unification and golden money/tax/offline/refund/Z tests.
+2. Active-cart persistence and view-switch safety.
+3. Backup/restore drill on the target PC with an off-machine copy.
+4. Stock policy and discrepancy reporting.
+5. Shared POS state core, then back-office routing/splitting.
+6. Portal topology implementation and module-gate review.
+
+Hardware print/drawer/scanner behaviour remains a physical handoff check.
