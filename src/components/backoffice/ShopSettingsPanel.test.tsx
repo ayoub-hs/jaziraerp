@@ -54,6 +54,15 @@ describe('ShopSettingsPanel', () => {
           json: () => Promise.resolve([])
         });
       }
+      if (url.includes('/api/materials')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'm1' }, { id: 'm2' }]) });
+      }
+      if (url.includes('/api/production/batches')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'b1' }]) });
+      }
+      if (url.includes('/api/containers')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+      }
       return Promise.reject(new Error(`Unhandled URL: ${url}`));
     });
   });
@@ -201,6 +210,25 @@ describe('ShopSettingsPanel', () => {
       return !JSON.parse(body.enabled_modules).includes('online_ordering');
     });
     expect(disabledOnlineOrdering).toBe(false);
+  });
+
+  it('warns with the real count before hiding manufacturing history', async () => {
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<ShopSettingsPanel />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Fabrication & Matières Premières')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByText('Fabrication & Matières Premières'));
+
+    await waitFor(() => expect(confirmSpy).toHaveBeenCalled());
+    expect(String(confirmSpy.mock.calls[0][0])).toMatch(/3 élément\(s\) de fabrication/);
+
+    const putBodies = (global.fetch as any).mock.calls
+      .filter(([, opts]: any[]) => opts?.method === 'PUT')
+      .map(([, opts]: any[]) => JSON.parse(opts.body));
+    expect(putBodies.some((body: any) => body.enabled_modules && !JSON.parse(body.enabled_modules).includes('manufacturing'))).toBe(false);
   });
 
   it('keeps cash forced on and saves disabled payment tenders', async () => {

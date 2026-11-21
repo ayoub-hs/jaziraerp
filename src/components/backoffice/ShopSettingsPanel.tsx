@@ -32,6 +32,52 @@ const PRESET_ICONS: Record<BusinessPreset, React.ComponentType<{ className?: str
   ALL: Layers
 };
 
+async function countRows(url: string): Promise<number> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return 0;
+    const data = await res.json().catch(() => null);
+    return Array.isArray(data) ? data.length : Number(data?.count) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * A disabled module keeps its data, but its UI disappears. Count the records
+ * that will be hidden so the admin sees what they are trading away.
+ */
+async function countModuleHistory(module: ERPModule): Promise<number> {
+  switch (module) {
+    case 'online_ordering':
+      return countRows('/api/orders/pending-count');
+    case 'manufacturing': {
+      const [materials, batches, containers] = await Promise.all([
+        countRows('/api/materials'),
+        countRows('/api/production/batches'),
+        countRows('/api/containers')
+      ]);
+      return materials + batches + containers;
+    }
+    case 'commercial_paper':
+      return countRows('/api/commercial-paper');
+    case 'management_reporting':
+      return countRows('/api/accounting/expenses');
+    case 'tej_withholding':
+      return countRows('/api/withholding');
+    default:
+      return 0;
+  }
+}
+
+const MODULE_HISTORY_LABELS: Partial<Record<ERPModule, string>> = {
+  online_ordering: 'commande(s) en attente',
+  manufacturing: 'élément(s) de fabrication',
+  commercial_paper: 'effet(s) de commerce',
+  management_reporting: 'dépense(s) / écriture(s)',
+  tej_withholding: 'certificat(s) de retenue'
+};
+
 export const ShopSettingsPanel: React.FC = () => {
   const [shopName, setShopName] = useState('');
   const [shopSubtitle, setShopSubtitle] = useState('');
@@ -186,23 +232,16 @@ export const ShopSettingsPanel: React.FC = () => {
     if (mod === 'tej_withholding' && withholdingAgent) return;
     const isEnabled = enabledModules.includes(mod);
 
-    // Disabling the order surface can hide its management UI; historical orders
-    // stay readable server-side, but warn with the real count before writing.
-    if (isEnabled && mod === 'online_ordering') {
-      try {
-        const res = await fetch('/api/orders/pending-count');
-        if (res.ok) {
-          const data = await res.json().catch(() => ({}));
-          const count = Number(data?.count) || 0;
-          if (count > 0) {
-            const proceed = window.confirm(
-              `Attention : ${count} commande(s) en attente. En désactivant ce module, leur gestion ne sera plus accessible depuis ce menu tant qu'il reste désactivé.\n\nContinuer ?`
-            );
-            if (!proceed) return;
-          }
-        }
-      } catch {
-        // A failed count must not block the admin from changing the setting.
+    // Disabling a module hides its management UI, but not its data. Warn with
+    // the real record count before writing the setting.
+    if (isEnabled) {
+      const count = await countModuleHistory(mod);
+      if (count > 0) {
+        const label = MODULE_HISTORY_LABELS[mod] || 'élément(s) historique(s)';
+        const proceed = window.confirm(
+          `Attention : ${count} ${label}. En désactivant « ${MODULE_LABELS[mod].title} », ces données ne seront plus consultables depuis ce menu tant qu'il reste désactivé (elles ne sont pas supprimées).\n\nContinuer ?`
+        );
+        if (!proceed) return;
       }
     }
 
