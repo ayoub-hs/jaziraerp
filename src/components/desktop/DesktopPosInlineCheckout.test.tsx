@@ -148,7 +148,7 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     expect(screen.getByText(/STABLE : 0.000 kg/i)).toBeTruthy();
 
     // Verify peripherals badges
-    expect(screen.getByText(/TICKET 80mm/i)).toBeTruthy();
+    expect(screen.getByText(/TICKET 80 mm/i)).toBeTruthy();
     expect(screen.getAllByText(/TIROIR/i).length).toBeGreaterThan(0);
 
     // Verify quick shortcut chips

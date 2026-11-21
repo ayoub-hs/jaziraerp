@@ -1090,7 +1090,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
               title={printerConnected ? 'Imprimante thermique 80mm prête' : 'Imprimante non détectée'}
             >
               <Printer className="w-3 h-3 text-secondary" />
-              <span>TICKET 80mm</span>
+              <span>TICKET 80 mm</span>
             </div>
 
             {/* Cash Drawer Status */}
