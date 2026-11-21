@@ -310,10 +310,21 @@ const MODULE_ONBOARDING_KEYS = new Set([
   'modules_configured'
 ]);
 
+/** True for IPv4/IPv6 loopback addresses (optionally IPv4-mapped). */
+export function isLoopbackAddress(address: string | undefined): boolean {
+  const normalized = String(address || '').trim().toLowerCase().replace(/^::ffff:/, '');
+  return normalized === '127.0.0.1' || normalized === '::1' || normalized === 'localhost';
+}
+
+function isLoopbackRequest(req: Request): boolean {
+  return isLoopbackAddress(req.ip) || isLoopbackAddress(req.socket?.remoteAddress);
+}
+
 /**
  * The first-run wizard has no ADMIN session yet. Until `modules_configured`
- * is '1', allow only the module onboarding keys; every other shop setting and
- * every later write still requires ADMIN.
+ * is '1', allow only the module onboarding keys, and only from the server host
+ * itself. A LAN peer must not be able to pre-empt the owner's first-run setup
+ * and lock the install into an unintended module set.
  */
 function requireAdminOrModuleOnboarding(req: Request, res: Response, next: NextFunction): void {
   const db = getDb();
@@ -322,6 +333,11 @@ function requireAdminOrModuleOnboarding(req: Request, res: Response, next: NextF
     | undefined;
 
   if (row?.value === '1') {
+    requireAdmin(req, res, next);
+    return;
+  }
+
+  if (!isLoopbackRequest(req)) {
     requireAdmin(req, res, next);
     return;
   }
