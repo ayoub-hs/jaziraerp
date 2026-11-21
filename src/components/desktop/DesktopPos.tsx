@@ -1055,16 +1055,16 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         {/* Left: Hardware Peripherals & Live Scale */}
         <div className="flex items-center gap-3 shrink-0">
           {/* Mettler Toledo CS300 Live Scale Indicator */}
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-surface-container-highest/60 font-mono text-[11px] shadow-xs">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-surface-container-highest/60 font-mono text-pos-caption shadow-xs">
             <ScaleIcon className="w-3.5 h-3.5 text-secondary shrink-0" />
             <span className="font-bold text-secondary">CS300</span>
             <span className="text-on-surface-variant/60">•</span>
             <span className="font-bold text-primary">{isScaleStable ? 'STABLE' : 'PESÉE'} : {scaleNetWeight.toFixed(3)} kg</span>
-            <span className="text-[10px] text-on-surface-variant hidden sm:inline">(Tare: 0.000)</span>
+            <span className="text-pos-badge text-on-surface-variant hidden sm:inline">(Tare: 0.000)</span>
           </div>
 
           {/* Peripherals Status Badges */}
-          <div className="flex items-center gap-2 text-[11px]">
+          <div className="flex items-center gap-2 text-pos-caption">
             {/* Scanner Status */}
             <div
               className={`flex items-center gap-1 px-2 py-0.5 rounded font-semibold border ${
@@ -1110,7 +1110,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         </div>
 
         {/* Right: Tactile Function Key Chips */}
-        <div className="flex items-center gap-1 text-[11px] shrink-0 font-medium">
+        <div className="flex items-center gap-1 text-pos-caption shrink-0 font-medium">
           <button
             type="button"
             onClick={() => {
@@ -1201,7 +1201,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                 className="w-full pl-9 pr-14 py-2 text-xs sm:text-sm bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface placeholder:text-on-surface-variant/50 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all"
               />
               <div className="absolute right-2.5 flex items-center pointer-events-none">
-                <kbd className="px-2 py-0.5 text-[10px] font-semibold text-on-surface-variant bg-surface-container-high border border-surface-container-highest rounded shadow-xs font-mono">/</kbd>
+                <kbd className="px-2 py-0.5 text-pos-badge font-semibold text-on-surface-variant bg-surface-container-high border border-surface-container-highest rounded shadow-xs font-mono">/</kbd>
               </div>
             </div>
 
@@ -1231,7 +1231,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                     : 'text-on-surface-variant/60'
                 }`}
               />
-              <span className="text-[10px] uppercase tracking-wider font-bold">
+              <span className="text-pos-badge uppercase tracking-wider font-bold">
                 {scannerHardwareConnected
                   ? !isScannerPaused
                     ? 'Scanner Branché'
@@ -1394,7 +1394,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                     </div>
                   ) : (
                     <div className="flex items-center justify-between mb-2">
-                      <span className="text-[10px] text-primary uppercase font-bold tracking-wider truncate max-w-[100px]">
+                      <span className="text-pos-badge text-primary uppercase font-bold tracking-wider truncate max-w-[100px]">
                         {group.category || 'Général'}
                       </span>
                       <span
@@ -1414,11 +1414,11 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                   <div className="flex items-center justify-between gap-1 mb-1">
                     <div className="flex items-center gap-1 min-w-0">
                       {group.products.length === 1 && group.products[0]?.barcode && (
-                        <span className="text-[9px] font-mono font-bold bg-surface-container-highest text-on-surface-variant px-1 py-0.2 rounded border border-surface-container-high shrink-0">
+                        <span className="text-pos-badge font-mono font-bold bg-surface-container-highest text-on-surface-variant px-1 py-0.2 rounded border border-surface-container-high shrink-0">
                           PLU {group.products[0].barcode.slice(-4)}
                         </span>
                       )}
-                      <span className="text-[10px] text-primary uppercase font-bold tracking-wider truncate">
+                      <span className="text-pos-badge text-primary uppercase font-bold tracking-wider truncate">
                         {group.category || 'Général'}
                       </span>
                     </div>
@@ -1463,7 +1463,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         </div>
 
         {/* Bottom Status strip */}
-        <div className="flex items-center justify-between px-3.5 py-2 bg-surface-container border-t border-surface-container-high text-on-surface-variant text-[11px] shrink-0">
+        <div className="flex items-center justify-between px-3.5 py-2 bg-surface-container border-t border-surface-container-high text-on-surface-variant text-pos-caption shrink-0">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -1517,7 +1517,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
               </span>
               <div className="flex flex-col">
                 <span className="font-bold text-xs text-on-surface">Vente Comptoir</span>
-                <span className="text-[10px] text-on-surface-variant">Ticket direct • Caisse</span>
+                <span className="text-pos-badge text-on-surface-variant">Ticket direct • Caisse</span>
               </div>
             </div>
 
@@ -1583,11 +1583,11 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                     <span className="text-xs font-bold text-on-surface truncate" title={selectedCustomer.name}>
                       {selectedCustomer.name}
                     </span>
-                    <span className="text-[10px] font-bold bg-secondary/15 text-secondary px-1.5 py-0.2 rounded border border-secondary/30 shrink-0">
+                    <span className="text-pos-badge font-bold bg-secondary/15 text-secondary px-1.5 py-0.2 rounded border border-secondary/30 shrink-0">
                       {selectedCustomer.type}{selectedCustomer.reseller_discount_percent ? ` -${selectedCustomer.reseller_discount_percent}%` : ''}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 text-[10px] text-on-surface-variant">
+                  <div className="flex items-center gap-2 text-pos-badge text-on-surface-variant">
                     {(selectedCustomer.wallet_balance || 0) > 0 && (
                       <span className="text-secondary font-semibold">Solde: {formatMoney(selectedCustomer.wallet_balance)}</span>
                     )}
@@ -1647,7 +1647,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                       className="p-2.5 text-xs font-semibold hover:bg-surface-container cursor-pointer flex items-center justify-between text-on-surface-variant"
                     >
                       <span>Passager / Vente au détail</span>
-                      <span className="text-[10px] text-on-surface-variant/60">Sans compte</span>
+                      <span className="text-pos-badge text-on-surface-variant/60">Sans compte</span>
                     </div>
                     {filteredCustomers.length === 0 ? (
                       <div className="p-4 text-xs text-on-surface-variant text-center">
@@ -1666,11 +1666,11 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-bold text-on-surface truncate">{c.name}</span>
-                            <span className="text-[10px] font-semibold bg-surface-container text-on-surface-variant px-1.5 py-0.5 rounded border border-surface-container-highest shrink-0">
+                            <span className="text-pos-badge font-semibold bg-surface-container text-on-surface-variant px-1.5 py-0.5 rounded border border-surface-container-highest shrink-0">
                               {c.type}{c.reseller_discount_percent ? ` -${c.reseller_discount_percent}%` : ''}
                             </span>
                           </div>
-                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-on-surface-variant">
+                          <div className="flex items-center gap-2 mt-0.5 text-pos-caption text-on-surface-variant">
                             {c.phone && <span>{c.phone}</span>}
                             {(c.total_debt || 0) > 0 && (
                               <span className="text-tertiary font-bold">Dette: {formatMoney(c.total_debt)}</span>
@@ -1698,7 +1698,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                 <div className="text-xs font-bold">
                   Vente #{lastSaleNotification.receiptNumber} validée !
                 </div>
-                <div className="text-[11px] opacity-90">
+                <div className="text-pos-caption opacity-90">
                   Total : {formatMoney(lastSaleNotification.totalTTC)}
                   {lastSaleNotification.changeDue > 0 && (
                     <span className="font-extrabold underline ml-1.5 text-on-primary-container">
@@ -1719,7 +1719,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         )}
 
         {/* Cart Item Column Headers */}
-        <div className="grid grid-cols-12 gap-1 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant border-b border-surface-container-high bg-surface-container/60 shrink-0 select-none">
+        <div className="grid grid-cols-12 gap-1 px-3 py-1.5 text-pos-badge font-bold uppercase tracking-wider text-on-surface-variant border-b border-surface-container-high bg-surface-container/60 shrink-0 select-none">
           <span className="col-span-6">Désignation</span>
           <span className="col-span-3 text-center">Quantité</span>
           <span className="col-span-3 text-right">P.U / Total</span>
@@ -1731,7 +1731,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
             <div key={item.cart_item_id} className="cart-row p-2.5 rounded-xl bg-surface-container border border-surface-container-high/60 hover:border-surface-container-highest transition-colors space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex-1 min-w-0 flex items-center gap-1.5">
-                  <h4 className="text-xs font-bold text-on-surface truncate" title={item.name}>
+                  <h4 className="text-pos-name font-bold text-on-surface line-clamp-2 leading-snug" title={item.name}>
                     {item.name}
                   </h4>
                   {item.size_label && (
@@ -1779,7 +1779,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                       value={item.quantity}
                       onCommit={val => handleUpdateQuantity(item.cart_item_id, val)}
                       title="Modifier la quantité"
-                      className="w-14 qty-input text-center text-xs font-bold font-mono bg-surface-container-lowest text-on-surface border-x border-surface-container-highest py-1 focus:outline-none"
+                      className="w-16 qty-input text-center text-pos-qty font-bold font-mono bg-surface-container-lowest text-on-surface border-x border-surface-container-highest py-1 focus:outline-none"
                     />
                     <button
                       type="button"
@@ -1824,7 +1824,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                     displayDecimals={3}
                     value={item.unit_price}
                     onCommit={val => handleUpdateUnitPrice(item.cart_item_id, val)}
-                    className="w-20 px-1.5 py-0.5 text-xs font-mono font-bold text-primary bg-surface-container-lowest border border-surface-container-highest rounded focus:border-primary focus:outline-none"
+                    className="w-24 px-1.5 py-0.5 text-pos-price font-mono font-bold text-primary bg-surface-container-lowest border border-surface-container-highest rounded focus:border-primary focus:outline-none"
                     title="Modifier le prix unitaire"
                   />
                   <span className="text-pos-badge font-mono text-on-surface-variant">DT</span>
@@ -1961,7 +1961,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
             <div className="h-full flex flex-col items-center justify-center text-on-surface-variant py-12">
               <Package className="w-10 h-10 stroke-1 text-on-surface-variant/30 mb-2" />
               <p className="text-xs font-semibold">Le ticket est vide</p>
-              <p className="text-[11px] text-on-surface-variant/60">Scannez un code-barres ou sélectionnez un article</p>
+              <p className="text-pos-caption text-on-surface-variant/60">Scannez un code-barres ou sélectionnez un article</p>
             </div>
           )}
         </div>
@@ -2004,23 +2004,23 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
             </label>
             {isDeliveryActive && (
               <div className="flex items-center gap-1">
-                <span className="text-[10px] text-on-surface-variant">Frais:</span>
+                <span className="text-pos-badge text-on-surface-variant">Frais:</span>
                 <DeliveryFeeInput
                   currentFee={deliveryFeeInput}
                   onUpdate={handleUpdateDeliveryFee}
                 />
-                <span className="text-[10px] font-mono text-on-surface-variant">DT</span>
+                <span className="text-pos-badge font-mono text-on-surface-variant">DT</span>
               </div>
             )}
           </div>
 
           {/* Subtotals & Taxes Breakdown (OmniPOS Tax Ribbon) */}
           <div className="space-y-1.5 text-xs text-on-surface-variant border-t border-surface-container-high/60 pt-2">
-            <div className="flex justify-between items-center text-[11px] pb-1 border-b border-surface-container-high/40">
+            <div className="flex justify-between items-center text-pos-caption pb-1 border-b border-surface-container-high/40">
               <span>Articles ({totals.itemCount} items / {totals.totalPieces} pcs)</span>
               <span className="font-mono text-on-surface font-semibold">{formatMoney(totals.rawTotalTTC)}</span>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-[11px] pb-1 border-b border-surface-container-high/40">
+            <div className="grid grid-cols-2 gap-2 text-pos-caption pb-1 border-b border-surface-container-high/40">
               <div className="flex justify-between items-center">
                 <span>Sous-total HT :</span>
                 <span className="font-mono text-on-surface font-semibold">{formatMoney(totals.subtotalHT)}</span>
@@ -2040,7 +2040,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
             </div>
 
             {totals.totalDiscount > 0 && (
-              <div className="flex justify-between text-primary font-semibold text-[11px]">
+              <div className="flex justify-between text-primary font-semibold text-pos-caption">
                 <span>Total Remises appliquées :</span>
                 <span className="font-mono">-{formatMoney(totals.totalDiscount)}</span>
               </div>
@@ -2051,7 +2051,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                 <span className="text-xs font-extrabold text-on-surface-variant block uppercase tracking-wider">
                   Total Net TTC à Payer
                 </span>
-                <span className="text-[10px] text-primary font-medium">
+                <span className="text-pos-badge text-primary font-medium">
                   {totals.itemCount} articles • {totals.totalPieces} pièces
                 </span>
               </div>
@@ -2075,7 +2075,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                 }`}
               >
                 <Banknote className="w-4 h-4 mb-0.5 text-primary" />
-                <span className="text-[10px] font-semibold">Espèces [F8]</span>
+                <span className="text-pos-badge font-semibold">Espèces [F8]</span>
               </button>
 
               {hasPaymentMethod('CARD') && (
@@ -2089,7 +2089,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                   }`}
                 >
                   <CreditCard className="w-4 h-4 mb-0.5 text-secondary" />
-                  <span className="text-[10px] font-semibold">Carte [F9]</span>
+                  <span className="text-pos-badge font-semibold">Carte [F9]</span>
                 </button>
               )}
 
@@ -2112,7 +2112,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                   title={selectedCustomer ? "Vente à crédit sur le compte client [F10]" : "Sélectionner d'abord un client pour le crédit"}
                 >
                   <Wallet className="w-4 h-4 mb-0.5 text-tertiary" />
-                  <span className="text-[10px] font-semibold">Crédit [F10]</span>
+                  <span className="text-pos-badge font-semibold">Crédit [F10]</span>
                 </button>
               )}
 
@@ -2129,7 +2129,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                   title="Ouvrir le formulaire complet pour Chèques, Traites, Virements ou règlements mixtes [F11]"
                 >
                   <FileText className="w-4 h-4 mb-0.5 text-on-surface-variant" />
-                  <span className="text-[10px] font-semibold">Chèque/Traite...</span>
+                  <span className="text-pos-badge font-semibold">Chèque/Traite...</span>
                 </button>
               )}
             </div>
@@ -2152,7 +2152,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                     >
                       <span className="truncate w-full">{opt.label}</span>
                       {opt.change > 0 && (
-                        <span className="text-[9px] text-primary/80 font-normal">
+                        <span className="text-pos-badge text-primary/80 font-normal">
                           Rendu: {formatMoney(opt.change)}
                         </span>
                       )}
@@ -2163,7 +2163,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                 {/* Custom Tender Input & Real-Time Change / Remaining Display */}
                 <div className="flex items-center gap-2">
                   <div className="flex-1 flex items-center gap-1.5 bg-surface-container border border-surface-container-high rounded-xl px-2.5 py-1.5">
-                    <span className="text-[11px] font-bold text-on-surface-variant shrink-0">Reçu:</span>
+                    <span className="text-pos-caption font-bold text-on-surface-variant shrink-0">Reçu:</span>
                     <input
                       type="number"
                       step="0.5"
@@ -2178,9 +2178,9 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                         }
                       }}
                       placeholder={totals.totalTTC.toFixed(3)}
-                      className="w-full text-xs font-mono font-bold text-on-surface bg-transparent focus:outline-none text-right"
+                      className="w-full text-xl font-mono font-black text-on-surface bg-transparent focus:outline-none text-right"
                     />
-                    <span className="text-[10px] font-mono text-on-surface-variant shrink-0">DT</span>
+                    <span className="text-pos-badge font-mono text-on-surface-variant shrink-0">DT</span>
                   </div>
 
                   <div className={`flex-1 flex items-center justify-between px-3 py-1.5 rounded-xl border font-mono text-xs font-bold ${
@@ -2188,10 +2188,10 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                       ? 'bg-primary-container/20 text-primary border-primary/40'
                       : 'bg-tertiary-container/20 text-tertiary border-tertiary/40'
                   }`}>
-                    <span className="text-[10px] font-sans uppercase font-bold">
+                    <span className="text-pos-badge font-sans uppercase font-bold">
                       {effectiveTendered >= totals.totalTTC ? 'Rendu:' : 'Reste:'}
                     </span>
-                    <span className="text-sm tabular-nums">
+                    <span className="text-xl tabular-nums font-black">
                       {formatMoney(effectiveTendered >= totals.totalTTC ? liveChangeDue : liveRemainingDue)}
                     </span>
                   </div>
@@ -2263,7 +2263,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                     ? 'Encaissement en cours...'
                     : 'Valider & Encaisser [Entrée / F12]'}
                 </span>
-                <span className="text-[10px] opacity-80 font-normal">
+                <span className="text-pos-badge opacity-80 font-normal">
                   {inlinePaymentMode === 'CASH'
                     ? `Espèces • ${effectiveTendered >= totals.totalTTC ? `Rendu: ${formatMoney(liveChangeDue)}` : 'Montant incomplet'}`
                     : inlinePaymentMode === 'CARD'

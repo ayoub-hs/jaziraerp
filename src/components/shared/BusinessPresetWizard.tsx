@@ -151,19 +151,19 @@ export const BusinessPresetWizard: React.FC<BusinessPresetWizardProps> = ({
                   <h2 className="mt-3 text-sm font-black text-on-surface">
                     {isAll ? 'Tout activer' : PRESET_LABELS[preset]}
                   </h2>
-                  <p className="mt-1 text-[11px] text-on-surface-variant leading-snug">
+                  <p className="mt-1 text-pos-caption text-on-surface-variant leading-snug">
                     {PRESET_DESCRIPTIONS[preset]}
                   </p>
                   <div className="mt-2 flex flex-wrap gap-1">
                     {isAll ? (
-                      <span className="text-[10px] font-semibold text-on-surface-variant">
+                      <span className="text-pos-badge font-semibold text-on-surface-variant">
                         {modules.length} modules métier
                       </span>
                     ) : (
                       modules.map(module => (
                         <span
                           key={module}
-                          className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-surface-container border border-surface-container-highest/60 text-on-surface-variant"
+                          className="text-pos-badge font-semibold px-1.5 py-0.5 rounded bg-surface-container border border-surface-container-highest/60 text-on-surface-variant"
                         >
                           {MODULE_DEFINITIONS[module].title}
                         </span>
@@ -187,14 +187,14 @@ export const BusinessPresetWizard: React.FC<BusinessPresetWizardProps> = ({
               </div>
               <div className="min-w-0">
                 <h2 className="text-sm font-black text-on-surface">Caisse seulement</h2>
-                <p className="text-[11px] text-on-surface-variant mt-0.5">
+                <p className="text-pos-caption text-on-surface-variant mt-0.5">
                   Ventes, stock, clients, achats, caisse et documents. Aucun module métier.
                 </p>
               </div>
             </div>
           </button>
 
-          <p className="text-[11px] text-on-surface-variant text-center pt-1">
+          <p className="text-pos-caption text-on-surface-variant text-center pt-1">
             Vous pourrez activer ou désactiver chaque module plus tard dans Paramètres → Modules.
           </p>
         </div>

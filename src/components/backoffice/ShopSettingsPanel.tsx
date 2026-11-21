@@ -445,10 +445,10 @@ export const ShopSettingsPanel: React.FC = () => {
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono font-bold bg-primary/10 text-primary border border-primary/25 px-2 py-0.5 rounded-full">
+              <span className="text-pos-badge font-mono font-bold bg-primary/10 text-primary border border-primary/25 px-2 py-0.5 rounded-full">
                 {enabledModules.length} / {ALL_MODULES.length} modules actifs
               </span>
-              <span className="text-[10px] font-mono font-bold bg-surface-container border border-surface-container-highest/60 text-on-surface-variant px-2 py-0.5 rounded-full">
+              <span className="text-pos-badge font-mono font-bold bg-surface-container border border-surface-container-highest/60 text-on-surface-variant px-2 py-0.5 rounded-full">
                 Profil : {profileLabel}
               </span>
             </div>
@@ -456,7 +456,7 @@ export const ShopSettingsPanel: React.FC = () => {
 
           {/* Quick Business Presets */}
           <div>
-            <label className="block text-[10px] font-bold text-on-surface-variant uppercase tracking-wider mb-2">
+            <label className="block text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider mb-2">
               Profils & Préréglages Métier Rapides
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
@@ -471,7 +471,7 @@ export const ShopSettingsPanel: React.FC = () => {
                     className="p-2.5 rounded-xl border border-surface-container-highest/60 bg-surface-container hover:bg-surface-bright text-on-surface text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer group active:scale-[0.98] disabled:opacity-50 disabled:cursor-wait"
                   >
                     <IconComp className="w-4 h-4 text-primary group-hover:scale-110 transition-transform" />
-                    <span className="text-[11px] font-bold leading-tight">{PRESET_LABELS[presetId]}</span>
+                    <span className="text-pos-caption font-bold leading-tight">{PRESET_LABELS[presetId]}</span>
                   </button>
                 );
               })}
@@ -480,7 +480,7 @@ export const ShopSettingsPanel: React.FC = () => {
 
           {/* Detailed Module Toggles */}
           <div>
-            <label className="block text-[10px] font-bold text-on-surface-variant uppercase tracking-wider mb-2">
+            <label className="block text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider mb-2">
               Activation Granulaire par Module
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -508,17 +508,17 @@ export const ShopSettingsPanel: React.FC = () => {
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs font-bold text-on-surface">{info.title}</span>
                         {isEnabled && (
-                          <span className="text-[9px] font-bold bg-primary/15 text-primary px-1.5 py-0.2 rounded font-mono uppercase">
+                          <span className="text-pos-badge font-bold bg-primary/15 text-primary px-1.5 py-0.2 rounded font-mono uppercase">
                             Actif
                           </span>
                         )}
                         {isForced && (
-                          <span className="text-[9px] font-bold bg-amber-500/15 text-amber-300 px-1.5 py-0.2 rounded font-mono uppercase">
+                          <span className="text-pos-badge font-bold bg-amber-500/15 text-amber-300 px-1.5 py-0.2 rounded font-mono uppercase">
                             Obligatoire
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-on-surface-variant mt-0.5 leading-snug">
+                      <p className="text-pos-caption text-on-surface-variant mt-0.5 leading-snug">
                         {info.desc}
                       </p>
                     </div>
@@ -557,7 +557,7 @@ export const ShopSettingsPanel: React.FC = () => {
               <span className="text-xs font-bold text-on-surface">
                 Agent de retenue à la source
               </span>
-              <p className="text-[11px] text-on-surface-variant mt-0.5 leading-snug">
+              <p className="text-pos-caption text-on-surface-variant mt-0.5 leading-snug">
                 Active le module TEJ et le rend obligatoire : les certificats de retenue doivent être déposés sur la plateforme TEJ. Désactivez uniquement si l'entreprise n'opère aucune retenue.
               </p>
             </div>
@@ -568,7 +568,7 @@ export const ShopSettingsPanel: React.FC = () => {
         <div className="bg-surface-container-high/60 border border-surface-container-highest/60 rounded-xl p-4 space-y-3">
           <div className="border-b border-surface-container-highest/60 pb-2">
             <h2 className="text-sm font-bold text-on-surface">Moyens de paiement</h2>
-            <p className="text-[11px] text-on-surface-variant mt-0.5">
+            <p className="text-pos-caption text-on-surface-variant mt-0.5">
               Les types désactivés ne sont plus proposés à l'encaissement. Espèces reste toujours actif.
             </p>
           </div>
@@ -588,7 +588,7 @@ export const ShopSettingsPanel: React.FC = () => {
                   <span className="text-xs font-bold text-on-surface">{PAYMENT_METHOD_LABELS[method]}</span>
                   <span className="flex items-center gap-2">
                     {isCash && (
-                      <span className="text-[9px] font-bold uppercase tracking-wider text-primary">Toujours actif</span>
+                      <span className="text-pos-badge font-bold uppercase tracking-wider text-primary">Toujours actif</span>
                     )}
                     <input
                       type="checkbox"

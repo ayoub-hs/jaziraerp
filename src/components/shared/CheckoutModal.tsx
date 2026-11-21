@@ -648,15 +648,15 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             <h2 className="text-sm sm:text-base font-headline font-bold text-on-surface">
               {completedSale ? 'Vente Finalisée' : 'Encaisser la Vente'}
             </h2>
-            <p className="text-[11px] text-on-surface-variant">
+            <p className="text-pos-caption text-on-surface-variant">
               {customer ? `${customer.name} (${customer.type})` : 'Client Passager (Comptoir)'}
             </p>
           </div>
           {!completedSale && (
             <div className="flex items-center gap-3">
               <div className="text-right">
-                <span className="text-[10px] text-on-surface-variant uppercase tracking-wider block font-semibold leading-none">TOTAL À PAYER</span>
-                <span className="text-xl sm:text-2xl font-headline font-black text-primary font-mono leading-tight">{formatMoney(totalTTC)}</span>
+                <span className="text-pos-badge text-on-surface-variant uppercase tracking-wider block font-semibold leading-none">TOTAL À PAYER</span>
+                <span className="text-3xl font-headline font-black text-primary font-mono leading-tight">{formatMoney(totalTTC)}</span>
               </div>
               <button
                 onClick={onClose}
@@ -696,7 +696,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               {changeDue > 0 && (
                 <div className="bg-primary/10 border border-primary/20 rounded-xl p-3 inline-block">
-                  <span className="text-[10px] font-bold text-primary uppercase block tracking-wider">Monnaie à rendre</span>
+                  <span className="text-pos-badge font-bold text-primary uppercase block tracking-wider">Monnaie à rendre</span>
                   <span className="text-2xl font-headline font-black text-primary font-mono">{formatMoney(changeDue)}</span>
                 </div>
               )}
@@ -798,7 +798,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               {/* Total Due Banner */}
               <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3.5 sm:p-4 flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">
+                  <span className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block">
                     Total Net à Payer
                   </span>
                   <div className="text-3xl sm:text-4xl font-headline font-black text-primary tracking-tight font-mono">
@@ -806,7 +806,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
                 </div>
                 <div className="text-right">
-                  <span className="text-[10px] font-semibold text-on-surface-variant block uppercase tracking-wider">Articles au panier</span>
+                  <span className="text-pos-badge font-semibold text-on-surface-variant block uppercase tracking-wider">Articles au panier</span>
                   <span className="text-xs font-mono font-bold text-on-surface">{totals.itemCount} réf. ({totals.totalPieces} pcs)</span>
                 </div>
               </div>
@@ -860,7 +860,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               {/* Payment Mode Selector Tabs */}
               <div>
-                <label className="text-[10px] font-bold text-on-surface-variant mb-1.5 block uppercase tracking-wider">
+                <label className="text-pos-badge font-bold text-on-surface-variant mb-1.5 block uppercase tracking-wider">
                   Mode de règlement
                 </label>
                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
@@ -952,7 +952,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
               {/* Cash Section: visible when CASH or SPLIT */}
               {(paymentMode === 'CASH' || paymentMode === 'SPLIT') && (
                 <div className="space-y-2">
-                  <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block">
+                  <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block">
                     Espèces rapides (Billets)
                   </label>
                   <div className="grid grid-cols-4 gap-2">
@@ -984,7 +984,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-on-surface-variant flex items-center gap-1.5 uppercase tracking-wider text-[10px]">
+                      <span className="text-xs font-bold text-on-surface-variant flex items-center gap-1.5 uppercase tracking-wider text-pos-badge">
                         <Banknote className="w-4 h-4 text-primary" />
                         Espèces reçues (DT) — Entrée pour valider
                       </span>
@@ -997,7 +997,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                             setCashPaid(remaining.toFixed(3));
                             setCreditAmount('0.000');
                           }}
-                          className="text-[10px] font-bold text-primary bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded transition-colors"
+                          className="text-pos-badge font-bold text-primary bg-primary/10 hover:bg-primary/20 px-2 py-0.5 rounded transition-colors"
                         >
                           Payer le reste ({formatMoney(Math.max(0, roundMoney(totalTTC - (parseFloat(walletPaid) || 0))))})
                         </button>
@@ -1026,7 +1026,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           setCreditAmount(remainingForCredit.toFixed(3));
                         }
                       }}
-                      className="w-full text-base sm:text-lg font-bold font-mono px-3.5 py-2.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary focus:outline-none"
+                      className="w-full text-pos-input font-bold font-mono px-3.5 py-2.5 bg-surface-container-lowest text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary focus:outline-none"
                       placeholder="0.000"
                     />
                   </div>
@@ -1048,7 +1048,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           const other = (parseFloat(cashPaid) || 0) + (parseFloat(traitePaid) || 0) + (parseFloat(transferPaid) || 0) + (parseFloat(cardPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
                           setCheckPaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
                         }}
-                        className="text-[10px] font-bold text-secondary bg-secondary/15 hover:bg-secondary/25 px-2 py-0.5 rounded transition-colors"
+                        className="text-pos-badge font-bold text-secondary bg-secondary/15 hover:bg-secondary/25 px-2 py-0.5 rounded transition-colors"
                       >
                         Solde restant
                       </button>
@@ -1056,7 +1056,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant chèque (DT)</label>
+                      <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant chèque (DT)</label>
                       <input
                         type="number"
                         step="0.001"
@@ -1069,7 +1069,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">N° de chèque</label>
+                      <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">N° de chèque</label>
                       <input
                         type="text"
                         value={checkNumber}
@@ -1079,7 +1079,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque émettrice</label>
+                      <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque émettrice</label>
                       <select
                         value={checkBank}
                         onChange={e => setCheckBank(e.target.value)}
@@ -1094,7 +1094,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Date d'échéance</label>
+                      <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Date d'échéance</label>
                       <DateInput
                         value={checkDueDate}
                         onChange={setCheckDueDate}
@@ -1122,7 +1122,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           const other = (parseFloat(cashPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0) + (parseFloat(transferPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
                           setTraitePaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
                         }}
-                        className="text-[10px] font-bold text-primary bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded transition-colors"
+                        className="text-pos-badge font-bold text-primary bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded transition-colors"
                       >
                         Solde restant
                       </button>
@@ -1138,7 +1138,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant traite (DT)</label>
+                      <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant traite (DT)</label>
                       <input
                         type="number"
                         step="0.001"
@@ -1151,7 +1151,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">N° de traite</label>
+                      <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">N° de traite</label>
                       <input
                         type="text"
                         value={traiteNumber}
@@ -1161,7 +1161,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque tirée</label>
+                      <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque tirée</label>
                       <select
                         value={traiteBank}
                         onChange={e => setTraiteBank(e.target.value)}
@@ -1176,7 +1176,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Date d'échéance</label>
+                      <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Date d'échéance</label>
                       <DateInput
                         value={traiteDueDate}
                         onChange={setTraiteDueDate}
@@ -1204,7 +1204,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           const other = (parseFloat(cashPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(cardPaid) || 0) + (parseFloat(traitePaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
                           setTransferPaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
                         }}
-                        className="text-[10px] font-bold text-primary bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded transition-colors"
+                        className="text-pos-badge font-bold text-primary bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded transition-colors"
                       >
                         Solde restant
                       </button>
@@ -1212,7 +1212,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant virement (DT)</label>
+                      <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant virement (DT)</label>
                       <input
                         type="number"
                         step="0.001"
@@ -1225,7 +1225,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Réf. virement / bordereau</label>
+                      <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Réf. virement / bordereau</label>
                       <input
                         type="text"
                         value={transferReference}
@@ -1235,7 +1235,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque réceptrice / émettrice</label>
+                      <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Banque réceptrice / émettrice</label>
                       <select
                         value={transferBank}
                         onChange={e => setTransferBank(e.target.value)}
@@ -1250,7 +1250,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       </select>
                     </div>
                   </div>
-                  <p className="text-[11px] text-tertiary bg-tertiary/10 border border-tertiary/20 rounded-lg p-2 font-medium">
+                  <p className="text-pos-caption text-tertiary bg-tertiary/10 border border-tertiary/20 rounded-lg p-2 font-medium">
                     ℹ️ Statut initial : <strong>EN ATTENTE</strong>. Le montant sera validé en trésorerie dès réception sur le compte bancaire.
                   </p>
                 </div>
@@ -1271,7 +1271,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                           const other = (parseFloat(cashPaid) || 0) + (parseFloat(checkPaid) || 0) + (parseFloat(traitePaid) || 0) + (parseFloat(transferPaid) || 0) + (parseFloat(walletPaid) || 0) + (parseFloat(creditAmount) || 0);
                           setCardPaid(Math.max(0, roundMoney(totalTTC - other)).toFixed(3));
                         }}
-                        className="text-[10px] font-bold text-primary bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded transition-colors"
+                        className="text-pos-badge font-bold text-primary bg-primary/15 hover:bg-primary/25 px-2 py-0.5 rounded transition-colors"
                       >
                         Solde restant
                       </button>
@@ -1279,7 +1279,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant carte (DT)</label>
+                      <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Montant carte (DT)</label>
                       <input
                         type="number"
                         step="0.001"
@@ -1292,7 +1292,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Réf. transaction / TPE (optionnel)</label>
+                      <label className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block mb-0.5">Réf. transaction / TPE (optionnel)</label>
                       <input
                         type="text"
                         value={cardReference}
@@ -1319,7 +1319,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                         <button
                           type="button"
                           onClick={handleApplyMaxWallet}
-                          className="text-[10px] font-bold text-secondary bg-secondary/15 hover:bg-secondary/25 px-2 py-0.5 rounded transition-colors"
+                          className="text-pos-badge font-bold text-secondary bg-secondary/15 hover:bg-secondary/25 px-2 py-0.5 rounded transition-colors"
                         >
                           Max
                         </button>
@@ -1351,7 +1351,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
                       <button
                         type="button"
                         onClick={handleApplyCredit}
-                        className="text-[10px] font-bold text-tertiary bg-tertiary/15 hover:bg-tertiary/25 px-2 py-0.5 rounded transition-colors"
+                        className="text-pos-badge font-bold text-tertiary bg-tertiary/15 hover:bg-tertiary/25 px-2 py-0.5 rounded transition-colors"
                       >
                         {(parseFloat(walletPaid) || 0) > 0
                           ? `Reporter reste (${formatMoney(Math.max(0, roundMoney(totalTTC - (parseFloat(walletPaid) || 0))))})`
