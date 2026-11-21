@@ -226,13 +226,13 @@ export const CustomerStatementModal: React.FC<CustomerStatementModalProps> = ({
                     {entry.reference}
                   </td>
                   <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-400">
-                    {entry.debit > 0 ? `${formatMoney(entry.debit)} DT` : '—'}
+                    {entry.debit > 0 ? `${formatMoney(entry.debit)}` : '—'}
                   </td>
                   <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400">
-                    {entry.credit > 0 ? `${formatMoney(entry.credit)} DT` : '—'}
+                    {entry.credit > 0 ? `${formatMoney(entry.credit)}` : '—'}
                   </td>
                   <td className="py-2.5 px-3 text-right font-mono font-bold text-on-surface bg-surface-container-high/40">
-                    {entry.running_balance !== undefined ? `${formatMoney(entry.running_balance)} DT` : '—'}
+                    {entry.running_balance !== undefined ? `${formatMoney(entry.running_balance)}` : '—'}
                   </td>
                   <td className="py-2.5 px-3 text-on-surface-variant max-w-xs truncate text-xs">
                     {entry.status || '—'}
@@ -323,25 +323,25 @@ export const CustomerStatementModal: React.FC<CustomerStatementModalProps> = ({
           <div>
             <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block">Dette Ouverte</span>
             <span className="text-sm font-black font-mono text-amber-400">
-              {formatMoney(customer.total_debt)} DT
+              {formatMoney(customer.total_debt)}
             </span>
           </div>
           <div>
             <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block">Portefeuille (Avoir)</span>
             <span className="text-sm font-black font-mono text-purple-400">
-              {formatMoney(customer.wallet_balance)} DT
+              {formatMoney(customer.wallet_balance)}
             </span>
           </div>
           <div>
             <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block">Solde Registre Dette</span>
             <span className="text-sm font-black font-mono text-on-surface">
-              {formatMoney(debt.final_balance)} DT
+              {formatMoney(debt.final_balance)}
             </span>
           </div>
           <div>
             <span className="text-xs uppercase font-bold text-on-surface-variant tracking-wider block">Solde Registre Portefeuille</span>
             <span className="text-sm font-black font-mono text-emerald-400">
-              {formatMoney(wallet.final_balance)} DT
+              {formatMoney(wallet.final_balance)}
             </span>
           </div>
         </div>
@@ -371,7 +371,7 @@ export const CustomerStatementModal: React.FC<CustomerStatementModalProps> = ({
               <div>
                 <h3 className="text-xs font-black text-on-surface uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <CreditCard className="w-4 h-4 text-amber-400" />
-                  Registre Dette — solde {formatMoney(debt.final_balance)} DT
+                  Registre Dette — solde {formatMoney(debt.final_balance)}
                 </h3>
                 {debt.entries.length === 0 ? (
                   <p className="text-xs text-on-surface-variant">Aucune écriture de dette.</p>
@@ -380,7 +380,7 @@ export const CustomerStatementModal: React.FC<CustomerStatementModalProps> = ({
               <div>
                 <h3 className="text-xs font-black text-on-surface uppercase tracking-wider mb-2 flex items-center gap-1.5">
                   <Wallet className="w-4 h-4 text-purple-400" />
-                  Registre Portefeuille — solde {formatMoney(wallet.final_balance)} DT
+                  Registre Portefeuille — solde {formatMoney(wallet.final_balance)}
                 </h3>
                 {wallet.entries.length === 0 ? (
                   <p className="text-xs text-on-surface-variant">Aucune opération de portefeuille.</p>

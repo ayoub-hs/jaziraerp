@@ -260,10 +260,10 @@ export const DeliveryZonesSettings: React.FC = () => {
                 <tr key={z.id} className="hover:bg-surface-container-high/60 transition-colors">
                   <td className="py-3 px-4 font-bold text-on-surface">{z.name}</td>
                   <td className="py-3 px-4 font-mono font-semibold text-on-surface-variant">
-                    {formatMoney(z.fee)} DT
+                    {formatMoney(z.fee)}
                   </td>
                   <td className="py-3 px-4 font-mono font-semibold text-on-surface-variant">
-                    {formatMoney(z.min_order_amount)} DT
+                    {formatMoney(z.min_order_amount)}
                   </td>
                   <td className="py-3 px-4">
                     <span

@@ -280,7 +280,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
               {rsCertificate && (
                 <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-sky-200">
                   Certificat RS créé en brouillon : <strong className="font-mono">{rsCertificate.certificate_number}</strong>
-                  {' · '}Retenue {formatMoney(rsCertificate.withheld_amount || 0)} DT
+                  {' · '}Retenue {formatMoney(rsCertificate.withheld_amount || 0)}
                 </div>
               )}
               {rsError && (
@@ -320,7 +320,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                 <div>
                   <span className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block">Acompte Versé</span>
                   <span className="text-sm font-black font-mono text-emerald-400 mt-0.5 block">
-                    {formatMoney(downPayment)} DT
+                    {formatMoney(downPayment)}
                   </span>
                 </div>
 
@@ -331,11 +331,11 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                       remainingDebt > 0 ? 'text-rose-400' : 'text-on-surface-variant'
                     }`}
                   >
-                    {formatMoney(remainingDebt)} DT
+                    {formatMoney(remainingDebt)}
                   </span>
                   {Number(purchase.withholding_amount || 0) > 0 && (
                     <span className="mt-0.5 block text-[10px] text-on-surface-variant">
-                      RS retenue : {formatMoney(purchase.withholding_amount || 0)} DT
+                      RS retenue : {formatMoney(purchase.withholding_amount || 0)}
                     </span>
                   )}
                 </div>
@@ -350,17 +350,17 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                   </div>
                   {(purchase.check_paid ?? 0) > 0 && (
                     <span className="text-on-surface-variant font-mono">
-                      Chèque : <strong className="text-on-surface">{formatMoney(purchase.check_paid!)} DT</strong> ({purchase.check_bank || 'BIAT'} #{purchase.check_number || '-'})
+                      Chèque : <strong className="text-on-surface">{formatMoney(purchase.check_paid!)}</strong> ({purchase.check_bank || 'BIAT'} #{purchase.check_number || '-'})
                     </span>
                   )}
                   {(purchase.traite_paid ?? 0) > 0 && (
                     <span className="text-on-surface-variant font-mono">
-                      Traite : <strong className="text-on-surface">{formatMoney(purchase.traite_paid!)} DT</strong> ({purchase.traite_bank || 'BIAT'} #{purchase.traite_number || '-'}) {purchase.traite_due_date ? `Échéance: ${formatDate(purchase.traite_due_date)}` : ''}
+                      Traite : <strong className="text-on-surface">{formatMoney(purchase.traite_paid!)}</strong> ({purchase.traite_bank || 'BIAT'} #{purchase.traite_number || '-'}) {purchase.traite_due_date ? `Échéance: ${formatDate(purchase.traite_due_date)}` : ''}
                     </span>
                   )}
                   {(purchase.transfer_paid ?? 0) > 0 && (
                     <span className="text-on-surface-variant font-mono">
-                      Virement : <strong className="text-on-surface">{formatMoney(purchase.transfer_paid!)} DT</strong> ({purchase.transfer_bank || 'Banque'} Réf: {purchase.transfer_reference || '-'})
+                      Virement : <strong className="text-on-surface">{formatMoney(purchase.transfer_paid!)}</strong> ({purchase.transfer_bank || 'Banque'} Réf: {purchase.transfer_reference || '-'})
                     </span>
                   )}
                 </div>
@@ -386,7 +386,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                     Articles Achetés ({purchase.items?.length || 0})
                   </h3>
                   <span className="text-xs font-bold text-on-surface-variant">
-                    Total TTC: <strong className="text-on-surface font-mono text-sm">{formatMoney(purchase.total_amount)} DT</strong>
+                    Total TTC: <strong className="text-on-surface font-mono text-sm">{formatMoney(purchase.total_amount)}</strong>
                   </span>
                 </div>
                 <div className="overflow-x-auto">
@@ -450,7 +450,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                       <tr>
                         <td colSpan={4} className="py-2.5 px-3 text-right text-on-surface-variant">Total Achat TTC :</td>
                         <td className="py-2.5 px-3 text-right font-mono font-black text-on-surface">
-                          {formatMoney(purchase.total_amount)} DT
+                          {formatMoney(purchase.total_amount)}
                         </td>
                       </tr>
                     </tfoot>
@@ -467,7 +467,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                       Avoirs fournisseur ({purchase.returns!.length})
                     </h3>
                     <span className="text-xs font-bold text-amber-200">
-                      Total retourné : <strong className="font-mono">{formatMoney(purchase.returned_total || 0)} DT</strong>
+                      Total retourné : <strong className="font-mono">{formatMoney(purchase.returned_total || 0)}</strong>
                     </span>
                   </div>
                   <div className="divide-y divide-surface-container-highest/40">
@@ -479,7 +479,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                           <span className="text-on-surface-variant ml-2">· {note.reason}</span>
                         </div>
                         <div className="flex items-center gap-3">
-                          <span className="font-mono font-bold text-amber-300">{formatMoney(note.total_ttc)} DT</span>
+                          <span className="font-mono font-bold text-amber-300">{formatMoney(note.total_ttc)}</span>
                           <button
                             type="button"
                             onClick={() => setPrintReturnId(note.id)}
@@ -518,7 +518,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
       onClose={() => setIsReturnModalOpen(false)}
       onCreated={(result) => {
         setReturnSuccess(
-          `Avoir ${result.return?.return_number || ''} créé : ${formatMoney(result.return?.total_ttc || 0)} DT.`
+          `Avoir ${result.return?.return_number || ''} créé : ${formatMoney(result.return?.total_ttc || 0)}.`
         );
         void loadPurchaseDetail();
       }}

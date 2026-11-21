@@ -144,7 +144,7 @@ export const ModuleArchivesView: React.FC<ModuleArchivesViewProps> = ({
                       <td className="py-2.5 px-4 font-bold text-on-surface">{material.name}</td>
                       <td className="py-2.5 px-4 text-on-surface-variant">{material.category || material.type || '—'}</td>
                       <td className="py-2.5 px-4 text-right font-mono text-on-surface">{material.stock_quantity} {material.unit}</td>
-                      <td className="py-2.5 px-4 text-right font-mono text-on-surface">{formatMoney(material.current_cost_per_unit || material.latest_purchase_cost || 0)} DT</td>
+                      <td className="py-2.5 px-4 text-right font-mono text-on-surface">{formatMoney(material.current_cost_per_unit || material.latest_purchase_cost || 0)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -177,7 +177,7 @@ export const ModuleArchivesView: React.FC<ModuleArchivesViewProps> = ({
                       <td className="py-2.5 px-4 text-on-surface-variant">{formatDate(batch.date)}</td>
                       <td className="py-2.5 px-4 font-semibold text-on-surface">{batch.target_product_name || '—'}</td>
                       <td className="py-2.5 px-4 text-right font-mono text-on-surface">{batch.units_produced ?? '—'}</td>
-                      <td className="py-2.5 px-4 text-right font-mono text-on-surface">{formatMoney(batch.cost_per_unit || 0)} DT</td>
+                      <td className="py-2.5 px-4 text-right font-mono text-on-surface">{formatMoney(batch.cost_per_unit || 0)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -211,7 +211,7 @@ export const ModuleArchivesView: React.FC<ModuleArchivesViewProps> = ({
                     <td className="py-2.5 px-4 text-on-surface-variant">{formatDate(expense.date)}</td>
                     <td className="py-2.5 px-4 font-semibold text-on-surface">{expense.category}</td>
                     <td className="py-2.5 px-4 text-on-surface-variant">{expense.description || '—'}</td>
-                    <td className="py-2.5 px-4 text-right font-mono text-on-surface">{formatMoney(expense.amount)} DT</td>
+                    <td className="py-2.5 px-4 text-right font-mono text-on-surface">{formatMoney(expense.amount)}</td>
                   </tr>
                 ))}
               </tbody>

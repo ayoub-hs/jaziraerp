@@ -149,7 +149,7 @@ export const SupplierStatementModal: React.FC<SupplierStatementModalProps> = ({
               </div>
               <div className="text-right">
                 <div>Édité le {formatDate(new Date().toISOString())}</div>
-                <div className="mt-2 font-bold">Solde net : <span className="font-mono">{formatMoney(data.summary.net_position)} DT</span></div>
+                <div className="mt-2 font-bold">Solde net : <span className="font-mono">{formatMoney(data.summary.net_position)}</span></div>
               </div>
             </div>
 
@@ -216,8 +216,8 @@ export const SupplierStatementModal: React.FC<SupplierStatementModalProps> = ({
 
             <div className="grid grid-cols-2 gap-6">
               <div className="space-y-1">
-                <div>Crédit disponible : <span className="font-mono font-bold">{formatMoney(data.summary.credit_balance)} DT</span></div>
-                <div>Solde documentaire : <span className="font-mono font-bold">{formatMoney(data.summary.document_net)} DT</span></div>
+                <div>Crédit disponible : <span className="font-mono font-bold">{formatMoney(data.summary.credit_balance)}</span></div>
+                <div>Solde documentaire : <span className="font-mono font-bold">{formatMoney(data.summary.document_net)}</span></div>
                 {!data.summary.reconciled && (
                   <div className="font-bold text-rose-700">
                     Attention : le solde documentaire ne correspond pas à la dette ouverte moins le crédit.

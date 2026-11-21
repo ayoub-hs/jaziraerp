@@ -613,7 +613,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                   <div className="p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-center justify-between text-rose-400 font-semibold">
                     <span>Le total des règlements doit être égal au total TTC</span>
                     <span className="font-mono font-bold">
-                      Écart : {tenderDiff > 0 ? `+${formatMoney(tenderDiff)}` : formatMoney(tenderDiff)} DT
+                      Écart : {tenderDiff > 0 ? `+${formatMoney(tenderDiff)}` : formatMoney(tenderDiff)}
                     </span>
                   </div>
                 )}

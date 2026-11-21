@@ -96,9 +96,9 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
       const carried = Number(data.carried_forward ?? data.supplier_credit_balance ?? 0);
       setSuccess(
         applied > 0
-          ? `Crédit appliqué : ${formatMoney(applied)} DT sur ${data.allocations?.length || 0} billet(s). ` +
-            `Reporté : ${formatMoney(carried)} DT.`
-          : `Aucune dette ouverte à compenser. Crédit reporté : ${formatMoney(carried)} DT.`
+          ? `Crédit appliqué : ${formatMoney(applied)} sur ${data.allocations?.length || 0} billet(s). ` +
+            `Reporté : ${formatMoney(carried)}.`
+          : `Aucune dette ouverte à compenser. Crédit reporté : ${formatMoney(carried)}.`
       );
       setAmount('');
       setNotes('');
@@ -133,11 +133,11 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
         <div className="grid grid-cols-2 gap-2 text-xs">
           <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
             <span className="text-[10px] uppercase font-bold text-emerald-300 block">Crédit disponible</span>
-            <span className="font-mono font-black text-emerald-300">{formatMoney(credit)} DT</span>
+            <span className="font-mono font-black text-emerald-300">{formatMoney(credit)}</span>
           </div>
           <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3">
             <span className="text-[10px] uppercase font-bold text-rose-300 block">Dette ouverte</span>
-            <span className="font-mono font-black text-rose-300">{formatMoney(debt)} DT</span>
+            <span className="font-mono font-black text-rose-300">{formatMoney(debt)}</span>
           </div>
         </div>
 
@@ -160,7 +160,7 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
           </p>
         ) : debt <= 0 ? (
           <p className="text-xs text-on-surface-variant rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-            Aucune dette ouverte à compenser. Le crédit de {formatMoney(credit)} DT reste reporté sur les prochains achats.
+            Aucune dette ouverte à compenser. Le crédit de {formatMoney(credit)} reste reporté sur les prochains achats.
           </p>
         ) : (
           <form onSubmit={submit} className="space-y-3">
@@ -190,7 +190,7 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
 
             {numericAmount > debt + 0.0005 && (
               <p className="text-[10px] text-on-surface-variant">
-                La dette ouverte est de {formatMoney(debt)} DT. L’excédent sera reporté sur le crédit fournisseur.
+                La dette ouverte est de {formatMoney(debt)}. L’excédent sera reporté sur le crédit fournisseur.
               </p>
             )}
 

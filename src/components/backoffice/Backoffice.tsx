@@ -2712,7 +2712,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                         </span>
                         {Number(selectedSupplier.credit_balance) > 0 && (
                           <span className="text-xs font-bold text-emerald-400 font-mono block">
-                            Crédit disponible : {formatMoney(selectedSupplier.credit_balance)} DT
+                            Crédit disponible : {formatMoney(selectedSupplier.credit_balance)}
                           </span>
                         )}
                       </div>

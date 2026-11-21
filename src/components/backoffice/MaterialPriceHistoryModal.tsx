@@ -129,7 +129,7 @@ export const MaterialPriceHistoryModal: React.FC<MaterialPriceHistoryModalProps>
                           </span>
                         </td>
                         <td className="py-2 px-3 text-right font-mono font-bold text-on-surface text-pos-body tabular-nums">
-                          {formatMoney(entry.cost_per_unit)} DT
+                          {formatMoney(entry.cost_per_unit)}
                         </td>
                         <td className="py-2 px-3 text-center">
                           {diff > 0.0001 ? (

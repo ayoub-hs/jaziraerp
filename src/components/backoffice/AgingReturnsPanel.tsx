@@ -297,7 +297,7 @@ export const AgingReturnsPanel: React.FC = () => {
             ].map(([label, value]) => (
               <div key={String(label)} className="bg-surface-container border border-surface-container-highest/60 rounded-xl p-3">
                 <span className="text-[9px] uppercase font-bold text-on-surface-variant block">{label}</span>
-                <span className="font-mono font-black text-sm text-on-surface block mt-1">{formatMoney(Number(value) || 0)} DT</span>
+                <span className="font-mono font-black text-sm text-on-surface block mt-1">{formatMoney(Number(value) || 0)}</span>
               </div>
             ))}
           </div>

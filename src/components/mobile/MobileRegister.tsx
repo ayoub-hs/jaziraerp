@@ -1125,14 +1125,14 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                 <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60">
                   <span className="text-xs text-on-surface-variant font-bold uppercase">Prix Détail (TTC)</span>
                   <div className="text-xl font-black text-emerald-400 font-mono mt-0.5">
-                    {formatMoney(lookupProduct.retail_price)} DT
+                    {formatMoney(lookupProduct.retail_price)}
                   </div>
                 </div>
 
                 <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60">
                   <span className="text-xs text-on-surface-variant font-bold uppercase">Prix Gros (TTC)</span>
                   <div className="text-xl font-black text-blue-400 font-mono mt-0.5">
-                    {formatMoney(lookupProduct.wholesale_price)} DT
+                    {formatMoney(lookupProduct.wholesale_price)}
                   </div>
                 </div>
               </div>
@@ -1323,7 +1323,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                       <div className="text-right">
                         <span className="text-xs text-on-surface-variant block font-semibold">Total Dû:</span>
                         <span className={`text-base font-black font-mono ${hasDebt ? 'text-amber-400' : 'text-on-surface-variant'}`}>
-                          {formatMoney(customer.total_debt)} DT
+                          {formatMoney(customer.total_debt)}
                         </span>
                       </div>
                     </div>

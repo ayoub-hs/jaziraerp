@@ -162,9 +162,9 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
       if (!res.ok) throw new Error(data.error || 'Retour fournisseur impossible.');
       clearRequestKey();
       setSuccess(
-        `Avoir ${data.return?.return_number || ''} créé : ${formatMoney(data.return?.total_ttc || 0)} DT. ` +
-        (Number(data.return?.debt_reduced) > 0 ? `Dette réduite de ${formatMoney(data.return.debt_reduced)} DT. ` : '') +
-        (Number(data.return?.credit_added) > 0 ? `Crédit fournisseur +${formatMoney(data.return.credit_added)} DT.` : '')
+        `Avoir ${data.return?.return_number || ''} créé : ${formatMoney(data.return?.total_ttc || 0)}. ` +
+        (Number(data.return?.debt_reduced) > 0 ? `Dette réduite de ${formatMoney(data.return.debt_reduced)}. ` : '') +
+        (Number(data.return?.credit_added) > 0 ? `Crédit fournisseur +${formatMoney(data.return.credit_added)}.` : '')
       );
       setQuantities(prev => {
         const next = { ...prev };
@@ -305,7 +305,7 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
                 <div className="text-xs text-on-surface-variant">
                   {selectedLines.length} ligne(s) · montant estimé TTC
                 </div>
-                <div className="font-mono font-black text-sm text-amber-300">{formatMoney(estimatedTotal)} DT</div>
+                <div className="font-mono font-black text-sm text-amber-300">{formatMoney(estimatedTotal)}</div>
               </div>
 
               <div className="flex justify-end gap-2">

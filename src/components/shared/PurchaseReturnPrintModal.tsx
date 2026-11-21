@@ -166,8 +166,8 @@ export const PurchaseReturnPrintModal: React.FC<PurchaseReturnPrintModalProps> =
             <div className="grid grid-cols-2 gap-6">
               <div className="space-y-1">
                 <div className="font-bold uppercase underline">Imputation</div>
-                <div>Réduction de dette : <span className="font-mono font-bold">{formatMoney(note.debt_reduced)} DT</span></div>
-                <div>Crédit fournisseur : <span className="font-mono font-bold">{formatMoney(note.credit_added)} DT</span></div>
+                <div>Réduction de dette : <span className="font-mono font-bold">{formatMoney(note.debt_reduced)}</span></div>
+                <div>Crédit fournisseur : <span className="font-mono font-bold">{formatMoney(note.credit_added)}</span></div>
                 {note.notes && <div className="italic pt-1">Note : {note.notes}</div>}
               </div>
               <div className="text-right space-y-12">

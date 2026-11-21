@@ -515,10 +515,10 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="font-mono font-bold text-on-surface text-sm">
-                        {formatMoney(order.total_ttc)} DT
+                        {formatMoney(order.total_ttc)}
                       </div>
                       <div className="text-[11px] text-on-surface-variant">
-                        dont {formatMoney(order.delivery_fee)} DT livraison
+                        dont {formatMoney(order.delivery_fee)} livraison
                       </div>
                     </td>
                     <td className="py-3.5 px-4">
@@ -752,7 +752,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                     >
                       {zones.map(z => (
                         <option key={z.id} value={z.id}>
-                          {z.name} (+{formatMoney(z.fee)} DT, min {formatMoney(z.min_order_amount)} DT)
+                          {z.name} (+{formatMoney(z.fee)}, min {formatMoney(z.min_order_amount)})
                         </option>
                       ))}
                     </select>
@@ -837,7 +837,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           >
                             {products.map(p => (
                               <option key={p.id} value={p.id}>
-                                {p.name} {p.size_label ? `(${p.size_label})` : ''} — {formatMoney(p.retail_price)} DT
+                                {p.name} {p.size_label ? `(${p.size_label})` : ''} — {formatMoney(p.retail_price)}
                               </option>
                             ))}
                           </select>
