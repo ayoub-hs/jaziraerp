@@ -921,7 +921,7 @@ export const ShopSettingsPanel: React.FC = () => {
       </form>
 
       {/* Delivery Zones Section */}
-      <DeliveryZonesSettings />
+      {enabledModules.includes('online_ordering') && <DeliveryZonesSettings />}
 
       {/* Security Section */}
       <div className="bg-surface-container p-6 rounded-2xl border border-surface-container-highest/60 shadow-sm space-y-4">

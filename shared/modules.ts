@@ -194,7 +194,7 @@ export const MODULE_GATES: Readonly<Partial<Record<ERPModule, ModuleGateDefiniti
   },
   online_ordering: {
     paths: ['/api/orders', '/api/delivery-zones'],
-    methods: 'ALL'
+    methods: 'WRITES'
   }
 };
 

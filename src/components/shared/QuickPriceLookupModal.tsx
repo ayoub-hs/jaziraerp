@@ -19,6 +19,7 @@ import { formatMoney, roundMoney } from '../../utils/formatters.js';
 import { getProductPriceForCustomer, getProductPackPrice } from '../../utils/cart.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { isModuleEnabled } from '../../services/modules.js';
 
 export interface QuickPriceLookupModalProps {
   isOpen: boolean;
@@ -53,6 +54,7 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
 
   const [searchQuery, setSearchQuery] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const resellerEnabled = isModuleEnabled('reseller');
 
   // Esc key listener
   useEffect(() => {
@@ -317,7 +319,7 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
                     </div>
 
                     {/* Customer Reseller Price if customer is RESELLER */}
-                    {customer?.type === 'RESELLER' ? (
+                    {resellerEnabled && customer?.type === 'RESELLER' ? (
                       <div className="col-span-2 p-2.5 rounded-xl border bg-secondary/15 border-secondary/40 ring-1 ring-secondary/30">
                         <div className="flex items-center justify-between">
                           <div className="text-xs font-bold text-secondary uppercase">
@@ -334,7 +336,7 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
                           Calculé sur base gros {formatMoney(product.wholesale_price)}
                         </div>
                       </div>
-                    ) : (
+                    ) : resellerEnabled ? (
                       /* Standard Reseller Tiers */
                       <div className="col-span-2 p-2.5 rounded-xl border bg-surface-container-low border-surface-container-highest/60">
                         <div className="text-xs font-bold text-on-surface-variant uppercase mb-1">
@@ -361,7 +363,7 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
                           </div>
                         </div>
                       </div>
-                    )}
+                    ) : null}
                   </div>
 
                   {/* Pack Sizes available */}

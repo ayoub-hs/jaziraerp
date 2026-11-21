@@ -39,8 +39,8 @@ export function isModuleEnabledInDb(module: ERPModule, db = getDb()): boolean {
  * Guards a module's route group according to `MODULE_GATES`.
  *
  * - `WRITES` modules keep reads, exports and historical printing available.
- * - `ALL` modules (online ordering) gate reads too, because the module is the
- *   surface itself.
+ * - `ALL` modules gate reads too, for a future surface that truly owns its
+ *   data. Online ordering uses WRITES so historical orders remain readable.
  * - OPTIONS always passes so CORS preflight is never blocked.
  */
 export function requireModule(module: ERPModule) {

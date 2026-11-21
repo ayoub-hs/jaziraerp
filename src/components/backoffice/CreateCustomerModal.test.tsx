@@ -8,6 +8,7 @@ import type { Customer } from '../../types';
 describe('CreateCustomerModal — Credit Limit Field (Phase 1a Step 5a)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    localStorage.clear();
   });
 
   const mockCustomerWithLimit: Customer = {
@@ -20,6 +21,25 @@ describe('CreateCustomerModal — Credit Limit Field (Phase 1a Step 5a)', () => 
     wallet_balance: 0,
     credit_limit: 250.000
   };
+
+  it('hides the reseller pricing type when the reseller module is disabled', () => {
+    localStorage.setItem('aljazira_shop_info', JSON.stringify({
+      shop_name: 'Mon Entreprise',
+      modules_configured: '1',
+      enabled_modules: '[]'
+    }));
+
+    render(
+      <CreateCustomerModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+
+    expect(screen.queryByRole('option', { name: /Revendeur/i })).toBeNull();
+    localStorage.clear();
+  });
 
   it('renders credit_limit input with 3 decimals step and loads existing value when editing', () => {
     render(

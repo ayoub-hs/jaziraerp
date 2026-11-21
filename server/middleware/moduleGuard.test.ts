@@ -43,11 +43,11 @@ describe('module guards', () => {
     expect(res.status).not.toBe(403);
   });
 
-  it('gates online ordering reads, writes and delivery zones', async () => {
+  it('gates online ordering writes while keeping historical reads available', async () => {
     setModules([]);
 
     for (const path of ['/api/orders', '/api/delivery-zones']) {
-      expect((await request(app).get(path)).status).toBe(403);
+      expect((await request(app).get(path)).status).toBe(200);
       expect((await request(app).post(path).send({})).status).toBe(403);
     }
 

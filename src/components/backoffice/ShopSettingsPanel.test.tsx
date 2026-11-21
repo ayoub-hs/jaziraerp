@@ -104,6 +104,7 @@ describe('ShopSettingsPanel', () => {
     await waitFor(() => {
       expect(screen.getByText('0 / 7 modules actifs')).toBeTruthy();
       expect(screen.getByText('Profil : Caisse seulement')).toBeTruthy();
+      expect(screen.queryByText('Zones de Livraison')).toBeNull();
     });
   });
 

@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { Backoffice } from './Backoffice.js';
+
+function setShopModules(modules: string[]) {
+  localStorage.setItem('aljazira_shop_info', JSON.stringify({
+    shop_name: 'Mon Entreprise',
+    shop_subtitle: '',
+    shop_address: '',
+    shop_phone: '',
+    tax_id: '',
+    modules_configured: '1',
+    enabled_modules: JSON.stringify(modules)
+  }));
+}
+
+function setAdminSession() {
+  localStorage.setItem('aljazira_admin_token', 'test-token');
+  localStorage.setItem('aljazira_admin_session', JSON.stringify({
+    role: 'ADMIN',
+    cashier_id: null,
+    name: 'Admin Test',
+    expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+}
+
+function renderBackoffice() {
+  return render(
+    <Backoffice
+      products={[]}
+      families={[]}
+      customers={[]}
+      containerTypes={[]}
+      onRefreshData={vi.fn()}
+    />
+  );
+}
+
+describe('Backoffice module gating', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setAdminSession();
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => []
+    }) as any;
+    window.history.pushState({}, '', '/backoffice');
+  });
+
+  afterEach(() => {
+    window.history.pushState({}, '', '/');
+    vi.restoreAllMocks();
+  });
+
+  it('does not open the orders deep link when online ordering is disabled', async () => {
+    setShopModules([]);
+    window.history.pushState({}, '', '/backoffice/orders');
+
+    renderBackoffice();
+
+    expect(await screen.findByText('Inventaire & Catalogue')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Commandes/i })).toBeNull();
+  });
+
+  it('shows the orders surface only for an admin with online ordering enabled', async () => {
+    setShopModules(['online_ordering']);
+    window.history.pushState({}, '', '/backoffice/orders');
+
+    renderBackoffice();
+
+    expect(await screen.findByRole('button', { name: /^Commandes$/ })).toBeTruthy();
+  });
+});

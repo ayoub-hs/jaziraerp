@@ -151,7 +151,12 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   const supplierPaymentKey = useRequestKey();
   const walletTopUpKey = useRequestKey();
   const [activeTab, setActiveTab] = useState<BackofficeTab>(() => {
-    if (typeof window !== 'undefined' && window.location.pathname.includes('/orders')) {
+    if (
+      typeof window !== 'undefined' &&
+      window.location.pathname.includes('/orders') &&
+      isModuleEnabled('online_ordering') &&
+      getAdminSession()?.role === 'ADMIN'
+    ) {
       return 'ORDERS';
     }
     return 'CATALOG';
@@ -168,7 +173,8 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   useEffect(() => {
     if (
       !isAdmin &&
-      (activeTab === 'CASHIERS' ||
+      (activeTab === 'ORDERS' ||
+        activeTab === 'CASHIERS' ||
         activeTab === 'SESSIONS' ||
         activeTab === 'SETTINGS' ||
         activeTab === 'BACKUPS' ||
@@ -188,6 +194,10 @@ export const Backoffice: React.FC<BackofficeProps> = ({
       } else if (activeTab === 'ACCOUNTING' && !isModuleEnabled('management_reporting')) {
         setActiveTab('CATALOG');
       } else if (activeTab === 'WITHHOLDING' && !isModuleEnabled('tej_withholding')) {
+        setActiveTab('CATALOG');
+      } else if (activeTab === 'ORDERS' && !isModuleEnabled('online_ordering')) {
+        setActiveTab('CATALOG');
+      } else if (activeTab === 'COMMERCIAL_PAPER' && !isModuleEnabled('commercial_paper')) {
         setActiveTab('CATALOG');
       }
     });
@@ -979,18 +989,20 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             <Receipt className="w-4 h-4" />
             <span>Ventes</span>
           </button>
-          <button
-            onClick={() => {
-              setActiveTab('ORDERS');
-              if (typeof window !== 'undefined' && window.history?.pushState) {
-                window.history.pushState({}, '', '/backoffice/orders');
-              }
-            }}
-            className={getNavTabClass('ORDERS')}
-          >
-            <ShoppingBag className="w-4 h-4" />
-            <span>Commandes</span>
-          </button>
+          {isAdmin && isModuleEnabled('online_ordering') && (
+            <button
+              onClick={() => {
+                setActiveTab('ORDERS');
+                if (typeof window !== 'undefined' && window.history?.pushState) {
+                  window.history.pushState({}, '', '/backoffice/orders');
+                }
+              }}
+              className={getNavTabClass('ORDERS')}
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>Commandes</span>
+            </button>
+          )}
           <button
             onClick={() => setActiveTab('CATALOG')}
             className={getNavTabClass('CATALOG')}
@@ -1118,6 +1130,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
                 void logoutAdmin().then(() => {
                   setAdminSession(null);
                   if (
+                    activeTab === 'ORDERS' ||
                     activeTab === 'CASHIERS' ||
                     activeTab === 'SESSIONS' ||
                     activeTab === 'SETTINGS' ||
@@ -1156,7 +1169,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         )}
 
         {/* 0b. ORDERS TAB */}
-        {activeTab === 'ORDERS' && (
+        {activeTab === 'ORDERS' && isAdmin && isModuleEnabled('online_ordering') && (
           <OrdersTab
             products={products}
             customers={customers}

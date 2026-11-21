@@ -603,10 +603,10 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       } else if (e.key === 'F5') {
         e.preventDefault();
         setIsRefundOpen(true);
-      } else if (e.key === 'F6') {
+      } else if (e.key === 'F6' && isModuleEnabled('bookshop')) {
         e.preventDefault();
         setIsQuickCopyOpen(true);
-      } else if (e.key === 'F7') {
+      } else if (e.key === 'F7' && isModuleEnabled('bookshop')) {
         e.preventDefault();
         setIsSchoolBundleOpen(true);
       } else if (e.key === 'F8') {
@@ -1284,14 +1284,16 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                 )}
 
                 {/* Quick Packs / Lots Promotionnels Button */}
-                <button
-                  onClick={() => setIsSchoolBundleOpen(true)}
-                  title="Packs & Lots Promotionnels [F7]"
-                  className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-primary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-                >
-                  <Package className="w-3.5 h-3.5 text-primary" />
-                  <span className="hidden xl:inline">Packs [F7]</span>
-                </button>
+                {isModuleEnabled('bookshop') && (
+                  <button
+                    onClick={() => setIsSchoolBundleOpen(true)}
+                    title="Packs & Lots Promotionnels [F7]"
+                    className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-primary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
+                  >
+                    <Package className="w-3.5 h-3.5 text-primary" />
+                    <span className="hidden xl:inline">Packs [F7]</span>
+                  </button>
+                )}
               </>
             )}
 
@@ -2260,18 +2262,22 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         onAddItem={item => setCart(prev => [...prev, item])}
       />
 
-      <QuickCopyModal
-        isOpen={isQuickCopyOpen}
-        onClose={() => setIsQuickCopyOpen(false)}
-        onAddItem={item => setCart(prev => [...prev, item])}
-      />
+      {isModuleEnabled('bookshop') && (
+        <QuickCopyModal
+          isOpen={isQuickCopyOpen}
+          onClose={() => setIsQuickCopyOpen(false)}
+          onAddItem={item => setCart(prev => [...prev, item])}
+        />
+      )}
 
-      <SchoolBundleModal
-        isOpen={isSchoolBundleOpen}
-        onClose={() => setIsSchoolBundleOpen(false)}
-        products={products}
-        onAddCartItems={items => setCart(prev => [...prev, ...items])}
-      />
+      {isModuleEnabled('bookshop') && (
+        <SchoolBundleModal
+          isOpen={isSchoolBundleOpen}
+          onClose={() => setIsSchoolBundleOpen(false)}
+          products={products}
+          onAddCartItems={items => setCart(prev => [...prev, ...items])}
+        />
+      )}
 
       <FamilySizesModal
         isOpen={familyModalData.isOpen}

@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
+import { requireAdmin } from '../middleware/adminGuard.js';
 
 export const deliveryZonesRouter = Router();
 
@@ -44,7 +45,7 @@ deliveryZonesRouter.get('/:id', (req: Request, res: Response) => {
 });
 
 // POST /api/delivery-zones - create zone
-deliveryZonesRouter.post('/', (req: Request, res: Response) => {
+deliveryZonesRouter.post('/', requireAdmin, (req: Request, res: Response) => {
   try {
     const {
       name,
@@ -90,7 +91,7 @@ deliveryZonesRouter.post('/', (req: Request, res: Response) => {
 });
 
 // PUT /api/delivery-zones/:id - update zone
-deliveryZonesRouter.put('/:id', (req: Request, res: Response) => {
+deliveryZonesRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const existing: any = db.prepare('SELECT * FROM delivery_zones WHERE id = ?').get(req.params.id);
@@ -148,7 +149,7 @@ deliveryZonesRouter.put('/:id', (req: Request, res: Response) => {
 });
 
 // DELETE /api/delivery-zones/:id - delete zone
-deliveryZonesRouter.delete('/:id', (req: Request, res: Response) => {
+deliveryZonesRouter.delete('/:id', requireAdmin, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const existing: any = db.prepare('SELECT * FROM delivery_zones WHERE id = ?').get(req.params.id);

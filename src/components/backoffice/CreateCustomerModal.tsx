@@ -3,6 +3,7 @@ import { X, Users, AlertCircle } from 'lucide-react';
 import type { Customer } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { isModuleEnabled } from '../../services/modules.js';
 
 interface CreateCustomerModalProps {
   isOpen: boolean;
@@ -26,6 +27,7 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
   const [resellerDiscountPercent, setResellerDiscountPercent] = useState('0');
   const [walletBalance, setWalletBalance] = useState('0.000');
   const [creditLimit, setCreditLimit] = useState('');
+  const resellerEnabled = isModuleEnabled('reseller');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -199,7 +201,9 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
               >
                 <option value="RETAIL">Détail (Prix standard)</option>
                 <option value="WHOLESALE">Gros (Prix grossiste)</option>
-                <option value="RESELLER">Revendeur (Remise %)</option>
+                {(resellerEnabled || type === 'RESELLER') && (
+                  <option value="RESELLER">Revendeur (Remise %)</option>
+                )}
               </select>
             </div>
           </div>

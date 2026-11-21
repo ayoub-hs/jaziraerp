@@ -134,7 +134,7 @@ describe('shared module registry', () => {
     ]);
     expect(MODULE_GATES.online_ordering).toEqual({
       paths: ['/api/orders', '/api/delivery-zones'],
-      methods: 'ALL'
+      methods: 'WRITES'
     });
     expect(MODULE_GATES.management_reporting?.paths).toEqual(['/api/accounting']);
     expect(MODULE_GATES.tej_withholding?.paths).toEqual(['/api/withholding']);
