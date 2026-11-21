@@ -45,7 +45,12 @@ import { DebugOverlay } from './components/shared/DebugOverlay.js';
 import { AppErrorBoundary } from './components/shared/AppErrorBoundary.js';
 
 export default function App() {
-  const [currentView, setCurrentView] = useState<'DESKTOP_POS' | 'MOBILE_REGISTER' | 'BACKOFFICE'>('DESKTOP_POS');
+  const [currentView, setCurrentView] = useState<'DESKTOP_POS' | 'MOBILE_REGISTER' | 'BACKOFFICE'>(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      return 'MOBILE_REGISTER';
+    }
+    return 'DESKTOP_POS';
+  });
   const [activeSession, setActiveSession] = useState<RegisterSession | null>(null);
   const [syncState, setSyncState] = useState<SyncState>('ONLINE_SYNCED');
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
@@ -191,12 +196,8 @@ export default function App() {
     };
   }, []);
 
-  // Responsive default view detection (if mobile screen on load, default to MOBILE_REGISTER)
-  useEffect(() => {
-    if (typeof window !== 'undefined' && window.innerWidth < 768) {
-      setCurrentView('MOBILE_REGISTER');
-    }
-  }, []);
+  // Responsive default view is chosen in the currentView initializer so a phone
+  // never renders (and downloads) the desktop POS chunk first.
 
 
   const loadAllData = async () => {

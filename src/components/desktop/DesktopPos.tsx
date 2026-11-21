@@ -61,6 +61,7 @@ import { getEnabledPaymentMethods } from '../../services/paymentMethods.js';
 import type { PaymentMethod } from '../../../shared/paymentMethods.js';
 
 import { scannerService } from '../../services/hardware/scanner.js';
+import { usePersistentCart } from '../../hooks/usePersistentCart.js';
 import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { BufferedNumberInput } from '../shared/BufferedNumberInput.js';
 import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
@@ -160,11 +161,22 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   onPrintInvoice,
   onPrintDeliveryNote
 }) => {
-  // Cart state
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-  const [saleDiscount, setSaleDiscount] = useState<number>(0);
+  // Cart state. The draft survives a view switch and a reload for the same
+  // register session.
   const [saleDiscountInput, setSaleDiscountInput] = useState<string>('');
+  const {
+    cart,
+    setCart,
+    customer: selectedCustomer,
+    setCustomer: setSelectedCustomer,
+    saleDiscount,
+    setSaleDiscount,
+    clearCart
+  } = usePersistentCart({
+    view: 'DESKTOP_POS',
+    sessionId: activeSession?.id ?? null,
+    onRestore: draft => setSaleDiscountInput(draft.sale_discount ? String(draft.sale_discount) : '')
+  });
   const [editingOptionsItemId, setEditingOptionsItemId] = useState<string | null>(null);
 
   const [defaultDeliveryFee, setDefaultDeliveryFee] = useState<number>(7.0);
@@ -301,9 +313,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     if (cart.length === 0) return;
     try {
       heldCartsService.holdCart(cart, selectedCustomer, saleDiscount);
-      setCart([]);
-      setSelectedCustomer(null);
-      setSaleDiscount(0);
+      clearCart();
       setSaleDiscountInput('');
       setPriceWarning(null);
     } catch (err: any) {
@@ -555,10 +565,9 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
           paymentMode: inlinePaymentMode
         });
 
-        // Clear cart and reset state
-        setCart([]);
-        setSelectedCustomer(null);
-        setSaleDiscount(0);
+        // Clear cart and reset state. The stored draft is cleared synchronously
+        // so a crash right after payment cannot restore an already-sold cart.
+        clearCart();
         setSaleDiscountInput('');
         setCashTenderedInput('');
         setPriceWarning(null);
@@ -682,9 +691,15 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   // Extract unique categories
   const categories = ['ALL', ...Array.from(new Set(families.map(f => f.category || 'Other')))];
 
-  // Global Keyboard Wedge Scanner Listener
+  // Scanner ownership is scoped to the POS view: the global key listener must
+  // not stay attached while the back-office (or another view) is open.
   useEffect(() => {
     scannerService.start();
+    return () => scannerService.stop();
+  }, []);
+
+  // Global Keyboard Wedge Scanner Listener
+  useEffect(() => {
     const unsubscribeScan = scannerService.onScan((scannedCode) => {
       handleBarcodeScanned(scannedCode);
     });
@@ -2318,9 +2333,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
           onRefreshData();
         }}
         onSaleDone={() => {
-          setCart([]);
-          setSelectedCustomer(null);
-          setSaleDiscount(0);
+          clearCart();
           setSaleDiscountInput('');
           setSearchQuery('');
           setPriceWarning(null);

@@ -60,5 +60,12 @@ test.describe('POS Checkout & Mixed Tender Scenarios', () => {
 
     // 7. The sale completes and POS resets for the next ticket
     await expect(page.getByText('Le ticket est vide')).toBeVisible({ timeout: 10000 });
+
+    // 8. The completed sale must clear the persisted draft, not restore it
+    //    after a reload (otherwise the same ticket could be sold twice).
+    page.on('dialog', dialog => dialog.accept());
+    await page.reload();
+    await expect(page.getByText('Le ticket est vide')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.cart-row')).toHaveCount(0);
   });
 });

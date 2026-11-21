@@ -70,6 +70,11 @@ export class KeyboardWedgeScanner {
     this.buffer = '';
   }
 
+  /** True while the global keydown listener is attached. */
+  public isAttached(): boolean {
+    return this.isListening;
+  }
+
   public onScan(callback: BarcodeScanHandler): () => void {
     this.listeners.push(callback);
     return () => {

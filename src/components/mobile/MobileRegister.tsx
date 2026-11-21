@@ -51,6 +51,7 @@ import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
 import { HeldCartsModal } from '../shared/HeldCartsModal.js';
 import { heldCartsService, type HeldCart, type PriceDiscrepancy } from '../../services/heldCartsService.js';
 import { scannerService } from '../../services/hardware/scanner.js';
+import { usePersistentCart } from '../../hooks/usePersistentCart.js';
 import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { syncManager } from '../../services/syncManager.js';
 import { clientDb } from '../../db/clientDb.js';
@@ -91,10 +92,20 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   const containerTxnKey = useRequestKey();
   const [activeTab, setActiveTab] = useState<'REGISTER' | 'LOOKUP' | 'QUICK_EDIT' | 'CUSTOMERS'>('REGISTER');
 
-  // Cart & Customer state
-  const [cart, setCart] = useState<CartItem[]>([]);
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
-  const [saleDiscount, setSaleDiscount] = useState<number>(0);
+  // Cart & Customer state. The draft survives a view switch and a reload for
+  // the same register session.
+  const {
+    cart,
+    setCart,
+    customer: selectedCustomer,
+    setCustomer: setSelectedCustomer,
+    saleDiscount,
+    setSaleDiscount,
+    clearCart
+  } = usePersistentCart({
+    view: 'MOBILE_REGISTER',
+    sessionId: activeSession?.id ?? null
+  });
   const [editingDiscountItemId, setEditingDiscountItemId] = useState<string | null>(null);
   const [editingOptionsItemId, setEditingOptionsItemId] = useState<string | null>(null);
   const [isCartDrawerOpen, setIsCartDrawerOpen] = useState(false);
@@ -115,9 +126,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
     if (cart.length === 0) return;
     try {
       heldCartsService.holdCart(cart, selectedCustomer, saleDiscount);
-      setCart([]);
-      setSelectedCustomer(null);
-      setSaleDiscount(0);
+      clearCart();
       setIsCartDrawerOpen(false);
       setPriceWarning(null);
     } catch (err: any) {
@@ -236,9 +245,15 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
     return false;
   }, isCameraOpen || isContainerModalOpen || familyModalData.isOpen || isRefundOpen || isCreateCustomerOpen || isQuickAddOpen || isHeldCartsModalOpen || isCartDrawerOpen);
 
-  // Global Keyboard Wedge Scanner Listener
+  // Scanner ownership is scoped to the register view: the global key listener
+  // must not stay attached while another view (e.g. back-office) is open.
   React.useEffect(() => {
     scannerService.start();
+    return () => scannerService.stop();
+  }, []);
+
+  // Global Keyboard Wedge Scanner Listener
+  React.useEffect(() => {
     const unsubscribeScan = scannerService.onScan(barcode => {
       handleBarcodeScanned(barcode);
     });
@@ -1852,10 +1867,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           onRefreshData();
         }}
         onSaleDone={() => {
-          setCart([]);
-          setSelectedCustomer(null);
+          clearCart();
           setSelectedCustDetails(null);
-          setSaleDiscount(0);
           setSearchQuery('');
           setPriceWarning(null);
           onRefreshData();

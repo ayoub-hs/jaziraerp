@@ -25,8 +25,9 @@ They apply to the single-install ERP handoff to a third-party shop.
 
 ## Cart durability
 
-- The active cart is persisted as a draft in IndexedDB, separate from manually
-  held carts.
+- The active cart is persisted as a browser-local draft (small, synchronous to
+  restore), separate from manually held carts. It is keyed by POS view and
+  register session; a completed sale or a held cart clears it immediately.
 - Switching views, refreshing or reopening the app restores the draft for the
   same counter/session; a completed sale clears it.
 - Scanner ownership is scoped to the POS view; it must not remain active while

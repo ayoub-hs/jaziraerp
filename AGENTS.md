@@ -57,6 +57,7 @@ At the end, if you found a non-obvious project fact (a command, gotcha, or conve
   - A family is created only when you want one tile with a size picker, or when you want to see sales by product across sizes. Otherwise leave it off.
 
 ## Verified gotchas
+- Switching App views unmounts the POS, so the active cart lives in `usePersistentCart` (a browser-local draft keyed by view + register session, cleared synchronously on a completed sale or hold) and the keyboard-wedge listener is started/stopped with the POS mount. Do not reintroduce cart `useState` in DesktopPos/MobileRegister or leave `scannerService.start()` inside a callback-subscription effect.
 - `getDb(customPath)` opens a throwaway connection: it never replaces the module singleton. API tests that drive the routers must call `getDb()` (no argument, with `DATABASE_PATH` set) or they inspect a different database than the one the app uses.
 - `BackupService` writes snapshots to `cwd/backups`, and `DATABASE_PATH` overrides the live file for both the app and restore — point both at a copy before probing restore.
 - The Vite dev proxy uses `changeOrigin: true`, so the browser's `Origin` (localhost:5174) and the proxied `Host` (127.0.0.1:3000) differ. Origin-checking middleware must allow loopback→loopback or the dev app breaks.

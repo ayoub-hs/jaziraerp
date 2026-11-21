@@ -67,6 +67,8 @@ describe('Component tests for scanner bursts and checkout cash guards (Batch 3 I
   beforeEach(() => {
     vi.restoreAllMocks();
     scannerService.stop();
+    // Each render now restores the active-cart draft; isolate the cases.
+    localStorage.clear();
   });
 
   it('(a) a scanner burst + Enter with the DesktopPos search input focused adds exactly 1 unit', () => {

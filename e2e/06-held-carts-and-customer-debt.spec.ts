@@ -120,4 +120,25 @@ test.describe('POS - Cart Hold & Customer Account Workflow', () => {
       }
     }
   });
+
+  test('keeps the active cart across a view switch and a page reload', async ({ page }) => {
+    await addFirstProductToCart(page);
+    await expect(page.locator('.cart-row')).toHaveCount(1);
+    const productName = (await page.locator('.cart-row').first().innerText()).trim();
+
+    // Switch to the mobile register and back: the countertop cart is a draft
+    // owned by the desktop view, so it must be restored untouched.
+    await page.getByRole('button', { name: 'Caisse Mobile' }).click();
+    await expect(page.locator('nav.fixed.bottom-0')).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Comptoir de Vente' }).click();
+    await expect(page.locator('.cart-row')).toHaveCount(1, { timeout: 10000 });
+    expect((await page.locator('.cart-row').first().innerText()).trim()).toBe(productName);
+
+    // A reload must restore the same draft for the same register session.
+    page.on('dialog', dialog => dialog.accept());
+    await page.reload();
+    await expect(page.locator('.cart-row').first()).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('.cart-row')).toHaveCount(1);
+    expect((await page.locator('.cart-row').first().innerText()).trim()).toBe(productName);
+  });
 });

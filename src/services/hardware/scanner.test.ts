@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
 import { KeyboardWedgeScanner } from './scanner.js';
 
@@ -87,6 +88,38 @@ describe('Keyboard Wedge Barcode Scanner Service', () => {
 
     expect(mockCallback).toHaveBeenCalledTimes(1);
     expect(mockCallback).toHaveBeenCalledWith('619999999999');
+  });
+
+  it('detaches the global keydown listener on stop and can restart', () => {
+    const scanner = new KeyboardWedgeScanner(60);
+    const received: string[] = [];
+    scanner.onScan(code => received.push(code));
+
+    const scan = (barcode: string) => {
+      for (const char of barcode) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: char }));
+      }
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    };
+
+    expect(scanner.isAttached()).toBe(false);
+    scanner.start();
+    expect(scanner.isAttached()).toBe(true);
+
+    scan('619000100101');
+    expect(received).toEqual(['619000100101']);
+
+    // Unmounting the POS must detach the listener, not only unsubscribe callbacks.
+    scanner.stop();
+    expect(scanner.isAttached()).toBe(false);
+    scan('619000100102');
+    expect(received).toEqual(['619000100101']);
+
+    scanner.start();
+    expect(scanner.isAttached()).toBe(true);
+    scan('619000100103');
+    expect(received).toEqual(['619000100101', '619000100103']);
+    scanner.stop();
   });
 
   it('manages pause/resume counter correctly and ignores scans while paused (Batch 2 Item A1)', () => {
