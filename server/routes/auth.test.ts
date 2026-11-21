@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
 import { hashSecret, verifySecret, getInstallSalt, isValidPinHash } from './auth.js';
+import { cleanupOldSettings } from '../db/index.js';
 
 describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () => {
   beforeEach(() => {
@@ -237,5 +238,30 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
 
     const failRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auth_failed_attempts'").get();
     expect(failRow?.value).toBe('0');
+  });
+
+  it('repairs a legacy configured_hash through first-run setup, not dev credentials', async () => {
+    const db = getDb();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('pin_hash', 'configured_hash')").run();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('master_password_hash', 'legacy')").run();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')").run();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_locked', 'false')").run();
+
+    cleanupOldSettings(db);
+
+    const status = await request(app).get('/api/auth/status');
+    expect(status.body.configured).toBe(false);
+    expect(status.body.locked).toBe(true);
+
+    const setup = await request(app)
+      .post('/api/auth/setup')
+      .send({ pin: '2468', password: 'newMasterKey123' });
+    expect(setup.status).toBe(200);
+
+    const unlock = await request(app).post('/api/auth/unlock').send({ pin: '2468' });
+    expect(unlock.status).toBe(200);
+
+    const oldDevPin = await request(app).post('/api/auth/unlock').send({ pin: '1234' });
+    expect(oldDevPin.status).toBe(401);
   });
 });

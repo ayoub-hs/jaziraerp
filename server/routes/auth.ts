@@ -107,7 +107,10 @@ authRouter.post('/setup', (req: Request, res: Response) => {
 
   const db = getDb();
   const configuredRow: any = db.prepare("SELECT value FROM settings WHERE key = 'is_auth_configured'").get();
-  if (configuredRow && configuredRow.value === 'true') {
+  const pinRow: any = db.prepare("SELECT value FROM settings WHERE key = 'pin_hash'").get();
+  // A stale `is_auth_configured` flag with a missing/dummy hash must be
+  // repairable through normal setup instead of locking the install out.
+  if (configuredRow?.value === 'true' && isValidPinHash(pinRow?.value)) {
     res.status(400).json({ error: 'Authentication is already configured. Cannot overwrite credentials.' });
     return;
   }

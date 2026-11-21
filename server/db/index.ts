@@ -1,7 +1,6 @@
 import Database, { Database as DatabaseType } from 'better-sqlite3';
 import fs from 'fs';
 import path from 'path';
-import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -611,20 +610,16 @@ export function isUniqueViolation(err: any): boolean {
 
 export function cleanupOldSettings(db: DatabaseType): void {
   try {
-    // 1. Auto-heal legacy dummy placeholder PIN hash from old seed_dev or scratch scripts
+    // 1. A legacy `configured_hash` (or any non-hash) must never be turned
+    // into known dev credentials. Clear the broken credential state and force
+    // first-run setup; the auth route treats the missing hash as unconfigured.
     const pinRow = db.prepare("SELECT value FROM settings WHERE key = 'pin_hash'").get() as { value: string } | undefined;
-    if (pinRow?.value === 'configured_hash') {
-      const saltRow = db.prepare("SELECT value FROM settings WHERE key = 'install_salt'").get() as { value: string } | undefined;
-      const salt = saltRow?.value || crypto.randomBytes(16).toString('hex');
-      const devPinHash = crypto.scryptSync('1234', salt, 64).toString('hex');
-      const devMasterHash = crypto.scryptSync('admin123', salt, 64).toString('hex');
-      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('install_salt', ?)").run(salt);
-      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('pin_hash', ?)").run(devPinHash);
-      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('master_password_hash', ?)").run(devMasterHash);
-      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')").run();
-      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_locked', 'false')").run();
-      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_failed_attempts', '0')").run();
-      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_locked_until', '')").run();
+    const configuredRow = db.prepare("SELECT value FROM settings WHERE key = 'is_auth_configured'").get() as { value: string } | undefined;
+    const hasValidPinHash = /^[0-9a-f]{128}$/i.test(pinRow?.value || '');
+    if ((pinRow && !hasValidPinHash) || (configuredRow?.value === 'true' && !hasValidPinHash)) {
+      db.prepare("DELETE FROM settings WHERE key IN ('pin_hash', 'master_password_hash')").run();
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'false')").run();
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_locked', 'true')").run();
     }
 
     // 2. Old placeholder settings cleanup

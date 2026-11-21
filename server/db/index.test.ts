@@ -4,7 +4,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { getDb } from './index.js';
+import { getDb, cleanupOldSettings } from './index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -54,5 +54,38 @@ describe('DB boot reconciliation of duplicate OPEN sessions', () => {
     expect(idx?.name).toBe('idx_one_open_session_per_counter');
 
     db.close();
+  });
+
+  it('clears a legacy configured_hash instead of installing known dev credentials', () => {
+    const memoryDb = new Database(':memory:');
+    memoryDb.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+    memoryDb.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('pin_hash', 'configured_hash')").run();
+    memoryDb.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('master_password_hash', 'legacy-placeholder')").run();
+    memoryDb.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')").run();
+    memoryDb.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_locked', 'false')").run();
+
+    cleanupOldSettings(memoryDb);
+
+    expect(memoryDb.prepare("SELECT value FROM settings WHERE key = 'pin_hash'").get()).toBeUndefined();
+    expect(memoryDb.prepare("SELECT value FROM settings WHERE key = 'master_password_hash'").get()).toBeUndefined();
+    expect((memoryDb.prepare("SELECT value FROM settings WHERE key = 'is_auth_configured'").get() as any).value).toBe('false');
+    expect((memoryDb.prepare("SELECT value FROM settings WHERE key = 'is_locked'").get() as any).value).toBe('true');
+
+    memoryDb.close();
+  });
+
+  it('preserves a valid configured PIN hash', () => {
+    const memoryDb = new Database(':memory:');
+    memoryDb.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+    const validHash = 'a'.repeat(128);
+    memoryDb.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('pin_hash', ?)").run(validHash);
+    memoryDb.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')").run();
+
+    cleanupOldSettings(memoryDb);
+
+    expect((memoryDb.prepare("SELECT value FROM settings WHERE key = 'pin_hash'").get() as any).value).toBe(validHash);
+    expect((memoryDb.prepare("SELECT value FROM settings WHERE key = 'is_auth_configured'").get() as any).value).toBe('true');
+
+    memoryDb.close();
   });
 });
