@@ -124,15 +124,11 @@ export const ShopSettingsPanel: React.FC = () => {
         setWithholdingAgent(data.withholding_agent === '1');
         setDefaultRetailMarkup(data.default_retail_markup_percent || '');
         setDefaultWholesaleMarkup(data.default_wholesale_markup_percent || '');
-        if (data.enabled_modules) {
-          try {
-            const parsed = typeof data.enabled_modules === 'string' ? JSON.parse(data.enabled_modules) : data.enabled_modules;
-            if (Array.isArray(parsed)) {
-              setEnabledModules(parsed as ERPModule[]);
-            }
-          } catch {}
-        }
+        // Cache first, then normalize through the same policy every other
+        // surface uses. This fails closed on corrupt/absent configured data
+        // instead of leaving the last rendered (shipped) set in state.
         setCachedShopInfo(data);
+        setEnabledModules(getEnabledModules());
       }
 
       const settingsRes = await fetch('/api/settings');

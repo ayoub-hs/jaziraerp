@@ -126,7 +126,7 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     delivery_note_legal_mentions: '',
     document_retention_years: '',
     document_retention_note: '',
-    enabled_modules: JSON.stringify(SHIPPED_MODULES)
+    enabled_modules: ''
   };
 
   for (const row of rows) {
@@ -137,13 +137,21 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     }
   }
 
-  if (settings.withholding_agent === '1') {
-    const modules = normalizeModules(settings.enabled_modules);
-    settings.enabled_modules = JSON.stringify(
-      normalizeModules([...modules, 'tej_withholding'])
-    );
+  // A missing/empty selection is only "show the shipped set" before the first
+  // explicit setup. Once modules_configured=1, a missing or corrupt value must
+  // fail closed to core-only, never to all modules.
+  const configured = settings.modules_configured === '1';
+  const noStoredSelection = settings.enabled_modules.trim() === '';
+  let modules: ERPModule[] = !configured && noStoredSelection
+    ? [...SHIPPED_MODULES]
+    : normalizeModules(settings.enabled_modules);
+
+  // TEJ is compliance-locked: an agent de retenue cannot hide the TEJ surface.
+  if (settings.withholding_agent === '1' && !modules.includes('tej_withholding')) {
+    modules = normalizeModules([...modules, 'tej_withholding']);
   }
 
+  settings.enabled_modules = JSON.stringify(modules);
   return settings;
 }
 
@@ -475,6 +483,13 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
         updates[key] = trimmed;
       }
     }
+  }
+
+  // An explicit module selection is itself a completed configuration. Deriving
+  // this flag prevents a direct API write from leaving the wizard armed with a
+  // stale/absent enabled_modules value.
+  if ('enabled_modules' in updates && !('modules_configured' in updates)) {
+    updates.modules_configured = '1';
   }
 
   // Execute in one transaction

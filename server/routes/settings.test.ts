@@ -150,6 +150,37 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
     expect(getRes.body.enabled_modules).toBe('[]');
   });
 
+  it('fails closed when a configured install has missing or corrupt modules', async () => {
+    const db = getDb();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('modules_configured', '1')").run();
+    db.prepare("DELETE FROM settings WHERE key = 'enabled_modules'").run();
+
+    const missing = await unauthenticatedRequest(app).get('/api/settings/shop');
+    expect(missing.status).toBe(200);
+    expect(missing.body.enabled_modules).toBe('[]');
+
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('enabled_modules', 'not-json')").run();
+    const corrupt = await unauthenticatedRequest(app).get('/api/settings/shop');
+    expect(corrupt.status).toBe(200);
+    expect(corrupt.body.enabled_modules).toBe('[]');
+
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('withholding_agent', '1')").run();
+    const agent = await unauthenticatedRequest(app).get('/api/settings/shop');
+    expect(JSON.parse(agent.body.enabled_modules)).toEqual(['tej_withholding']);
+  });
+
+  it('marks module writes as configured even when the flag is omitted', async () => {
+    const res = await request(app)
+      .put('/api/settings/shop')
+      .send({ enabled_modules: ['bookshop'] });
+    expect(res.status).toBe(200);
+    expect(res.body.modules_configured).toBe('1');
+
+    const getRes = await request(app).get('/api/settings/shop');
+    expect(getRes.body.modules_configured).toBe('1');
+    expect(JSON.parse(getRes.body.enabled_modules)).toEqual(['bookshop']);
+  });
+
   it('b) persists business_preset and modules_configured and validates them', async () => {
     const res = await request(app)
       .put('/api/settings/shop')

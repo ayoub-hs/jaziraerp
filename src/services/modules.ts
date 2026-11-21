@@ -61,8 +61,11 @@ export const ALL_MODULES: readonly ERPModule[] = SHIPPED_MODULES;
 export function getEnabledModules(): ERPModule[] {
   const shop = getShopInfo();
   const raw = shop.enabled_modules;
+  const configured = shop.modules_configured === '1';
 
-  if (raw === undefined || raw === null || raw === '') {
+  // The shipped set is only an onboarding preview. After an explicit
+  // configuration, a missing/empty/corrupt value fails closed to core-only.
+  if (!configured && (raw === undefined || raw === null || raw === '')) {
     return [...SHIPPED_MODULES];
   }
 
