@@ -38,6 +38,7 @@ describe('CreateCustomerModal — Credit Limit Field (Phase 1a Step 5a)', () => 
     );
 
     expect(screen.queryByRole('option', { name: /Revendeur/i })).toBeNull();
+    expect(screen.queryByText(/Remise Revendeur/i)).toBeNull();
     localStorage.clear();
   });
 

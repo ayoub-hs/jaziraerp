@@ -233,7 +233,7 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
                   className="w-full font-bold font-mono px-3 py-2 bg-surface-container-high text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary outline-none min-h-[44px]"
                 />
               </div>
-            ) : (
+            ) : resellerEnabled ? (
               <div>
                 <label className="block font-bold text-on-surface-variant/60 mb-1">Remise Revendeur %</label>
                 <input
@@ -243,7 +243,7 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
                   className="w-full font-semibold text-on-surface-variant/50 px-3 py-2 border border-surface-container-highest/30 rounded-xl bg-surface-container-highest/20 cursor-not-allowed min-h-[44px]"
                 />
               </div>
-            )}
+            ) : null}
 
             {!customerToEdit && (
               <div>

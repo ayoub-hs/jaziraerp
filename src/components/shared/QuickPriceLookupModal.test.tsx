@@ -219,6 +219,28 @@ describe('QuickPriceLookupModal (Batch 2 Item B5)', () => {
     expect(screen.getAllByText(/-10%/).length).toBeGreaterThan(0);
   });
 
+  it('keeps the applied reseller price visible for an existing reseller when the module is off', () => {
+    localStorage.setItem('aljazira_shop_info', JSON.stringify({
+      shop_name: 'Mon Entreprise',
+      modules_configured: '1',
+      enabled_modules: '[]'
+    }));
+
+    render(
+      <QuickPriceLookupModal
+        isOpen={true}
+        onClose={vi.fn()}
+        products={dummyProducts}
+        customer={resellerCustomer}
+      />
+    );
+
+    expect(screen.getAllByText(/Tarif Revendeur Client \(-10%\)/i).length).toBeGreaterThan(0);
+    // 2.800 wholesale * 0.90 = 2.520
+    expect(screen.getAllByText(/2\.520/).length).toBeGreaterThan(0);
+    localStorage.clear();
+  });
+
   it('displays pack sizes with computed prices and allows adding pack to cart', () => {
     const onAddToCart = vi.fn();
     const onClose = vi.fn();

@@ -318,8 +318,8 @@ export const QuickPriceLookupModal: React.FC<QuickPriceLookupModalProps> = ({
                       )}
                     </div>
 
-                    {/* Customer Reseller Price if customer is RESELLER */}
-                    {resellerEnabled && customer?.type === 'RESELLER' ? (
+                    {/* Existing RESELLER customers always show the applied price; the module only gates new enrollment and marketing tiers. */}
+                    {customer?.type === 'RESELLER' ? (
                       <div className="col-span-2 p-2.5 rounded-xl border bg-secondary/15 border-secondary/40 ring-1 ring-secondary/30">
                         <div className="flex items-center justify-between">
                           <div className="text-xs font-bold text-secondary uppercase">
