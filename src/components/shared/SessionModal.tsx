@@ -5,6 +5,7 @@ import type { RegisterSession } from '../../types/index.js';
 import { formatMoney, roundMoney, formatDateTime } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { printZReportThermal, printXReportThermal } from '../../services/hardware/zReportPrinter.js';
 import type { ZReportSessionData } from '../../services/hardware/escpos.js';
 import { heldCartsService } from '../../services/heldCartsService.js';
@@ -223,6 +224,8 @@ export const SessionModal: React.FC<SessionModalProps> = ({
     }
   }, [closingCountedCash, expectedCash, mode]);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const handleOpenSubmit = async (e: React.FormEvent) => {
@@ -417,7 +420,14 @@ export const SessionModal: React.FC<SessionModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200 print:p-0 print:bg-white print:static print:overflow-visible">
-      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface print:border-none print:shadow-none print:w-auto print:max-w-none print:overflow-visible print:h-auto print:max-h-none print:bg-white">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="session-modal-title"
+        tabIndex={-1}
+        className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface outline-none print:border-none print:shadow-none print:w-auto print:max-w-none print:overflow-visible print:h-auto print:max-h-none print:bg-white"
+      >
         {/* Header */}
         <div className="shrink-0 bg-surface-container-low px-5 py-3.5 border-b border-surface-container-highest/60 flex items-center justify-between print:hidden">
           <div className="flex items-center gap-3">
@@ -442,7 +452,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                   Norme NF525 • Inaltérable
                 </span>
               </div>
-              <h2 className="text-sm sm:text-base font-headline font-bold text-on-surface">
+              <h2 id="session-modal-title" className="text-sm sm:text-base font-headline font-bold text-on-surface">
                 {closedReportData
                   ? 'Session Clôturée — Rapport Z'
                   : mode === 'OPEN'

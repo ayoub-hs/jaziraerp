@@ -5,6 +5,7 @@ import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface RefundModalProps {
   isOpen: boolean;
@@ -300,16 +301,25 @@ export const RefundModal: React.FC<RefundModalProps> = ({
     }
   };
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 m-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-150">
-      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="refund-modal-title"
+        tabIndex={-1}
+        className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface outline-none"
+      >
         {/* Header */}
         <div className="shrink-0 bg-surface-container-low text-on-surface px-4 py-3 sm:px-6 sm:py-4 flex items-center justify-between border-b border-surface-container-highest/60">
           <div className="flex items-center gap-2">
             <RotateCcw className="w-5 h-5 text-tertiary" />
-            <h2 className="text-base font-headline font-bold text-on-surface">Retours & Remboursements Partiels</h2>
+            <h2 id="refund-modal-title" className="text-base font-headline font-bold text-on-surface">Retours & Remboursements Partiels</h2>
           </div>
           <button
             onClick={onClose}

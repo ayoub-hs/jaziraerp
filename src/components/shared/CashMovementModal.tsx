@@ -5,6 +5,7 @@ import { syncManager } from '../../services/syncManager.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 
 interface CashMovementModalProps {
@@ -62,6 +63,8 @@ export const CashMovementModal: React.FC<CashMovementModalProps> = ({
     onClose();
     return true;
   }, isOpen);
+
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -152,7 +155,14 @@ export const CashMovementModal: React.FC<CashMovementModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
-      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cash-movement-title"
+        tabIndex={-1}
+        className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-1rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface outline-none"
+      >
         <div className="shrink-0 bg-surface-container-low text-on-surface px-5 py-4 flex items-center justify-between border-b border-surface-container-highest/60">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shadow-[0_0_12px_rgba(78,222,163,0.15)]">
@@ -163,7 +173,7 @@ export const CashMovementModal: React.FC<CashMovementModalProps> = ({
               )}
             </div>
             <div>
-              <h2 className="text-base font-headline font-bold text-on-surface">Mouvement de Caisse</h2>
+              <h2 id="cash-movement-title" className="text-base font-headline font-bold text-on-surface">Mouvement de Caisse</h2>
               <p className="text-[11px] text-on-surface-variant">Entrée / Sortie d'espèces en caisse</p>
             </div>
           </div>

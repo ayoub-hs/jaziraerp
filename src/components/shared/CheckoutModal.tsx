@@ -23,6 +23,7 @@ import { getEnabledPaymentMethods } from '../../services/paymentMethods.js';
 import { DEFAULT_SHOP_NAME } from '../../../shared/branding.js';
 import type { PaymentMethod } from '../../../shared/paymentMethods.js';
 import { formatMoney, roundMoney } from '../../utils/formatters.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { webUsbPrinter } from '../../services/hardware/webusb.js';
 import { webBluetoothPrinter } from '../../services/hardware/webbluetooth.js';
 import { nativeSppPrinter } from '../../services/hardware/nativeSpp.js';
@@ -335,6 +336,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     return () => window.removeEventListener('keydown', handleModalKeyDown);
   }, [isOpen, completedSale, validationError, activeSession, cashPaid, walletPaid, creditAmount, checkPaid, cardPaid, totalTTC, highChangeConfirmed]);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen);
+
   if (!isOpen) return null;
 
   const handleSelectPaymentMode = (mode: 'CASH' | 'CHECK' | 'TRAITE' | 'TRANSFER' | 'CARD' | 'SPLIT') => {
@@ -641,11 +644,18 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
-      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col border border-surface-container-highest/60 my-auto max-h-[95dvh] text-on-surface">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="checkout-modal-title"
+        tabIndex={-1}
+        className="bg-surface-container rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col border border-surface-container-highest/60 my-auto max-h-[95dvh] text-on-surface outline-none"
+      >
         {/* Header */}
         <div className="sticky top-0 z-10 bg-surface-container-low px-4 py-3 sm:px-5 sm:py-3.5 flex items-center justify-between shrink-0 border-b border-surface-container-highest/60">
           <div>
-            <h2 className="text-sm sm:text-base font-headline font-bold text-on-surface">
+            <h2 id="checkout-modal-title" className="text-sm sm:text-base font-headline font-bold text-on-surface">
               {completedSale ? 'Vente Finalisée' : 'Encaisser la Vente'}
             </h2>
             <p className="text-pos-caption text-on-surface-variant">
