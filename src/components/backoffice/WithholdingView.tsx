@@ -28,6 +28,8 @@ interface WithholdingViewProps {
   customers: Customer[];
   suppliers?: Supplier[];
   onRefreshData?: () => void;
+  /** Historical/legal consultation when the TEJ module is disabled. */
+  readOnly?: boolean;
 }
 
 const TEJ_DECLARATION_STATUS_LABELS: Record<string, string> = {
@@ -103,7 +105,8 @@ function parseCertificateTaxes(raw: string | null | undefined): TejTaxLine[] {
 export const WithholdingView: React.FC<WithholdingViewProps> = ({
   customers,
   suppliers = [],
-  onRefreshData
+  onRefreshData,
+  readOnly = false
 }) => {
   const [certificates, setCertificates] = useState<WithholdingCertificate[]>([]);
   const [declarations, setDeclarations] = useState<TejDeclaration[]>([]);
@@ -652,6 +655,12 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
+          {readOnly && (
+            <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] font-bold text-amber-200">
+              <AlertCircle className="w-3.5 h-3.5" />
+              Module TEJ désactivé — consultation seule
+            </span>
+          )}
           <div className="flex items-center bg-surface-container border border-surface-container-highest/60 rounded-xl px-2.5 py-1 text-xs shadow-xs">
             <span className="text-on-surface-variant font-semibold mr-1.5">Mois TEJ:</span>
             <input
@@ -661,6 +670,8 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
               className="text-xs font-bold text-on-surface bg-transparent outline-none"
             />
           </div>
+          {!readOnly && (
+            <>
           <button
             type="button"
             onClick={() => void handleExportXML()}
@@ -679,6 +690,8 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
             <Plus className="w-4 h-4" />
             <span>Nouveau Certificat</span>
           </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -753,7 +766,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                 >
                   <Download className="w-3.5 h-3.5" /> XML
                 </button>
-                {declaration.status === 'GENERATED' && (
+                {!readOnly && declaration.status === 'GENERATED' && (
                   <>
                     <button
                       type="button"
@@ -771,7 +784,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                     </button>
                   </>
                 )}
-                {declaration.status === 'FILED' && (
+                {!readOnly && declaration.status === 'FILED' && (
                   <>
                     <button
                       type="button"
@@ -935,6 +948,8 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                       >
                         <Printer className="w-3.5 h-3.5" />
                       </button>
+                      {!readOnly && (
+                        <>
                       <button
                         type="button"
                         onClick={() => handleSendEmail(cert)}
@@ -960,6 +975,8 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                         >
                           <Ban className="w-3.5 h-3.5" />
                         </button>
+                      )}
+                        </>
                       )}
                     </div>
                   </td>

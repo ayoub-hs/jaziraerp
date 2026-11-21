@@ -24,12 +24,15 @@ interface CommercialPaperViewProps {
   customers: Customer[];
   suppliers?: Supplier[];
   onRefreshData?: () => void;
+  /** Historical portfolio consultation when the module is disabled. */
+  readOnly?: boolean;
 }
 
 export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
   customers,
   suppliers = [],
-  onRefreshData
+  onRefreshData,
+  readOnly = false
 }) => {
   const [papers, setPapers] = useState<CommercialPaper[]>([]);
   const [summary, setSummary] = useState<any>(null);
@@ -225,14 +228,21 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsCreateModalOpen(true)}
-          className="min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 bg-primary hover:bg-primary-hover text-slate-950 rounded-xl text-xs font-bold transition-all shadow-md self-start sm:self-auto cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Nouvel Effet</span>
-        </button>
+        {readOnly ? (
+          <span className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] font-bold text-amber-200">
+            <AlertCircle className="w-3.5 h-3.5" />
+            Module Effets désactivé — consultation seule
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setIsCreateModalOpen(true)}
+            className="min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 bg-primary hover:bg-primary-hover text-slate-950 rounded-xl text-xs font-bold transition-all shadow-md self-start sm:self-auto cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Nouvel Effet</span>
+          </button>
+        )}
       </div>
 
       {actionFeedback && (
@@ -372,6 +382,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                         <Printer className="w-4 h-4" />
                       </button>
 
+                      {!readOnly && (
                       <button
                         type="button"
                         onClick={() => {
@@ -383,6 +394,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                       >
                         Changer statut
                       </button>
+                      )}
                     </div>
                   </td>
                 </tr>

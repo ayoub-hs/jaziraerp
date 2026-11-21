@@ -37,6 +37,8 @@ interface OrdersTabProps {
   containerTypes: ContainerType[];
   onConvertOrder?: (order: ClientOrder) => void;
   onPrintPreparationSlip?: (order: ClientOrder) => void;
+  /** Historical order consultation when the online-ordering module is disabled. */
+  readOnly?: boolean;
 }
 
 export const OrdersTab: React.FC<OrdersTabProps> = ({
@@ -44,7 +46,8 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   customers,
   containerTypes,
   onConvertOrder,
-  onPrintPreparationSlip
+  onPrintPreparationSlip,
+  readOnly = false
 }) => {
   const { keyFor, clear: clearRequestKey } = useRequestKey();
   const [orders, setOrders] = useState<ClientOrder[]>([]);
@@ -391,13 +394,21 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
           <button
             type="button"
             onClick={openNewOrderModal}
-            className="min-h-[44px] flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl text-xs font-bold transition-colors shadow-sm"
+            disabled={readOnly}
+            className="min-h-[44px] flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 rounded-xl text-xs font-bold transition-colors shadow-sm"
           >
             <Plus className="w-4 h-4" />
             <span>Nouvelle commande</span>
           </button>
         </div>
       </div>
+
+      {readOnly && (
+        <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs font-semibold flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          Module Commandes en Ligne désactivé — consultation seule. Réactivez-le pour créer, modifier ou convertir des commandes.
+        </div>
+      )}
 
       {/* Notifications */}
       {error && (
@@ -530,7 +541,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                         )}
 
                         {/* Edit at NEW or CONFIRMED */}
-                        {(order.status === 'NEW' || order.status === 'CONFIRMED') && (
+                        {!readOnly && (order.status === 'NEW' || order.status === 'CONFIRMED') && (
                           <button
                             type="button"
                             onClick={() => openEditModal(order)}
@@ -544,7 +555,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                         )}
 
                         {/* State transitions following server state machine */}
-                        {order.status === 'NEW' && (
+                        {!readOnly && order.status === 'NEW' && (
                           <button
                             type="button"
                             onClick={() => handleStatusTransition(order.id, 'CONFIRMED')}
@@ -556,7 +567,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           </button>
                         )}
 
-                        {order.status === 'CONFIRMED' && (
+                        {!readOnly && order.status === 'CONFIRMED' && (
                           <button
                             type="button"
                             onClick={() => handleStatusTransition(order.id, 'PREPARING')}
@@ -568,7 +579,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           </button>
                         )}
 
-                        {order.status === 'PREPARING' && (
+                        {!readOnly && order.status === 'PREPARING' && (
                           <button
                             type="button"
                             onClick={() => handleStatusTransition(order.id, 'OUT_FOR_DELIVERY')}
@@ -581,7 +592,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                         )}
 
                         {/* Conversion to Sale */}
-                        {(order.status === 'CONFIRMED' || order.status === 'PREPARING' || order.status === 'OUT_FOR_DELIVERY' || (order.status === 'DELIVERED' && hasRemainingItems(order))) && onConvertOrder && (
+                        {!readOnly && (order.status === 'CONFIRMED' || order.status === 'PREPARING' || order.status === 'OUT_FOR_DELIVERY' || (order.status === 'DELIVERED' && hasRemainingItems(order))) && onConvertOrder && (
                           <button
                             type="button"
                             onClick={() => onConvertOrder(order)}
@@ -594,7 +605,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                         )}
 
                         {/* Cancel Button */}
-                        {order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (
+                        {!readOnly && order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (
                           <button
                             type="button"
                             onClick={() => {

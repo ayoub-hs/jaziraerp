@@ -37,7 +37,8 @@ import {
   Landmark,
   FileCheck,
   UserCheck,
-  ShieldCheck
+  ShieldCheck,
+  Archive
 } from 'lucide-react';
 import type { 
   Product, 
@@ -86,6 +87,7 @@ import { PreparationSlipModal } from './PreparationSlipModal.js';
 import { OrderConversionModal } from './OrderConversionModal.js';
 import { CommercialPaperView } from './CommercialPaperView.js';
 import { WithholdingView } from './WithholdingView.js';
+import { ModuleArchivesView } from './ModuleArchivesView.js';
 import { CashiersView } from './CashiersView.js';
 import { printZReportThermal } from '../../services/hardware/zReportPrinter.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
@@ -129,6 +131,7 @@ type BackofficeTab =
   | 'ACCOUNTING'
   | 'REPORTS'
   | 'BACKUPS'
+  | 'ARCHIVES'
   | 'SETTINGS';
 
 export const Backoffice: React.FC<BackofficeProps> = ({
@@ -154,7 +157,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     if (
       typeof window !== 'undefined' &&
       window.location.pathname.includes('/orders') &&
-      isModuleEnabled('online_ordering') &&
       getAdminSession()?.role === 'ADMIN'
     ) {
       return 'ORDERS';
@@ -174,6 +176,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     if (
       !isAdmin &&
       (activeTab === 'ORDERS' ||
+        activeTab === 'ARCHIVES' ||
         activeTab === 'CASHIERS' ||
         activeTab === 'SESSIONS' ||
         activeTab === 'SETTINGS' ||
@@ -193,11 +196,11 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         setActiveTab('CATALOG');
       } else if (activeTab === 'ACCOUNTING' && !isModuleEnabled('management_reporting')) {
         setActiveTab('CATALOG');
-      } else if (activeTab === 'WITHHOLDING' && !isModuleEnabled('tej_withholding')) {
-        setActiveTab('CATALOG');
-      } else if (activeTab === 'ORDERS' && !isModuleEnabled('online_ordering')) {
-        setActiveTab('CATALOG');
-      } else if (activeTab === 'COMMERCIAL_PAPER' && !isModuleEnabled('commercial_paper')) {
+      } else if (
+        activeTab === 'ARCHIVES' &&
+        isModuleEnabled('manufacturing') &&
+        isModuleEnabled('management_reporting')
+      ) {
         setActiveTab('CATALOG');
       }
     });
@@ -989,7 +992,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             <Receipt className="w-4 h-4" />
             <span>Ventes</span>
           </button>
-          {isAdmin && isModuleEnabled('online_ordering') && (
+          {isAdmin && (
             <button
               onClick={() => {
                 setActiveTab('ORDERS');
@@ -1051,16 +1054,14 @@ export const Backoffice: React.FC<BackofficeProps> = ({
               <span>Consignes</span>
             </button>
           )}
-          {isModuleEnabled('commercial_paper') && (
-            <button
-              onClick={() => setActiveTab('COMMERCIAL_PAPER')}
-              className={getNavTabClass('COMMERCIAL_PAPER')}
-            >
-              <Landmark className="w-4 h-4" />
-              <span>Effets (Chèques/Traites)</span>
-            </button>
-          )}
-          {isAdmin && isModuleEnabled('tej_withholding') && (
+          <button
+            onClick={() => setActiveTab('COMMERCIAL_PAPER')}
+            className={getNavTabClass('COMMERCIAL_PAPER')}
+          >
+            <Landmark className="w-4 h-4" />
+            <span>Effets (Chèques/Traites)</span>
+          </button>
+          {isAdmin && (
             <button
               onClick={() => setActiveTab('WITHHOLDING')}
               className={getNavTabClass('WITHHOLDING')}
@@ -1094,6 +1095,15 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             >
               <TrendingUp className="w-4 h-4" />
               <span>Grand Livre</span>
+            </button>
+          )}
+          {isAdmin && (!isModuleEnabled('manufacturing') || !isModuleEnabled('management_reporting')) && (
+            <button
+              onClick={() => setActiveTab('ARCHIVES')}
+              className={getNavTabClass('ARCHIVES')}
+            >
+              <Archive className="w-4 h-4" />
+              <span>Archives Modules</span>
             </button>
           )}
           {isAdmin && (
@@ -1169,13 +1179,14 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         )}
 
         {/* 0b. ORDERS TAB */}
-        {activeTab === 'ORDERS' && isAdmin && isModuleEnabled('online_ordering') && (
+        {activeTab === 'ORDERS' && isAdmin && (
           <OrdersTab
             products={products}
             customers={customers}
             containerTypes={containerTypes}
             onConvertOrder={setOrderToConvert}
             onPrintPreparationSlip={setOrderForPreparationSlip}
+            readOnly={!isModuleEnabled('online_ordering')}
           />
         )}
 
@@ -3913,6 +3924,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             customers={customers}
             suppliers={suppliers}
             onRefreshData={onRefreshData}
+            readOnly={!isModuleEnabled('commercial_paper')}
           />
         )}
 
@@ -3922,11 +3934,20 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             customers={customers}
             suppliers={suppliers}
             onRefreshData={onRefreshData}
+            readOnly={!isModuleEnabled('tej_withholding')}
           />
         )}
 
         {/* 8d. CASHIERS TAB */}
         {activeTab === 'CASHIERS' && isAdmin && <CashiersView />}
+
+        {/* 8e. READ-ONLY MODULE ARCHIVES */}
+        {activeTab === 'ARCHIVES' && isAdmin && (
+          <ModuleArchivesView
+            showManufacturing={!isModuleEnabled('manufacturing')}
+            showAccounting={!isModuleEnabled('management_reporting')}
+          />
+        )}
 
         {/* 9. REPORTS TAB */}
         {activeTab === 'REPORTS' && <ReportsTab />}

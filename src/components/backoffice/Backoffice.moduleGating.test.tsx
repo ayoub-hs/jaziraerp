@@ -54,22 +54,34 @@ describe('Backoffice module gating', () => {
     vi.restoreAllMocks();
   });
 
-  it('does not open the orders deep link when online ordering is disabled', async () => {
+  it('opens historical orders in read-only mode when online ordering is disabled', async () => {
     setShopModules([]);
     window.history.pushState({}, '', '/backoffice/orders');
 
     renderBackoffice();
 
-    expect(await screen.findByText('Inventaire & Catalogue')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Commandes/i })).toBeNull();
+    expect(await screen.findByText(/consultation seule/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Commandes$/ })).toBeTruthy();
   });
 
-  it('shows the orders surface only for an admin with online ordering enabled', async () => {
+  it('shows the orders surface for an admin with online ordering enabled', async () => {
     setShopModules(['online_ordering']);
     window.history.pushState({}, '', '/backoffice/orders');
 
     renderBackoffice();
 
     expect(await screen.findByRole('button', { name: /^Commandes$/ })).toBeTruthy();
+  });
+
+  it('does not open the orders deep link for a non-admin', async () => {
+    localStorage.removeItem('aljazira_admin_session');
+    localStorage.removeItem('aljazira_admin_token');
+    setShopModules(['online_ordering']);
+    window.history.pushState({}, '', '/backoffice/orders');
+
+    renderBackoffice();
+
+    expect(await screen.findByText('Inventaire & Catalogue')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Commandes$/ })).toBeNull();
   });
 });
