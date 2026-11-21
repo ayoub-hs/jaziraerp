@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 import type { 
   Product, 
   ProductFamily, 
@@ -43,6 +44,7 @@ export default function App() {
   const [syncState, setSyncState] = useState<SyncState>('ONLINE_SYNCED');
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
   const [reviewSyncCount, setReviewSyncCount] = useState<number>(0);
+  const [dataWarning, setDataWarning] = useState<string | null>(null);
 
   // Core Data
   const [products, setProducts] = useState<Product[]>([]);
@@ -178,30 +180,45 @@ export default function App() {
 
 
   const loadAllData = async () => {
+    const warnings: string[] = [];
     try {
-      // 1. Fetch active and open register sessions
-      const [sessRes, openRes] = await Promise.all([
+      // 1. Fetch active and open register sessions. A failed session endpoint
+      // must not prevent fresh catalogue data from being displayed.
+      const [sessResult, openResult] = await Promise.allSettled([
         fetch('/api/register/active'),
-        fetch('/api/register/open-sessions').catch(() => null)
+        fetch('/api/register/open-sessions')
       ]);
 
       let allOpen: RegisterSession[] = [];
-      if (openRes && openRes.ok) {
-        allOpen = await openRes.json();
-        setOpenSessions(allOpen);
+      if (openResult.status === 'fulfilled' && openResult.value.ok) {
+        try {
+          allOpen = await openResult.value.json();
+          setOpenSessions(allOpen);
+        } catch {
+          warnings.push('sessions');
+        }
+      } else {
+        warnings.push('sessions');
+        const localSessions = await clientDb.active_session.toArray().catch(() => []);
+        allOpen = localSessions.filter(s => s.status === 'OPEN') as any;
+        if (allOpen.length > 0) setOpenSessions(allOpen);
       }
 
-      if (sessRes.ok) {
-        const sess = await sessRes.json();
-        setActiveSession(prev => {
-          if (prev && allOpen.some(s => s.id === prev.id)) {
-            const updated = allOpen.find(s => s.id === prev.id);
-            return updated || prev;
-          }
-          const preferredName = currentView === 'MOBILE_REGISTER' ? 'Mobile Register' : 'Countertop';
-          const match = allOpen.find(s => s.counter_name === preferredName);
-          return match || sess;
-        });
+      if (sessResult.status === 'fulfilled' && sessResult.value.ok) {
+        try {
+          const sess = await sessResult.value.json();
+          setActiveSession(prev => {
+            if (prev && allOpen.some(s => s.id === prev.id)) {
+              const updated = allOpen.find(s => s.id === prev.id);
+              return updated || prev;
+            }
+            const preferredName = currentView === 'MOBILE_REGISTER' ? 'Mobile Register' : 'Countertop';
+            const match = allOpen.find(s => s.counter_name === preferredName);
+            return match || sess;
+          });
+        } catch {
+          warnings.push('session courante');
+        }
       } else if (allOpen.length > 0) {
         const preferredName = currentView === 'MOBILE_REGISTER' ? 'Mobile Register' : 'Countertop';
         const match = allOpen.find(s => s.counter_name === preferredName);
@@ -210,29 +227,63 @@ export default function App() {
         setActiveSession(null);
       }
 
-      // 2. Fetch products and families
-      const [prodRes, famRes, custRes, contRes] = await Promise.all([
+      // 2. Fetch catalogue data with per-resource fallback. One slow/broken
+      // endpoint must not discard the other fresh responses.
+      const catalogue = await Promise.allSettled([
         fetch('/api/products'),
         fetch('/api/products/families'),
         fetch('/api/customers'),
         fetch('/api/containers')
       ]);
 
-      if (prodRes.ok) setProducts(await prodRes.json());
-      if (famRes.ok) setFamilies(await famRes.json());
-      if (custRes.ok) setCustomers(await custRes.json());
-      if (contRes.ok) setContainerTypes(await contRes.json());
+      const applyResult = async <T,>(
+        result: PromiseSettledResult<Response>,
+        label: string,
+        apply: (rows: T[]) => void,
+        local: () => Promise<T[]>
+      ): Promise<void> => {
+        if (result.status === 'fulfilled' && result.value.ok) {
+          try {
+            apply(await result.value.json());
+            return;
+          } catch {
+            // Fall through to the local cache.
+          }
+        }
+        warnings.push(label);
+        try {
+          const rows = await local();
+          if (rows.length > 0) apply(rows);
+        } catch {
+          // The warning already tells the operator this resource is stale.
+        }
+      };
+
+      await Promise.all([
+        applyResult<Product>(catalogue[0], 'articles', rows => setProducts(rows), () => clientDb.products.toArray() as any),
+        applyResult<ProductFamily>(catalogue[1], 'familles', rows => setFamilies(rows), () => clientDb.product_families.toArray() as any),
+        applyResult<Customer>(catalogue[2], 'clients', rows => setCustomers(rows), () => clientDb.customers.toArray() as any),
+        applyResult<ContainerType>(catalogue[3], 'consignes', rows => setContainerTypes(rows), () => clientDb.container_types.toArray() as any)
+      ]);
+
+      setDataWarning(warnings.length > 0
+        ? `Données partielles : ${Array.from(new Set(warnings)).join(', ')}. Les valeurs disponibles en cache sont utilisées.`
+        : null);
 
       // Pull into Dexie IndexedDB for offline capability
       await syncManager.pullMasterCatalog();
     } catch (err) {
       console.warn('Backend unreachable, falling back to local Dexie IndexedDB cache:', err);
-      // Fallback to IndexedDB
-      const localProducts = await clientDb.products.toArray();
-      const localCustomers = await clientDb.customers.toArray();
-      const localContainers = await clientDb.container_types.toArray();
-      const localFamilies = await clientDb.product_families.toArray();
-      const localSessions = await clientDb.active_session.toArray();
+      setDataWarning('Serveur temporairement indisponible. Les données locales sont utilisées.');
+      // A total failure still needs the local catalogue. Per-resource fallback
+      // above handles partial failures; this is the last-resort path.
+      const [localProducts, localCustomers, localContainers, localFamilies, localSessions] = await Promise.all([
+        clientDb.products.toArray().catch(() => []),
+        clientDb.customers.toArray().catch(() => []),
+        clientDb.container_types.toArray().catch(() => []),
+        clientDb.product_families.toArray().catch(() => []),
+        clientDb.active_session.toArray().catch(() => [])
+      ]);
 
       if (localProducts.length > 0) setProducts(localProducts as any);
       if (localFamilies.length > 0) setFamilies(localFamilies as any);
@@ -443,6 +494,23 @@ export default function App() {
       {!(isNativeApp() && !serverUrl) && (<>
       {/* Server Build / APK version check banner */}
       <UpdateBanner />
+      {dataWarning && (
+        <div
+          role="status"
+          className="bg-tertiary-container/20 border-b border-tertiary/40 text-tertiary text-xs font-semibold px-4 py-2 flex items-center gap-2 print:hidden"
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span className="flex-1">{dataWarning}</span>
+          <button
+            type="button"
+            onClick={() => void loadAllData()}
+            className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-tertiary/40 px-2 min-h-[32px] hover:bg-tertiary/10"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Réessayer
+          </button>
+        </div>
+      )}
       {/* PWA update banner: new version cached, reload to apply */}
       {pwaUpdateReload && (
         <div className="bg-emerald-700 text-white text-xs font-semibold px-4 py-2 flex items-center justify-center gap-3 print:hidden">
