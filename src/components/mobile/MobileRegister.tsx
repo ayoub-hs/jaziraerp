@@ -867,23 +867,21 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                 <Camera className="w-4 h-4" />
               </button>
               {isModuleEnabled('bookshop') && (
-                <>
-                  <button
-                    onClick={() => setIsQuickCopyOpen(true)}
-                    className="px-2.5 py-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 text-indigo-400 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
-                    title="Photocopies & Tirages"
-                  >
-                    <Copy className="w-4 h-4" />
-                  </button>
-                  <button
-                    onClick={() => setIsSchoolBundleOpen(true)}
-                    className="px-2.5 py-1.5 bg-surface-container hover:bg-surface-container-high border border-surface-container-highest/60 text-primary rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
-                    title="Packs & Lots Promotionnels"
-                  >
-                    <Package className="w-4 h-4" />
-                  </button>
-                </>
+                <button
+                  onClick={() => setIsQuickCopyOpen(true)}
+                  className="px-2.5 py-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 text-indigo-400 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
+                  title="Photocopies & Tirages"
+                >
+                  <Copy className="w-4 h-4" />
+                </button>
               )}
+              <button
+                onClick={() => setIsSchoolBundleOpen(true)}
+                className="px-2.5 py-1.5 bg-surface-container hover:bg-surface-container-high border border-surface-container-highest/60 text-primary rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
+                title="Packs & Lots Promotionnels"
+              >
+                <Package className="w-4 h-4" />
+              </button>
               <button
                 onClick={() => setIsQuickAddOpen(true)}
                 className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
@@ -1947,14 +1945,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
       )}
 
       {/* School Bundles & Supply Packs */}
-      {isModuleEnabled('bookshop') && (
-        <SchoolBundleModal
-          isOpen={isSchoolBundleOpen}
-          onClose={() => setIsSchoolBundleOpen(false)}
-          products={products}
-          onAddCartItems={items => setCart(prev => [...prev, ...items])}
-        />
-      )}
+      <SchoolBundleModal
+        isOpen={isSchoolBundleOpen}
+        onClose={() => setIsSchoolBundleOpen(false)}
+        products={products}
+        onAddCartItems={items => setCart(prev => [...prev, ...items])}
+      />
 
       {/* Refund and Returns Modal */}
       <RefundModal

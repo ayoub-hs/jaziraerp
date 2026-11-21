@@ -17,7 +17,7 @@ describe('F13: Quick-Edit and Container transactions offline queue fallback', ()
     localStorage.clear();
   });
 
-  it('hides bookshop copy and pack controls when the module is disabled', () => {
+  it('hides bookshop copy controls but keeps core product packs when the module is disabled', () => {
     localStorage.setItem('aljazira_shop_info', JSON.stringify({
       shop_name: 'Mon Entreprise',
       modules_configured: '1',
@@ -39,7 +39,7 @@ describe('F13: Quick-Edit and Container transactions offline queue fallback', ()
     );
 
     expect(screen.queryByTitle('Photocopies & Tirages')).toBeNull();
-    expect(screen.queryByTitle('Packs & Lots Promotionnels')).toBeNull();
+    expect(screen.getByTitle('Packs & Lots Promotionnels')).toBeTruthy();
   });
 
   it('MobileRegister quick-edit queues stock_delta when stock changed, and omits stock keys on price-only edit', async () => {
