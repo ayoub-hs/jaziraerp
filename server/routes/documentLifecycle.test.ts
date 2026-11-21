@@ -153,7 +153,7 @@ describe('Document lifecycle and legal archive', () => {
     const archive = await request(app).get(`/api/exports/legal-archive?from=${today}&to=${today}`);
     expect(archive.status).toBe(200);
     expect(archive.body.manifest).toMatchObject({
-      format: 'ALJAZIRA-LEGAL-ARCHIVE',
+      format: 'ERP-LEGAL-ARCHIVE',
       version: 1,
       period: { from: today, to: today },
       retention: {

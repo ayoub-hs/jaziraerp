@@ -590,7 +590,7 @@ export const ShopSettingsPanel: React.FC = () => {
             maxLength={120}
             value={shopAddress}
             onChange={e => setShopAddress(e.target.value)}
-            placeholder="Rue …, El May, Djerba"
+            placeholder="Rue …, Ville"
             disabled={isLoading || isSaving}
             className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
           />
@@ -1000,7 +1000,7 @@ export const ShopSettingsPanel: React.FC = () => {
                 type="text"
                 value={externalBackupPath}
                 onChange={e => setExternalBackupPath(e.target.value)}
-                placeholder="/media/cyberhero/USB_BACKUP/jazira_backups"
+                placeholder="/media/USB_BACKUP/erp_backups"
                 className="flex-1 px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-xs font-mono font-semibold text-on-surface bg-surface-container-high"
               />
               <button

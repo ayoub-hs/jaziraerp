@@ -37,7 +37,7 @@ export function seedDevDatabase(targetDbPath?: string) {
     ('is_locked', 'false'), 
     ('master_password_hash', ?),
     ('is_auth_configured', 'true'),
-    ('shop_name', 'Société Al Jazira SHSP'),
+    ('shop_name', 'Mon Entreprise'),
     ('shop_address', 'Zone Industrielle Charguia II, Tunis'),
     ('shop_phone', '+216 71 234 567'),
     ('tax_id', '1234567/A/M/000'),
@@ -83,7 +83,7 @@ export function seedDevDatabase(targetDbPath?: string) {
 
   // Product Families
   const families = [
-    { id: 'fam-javel', name: 'Eau de Javel Al Jazira', cat: 'cat-detergents', type: 'MANUFACTURED' },
+    { id: 'fam-javel', name: 'Eau de Javel', cat: 'cat-detergents', type: 'MANUFACTURED' },
     { id: 'fam-vaisselle', name: 'Liquide Vaisselle Super Dégraissant', cat: 'cat-detergents', type: 'MANUFACTURED' },
     { id: 'fam-sol', name: 'Nettoyant Sols Parfumé Longue Durée', cat: 'cat-detergents', type: 'MANUFACTURED' },
     { id: 'fam-lessive', name: 'Lessive Liquide Concentrée Textile', cat: 'cat-detergents', type: 'MANUFACTURED' },

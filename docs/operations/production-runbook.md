@@ -1,4 +1,4 @@
-# Production runbook — Al Jazira ERP
+# Production runbook — ERP & POS
 
 One legal entity per install, one Node process, one SQLite database. This
 runbook covers deployment, backup/restore, updates, rollback and the checks to
@@ -53,7 +53,7 @@ installing.
 
 ```ini
 [Unit]
-Description=Al Jazira ERP
+Description=ERP & POS
 After=network.target
 
 [Service]

@@ -410,7 +410,7 @@ commercialPaperRouter.get('/:id/print-layout', (req: Request, res: Response) => 
 
     const offsetX = Number(offsetXRow?.value) || 0;
     const offsetY = Number(offsetYRow?.value) || 0;
-    const city = cityRow?.value || 'Sfax';
+    const city = cityRow?.value || '';
 
     // Standard Tunisian check slip physical dimensions (175mm wide, 80mm high)
     const layout = {

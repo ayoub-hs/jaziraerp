@@ -42,7 +42,7 @@ export const TraitePrintModal: React.FC<TraitePrintModalProps> = ({
   const [selectedBank, setSelectedBank] = useState<string>('BIAT');
   const [offsetX, setOffsetX] = useState<number>(0);
   const [offsetY, setOffsetY] = useState<number>(0);
-  const [city, setCity] = useState<string>('Tunis');
+  const [city, setCity] = useState<string>('');
   const [savingSettings, setSavingSettings] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 

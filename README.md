@@ -1,4 +1,4 @@
-# Al Jazira SHSP ERP & POS
+# ERP & POS
 
 Offline-first ERP & point-of-sale (Node.js + React, SQLite).
 

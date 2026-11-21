@@ -47,7 +47,7 @@ test.describe('POS - Cart Hold & Customer Account Workflow', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
     await handleCashierAuthIfPresent(page);
-    await expect(page.locator('h1:has-text("Al Jazira")')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('h1:has-text("Mon Entreprise")')).toBeVisible({ timeout: 10000 });
   });
 
   test('holds active cart, displays badge, and restores cart from modal', async ({ page }) => {

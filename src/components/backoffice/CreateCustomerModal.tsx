@@ -212,7 +212,7 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
             <label className="block font-bold text-on-surface-variant mb-1">Adresse de Livraison</label>
             <input
               type="text"
-              placeholder="ex. Zone Industrielle Poudrière 2, Sfax"
+              placeholder="ex: Rue …, Ville"
               value={address}
               onChange={e => setAddress(e.target.value)}
               className="w-full font-semibold px-3 py-2 bg-surface-container-high text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary outline-none min-h-[44px]"

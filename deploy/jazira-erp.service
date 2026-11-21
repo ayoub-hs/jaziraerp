@@ -1,5 +1,5 @@
 [Unit]
-Description=Al Jazira ERP
+Description=ERP & POS
 After=network.target
 
 [Service]

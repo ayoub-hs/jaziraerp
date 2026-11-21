@@ -227,17 +227,23 @@ async function main(): Promise<void> {
         .prepare("SELECT value FROM settings WHERE key = 'enabled_modules'")
         .get() as { value?: string } | undefined;
       let moduleCount = 0;
+      let modulesValid = false;
       try {
-        moduleCount = modulesRow?.value ? JSON.parse(modulesRow.value).length : 0;
+        const parsed = modulesRow?.value ? JSON.parse(modulesRow.value) : null;
+        modulesValid = Array.isArray(parsed);
+        moduleCount = modulesValid ? parsed.length : 0;
       } catch {
+        modulesValid = false;
         moduleCount = 0;
       }
       check(
         checks,
         'Modules configurés',
-        moduleCount > 0,
-        moduleCount > 0 ? `${moduleCount} module(s)` : 'aucun module — vérifier Paramètres',
-        moduleCount === 0
+        modulesValid,
+        modulesValid
+          ? `${moduleCount} module(s)`
+          : 'paramètre enabled_modules absent ou invalide — vérifier Paramètres',
+        !modulesValid
       );
     } catch (err: any) {
       check(checks, 'Migration sur copie', false, err?.message || String(err));
@@ -253,7 +259,7 @@ async function main(): Promise<void> {
 
   const failures = checks.filter(item => !item.ok && !item.warning);
   const warnings = checks.filter(item => item.warning);
-  console.log('\n=== Préflight production Al Jazira ERP ===\n');
+  console.log('\n=== Préflight production ERP & POS ===\n');
   for (const item of checks) {
     const marker = item.ok ? 'OK  ' : item.warning ? 'WARN' : 'FAIL';
     console.log(`${marker} ${item.name}: ${item.detail}`);

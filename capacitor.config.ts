@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.jazira.erp',
-  appName: 'JaziraERP',
+  appName: 'ERP & POS',
   webDir: 'dist',
   server: {
     androidScheme: 'https'

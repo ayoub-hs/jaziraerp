@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import { AuthCredentialsModal } from './AuthCredentialsModal.js';
 
 describe('AuthCredentialsModal - Visual Contrast & Setup Inputs', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
   it('renders SETUP mode inputs with explicit high-contrast text-slate-950 styling', () => {
     render(
       <AuthCredentialsModal
@@ -35,6 +38,24 @@ describe('AuthCredentialsModal - Visual Contrast & Setup Inputs', () => {
     const confirmPasswordInput = screen.getByPlaceholderText('Ressaisir le mot de passe maître');
     expect(confirmPasswordInput.className).toContain('text-slate-950');
     expect(confirmPasswordInput.className).toContain('bg-white');
+  });
+
+  it('prefills the configured shop name instead of overwriting it with the fallback', () => {
+    localStorage.setItem('aljazira_shop_info', JSON.stringify({
+      shop_name: 'Boutique Test',
+      modules_configured: '1',
+      enabled_modules: '[]'
+    }));
+
+    render(
+      <AuthCredentialsModal
+        isOpen={true}
+        mode="SETUP"
+        onClose={() => {}}
+      />
+    );
+
+    expect(screen.getByDisplayValue('Boutique Test')).toBeTruthy();
   });
 
   it('renders CHANGE mode inputs with explicit high-contrast text-slate-950 styling', () => {

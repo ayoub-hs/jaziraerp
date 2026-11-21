@@ -118,7 +118,7 @@ test.describe('Document lifecycle, TEJ and reports (API E2E)', () => {
     );
     expect(archive.ok()).toBeTruthy();
     const archiveBody = await archive.json();
-    expect(archiveBody.manifest.format).toBe('ALJAZIRA-LEGAL-ARCHIVE');
+    expect(archiveBody.manifest.format).toBe('ERP-LEGAL-ARCHIVE');
     expect(archiveBody.manifest.counts.sales).toBeGreaterThanOrEqual(1);
     expect(archiveBody.data.sales.some((row: any) => row.id === sale.id)).toBeTruthy();
 

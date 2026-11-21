@@ -584,7 +584,7 @@ settingsRouter.get('/commercial-paper-layout', (req: Request, res: Response) => 
     check_print_offset_y_mm: '0',
     traite_print_offset_x_mm: '0',
     traite_print_offset_y_mm: '0',
-    check_default_city: 'Sfax'
+    check_default_city: ''
   };
   for (const r of rows) {
     result[r.key] = r.value || '';
@@ -620,7 +620,7 @@ settingsRouter.put('/commercial-paper-layout', requireAdmin, (req: Request, res:
     check_print_offset_y_mm: '0',
     traite_print_offset_x_mm: '0',
     traite_print_offset_y_mm: '0',
-    check_default_city: 'Sfax'
+    check_default_city: ''
   };
   for (const r of rows) {
     result[r.key] = r.value || '';

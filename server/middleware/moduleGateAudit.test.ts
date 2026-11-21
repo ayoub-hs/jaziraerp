@@ -49,4 +49,31 @@ describe('module model invariants', () => {
       }
     }
   });
+
+  it('never mounts an optional router without its guard', () => {
+    const source = fs.readFileSync(path.join(__dirname, '../index.ts'), 'utf8');
+    const optionalRouters: Record<string, ERPModule> = {
+      materialsRouter: 'manufacturing',
+      formulationsRouter: 'manufacturing',
+      productionRouter: 'manufacturing',
+      containersRouter: 'manufacturing',
+      commercialPaperRouter: 'commercial_paper',
+      accountingRouter: 'management_reporting',
+      withholdingRouter: 'tej_withholding',
+      clientOrdersRouter: 'online_ordering',
+      deliveryZonesRouter: 'online_ordering'
+    };
+
+    for (const [router, module] of Object.entries(optionalRouters)) {
+      const mounts = source
+        .split('\n')
+        .filter(line => line.includes(`app.use(`) && line.includes(router));
+      expect(mounts.length, `no mount found for ${router}`).toBeGreaterThan(0);
+      for (const mount of mounts) {
+        expect(mount, `${router} must be gated by ${module}`).toContain(
+          `requireModule('${module}')`
+        );
+      }
+    }
+  });
 });

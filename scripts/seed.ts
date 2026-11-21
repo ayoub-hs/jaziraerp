@@ -22,7 +22,7 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
       ON CONFLICT(key) DO UPDATE SET value = excluded.value
       WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'business_preset', 'modules_configured', 'enabled_modules')
     `);
-    setShopSetting.run('shop_name', 'Société Al Jazira SHSP');
+    setShopSetting.run('shop_name', 'Mon Entreprise');
     setShopSetting.run('shop_subtitle', 'Fabrication & Distribution de Produits d\'Entretien & Hygiène');
     setShopSetting.run('shop_address', 'Route El May - Midoun Km 1.5, El May, Djerba');
     setShopSetting.run('shop_phone', '+216 75 000 000');
@@ -168,7 +168,7 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
 
     // 7. Product Families
     const families = [
-      { id: 'fam-javel', name: 'Eau de Javel Al Jazira', cat: 'cat-detergents', type: 'MANUFACTURED', form: 'form-2' },
+      { id: 'fam-javel', name: 'Eau de Javel', cat: 'cat-detergents', type: 'MANUFACTURED', form: 'form-2' },
       { id: 'fam-vaisselle', name: 'Liquide Vaisselle Super Dégraissant', cat: 'cat-detergents', type: 'MANUFACTURED', form: 'form-1' },
       { id: 'fam-sol', name: 'Nettoyant Sols Parfumé Longue Durée', cat: 'cat-detergents', type: 'MANUFACTURED', form: 'form-3' },
       { id: 'fam-lessive', name: 'Lessive Liquide Concentrée Textile', cat: 'cat-detergents', type: 'MANUFACTURED', form: null },
@@ -239,7 +239,7 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
       { id: 'prod-40', fam: 'fam-auto', name: 'Dégoudronnant Rapide Sécurité Carrosserie Spray 500ml', size: '500ml', bar: '619100000040', stock: 30, low: 10, cost: 3.400, retail: 7.000, wholesale: 5.900, ct: null },
       { id: 'prod-41', fam: 'fam-resale', name: 'Éponge Abrasive Professionnelle Gros Travaux (Lot de 3)', size: '3 pcs', bar: '619100000041', stock: 120, low: 25, cost: 0.850, retail: 1.900, wholesale: 1.500, ct: null },
       { id: 'prod-42', fam: 'fam-resale', name: 'Balai Brosse Poils Durs avec Manche Renforcé 120cm', size: 'Piece', bar: '619100000042', stock: 40, low: 10, cost: 3.500, retail: 6.800, wholesale: 5.500, ct: null },
-      { id: 'prod-43', fam: 'fam-stationery', name: 'Cahier Grand Format 96 pages Spirale Séyès Al Jazira', size: 'Piece', bar: '619100000043', stock: 200, low: 30, cost: 0.950, retail: 2.100, wholesale: 1.700, ct: null },
+      { id: 'prod-43', fam: 'fam-stationery', name: 'Cahier Grand Format 96 pages Spirale Séyès', size: 'Piece', bar: '619100000043', stock: 200, low: 30, cost: 0.950, retail: 2.100, wholesale: 1.700, ct: null },
       { id: 'prod-44', fam: 'fam-stationery', name: 'Rame Papier A4 80g Extra Blanc 500 Feuilles', size: '500f', bar: '619100000044', stock: 80, low: 15, cost: 8.500, retail: 14.500, wholesale: 12.800, ct: null },
     ];
 

@@ -451,7 +451,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                     value={transitionBank}
                     onChange={e => setTransitionBank(e.target.value)}
                     className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-sky-500 focus:outline-none"
-                    placeholder="ex: BIAT Agence Djerba"
+                    placeholder="ex: BIAT Agence Centre"
                   />
                 </div>
               )}

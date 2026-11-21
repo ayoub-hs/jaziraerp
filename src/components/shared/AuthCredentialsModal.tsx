@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, Shield, KeyRound, Lock, AlertCircle, CheckCircle, RefreshCw } from 'lucide-react';
 import { authService } from '../../services/authService.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { DEFAULT_SHOP_NAME } from '../../../shared/branding.js';
+import { getShopInfo } from '../../services/shopInfo.js';
 
 interface AuthCredentialsModalProps {
   isOpen: boolean;
@@ -17,8 +18,9 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
   onClose,
   onSuccess
 }) => {
-  // Setup fields
-  const [shopName, setShopName] = useState(DEFAULT_SHOP_NAME);
+  // Setup fields. Start from the configured install name so enabling security
+  // never silently overwrites it with the neutral fallback.
+  const [shopName, setShopName] = useState(() => getShopInfo().shop_name || DEFAULT_SHOP_NAME);
   const [setupPin, setSetupPin] = useState('');
   const [confirmSetupPin, setConfirmSetupPin] = useState('');
   const [setupPassword, setSetupPassword] = useState('');
@@ -40,6 +42,12 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
     onClose();
     return true;
   }, isOpen);
+
+  useEffect(() => {
+    if (isOpen && mode === 'SETUP') {
+      setShopName(getShopInfo().shop_name || DEFAULT_SHOP_NAME);
+    }
+  }, [isOpen, mode]);
 
   if (!isOpen) return null;
 

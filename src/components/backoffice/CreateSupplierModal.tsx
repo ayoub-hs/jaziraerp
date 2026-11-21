@@ -194,7 +194,7 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
               <input
                 type="text"
                 required
-                placeholder="ex: Chimique Tunisie, PlastPack Sfax..."
+                placeholder="ex: Fournisseur, Ville..."
                 value={name}
                 onChange={e => setName(e.target.value)}
                 className="w-full font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface placeholder:text-outline-variant/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
@@ -257,7 +257,7 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
               <label className="block font-bold text-on-surface-variant mb-1">Adresse / Localisation</label>
               <input
                 type="text"
-                placeholder="ex: Route de Gabès Km 3, Sfax"
+                placeholder="ex: Rue …, Ville"
                 value={address}
                 onChange={e => setAddress(e.target.value)}
                 className="w-full font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface placeholder:text-outline-variant/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"

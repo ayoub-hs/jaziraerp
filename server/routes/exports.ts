@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
 import { getShopSettingsFromDb } from './settings.js';
+import { LEGAL_ARCHIVE_FORMAT } from '../../shared/branding.js';
 import { normalizeFilterDay, tunisDayRangeUTC } from '../utils/businessDate.js';
 
 export const exportsRouter = Router();
@@ -146,7 +147,7 @@ exportsRouter.get('/legal-archive', (req: Request, res: Response) => {
       .update(JSON.stringify(data), 'utf8')
       .digest('hex');
     const manifest = {
-      format: 'ALJAZIRA-LEGAL-ARCHIVE',
+      format: LEGAL_ARCHIVE_FORMAT,
       version: 1,
       generated_at: new Date().toISOString(),
       period: { from, to },
