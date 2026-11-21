@@ -39,6 +39,37 @@ describe('Step 15: Backup Service & Snapshot Verification', () => {
     restoredDb.close();
   });
 
+  it('writes an external snapshot to a mounted off-machine directory', async () => {
+    const externalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'erp-test-external-'));
+    try {
+      const meta = await service.createExternalBackup(externalDir);
+      expect(meta.filename.startsWith('backup-external-')).toBe(true);
+      expect(meta.filename.endsWith('.sqlite')).toBe(true);
+
+      const fullPath = path.join(externalDir, meta.filename);
+      expect(fs.existsSync(fullPath)).toBe(true);
+
+      const externalDb: DatabaseType = new Database(fullPath, { readonly: true });
+      const tables = externalDb
+        .prepare("SELECT name FROM sqlite_master WHERE type='table'")
+        .all() as Array<{ name: string }>;
+      expect(tables.some(t => t.name === 'sales')).toBe(true);
+      expect(externalDb.prepare('PRAGMA integrity_check').all()).toEqual([{ integrity_check: 'ok' }]);
+      externalDb.close();
+
+      // The off-machine copy is independent: it must not be pruned with the
+      // local backup directory.
+      expect(service.listBackups()).toHaveLength(0);
+    } finally {
+      fs.rmSync(externalDir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses an external snapshot when the target mount is missing', async () => {
+    await expect(service.createExternalBackup(path.join(tempBackupDir, 'not-mounted')))
+      .rejects.toThrow(/inaccessible|introuvable/i);
+  });
+
   it('lists existing backups in descending chronological order', async () => {
     // Create first backup
     const b1 = await service.createBackup();

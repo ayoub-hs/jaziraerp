@@ -158,6 +158,37 @@ stopped:
 atomically and rolls back if the app cannot reopen the file. Never restore
 without a pre-restore snapshot and never edit a backup by hand.
 
+### Off-machine copy: target-PC handoff drill
+
+A backup that only exists on the shop PC is not a backup. Before handoff, run
+this on the target PC and record the evidence:
+
+1. Mount the second location (USB disk or NAS/tailnet share) and confirm it is a
+   real mount, not a folder on the same disk: `findmnt -T /mnt/erp-backup`.
+2. Set `BACKUP_DIR` to the local backup folder in the systemd unit
+   (`Environment=BACKUP_DIR=/var/backups/jazira`) and restart the service.
+3. In **Paramètres → Sauvegardes**, set **Chemin du dossier externe** to a
+   writable folder under the mount, click **Tester accès**, then save. Enable
+   **copie externe à chaque clôture de caisse (Rapport Z)**.
+4. Click **Sauvegarder immédiatement sur le disque**, then verify the file on the
+   off-machine host:
+   ```bash
+   sha256sum /mnt/erp-backup/backup-external-*.sqlite
+   sqlite3 /mnt/erp-backup/backup-external-*.sqlite \
+     "PRAGMA integrity_check; SELECT COUNT(*) FROM sales; SELECT COUNT(*) FROM products;"
+   ```
+5. Copy that external file to a scratch path and start a second server against
+   the copy (`DATABASE_PATH=/tmp/erp-handoff.sqlite PORT=3001 npm start`). Log in,
+   open the last sale and a Z report, then delete the scratch copy. This proves
+   the off-machine file is readable by the app without touching the live DB.
+6. Record in the handoff log: date/time, host, backup filename, SHA-256,
+   `sales`/`products` counts and operator. Repeat the drill after the shop's
+   first real sale.
+
+The external path is a server-side filesystem path. It must be writable by the
+service user; do not point it at a browser download folder or a path that is
+only mounted for the interactive desktop user.
+
 ## 5. Daily operations
 
 - **Backups:** the service runs a startup check and a daily snapshot in
