@@ -134,10 +134,32 @@ authRouter.post('/setup', (req: Request, res: Response) => {
 
   runTransaction();
 
+  // First-run setup also establishes an ADMIN session. This lets the module
+  // wizard save from LAN/tablet clients without a loopback-only bypass.
+  const created = createSession(
+    {
+      cashier_id: null,
+      cashier_name: 'Administrateur',
+      role: 'ADMIN',
+      user_agent: req.get('user-agent') ?? null,
+      ip: req.ip ?? null
+    },
+    db
+  );
+
   res.json({
     success: true,
     configured: true,
-    message: 'Authentication configured successfully'
+    message: 'Authentication configured successfully',
+    token: created.token,
+    expires_at: created.session.expires_at,
+    session: {
+      session_id: created.session.id,
+      role: created.session.role,
+      cashier_id: created.session.cashier_id,
+      name: created.session.cashier_name,
+      expires_at: created.session.expires_at
+    }
   });
 });
 

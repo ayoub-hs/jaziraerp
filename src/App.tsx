@@ -72,6 +72,7 @@ export default function App() {
   const [isCashierSwitchOpen, setIsCashierSwitchOpen] = useState(false);
   const [needsCashierIdentity, setNeedsCashierIdentity] = useState(false);
   const [isShopInfoLoaded, setIsShopInfoLoaded] = useState(false);
+  const [isAuthStatusLoaded, setIsAuthStatusLoaded] = useState(false);
   const [needsModuleSetup, setNeedsModuleSetup] = useState(false);
   const [pwaUpdateReload, setPwaUpdateReload] = useState<(() => void) | null>(null);
   // Native mobile only: no same-origin server until the cashier saves its URL.
@@ -100,7 +101,7 @@ export default function App() {
       prevSyncStateRef.current = state;
     });
     const unsubAuth = authService.subscribeLockState(setIsLocked);
-    authService.syncStatus();
+    authService.syncStatus().finally(() => setIsAuthStatusLoaded(true));
 
     return () => {
       unsubscribe();
@@ -687,7 +688,13 @@ export default function App() {
 
       {/* First-run module setup */}
       <BusinessPresetWizard
-        isOpen={needsModuleSetup && !isLocked}
+        isOpen={
+          isShopInfoLoaded &&
+          isAuthStatusLoaded &&
+          authService.isConfigured() &&
+          needsModuleSetup &&
+          !isLocked
+        }
         onComplete={() => {
           setNeedsModuleSetup(false);
           loadAllData();

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { X, Shield, KeyRound, Lock, AlertCircle, CheckCircle, RefreshCw } from 'lucide-react';
 import { authService } from '../../services/authService.js';
+import { adoptSetupSession } from '../../services/adminSession.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { DEFAULT_SHOP_NAME } from '../../../shared/branding.js';
 import { getShopInfo } from '../../services/shopInfo.js';
@@ -90,6 +91,9 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
       }
 
       await authService.cacheCredentials(setupPin.trim(), setupPassword.trim());
+      if (data?.token && data?.session) {
+        adoptSetupSession(String(data.token), data.session);
+      }
       setSuccess('Identifiants de sécurité configurés avec succès !');
       setTimeout(() => {
         onSuccess?.();

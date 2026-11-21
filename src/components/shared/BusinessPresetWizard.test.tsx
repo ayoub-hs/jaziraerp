@@ -7,6 +7,13 @@ import { BusinessPresetWizard } from './BusinessPresetWizard.js';
 describe('BusinessPresetWizard', () => {
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem('aljazira_admin_token', 'test-token');
+    localStorage.setItem('aljazira_admin_session', JSON.stringify({
+      role: 'ADMIN',
+      cashier_id: null,
+      name: 'Admin Test',
+      expires_at: new Date(Date.now() + 60_000).toISOString()
+    }));
     vi.restoreAllMocks();
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
@@ -68,6 +75,19 @@ describe('BusinessPresetWizard', () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Impossible d'enregistrer la configuration/i)).toBeTruthy();
+    });
+    expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it('requires an admin session before saving', async () => {
+    localStorage.clear();
+    const onComplete = vi.fn();
+    render(<BusinessPresetWizard isOpen={true} onComplete={onComplete} />);
+
+    fireEvent.click(screen.getByText('Tout activer'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/session administrateur est requise/i)).toBeTruthy();
     });
     expect(onComplete).not.toHaveBeenCalled();
   });

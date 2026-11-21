@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
+import { resetTestDb, app, request, getDb, unauthenticatedRequest } from '../../tests/testApp.js';
 import { hashSecret, verifySecret, getInstallSalt, isValidPinHash } from './auth.js';
 import { cleanupOldSettings } from '../db/index.js';
 
@@ -104,6 +104,9 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.pin_hash).toBeUndefined();
+    expect(typeof res.body.token).toBe('string');
+    expect(res.body.session?.role).toBe('ADMIN');
+    expect(res.body.expires_at).toBeTruthy();
 
     // Verify database state
     const db = getDb();
@@ -238,6 +241,25 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
 
     const failRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auth_failed_attempts'").get();
     expect(failRow?.value).toBe('0');
+  });
+
+  it('setup returns an ADMIN session that can complete module onboarding', async () => {
+    const setup = await request(app)
+      .post('/api/auth/setup')
+      .send({ pin: '4455', password: 'setupMasterKey123' });
+    expect(setup.status).toBe(200);
+    expect(setup.body.token).toBeTruthy();
+
+    const onboarding = await unauthenticatedRequest(app)
+      .put('/api/settings/shop')
+      .set('Authorization', `Bearer ${setup.body.token}`)
+      .send({
+        enabled_modules: ['manufacturing'],
+        business_preset: 'MANUFACTURING',
+        modules_configured: '1'
+      });
+    expect(onboarding.status).toBe(200);
+    expect(JSON.parse(onboarding.body.enabled_modules)).toEqual(['manufacturing']);
   });
 
   it('repairs a legacy configured_hash through first-run setup, not dev credentials', async () => {

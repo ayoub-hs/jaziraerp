@@ -84,6 +84,30 @@ function saveAdminSession(token: string, session: AdminSessionInfo): void {
   emit(session);
 }
 
+/**
+ * Adopts the ADMIN session returned by `POST /api/auth/setup`. First-run setup
+ * must leave the browser authenticated so the module wizard can save from any
+ * authorized client (LAN or loopback).
+ */
+export function adoptSetupSession(
+  token: string,
+  session: {
+    session_id?: string;
+    role?: string;
+    cashier_id?: string | null;
+    name?: string;
+    expires_at?: string;
+  }
+): void {
+  saveAdminSession(token, {
+    session_id: session.session_id,
+    role: session.role === 'CASHIER' ? 'CASHIER' : 'ADMIN',
+    cashier_id: session.cashier_id ?? null,
+    name: session.name || 'Administrateur',
+    expires_at: session.expires_at
+  });
+}
+
 export function clearAdminSession(): void {
   if (typeof localStorage !== 'undefined') {
     try {

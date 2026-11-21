@@ -316,52 +316,13 @@ function parseEnabledModulesInput(value: unknown): EnabledModulesParseResult {
   return { ok: true, modules: normalizeModules(raw) };
 }
 
-const MODULE_ONBOARDING_KEYS = new Set([
-  'enabled_modules',
-  'business_preset',
-  'modules_configured'
-]);
-
-/** True for IPv4/IPv6 loopback addresses (optionally IPv4-mapped). */
-export function isLoopbackAddress(address: string | undefined): boolean {
-  const normalized = String(address || '').trim().toLowerCase().replace(/^::ffff:/, '');
-  return normalized === '127.0.0.1' || normalized === '::1' || normalized === 'localhost';
-}
-
-function isLoopbackRequest(req: Request): boolean {
-  return isLoopbackAddress(req.ip) || isLoopbackAddress(req.socket?.remoteAddress);
-}
-
 /**
- * The first-run wizard has no ADMIN session yet. Until `modules_configured`
- * is '1', allow only the module onboarding keys, and only from the server host
- * itself. A LAN peer must not be able to pre-empt the owner's first-run setup
- * and lock the install into an unintended module set.
+ * Module onboarding writes require an ADMIN session. Fresh installs obtain one
+ * from `POST /api/auth/setup`; existing installs log in with the master
+ * password. Peer IP is not a trust boundary because a same-host reverse proxy
+ * makes every request look like loopback.
  */
 function requireAdminOrModuleOnboarding(req: Request, res: Response, next: NextFunction): void {
-  const db = getDb();
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'modules_configured'").get() as
-    | { value?: string }
-    | undefined;
-
-  if (row?.value === '1') {
-    requireAdmin(req, res, next);
-    return;
-  }
-
-  if (!isLoopbackRequest(req)) {
-    requireAdmin(req, res, next);
-    return;
-  }
-
-  const keys = Object.keys(req.body || {});
-  const isModuleOnboarding =
-    keys.length > 0 && keys.every(key => MODULE_ONBOARDING_KEYS.has(key));
-  if (isModuleOnboarding) {
-    next();
-    return;
-  }
-
   requireAdmin(req, res, next);
 }
 

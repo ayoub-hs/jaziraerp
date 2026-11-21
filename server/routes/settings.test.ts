@@ -5,7 +5,6 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { app, request, resetTestDb, getDb, unauthenticatedRequest } from '../../tests/testApp.js';
 import { cleanupOldSettings } from '../db/index.js';
-import { isLoopbackAddress } from './settings.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -234,23 +233,22 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
     expect(badFlag.status).toBe(400);
   });
 
-  it('recognizes only loopback peers for first-run module onboarding', () => {
-    expect(isLoopbackAddress('127.0.0.1')).toBe(true);
-    expect(isLoopbackAddress('::1')).toBe(true);
-    expect(isLoopbackAddress('::ffff:127.0.0.1')).toBe(true);
-    expect(isLoopbackAddress('localhost')).toBe(true);
-    expect(isLoopbackAddress('192.168.1.44')).toBe(false);
-    expect(isLoopbackAddress('10.0.0.2')).toBe(false);
-    expect(isLoopbackAddress(undefined)).toBe(false);
-  });
-
-  it('b) allows only module onboarding without admin, and locks it after configuration', async () => {
+  it('requires an ADMIN session for module onboarding, including the first run', async () => {
     const before = await unauthenticatedRequest(app)
       .put('/api/settings/shop')
       .send({ shop_name: 'Not yet allowed' });
     expect(before.status).toBe(401);
 
-    const onboarding = await unauthenticatedRequest(app)
+    const onboardingWithoutAdmin = await unauthenticatedRequest(app)
+      .put('/api/settings/shop')
+      .send({
+        enabled_modules: ['manufacturing'],
+        business_preset: 'MANUFACTURING',
+        modules_configured: '1'
+      });
+    expect(onboardingWithoutAdmin.status).toBe(401);
+
+    const onboarding = await request(app)
       .put('/api/settings/shop')
       .send({
         enabled_modules: ['manufacturing'],

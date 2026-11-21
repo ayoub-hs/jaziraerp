@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
   FlaskConical,
   Layers,
+  LogIn,
   RefreshCw,
   ShoppingBag,
   Store,
@@ -18,6 +19,8 @@ import {
   type BusinessPreset,
   type ERPModule
 } from '../../services/modules.js';
+import { AdminLoginModal } from './AdminLoginModal.js';
+import { isAdminAuthenticated, subscribeAdminSession } from '../../services/adminSession.js';
 
 interface BusinessPresetWizardProps {
   isOpen: boolean;
@@ -46,18 +49,29 @@ export const BusinessPresetWizard: React.FC<BusinessPresetWizardProps> = ({
 }) => {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isAdmin, setIsAdmin] = useState(() => isAdminAuthenticated());
+  const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
+
+  useEffect(() => subscribeAdminSession(session => {
+    setIsAdmin(session?.role === 'ADMIN');
+  }), []);
 
   if (!isOpen) return null;
 
   const apply = async (key: string, modules: ERPModule[], preset?: BusinessPreset | '') => {
     if (pending) return;
+    if (!isAdmin) {
+      setError('Une session administrateur est requise pour enregistrer les modules.');
+      setIsAdminLoginOpen(true);
+      return;
+    }
     setPending(key);
     setError(null);
 
     const saved = await saveEnabledModules(modules, preset);
     if (!saved) {
       setPending(null);
-      setError("Impossible d'enregistrer la configuration. Vérifiez que le serveur est accessible, puis réessayez.");
+      setError("Impossible d'enregistrer la configuration. Vérifiez la session administrateur, puis réessayez.");
       return;
     }
 
@@ -94,6 +108,22 @@ export const BusinessPresetWizard: React.FC<BusinessPresetWizardProps> = ({
             <div className="p-3 rounded-xl border border-error/30 bg-error-container/20 text-error text-xs font-semibold flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
+            </div>
+          )}
+
+          {!isAdmin && (
+            <div className="p-3 rounded-xl border border-tertiary/40 bg-tertiary-container/20 text-tertiary text-xs font-semibold flex flex-col sm:flex-row sm:items-center gap-2">
+              <span className="flex-1">
+                Cette étape modifie la configuration de l’installation. Connectez-vous avec le mot de passe administrateur pour l’enregistrer.
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsAdminLoginOpen(true)}
+                className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-tertiary/40 px-3 hover:bg-tertiary/10"
+              >
+                <LogIn className="w-4 h-4" />
+                Connexion administrateur
+              </button>
             </div>
           )}
 
@@ -169,6 +199,16 @@ export const BusinessPresetWizard: React.FC<BusinessPresetWizardProps> = ({
           </p>
         </div>
       </div>
+
+      <AdminLoginModal
+        isOpen={isAdminLoginOpen}
+        onClose={() => setIsAdminLoginOpen(false)}
+        onSuccess={() => {
+          setIsAdmin(true);
+          setIsAdminLoginOpen(false);
+          setError(null);
+        }}
+      />
     </div>
   );
 };
