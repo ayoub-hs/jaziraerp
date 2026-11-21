@@ -57,6 +57,8 @@ import { HeldCartsModal } from '../shared/HeldCartsModal.js';
 import { QuickPriceLookupModal } from '../shared/QuickPriceLookupModal.js';
 import { heldCartsService, type HeldCart, type PriceDiscrepancy } from '../../services/heldCartsService.js';
 import { isModuleEnabled } from '../../services/modules.js';
+import { getEnabledPaymentMethods } from '../../services/paymentMethods.js';
+import type { PaymentMethod } from '../../../shared/paymentMethods.js';
 
 import { scannerService } from '../../services/hardware/scanner.js';
 import { validateBarcode } from '../../utils/barcodeValidator.js';
@@ -329,6 +331,16 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
 
   // Inline Fast Checkout State (OmniPOS Hypermarket Model)
   const [inlinePaymentMode, setInlinePaymentMode] = useState<'CASH' | 'CARD' | 'CREDIT'>('CASH');
+  const enabledPaymentMethods = getEnabledPaymentMethods();
+  const paymentMethodsKey = enabledPaymentMethods.join('|');
+  const hasPaymentMethod = (method: PaymentMethod) => enabledPaymentMethods.includes(method);
+  const hasExtendedTender = (['CHECK', 'TRAITE', 'TRANSFER', 'WALLET'] as const).some(hasPaymentMethod);
+
+  useEffect(() => {
+    if (inlinePaymentMode !== 'CASH' && !hasPaymentMethod(inlinePaymentMode)) {
+      setInlinePaymentMode('CASH');
+    }
+  }, [inlinePaymentMode, paymentMethodsKey]);
   const [cashTenderedInput, setCashTenderedInput] = useState<string>('');
   const [isDirectSubmitting, setIsDirectSubmitting] = useState<boolean>(false);
   const isDirectSubmittingRef = useRef<boolean>(false);
@@ -449,6 +461,10 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   const handleDirectValidateSale = async () => {
     if (isDirectSubmittingRef.current) return;
     if (cart.length === 0) return;
+    if (inlinePaymentMode !== 'CASH' && !hasPaymentMethod(inlinePaymentMode)) {
+      setInlinePaymentMode('CASH');
+      return;
+    }
 
     if (!activeSession || activeSession.status !== 'OPEN') {
       if (onOpenSessionModal) onOpenSessionModal();
@@ -612,10 +628,10 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       } else if (e.key === 'F8') {
         e.preventDefault();
         setInlinePaymentMode('CASH');
-      } else if (e.key === 'F9') {
+      } else if (e.key === 'F9' && hasPaymentMethod('CARD')) {
         e.preventDefault();
         setInlinePaymentMode('CARD');
-      } else if (e.key === 'F10') {
+      } else if (e.key === 'F10' && hasPaymentMethod('CREDIT')) {
         e.preventDefault();
         if (selectedCustomer) {
           setInlinePaymentMode('CREDIT');
@@ -657,6 +673,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     isCreateCustomerOpen,
     selectedCustomer,
     inlinePaymentMode,
+    paymentMethodsKey,
     cashTenderedInput,
     totals.totalTTC,
     activeSession
@@ -1139,17 +1156,19 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
           >
             <strong className="font-mono">[F8]</strong> Espèces
           </button>
-          <button
-            type="button"
-            onClick={() => setInlinePaymentMode('CARD')}
-            className={`px-2 py-0.5 rounded border transition-colors ${
-              inlinePaymentMode === 'CARD'
-                ? 'bg-secondary/20 text-secondary border-secondary font-bold'
-                : 'bg-surface-container-high hover:bg-surface-bright text-on-surface border-surface-container-highest'
-            }`}
-          >
-            <strong className="font-mono">[F9]</strong> Carte
-          </button>
+          {hasPaymentMethod('CARD') && (
+            <button
+              type="button"
+              onClick={() => setInlinePaymentMode('CARD')}
+              className={`px-2 py-0.5 rounded border transition-colors ${
+                inlinePaymentMode === 'CARD'
+                  ? 'bg-secondary/20 text-secondary border-secondary font-bold'
+                  : 'bg-surface-container-high hover:bg-surface-bright text-on-surface border-surface-container-highest'
+              }`}
+            >
+              <strong className="font-mono">[F9]</strong> Carte
+            </button>
+          )}
           <button
             type="button"
             onClick={handleDirectValidateSale}
@@ -2059,54 +2078,60 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
                 <span className="text-[10px] font-semibold">Espèces [F8]</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => setInlinePaymentMode('CARD')}
-                className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all border shadow-xs btn-tactile ${
-                  inlinePaymentMode === 'CARD'
-                    ? 'bg-primary-container text-on-primary-container border-primary font-bold shadow-[0_0_12px_rgba(16,185,129,0.25)]'
-                    : 'bg-surface-container text-on-surface hover:bg-surface-container-high border-surface-container-high'
-                }`}
-              >
-                <CreditCard className="w-4 h-4 mb-0.5 text-secondary" />
-                <span className="text-[10px] font-semibold">Carte [F9]</span>
-              </button>
+              {hasPaymentMethod('CARD') && (
+                <button
+                  type="button"
+                  onClick={() => setInlinePaymentMode('CARD')}
+                  className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all border shadow-xs btn-tactile ${
+                    inlinePaymentMode === 'CARD'
+                      ? 'bg-primary-container text-on-primary-container border-primary font-bold shadow-[0_0_12px_rgba(16,185,129,0.25)]'
+                      : 'bg-surface-container text-on-surface hover:bg-surface-container-high border-surface-container-high'
+                  }`}
+                >
+                  <CreditCard className="w-4 h-4 mb-0.5 text-secondary" />
+                  <span className="text-[10px] font-semibold">Carte [F9]</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (selectedCustomer) {
-                    setInlinePaymentMode('CREDIT');
-                  } else {
-                    setIsCustomerDropdownOpen(true);
-                    customerSearchInputRef.current?.focus();
-                  }
-                }}
-                className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all border shadow-xs btn-tactile ${
-                  inlinePaymentMode === 'CREDIT'
-                    ? 'bg-tertiary-container text-on-tertiary border-tertiary font-bold shadow-[0_0_12px_rgba(245,158,11,0.25)]'
-                    : 'bg-surface-container text-on-surface hover:bg-surface-container-high border-surface-container-high'
-                }`}
-                title={selectedCustomer ? "Vente à crédit sur le compte client [F10]" : "Sélectionner d'abord un client pour le crédit"}
-              >
-                <Wallet className="w-4 h-4 mb-0.5 text-tertiary" />
-                <span className="text-[10px] font-semibold">Crédit [F10]</span>
-              </button>
+              {hasPaymentMethod('CREDIT') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedCustomer) {
+                      setInlinePaymentMode('CREDIT');
+                    } else {
+                      setIsCustomerDropdownOpen(true);
+                      customerSearchInputRef.current?.focus();
+                    }
+                  }}
+                  className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all border shadow-xs btn-tactile ${
+                    inlinePaymentMode === 'CREDIT'
+                      ? 'bg-tertiary-container text-on-tertiary border-tertiary font-bold shadow-[0_0_12px_rgba(245,158,11,0.25)]'
+                      : 'bg-surface-container text-on-surface hover:bg-surface-container-high border-surface-container-high'
+                  }`}
+                  title={selectedCustomer ? "Vente à crédit sur le compte client [F10]" : "Sélectionner d'abord un client pour le crédit"}
+                >
+                  <Wallet className="w-4 h-4 mb-0.5 text-tertiary" />
+                  <span className="text-[10px] font-semibold">Crédit [F10]</span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                aria-label="Chèque/Traite..."
-                onClick={() => {
-                  if (cart.length > 0 && activeSession?.status === 'OPEN') {
-                    setIsCheckoutOpen(true);
-                  }
-                }}
-                className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-surface-container text-on-surface hover:bg-surface-container-high border border-surface-container-high transition-all shadow-xs btn-tactile"
-                title="Ouvrir le formulaire complet pour Chèques, Traites, Virements ou règlements mixtes [F11]"
-              >
-                <FileText className="w-4 h-4 mb-0.5 text-on-surface-variant" />
-                <span className="text-[10px] font-semibold">Chèque/Traite...</span>
-              </button>
+              {hasExtendedTender && (
+                <button
+                  type="button"
+                  aria-label="Chèque/Traite..."
+                  onClick={() => {
+                    if (cart.length > 0 && activeSession?.status === 'OPEN') {
+                      setIsCheckoutOpen(true);
+                    }
+                  }}
+                  className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-surface-container text-on-surface hover:bg-surface-container-high border border-surface-container-high transition-all shadow-xs btn-tactile"
+                  title="Ouvrir le formulaire complet pour Chèques, Traites, Virements ou règlements mixtes [F11]"
+                >
+                  <FileText className="w-4 h-4 mb-0.5 text-on-surface-variant" />
+                  <span className="text-[10px] font-semibold">Chèque/Traite...</span>
+                </button>
+              )}
             </div>
 
             {/* CONDITIONAL TENDER INPUTS BASED ON INLINE PAYMENT MODE */}

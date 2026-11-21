@@ -43,7 +43,8 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       delivery_note_legal_mentions: '',
       document_retention_years: '',
       document_retention_note: '',
-      enabled_modules: expect.any(String)
+      enabled_modules: expect.any(String),
+      enabled_payment_methods: expect.any(String)
     });
   });
 
@@ -86,7 +87,8 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       delivery_note_legal_mentions: '',
       document_retention_years: '',
       document_retention_note: '',
-      enabled_modules: expect.any(String)
+      enabled_modules: expect.any(String),
+      enabled_payment_methods: expect.any(String)
     });
 
     // Verify GET returns the saved data
@@ -117,7 +119,8 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       delivery_note_legal_mentions: '',
       document_retention_years: '',
       document_retention_note: '',
-      enabled_modules: expect.any(String)
+      enabled_modules: expect.any(String),
+      enabled_payment_methods: expect.any(String)
     });
   });
 
@@ -149,6 +152,36 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
     // Rejected writes must not change the stored core-only selection.
     const getRes = await request(app).get('/api/settings/shop');
     expect(getRes.body.enabled_modules).toBe('[]');
+  });
+
+  it('keeps cash enabled and validates payment-method toggles', async () => {
+    const initial = await request(app).get('/api/settings/shop');
+    const initialMethods = JSON.parse(initial.body.enabled_payment_methods) as string[];
+    expect(initialMethods).toContain('CASH');
+    expect(initialMethods.length).toBeGreaterThan(1);
+
+    const card = await request(app)
+      .put('/api/settings/shop')
+      .send({ enabled_payment_methods: ['CARD'] });
+    expect(card.status).toBe(200);
+    expect(JSON.parse(card.body.enabled_payment_methods)).toEqual(['CASH', 'CARD']);
+
+    const cashOnly = await request(app)
+      .put('/api/settings/shop')
+      .send({ enabled_payment_methods: [] });
+    expect(cashOnly.status).toBe(200);
+    expect(JSON.parse(cashOnly.body.enabled_payment_methods)).toEqual(['CASH']);
+
+    const emptyString = await request(app)
+      .put('/api/settings/shop')
+      .send({ enabled_payment_methods: '' });
+    expect(emptyString.status).toBe(200);
+    expect(JSON.parse(emptyString.body.enabled_payment_methods)).toEqual(['CASH']);
+
+    const bad = await request(app)
+      .put('/api/settings/shop')
+      .send({ enabled_payment_methods: ['BITCOIN'] });
+    expect(bad.status).toBe(400);
   });
 
   it('fails closed when a configured install has missing or corrupt modules', async () => {

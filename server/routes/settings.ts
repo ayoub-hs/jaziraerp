@@ -8,6 +8,11 @@ import {
   type ERPModule
 } from '../../shared/modules.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
+import {
+  DEFAULT_ENABLED_PAYMENT_METHODS,
+  normalizeStoredPaymentMethods,
+  parsePaymentMethodsInput
+} from '../../shared/paymentMethods.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
@@ -36,7 +41,8 @@ const MAX_LENGTHS: Record<string, number> = {
   delivery_note_legal_mentions: 1000,
   document_retention_years: 4,
   document_retention_note: 500,
-  enabled_modules: 1000
+  enabled_modules: 1000,
+  enabled_payment_methods: 200
 };
 
 const WHITELIST_KEYS = [
@@ -64,7 +70,8 @@ const WHITELIST_KEYS = [
   'delivery_note_legal_mentions',
   'document_retention_years',
   'document_retention_note',
-  'enabled_modules'
+  'enabled_modules',
+  'enabled_payment_methods'
 ] as const;
 
 export interface ShopSettings {
@@ -93,12 +100,13 @@ export interface ShopSettings {
   document_retention_years: string;
   document_retention_note: string;
   enabled_modules: string;
+  enabled_payment_methods: string;
 }
 
 export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   const rows: any[] = db.prepare(`
     SELECT key, value FROM settings 
-    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'withholding_agent', 'legal_form', 'taxpayer_category', 'tax_residence', 'activity', 'email', 'fiscal_year_start_month', 'vat_regime', 'default_sale_tax_profile_id', 'default_purchase_tax_profile_id', 'receipt_legal_mentions', 'invoice_legal_mentions', 'delivery_note_legal_mentions', 'document_retention_years', 'document_retention_note', 'enabled_modules')
+    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'withholding_agent', 'legal_form', 'taxpayer_category', 'tax_residence', 'activity', 'email', 'fiscal_year_start_month', 'vat_regime', 'default_sale_tax_profile_id', 'default_purchase_tax_profile_id', 'receipt_legal_mentions', 'invoice_legal_mentions', 'delivery_note_legal_mentions', 'document_retention_years', 'document_retention_note', 'enabled_modules', 'enabled_payment_methods')
   `).all();
 
   const settings: ShopSettings = {
@@ -126,7 +134,8 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     delivery_note_legal_mentions: '',
     document_retention_years: '',
     document_retention_note: '',
-    enabled_modules: ''
+    enabled_modules: '',
+    enabled_payment_methods: JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS)
   };
 
   for (const row of rows) {
@@ -152,6 +161,9 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   }
 
   settings.enabled_modules = JSON.stringify(modules);
+  settings.enabled_payment_methods = JSON.stringify(
+    normalizeStoredPaymentMethods(settings.enabled_payment_methods)
+  );
   return settings;
 }
 
@@ -400,6 +412,13 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
           return;
         }
         updates[key] = JSON.stringify(parsed.modules);
+      } else if (key === 'enabled_payment_methods') {
+        const parsed = parsePaymentMethodsInput(val);
+        if (!parsed.ok) {
+          res.status(400).json({ error: parsed.error });
+          return;
+        }
+        updates[key] = JSON.stringify(parsed.methods);
       } else if (key === 'business_preset') {
         if (typeof val !== 'string') {
           res.status(400).json({ error: 'Field "business_preset" must be a string' });

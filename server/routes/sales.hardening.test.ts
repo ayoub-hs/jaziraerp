@@ -92,6 +92,26 @@ describe('Sales hardening (Phase 1)', () => {
     expect(res.body.summary.price_override_delta).toBe(19.998);
   });
 
+  it('rejects tenders disabled in settings while keeping cash available', async () => {
+    const db = seedFixtures();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('enabled_payment_methods', ?)")
+      .run(JSON.stringify(['CASH']));
+
+    const cash = await request(app).post('/api/sales').send(saleBody({ cash_paid: 10 }));
+    expect(cash.status).toBe(201);
+
+    for (const body of [
+      saleBody({ cash_paid: 0, check_paid: 10, check_number: 'CHQ-DISABLED-1' }),
+      saleBody({ cash_paid: 0, card_paid: 10 }),
+      saleBody({ cash_paid: 0, traite_paid: 10, customer_id: 'cust-h', traite_number: 'TRT-DISABLED-1' }),
+      saleBody({ cash_paid: 0, transfer_paid: 10, transfer_reference: 'VIR-DISABLED-1' })
+    ]) {
+      const res = await request(app).post('/api/sales').send(body);
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe('PAYMENT_METHOD_DISABLED');
+    }
+  });
+
   it('S-02 rejects invalid, future and pre-session sale dates', async () => {
     seedFixtures();
 

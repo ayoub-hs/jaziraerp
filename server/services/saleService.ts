@@ -7,6 +7,7 @@ import { ensurePeriodOpen, FiscalPeriodError } from './fiscalPeriodService.js';
 import { calculateContainersNeeded } from '../utils/container.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { validateSalePayment } from '../utils/payments.js';
+import { disabledPaymentMethodError } from './paymentSettingsService.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { completeRequest } from './idempotencyService.js';
 
@@ -437,6 +438,19 @@ export function createSale(db: any, input: CreateSaleInput): CreateSaleResult {
   const creditAmount = payment.credit_amount;
   const traiteAmount = payment.traite_paid;
   const transferAmount = payment.transfer_paid;
+
+  const disabledTender = disabledPaymentMethodError(db, {
+    CASH: cashAmount,
+    CARD: cardAmount,
+    CHECK: checkAmount,
+    TRAITE: traiteAmount,
+    TRANSFER: transferAmount,
+    WALLET: walletAmount,
+    CREDIT: creditAmount
+  });
+  if (disabledTender) {
+    throw new SaleError(400, { error: disabledTender, code: 'PAYMENT_METHOD_DISABLED' });
+  }
 
   // 3. STRICT WALLET VALIDATION (Per User Instruction)
   if (walletAmount > 0) {

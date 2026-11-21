@@ -203,6 +203,28 @@ describe('ShopSettingsPanel', () => {
     expect(disabledOnlineOrdering).toBe(false);
   });
 
+  it('keeps cash forced on and saves disabled payment tenders', async () => {
+    render(<ShopSettingsPanel />);
+
+    await waitFor(() => expect(screen.getByText('Moyens de paiement')).toBeTruthy());
+    const cashInput = screen.getByText('Espèces').closest('label')?.querySelector('input') as HTMLInputElement;
+    expect(cashInput.checked).toBe(true);
+    expect(cashInput.disabled).toBe(true);
+
+    fireEvent.click(screen.getByText('Carte bancaire'));
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => {
+      const putBodies = (global.fetch as any).mock.calls
+        .filter(([url, opts]: any[]) => url.includes('/api/settings/shop') && opts?.method === 'PUT')
+        .map(([, opts]: any[]) => JSON.parse(opts.body));
+      const body = putBodies[putBodies.length - 1];
+      const methods = JSON.parse(body.enabled_payment_methods);
+      expect(methods).toContain('CASH');
+      expect(methods).not.toContain('CARD');
+    });
+  });
+
   it('clears business_preset when a granular toggle makes the selection custom', async () => {
     render(<ShopSettingsPanel />);
 

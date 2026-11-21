@@ -21,6 +21,7 @@ import { useRequestKey } from '../../hooks/useRequestKey.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { NumericInput } from '../shared/NumericInput.js';
+import { getEnabledPaymentMethods } from '../../services/paymentMethods.js';
 
 interface OrderConversionModalProps {
   isOpen: boolean;
@@ -161,6 +162,10 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
 
   if (!isOpen || !order) return null;
 
+  const enabledPaymentMethods = getEnabledPaymentMethods();
+  const walletEnabled = enabledPaymentMethods.includes('WALLET');
+  const creditEnabled = enabledPaymentMethods.includes('CREDIT');
+
   // Remaining quantities drive this delivery leg; the fee is only charged on
   // the first leg.
   const remainingOf = (item: ClientOrderItem) =>
@@ -203,8 +208,8 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
 
   const computedTotal = roundMoney(computedSubtotal + feeForLeg);
   const parsedCash = parseFloat(cashPaid) || 0;
-  const parsedWallet = parseFloat(walletPaid) || 0;
-  const parsedCredit = parseFloat(creditAmount) || 0;
+  const parsedWallet = walletEnabled ? (parseFloat(walletPaid) || 0) : 0;
+  const parsedCredit = creditEnabled ? (parseFloat(creditAmount) || 0) : 0;
   const tenderSum = roundMoney(parsedCash + parsedWallet + parsedCredit);
   const tenderDiff = roundMoney(tenderSum - computedTotal);
   const isTenderBalanced = Math.abs(tenderDiff) < 0.001;
@@ -557,6 +562,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                   </div>
 
                   {/* Wallet */}
+                  {walletEnabled && (
                   <div className={`p-2.5 rounded-xl border ${!order.customer_id ? 'bg-surface-container border-surface-container-highest/40 opacity-50' : 'bg-surface-container-high border-surface-container-highest/60'}`}>
                     <label htmlFor="tender-wallet" className="block font-bold text-on-surface-variant mb-1 flex items-center gap-1.5">
                       <Wallet className="w-3.5 h-3.5 text-blue-400" />
@@ -576,8 +582,10 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                       <span className="text-[10px] text-on-surface-variant mt-0.5 block">Client invité</span>
                     )}
                   </div>
+                  )}
 
                   {/* Credit */}
+                  {creditEnabled && (
                   <div className={`p-2.5 rounded-xl border ${!order.customer_id ? 'bg-surface-container border-surface-container-highest/40 opacity-50' : 'bg-surface-container-high border-surface-container-highest/60'}`}>
                     <label htmlFor="tender-credit" className="block font-bold text-on-surface-variant mb-1 flex items-center gap-1.5">
                       <CreditCard className="w-3.5 h-3.5 text-purple-400" />
@@ -597,6 +605,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                       <span className="text-[10px] text-on-surface-variant mt-0.5 block">Client invité</span>
                     )}
                   </div>
+                  )}
                 </div>
 
                 {/* Tender Balance Indicator */}

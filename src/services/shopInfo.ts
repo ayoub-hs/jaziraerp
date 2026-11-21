@@ -1,5 +1,6 @@
 import { authService } from './authService.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
+import { DEFAULT_ENABLED_PAYMENT_METHODS } from '../../shared/paymentMethods.js';
 
 export interface ShopInfo {
   shop_name: string;
@@ -27,6 +28,7 @@ export interface ShopInfo {
   document_retention_years?: string;
   document_retention_note?: string;
   enabled_modules?: string;
+  enabled_payment_methods?: string;
 }
 
 const STORAGE_KEY = 'aljazira_shop_info';
@@ -54,7 +56,8 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   receipt_legal_mentions: '',
   invoice_legal_mentions: '',
   delivery_note_legal_mentions: '',
-  enabled_modules: ''
+  enabled_modules: '',
+  enabled_payment_methods: JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS)
 };
 
 const shopInfoListeners = new Set<(info: ShopInfo) => void>();
@@ -99,7 +102,8 @@ export function getShopInfo(): ShopInfo {
           receipt_legal_mentions: parsed.receipt_legal_mentions ?? '',
           invoice_legal_mentions: parsed.invoice_legal_mentions ?? '',
           delivery_note_legal_mentions: parsed.delivery_note_legal_mentions ?? '',
-          enabled_modules: parsed.enabled_modules ?? ''
+          enabled_modules: parsed.enabled_modules ?? '',
+          enabled_payment_methods: parsed.enabled_payment_methods ?? JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS)
         };
       }
     } catch {
@@ -137,7 +141,8 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     receipt_legal_mentions: info.receipt_legal_mentions !== undefined ? info.receipt_legal_mentions : current.receipt_legal_mentions,
     invoice_legal_mentions: info.invoice_legal_mentions !== undefined ? info.invoice_legal_mentions : current.invoice_legal_mentions,
     delivery_note_legal_mentions: info.delivery_note_legal_mentions !== undefined ? info.delivery_note_legal_mentions : current.delivery_note_legal_mentions,
-    enabled_modules: info.enabled_modules !== undefined ? info.enabled_modules : current.enabled_modules
+    enabled_modules: info.enabled_modules !== undefined ? info.enabled_modules : current.enabled_modules,
+    enabled_payment_methods: info.enabled_payment_methods !== undefined ? info.enabled_payment_methods : current.enabled_payment_methods
   };
 
   if (typeof localStorage !== 'undefined') {

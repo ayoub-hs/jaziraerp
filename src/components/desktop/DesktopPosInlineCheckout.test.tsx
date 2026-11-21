@@ -98,6 +98,35 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     vi.restoreAllMocks();
   });
 
+  it('hides disabled non-cash inline tenders', () => {
+    localStorage.setItem('aljazira_shop_info', JSON.stringify({
+      shop_name: 'Mon Entreprise',
+      modules_configured: '1',
+      enabled_modules: '[]',
+      enabled_payment_methods: JSON.stringify(['CASH'])
+    }));
+
+    render(
+      <DesktopPos
+        products={dummyProducts}
+        families={[]}
+        customers={[]}
+        containerTypes={[]}
+        activeSession={dummySession}
+        onRefreshData={vi.fn()}
+        onPopDrawer={vi.fn()}
+        onProcessSale={vi.fn()}
+        onPrintReceipt={vi.fn()}
+        onPrintInvoice={vi.fn()}
+      />
+    );
+
+    expect(screen.getAllByText(/Espèces \[F8\]/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Carte \[F9\]/i)).toBeNull();
+    expect(screen.queryByText(/Crédit \[F10\]/i)).toBeNull();
+    expect(screen.queryByText(/Chèque\/Traite/i)).toBeNull();
+  });
+
   it('renders top hardware ribbon with CS300 scale, peripherals, and function key chips', () => {
     render(
       <DesktopPos

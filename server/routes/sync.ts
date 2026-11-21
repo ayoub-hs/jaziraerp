@@ -12,6 +12,7 @@ import { validateSalePayment } from '../utils/payments.js';
 import { requirePastTimestamp } from '../utils/validation.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { findCompletedRequest } from '../services/idempotencyService.js';
+import { disabledPaymentMethodError } from '../services/paymentSettingsService.js';
 
 export const syncRouter = Router();
 
@@ -440,6 +441,20 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         const traiteAmount = payment.traite_paid;
         const transferAmount = payment.transfer_paid;
         const changeGiven = payment.change_given;
+
+        const disabledTender = disabledPaymentMethodError(db, {
+          CASH: cashAmount,
+          CARD: cardAmount,
+          CHECK: checkAmount,
+          TRAITE: traiteAmount,
+          TRANSFER: transferAmount,
+          WALLET: payment.wallet_paid,
+          CREDIT: creditAmount
+        });
+        if (disabledTender) {
+          failSale(disabledTender);
+          return;
+        }
 
         // Credit parity with online sales: unpaid balance requires a customer.
         // Never silently drop the ticket (that would lose the debt record).

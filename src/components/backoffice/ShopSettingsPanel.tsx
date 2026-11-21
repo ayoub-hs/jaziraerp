@@ -16,6 +16,13 @@ import {
   type ERPModule,
   type BusinessPreset
 } from '../../services/modules.js';
+import { getEnabledPaymentMethods } from '../../services/paymentMethods.js';
+import {
+  PAYMENT_METHODS,
+  PAYMENT_METHOD_LABELS,
+  normalizePaymentMethods,
+  type PaymentMethod
+} from '../../../shared/paymentMethods.js';
 
 const PRESET_ICONS: Record<BusinessPreset, React.ComponentType<{ className?: string }>> = {
   STORE: ShoppingBag,
@@ -39,6 +46,7 @@ export const ShopSettingsPanel: React.FC = () => {
   const [defaultRetailMarkup, setDefaultRetailMarkup] = useState('');
   const [defaultWholesaleMarkup, setDefaultWholesaleMarkup] = useState('');
   const [enabledModules, setEnabledModules] = useState<ERPModule[]>(() => getEnabledModules());
+  const [enabledPaymentMethods, setEnabledPaymentMethods] = useState<PaymentMethod[]>(() => getEnabledPaymentMethods());
   const [withholdingAgent, setWithholdingAgent] = useState(false);
   const activePreset = presetForModules(enabledModules);
   const profileLabel = enabledModules.length === 0
@@ -131,6 +139,7 @@ export const ShopSettingsPanel: React.FC = () => {
         // instead of leaving the last rendered (shipped) set in state.
         setCachedShopInfo(data);
         setEnabledModules(getEnabledModules());
+        setEnabledPaymentMethods(getEnabledPaymentMethods());
       }
 
       const settingsRes = await fetch('/api/settings');
@@ -216,6 +225,15 @@ export const ShopSettingsPanel: React.FC = () => {
     }
   };
 
+  const handleTogglePaymentMethod = (method: PaymentMethod) => {
+    if (method === 'CASH' || isLoading || isSaving) return;
+    setEnabledPaymentMethods(prev =>
+      normalizePaymentMethods(
+        prev.includes(method) ? prev.filter(item => item !== method) : [...prev, method]
+      )
+    );
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSavingRef.current || isModuleSavingRef.current) return;
@@ -239,6 +257,7 @@ export const ShopSettingsPanel: React.FC = () => {
         default_wholesale_markup_percent: defaultWholesaleMarkup,
         withholding_agent: withholdingAgent ? '1' : '0',
         enabled_modules: JSON.stringify(enabledModules),
+        enabled_payment_methods: JSON.stringify(enabledPaymentMethods),
         business_preset: activePreset || ''
       };
 
@@ -543,6 +562,46 @@ export const ShopSettingsPanel: React.FC = () => {
               </p>
             </div>
           </label>
+        </div>
+
+        {/* Payment Tenders */}
+        <div className="bg-surface-container-high/60 border border-surface-container-highest/60 rounded-xl p-4 space-y-3">
+          <div className="border-b border-surface-container-highest/60 pb-2">
+            <h2 className="text-sm font-bold text-on-surface">Moyens de paiement</h2>
+            <p className="text-[11px] text-on-surface-variant mt-0.5">
+              Les types désactivés ne sont plus proposés à l'encaissement. Espèces reste toujours actif.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {PAYMENT_METHODS.map(method => {
+              const isCash = method === 'CASH';
+              const checked = isCash || enabledPaymentMethods.includes(method);
+              return (
+                <label
+                  key={method}
+                  className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border transition-colors ${
+                    checked
+                      ? 'bg-surface-container border-primary/30'
+                      : 'bg-surface-container/40 border-surface-container-highest/40 opacity-70'
+                  } ${isCash ? 'cursor-default' : 'cursor-pointer'}`}
+                >
+                  <span className="text-xs font-bold text-on-surface">{PAYMENT_METHOD_LABELS[method]}</span>
+                  <span className="flex items-center gap-2">
+                    {isCash && (
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-primary">Toujours actif</span>
+                    )}
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={isCash || isLoading || isSaving}
+                      onChange={() => handleTogglePaymentMethod(method)}
+                      className="w-4 h-4 text-primary rounded accent-primary disabled:cursor-not-allowed"
+                    />
+                  </span>
+                </label>
+              );
+            })}
+          </div>
         </div>
 
         {/* Shop Name */}
