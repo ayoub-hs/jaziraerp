@@ -12,9 +12,15 @@ import { syncManager, type SyncState } from './services/syncManager.js';
 import { newRequestId } from './services/idempotency.js';
 import { clientDb } from './db/clientDb.js';
 import { Header } from './components/shared/Header.js';
-import { DesktopPos } from './components/desktop/DesktopPos.js';
-import { MobileRegister } from './components/mobile/MobileRegister.js';
-import { Backoffice } from './components/backoffice/Backoffice.js';
+const DesktopPos = React.lazy(() =>
+  import('./components/desktop/DesktopPos.js').then(module => ({ default: module.DesktopPos }))
+);
+const MobileRegister = React.lazy(() =>
+  import('./components/mobile/MobileRegister.js').then(module => ({ default: module.MobileRegister }))
+);
+const Backoffice = React.lazy(() =>
+  import('./components/backoffice/Backoffice.js').then(module => ({ default: module.Backoffice }))
+);
 import { SessionModal } from './components/shared/SessionModal.js';
 import { CashierSwitchModal } from './components/shared/CashierSwitchModal.js';
 import { CashMovementModal } from './components/shared/CashMovementModal.js';
@@ -555,45 +561,71 @@ export default function App() {
       <div className="flex-1 min-h-0 flex overflow-hidden">
         <AppErrorBoundary variant="view" resetKey={currentView}>
           {currentView === 'DESKTOP_POS' && (
-          <DesktopPos
-            products={products}
-            families={families}
-            customers={customers}
-            containerTypes={containerTypes}
-            activeSession={activeSession}
-            onOpenSessionModal={() => {
-              setSessionModalMode('OPEN');
-              setIsSessionModalOpen(true);
-            }}
-            onRefreshData={loadAllData}
-            onPopDrawer={handlePopDrawer}
-            onProcessSale={handleProcessSale}
-            onPrintReceipt={saleId => setPrintReceiptSaleId(saleId)}
-            onPrintInvoice={saleId => setPrintInvoiceSaleId(saleId)}
-            onPrintDeliveryNote={saleId => setPrintDeliveryNoteSaleId(saleId)}
-          />
-        )}
+            <React.Suspense
+              fallback={
+                <div className="flex-1 min-h-0 flex items-center justify-center bg-surface">
+                  <RefreshCw className="w-6 h-6 text-primary animate-spin" />
+                </div>
+              }
+            >
+            <DesktopPos
+              products={products}
+              families={families}
+              customers={customers}
+              containerTypes={containerTypes}
+              activeSession={activeSession}
+              onOpenSessionModal={() => {
+                setSessionModalMode('OPEN');
+                setIsSessionModalOpen(true);
+              }}
+              onRefreshData={loadAllData}
+              onPopDrawer={handlePopDrawer}
+              onProcessSale={handleProcessSale}
+              onPrintReceipt={saleId => setPrintReceiptSaleId(saleId)}
+              onPrintInvoice={saleId => setPrintInvoiceSaleId(saleId)}
+              onPrintDeliveryNote={saleId => setPrintDeliveryNoteSaleId(saleId)}
+            />
+            </React.Suspense>
+          )}
 
-        {currentView === 'MOBILE_REGISTER' && (
-          <MobileRegister
-            products={products}
-            families={families}
-            customers={customers}
-            containerTypes={containerTypes}
-            activeSession={activeSession}
-            onOpenSessionModal={() => {
-              setSessionModalMode('OPEN');
-              setIsSessionModalOpen(true);
-            }}
-            onRefreshData={loadAllData}
-            onProcessSale={handleProcessSale}
-            onPrintReceipt={saleId => setPrintReceiptSaleId(saleId)}
-            onPrintInvoice={saleId => setPrintInvoiceSaleId(saleId)}
-            onPrintDeliveryNote={saleId => setPrintDeliveryNoteSaleId(saleId)}
-          />
-        )}
+          {currentView === 'MOBILE_REGISTER' && (
+            <React.Suspense
+              fallback={
+                <div className="flex-1 min-h-0 flex items-center justify-center bg-surface">
+                  <RefreshCw className="w-6 h-6 text-primary animate-spin" />
+                </div>
+              }
+            >
+            <MobileRegister
+              products={products}
+              families={families}
+              customers={customers}
+              containerTypes={containerTypes}
+              activeSession={activeSession}
+              onOpenSessionModal={() => {
+                setSessionModalMode('OPEN');
+                setIsSessionModalOpen(true);
+              }}
+              onRefreshData={loadAllData}
+              onProcessSale={handleProcessSale}
+              onPrintReceipt={saleId => setPrintReceiptSaleId(saleId)}
+              onPrintInvoice={saleId => setPrintInvoiceSaleId(saleId)}
+              onPrintDeliveryNote={saleId => setPrintDeliveryNoteSaleId(saleId)}
+            />
+            </React.Suspense>
+          )}
 
         {currentView === 'BACKOFFICE' && (
+          <React.Suspense
+            fallback={
+              <div className="flex-1 min-h-0 flex items-center justify-center bg-surface p-6">
+                <div className="text-center space-y-2">
+                  <RefreshCw className="w-6 h-6 text-primary animate-spin mx-auto" />
+                  <p className="text-xs font-semibold text-on-surface-variant">Chargement du back-office…</p>
+                </div>
+              </div>
+            }
+          >
           <div className="flex-1 min-h-0 flex flex-col overflow-y-auto">
             <Backoffice
               products={products}
@@ -607,6 +639,7 @@ export default function App() {
               onPrintDeliveryNote={saleId => setPrintDeliveryNoteSaleId(saleId)}
             />
           </div>
+          </React.Suspense>
         )}
         </AppErrorBoundary>
       </div>
