@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X, Shield, KeyRound, Lock, AlertCircle, CheckCircle, RefreshCw } from 'lucide-react';
 import { authService } from '../../services/authService.js';
 import { adoptSetupSession } from '../../services/adminSession.js';
@@ -37,6 +37,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [success, setSuccess] = useState<string | null>(null);
 
   useBackButton(() => {
@@ -49,6 +50,48 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
       setShopName(getShopInfo().shop_name || DEFAULT_SHOP_NAME);
     }
   }, [isOpen, mode]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousFocus = document.activeElement as HTMLElement | null;
+    const node = dialogRef.current;
+    if (!node) return;
+
+    const focusables = () => Array.from(
+      node.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href]'
+      )
+    ).filter(el => el.offsetParent !== null || el === document.activeElement);
+
+    const firstInput = node.querySelector<HTMLInputElement>('input:not([disabled])');
+    (firstInput || focusables()[0] || node).focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      previousFocus?.focus?.();
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -172,19 +215,28 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-white rounded-xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
+    <div
+      className="fixed inset-0 z-[260] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-credentials-title"
+    >
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        className="bg-surface-container rounded-xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 animate-in fade-in zoom-in-95 duration-150 outline-none"
+      >
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-slate-50/50 shrink-0">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-low/50 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-primary/15 text-primary flex items-center justify-center">
               <Shield className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-slate-900">
+              <h3 id="auth-credentials-title" className="text-sm font-black text-on-surface">
                 {mode === 'SETUP' ? 'Configuration de Sécurité' : 'Paramètres de Sécurité'}
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-on-surface-variant">
                 {mode === 'SETUP'
                   ? 'Configurer le code PIN caisse (4 chiffres) et le mot de passe maître'
                   : 'Modifier votre code PIN caisse ou mot de passe maître'}
@@ -194,7 +246,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-100 transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-high transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -205,35 +257,35 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
           {success ? (
             <div className="text-center py-6 space-y-3">
               <CheckCircle className="w-10 h-10 text-emerald-500 mx-auto" />
-              <h4 className="font-bold text-slate-800 text-sm">{success}</h4>
+              <h4 className="font-bold text-on-surface text-sm">{success}</h4>
             </div>
           ) : mode === 'SETUP' ? (
             <form onSubmit={handleSetupSubmit} className="space-y-4 text-xs">
               {error && (
-                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl flex items-center gap-2">
+                <div className="p-3 bg-error-container/20 border border-error/30 text-error rounded-xl flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{error}</span>
                 </div>
               )}
 
               <div>
-                <label className="block font-bold text-slate-900 mb-1">Nom de l'Entreprise / Boutique</label>
+                <label className="block font-bold text-on-surface mb-1">Nom de l'Entreprise / Boutique</label>
                 <input
                   type="text"
                   required
                   value={shopName}
                   onChange={e => setShopName(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                  className="w-full px-3 py-2 border border-surface-container-highest/60 rounded-xl font-bold text-on-surface bg-surface-container-lowest placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                 />
               </div>
 
-              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3">
-                <span className="font-black text-slate-900 block uppercase tracking-wider text-pos-badge">
+              <div className="p-3.5 bg-surface-container-low rounded-xl border border-surface-container-highest/60 space-y-3">
+                <span className="font-black text-on-surface block uppercase tracking-wider text-pos-badge">
                   1. Code PIN Caisse (4 Chiffres)
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block font-bold text-slate-800 mb-1 text-xs">Code PIN (4 chiffres) *</label>
+                    <label className="block font-bold text-on-surface mb-1 text-xs">Code PIN (4 chiffres) *</label>
                     <input
                       type="password"
                       maxLength={4}
@@ -242,11 +294,11 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                       placeholder="ex. 1234"
                       value={setupPin}
                       onChange={e => setSetupPin(e.target.value.replace(/\D/g, ''))}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-center tracking-widest text-sm font-black text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                      className="w-full px-3 py-2 border border-surface-container-highest/60 rounded-xl font-mono text-center tracking-widest text-sm font-black text-on-surface bg-surface-container-lowest placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-800 mb-1 text-xs">Confirmer le PIN *</label>
+                    <label className="block font-bold text-on-surface mb-1 text-xs">Confirmer le PIN *</label>
                     <input
                       type="password"
                       maxLength={4}
@@ -255,47 +307,47 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                       placeholder="ex. 1234"
                       value={confirmSetupPin}
                       onChange={e => setConfirmSetupPin(e.target.value.replace(/\D/g, ''))}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-center tracking-widest text-sm font-black text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                      className="w-full px-3 py-2 border border-surface-container-highest/60 rounded-xl font-mono text-center tracking-widest text-sm font-black text-on-surface bg-surface-container-lowest placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3">
-                <span className="font-black text-slate-900 block uppercase tracking-wider text-pos-badge">
+              <div className="p-3.5 bg-surface-container-low rounded-xl border border-surface-container-highest/60 space-y-3">
+                <span className="font-black text-on-surface block uppercase tracking-wider text-pos-badge">
                   2. Mot de Passe Maître (Récupération & Admin)
                 </span>
                 <div className="space-y-2">
                   <div>
-                    <label className="block font-bold text-slate-800 mb-1 text-xs">Mot de passe maître *</label>
+                    <label className="block font-bold text-on-surface mb-1 text-xs">Mot de passe maître *</label>
                     <input
                       type="password"
                       required
                       placeholder="Au moins 4 caractères"
                       value={setupPassword}
                       onChange={e => setSetupPassword(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                      className="w-full px-3 py-2 border border-surface-container-highest/60 rounded-xl font-bold text-on-surface bg-surface-container-lowest placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-800 mb-1 text-xs">Confirmer le mot de passe maître *</label>
+                    <label className="block font-bold text-on-surface mb-1 text-xs">Confirmer le mot de passe maître *</label>
                     <input
                       type="password"
                       required
                       placeholder="Ressaisir le mot de passe maître"
                       value={confirmSetupPassword}
                       onChange={e => setConfirmSetupPassword(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                      className="w-full px-3 py-2 border border-surface-container-highest/60 rounded-xl font-bold text-on-surface bg-surface-container-lowest placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                     />
                   </div>
                 </div>
               </div>
 
-              <div className="flex gap-2 pt-2 border-t border-slate-100">
+              <div className="flex gap-2 pt-2 border-t border-surface-container-highest/60">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl"
+                  className="flex-1 py-2.5 bg-surface-container-high hover:bg-surface-bright text-on-surface-variant font-bold rounded-xl"
                 >
                   Annuler
                 </button>
@@ -312,7 +364,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
           ) : (
             <form onSubmit={handleChangeSubmit} className="space-y-4 text-xs">
               {error && (
-                <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl flex items-center gap-2">
+                <div className="p-3 bg-error-container/20 border border-error/30 text-error rounded-xl flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{error}</span>
                 </div>
@@ -320,7 +372,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
 
               {/* Current Credential */}
               <div>
-                <label className="block font-bold text-slate-900 mb-1">
+                <label className="block font-bold text-on-surface mb-1">
                   Code PIN ou mot de passe maître actuel *
                 </label>
                 <input
@@ -329,19 +381,19 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                   placeholder="Saisir le PIN ou mot de passe actuel pour autoriser"
                   value={currentSecret}
                   onChange={e => setCurrentSecret(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                  className="w-full px-3 py-2 border border-surface-container-highest/60 rounded-xl font-bold text-on-surface bg-surface-container-lowest placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                 />
               </div>
 
               {/* Toggle Change Type */}
-              <div className="flex border-b border-slate-200 gap-4 font-bold text-xs">
+              <div className="flex border-b border-surface-container-highest/60 gap-4 font-bold text-xs">
                 <button
                   type="button"
                   onClick={() => setChangeType('PIN')}
                   className={`pb-2 border-b-2 transition-colors ${
                     changeType === 'PIN'
-                      ? 'border-emerald-600 text-emerald-600'
-                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                      ? 'border-emerald-600 text-primary'
+                      : 'border-transparent text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
                   Modifier le Code PIN
@@ -351,8 +403,8 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                   onClick={() => setChangeType('PASSWORD')}
                   className={`pb-2 border-b-2 transition-colors ${
                     changeType === 'PASSWORD'
-                      ? 'border-emerald-600 text-emerald-600'
-                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                      ? 'border-emerald-600 text-primary'
+                      : 'border-transparent text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
                   Modifier le Mot de Passe Maître
@@ -360,9 +412,9 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
               </div>
 
               {changeType === 'PIN' ? (
-                <div className="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200/80">
+                <div className="grid grid-cols-2 gap-2 p-3 bg-surface-container-low rounded-xl border border-surface-container-highest/60">
                   <div>
-                    <label className="block font-bold text-slate-800 mb-1 text-xs">Nouveau code PIN (4 chiffres) *</label>
+                    <label className="block font-bold text-on-surface mb-1 text-xs">Nouveau code PIN (4 chiffres) *</label>
                     <input
                       type="password"
                       maxLength={4}
@@ -371,11 +423,11 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                       placeholder="ex. 5678"
                       value={newPin}
                       onChange={e => setNewPin(e.target.value.replace(/\D/g, ''))}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-center tracking-widest text-sm font-black text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                      className="w-full px-3 py-2 border border-surface-container-highest/60 rounded-xl font-mono text-center tracking-widest text-sm font-black text-on-surface bg-surface-container-lowest placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-800 mb-1 text-xs">Confirmer le nouveau PIN *</label>
+                    <label className="block font-bold text-on-surface mb-1 text-xs">Confirmer le nouveau PIN *</label>
                     <input
                       type="password"
                       maxLength={4}
@@ -384,42 +436,42 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                       placeholder="ex. 5678"
                       value={confirmNewPin}
                       onChange={e => setConfirmNewPin(e.target.value.replace(/\D/g, ''))}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-center tracking-widest text-sm font-black text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                      className="w-full px-3 py-2 border border-surface-container-highest/60 rounded-xl font-mono text-center tracking-widest text-sm font-black text-on-surface bg-surface-container-lowest placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                     />
                   </div>
                 </div>
               ) : (
-                <div className="space-y-2 p-3 bg-slate-50 rounded-xl border border-slate-200/80">
+                <div className="space-y-2 p-3 bg-surface-container-low rounded-xl border border-surface-container-highest/60">
                   <div>
-                    <label className="block font-bold text-slate-800 mb-1 text-xs">Nouveau mot de passe maître *</label>
+                    <label className="block font-bold text-on-surface mb-1 text-xs">Nouveau mot de passe maître *</label>
                     <input
                       type="password"
                       required
                       placeholder="Au moins 4 caractères"
                       value={newPassword}
                       onChange={e => setNewPassword(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                      className="w-full px-3 py-2 border border-surface-container-highest/60 rounded-xl font-bold text-on-surface bg-surface-container-lowest placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                     />
                   </div>
                   <div>
-                    <label className="block font-bold text-slate-800 mb-1 text-xs">Confirmer le nouveau mot de passe *</label>
+                    <label className="block font-bold text-on-surface mb-1 text-xs">Confirmer le nouveau mot de passe *</label>
                     <input
                       type="password"
                       required
                       placeholder="Ressaisir le nouveau mot de passe"
                       value={confirmNewPassword}
                       onChange={e => setConfirmNewPassword(e.target.value)}
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl font-bold text-slate-950 bg-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                      className="w-full px-3 py-2 border border-surface-container-highest/60 rounded-xl font-bold text-on-surface bg-surface-container-lowest placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
                     />
                   </div>
                 </div>
               )}
 
-              <div className="flex gap-2 pt-2 border-t border-slate-100">
+              <div className="flex gap-2 pt-2 border-t border-surface-container-highest/60">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="flex-1 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl"
+                  className="flex-1 py-2.5 bg-surface-container-high hover:bg-surface-bright text-on-surface-variant font-bold rounded-xl"
                 >
                   Annuler
                 </button>

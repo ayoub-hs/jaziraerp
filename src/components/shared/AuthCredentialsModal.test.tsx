@@ -8,7 +8,7 @@ describe('AuthCredentialsModal - Visual Contrast & Setup Inputs', () => {
   beforeEach(() => {
     localStorage.clear();
   });
-  it('renders SETUP mode inputs with explicit high-contrast text-slate-950 styling', () => {
+  it('renders SETUP mode inputs with explicit high-contrast text-on-surface styling', () => {
     render(
       <AuthCredentialsModal
         isOpen={true}
@@ -18,26 +18,27 @@ describe('AuthCredentialsModal - Visual Contrast & Setup Inputs', () => {
     );
 
     // Organization / shop name input
+    expect(screen.getByRole('dialog', { name: /Configuration de Sécurité/i })).toBeTruthy();
     const shopInput = screen.getByDisplayValue('Mon Entreprise');
-    expect(shopInput.className).toContain('text-slate-950');
-    expect(shopInput.className).toContain('bg-white');
+    expect(shopInput.className).toContain('text-on-surface');
+    expect(shopInput.className).toContain('bg-surface-container-lowest');
 
     // PIN inputs
     const pinInputs = screen.getAllByPlaceholderText('ex. 1234');
     expect(pinInputs).toHaveLength(2);
     for (const input of pinInputs) {
-      expect(input.className).toContain('text-slate-950');
-      expect(input.className).toContain('bg-white');
+      expect(input.className).toContain('text-on-surface');
+      expect(input.className).toContain('bg-surface-container-lowest');
     }
 
     // Password inputs
     const passwordInput = screen.getByPlaceholderText('Au moins 4 caractères');
-    expect(passwordInput.className).toContain('text-slate-950');
-    expect(passwordInput.className).toContain('bg-white');
+    expect(passwordInput.className).toContain('text-on-surface');
+    expect(passwordInput.className).toContain('bg-surface-container-lowest');
 
     const confirmPasswordInput = screen.getByPlaceholderText('Ressaisir le mot de passe maître');
-    expect(confirmPasswordInput.className).toContain('text-slate-950');
-    expect(confirmPasswordInput.className).toContain('bg-white');
+    expect(confirmPasswordInput.className).toContain('text-on-surface');
+    expect(confirmPasswordInput.className).toContain('bg-surface-container-lowest');
   });
 
   it('prefills the configured shop name instead of overwriting it with the fallback', () => {
@@ -58,7 +59,7 @@ describe('AuthCredentialsModal - Visual Contrast & Setup Inputs', () => {
     expect(screen.getByDisplayValue('Boutique Test')).toBeTruthy();
   });
 
-  it('renders CHANGE mode inputs with explicit high-contrast text-slate-950 styling', () => {
+  it('renders CHANGE mode inputs with explicit high-contrast text-on-surface styling', () => {
     render(
       <AuthCredentialsModal
         isOpen={true}
@@ -68,14 +69,14 @@ describe('AuthCredentialsModal - Visual Contrast & Setup Inputs', () => {
     );
 
     const secretInput = screen.getByPlaceholderText(/Saisir le PIN ou mot de passe actuel/i);
-    expect(secretInput.className).toContain('text-slate-950');
-    expect(secretInput.className).toContain('bg-white');
+    expect(secretInput.className).toContain('text-on-surface');
+    expect(secretInput.className).toContain('bg-surface-container-lowest');
 
     const newPinInputs = screen.getAllByPlaceholderText('ex. 5678');
     expect(newPinInputs).toHaveLength(2);
     for (const input of newPinInputs) {
-      expect(input.className).toContain('text-slate-950');
-      expect(input.className).toContain('bg-white');
+      expect(input.className).toContain('text-on-surface');
+      expect(input.className).toContain('bg-surface-container-lowest');
     }
   });
 });
