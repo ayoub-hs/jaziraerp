@@ -1,32 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
-import { 
-  ShoppingCart, 
-  Search, 
-  Edit3, 
-  Users, 
-  Camera, 
-  ChevronUp, 
-  X, 
-  Plus, 
-  Minus, 
-  Trash2, 
-  AlertTriangle, 
-  DollarSign, 
-  CheckCircle, 
-  CreditCard, 
-  ArrowRight,
-  RefreshCw,
-  Box,
-  Tag,
+import {
+  ShoppingCart,
+  Search,
+  Edit3,
+  Users,
+  X,
   AlertCircle,
-  RotateCcw,
-  UserPlus,
-  Clock,
-  PauseCircle,
-  MoreHorizontal,
-  Copy,
-  Package
+  CheckCircle
 } from 'lucide-react';
 import type { 
   Product, 
@@ -43,6 +24,9 @@ import { PosCategoryTabs } from '../pos/catalog/PosCategoryTabs.js';
 import { PosFamilyTile } from '../pos/catalog/PosFamilyTile.js';
 import { MobileCatalog } from './MobileCatalog.js';
 import { MobileCartDrawer } from './MobileCartDrawer.js';
+import { MobileLookupTab } from './MobileLookupTab.js';
+import { MobileQuickEditTab } from './MobileQuickEditTab.js';
+import { MobileCustomersTab } from './MobileCustomersTab.js';
 import { useHeldCarts } from '../../hooks/pos/useHeldCarts.js';
 import { usePosScanner } from '../../hooks/pos/usePosScanner.js';
 import {
@@ -766,307 +750,68 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
 
       {/* 2. PRICE LOOKUP TAB */}
       {activeTab === 'LOOKUP' && (
-        <div className="flex-1 p-4 overflow-y-auto space-y-4">
-          <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-surface-container-highest/60">
-            <h2 className="text-sm font-bold text-on-surface mb-2">Price & Aisle Lookup</h2>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-3" />
-                <input
-                  type="text"
-                  placeholder="Scan barcode or type name..."
-                  value={lookupQuery}
-                  onChange={e => handleLookupSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
-                />
-              </div>
-              <button
-                onClick={() => {
-                  setCameraMode('LOOKUP');
-                  setIsCameraOpen(true);
-                }}
-                className="px-3 bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 rounded-xl flex items-center justify-center shrink-0 text-on-surface"
-                title="Scan Barcode with Camera"
-              >
-                <Camera className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          {lookupProduct ? (
-            <div className="bg-surface-container p-5 rounded-2xl shadow-md border border-emerald-500/50 space-y-4">
-              <div className="flex justify-between items-start">
-                <div>
-                  <span className="text-xs font-bold text-on-surface-variant uppercase">
-                    {lookupProduct.category}
-                  </span>
-                  <h3 className="text-lg font-black text-on-surface mt-0.5">
-                    {lookupProduct.name}
-                  </h3>
-                  <p className="text-xs text-on-surface-variant font-mono mt-1">
-                    Barcode: {lookupProduct.barcode || 'N/A'}
-                  </p>
-                </div>
-                {lookupProduct.size_label && (
-                  <span className="bg-surface-container-high text-on-surface text-xs font-extrabold px-2 py-1 rounded-lg">
-                    {lookupProduct.size_label}
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 pt-2">
-                <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60">
-                  <span className="text-xs text-on-surface-variant font-bold uppercase">Prix Détail (TTC)</span>
-                  <div className="text-xl font-black text-emerald-400 font-mono mt-0.5">
-                    {formatMoney(lookupProduct.retail_price)}
-                  </div>
-                </div>
-
-                <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60">
-                  <span className="text-xs text-on-surface-variant font-bold uppercase">Prix Gros (TTC)</span>
-                  <div className="text-xl font-black text-blue-400 font-mono mt-0.5">
-                    {formatMoney(lookupProduct.wholesale_price)}
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60 flex justify-between items-center text-xs">
-                <span className="font-bold text-on-surface">Stock en Rayon / Magasin:</span>
-                <span className={`font-black font-mono px-2 py-0.5 rounded ${
-                  lookupProduct.stock_quantity <= lookupProduct.low_stock_threshold
-                    ? 'bg-amber-500/20 text-amber-300'
-                    : 'bg-emerald-500/20 text-emerald-300'
-                }`}>
-                  {lookupProduct.stock_quantity} {lookupProduct.size_label || 'unités'}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  addProductToCart(lookupProduct);
-                  setActiveTab('REGISTER');
-                  setIsCartDrawerOpen(true);
-                }}
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-colors text-sm"
-              >
-                <Plus className="w-4 h-4" />
-                Ajouter au Panier & Voir Caisse
-              </button>
-            </div>
-          ) : lookupNotFound && lookupQuery ? (
-            <div className="bg-rose-500/10 border-2 border-rose-500/20 p-6 rounded-2xl text-center space-y-2 animate-in fade-in">
-              <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
-              <h3 className="font-bold text-sm text-rose-300">Produit introuvable</h3>
-              <p className="text-xs text-rose-400/90 font-mono">
-                "{lookupQuery}" ne correspond à aucun code-barres ou article du catalogue
-              </p>
-            </div>
-          ) : (
-            <div className="py-16 text-center text-on-surface-variant text-xs">
-              Scan barcode to view product details instantly without touching cart.
-            </div>
-          )}
-        </div>
+        <MobileLookupTab
+          lookupQuery={lookupQuery}
+          onLookupSearch={handleLookupSearch}
+          onOpenCamera={() => {
+            setCameraMode('LOOKUP');
+            setIsCameraOpen(true);
+          }}
+          lookupProduct={lookupProduct}
+          lookupNotFound={lookupNotFound}
+          onAddToCart={product => {
+            addProductToCart(product);
+            setActiveTab('REGISTER');
+            setIsCartDrawerOpen(true);
+          }}
+        />
       )}
 
       {/* 3. QUICK-EDIT TAB */}
       {activeTab === 'QUICK_EDIT' && (
-        <div className="flex-1 p-4 overflow-y-auto space-y-4">
-          <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-surface-container-highest/60">
-            <h2 className="text-sm font-bold text-on-surface mb-2">In-Aisle Price & Stock Quick-Edit</h2>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-3" />
-                <input
-                  type="text"
-                  placeholder="Scan barcode to edit..."
-                  value={editQuery}
-                  onChange={e => handleEditSearch(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-sm border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
-                />
-              </div>
-              <button
-                onClick={() => {
-                  setCameraMode('QUICK_EDIT');
-                  setIsCameraOpen(true);
-                }}
-                className="px-3 bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 rounded-xl flex items-center justify-center shrink-0 text-on-surface"
-                title="Scan Barcode with Camera"
-              >
-                <Camera className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          {editProduct && (
-            <div className="bg-surface-container p-5 rounded-2xl shadow-md border border-surface-container-highest/60 space-y-4">
-              <h3 className="font-bold text-on-surface text-sm">{editProduct.name}</h3>
-
-              <div className="space-y-3">
-                <div>
-                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
-                    Prix Détail (TTC en DT)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.001"
-                    value={editRetailPrice}
-                    onChange={e => setEditRetailPrice(e.target.value)}
-                    className="w-full text-base font-bold font-mono px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
-                    Prix Gros (TTC en DT)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.001"
-                    value={editWholesalePrice}
-                    onChange={e => setEditWholesalePrice(e.target.value)}
-                    className="w-full text-base font-bold font-mono px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-on-surface-variant mb-1">
-                    Stock en Magasin
-                  </label>
-                  <input
-                    type="number"
-                    step="1"
-                    value={editStock}
-                    onChange={e => setEditStock(e.target.value)}
-                    className="w-full text-base font-bold font-mono px-3 py-2 border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
-                  />
-                </div>
-              </div>
-
-              {editSuccessMsg && (
-                <div className="p-2.5 bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 rounded-xl text-xs font-bold flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 shrink-0 text-emerald-400" />
-                  <span>{editSuccessMsg}</span>
-                </div>
-              )}
-
-              {editErrorMsg && (
-                <div className="p-2.5 bg-rose-500/10 text-rose-300 border border-rose-500/20 rounded-xl text-xs font-bold flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
-                  <span>{editErrorMsg}</span>
-                </div>
-              )}
-
-              <button
-                onClick={handleSaveQuickEdit}
-                disabled={isSubmittingQuickEdit}
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-xl shadow text-sm transition-colors"
-              >
-                {isSubmittingQuickEdit ? 'Saving...' : 'Save & Update'}
-              </button>
-            </div>
-          )}
-        </div>
+        <MobileQuickEditTab
+          editQuery={editQuery}
+          onEditSearch={handleEditSearch}
+          onOpenCamera={() => {
+            setCameraMode('QUICK_EDIT');
+            setIsCameraOpen(true);
+          }}
+          editProduct={editProduct}
+          editRetailPrice={editRetailPrice}
+          onRetailPriceChange={setEditRetailPrice}
+          editWholesalePrice={editWholesalePrice}
+          onWholesalePriceChange={setEditWholesalePrice}
+          editStock={editStock}
+          onStockChange={setEditStock}
+          editSuccessMsg={editSuccessMsg}
+          editErrorMsg={editErrorMsg}
+          isSubmitting={isSubmittingQuickEdit}
+          onSave={handleSaveQuickEdit}
+        />
       )}
 
       {/* 4. CUSTOMERS & DEBT TAB */}
       {activeTab === 'CUSTOMERS' && (
-        <div className="flex-1 p-4 overflow-y-auto space-y-4">
-          <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-surface-container-highest/60">
-            <div className="flex items-center justify-between mb-2">
-              <h2 className="text-sm font-bold text-on-surface">Clients & Registre des Dettes</h2>
-              <button
-                onClick={() => setIsCreateCustomerOpen(true)}
-                className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm transition-colors"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>+ Client</span>
-              </button>
-            </div>
-            <div className="relative">
-              <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-3" />
-              <input
-                type="text"
-                placeholder="Rechercher un client..."
-                value={custSearch}
-                onChange={e => setCustSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 text-sm border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2.5">
-            {customers
-              .filter(c => c.name.toLowerCase().includes(custSearch.toLowerCase()))
-              .map(customer => {
-                const hasDebt = (customer.total_debt || 0) > 0;
-                return (
-                  <div
-                    key={customer.id}
-                    className="bg-surface-container p-4 rounded-2xl border border-surface-container-highest/60 shadow-sm space-y-3"
-                  >
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <h3 className="font-bold text-on-surface text-sm">{customer.name}</h3>
-                        <span className="text-xs font-bold text-on-surface-variant uppercase">
-                          Tier: {customer.type}
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-xs text-on-surface-variant block font-semibold">Total Dû:</span>
-                        <span className={`text-base font-black font-mono ${hasDebt ? 'text-amber-400' : 'text-on-surface-variant'}`}>
-                          {formatMoney(customer.total_debt)}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Actions */}
-                    <div className="flex gap-2 pt-2 border-t border-surface-container-highest/60">
-                      <div className="flex-1 flex gap-1">
-                        <input
-                          type="number"
-                          step="0.001"
-                          placeholder="Montant DT"
-                          value={selectedCustDetails?.id === customer.id ? paymentAmount : ''}
-                          onChange={e => {
-                            setSelectedCustDetails(customer);
-                            setPaymentAmount(e.target.value);
-                          }}
-                          className="w-full text-xs font-mono font-bold px-2 py-1.5 border border-surface-container-highest/60 rounded-lg focus:outline-none bg-surface-container-high text-on-surface"
-                        />
-                        <button
-                          disabled={isSubmittingPayment}
-                          onClick={() => handleRecordCustomerPayment(customer)}
-                          className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold px-3 py-1.5 rounded-lg text-xs shrink-0 transition-colors"
-                        >
-                          {isSubmittingPayment && selectedCustDetails?.id === customer.id ? 'Paiement...' : 'Payer (FIFO)'}
-                        </button>
-                      </div>
-
-                      {isModuleEnabled('manufacturing') && (
-                        <button
-                          onClick={() => {
-                            setSelectedCustDetails(customer);
-                            setIsContainerModalOpen(true);
-                          }}
-                          className="bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-bold px-2.5 py-1.5 rounded-lg text-xs shrink-0"
-                        >
-                          Bidons
-                        </button>
-                      )}
-                    </div>
-
-                    {paymentMsg && selectedCustDetails?.id === customer.id && (
-                      <p className="text-xs font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 p-2 rounded-lg">
-                        {paymentMsg}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-          </div>
-        </div>
+        <MobileCustomersTab
+          customers={customers}
+          search={custSearch}
+          onSearchChange={setCustSearch}
+          onCreateCustomer={() => setIsCreateCustomerOpen(true)}
+          manufacturingEnabled={isModuleEnabled('manufacturing')}
+          selectedCustomerDetails={selectedCustDetails}
+          paymentAmount={paymentAmount}
+          onPaymentAmountChange={(customer, amount) => {
+            setSelectedCustDetails(customer);
+            setPaymentAmount(amount);
+          }}
+          isSubmittingPayment={isSubmittingPayment}
+          onRecordPayment={handleRecordCustomerPayment}
+          onOpenContainers={customer => {
+            setSelectedCustDetails(customer);
+            setIsContainerModalOpen(true);
+          }}
+          paymentMessage={paymentMsg}
+        />
       )}
 
       {/* PULL-UP BOTTOM SHEET CART DRAWER */}
