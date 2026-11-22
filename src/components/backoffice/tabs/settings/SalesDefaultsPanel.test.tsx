@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { SalesDefaultsPanel } from './SalesDefaultsPanel.js';
+
+const baseShop = {
+  shop_name: 'Mon Entreprise',
+  default_retail_markup_percent: '30',
+  default_wholesale_markup_percent: '20',
+  enabled_modules: JSON.stringify(['bookshop'])
+};
+
+const generalSettings = {
+  default_delivery_fee: '7.000',
+  service_price_copy_bw: '0.100',
+  service_price_copy_color: '0.500',
+  service_price_print_bw: '0.150',
+  service_price_print_color: '0.600',
+  service_price_plastif: '1.000',
+  service_price_reliure: '2.500'
+};
+
+function installFetch(shop = baseShop) {
+  global.fetch = vi.fn().mockImplementation(async (url: string, opts?: any) => {
+    if (url === '/api/settings/shop' && opts?.method === 'PUT') {
+      return { ok: true, json: async () => ({ ...shop, ...JSON.parse(opts.body) }) };
+    }
+    if (url === '/api/settings/shop') {
+      return { ok: true, json: async () => shop };
+    }
+    if (url === '/api/settings' && opts?.method === 'PUT') {
+      return { ok: true, json: async () => ({ ...generalSettings, ...JSON.parse(opts.body) }) };
+    }
+    if (url === '/api/settings') {
+      return { ok: true, json: async () => generalSettings };
+    }
+    return { ok: true, json: async () => ({}) };
+  }) as any;
+}
+
+describe('SalesDefaultsPanel', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+    installFetch();
+  });
+
+  it('loads margins and service prices from both settings endpoints', async () => {
+    render(<SalesDefaultsPanel />);
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('30')).toBeTruthy();
+      expect(screen.getByDisplayValue('20')).toBeTruthy();
+      expect(screen.getByDisplayValue('7.000')).toBeTruthy();
+      expect(screen.getByDisplayValue('0.100')).toBeTruthy();
+    });
+  });
+
+  it('saves margins to the shop endpoint and prices to the general endpoint', async () => {
+    render(<SalesDefaultsPanel />);
+    await waitFor(() => expect(screen.getByDisplayValue('30')).toBeTruthy());
+
+    fireEvent.change(screen.getByDisplayValue('30'), { target: { value: '35' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => expect(screen.getByText('Tarifs et marges enregistrés.')).toBeTruthy());
+
+    const shopPut = (global.fetch as any).mock.calls.find(([url, opts]: any[]) =>
+      url === '/api/settings/shop' && opts?.method === 'PUT'
+    );
+    expect(JSON.parse(shopPut[1].body)).toEqual({
+      default_retail_markup_percent: '35',
+      default_wholesale_markup_percent: '20'
+    });
+
+    const generalPut = (global.fetch as any).mock.calls.find(([url, opts]: any[]) =>
+      url === '/api/settings' && opts?.method === 'PUT'
+    );
+    expect(JSON.parse(generalPut[1].body)).toMatchObject({
+      default_delivery_fee: '7.000',
+      service_price_copy_bw: '0.100',
+      service_price_reliure: '2.500'
+    });
+  });
+
+  it('hides bookshop prices when the module is disabled', async () => {
+    installFetch({ ...baseShop, enabled_modules: '[]' });
+    render(<SalesDefaultsPanel />);
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Photocopie N&B/i)).toBeNull();
+      expect(screen.getByText(/Activez le module Librairie/i)).toBeTruthy();
+      expect(screen.getByDisplayValue('7.000')).toBeTruthy();
+    });
+  });
+});

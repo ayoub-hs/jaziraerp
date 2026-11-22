@@ -151,7 +151,7 @@ export const BackupSettingsPanel: React.FC = () => {
           </div>
         </div>
         {statusStyle && (
-          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${statusStyle.className}`}>
+          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-pos-badge font-bold border ${statusStyle.className}`}>
             <ShieldCheck className="w-3.5 h-3.5" />
             {statusStyle.label}
           </span>

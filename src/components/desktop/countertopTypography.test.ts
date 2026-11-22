@@ -30,8 +30,17 @@ describe('countertop typography contract', () => {
     for (const relative of [
       'src/components/desktop/DesktopPos.tsx',
       'src/components/shared/CheckoutModal.tsx',
-      'src/components/backoffice/ShopSettingsPanel.tsx',
-      'src/components/shared/BusinessPresetWizard.tsx'
+      'src/components/shared/BusinessPresetWizard.tsx',
+      'src/components/backoffice/tabs/SettingsTab.tsx',
+      'src/components/backoffice/tabs/settings/SettingsSectionCard.tsx',
+      'src/components/backoffice/tabs/settings/SettingsNav.tsx',
+      'src/components/backoffice/tabs/settings/CompanySettingsPanel.tsx',
+      'src/components/backoffice/tabs/settings/DocumentsSettingsPanel.tsx',
+      'src/components/backoffice/tabs/settings/SalesDefaultsPanel.tsx',
+      'src/components/backoffice/tabs/settings/ModulesSettingsPanel.tsx',
+      'src/components/backoffice/tabs/settings/PaymentsSettingsPanel.tsx',
+      'src/components/backoffice/tabs/settings/SecuritySettingsPanel.tsx',
+      'src/components/backoffice/tabs/settings/BackupSettingsPanel.tsx'
     ]) {
       const source = read(relative);
       expect(source, relative).not.toMatch(/text-\[(9|10|11)px\]/);

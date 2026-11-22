@@ -73,12 +73,18 @@ test.describe('Backoffice Inventory, Formulations & Executive Reports', () => {
       ['Grand Livre', 'Grand Livre & Flux Financiers'],
       ['Rapports', 'Rapports Financiers & Opérationnels'],
       ['Sauvegardes', 'Sauvegardes Automatiques Quotidiennes'],
-      ["Paramètres", "Paramètres de l'entreprise"]
+      ['Paramètres', 'Paramètres']
     ];
 
     for (const [tab, heading] of tabs) {
       await page.getByRole('button', { name: tab }).click();
       await expect(page.getByRole('heading', { name: new RegExp(heading) })).toBeVisible({ timeout: 10000 });
     }
+
+    // Settings uses a sub-rail: sections are one click away and the URL keeps
+    // the selected section across a reload.
+    await page.getByRole('button', { name: 'Ventes & tarifs' }).click();
+    await expect(page.getByRole('heading', { name: 'Ventes & tarifs' })).toBeVisible();
+    await expect(page).toHaveURL(/section=sales/);
   });
 });

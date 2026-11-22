@@ -1,0 +1,260 @@
+import React, { useEffect } from 'react';
+import { Calculator, Copy, BookOpen } from 'lucide-react';
+import type { ShopInfo } from '../../../../services/shopInfo.js';
+import { useEnabledModules } from '../../../../hooks/useEnabledModules.js';
+import { useShopSettingsForm } from '../../../../hooks/useShopSettingsForm.js';
+import { SettingsSectionCard } from './SettingsSectionCard.js';
+
+const selectShop = (info: ShopInfo) => ({
+  default_retail_markup_percent: info.default_retail_markup_percent || '',
+  default_wholesale_markup_percent: info.default_wholesale_markup_percent || '',
+  default_delivery_fee: '',
+  service_price_copy_bw: '',
+  service_price_copy_color: '',
+  service_price_print_bw: '',
+  service_price_print_color: '',
+  service_price_plastif: '',
+  service_price_reliure: ''
+});
+
+const selectGeneral = (general: Record<string, string>) => ({
+  default_delivery_fee: general.default_delivery_fee || '',
+  service_price_copy_bw: general.service_price_copy_bw || '',
+  service_price_copy_color: general.service_price_copy_color || '',
+  service_price_print_bw: general.service_price_print_bw || '',
+  service_price_print_color: general.service_price_print_color || '',
+  service_price_plastif: general.service_price_plastif || '',
+  service_price_reliure: general.service_price_reliure || ''
+});
+
+type SalesForm = ReturnType<typeof selectShop> & ReturnType<typeof selectGeneral>;
+
+interface SalesDefaultsPanelProps {
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyChange }) => {
+  const [enabledModules] = useEnabledModules();
+  const { form, update, isLoading, isSaving, status, isDirty, save, reload } =
+    useShopSettingsForm<SalesForm>({
+      selectShop,
+      selectGeneral,
+      successText: 'Tarifs et marges enregistrés.'
+    });
+
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    void save(
+      {
+        default_retail_markup_percent: form.default_retail_markup_percent,
+        default_wholesale_markup_percent: form.default_wholesale_markup_percent
+      },
+      {
+        default_delivery_fee: form.default_delivery_fee,
+        service_price_copy_bw: form.service_price_copy_bw,
+        service_price_copy_color: form.service_price_copy_color,
+        service_price_print_bw: form.service_price_print_bw,
+        service_price_print_color: form.service_price_print_color,
+        service_price_plastif: form.service_price_plastif,
+        service_price_reliure: form.service_price_reliure
+      }
+    );
+  };
+
+  return (
+    <SettingsSectionCard
+      icon={Calculator}
+      title="Ventes & tarifs"
+      description="Marges suggérées, frais de livraison et tarifs des services rapides."
+      status={status}
+      isLoading={isLoading}
+      isSaving={isSaving}
+      isDirty={isDirty}
+      onReload={() => void reload()}
+      onSubmit={handleSubmit}
+    >
+      <div>
+        <h3 className="text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-2">
+          Marges par défaut (%)
+        </h3>
+        <p className="text-pos-badge text-on-surface-variant/70 mb-3">
+          Pourcentages utilisés pour suggérer les prix de vente dans le formulaire de création de
+          produit. Laisser vide si aucune suggestion par défaut.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-on-surface-variant mb-1">
+              Marge détail par défaut (%)
+            </label>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              max="1000"
+              value={form.default_retail_markup_percent}
+              onChange={e => update('default_retail_markup_percent', e.target.value)}
+              placeholder="ex: 30"
+              disabled={isLoading || isSaving}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+            />
+            <p className="text-pos-badge text-on-surface-variant/70 mt-1">Entre 0 et 1000 % (ex: 30 pour 30%).</p>
+          </div>
+          <div>
+            <label className="block text-xs font-bold text-on-surface-variant mb-1">
+              Marge gros par défaut (%)
+            </label>
+            <input
+              type="number"
+              step="0.1"
+              min="0"
+              max="1000"
+              value={form.default_wholesale_markup_percent}
+              onChange={e => update('default_wholesale_markup_percent', e.target.value)}
+              placeholder="ex: 20"
+              disabled={isLoading || isSaving}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+            />
+            <p className="text-pos-badge text-on-surface-variant/70 mt-1">Entre 0 et 1000 % (ex: 20 pour 20%).</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="pt-4 border-t border-surface-container-highest/40 space-y-3">
+        <div className="flex items-center gap-2">
+          <Copy className="w-4 h-4 text-primary" />
+          <h3 className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">
+            Tarifs des Services Rapides & Frais de Livraison
+          </h3>
+        </div>
+        <p className="text-pos-badge text-on-surface-variant/70">
+          Tarifs par défaut configurés pour le module de caisse, copies, reliures et livraisons.
+        </p>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-bold text-on-surface-variant mb-1">
+              Frais de livraison standard (DT)
+            </label>
+            <input
+              type="number"
+              step="0.5"
+              min="0"
+              value={form.default_delivery_fee}
+              onChange={e => update('default_delivery_fee', e.target.value)}
+              placeholder="7.000"
+              disabled={isLoading || isSaving}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+            />
+          </div>
+
+          {enabledModules.includes('bookshop') ? (
+            <>
+              <div>
+                <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                  Photocopie N&B (DT/page)
+                </label>
+                <input
+                  type="number"
+                  step="0.005"
+                  min="0"
+                  value={form.service_price_copy_bw}
+                  onChange={e => update('service_price_copy_bw', e.target.value)}
+                  placeholder="0.100"
+                  disabled={isLoading || isSaving}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                  Photocopie Couleur (DT/page)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={form.service_price_copy_color}
+                  onChange={e => update('service_price_copy_color', e.target.value)}
+                  placeholder="0.500"
+                  disabled={isLoading || isSaving}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                  Impression Document N&B (DT/page)
+                </label>
+                <input
+                  type="number"
+                  step="0.005"
+                  min="0"
+                  value={form.service_price_print_bw}
+                  onChange={e => update('service_price_print_bw', e.target.value)}
+                  placeholder="0.150"
+                  disabled={isLoading || isSaving}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                  Impression Document Couleur (DT/page)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  value={form.service_price_print_color}
+                  onChange={e => update('service_price_print_color', e.target.value)}
+                  placeholder="0.600"
+                  disabled={isLoading || isSaving}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                  Plastification A4 (DT)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={form.service_price_plastif}
+                  onChange={e => update('service_price_plastif', e.target.value)}
+                  placeholder="1.000"
+                  disabled={isLoading || isSaving}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-on-surface-variant mb-1">
+                  Reliure spirale (DT)
+                </label>
+                <input
+                  type="number"
+                  step="0.1"
+                  min="0"
+                  value={form.service_price_reliure}
+                  onChange={e => update('service_price_reliure', e.target.value)}
+                  placeholder="2.500"
+                  disabled={isLoading || isSaving}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
+                />
+              </div>
+            </>
+          ) : (
+            <div className="p-3 bg-surface-container-high rounded-xl border border-surface-container-highest/60 flex items-center gap-2 text-xs text-on-surface-variant">
+              <BookOpen className="w-4 h-4 text-primary shrink-0" />
+              <span>
+                Activez le module Librairie & Services de Copie pour configurer les tarifs de
+                photocopie, impression, plastification et reliure.
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+    </SettingsSectionCard>
+  );
+};

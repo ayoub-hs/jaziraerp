@@ -22,9 +22,18 @@ describe('business-neutral branding contract', () => {
   });
 
   it('does not leak the old shop or city defaults into user-facing settings', () => {
-    const settingsPanel = read('src/components/backoffice/ShopSettingsPanel.tsx');
-    expect(settingsPanel).not.toContain('El May, Djerba');
-    expect(settingsPanel).not.toContain('jazira_backups');
+    const settingsDir = 'src/components/backoffice/tabs/settings';
+    const settingsSources = [
+      'src/components/backoffice/tabs/SettingsTab.tsx',
+      ...fs.readdirSync(path.join(root, settingsDir))
+        .filter(file => file.endsWith('.tsx') && !file.endsWith('.test.tsx'))
+        .map(file => `${settingsDir}/${file}`)
+    ];
+    for (const source of settingsSources) {
+      const contents = read(source);
+      expect(contents, source).not.toContain('El May, Djerba');
+      expect(contents, source).not.toContain('jazira_backups');
+    }
 
     const serverSettings = read('server/routes/settings.ts');
     expect(serverSettings).not.toContain("check_default_city: 'Sfax'");
