@@ -177,6 +177,28 @@ app.get('/api/health/ready', (req, res) => {
   }
 
   try {
+    const settingsDb = getDb();
+    const externalPathRow: any = settingsDb
+      .prepare("SELECT value FROM settings WHERE key = 'external_backup_path'")
+      .get();
+    const target = String(externalPathRow?.value || '').trim();
+    if (!target) {
+      checks.external_backup = 'disabled';
+    } else {
+      const status = backupService.getExternalBackupStatus(target);
+      if (!status.accessible) {
+        checks.external_backup = 'error';
+      } else if (status.newest_age_hours === null) {
+        checks.external_backup = 'missing';
+      } else {
+        checks.external_backup = status.newest_age_hours <= 48 ? 'ok' : 'stale';
+      }
+    }
+  } catch {
+    checks.external_backup = 'error';
+  }
+
+  try {
     const dbPath = process.env.DATABASE_PATH || path.join(process.cwd(), 'data/erp.sqlite');
     if (typeof (fs as any).statfsSync === 'function' && dbPath !== ':memory:') {
       const stats: any = (fs as any).statfsSync(path.dirname(dbPath));
@@ -192,7 +214,7 @@ app.get('/api/health/ready', (req, res) => {
     checks.disk = 'unknown';
   }
 
-  const degraded = Object.values(checks).some(value => value !== 'ok' && value !== 'unknown');
+  const degraded = Object.values(checks).some(value => !['ok', 'unknown', 'disabled'].includes(value));
   res.status(critical ? 503 : 200).json({
     status: critical ? 'down' : degraded ? 'degraded' : 'ok',
     checks,

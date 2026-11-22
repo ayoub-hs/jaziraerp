@@ -137,6 +137,41 @@ export class BackupService {
   }
 
   /**
+   * Read-only freshness check for the off-machine directory. Never returns the
+   * path, so it is safe to expose through the readiness probe.
+   */
+  public getExternalBackupStatus(targetDir: string): {
+    accessible: boolean;
+    newest_age_hours: number | null;
+    count: number;
+  } {
+    const cleanPath = path.resolve(String(targetDir).trim());
+    try {
+      const stat = fs.statSync(cleanPath);
+      if (!stat.isDirectory()) {
+        return { accessible: false, newest_age_hours: null, count: 0 };
+      }
+      const files = fs.readdirSync(cleanPath)
+        .filter(file => file.startsWith('backup-external-') && file.endsWith('.sqlite'));
+      if (files.length === 0) {
+        return { accessible: true, newest_age_hours: null, count: 0 };
+      }
+      let newestMs = 0;
+      for (const file of files) {
+        const fileStat = fs.statSync(path.join(cleanPath, file));
+        if (fileStat.mtimeMs > newestMs) newestMs = fileStat.mtimeMs;
+      }
+      return {
+        accessible: true,
+        newest_age_hours: newestMs > 0 ? (Date.now() - newestMs) / 3_600_000 : null,
+        count: files.length
+      };
+    } catch {
+      return { accessible: false, newest_age_hours: null, count: 0 };
+    }
+  }
+
+  /**
    * Lists all existing backup files sorted by creation date (newest first).
    */
   public listBackups(): BackupMetadata[] {

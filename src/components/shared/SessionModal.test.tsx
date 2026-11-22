@@ -151,6 +151,67 @@ describe('SessionModal Z-Report Thermal Slip', () => {
     expect(printSpy).toHaveBeenCalledTimes(2);
   });
 
+  it('warns when the Z close could not write the external copy', async () => {
+    vi.spyOn(zReportPrinter, 'printZReportThermal').mockResolvedValue({ success: true });
+    global.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/register/counters')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'c-1', name: 'Countertop' }]) });
+      }
+      if (url.includes('/api/register/open-sessions')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([{
+            id: 'ses-100', session_number: 'SES-20261010-0001', counter_name: 'Countertop',
+            opened_at: '2026-10-10T08:00:00Z', opening_cash: 100, expected_cash: 250, status: 'OPEN'
+          }])
+        });
+      }
+      if (url.includes('/api/register/sessions/ses-100')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            id: 'ses-100', session_number: 'SES-20261010-0001', counter_name: 'Countertop',
+            opening_cash: 100, expected_cash: 250, status: 'OPEN'
+          })
+        });
+      }
+      if (url.includes('/api/register/close')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            id: 'ses-100', session_number: 'SES-20261010-0001', counter_name: 'Countertop',
+            opened_at: '2026-10-10T08:00:00Z', closed_at: '2026-10-10T18:00:00Z',
+            opening_cash: 100, expected_cash: 250, counted_cash: 250, difference: 0,
+            status: 'CLOSED', notes: '', movements: [],
+            audit_breakdown: { opening_cash: 100, cash_sales: 150, cash_refunds: 0, cash_in: 0, cash_out: 0, expected_cash: 250 },
+            external_backup: { status: 'FAILED' }
+          })
+        });
+      }
+      return Promise.reject(new Error(`Unhandled URL: ${url}`));
+    });
+
+    render(
+      <SessionModal
+        isOpen={true}
+        onClose={vi.fn()}
+        mode="CLOSE"
+        activeSession={{
+          id: 'ses-100', session_number: 'SES-20261010-0001', counter_name: 'Countertop',
+          opened_at: '2026-10-10T08:00:00Z', opening_cash: 100, expected_cash: 250, status: 'OPEN'
+        } as any}
+        onSessionUpdated={vi.fn()}
+      />
+    );
+
+    await waitFor(() => expect(screen.getByPlaceholderText('0.000')).toBeTruthy());
+    fireEvent.change(screen.getByPlaceholderText('0.000'), { target: { value: '250.000' } });
+    fireEvent.click(screen.getByRole('button', { name: /Clôturer/i }));
+
+    await waitFor(() => expect(screen.getByText(/Copie externe échouée/i)).toBeTruthy());
+    expect(screen.getByText(/La clôture est enregistrée/i)).toBeTruthy();
+  });
+
   it('renders initial opening float breakdown during session close view', async () => {
     render(
       <SessionModal

@@ -68,6 +68,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
 
   // Post-close Z-report display and reprint state
   const [closedReportData, setClosedReportData] = useState<ZReportSessionData | null>(null);
+  const [externalBackup, setExternalBackup] = useState<{ status: 'OK' | 'FAILED' | 'DISABLED'; filename?: string } | null>(null);
   const [xReportData, setXReportData] = useState<ZReportSessionData | null>(null);
   const [printFeedback, setPrintFeedback] = useState<string | null>(null);
   const [isPrintingXReport, setIsPrintingXReport] = useState(false);
@@ -149,6 +150,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
       setIsAddingCounter(false);
       setNewCounterName('');
       setClosedReportData(null);
+      setExternalBackup(null);
       setXReportData(null);
       setPrintFeedback(null);
       setXReportFeedback(null);
@@ -342,6 +344,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
       };
 
       setClosedReportData(zData);
+      setExternalBackup(closed.external_backup || null);
       setAutoCloseSeconds(10);
       onSessionUpdated();
 
@@ -485,6 +488,25 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                   </p>
                 </div>
               </div>
+
+              {externalBackup?.status === 'FAILED' && (
+                <div className="bg-tertiary/10 border border-tertiary/40 rounded-xl p-3 flex items-start gap-2.5 text-xs text-on-surface">
+                  <AlertTriangle className="w-4 h-4 text-tertiary flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold text-tertiary">Copie externe échouée</p>
+                    <p className="text-on-surface-variant mt-0.5">
+                      La clôture est enregistrée, mais l'instantané n'a pas été écrit sur le disque externe.
+                      Vérifiez le montage USB/NAS puis créez une sauvegarde manuelle depuis les Paramètres.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {externalBackup?.status === 'OK' && externalBackup.filename && (
+                <p className="text-[11px] text-primary bg-primary/10 border border-primary/20 rounded-lg px-3 py-2 font-mono break-all">
+                  Copie externe : {externalBackup.filename}
+                </p>
+              )}
 
               {(closedReportData.sync_override || (closedReportData.notes && closedReportData.notes.includes('Clôturer quand même'))) && (
                 <div className="bg-tertiary/10 border border-tertiary/20 rounded-xl p-3 flex items-start gap-2.5 text-on-surface text-xs">

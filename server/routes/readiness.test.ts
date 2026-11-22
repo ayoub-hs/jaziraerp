@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { app, request, resetTestDb } from '../../tests/testApp.js';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
 
 describe('Readiness probe', () => {
   it('reports DB, backup and disk checks without exposing host paths', async () => {
@@ -12,6 +15,41 @@ describe('Readiness probe', () => {
     expect(['ok', 'degraded']).toContain(res.body.status);
     expect(JSON.stringify(res.body)).not.toContain('/home/');
     expect(JSON.stringify(res.body)).not.toContain(process.cwd());
+  });
+
+  it('reports the off-machine backup freshness without exposing its path', async () => {
+    resetTestDb();
+    const db = getDb();
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'erp-ready-external-'));
+    try {
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('external_backup_path', ?)").run(dir);
+
+      let res = await request(app).get('/api/health/ready');
+      expect(res.body.checks.external_backup).toBe('missing');
+      expect(JSON.stringify(res.body)).not.toContain(dir);
+
+      const oldFile = path.join(dir, 'backup-external-2026-01-01_00-00-00.sqlite');
+      fs.writeFileSync(oldFile, 'snapshot');
+      const old = new Date(Date.now() - 72 * 3_600_000);
+      fs.utimesSync(oldFile, old, old);
+      res = await request(app).get('/api/health/ready');
+      expect(res.body.checks.external_backup).toBe('stale');
+
+      const freshFile = path.join(dir, 'backup-external-2026-11-22_00-00-00.sqlite');
+      fs.writeFileSync(freshFile, 'snapshot');
+      res = await request(app).get('/api/health/ready');
+      expect(res.body.checks.external_backup).toBe('ok');
+      expect(JSON.stringify(res.body)).not.toContain(dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('marks the external copy disabled when no path is configured', async () => {
+    resetTestDb();
+    const res = await request(app).get('/api/health/ready');
+    expect(res.body.checks.external_backup).toBe('disabled');
+    expect(['ok', 'degraded']).toContain(res.body.status);
   });
 
   it('keeps the simple health endpoint unchanged', async () => {

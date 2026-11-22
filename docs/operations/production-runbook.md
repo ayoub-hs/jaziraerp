@@ -245,7 +245,11 @@ Rollback:
 - Disk: alert at 20% free; SQLite needs room for WAL, backups and the
   pre-restore snapshot.
 - Backup age: the newest file in `backups/` must be < 24h old; the startup check
-  logs a warning if not.
+  logs a warning if not. `GET /api/health/ready` also reports `external_backup`
+  as `ok`, `stale`, `missing`, `error` or `disabled` without exposing the mount
+  path. A failed Z-close copy is returned in the close response and shown on the
+  Z screen; the close still commits, but treat the warning as an incident and
+  create a manual external backup.
 - Logs: capture stdout/stderr with journald. If using a file, rotate daily and
   keep 14–30 days:
 

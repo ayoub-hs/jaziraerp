@@ -9,6 +9,7 @@ import { completeRequest } from '../services/idempotencyService.js';
 import { requireFinitePositive, requireFiniteNonNegative } from '../utils/validation.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { backupService } from '../services/backupService.js';
 
 export const registerRouter = Router();
 
@@ -361,8 +362,47 @@ const handleCashMovement = (req: Request, res: Response) => {
 registerRouter.post('/movement', handleCashMovement);
 registerRouter.post('/cash-movement', handleCashMovement);
 
+const EXTERNAL_BACKUP_TIMEOUT_MS = 15_000;
+
+/**
+ * Runs the configured off-machine copy after the Z transaction commits. The
+ * close must still succeed when the USB/NAS is missing; the response reports
+ * the copy status so the cashier sees the failure instead of a silent log.
+ */
+async function runZExternalBackup(db: any): Promise<{
+  status: 'OK' | 'FAILED' | 'DISABLED';
+  filename?: string;
+}> {
+  const autoBackupRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auto_backup_on_z_report'").get();
+  const externalPathRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
+  const target = String(externalPathRow?.value || '').trim();
+  if (autoBackupRow?.value !== '1' || !target) return { status: 'DISABLED' };
+
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const result = await Promise.race([
+      backupService.createExternalBackup(target).then(meta => ({ kind: 'OK' as const, meta })),
+      new Promise<{ kind: 'TIMEOUT' }>(resolve => {
+        timer = setTimeout(() => resolve({ kind: 'TIMEOUT' }), EXTERNAL_BACKUP_TIMEOUT_MS);
+      })
+    ]);
+    if (result.kind === 'OK') return { status: 'OK', filename: result.meta.filename };
+    console.warn('[Z-Report Auto Backup] External backup timed out.');
+    return { status: 'FAILED' };
+  } catch (err) {
+    console.warn(
+      '[Z-Report Auto Backup] External backup failed:',
+      err instanceof Error ? err.message : err
+    );
+    return { status: 'FAILED' };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 // POST /api/register/close - close register session with counted cash audit
 registerRouter.post('/close', (req: Request, res: Response) => {
+  void (async () => {
   const { notes = '' } = req.body;
   const session_id = req.body.session_id || req.body.sessionId;
   const counted_cash = req.body.counted_cash !== undefined
@@ -452,19 +492,6 @@ registerRouter.post('/close', (req: Request, res: Response) => {
   const closedSession = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(session_id) as any;
   const movements = db.prepare('SELECT * FROM register_cash_movements WHERE session_id = ? ORDER BY date ASC').all(session_id);
 
-  // Auto-backup on Rapport Z to external disk if enabled
-  try {
-    const autoBackupRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auto_backup_on_z_report'").get();
-    const externalPathRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
-    if (autoBackupRow?.value === '1' && externalPathRow?.value && String(externalPathRow.value).trim().length > 0) {
-      import('../services/backupService.js').then(({ backupService }) => {
-        backupService.createExternalBackup(String(externalPathRow.value).trim()).catch(err => {
-          console.warn('[Z-Report Auto Backup] External backup warning:', err.message);
-        });
-      }).catch(() => {});
-    }
-  } catch {}
-
   const paymentsRow: any = db.prepare(`
     SELECT
       COUNT(*) as sales_count,
@@ -493,10 +520,13 @@ registerRouter.post('/close', (req: Request, res: Response) => {
     }
   });
 
+  const externalBackup = await runZExternalBackup(db);
+
   res.json({
     ...closedSession,
     movements,
     audit_breakdown: cashAudit,
+    external_backup: externalBackup,
     payments: {
       total_sales_ttc: round3(Number(paymentsRow?.total_sales_ttc) || 0),
       cash_paid: round3(Number(paymentsRow?.total_cash_paid) || 0),
@@ -507,6 +537,12 @@ registerRouter.post('/close', (req: Request, res: Response) => {
       wallet_paid: round3(Number(paymentsRow?.total_wallet_paid) || 0),
       credit_amount: round3(Number(paymentsRow?.total_credit_amount) || 0),
       sales_count: Number(paymentsRow?.sales_count) || 0
+    }
+  });
+  })().catch(err => {
+    console.error('[register:close] Unexpected error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: 'Erreur interne lors de la clôture de la session de caisse.' });
     }
   });
 });
