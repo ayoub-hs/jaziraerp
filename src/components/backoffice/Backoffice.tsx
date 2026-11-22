@@ -55,8 +55,8 @@ import type {
 import { formatMoney, formatDate, formatDateTime } from '../../utils/formatters.js';
 import { BackupManager } from './BackupManager.js';
 import { BatchCostBackfillModal } from './BatchCostBackfillModal.js';
-import { CreateSupplierModal } from './CreateSupplierModal.js';
 import { CatalogTab } from './tabs/CatalogTab.js';
+import { SuppliersTab } from './tabs/SuppliersTab.js';
 import { CustomersTab } from './tabs/CustomersTab.js';
 import { MaterialsTab } from './tabs/MaterialsTab.js';
 import { ProductionTab } from './tabs/ProductionTab.js';
@@ -64,16 +64,12 @@ import { ContainersTab } from './tabs/ContainersTab.js';
 import { SessionsTab } from './tabs/SessionsTab.js';
 import { InventoryAdjustmentModal } from './InventoryAdjustmentModal.js';
 import { CreateExpenseModal } from './CreateExpenseModal.js';
-import { CreatePurchaseModal } from './CreatePurchaseModal.js';
 import { ManageCategoriesModal } from './ManageCategoriesModal.js';
 import { ReportsTab } from './ReportsTab.js';
 import { ShopSettingsPanel } from './ShopSettingsPanel.js';
 import { TaxSettingsPanel } from './TaxSettingsPanel.js';
 import { FiscalPeriodsPanel } from './FiscalPeriodsPanel.js';
 import { SalesHistoryTab } from './SalesHistoryTab.js';
-import { PurchaseDetailModal } from './PurchaseDetailModal.js';
-import { SupplierCreditModal } from './SupplierCreditModal.js';
-import { SupplierStatementModal } from './SupplierStatementModal.js';
 import { BatchDetailModal } from './BatchDetailModal.js';
 import { OrdersTab } from './OrdersTab.js';
 import { PreparationSlipModal } from './PreparationSlipModal.js';
@@ -128,7 +124,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     setShopName(info.shop_name || DEFAULT_SHOP_NAME);
   }), []);
   const brandInitial = shopInitial(shopName);
-  const supplierPaymentKey = useRequestKey();
   const [activeTab, setActiveTab] = useState<BackofficeTab>(() => {
     if (typeof window !== 'undefined') {
       return readBackofficeTabFromPath(window.location.pathname) || 'CATALOG';
@@ -221,7 +216,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   const [accountingData, setAccountingData] = useState<any>(null);
 
   // New Creation & Adjustment Modals
-  const [isCreateSupplierOpen, setIsCreateSupplierOpen] = useState(false);
   const [isInventoryAdjustmentOpen, setIsInventoryAdjustmentOpen] = useState(false);
   const [inventoryAdjDefaultType, setInventoryAdjDefaultType] = useState<'PRODUCT' | 'RAW_MATERIAL'>('PRODUCT');
   const [isCreateExpenseOpen, setIsCreateExpenseOpen] = useState(false);
@@ -235,37 +229,22 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   const [isBatchCostModalOpen, setIsBatchCostModalOpen] = useState(false);
 
   // Supplier Payment / Purchase state
-  const [isPurchaseModalOpen, setIsPurchaseModalOpen] = useState(false);
-  const [purchaseDetailId, setPurchaseDetailId] = useState<string | null>(null);
 
   // Customer debt payment & top-up
 
   // Supplier ledger drill-down & debt payment
-  const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
-  const [supplierTickets, setSupplierTickets] = useState<SupplierDebtTicket[]>([]);
-  const [creditSupplier, setCreditSupplier] = useState<Supplier | null>(null);
-  const [statementSupplier, setStatementSupplier] = useState<Supplier | null>(null);
-  const [supplierDebtPayAmount, setSupplierDebtPayAmount] = useState('');
-  const [supplierActionNotice, setSupplierActionNotice] = useState<string | null>(null);
-  const [isPayingSupplierDebt, setIsPayingSupplierDebt] = useState(false);
-  const isPayingSupplierDebtRef = useRef(false);
-  const [selectedPurchaseId, setSelectedPurchaseId] = useState<string | null>(null);
 
   // Batch Wizard state
 
   // Edit states for CRUD modals (Section C)
-  const [supplierToEdit, setSupplierToEdit] = useState<Supplier | null>(null);
 
   // History / Audit states (Section D)
   const [batchDetailId, setBatchDetailId] = useState<string | null>(null);
-  const [purchasesHistory, setPurchasesHistory] = useState<any[]>([]);
   const [expensesHistory, setExpensesHistory] = useState<any[]>([]);
   const [inventoryAdjustments, setInventoryAdjustments] = useState<any[]>([]);
   const [stockMovements, setStockMovements] = useState<any[]>([]);
 
   // Search & Low Stock Filter States (Item 4)
-  const [suppliersSearch, setSuppliersSearch] = useState('');
-  const [purchasesSearch, setPurchasesSearch] = useState('');
   const [expenseSearch, setExpenseSearch] = useState('');
   const [expenseCategoryFilter, setExpenseCategoryFilter] = useState('ALL');
 
@@ -315,20 +294,11 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         if (formRes.ok) setFormulations(await formRes.json());
       }
       if (activeTab === 'SUPPLIERS') {
-        const [supRes, purRes, matRes] = await Promise.all([
+        const [supRes, matRes] = await Promise.all([
           fetch('/api/suppliers'),
-          fetch('/api/purchases'),
           fetch('/api/materials')
         ]);
-        if (supRes.ok) {
-          const loadedSuppliers = await supRes.json();
-          setSuppliers(loadedSuppliers);
-          if (selectedSupplier) {
-            const updated = loadedSuppliers.find((s: Supplier) => s.id === selectedSupplier.id);
-            if (updated) setSelectedSupplier(updated);
-          }
-        }
-        if (purRes.ok) setPurchasesHistory(await purRes.json());
+        if (supRes.ok) setSuppliers(await supRes.json());
         if (matRes.ok) setMaterials(await matRes.json());
       }
       if (activeTab === 'ACCOUNTING') {
@@ -349,84 +319,8 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     }
   };
 
-  const handleSelectSupplierForTickets = async (supplier: Supplier) => {
-    setSelectedSupplier(supplier);
-    setSupplierActionNotice(null);
-    try {
-      const res = await fetch(`/api/suppliers/${supplier.id}/tickets`);
-      if (res.ok) {
-        setSupplierTickets(await res.json());
-      }
-    } catch (err) {
-      console.warn('Failed to load supplier tickets:', err);
-    }
-  };
-
-  const handlePaySupplierDebt = async () => {
-    if (isPayingSupplierDebtRef.current) return;
-    if (!selectedSupplier) return;
-    const amount = parseFloat(supplierDebtPayAmount);
-    if (isNaN(amount) || amount <= 0) return;
-
-    isPayingSupplierDebtRef.current = true;
-    setIsPayingSupplierDebt(true);
-    setSupplierActionNotice(null);
-    try {
-      const clientRequestId = supplierPaymentKey.keyFor(JSON.stringify({
-        supplier_id: selectedSupplier.id,
-        amount
-      }));
-      const res = await fetch(`/api/suppliers/${selectedSupplier.id}/debt/repay`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount, client_request_id: clientRequestId })
-      });
-      if (res.ok) {
-        supplierPaymentKey.clear();
-        setSupplierActionNotice(`Paiement de dette de ${formatMoney(amount)} enregistré pour ${selectedSupplier.name}.`);
-        setSupplierDebtPayAmount('');
-        handleSelectSupplierForTickets(selectedSupplier);
-        const supRes = await fetch('/api/suppliers');
-        if (supRes.ok) {
-          const supList = await supRes.json();
-          setSuppliers(supList);
-          const updated = supList.find((s: Supplier) => s.id === selectedSupplier.id);
-          if (updated) setSelectedSupplier(updated);
-        }
-        onRefreshData();
-      } else {
-        const data = await res.json().catch(() => ({}));
-        setSupplierActionNotice(`Erreur : ${data.error || `Échec du paiement (${res.status})`}`);
-      }
-    } catch (err: any) {
-      console.warn('Supplier debt payment failed:', err);
-      setSupplierActionNotice(`Erreur : ${err.message || 'Échec du paiement'}`);
-    } finally {
-      isPayingSupplierDebtRef.current = false;
-      setIsPayingSupplierDebt(false);
-    }
-  };
-
   // Delete Confirmation State & Handlers
   const { confirmDelete, confirmDeleteModal } = useConfirmDelete();
-
-  const handleDeleteSupplier = (sup: Supplier) => {
-    confirmDelete({
-      title: 'Supprimer le Fournisseur',
-      itemName: sup.name,
-      message: `Êtes-vous sûr de vouloir supprimer le fournisseur "${sup.name}" ? S'il a des factures d'achat ou des dettes ouvertes, il sera désactivé en toute sécurité.`,
-      onConfirm: async () => {
-        const res = await fetch(`/api/suppliers/${sup.id}`, { method: 'DELETE' });
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || 'Échec de la suppression du fournisseur');
-        }
-        if (selectedSupplier?.id === sup.id) setSelectedSupplier(null);
-        onRefreshData();
-        loadBackofficeData();
-      }
-    });
-  };
 
   const handleDeleteExpense = (exp: any) => {
     confirmDelete({
@@ -443,25 +337,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
       }
     });
   };
-
-  const filteredSuppliers = suppliers.filter(s => {
-    if (suppliersSearch.trim()) {
-      const q = suppliersSearch.toLowerCase().trim();
-      if (!s.name?.toLowerCase().includes(q)) return false;
-    }
-    return true;
-  });
-
-  const filteredPurchases = purchasesHistory.filter(p => {
-    if (purchasesSearch.trim()) {
-      const q = purchasesSearch.toLowerCase().trim();
-      const matchSupplier = p.supplier_name?.toLowerCase().includes(q);
-      const matchNumber = p.purchase_number?.toLowerCase().includes(q);
-      const matchInv = (p as any).supplier_invoice_number?.toLowerCase().includes(q);
-      if (!matchSupplier && !matchNumber && !matchInv) return false;
-    }
-    return true;
-  });
 
   const getNavTabClass = (tab: BackofficeTab) =>
     `flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all whitespace-nowrap text-xs font-semibold ${
@@ -746,363 +621,13 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
         {/* 5. SUPPLIERS TAB */}
         {activeTab === 'SUPPLIERS' && (
-          <div className="space-y-6">
-            <div className="flex flex-wrap justify-between items-center gap-3">
-              <div>
-                <h2 className="text-lg font-black text-on-surface">Fournisseurs & Achats</h2>
-                <p className="text-xs text-on-surface-variant">Enregistrer les réceptions d'achats, gérer les fournisseurs et suivre les règlements de dettes</p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => {
-                    setSupplierToEdit(null);
-                    setIsCreateSupplierOpen(true);
-                  }}
-                  className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow transition-colors"
-                >
-                  <Plus className="w-4 h-4" />
-                  + Nouveau Fournisseur
-                </button>
-                <button
-                  onClick={() => setIsPurchaseModalOpen(true)}
-                  className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow transition-colors"
-                >
-                  <Truck className="w-4 h-4 text-emerald-400" />
-                  + Nouvel Achat
-                </button>
-              </div>
-            </div>
-
-            {supplierActionNotice && (
-              <div className="p-3 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold">
-                {supplierActionNotice}
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Supplier Directory */}
-              <div className="lg:col-span-1 bg-surface-container rounded-2xl shadow-sm border border-surface-container-highest/60 p-3 space-y-2 max-h-96 overflow-y-auto">
-                <h3 className="text-xs font-bold text-on-surface-variant uppercase tracking-wide px-1">
-                  Répertoire Fournisseurs
-                </h3>
-                <div className="relative mb-2">
-                  <Search className="w-3.5 h-3.5 text-on-surface-variant/60 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    placeholder="Rechercher fournisseur..."
-                    value={suppliersSearch}
-                    onChange={e => setSuppliersSearch(e.target.value)}
-                    className="w-full pl-8 pr-7 py-1.5 bg-surface-container-high border border-surface-container-highest/60 rounded-xl text-xs text-on-surface placeholder:text-on-surface-variant/60 outline-none focus:ring-2 focus:ring-primary"
-                  />
-                  {suppliersSearch && (
-                    <button
-                      type="button"
-                      onClick={() => setSuppliersSearch('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-on-surface"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-                {filteredSuppliers.map(s => (
-                  <div
-                    key={s.id}
-                    onClick={() => handleSelectSupplierForTickets(s)}
-                    className={`p-3 rounded-xl border cursor-pointer transition-all ${
-                      selectedSupplier?.id === s.id
-                        ? 'border-primary bg-primary/10 shadow-sm'
-                        : 'border-surface-container-highest/60 hover:bg-surface-container-high/60'
-                    }`}
-                  >
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <h4 className="font-bold text-xs text-on-surface">{s.name}</h4>
-                        {s.phone && (
-                          <span className="text-pos-badge font-mono text-on-surface-variant">
-                            {s.phone}
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSupplierToEdit(s);
-                            setIsCreateSupplierOpen(true);
-                          }}
-                          className="p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded-lg transition-colors"
-                          title="Modifier le fournisseur"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleDeleteSupplier(s);
-                          }}
-                          className="p-1 text-on-surface-variant/60 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
-                          title="Supprimer le fournisseur"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex justify-between items-center mt-2 text-pos-badge">
-                      <span className="text-on-surface-variant">{s.address || 'Sans adresse'}</span>
-                      <div className="text-right">
-                        <span className={`font-bold font-mono ${s.total_debt ? 'text-rose-400' : 'text-on-surface-variant'}`}>
-                          Dette : {formatMoney(s.total_debt)}
-                        </span>
-                        {Number(s.credit_balance) > 0 && (
-                          <span className="block font-bold font-mono text-emerald-400">
-                            Crédit : {formatMoney(s.credit_balance)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                {suppliers.length === 0 ? (
-                  <div className="p-4 text-center text-on-surface-variant text-xs">
-                    Aucun fournisseur enregistré. Cliquez sur « + Nouveau Fournisseur » pour en créer un.
-                  </div>
-                ) : filteredSuppliers.length === 0 ? (
-                  <div className="p-6 text-center text-on-surface-variant text-xs">
-                    Aucun résultat pour cette recherche
-                  </div>
-                ) : null}
-              </div>
-
-              {/* Supplier Detail & Debt Ledger */}
-              <div className="lg:col-span-2 bg-surface-container rounded-2xl shadow-sm border border-surface-container-highest/60 p-5 space-y-4">
-                {selectedSupplier ? (
-                  <>
-                    <div className="flex justify-between items-center border-b border-surface-container-highest/60 pb-3">
-                      <div>
-                        <h3 className="text-base font-black text-on-surface">{selectedSupplier.name}</h3>
-                        <p className="text-xs text-on-surface-variant">{selectedSupplier.phone || 'Sans téléphone'} • {selectedSupplier.address || 'Sans adresse'}</p>
-                      </div>
-                      <div className="text-right">
-                        <span className="text-xs text-on-surface-variant block">Total Dette Fournisseur :</span>
-                        <span className="text-lg font-black text-rose-400 font-mono tabular-nums">
-                          {formatMoney(selectedSupplier.total_debt)}
-                        </span>
-                        {Number(selectedSupplier.credit_balance) > 0 && (
-                          <span className="text-xs font-bold text-emerald-400 font-mono block">
-                            Crédit disponible : {formatMoney(selectedSupplier.credit_balance)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setCreditSupplier(selectedSupplier)}
-                        disabled={Number(selectedSupplier.credit_balance) <= 0 || Number(selectedSupplier.total_debt) <= 0}
-                        className="min-h-[40px] px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-emerald-500/20 disabled:opacity-40"
-                      >
-                        <Wallet className="w-3.5 h-3.5" />
-                        Appliquer le crédit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setStatementSupplier(selectedSupplier)}
-                        className="min-h-[40px] px-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60 text-on-surface text-xs font-bold inline-flex items-center gap-1.5 hover:bg-surface-container-highest"
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                        Relevé fournisseur
-                      </button>
-                    </div>
-
-                    {/* FIFO Debt Repayment */}
-                    <div className="bg-rose-950/20 p-3.5 rounded-xl border border-rose-500/30 space-y-2">
-                      <span className="text-xs font-bold text-rose-300 block flex items-center gap-1.5">
-                        <CreditCard className="w-3.5 h-3.5" />
-                        Règlement Dette Fournisseur (FIFO)
-                      </span>
-                      <div className="flex gap-2">
-                        <input
-                          type="number"
-                          step="0.001"
-                          placeholder="Montant DT à payer"
-                          value={supplierDebtPayAmount}
-                          onChange={e => setSupplierDebtPayAmount(e.target.value)}
-                          className="w-full text-xs font-bold font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-lg outline-none focus:ring-2 focus:ring-primary"
-                        />
-                        <button
-                          type="button"
-                          disabled={isPayingSupplierDebt}
-                          onClick={handlePaySupplierDebt}
-                          className="bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold px-4 py-2 rounded-lg text-xs shrink-0 transition-colors shadow-sm"
-                        >
-                          {isPayingSupplierDebt ? 'Paiement en cours...' : 'Payer Fournisseur'}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Open Debt Tickets Table */}
-                    <div className="space-y-2">
-                      <h4 className="text-xs font-bold text-on-surface-variant uppercase tracking-wide">
-                        Billets de Dette Fournisseur en Cours
-                      </h4>
-                      <div className="border border-surface-container-highest/60 rounded-xl max-h-48 overflow-y-auto overflow-x-auto">
-                        <table className="w-full text-left border-collapse text-pos-body min-w-[500px]">
-                          <thead className="sticky top-0 bg-surface-container-high z-10 shadow-xs">
-                            <tr className="bg-surface-container-high border-b border-surface-container-highest/60 font-bold text-on-surface-variant uppercase text-pos-caption">
-                              <th className="py-2.5 px-3">N° Billet</th>
-                              <th className="py-2.5 px-3">Date</th>
-                              <th className="py-2.5 px-3">N° Achat</th>
-                              <th className="py-2.5 px-3 text-right">Total Initial</th>
-                              <th className="py-2.5 px-3 text-right">Reste Dû</th>
-                              <th className="py-2.5 px-3 text-center">Statut</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-surface-container-highest/40">
-                            {supplierTickets.map(t => (
-                              <tr key={t.id} className="hover:bg-surface-container-high/40 transition-colors">
-                                <td className="py-2 px-3 font-mono font-bold text-on-surface">{t.ticket_number}</td>
-                                <td className="py-2 px-3 text-on-surface-variant font-mono text-pos-badge">{formatDate(t.date)}</td>
-                                <td className="py-2 px-3 text-on-surface-variant font-mono text-pos-badge">{(t as any).purchase_number || '—'}</td>
-                                <td className="py-2 px-3 text-right font-mono tabular-nums text-on-surface">{formatMoney(t.total_amount)}</td>
-                                <td className="py-2 px-3 text-right font-mono font-bold text-rose-400 tabular-nums">{formatMoney(t.remaining_amount)}</td>
-                                <td className="py-2 px-3 text-center">
-                                  <span className={`px-1.5 py-0.5 rounded text-pos-badge font-bold ${
-                                    t.status === 'PAID' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
-                                  }`}>
-                                    {t.status}
-                                  </span>
-                                </td>
-                              </tr>
-                            ))}
-                            {supplierTickets.length === 0 && (
-                              <tr>
-                                <td colSpan={6} className="p-4 text-center text-on-surface-variant">
-                                  Aucun billet de dette ouvert pour ce fournisseur.
-                                </td>
-                              </tr>
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <div className="py-24 text-center text-on-surface-variant text-xs">
-                    Sélectionnez un fournisseur à gauche pour consulter son grand livre et enregistrer des paiements.
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Purchase History Table */}
-            <div className="bg-surface-container rounded-2xl shadow-sm border border-surface-container-highest/60 overflow-hidden flex flex-col max-h-[calc(100vh-280px)]">
-              <div className="px-5 py-3.5 border-b border-surface-container-highest/60 bg-surface-container-high flex flex-wrap items-center justify-between gap-3 shrink-0">
-                <div className="flex items-center gap-2">
-                  <Truck className="w-4 h-4 text-emerald-400" />
-                  <h3 className="font-bold text-xs text-on-surface uppercase tracking-wider">
-                    Historique des Achats & Réceptions ({filteredPurchases.length})
-                  </h3>
-                </div>
-                <div className="relative w-64">
-                  <Search className="w-3.5 h-3.5 text-on-surface-variant/60 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    placeholder="Rechercher fournisseur, n°..."
-                    value={purchasesSearch}
-                    onChange={e => setPurchasesSearch(e.target.value)}
-                    className="w-full pl-8 pr-7 py-1.5 bg-surface-container border border-surface-container-highest/60 text-on-surface placeholder:text-on-surface-variant/60 rounded-xl text-xs outline-none focus:ring-2 focus:ring-primary"
-                  />
-                  {purchasesSearch && (
-                    <button
-                      type="button"
-                      onClick={() => setPurchasesSearch('')}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant hover:text-on-surface"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="overflow-x-auto overflow-y-auto flex-1">
-                <table className="w-full text-left text-pos-body border-collapse min-w-[700px]">
-                  <thead className="sticky top-0 bg-surface-container-high z-10 shadow-xs">
-                    <tr className="bg-surface-container-high border-b border-surface-container-highest/60 text-on-surface-variant font-bold text-pos-caption uppercase">
-                      <th className="py-2.5 px-3">N° Achat</th>
-                      <th className="py-2.5 px-3">Date</th>
-                      <th className="py-2.5 px-3">Fournisseur</th>
-                      <th className="py-2.5 px-3 text-center">Articles</th>
-                      <th className="py-2.5 px-3 text-right">Total TTC</th>
-                      <th className="py-2.5 px-3 text-right">Payé</th>
-                      <th className="py-2.5 px-3 text-right">Dette Ajoutée</th>
-                      <th className="py-2.5 px-3 text-center">Statut</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-surface-container-highest/40">
-                    {filteredPurchases.map(p => (
-                      <tr
-                        key={p.id}
-                        className="hover:bg-surface-container-high/40 transition-colors cursor-pointer"
-                        onClick={() => setPurchaseDetailId(p.id)}
-                        title="Voir le détail de l'achat"
-                      >
-                        <td className="py-2 px-3 font-mono font-bold text-on-surface">{p.purchase_number}</td>
-                        <td className="py-2 px-3 text-on-surface-variant font-mono text-pos-badge">{formatDate(p.date)}</td>
-                        <td className="py-2 px-3 font-bold text-on-surface">{p.supplier_name}</td>
-                        <td className="py-2 px-3 text-center font-mono font-semibold tabular-nums text-on-surface">{p.item_count || 1}</td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-on-surface tabular-nums">{formatMoney(p.total_amount)}</td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-emerald-400 tabular-nums">{formatMoney(p.cash_paid)}</td>
-                        <td className="py-2 px-3 text-right font-mono font-bold text-rose-400 tabular-nums">{formatMoney(p.debt_amount)}</td>
-                        <td className="py-2 px-3 text-center">
-                          <span className={`px-2 py-0.5 rounded text-pos-badge font-bold ${
-                            p.payment_status === 'PAID' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
-                          }`}>
-                            {p.payment_status}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                    {purchasesHistory.length === 0 ? (
-                      <tr>
-                        <td colSpan={8} className="p-8 text-center text-on-surface-variant">
-                          Aucun achat enregistré. Cliquez sur « + Nouvel Achat » ci-dessus pour saisir une facture.
-                        </td>
-                      </tr>
-                    ) : filteredPurchases.length === 0 ? (
-                      <tr>
-                        <td colSpan={8} className="p-8 text-center text-on-surface-variant">
-                          Aucun résultat pour cette recherche
-                        </td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* New Purchase Modal */}
-            <CreatePurchaseModal
-              isOpen={isPurchaseModalOpen}
-              onClose={() => setIsPurchaseModalOpen(false)}
-              onSuccess={() => {
-                loadBackofficeData();
-                onRefreshData();
-              }}
-              suppliers={suppliers}
-              materials={materials}
-              products={products}
-              initialSupplierId={selectedSupplier?.id}
-            />
-
-            {/* Purchase Detail Modal (row click) */}
-            <PurchaseDetailModal
-              isOpen={Boolean(purchaseDetailId)}
-              onClose={() => setPurchaseDetailId(null)}
-              purchaseId={purchaseDetailId}
-            />
-          </div>
+          <SuppliersTab
+            suppliers={suppliers}
+            products={products}
+            materials={materials}
+            onRefreshData={onRefreshData}
+            onRefresh={loadBackofficeData}
+          />
         )}
 
         {/* 6. CONTAINERS TAB */}
@@ -1591,20 +1116,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         }}
       />
 
-      {/* 5. Create Supplier Modal */}
-      <CreateSupplierModal
-        isOpen={isCreateSupplierOpen}
-        onClose={() => {
-          setIsCreateSupplierOpen(false);
-          setSupplierToEdit(null);
-        }}
-        onSuccess={() => {
-          onRefreshData();
-          loadBackofficeData();
-        }}
-        supplierToEdit={supplierToEdit}
-      />
-
       {/* 7. Inventory Stock Adjustment Modal */}
       <InventoryAdjustmentModal
         isOpen={isInventoryAdjustmentOpen}
@@ -1679,37 +1190,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         onPrintDeliveryNote={onPrintDeliveryNote}
       />
 
-      <SupplierCreditModal
-        isOpen={Boolean(creditSupplier)}
-        supplier={creditSupplier}
-        onClose={() => setCreditSupplier(null)}
-        onApplied={() => {
-          const supplier = creditSupplier;
-          if (!supplier) return;
-          void (async () => {
-            try {
-              const supRes = await fetch('/api/suppliers');
-              if (supRes.ok) {
-                const list = await supRes.json();
-                setSuppliers(list);
-                const updated = list.find((s: Supplier) => s.id === supplier.id);
-                if (updated) setSelectedSupplier(updated);
-              }
-              const ticketRes = await fetch(`/api/suppliers/${supplier.id}/tickets`);
-              if (ticketRes.ok) setSupplierTickets(await ticketRes.json());
-              onRefreshData();
-            } catch {
-              // The modal already shows the server error; keep the last list.
-            }
-          })();
-        }}
-      />
-
-      <SupplierStatementModal
-        isOpen={Boolean(statementSupplier)}
-        supplierId={statementSupplier?.id || null}
-        onClose={() => setStatementSupplier(null)}
-      />
     </div>
   );
 };
