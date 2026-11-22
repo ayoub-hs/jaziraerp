@@ -41,6 +41,8 @@ import { calculateCartTotals, getProductPackPrice, calculateContainersNeeded, re
 import { filterPosProducts, groupPosFamilies } from '../../utils/posCatalog.js';
 import { PosCategoryTabs } from '../pos/catalog/PosCategoryTabs.js';
 import { PosFamilyTile } from '../pos/catalog/PosFamilyTile.js';
+import { MobileCatalog } from './MobileCatalog.js';
+import { MobileCartDrawer } from './MobileCartDrawer.js';
 import { useHeldCarts } from '../../hooks/pos/useHeldCarts.js';
 import { usePosScanner } from '../../hooks/pos/usePosScanner.js';
 import {
@@ -367,6 +369,34 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
 
   const handleUpdateQuantity = (cartItemId: string, newQty: number) => {
     setCart(prev => updateCartItemQuantity(prev, cartItemId, newQty));
+  };
+
+  const handleRemoveItem = (cartItemId: string) => {
+    setCart(prev => removeCartItem(prev, cartItemId));
+  };
+
+  const handleChangePack = (cartItemId: string, packSize: PackSize | null) => {
+    setCart(prev => prev.map(item => {
+      if (item.cart_item_id !== cartItemId) return item;
+      const product = item.product_id ? products.find(p => p.id === item.product_id) : undefined;
+      if (!product) return item;
+      if (!packSize) {
+        return {
+          ...item,
+          pack_multiplier: 1,
+          selected_pack_size_id: undefined,
+          pack_label: undefined,
+          unit_price: getProductPackPrice(product, selectedCustomer, null, 1)
+        };
+      }
+      return {
+        ...item,
+        pack_multiplier: packSize.multiplier,
+        selected_pack_size_id: packSize.id,
+        pack_label: packSize.pack_label,
+        unit_price: getProductPackPrice(product, selectedCustomer, packSize, packSize.multiplier)
+      };
+    }));
   };
 
   // Filter products for Register tab
@@ -704,192 +734,34 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
 
       {/* 1. REGISTER TAB */}
       {activeTab === 'REGISTER' && (
-        <div className="flex-1 flex flex-col overflow-hidden">
-          {/* Top Filter Bar */}
-          <div className="p-3 bg-surface-container border-b border-surface-container-highest/60 space-y-2">
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-2.5" />
-                <input
-                  type="text"
-                  placeholder="Rechercher des produits..."
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  onKeyDown={handleSearchKeyDown}
-                  data-scanner-input="true"
-                  className="w-full pl-9 pr-3 py-1.5 text-xs border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
-                />
-              </div>
-              <button
-                onClick={() => {
-                  setCameraMode('REGISTER');
-                  setIsCameraOpen(true);
-                }}
-                className="px-2.5 py-1.5 bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 rounded-xl flex items-center justify-center shrink-0 text-on-surface min-h-[44px] min-w-[44px]"
-                title="Scanner code-barres caméra"
-              >
-                <Camera className="w-4 h-4" />
-              </button>
-              {isModuleEnabled('bookshop') && (
-                <button
-                  onClick={() => setIsQuickCopyOpen(true)}
-                  className="px-2.5 py-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 text-indigo-400 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
-                  title="Photocopies & Tirages"
-                >
-                  <Copy className="w-4 h-4" />
-                </button>
-              )}
-              <button
-                onClick={() => setIsSchoolBundleOpen(true)}
-                className="px-2.5 py-1.5 bg-surface-container hover:bg-surface-container-high border border-surface-container-highest/60 text-primary rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
-                title="Packs & Lots Promotionnels"
-              >
-                <Package className="w-4 h-4" />
-              </button>
-              <button
-                onClick={() => setIsQuickAddOpen(true)}
-                className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
-                title="Quick-add uncataloged product"
-              >
-                <Tag className="w-4 h-4 text-emerald-400" />
-              </button>
-              <button
-                onClick={() => setIsRefundOpen(true)}
-                className="px-2.5 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-400 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
-                title="Remboursement / Retour"
-              >
-                <RotateCcw className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Customer Selector & Quick Add Customer Row */}
-            <div className="flex items-center gap-2">
-              <div className="flex-1 relative">
-                <select
-                  value={selectedCustomer?.id || ''}
-                  onChange={e => {
-                    const c = customers.find(c => c.id === e.target.value) || null;
-                    setSelectedCustomer(c);
-                  }}
-                  className="w-full text-xs font-semibold px-2.5 py-1.5 border border-surface-container-highest/60 rounded-xl bg-surface-container-high text-on-surface focus:ring-2 focus:ring-emerald-500 focus:outline-none truncate"
-                >
-                  <option value="">Client : Passager (Comptant)</option>
-                  {customers.map(c => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.total_debt && c.total_debt > 0 ? `(Dette: ${c.total_debt.toFixed(1)} DT)` : ''} [{c.type}]
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <button
-                onClick={() => setIsCreateCustomerOpen(true)}
-                className="px-2.5 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 rounded-xl text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"
-                title="Créer un nouveau client"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>+ Client</span>
-              </button>
-            </div>
-
-            {/* Category Pills */}
-            <PosCategoryTabs
-              categories={categories}
-              selected={selectedCategory}
-              onSelect={setSelectedCategory}
-              variant="mobile"
-            />
-          </div>
-
-          {/* Product Grid Grouped by Family */}
-          <div
-            className="flex-1 p-3 overflow-y-auto grid grid-cols-2 gap-2 content-start"
-            style={{ paddingBottom: 'calc(var(--nav-h) + var(--sab) + 80px)' }}
-          >
-            {familyGroups.map(group => (
-              <PosFamilyTile
-                key={group.familyKey}
-                group={group}
-                variant="mobile"
-                onSelect={handleFamilyTileClick}
-              />
-            ))}
-
-            {familyGroups.length === 0 && (
-              <div className="col-span-full py-16 text-center text-slate-600 text-xs">
-                Aucun produit trouvé.
-              </div>
-            )}
-          </div>
-
-          {/* Floating Camera Barcode Scan FAB */}
-          <button
-            onClick={() => {
-              setCameraMode('REGISTER');
-              setIsCameraOpen(true);
-            }}
-            className="absolute right-4 z-20 bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white p-3.5 rounded-full shadow-2xl flex items-center justify-center transition-all border-2 border-white"
-            style={{
-              bottom: cart.length > 0
-                ? 'calc(var(--nav-h) + var(--sab) + 76px)'
-                : 'calc(var(--nav-h) + var(--sab) + 8px)'
-            }}
-            title="Scanner code-barres caméra"
-          >
-            <Camera className="w-5 h-5" />
-          </button>
-
-          {/* Sticky Bottom Cart Pill (Tap to open full sheet) */}
-          {cart.length > 0 && (
-            <div
-              onClick={() => setIsCartDrawerOpen(true)}
-              className="absolute inset-x-3 min-h-[60px] bg-slate-900 text-white p-3.5 rounded-2xl shadow-xl flex items-center justify-between cursor-pointer active:scale-[0.99] transition-transform z-20"
-              style={{
-                bottom: 'calc(var(--nav-h) + var(--sab) + 8px)'
-              }}
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-emerald-700 flex items-center justify-center font-bold text-xs">
-                  {totals.totalPieces}
-                </div>
-                <div>
-                  <span className="text-xs font-bold block">
-                    {totals.itemCount} article(s) au panier
-                  </span>
-                  <span className="text-xs text-slate-400">Appuyer pour voir & encaisser</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-base font-black text-emerald-400 font-mono">
-                  {formatMoney(totals.totalTTC)}
-                </span>
-                <ChevronUp className="w-5 h-5 text-slate-400" />
-              </div>
-            </div>
-          )}
-
-          {cart.length === 0 && heldCartCount > 0 && (
-            <div
-              onClick={() => setIsHeldCartsModalOpen(true)}
-              className="absolute inset-x-3 min-h-[60px] bg-amber-500 hover:bg-amber-600 text-slate-950 p-3.5 rounded-2xl shadow-xl flex items-center justify-between cursor-pointer active:scale-[0.99] transition-transform z-20 font-bold"
-              style={{
-                bottom: 'calc(var(--nav-h) + var(--sab) + 8px)'
-              }}
-            >
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-900 text-white flex items-center justify-center font-bold text-xs">
-                  {heldCartCount}
-                </div>
-                <div>
-                  <span className="text-xs font-bold block">
-                    {heldCartCount} panier(s) en attente
-                  </span>
-                  <span className="text-xs text-amber-950/80">Appuyer pour reprendre un panier</span>
-                </div>
-              </div>
-              <Clock className="w-5 h-5 text-slate-950" />
-            </div>
-          )}
-        </div>
+        <MobileCatalog
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onSearchKeyDown={handleSearchKeyDown}
+          onOpenCamera={() => {
+            setCameraMode('REGISTER');
+            setIsCameraOpen(true);
+          }}
+          bookshopEnabled={isModuleEnabled('bookshop')}
+          onOpenCopies={() => setIsQuickCopyOpen(true)}
+          onOpenPacks={() => setIsSchoolBundleOpen(true)}
+          onOpenQuickAdd={() => setIsQuickAddOpen(true)}
+          onOpenRefunds={() => setIsRefundOpen(true)}
+          customers={customers}
+          selectedCustomer={selectedCustomer}
+          onSelectCustomer={setSelectedCustomer}
+          onCreateCustomer={() => setIsCreateCustomerOpen(true)}
+          categories={categories}
+          selectedCategory={selectedCategory}
+          onSelectCategory={setSelectedCategory}
+          familyGroups={familyGroups}
+          onSelectFamily={handleFamilyTileClick}
+          cartLength={cart.length}
+          totals={totals}
+          heldCartCount={heldCartCount}
+          onOpenCart={() => setIsCartDrawerOpen(true)}
+          onOpenHeldCarts={() => setIsHeldCartsModalOpen(true)}
+        />
       )}
 
       {/* 2. PRICE LOOKUP TAB */}
@@ -1198,380 +1070,42 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
       )}
 
       {/* PULL-UP BOTTOM SHEET CART DRAWER */}
-      {isCartDrawerOpen && (
-        <div className="fixed inset-0 z-40 bg-background/80 backdrop-blur-md flex flex-col justify-end">
-          <div className="bg-surface-container border-t border-surface-container-highest/60 rounded-t-3xl shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200 text-on-surface">
-            {/* Drawer Header */}
-            <div className="px-4 py-2.5 bg-surface-container-low text-on-surface flex items-center justify-between shrink-0 border-b border-surface-container-highest/60">
-              <div>
-                <h3 className="font-headline font-bold text-sm text-on-surface">Panier d'achat ({totals.itemCount} articles)</h3>
-                <p className="text-[11px] text-on-surface-variant">
-                  {selectedCustomer ? selectedCustomer.name : 'Client Passager'}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {cart.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleHoldCart}
-                    className="min-h-[44px] text-xs font-bold text-tertiary bg-tertiary/15 hover:bg-tertiary/25 border border-tertiary/30 px-2.5 py-1 rounded-xl flex items-center gap-1 transition-colors"
-                    title="Mettre en attente"
-                  >
-                    <PauseCircle className="w-4 h-4 text-tertiary" />
-                    <span>Attente</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setIsHeldCartsModalOpen(true)}
-                  className={`min-h-[44px] text-xs font-bold px-2.5 py-1 rounded-xl flex items-center gap-1 transition-colors border ${
-                    heldCartCount > 0
-                      ? 'bg-primary text-slate-950 border-primary font-extrabold shadow-[0_0_12px_rgba(78,222,163,0.25)]'
-                      : 'bg-surface-container-high text-on-surface-variant border-surface-container-highest hover:text-on-surface'
-                  }`}
-                  title="Paniers en attente"
-                >
-                  <Clock className="w-4 h-4" />
-                  <span>({heldCartCount})</span>
-                </button>
-                <button
-                  onClick={() => setIsCartDrawerOpen(false)}
-                  aria-label="Fermer"
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-lg hover:bg-surface-container-high transition-colors"
-                  title="Fermer le panier"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-            </div>
-
-            {priceWarning && (
-              <div className="mx-3 my-1.5 p-2 bg-tertiary/15 border border-tertiary/30 rounded-xl flex items-center justify-between gap-2 text-xs text-tertiary font-semibold shadow-xs shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <AlertCircle className="w-4 h-4 text-tertiary shrink-0" />
-                  <span className="truncate">{priceWarning}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPriceWarning(null)}
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center hover:bg-tertiary/20 rounded text-tertiary"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            )}
-
-            {/* Cart Items List */}
-            <div className="p-2 flex-1 min-h-0 overflow-y-auto divide-y divide-surface-container-highest/40">
-              {cart.map(item => (
-                <div key={item.cart_item_id} className="cart-row py-1.5 space-y-1">
-                  {/* Line 1: Name + inline size/pack/loan/discount badges */}
-                  <div className="flex items-start justify-between gap-1.5">
-                    <h4 className="text-pos-name font-bold text-on-surface line-clamp-2 leading-snug flex-1" title={item.name}>
-                      {item.name}
-                      {item.size_label && (
-                        <span className="inline-block text-pos-badge font-bold bg-surface-container-high text-on-surface-variant px-1.5 py-0.5 rounded ml-1.5 align-middle shrink-0 border border-surface-container-highest/60">
-                          {item.size_label}
-                        </span>
-                      )}
-                      {item.pack_multiplier > 1 && (
-                        <span className="inline-block text-pos-badge font-bold bg-secondary/15 text-secondary border border-secondary/30 px-1.5 py-0.5 rounded ml-1.5 align-middle shrink-0">
-                          {item.pack_label || `x${item.pack_multiplier}`}
-                        </span>
-                      )}
-                      {item.container_type_id && item.loan_container && (
-                        <span className="inline-block text-pos-badge font-bold bg-tertiary/15 text-tertiary border border-tertiary/30 px-1.5 py-0.5 rounded ml-1.5 align-middle shrink-0" title="Consigne prêtée">
-                          Consigne
-                        </span>
-                      )}
-                      {(item.discount_amount || 0) > 0 && (
-                        <span className="inline-block text-pos-badge font-bold bg-error-container/20 text-[#ffb4ab] border border-error/30 px-1.5 py-0.5 rounded font-mono ml-1.5 align-middle shrink-0" title={`Remise: -${formatMoney(item.discount_amount)}`}>
-                          -{formatMoney(item.discount_amount)}
-                        </span>
-                      )}
-                    </h4>
-                    {(() => {
-                      if (!item.product_id) return null;
-                      const prod = products.find(p => p.id === item.product_id);
-                      if (!prod) return null;
-                      const totalUnitsOrdered = item.quantity * (item.pack_multiplier || 1);
-                      if (prod.stock_quantity <= 0) {
-                        return (
-                          <span className="text-pos-badge font-bold text-error bg-error-container/20 border border-error/30 px-1.5 py-0.5 rounded shrink-0" title="Rupture de stock en magasin">
-                            Rupture
-                          </span>
-                        );
-                      }
-                      if (totalUnitsOrdered > prod.stock_quantity) {
-                        return (
-                          <span className="text-pos-badge font-bold text-tertiary bg-tertiary/15 border border-tertiary/30 px-1.5 py-0.5 rounded shrink-0" title="Quantité supérieure au stock disponible">
-                            Dispo: {prod.stock_quantity}
-                          </span>
-                        );
-                      }
-                      return null;
-                    })()}
-                  </div>
-
-                  {/* Line 2: Stepper, unit price, line total, options "...", delete */}
-                  <div className="flex items-center justify-between gap-2">
-                    {/* Stepper with min 44x44 targets */}
-                    <div className="flex items-center border border-surface-container-highest rounded-xl overflow-hidden bg-surface-container-lowest shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateQuantity(item.cart_item_id, Math.max(0, item.quantity - 1))}
-                        className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center hover:bg-surface-container-high text-on-surface font-bold text-lg select-none transition-colors"
-                      >
-                        -
-                      </button>
-                      <BufferedNumberInput
-                        step="0.001"
-                        min={0.001}
-                        disallowZero={true}
-                        value={item.quantity}
-                        onCommit={val => handleUpdateQuantity(item.cart_item_id, val)}
-                        title="Modifier la quantité"
-                        className="w-12 qty-input text-center text-pos-qty font-bold font-mono bg-surface-container-low border-x border-surface-container-highest min-h-[44px] py-1 text-on-surface focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleUpdateQuantity(item.cart_item_id, item.quantity + 1)}
-                        className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center hover:bg-surface-container-high text-on-surface font-bold text-lg select-none transition-colors"
-                      >
-                        +
-                      </button>
-                    </div>
-
-                    {/* Unit price & line total (both 16px mono) */}
-                    <div className="flex flex-col items-end min-w-[65px] shrink-0 leading-tight">
-                      {(item.discount_amount || 0) > 0 && (
-                        <span className="text-pos-badge line-through text-on-surface-variant font-mono">
-                          {formatMoney(item.unit_price * item.quantity)}
-                        </span>
-                      )}
-                      <span className="cart-line-total text-pos-price font-bold text-primary font-mono">
-                        {formatMoney(Math.max(0, (item.unit_price * item.quantity) - (item.discount_amount || 0)))}
-                      </span>
-                      <span className="cart-unit-price text-pos-price font-medium text-on-surface-variant font-mono" title="Prix unitaire">
-                        {formatMoney(item.unit_price)}
-                      </span>
-                    </div>
-
-                    {/* Action buttons: Options "..." and Delete (Trash2) */}
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEditingOptionsItemId(editingOptionsItemId === item.cart_item_id ? null : item.cart_item_id)
-                        }
-                        className={`min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center rounded-xl border transition-colors ${
-                          editingOptionsItemId === item.cart_item_id
-                            ? 'bg-surface-container-highest text-on-surface border-surface-container-highest'
-                            : 'text-on-surface-variant hover:text-on-surface bg-surface-container-high hover:bg-surface-container-highest border-surface-container-highest/60'
-                        }`}
-                        title="Options article (consigne, remise, prix unitaire)"
-                      >
-                        <MoreHorizontal className="w-5 h-5" />
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCart(prev => prev.filter(i => i.cart_item_id !== item.cart_item_id))
-                        }
-                        className="min-w-[44px] min-h-[44px] w-11 h-11 flex items-center justify-center text-on-surface-variant/60 hover:text-error rounded-xl hover:bg-error-container/20 transition-colors"
-                        title="Supprimer la ligne"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Expanded Options Menu (behind "...") */}
-                  {editingOptionsItemId === item.cart_item_id && (
-                    <div className="mt-1 p-2.5 bg-surface-container-low rounded-xl border border-surface-container-highest/60 space-y-2 text-xs text-on-surface">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        {item.container_type_id && (
-                          <button
-                            type="button"
-                            onClick={() => handleToggleContainerLoan(item.cart_item_id)}
-                            className={`min-h-[44px] px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition-colors border text-xs font-bold ${
-                              item.loan_container
-                                ? 'bg-tertiary/20 text-tertiary border-tertiary/40 shadow-xs'
-                                : 'bg-surface-container-high text-on-surface border-surface-container-highest hover:bg-surface-container-highest'
-                            }`}
-                            title={item.loan_container ? "Consigne prêtée (enregistrée au compte client)" : "Emballage client (pas de prêt consigne)"}
-                          >
-                            <Box className="w-4 h-4 text-tertiary" />
-                            <span>
-                              {item.loan_container
-                                ? `Prêt consigne (${calculateContainersNeeded(item.quantity, item.pack_multiplier, item.size_label, item.container_capacity_liters, item.name)} pcs)`
-                                : 'Emballage client'}
-                            </span>
-                          </button>
-                        )}
-
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-bold text-on-surface-variant">Remise (DT):</span>
-                          <NumericInput
-                            step="0.1"
-                            min={0}
-                            hideZero
-                            value={item.discount_amount || 0}
-                            onValueChange={n => handleUpdateItemDiscount(item.cart_item_id, n)}
-                            placeholder="0.000"
-                            className="w-20 px-2 py-1 text-xs font-mono font-bold border border-surface-container-highest rounded-lg focus:outline-none focus:border-primary bg-surface-container-lowest text-on-surface"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-surface-container-highest/60 flex-wrap">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-bold text-on-surface-variant">P.U (DT):</span>
-                          <BufferedNumberInput
-                            step="0.001"
-                            min={0}
-                            displayDecimals={3}
-                            value={item.unit_price}
-                            onCommit={val => handleUpdateUnitPrice(item.cart_item_id, val)}
-                            className="w-24 px-2 py-1 text-xs font-mono font-bold text-primary bg-surface-container-lowest border border-surface-container-highest rounded-lg focus:border-primary focus:outline-none"
-                            title="Modifier le prix unitaire"
-                          />
-                        </div>
-
-                        {(() => {
-                          const prod = products.find(p => p.id === item.product_id);
-                          if (!prod?.pack_sizes || prod.pack_sizes.length === 0) return null;
-                          return (
-                            <select
-                              value={item.selected_pack_size_id || 'base'}
-                              onChange={e => {
-                                const selectedId = e.target.value;
-                                if (selectedId === 'base') {
-                                  const unitPrice = getProductPackPrice(prod, selectedCustomer, null, 1);
-                                  setCart(prev => prev.map(i => i.cart_item_id === item.cart_item_id ? {
-                                    ...i,
-                                    pack_multiplier: 1,
-                                    selected_pack_size_id: undefined,
-                                    pack_label: undefined,
-                                    unit_price: unitPrice
-                                  } : i));
-                                } else {
-                                  const ps = prod.pack_sizes?.find(s => s.id === selectedId);
-                                  if (ps) {
-                                    const unitPrice = getProductPackPrice(prod, selectedCustomer, ps, ps.multiplier);
-                                    setCart(prev => prev.map(i => i.cart_item_id === item.cart_item_id ? {
-                                      ...i,
-                                      pack_multiplier: ps.multiplier,
-                                      selected_pack_size_id: ps.id,
-                                      pack_label: ps.pack_label,
-                                      unit_price: unitPrice
-                                    } : i));
-                                  }
-                                }
-                              }}
-                              className="text-xs font-bold text-secondary bg-secondary/15 border border-secondary/30 rounded-lg px-2 py-1 outline-none cursor-pointer"
-                            >
-                              <option value="base" className="bg-surface-container text-on-surface">Unité (1 pc)</option>
-                              {prod.pack_sizes.map(ps => (
-                                <option key={ps.id} value={ps.id} className="bg-surface-container text-on-surface">
-                                  {ps.pack_label || `Pack x${ps.multiplier}`}
-                                </option>
-                              ))}
-                            </select>
-                          );
-                        })()}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {/* Drawer Footer & Checkout */}
-            <div className="p-3 bg-surface-container-low border-t border-surface-container-highest/60 shrink-0 space-y-2">
-              {/* Sale Discount & Subtotals Line */}
-              <div className="flex items-center justify-between gap-2 text-xs text-on-surface-variant flex-wrap">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-semibold text-on-surface">Articles ({totals.itemCount} / {totals.totalPieces} pcs):</span>
-                  <span className="font-mono text-on-surface">{formatMoney(totals.rawTotalTTC)}</span>
-                  {totals.totalDiscount > 0 && (
-                    <>
-                      <span className="text-on-surface-variant">|</span>
-                      <span className="text-error font-semibold font-mono">-{formatMoney(totals.totalDiscount)}</span>
-                    </>
-                  )}
-                </div>
-
-                {/* Sale Discount Input */}
-                <div className="flex items-center gap-1 shrink-0">
-                  <Tag className="w-3.5 h-3.5 text-primary" />
-                  <NumericInput
-                    step="0.5"
-                    min={0}
-                    hideZero
-                    value={saleDiscount}
-                    onValueChange={setSaleDiscount}
-                    placeholder="Remise DT"
-                    className="w-20 px-1.5 py-0.5 text-xs text-right font-mono font-bold border border-surface-container-highest rounded focus:outline-none focus:border-primary bg-surface-container-lowest text-on-surface"
-                    title="Remise globale en Dinars"
-                  />
-                </div>
-              </div>
-
-              {/* Closed Register Notice */}
-              {!activeSession && (
-                <div className="p-2 bg-tertiary/15 border border-tertiary/30 rounded-xl flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1.5 text-tertiary font-semibold">
-                    <AlertCircle className="w-4 h-4 text-tertiary shrink-0" />
-                    <span>Caisse fermée — Session requise</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsCartDrawerOpen(false);
-                      if (onOpenSessionModal) onOpenSessionModal();
-                    }}
-                    className="bg-primary hover:opacity-90 text-slate-950 font-bold px-2.5 py-1 rounded-lg text-xs transition-colors shadow-xs"
-                  >
-                    Ouvrir
-                  </button>
-                </div>
-              )}
-
-              {/* Compact Two-Row: TOTAL TTC Left, Encaisser Button Right */}
-              <div className="flex items-center justify-between gap-3 pt-1 border-t border-surface-container-highest/60">
-                <div className="flex flex-col">
-                  <span className="text-xs font-extrabold text-on-surface-variant uppercase tracking-wider">TOTAL TTC</span>
-                  <span className="cart-grand-total text-pos-total font-mono tabular-nums text-primary font-black leading-none">
-                    {formatMoney(totals.totalTTC)}
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!activeSession || activeSession.status !== 'OPEN') {
-                      setIsCartDrawerOpen(false);
-                      if (onOpenSessionModal) onOpenSessionModal();
-                      return;
-                    }
-                    setIsCartDrawerOpen(false);
-                    setIsCheckoutOpen(true);
-                  }}
-                  className={`flex-1 min-h-[52px] py-2.5 px-4 text-slate-950 font-headline font-black rounded-2xl text-lg shadow-lg flex items-center justify-center transition-all btn-tactile ${
-                    !activeSession
-                      ? 'bg-tertiary hover:opacity-90'
-                      : 'bg-primary hover:opacity-90 shadow-[0_0_20px_rgba(78,222,163,0.3)]'
-                  }`}
-                >
-                  {!activeSession ? 'Ouvrir la caisse' : 'Encaisser'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <MobileCartDrawer
+        isOpen={isCartDrawerOpen}
+        cart={cart}
+        products={products}
+        customer={selectedCustomer}
+        totals={totals}
+        heldCartCount={heldCartCount}
+        priceWarning={priceWarning}
+        onDismissPriceWarning={() => setPriceWarning(null)}
+        editingOptionsItemId={editingOptionsItemId}
+        onToggleOptions={cartItemId => setEditingOptionsItemId(
+          editingOptionsItemId === cartItemId ? null : cartItemId
+        )}
+        onUpdateQuantity={handleUpdateQuantity}
+        onRemoveItem={handleRemoveItem}
+        onUpdateUnitPrice={handleUpdateUnitPrice}
+        onUpdateItemDiscount={handleUpdateItemDiscount}
+        onToggleContainerLoan={handleToggleContainerLoan}
+        onChangePack={handleChangePack}
+        saleDiscount={saleDiscount}
+        onSaleDiscountChange={setSaleDiscount}
+        activeSession={activeSession}
+        onOpenSessionModal={onOpenSessionModal}
+        onClose={() => setIsCartDrawerOpen(false)}
+        onHoldCart={handleHoldCart}
+        onOpenHeldCarts={() => setIsHeldCartsModalOpen(true)}
+        onCheckout={() => {
+          if (!activeSession || activeSession.status !== 'OPEN') {
+            setIsCartDrawerOpen(false);
+            if (onOpenSessionModal) onOpenSessionModal();
+            return;
+          }
+          setIsCartDrawerOpen(false);
+          setIsCheckoutOpen(true);
+        }}
+      />
 
       {/* Container Loan Give/Return Modal */}
       {isContainerModalOpen && selectedCustDetails && (
