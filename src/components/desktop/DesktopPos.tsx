@@ -1,37 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { 
-  Search, 
-  Plus, 
-  Trash2, 
-  AlertTriangle, 
-  Tag, 
-  Layers, 
-  RotateCcw, 
-  User, 
-  UserPlus,
-  Wallet, 
-  CreditCard, 
-  Check, 
-  Barcode as BarcodeIcon,
-  ChevronRight,
-  Package,
-  Camera,
-  Box,
-  AlertCircle,
-  CheckCircle2,
-  X,
-  Clock,
-  PauseCircle,
-  HelpCircle,
-  Copy,
-  BookOpen,
-  Printer,
-  RefreshCw,
-  Truck,
-  Image as ImageIcon,
-  Sparkles,
-  FileText
-} from 'lucide-react';
+import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import type { 
   Product, 
   ProductFamily, 
@@ -49,6 +17,9 @@ import { PosFamilyTile } from '../pos/catalog/PosFamilyTile.js';
 import { DesktopCartLine } from './DesktopCartLine.js';
 import { DesktopInlineTender } from './DesktopInlineTender.js';
 import { DesktopCartTotals } from './DesktopCartTotals.js';
+import { DesktopCatalog } from './DesktopCatalog.js';
+import { DesktopHardwareRibbon } from './DesktopHardwareRibbon.js';
+import { DesktopCartPanel } from './DesktopCartPanel.js';
 import { useHeldCarts } from '../../hooks/pos/useHeldCarts.js';
 import { usePosScanner } from '../../hooks/pos/usePosScanner.js';
 import {
@@ -82,15 +53,6 @@ import type { PaymentMethod } from '../../../shared/paymentMethods.js';
 import { usePersistentCart } from '../../hooks/usePersistentCart.js';
 import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
-
-const ScaleIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
-  <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 3v18" />
-    <path d="M6 7l6-4 6 4" />
-    <path d="M3 13l3-6 3 6a3 3 0 0 1-6 0z" />
-    <path d="M15 13l3-6 3 6a3 3 0 0 1-6 0z" />
-  </svg>
-);
 
 interface DesktopPosProps {
   products: Product[];
@@ -858,676 +820,141 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       )}
 
       {/* TOP HARDWARE & FUNCTIONAL SHORTCUTS RIBBON (OmniPOS Hypermarket Model) */}
-      <div className="px-3 py-1.5 bg-surface-container border-b border-surface-container-high flex items-center justify-between gap-2 shrink-0 select-none overflow-x-auto text-xs">
-        {/* Left: Hardware Peripherals & Live Scale */}
-        <div className="flex items-center gap-3 shrink-0">
-          {/* Mettler Toledo CS300 Live Scale Indicator */}
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-surface-container-lowest border border-surface-container-highest/60 font-mono text-pos-caption shadow-xs">
-            <ScaleIcon className="w-3.5 h-3.5 text-secondary shrink-0" />
-            <span className="font-bold text-secondary">CS300</span>
-            <span className="text-on-surface-variant/60">•</span>
-            <span className="font-bold text-primary">{isScaleStable ? 'STABLE' : 'PESÉE'} : {scaleNetWeight.toFixed(3)} kg</span>
-            <span className="text-pos-badge text-on-surface-variant hidden sm:inline">(Tare: 0.000)</span>
-          </div>
-
-          {/* Peripherals Status Badges */}
-          <div className="flex items-center gap-2 text-pos-caption">
-            {/* Scanner Status */}
-            <div
-              className={`flex items-center gap-1 px-2 py-0.5 rounded font-semibold border ${
-                scannerHardwareConnected
-                  ? !isScannerPaused
-                    ? 'bg-primary/10 text-primary border-primary/30'
-                    : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                  : 'bg-surface-container-high text-on-surface-variant border-surface-container-highest'
-              }`}
-              title={scannerHardwareConnected ? (!isScannerPaused ? 'Scanner USB branché' : 'Scanner en pause') : 'Scanner déconnecté'}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${scannerHardwareConnected && !isScannerPaused ? 'bg-primary animate-pulse' : 'bg-on-surface-variant/50'}`} />
-              <span>SCAN: {scannerHardwareConnected ? (!isScannerPaused ? 'OK' : 'PAUSE') : 'DISPO'}</span>
-            </div>
-
-            {/* Printer 80mm Status */}
-            <div
-              className={`flex items-center gap-1 px-2 py-0.5 rounded font-semibold border ${
-                printerConnected
-                  ? 'bg-secondary/10 text-secondary border-secondary/30'
-                  : 'bg-surface-container-high text-on-surface-variant border-surface-container-highest'
-              }`}
-              title={printerConnected ? 'Imprimante thermique 80mm prête' : 'Imprimante non détectée'}
-            >
-              <Printer className="w-3 h-3 text-secondary" />
-              <span>TICKET 80 mm</span>
-            </div>
-
-            {/* Cash Drawer Status */}
-            <div
-              onClick={onPopDrawer}
-              className={`flex items-center gap-1 px-2 py-0.5 rounded font-semibold border cursor-pointer hover:bg-surface-container-highest transition-colors ${
-                drawerConnected
-                  ? 'bg-primary/10 text-primary border-primary/30'
-                  : 'bg-surface-container-high text-on-surface-variant border-surface-container-highest'
-              }`}
-              title="Cliquer pour éjecter le tiroir-caisse"
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${drawerConnected ? 'bg-primary' : 'bg-on-surface-variant/50'}`} />
-              <span>TIROIR</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Right: Tactile Function Key Chips */}
-        <div className="flex items-center gap-1 text-pos-caption shrink-0 font-medium">
-          <button
-            type="button"
-            onClick={() => {
-              searchInputRef.current?.focus();
-              searchInputRef.current?.select();
-            }}
-            className="px-2 py-0.5 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest transition-colors"
-          >
-            <strong className="text-primary font-mono">[F1]</strong> Vente
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsQuickAddOpen(true)}
-            className="px-2 py-0.5 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest transition-colors"
-          >
-            <strong className="text-primary font-mono">[F2]</strong> Ajout
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsPriceLookupOpen(true)}
-            className="px-2 py-0.5 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest transition-colors"
-          >
-            <strong className="text-secondary font-mono">[F3]</strong> Vérif
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setIsCustomerDropdownOpen(true);
-              customerSearchInputRef.current?.focus();
-            }}
-            className="px-2 py-0.5 rounded bg-surface-container-high hover:bg-surface-bright text-on-surface border border-surface-container-highest transition-colors"
-          >
-            <strong className="text-primary font-mono">[F4]</strong> Client
-          </button>
-          <button
-            type="button"
-            onClick={() => setInlinePaymentMode('CASH')}
-            className={`px-2 py-0.5 rounded border transition-colors ${
-              inlinePaymentMode === 'CASH'
-                ? 'bg-primary/20 text-primary border-primary font-bold'
-                : 'bg-surface-container-high hover:bg-surface-bright text-on-surface border-surface-container-highest'
-            }`}
-          >
-            <strong className="font-mono">[F8]</strong> Espèces
-          </button>
-          {hasPaymentMethod('CARD') && (
-            <button
-              type="button"
-              onClick={() => setInlinePaymentMode('CARD')}
-              className={`px-2 py-0.5 rounded border transition-colors ${
-                inlinePaymentMode === 'CARD'
-                  ? 'bg-secondary/20 text-secondary border-secondary font-bold'
-                  : 'bg-surface-container-high hover:bg-surface-bright text-on-surface border-surface-container-highest'
-              }`}
-            >
-              <strong className="font-mono">[F9]</strong> Carte
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={handleDirectValidateSale}
-            disabled={cart.length === 0}
-            className="px-2.5 py-0.5 rounded bg-primary-container text-on-primary-container hover:bg-primary border border-primary/40 font-bold transition-all shadow-xs disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <strong className="font-mono">[F12/↵]</strong> Valider
-          </button>
-        </div>
-      </div>
+      <DesktopHardwareRibbon
+        isScaleStable={isScaleStable}
+        scaleNetWeight={scaleNetWeight}
+        scannerHardwareConnected={Boolean(scannerHardwareConnected)}
+        isScannerPaused={isScannerPaused}
+        printerConnected={Boolean(printerConnected)}
+        drawerConnected={Boolean(drawerConnected)}
+        onPopDrawer={onPopDrawer}
+        onFocusSearch={() => {
+          searchInputRef.current?.focus();
+          searchInputRef.current?.select();
+        }}
+        onOpenQuickAdd={() => setIsQuickAddOpen(true)}
+        onOpenPriceLookup={() => setIsPriceLookupOpen(true)}
+        onOpenCustomer={() => {
+          setIsCustomerDropdownOpen(true);
+          customerSearchInputRef.current?.focus();
+        }}
+        onSelectCash={() => setInlinePaymentMode('CASH')}
+        onSelectCard={() => setInlinePaymentMode('CARD')}
+        onValidate={handleDirectValidateSale}
+        inlinePaymentMode={inlinePaymentMode}
+        cardEnabled={hasPaymentMethod('CARD')}
+        cartLength={cart.length}
+      />
 
       {/* MAIN TWO-COLUMN BODY */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* LEFT COLUMN: Products Browser (60% width) */}
-        <div className="w-7/12 flex flex-col border-r border-surface-container-high bg-surface-container-low overflow-hidden">
-        {/* Top Filter Bar */}
-        <div className="p-3 border-b border-surface-container-high space-y-2.5 bg-surface-container/60">
-          <div className="flex items-center gap-2">
-            {/* Search Input with Shortcut badge */}
-            <div className="relative flex-1 flex items-center">
-              <Search className="w-4 h-4 text-on-surface-variant absolute left-3 pointer-events-none" />
-              <input
-                ref={searchInputRef}
-                data-scanner-input="true"
-                type="text"
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                onKeyDown={handleSearchKeyDown}
-                placeholder="Rechercher des produits ou scanner code-barres... (F1 / /)"
-                className="w-full pl-9 pr-14 py-2 text-xs sm:text-sm bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface placeholder:text-on-surface-variant/50 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none transition-all"
-              />
-              <div className="absolute right-2.5 flex items-center pointer-events-none">
-                <kbd className="px-2 py-0.5 text-pos-badge font-semibold text-on-surface-variant bg-surface-container-high border border-surface-container-highest rounded shadow-xs font-mono">/</kbd>
-              </div>
-            </div>
-
-            {/* Laser Scanner Active Badge */}
-            <div
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl border shadow-xs shrink-0 ${
-                scannerHardwareConnected
-                  ? !isScannerPaused
-                    ? 'bg-surface-container-lowest text-primary border-surface-container-high'
-                    : 'bg-amber-500/10 text-amber-400 border-amber-500/20'
-                  : 'bg-surface-container text-on-surface-variant border-surface-container-high'
-              }`}
-              title={
-                scannerHardwareConnected
-                  ? !isScannerPaused
-                    ? 'Scanner code-barres USB matériel branché et actif'
-                    : 'Scanner code-barres en pause'
-                  : 'Scanner USB non branché (saisie manuelle ou caméra active)'
-              }
-            >
-              <BarcodeIcon
-                className={`w-4 h-4 ${
-                  scannerHardwareConnected
-                    ? !isScannerPaused
-                      ? 'animate-pulse text-primary'
-                      : 'text-amber-400'
-                    : 'text-on-surface-variant/60'
-                }`}
-              />
-              <span className="text-pos-badge uppercase tracking-wider font-bold">
-                {scannerHardwareConnected
-                  ? !isScannerPaused
-                    ? 'Scanner Branché'
-                    : 'Scanner en Pause'
-                  : 'Scanner Non Branché'}
-              </span>
-            </div>
-
-            {/* Mode Simple Toggle Button */}
-            <button
-              onClick={toggleSimplePosMode}
-              title={simplePosMode ? "Désactiver le mode caisse simplifiée" : "Activer le mode caisse simplifiée (ultra-rapide)"}
-              className={`flex items-center gap-1 font-semibold px-2.5 py-2 rounded-xl text-xs border transition-colors shrink-0 ${
-                simplePosMode
-                  ? 'bg-primary/20 text-primary border-primary/40 shadow-[0_0_12px_rgba(78,222,163,0.25)]'
-                  : 'bg-surface-container hover:bg-surface-container-high text-on-surface border-surface-container-high'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-primary" />
-              <span className="hidden xl:inline">{simplePosMode ? 'Simple [Actif]' : 'Mode Simple'}</span>
-            </button>
-
-            {/* Thumbnail Image Toggle Button */}
-            <button
-              onClick={toggleShowImages}
-              title={showImages ? "Masquer les images des produits" : "Afficher les images des produits"}
-              className={`flex items-center gap-1 font-semibold px-2.5 py-2 rounded-xl text-xs border transition-colors shrink-0 ${
-                showImages
-                  ? 'bg-surface-container hover:bg-surface-container-high text-primary border-surface-container-high'
-                  : 'bg-surface-container hover:bg-surface-container-high text-on-surface-variant border-surface-container-high opacity-70'
-              }`}
-            >
-              <ImageIcon className="w-3.5 h-3.5 text-on-surface-variant" />
-              <span className="hidden xl:inline">{showImages ? 'Photos ON' : 'Photos OFF'}</span>
-            </button>
-
-            {!simplePosMode && (
-              <>
-                {/* Camera Scan Button */}
-                <button
-                  onClick={() => setIsCameraOpen(true)}
-                  title="Scanner code-barres caméra"
-                  className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-on-surface font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-                >
-                  <Camera className="w-3.5 h-3.5 text-on-surface-variant" />
-                  <span className="hidden xl:inline">Caméra</span>
-                </button>
-
-                {/* Quick Price/Stock Lookup Button */}
-                <button
-                  onClick={() => setIsPriceLookupOpen(true)}
-                  title="Vérifier prix et stock [F3 / Ctrl+L]"
-                  className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-secondary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-                >
-                  <HelpCircle className="w-3.5 h-3.5 text-secondary" />
-                  <span className="hidden xl:inline">Vérif Prix [F3]</span>
-                </button>
-
-                {/* Quick Photocopies / Print Button */}
-                {isModuleEnabled('bookshop') && (
-                  <button
-                    onClick={() => setIsQuickCopyOpen(true)}
-                    title="Photocopies & Tirages [F6]"
-                    className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-tertiary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-                  >
-                    <Copy className="w-3.5 h-3.5 text-tertiary" />
-                    <span className="hidden xl:inline">Copies [F6]</span>
-                  </button>
-                )}
-
-                {/* Quick Packs / Lots Promotionnels Button */}
-                <button
-                  onClick={() => setIsSchoolBundleOpen(true)}
-                  title="Packs & Lots Promotionnels [F7]"
-                  className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-primary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-                >
-                  <Package className="w-3.5 h-3.5 text-primary" />
-                  <span className="hidden xl:inline">Packs [F7]</span>
-                </button>
-              </>
-            )}
-
-            {/* Quick Add Button */}
-            <button
-              onClick={() => setIsQuickAddOpen(true)}
-              className="flex items-center gap-1 bg-primary-container hover:bg-primary text-on-primary-container font-bold px-3 py-2 rounded-xl text-xs transition-colors shrink-0 shadow-[0_0_12px_rgba(16,185,129,0.25)]"
-            >
-              <Tag className="w-3.5 h-3.5" />
-              <span>Ajout Rapide</span>
-            </button>
-
-            {!simplePosMode && (
-              /* Returns / Refund Button */
-              <button
-                onClick={() => setIsRefundOpen(true)}
-                className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-tertiary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-tertiary" />
-                <span className="hidden xl:inline">Retours</span>
-              </button>
-            )}
-          </div>
-
-          {/* Category Tabs (Tactile Pills) */}
-          <PosCategoryTabs
-            categories={categories}
-            selected={selectedCategory}
-            onSelect={setSelectedCategory}
-            variant="desktop"
-          />
-        </div>
-
-        {/* Products Grid (Grouped by Family) */}
-        <div className="flex-1 p-3 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 content-start">
-          {familyGroups.map(group => (
-            <PosFamilyTile
-              key={group.familyKey}
-              group={group}
-              variant="desktop"
-              showImages={showImages}
-              onSelect={handleFamilyTileClick}
-            />
-          ))}
-
-          {familyGroups.length === 0 && (
-            <div className="col-span-full py-16 text-center text-on-surface-variant text-xs">
-              <Package className="w-8 h-8 stroke-1 text-on-surface-variant/40 mx-auto mb-2" />
-              <p>Aucun produit correspondant trouvé.</p>
-            </div>
-          )}
-        </div>
-
-        {/* Bottom Status strip */}
-        <div className="flex items-center justify-between px-3.5 py-2 bg-surface-container border-t border-surface-container-high text-on-surface-variant text-pos-caption shrink-0">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={onPopDrawer}
-              className="flex items-center gap-1.5 hover:text-on-surface transition-colors cursor-pointer"
-              title={drawerConnected ? "Cliquer pour éjecter le tiroir-caisse (ou F8)" : "Tiroir-caisse non branché"}
-            >
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  drawerConnected ? 'bg-primary animate-pulse' : 'bg-surface-container-highest border border-on-surface-variant/40'
-                }`}
-              ></span>
-              <span className={drawerConnected ? 'text-on-surface font-medium' : 'text-on-surface-variant'}>
-                {drawerConnected ? 'Tiroir caisse prêt' : 'Tiroir caisse non branché'}
-              </span>
-            </button>
-            <span>•</span>
-            <span
-              className="flex items-center gap-1.5"
-              title={printerConnected ? 'Imprimante thermique connectée' : 'Imprimante thermique non branchée'}
-            >
-              <Printer
-                className={`w-3.5 h-3.5 ${
-                  printerConnected ? 'text-secondary' : 'text-on-surface-variant/60'
-                }`}
-              />
-              <span className={printerConnected ? 'text-on-surface font-medium' : 'text-on-surface-variant'}>
-                {printerConnected ? 'Imprimante prête' : 'Imprimante non branchée'}
-              </span>
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span>Catalogue v4.28</span>
-            <span className="text-on-surface-variant/40">|</span>
-            <button onClick={onRefreshData} className="hover:text-primary transition-colors flex items-center gap-1">
-              <RefreshCw className="w-3 h-3" />
-              <span>Rafraîchir stocks</span>
-            </button>
-          </div>
-        </div>
-      </div>
+        <DesktopCatalog
+          searchInputRef={searchInputRef}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onSearchKeyDown={handleSearchKeyDown}
+          scannerHardwareConnected={Boolean(scannerHardwareConnected)}
+          isScannerPaused={isScannerPaused}
+          simplePosMode={simplePosMode}
+          onToggleSimpleMode={toggleSimplePosMode}
+          showImages={showImages}
+          onToggleImages={toggleShowImages}
+          bookshopEnabled={isModuleEnabled('bookshop')}
+          onOpenCamera={() => setIsCameraOpen(true)}
+          onOpenPriceLookup={() => setIsPriceLookupOpen(true)}
+          onOpenCopies={() => setIsQuickCopyOpen(true)}
+          onOpenPacks={() => setIsSchoolBundleOpen(true)}
+          onOpenQuickAdd={() => setIsQuickAddOpen(true)}
+          onOpenRefunds={() => setIsRefundOpen(true)}
+          categories={categories}
+          selectedCategory={selectedCategory}
+          onSelectCategory={setSelectedCategory}
+          familyGroups={familyGroups}
+          onSelectFamily={handleFamilyTileClick}
+          drawerConnected={Boolean(drawerConnected)}
+          printerConnected={Boolean(printerConnected)}
+          onPopDrawer={onPopDrawer}
+          onRefreshData={onRefreshData}
+        />
 
       {/* RIGHT COLUMN: Persistent Cart & Terminal (40% width) */}
-      <div className="w-5/12 flex flex-col min-h-0 bg-surface-container-low overflow-hidden shadow-2xl border-l border-surface-container-high">
-        {/* Ticket & Customer Header Bar */}
-        <div className="p-3 bg-surface-container border-b border-surface-container-high shrink-0 space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="px-2.5 py-1 rounded-lg bg-surface-container-high font-headline text-xs font-bold text-primary border border-surface-container-highest">
-                #{activeSession?.session_number?.slice(-4) || '1084'}
-              </span>
-              <div className="flex flex-col">
-                <span className="font-bold text-xs text-on-surface">Vente Comptoir</span>
-                <span className="text-pos-badge text-on-surface-variant">Ticket direct • Caisse</span>
-              </div>
-            </div>
-
-            {/* Hold, Pending Carts & Clear Action Buttons */}
-            <div className="flex items-center gap-1.5 shrink-0">
-              {isModuleEnabled('manufacturing') && (
-                <button
-                  type="button"
-                  onClick={() => setIsContainerTxOpen(true)}
-                  className="text-xs font-semibold text-tertiary hover:text-on-surface bg-surface-container-high hover:bg-surface-bright border border-surface-container-highest p-1.5 rounded-lg transition-colors flex items-center gap-1"
-                  title="Consignes (prêts & retours)"
-                >
-                  <Box className="w-3.5 h-3.5 text-tertiary" />
-                  <span className="hidden 2xl:inline">Consignes</span>
-                </button>
-              )}
-              {cart.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleHoldCart}
-                  aria-label="En attente"
-                  className="text-xs font-semibold text-on-surface hover:text-primary bg-surface-container-high hover:bg-surface-bright border border-surface-container-highest p-1.5 rounded-lg transition-colors flex items-center gap-1 shadow-xs"
-                  title="Mettre ce panier en attente pour servir un autre client"
-                >
-                  <PauseCircle className="w-3.5 h-3.5 text-tertiary" />
-                  <span className="hidden 2xl:inline">En attente</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setIsHeldCartsModalOpen(true)}
-                className={`text-xs font-bold px-2 py-1.5 rounded-lg transition-colors flex items-center gap-1 border shadow-xs ${
-                  heldCartCount > 0
-                    ? 'bg-tertiary-container text-on-tertiary border-tertiary'
-                    : 'bg-surface-container-high text-on-surface-variant border-surface-container-highest hover:text-on-surface'
-                }`}
-                title="Paniers en attente"
-              >
-                <Clock className="w-3.5 h-3.5" />
-                <span>Paniers ({heldCartCount})</span>
-              </button>
-              {cart.length > 0 && (
-                <button
-                  onClick={handleClearCart}
-                  className="text-xs font-semibold text-error hover:bg-error-container/30 border border-transparent hover:border-error/30 p-1.5 rounded-lg transition-colors"
-                  title="Vider le panier"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Customer Selection Card */}
-          <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container-lowest text-on-surface border border-surface-container-high">
-            {selectedCustomer ? (
-              <div className="flex items-center gap-2 min-w-0 flex-1">
-                <div className="w-7 h-7 rounded-full bg-secondary-container text-secondary flex items-center justify-center font-bold text-xs shrink-0 ring-1 ring-secondary/30">
-                  {selectedCustomer.name.slice(0, 2).toUpperCase()}
-                </div>
-                <div className="flex flex-col min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-bold text-on-surface truncate" title={selectedCustomer.name}>
-                      {selectedCustomer.name}
-                    </span>
-                    <span className="text-pos-badge font-bold bg-secondary/15 text-secondary px-1.5 py-0.2 rounded border border-secondary/30 shrink-0">
-                      {selectedCustomer.type}{selectedCustomer.reseller_discount_percent ? ` -${selectedCustomer.reseller_discount_percent}%` : ''}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2 text-pos-badge text-on-surface-variant">
-                    {(selectedCustomer.wallet_balance || 0) > 0 && (
-                      <span className="text-secondary font-semibold">Solde: {formatMoney(selectedCustomer.wallet_balance)}</span>
-                    )}
-                    {(selectedCustomer.total_debt || 0) > 0 && (
-                      <span className="text-tertiary font-bold">Dette: {formatMoney(selectedCustomer.total_debt)}</span>
-                    )}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedCustomer(null);
-                    setCustomerSearchTerm('');
-                  }}
-                  className="text-on-surface-variant hover:text-error p-1 rounded-lg hover:bg-surface-container transition-colors shrink-0"
-                  title="Désélectionner le client"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <div className="relative flex-1 flex items-center justify-between gap-2" ref={customerDropdownRef}>
-                <div className="relative flex-1">
-                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-on-surface-variant pointer-events-none" />
-                  <input
-                    ref={customerSearchInputRef}
-                    type="text"
-                    placeholder="Rechercher client (nom, tél... [F4])"
-                    value={customerSearchTerm}
-                    onChange={e => {
-                      setCustomerSearchTerm(e.target.value);
-                      setIsCustomerDropdownOpen(true);
-                    }}
-                    onFocus={() => setIsCustomerDropdownOpen(true)}
-                    className="w-full text-xs pl-8 pr-2.5 py-1.5 border border-surface-container-high rounded-lg focus:border-primary focus:outline-none bg-surface-container font-medium text-on-surface placeholder:text-on-surface-variant/50"
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsCreateCustomerOpen(true)}
-                  className="text-xs font-semibold text-primary hover:text-on-primary-container bg-primary/10 hover:bg-primary/20 border border-primary/30 px-2.5 py-1.5 rounded-lg transition-colors flex items-center gap-1 shrink-0"
-                  title="Créer un nouveau client"
-                >
-                  <UserPlus className="w-3.5 h-3.5 text-primary" />
-                  <span className="hidden sm:inline">+ Client</span>
-                </button>
-
-                {isCustomerDropdownOpen && (
-                  <div className="absolute top-full left-0 right-0 mt-1 bg-surface-container-high border border-surface-container-highest rounded-xl shadow-2xl z-50 max-h-64 overflow-y-auto divide-y divide-surface-container-highest">
-                    <div
-                      onClick={() => {
-                        setSelectedCustomer(null);
-                        setIsCustomerDropdownOpen(false);
-                        setCustomerSearchTerm('');
-                      }}
-                      className="p-2.5 text-xs font-semibold hover:bg-surface-container cursor-pointer flex items-center justify-between text-on-surface-variant"
-                    >
-                      <span>Passager / Vente au détail</span>
-                      <span className="text-pos-badge text-on-surface-variant/60">Sans compte</span>
-                    </div>
-                    {filteredCustomers.length === 0 ? (
-                      <div className="p-4 text-xs text-on-surface-variant text-center">
-                        Aucun client trouvé
-                      </div>
-                    ) : (
-                      filteredCustomers.map(c => (
-                        <div
-                          key={c.id}
-                          onClick={() => {
-                            setSelectedCustomer(c);
-                            setIsCustomerDropdownOpen(false);
-                            setCustomerSearchTerm('');
-                          }}
-                          className="p-2.5 hover:bg-surface-container cursor-pointer transition-colors"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-on-surface truncate">{c.name}</span>
-                            <span className="text-pos-badge font-semibold bg-surface-container text-on-surface-variant px-1.5 py-0.5 rounded border border-surface-container-highest shrink-0">
-                              {c.type}{c.reseller_discount_percent ? ` -${c.reseller_discount_percent}%` : ''}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 mt-0.5 text-pos-caption text-on-surface-variant">
-                            {c.phone && <span>{c.phone}</span>}
-                            {(c.total_debt || 0) > 0 && (
-                              <span className="text-tertiary font-bold">Dette: {formatMoney(c.total_debt)}</span>
-                            )}
-                            {(c.wallet_balance || 0) > 0 && (
-                              <span className="text-secondary font-semibold">Solde: {formatMoney(c.wallet_balance)}</span>
-                            )}
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Sale Completion Notification Toast */}
-        {lastSaleNotification && (
-          <div className={`mx-3 mt-2 p-3 rounded-xl border shadow-xl flex items-center justify-between gap-2 animate-in fade-in slide-in-from-top-2 duration-200 ${
-            negativeStockNotification.length > 0
-              ? 'bg-tertiary-container/30 text-tertiary border-tertiary/50'
-              : 'bg-primary-container text-on-primary-container border-primary/40'
-          }`}>
-            <div className="flex items-center gap-2">
-              {negativeStockNotification.length > 0 ? (
-                <AlertTriangle className="w-5 h-5 shrink-0" />
-              ) : (
-                <CheckCircle2 className="w-5 h-5 text-on-primary-container shrink-0" />
-              )}
-              <div>
-                <div className="text-xs font-bold">
-                  Vente #{lastSaleNotification.receiptNumber} validée
-                  {negativeStockNotification.length > 0 ? ' — stock négatif' : ' !'}
-                </div>
-                <div className="text-pos-caption opacity-90">
-                  Total : {formatMoney(lastSaleNotification.totalTTC)}
-                  {lastSaleNotification.changeDue > 0 && (
-                    <span className="font-extrabold underline ml-1.5">
-                      • RENDU : {formatMoney(lastSaleNotification.changeDue)}
-                    </span>
-                  )}
-                </div>
-                {negativeStockNotification.length > 0 && (
-                  <div className="text-pos-caption font-semibold mt-0.5">
-                    {negativeStockNotification
-                      .map(item => `${item.name} (reste ${item.stock_after.toFixed(3)})`)
-                      .join(' · ')}
-                  </div>
-                )}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setLastSaleNotification(null)}
-              className="p-1 rounded-lg hover:bg-black/20"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+      <DesktopCartPanel
+        activeSession={activeSession}
+        cart={cart}
+        products={products}
+        selectedCustomer={selectedCustomer}
+        heldCartCount={heldCartCount}
+        manufacturingEnabled={isModuleEnabled('manufacturing')}
+        onOpenContainerTransactions={() => setIsContainerTxOpen(true)}
+        onHoldCart={handleHoldCart}
+        onOpenHeldCarts={() => setIsHeldCartsModalOpen(true)}
+        onClearCart={handleClearCart}
+        customerDropdownRef={customerDropdownRef}
+        customerSearchInputRef={customerSearchInputRef}
+        customerSearchTerm={customerSearchTerm}
+        onCustomerSearchTermChange={value => {
+          setCustomerSearchTerm(value);
+          setIsCustomerDropdownOpen(true);
+        }}
+        isCustomerDropdownOpen={isCustomerDropdownOpen}
+        onOpenCustomerDropdown={() => setIsCustomerDropdownOpen(true)}
+        onSelectCustomer={customer => {
+          setSelectedCustomer(customer);
+          setIsCustomerDropdownOpen(false);
+          setCustomerSearchTerm('');
+        }}
+        filteredCustomers={filteredCustomers}
+        onCreateCustomer={() => setIsCreateCustomerOpen(true)}
+        lastSaleNotification={lastSaleNotification}
+        negativeStockNotification={negativeStockNotification}
+        onDismissNotification={() => setLastSaleNotification(null)}
+        editingOptionsItemId={editingOptionsItemId}
+        onToggleOptions={cartItemId => setEditingOptionsItemId(
+          editingOptionsItemId === cartItemId ? null : cartItemId
         )}
-
-        {/* Cart Item Column Headers */}
-        <div className="grid grid-cols-12 gap-1 px-3 py-1.5 text-pos-badge font-bold uppercase tracking-wider text-on-surface-variant border-b border-surface-container-high bg-surface-container/60 shrink-0 select-none">
-          <span className="col-span-6">Désignation</span>
-          <span className="col-span-3 text-center">Quantité</span>
-          <span className="col-span-3 text-right">P.U / Total</span>
-        </div>
-
-        {/* Cart Item Rows */}
-        <div className="flex-1 min-h-0 p-2.5 overflow-y-auto space-y-2">
-          {cart.map(item => (
-            <DesktopCartLine
-              key={item.cart_item_id}
-              item={item}
-              products={products}
-              customer={selectedCustomer}
-              optionsOpen={editingOptionsItemId === item.cart_item_id}
-              onToggleOptions={() => setEditingOptionsItemId(
-                editingOptionsItemId === item.cart_item_id ? null : item.cart_item_id
-              )}
-              onUpdateQuantity={handleUpdateQuantity}
-              onRemove={handleRemoveItem}
-              onUpdateUnitPrice={handleUpdateUnitPrice}
-              onUpdateItemDiscount={handleUpdateItemDiscount}
-              onToggleContainerLoan={handleToggleContainerLoan}
-              onChangePack={handleChangePack}
-            />
-          ))}
-
-          {cart.length === 0 && (
-            <div className="h-full flex flex-col items-center justify-center text-on-surface-variant py-12">
-              <Package className="w-10 h-10 stroke-1 text-on-surface-variant/30 mb-2" />
-              <p className="text-xs font-semibold">Le ticket est vide</p>
-              <p className="text-pos-caption text-on-surface-variant/60">Scannez un code-barres ou sélectionnez un article</p>
-            </div>
-          )}
-        </div>
-
-        {/* Totals & Checkout Box */}
-        <div className="p-3.5 border-t border-surface-container-high bg-surface-container-lowest space-y-2 shrink-0">
-          <DesktopCartTotals
-            totals={totals}
-            saleDiscountInput={saleDiscountInput}
-            onSaleDiscountChange={value => {
-              setSaleDiscountInput(value);
-              setSaleDiscount(Math.max(0, parseFloat(value) || 0));
-            }}
-            isDeliveryActive={isDeliveryActive}
-            onToggleDelivery={handleToggleDelivery}
-            deliveryFeeInput={deliveryFeeInput}
-            onUpdateDeliveryFee={handleUpdateDeliveryFee}
-            vatPercentLabel={vatPercentLabel}
-          />
-
-          <DesktopInlineTender
-            totalTTC={totals.totalTTC}
-            cartLength={cart.length}
-            activeSession={activeSession}
-            isDirectSubmitting={isDirectSubmitting}
-            inlinePaymentMode={inlinePaymentMode}
-            onSelectMode={setInlinePaymentMode}
-            cardEnabled={hasPaymentMethod('CARD')}
-            creditEnabled={hasPaymentMethod('CREDIT')}
-            extendedEnabled={hasExtendedTender}
-            selectedCustomer={selectedCustomer}
-            onRequestCustomer={() => {
-              setIsCustomerDropdownOpen(true);
-              customerSearchInputRef.current?.focus();
-            }}
-            quickCashOptions={quickCashOptions}
-            effectiveTendered={effectiveTendered}
-            liveChangeDue={liveChangeDue}
-            liveRemainingDue={liveRemainingDue}
-            cashTenderedInput={cashTenderedInput}
-            onCashTenderedChange={setCashTenderedInput}
-            onValidate={handleDirectValidateSale}
-            onOpenCheckout={() => {
-              if (cart.length > 0 && activeSession?.status === 'OPEN') {
-                setIsCheckoutOpen(true);
-              }
-            }}
-            onOpenSessionModal={onOpenSessionModal}
-          />
-        </div>
+        onUpdateQuantity={handleUpdateQuantity}
+        onRemoveItem={handleRemoveItem}
+        onUpdateUnitPrice={handleUpdateUnitPrice}
+        onUpdateItemDiscount={handleUpdateItemDiscount}
+        onToggleContainerLoan={handleToggleContainerLoan}
+        onChangePack={handleChangePack}
+        totals={totals}
+        saleDiscountInput={saleDiscountInput}
+        onSaleDiscountChange={value => {
+          setSaleDiscountInput(value);
+          setSaleDiscount(Math.max(0, parseFloat(value) || 0));
+        }}
+        isDeliveryActive={isDeliveryActive}
+        onToggleDelivery={handleToggleDelivery}
+        deliveryFeeInput={deliveryFeeInput}
+        onUpdateDeliveryFee={handleUpdateDeliveryFee}
+        vatPercentLabel={vatPercentLabel}
+        isDirectSubmitting={isDirectSubmitting}
+        inlinePaymentMode={inlinePaymentMode}
+        onSelectPaymentMode={setInlinePaymentMode}
+        cardEnabled={hasPaymentMethod('CARD')}
+        creditEnabled={hasPaymentMethod('CREDIT')}
+        extendedTenderEnabled={hasExtendedTender}
+        onRequestCustomer={() => {
+          setIsCustomerDropdownOpen(true);
+          customerSearchInputRef.current?.focus();
+        }}
+        quickCashOptions={quickCashOptions}
+        effectiveTendered={effectiveTendered}
+        liveChangeDue={liveChangeDue}
+        liveRemainingDue={liveRemainingDue}
+        cashTenderedInput={cashTenderedInput}
+        onCashTenderedChange={setCashTenderedInput}
+        onValidate={handleDirectValidateSale}
+        onOpenCheckout={() => {
+          if (cart.length > 0 && activeSession?.status === 'OPEN') {
+            setIsCheckoutOpen(true);
+          }
+        }}
+        onOpenSessionModal={onOpenSessionModal}
+      />
       </div>
-    </div>
 
       {/* Shared Modals */}
       <QuickAddModal
