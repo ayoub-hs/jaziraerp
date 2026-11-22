@@ -43,7 +43,10 @@ import type {
   PackSize,
   NegativeStockItem
 } from '../../types/index.js';
-import { calculateCartTotals, buildPaymentPayload, getProductPriceForCustomer, getProductPackPrice, calculateContainersNeeded, recalculateCartForCustomer, getPriceSourceLabel } from '../../utils/cart.js';
+import { calculateCartTotals, buildPaymentPayload, getProductPackPrice, calculateContainersNeeded, recalculateCartForCustomer, getPriceSourceLabel } from '../../utils/cart.js';
+import { filterPosProducts, groupPosFamilies } from '../../utils/posCatalog.js';
+import { useHeldCarts } from '../../hooks/pos/useHeldCarts.js';
+import { usePosScanner } from '../../hooks/pos/usePosScanner.js';
 import {
   addProductToCartLine,
   findProductByBarcode,
@@ -66,12 +69,12 @@ import { CameraScannerModal } from '../shared/CameraScannerModal.js';
 import { ContainerTransactionModal } from '../backoffice/ContainerTransactionModal.js';
 import { HeldCartsModal } from '../shared/HeldCartsModal.js';
 import { QuickPriceLookupModal } from '../shared/QuickPriceLookupModal.js';
-import { heldCartsService, type HeldCart, type PriceDiscrepancy } from '../../services/heldCartsService.js';
+import type { HeldCart, PriceDiscrepancy } from '../../services/heldCartsService.js';
+import { scannerService } from '../../services/hardware/scanner.js';
 import { isModuleEnabled } from '../../services/modules.js';
 import { getEnabledPaymentMethods } from '../../services/paymentMethods.js';
 import type { PaymentMethod } from '../../../shared/paymentMethods.js';
 
-import { scannerService } from '../../services/hardware/scanner.js';
 import { usePersistentCart } from '../../hooks/usePersistentCart.js';
 import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { BufferedNumberInput } from '../shared/BufferedNumberInput.js';
@@ -292,14 +295,8 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   // Customer Search & Quick Create
   const [isCreateCustomerOpen, setIsCreateCustomerOpen] = useState(false);
   const [isHeldCartsModalOpen, setIsHeldCartsModalOpen] = useState(false);
-  const [heldCartCount, setHeldCartCount] = useState<number>(() => heldCartsService.getHeldCartCount());
+  const { count: heldCartCount, holdCart } = useHeldCarts();
   const [priceWarning, setPriceWarning] = useState<string | null>(null);
-
-  useEffect(() => {
-    const handleHeldChanged = () => setHeldCartCount(heldCartsService.getHeldCartCount());
-    window.addEventListener('held-carts-changed', handleHeldChanged);
-    return () => window.removeEventListener('held-carts-changed', handleHeldChanged);
-  }, []);
 
   const [showImages, setShowImages] = useState<boolean>(() => {
     return localStorage.getItem('jazira_pos_show_images') !== 'false';
@@ -327,7 +324,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   const handleHoldCart = () => {
     if (cart.length === 0) return;
     try {
-      heldCartsService.holdCart(cart, selectedCustomer, saleDiscount);
+      holdCart(cart, selectedCustomer, saleDiscount);
       clearCart();
       setSaleDiscountInput('');
       setPriceWarning(null);
@@ -686,32 +683,22 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   // Extract unique categories
   const categories = ['ALL', ...Array.from(new Set(families.map(f => f.category || 'Other')))];
 
-  // Scanner ownership is scoped to the POS view: the global key listener must
-  // not stay attached while the back-office (or another view) is open.
-  useEffect(() => {
-    scannerService.start();
-    return () => scannerService.stop();
-  }, []);
-
-  // Global Keyboard Wedge Scanner Listener
-  useEffect(() => {
-    const unsubscribeScan = scannerService.onScan((scannedCode) => {
-      handleBarcodeScanned(scannedCode);
-    });
-    const unsubscribeInvalid = scannerService.onInvalidScan(({ barcode, error }) => {
-      playErrorBeep();
-      vibrateError();
-      setScanAlert({
-        type: 'error',
-        barcode,
-        message: error || `Code-barres invalide : "${barcode}"`
-      });
-    });
-    return () => {
-      unsubscribeScan();
-      unsubscribeInvalid();
-    };
-  }, [products, selectedCustomer]);
+  // Scanner ownership is scoped to the POS view.
+  usePosScanner(
+    {
+      onScan: scannedCode => handleBarcodeScanned(scannedCode),
+      onInvalid: ({ barcode, error }) => {
+        playErrorBeep();
+        vibrateError();
+        setScanAlert({
+          type: 'error',
+          barcode,
+          message: error || `Code-barres invalide : "${barcode}"`
+        });
+      }
+    },
+    [products, selectedCustomer]
+  );
 
   const handleBarcodeScanned = (scannedCode: string) => {
     const cleanCode = scannedCode.trim();
@@ -821,61 +808,21 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   }, [selectedCustomer, products]);
 
   // Filter products
-  const filteredProducts = products.filter(p => {
-    if (selectedCategory !== 'ALL') {
-      const fam = families.find(f => f.id === p.family_id);
-      if (fam?.category !== selectedCategory && p.category !== selectedCategory) {
-        return false;
-      }
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const rawQ = q.replace(/[-\s]/g, '');
-      const matchName = p.name.toLowerCase().includes(q);
-      const matchBarcode = p.barcode?.toLowerCase().includes(q);
-      const matchIsbn = (p.isbn && (p.isbn.toLowerCase().includes(q) || p.isbn.replace(/[-\s]/g, '').includes(rawQ)));
-      const matchAuthor = p.author?.toLowerCase().includes(q);
-      return matchName || matchBarcode || Boolean(matchIsbn) || Boolean(matchAuthor);
-    }
-    return true;
-  });
+  const filteredProducts = filterPosProducts(products, families, searchQuery, selectedCategory);
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       const q = searchQuery.trim();
       if (!q) return;
-      const rawQ = q.replace(/[-\s]/g, '').toLowerCase();
-
-      // 1. Check exact barcode or ISBN match
-      let matchedProduct: Product | undefined;
-      let matchedPackSize: PackSize | undefined;
-      let packMultiplier = 1;
-      let packLabel: string | undefined;
-
-      for (const p of products) {
-        const rawBarcode = p.barcode?.replace(/[-\s]/g, '').toLowerCase();
-        const rawIsbn = p.isbn?.replace(/[-\s]/g, '').toLowerCase();
-        if ((rawBarcode && rawBarcode === rawQ) || (rawIsbn && rawIsbn === rawQ)) {
-          matchedProduct = p;
-          break;
-        }
-        const ps = p.pack_sizes?.find(s => s.barcode && s.barcode.replace(/[-\s]/g, '').toLowerCase() === rawQ);
-        if (ps) {
-          matchedProduct = p;
-          matchedPackSize = ps;
-          packMultiplier = ps.multiplier;
-          packLabel = ps.pack_label;
-          break;
-        }
-      }
-
-      if (matchedProduct) {
+      // 1. Check exact barcode / ISBN / pack-size match
+      const match = findProductByBarcode(products, q);
+      if (match) {
         playBeep();
-        addProductToCart(matchedProduct, packMultiplier, packLabel, matchedPackSize);
+        addProductToCart(match.product, match.packMultiplier, match.packLabel, match.packSize);
         setSearchQuery('');
         setScanAlert({
           type: 'success',
-          message: `Ajouté au panier : ${matchedProduct.name}${packLabel ? ` (${packLabel})` : ''}`
+          message: `Ajouté au panier : ${match.product.name}${match.packLabel ? ` (${match.packLabel})` : ''}`
         });
         e.preventDefault();
         return;
@@ -892,53 +839,10 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     }
   };
 
-  // Group products by family for grid display — deduplicate filteredProducts by family_id
-  const familyGroups = React.useMemo(() => {
-    const map = new Map<string, {
-      familyKey: string;
-      familyName: string;
-      category: string;
-      matchedProducts: Product[];
-    }>();
-
-    for (const p of filteredProducts) {
-      const key = p.family_id || p.id;
-      const fam = p.family_id ? families.find(f => f.id === p.family_id) : null;
-      const name = fam?.name || p.name;
-      const cat = fam?.category || p.category || 'General';
-
-      if (!map.has(key)) {
-        map.set(key, {
-          familyKey: key,
-          familyName: name,
-          category: cat,
-          matchedProducts: []
-        });
-      }
-      map.get(key)!.matchedProducts.push(p);
-    }
-
-    return Array.from(map.values()).map(group => {
-      // Find all sizes in catalog for this family so modal lists all available sizes
-      const allFamilyProducts = products.filter(p => (p.family_id ? p.family_id === group.familyKey : p.id === group.familyKey));
-      const productsToShow = allFamilyProducts.length > 0 ? allFamilyProducts : group.matchedProducts;
-
-      const prices = productsToShow.map(p => getProductPriceForCustomer(p, selectedCustomer));
-      const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
-      const totalStock = productsToShow.reduce((sum, p) => sum + (p.stock_quantity || 0), 0);
-      const hasLowStock = productsToShow.some(p => p.stock_quantity <= p.low_stock_threshold);
-
-      return {
-        familyKey: group.familyKey,
-        familyName: group.familyName,
-        category: group.category,
-        minPrice,
-        totalStock,
-        hasLowStock,
-        products: productsToShow
-      };
-    });
-  }, [filteredProducts, families, products, selectedCustomer]);
+  const familyGroups = useMemo(
+    () => groupPosFamilies(filteredProducts, products, families, selectedCustomer),
+    [filteredProducts, products, families, selectedCustomer]
+  );
 
   const handleFamilyTileClick = (group: { familyName: string; products: Product[] }) => {
     if (group.products.length === 1 && (!group.products[0].pack_sizes || group.products[0].pack_sizes.length === 0)) {

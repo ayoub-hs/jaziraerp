@@ -37,7 +37,10 @@ import type {
   PackSize,
   NegativeStockItem
 } from '../../types/index.js';
-import { calculateCartTotals, getProductPriceForCustomer, getProductPackPrice, calculateContainersNeeded, recalculateCartForCustomer, getPriceSourceLabel } from '../../utils/cart.js';
+import { calculateCartTotals, getProductPackPrice, calculateContainersNeeded, recalculateCartForCustomer, getPriceSourceLabel } from '../../utils/cart.js';
+import { filterPosProducts, groupPosFamilies } from '../../utils/posCatalog.js';
+import { useHeldCarts } from '../../hooks/pos/useHeldCarts.js';
+import { usePosScanner } from '../../hooks/pos/usePosScanner.js';
 import {
   addProductToCartLine,
   findProductByBarcode,
@@ -59,8 +62,7 @@ import { CameraScannerModal } from '../shared/CameraScannerModal.js';
 import { RefundModal } from '../shared/RefundModal.js';
 import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
 import { HeldCartsModal } from '../shared/HeldCartsModal.js';
-import { heldCartsService, type HeldCart, type PriceDiscrepancy } from '../../services/heldCartsService.js';
-import { scannerService } from '../../services/hardware/scanner.js';
+import type { HeldCart, PriceDiscrepancy } from '../../services/heldCartsService.js';
 import { usePersistentCart } from '../../hooks/usePersistentCart.js';
 import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { syncManager } from '../../services/syncManager.js';
@@ -127,19 +129,13 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   const [isRefundOpen, setIsRefundOpen] = useState(false);
   const [isCreateCustomerOpen, setIsCreateCustomerOpen] = useState(false);
   const [isHeldCartsModalOpen, setIsHeldCartsModalOpen] = useState(false);
-  const [heldCartCount, setHeldCartCount] = useState<number>(() => heldCartsService.getHeldCartCount());
+  const { count: heldCartCount, holdCart } = useHeldCarts();
   const [priceWarning, setPriceWarning] = useState<string | null>(null);
-
-  useEffect(() => {
-    const handleHeldChanged = () => setHeldCartCount(heldCartsService.getHeldCartCount());
-    window.addEventListener('held-carts-changed', handleHeldChanged);
-    return () => window.removeEventListener('held-carts-changed', handleHeldChanged);
-  }, []);
 
   const handleHoldCart = () => {
     if (cart.length === 0) return;
     try {
-      heldCartsService.holdCart(cart, selectedCustomer, saleDiscount);
+      holdCart(cart, selectedCustomer, saleDiscount);
       clearCart();
       setIsCartDrawerOpen(false);
       setPriceWarning(null);
@@ -259,32 +255,22 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
     return false;
   }, isCameraOpen || isContainerModalOpen || familyModalData.isOpen || isRefundOpen || isCreateCustomerOpen || isQuickAddOpen || isHeldCartsModalOpen || isCartDrawerOpen);
 
-  // Scanner ownership is scoped to the register view: the global key listener
-  // must not stay attached while another view (e.g. back-office) is open.
-  React.useEffect(() => {
-    scannerService.start();
-    return () => scannerService.stop();
-  }, []);
-
-  // Global Keyboard Wedge Scanner Listener
-  React.useEffect(() => {
-    const unsubscribeScan = scannerService.onScan(barcode => {
-      handleBarcodeScanned(barcode);
-    });
-    const unsubscribeInvalid = scannerService.onInvalidScan(({ barcode, error }) => {
-      playErrorBeep();
-      vibrateError();
-      setScanAlert({
-        type: 'error',
-        barcode,
-        message: error || `Code-barres invalide : "${barcode}"`
-      });
-    });
-    return () => {
-      unsubscribeScan();
-      unsubscribeInvalid();
-    };
-  }, [products, selectedCustomer, activeTab]);
+  // Scanner ownership is scoped to the register view.
+  usePosScanner(
+    {
+      onScan: barcode => handleBarcodeScanned(barcode),
+      onInvalid: ({ barcode, error }) => {
+        playErrorBeep();
+        vibrateError();
+        setScanAlert({
+          type: 'error',
+          barcode,
+          message: error || `Code-barres invalide : "${barcode}"`
+        });
+      }
+    },
+    [products, selectedCustomer, activeTab]
+  );
 
   // Recalculate customer tier prices on cart when customer changes
   React.useEffect(() => {
@@ -382,24 +368,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   };
 
   // Filter products for Register tab
-  const filteredProducts = products.filter(p => {
-    if (selectedCategory !== 'ALL') {
-      const fam = families.find(f => f.id === p.family_id);
-      if (fam?.category !== selectedCategory && p.category !== selectedCategory) {
-        return false;
-      }
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const rawQ = q.replace(/[-\s]/g, '');
-      const matchName = p.name.toLowerCase().includes(q);
-      const matchBarcode = p.barcode?.toLowerCase().includes(q);
-      const matchIsbn = (p.isbn && (p.isbn.toLowerCase().includes(q) || p.isbn.replace(/[-\s]/g, '').includes(rawQ)));
-      const matchAuthor = p.author?.toLowerCase().includes(q);
-      return matchName || matchBarcode || Boolean(matchIsbn) || Boolean(matchAuthor);
-    }
-    return true;
-  });
+  const filteredProducts = filterPosProducts(products, families, searchQuery, selectedCategory);
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
@@ -431,50 +400,10 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   };
 
   // Group products by family for grid display — deduplicate filteredProducts by family_id
-  const familyGroups = React.useMemo(() => {
-    const map = new Map<string, {
-      familyKey: string;
-      familyName: string;
-      category: string;
-      matchedProducts: Product[];
-    }>();
-
-    for (const p of filteredProducts) {
-      const key = p.family_id || p.id;
-      const fam = p.family_id ? families.find(f => f.id === p.family_id) : null;
-      const name = fam?.name || p.name;
-      const cat = fam?.category || p.category || 'General';
-
-      if (!map.has(key)) {
-        map.set(key, {
-          familyKey: key,
-          familyName: name,
-          category: cat,
-          matchedProducts: []
-        });
-      }
-      map.get(key)!.matchedProducts.push(p);
-    }
-
-    return Array.from(map.values()).map(group => {
-      const allFamilyProducts = products.filter(p => (p.family_id ? p.family_id === group.familyKey : p.id === group.familyKey));
-      const productsToShow = allFamilyProducts.length > 0 ? allFamilyProducts : group.matchedProducts;
-      const prices = productsToShow.map(p => getProductPriceForCustomer(p, selectedCustomer));
-      const minPrice = prices.length > 0 ? Math.min(...prices) : 0;
-      const totalStock = productsToShow.reduce((sum, p) => sum + (p.stock_quantity || 0), 0);
-      const hasLowStock = productsToShow.some(p => p.stock_quantity <= p.low_stock_threshold);
-
-      return {
-        familyKey: group.familyKey,
-        familyName: group.familyName,
-        category: group.category,
-        minPrice,
-        totalStock,
-        hasLowStock,
-        products: productsToShow
-      };
-    });
-  }, [filteredProducts, families, products, selectedCustomer]);
+  const familyGroups = React.useMemo(
+    () => groupPosFamilies(filteredProducts, products, families, selectedCustomer),
+    [filteredProducts, products, families, selectedCustomer]
+  );
 
   const handleFamilyTileClick = (group: { familyName: string; products: Product[] }) => {
     setFamilyModalData({
