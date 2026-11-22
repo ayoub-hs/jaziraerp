@@ -81,7 +81,7 @@ export const BusinessPresetWizard: React.FC<BusinessPresetWizardProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm print:hidden"
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-surface-container-lowest/80 p-4 backdrop-blur-sm print:hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby="module-wizard-title"

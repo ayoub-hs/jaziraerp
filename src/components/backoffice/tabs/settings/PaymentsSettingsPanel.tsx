@@ -83,12 +83,12 @@ export const PaymentsSettingsPanel: React.FC = () => {
         <div
           className={`p-3 rounded-xl border flex items-center gap-2 text-xs font-semibold ${
             statusMsg.type === 'success'
-              ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+              ? 'bg-success/40 border-success/40 text-success'
               : 'bg-error-container/20 border-error/30 text-error'
           }`}
         >
           {statusMsg.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-success" />
           ) : (
             <AlertCircle className="w-4 h-4 shrink-0 text-error" />
           )}

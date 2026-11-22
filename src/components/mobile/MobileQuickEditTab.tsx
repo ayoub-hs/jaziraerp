@@ -106,15 +106,15 @@ export const MobileQuickEditTab: React.FC<MobileQuickEditTabProps> = ({
         </div>
 
         {editSuccessMsg && (
-          <div className="p-2.5 bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 rounded-xl text-xs font-bold flex items-center gap-2">
-            <CheckCircle className="w-4 h-4 shrink-0 text-emerald-400" />
+          <div className="p-2.5 bg-success/10 text-success border border-success/20 rounded-xl text-xs font-bold flex items-center gap-2">
+            <CheckCircle className="w-4 h-4 shrink-0 text-success" />
             <span>{editSuccessMsg}</span>
           </div>
         )}
 
         {editErrorMsg && (
-          <div className="p-2.5 bg-rose-500/10 text-rose-300 border border-rose-500/20 rounded-xl text-xs font-bold flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+          <div className="p-2.5 bg-error/10 text-error border border-error/20 rounded-xl text-xs font-bold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-error" />
             <span>{editErrorMsg}</span>
           </div>
         )}
@@ -122,7 +122,7 @@ export const MobileQuickEditTab: React.FC<MobileQuickEditTabProps> = ({
         <button
           onClick={onSave}
           disabled={isSubmitting}
-          className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-xl shadow text-sm transition-colors"
+          className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold rounded-xl shadow text-sm transition-colors"
         >
           {isSubmitting ? 'Enregistrement...' : 'Enregistrer les modifications'}
         </button>

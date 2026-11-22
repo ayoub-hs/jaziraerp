@@ -170,13 +170,13 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
       {/* Header & Controls */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3">
         <div>
-          <h2 className="text-lg font-black text-slate-900">Historique des Ventes</h2>
-          <p className="text-xs text-slate-500">Rechercher les reçus, réimprimer, imprimer facture A4 et traiter les remboursements</p>
+          <h2 className="text-lg font-black text-on-surface">Historique des Ventes</h2>
+          <p className="text-xs text-on-surface-variant">Rechercher les reçus, réimprimer, imprimer facture A4 et traiter les remboursements</p>
         </div>
         <button
           type="button"
           onClick={() => fetchSales(0, false)}
-          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors"
+          className="px-3 py-1.5 bg-surface-container-low hover:bg-surface-container-high text-on-surface font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Actualiser</span>
@@ -198,7 +198,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
           </div>
           <button
             type="submit"
-            className="min-h-[44px] px-4 py-1.5 bg-primary hover:bg-primary-hover text-slate-950 font-bold rounded-xl cursor-pointer"
+            className="min-h-[44px] px-4 py-1.5 bg-primary hover:bg-primary-hover text-on-primary font-bold rounded-xl cursor-pointer"
           >
             Filtrer
           </button>
@@ -292,15 +292,15 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                       <span className="text-on-surface-variant/50 mx-1">/</span>
                       <span className="text-secondary font-bold">{formatMoney(s.wallet_paid || 0)}</span>
                       <span className="text-on-surface-variant/50 mx-1">/</span>
-                      <span className="text-amber-400 font-bold">{formatMoney(s.credit_amount || 0)}</span>
+                      <span className="text-warning font-bold">{formatMoney(s.credit_amount || 0)}</span>
                     </td>
                     <td className="py-2 px-3 text-center">
                       <span className={`px-2 py-0.5 rounded text-pos-badge font-bold ${
                         isFullRefund 
-                          ? 'bg-rose-950/60 text-rose-300 border border-rose-500/30' 
+                          ? 'bg-error/60 text-error border border-error/30' 
                           : isPartRefund 
-                            ? 'bg-amber-950/60 text-amber-300 border border-amber-500/30' 
-                            : 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/30'
+                            ? 'bg-warning/60 text-warning border border-warning/30' 
+                            : 'bg-success/60 text-success border border-success/30'
                       }`}>
                         {isFullRefund ? 'Remboursé' : isPartRefund ? 'Partiel' : 'Payé'}
                       </span>
@@ -328,7 +328,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                             type="button"
                             onClick={() => onPrintDeliveryNote(s.id)}
                             title="Bon de Livraison (BL)"
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-emerald-400 hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-success hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
                           >
                             <Truck className="w-3.5 h-3.5" />
                           </button>
@@ -341,7 +341,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                           className={`min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 rounded-lg transition-colors ${
                             isFullRefund
                               ? 'text-on-surface-variant/30 cursor-not-allowed'
-                              : 'text-on-surface-variant hover:text-rose-400 hover:bg-surface-container-high cursor-pointer'
+                              : 'text-on-surface-variant hover:text-error hover:bg-surface-container-high cursor-pointer'
                           }`}
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
@@ -445,7 +445,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                   </div>
 
                   {(saleDetail.invoice_status === 'CANCELLED' || saleDetail.delivery_note?.status === 'CANCELLED') && (
-                    <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300 space-y-1">
+                    <div className="rounded-xl border border-error/30 bg-error/10 p-3 text-xs text-error space-y-1">
                       {saleDetail.invoice_status === 'CANCELLED' && (
                         <div>
                           Facture <span className="font-mono font-bold">{saleDetail.invoice_number}</span> annulée
@@ -492,7 +492,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                               </td>
                               <td className="py-2 px-3 text-center font-mono text-pos-body">
                                 {item.quantity_refunded > 0 ? (
-                                  <span className="text-rose-400 font-bold">-{item.quantity_refunded}</span>
+                                  <span className="text-error font-bold">-{item.quantity_refunded}</span>
                                 ) : '0'}
                               </td>
                             </tr>
@@ -506,27 +506,27 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                   <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60 space-y-1">
                     <div className="flex justify-between font-bold text-on-surface text-sm">
                       <span>Total Net :</span>
-                      <span className="font-mono text-emerald-400">{formatMoney(saleDetail.total_ttc)}</span>
+                      <span className="font-mono text-success">{formatMoney(saleDetail.total_ttc)}</span>
                     </div>
                     <div className="grid grid-cols-3 gap-2 pt-2 text-pos-badge border-t border-surface-container-highest/60 text-on-surface-variant">
                       <div>Espèces: <span className="font-bold text-on-surface">{formatMoney(saleDetail.cash_paid || 0)}</span></div>
                       <div>Portefeuille: <span className="font-bold text-secondary">{formatMoney(saleDetail.wallet_paid || 0)}</span></div>
-                      <div>Crédit: <span className="font-bold text-amber-400">{formatMoney(saleDetail.credit_amount || 0)}</span></div>
+                      <div>Crédit: <span className="font-bold text-warning">{formatMoney(saleDetail.credit_amount || 0)}</span></div>
                     </div>
                   </div>
 
                   {/* Past Refunds on this sale */}
                   {saleRefunds.length > 0 && (
                     <div>
-                      <h4 className="font-bold text-rose-400 mb-2">Historique des remboursements</h4>
+                      <h4 className="font-bold text-error mb-2">Historique des remboursements</h4>
                       <div className="space-y-2">
                         {saleRefunds.map(rf => (
-                          <div key={rf.id} className="p-2.5 bg-rose-950/30 border border-rose-500/30 rounded-xl">
-                            <div className="flex justify-between font-bold text-rose-300">
+                          <div key={rf.id} className="p-2.5 bg-error/30 border border-error/30 rounded-xl">
+                            <div className="flex justify-between font-bold text-error">
                               <span>{rf.refund_number} ({formatDateTime(rf.date)})</span>
                               <span className="font-mono">-{formatMoney(rf.total_refunded)}</span>
                             </div>
-                            <div className="text-pos-badge text-rose-400 mt-1">
+                            <div className="text-pos-badge text-error mt-1">
                               Raison : {rf.reason || 'Retour article'} • Espèces: {formatMoney(rf.cash_refunded)} • Crédit réduit: {formatMoney(rf.credit_reduced)}
                             </div>
                             {rf.credit_note_id && isAdminAuthenticated() && (
@@ -565,7 +565,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                   onClick={() => {
                     if (saleDetail) onPrintInvoice(saleDetail.id);
                   }}
-                  className="min-h-[44px] px-3 py-1.5 bg-primary hover:bg-primary-hover text-slate-950 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  className="min-h-[44px] px-3 py-1.5 bg-primary hover:bg-primary-hover text-on-primary font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
                 >
                   <FileText className="w-3.5 h-3.5" />
                   <span>Facture A4</span>
@@ -586,7 +586,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                   <button
                     type="button"
                     onClick={() => setCancelTarget({ type: 'INVOICE', number: saleDetail.invoice_number })}
-                    className="min-h-[44px] px-3 py-1.5 bg-rose-500/10 border border-rose-500/30 text-rose-300 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer hover:bg-rose-500/20"
+                    className="min-h-[44px] px-3 py-1.5 bg-error/10 border border-error/30 text-error font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer hover:bg-error/20"
                   >
                     <Ban className="w-3.5 h-3.5" />
                     <span>Annuler facture</span>
@@ -596,7 +596,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                   <button
                     type="button"
                     onClick={() => setCancelTarget({ type: 'DELIVERY_NOTE', number: saleDetail.delivery_note.number })}
-                    className="min-h-[44px] px-3 py-1.5 bg-rose-500/10 border border-rose-500/30 text-rose-300 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer hover:bg-rose-500/20"
+                    className="min-h-[44px] px-3 py-1.5 bg-error/10 border border-error/30 text-error font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer hover:bg-error/20"
                   >
                     <Ban className="w-3.5 h-3.5" />
                     <span>Annuler BL</span>

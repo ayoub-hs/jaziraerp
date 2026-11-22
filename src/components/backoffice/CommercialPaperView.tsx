@@ -200,15 +200,15 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'EN_PORTEFEUILLE':
-        return <span className="px-2 py-0.5 rounded-full font-bold bg-blue-100 text-blue-800 text-pos-badge">En portefeuille</span>;
+        return <span className="px-2 py-0.5 rounded-full font-bold bg-info/15 text-info text-pos-badge">En portefeuille</span>;
       case 'DEPOSE':
-        return <span className="px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800 text-pos-badge">Déposé en banque</span>;
+        return <span className="px-2 py-0.5 rounded-full font-bold bg-warning/15 text-warning text-pos-badge">Déposé en banque</span>;
       case 'ENCAISSE':
-        return <span className="px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800 text-pos-badge">Encaissé</span>;
+        return <span className="px-2 py-0.5 rounded-full font-bold bg-success/15 text-success text-pos-badge">Encaissé</span>;
       case 'IMPAYE':
-        return <span className="px-2 py-0.5 rounded-full font-bold bg-rose-100 text-rose-800 text-pos-badge">Impayé / Rejeté</span>;
+        return <span className="px-2 py-0.5 rounded-full font-bold bg-error/15 text-error text-pos-badge">Impayé / Rejeté</span>;
       case 'ANNULE':
-        return <span className="px-2 py-0.5 rounded-full font-bold bg-slate-100 text-slate-600 text-pos-badge">Annulé</span>;
+        return <span className="px-2 py-0.5 rounded-full font-bold bg-surface-container-low text-on-surface-variant text-pos-badge">Annulé</span>;
       default:
         return <span>{status}</span>;
     }
@@ -229,7 +229,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
         </div>
 
         {readOnly ? (
-          <span className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[11px] font-bold text-amber-200">
+          <span className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-[11px] font-bold text-warning">
             <AlertCircle className="w-3.5 h-3.5" />
             Module Effets désactivé — consultation seule
           </span>
@@ -237,7 +237,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
           <button
             type="button"
             onClick={() => setIsCreateModalOpen(true)}
-            className="min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 bg-primary hover:bg-primary-hover text-slate-950 rounded-xl text-xs font-bold transition-all shadow-md self-start sm:self-auto cursor-pointer"
+            className="min-h-[44px] flex items-center gap-1.5 px-4 py-2.5 bg-primary hover:bg-primary-hover text-on-primary rounded-xl text-xs font-bold transition-all shadow-md self-start sm:self-auto cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Nouvel Effet</span>
@@ -246,8 +246,8 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
       </div>
 
       {actionFeedback && (
-        <div className="p-3 bg-emerald-950/40 border border-emerald-500/40 text-emerald-300 text-xs font-bold rounded-xl flex items-center gap-2 shadow-xs">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="p-3 bg-success/40 border border-success/40 text-success text-xs font-bold rounded-xl flex items-center gap-2 shadow-xs">
+          <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
           <span>{actionFeedback}</span>
         </div>
       )}
@@ -262,22 +262,22 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
           <span className="text-pos-badge text-on-surface-variant mt-0.5 block">{summary?.portfolio_count || 0} effet(s)</span>
         </div>
         <div className="bg-surface-container border border-surface-container-highest/60 rounded-2xl p-4 shadow-xs">
-          <span className="text-xs font-bold text-amber-400 uppercase tracking-wider block">Déposés en Banque</span>
-          <span className="text-xl sm:text-2xl font-black text-amber-400 font-mono mt-1 block">
+          <span className="text-xs font-bold text-warning uppercase tracking-wider block">Déposés en Banque</span>
+          <span className="text-xl sm:text-2xl font-black text-warning font-mono mt-1 block">
             {formatMoney(summary?.deposited_amount || 0)}
           </span>
           <span className="text-pos-badge text-on-surface-variant mt-0.5 block">{summary?.deposited_count || 0} effet(s)</span>
         </div>
         <div className="bg-surface-container border border-surface-container-highest/60 rounded-2xl p-4 shadow-xs">
-          <span className="text-xs font-bold text-emerald-400 uppercase tracking-wider block">Encaissés</span>
-          <span className="text-xl sm:text-2xl font-black text-emerald-400 font-mono mt-1 block">
+          <span className="text-xs font-bold text-success uppercase tracking-wider block">Encaissés</span>
+          <span className="text-xl sm:text-2xl font-black text-success font-mono mt-1 block">
             {formatMoney(summary?.cleared_amount || 0)}
           </span>
           <span className="text-pos-badge text-on-surface-variant mt-0.5 block">{summary?.cleared_count || 0} effet(s)</span>
         </div>
         <div className="bg-surface-container border border-surface-container-highest/60 rounded-2xl p-4 shadow-xs">
-          <span className="text-xs font-bold text-rose-400 uppercase tracking-wider block">Impayés</span>
-          <span className="text-xl sm:text-2xl font-black text-rose-400 font-mono mt-1 block">
+          <span className="text-xs font-bold text-error uppercase tracking-wider block">Impayés</span>
+          <span className="text-xl sm:text-2xl font-black text-error font-mono mt-1 block">
             {formatMoney(summary?.bounced_amount || 0)}
           </span>
           <span className="text-pos-badge text-on-surface-variant mt-0.5 block">{summary?.bounced_count || 0} effet(s)</span>
@@ -355,7 +355,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                   <td className="p-3 font-mono font-bold text-on-surface">{paper.paper_number}</td>
                   <td className="p-3">
                     <span className={`px-2 py-0.5 rounded font-bold text-pos-badge ${
-                      paper.type === 'CHEQUE' ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30' : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
+                      paper.type === 'CHEQUE' ? 'bg-info/20 text-info border border-info/30' : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
                     }`}>
                       {paper.type} [{paper.direction}]
                     </span>
@@ -489,7 +489,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] px-5 py-2 bg-primary hover:bg-primary-hover text-slate-950 font-bold rounded-xl shadow-md transition-colors cursor-pointer"
+                  className="min-h-[44px] px-5 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold rounded-xl shadow-md transition-colors cursor-pointer"
                 >
                   Confirmer
                 </button>
@@ -665,7 +665,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] px-5 py-2 bg-primary hover:bg-primary-hover font-bold rounded-xl text-slate-950 shadow-md transition-colors cursor-pointer"
+                  className="min-h-[44px] px-5 py-2 bg-primary hover:bg-primary-hover font-bold rounded-xl text-on-primary shadow-md transition-colors cursor-pointer"
                 >
                   Enregistrer l'Effet
                 </button>

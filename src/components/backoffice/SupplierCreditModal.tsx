@@ -115,7 +115,7 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
       <div className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4 border border-surface-container-highest/60">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Wallet className="w-5 h-5 text-emerald-400" />
+            <Wallet className="w-5 h-5 text-success" />
             <h2 className="text-base font-black">Appliquer le crédit fournisseur</h2>
           </div>
           <button
@@ -131,24 +131,24 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
         <p className="text-xs text-on-surface-variant">{supplier.name}</p>
 
         <div className="grid grid-cols-2 gap-2 text-xs">
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-            <span className="text-[10px] uppercase font-bold text-emerald-300 block">Crédit disponible</span>
-            <span className="font-mono font-black text-emerald-300">{formatMoney(credit)}</span>
+          <div className="rounded-xl border border-success/30 bg-success/10 p-3">
+            <span className="text-[10px] uppercase font-bold text-success block">Crédit disponible</span>
+            <span className="font-mono font-black text-success">{formatMoney(credit)}</span>
           </div>
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3">
-            <span className="text-[10px] uppercase font-bold text-rose-300 block">Dette ouverte</span>
-            <span className="font-mono font-black text-rose-300">{formatMoney(debt)}</span>
+          <div className="rounded-xl border border-error/30 bg-error/10 p-3">
+            <span className="text-[10px] uppercase font-bold text-error block">Dette ouverte</span>
+            <span className="font-mono font-black text-error">{formatMoney(debt)}</span>
           </div>
         </div>
 
         {error && (
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-semibold text-rose-300 flex items-center gap-2">
+          <div className="rounded-xl border border-error/30 bg-error/10 p-3 text-xs font-semibold text-error flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             {error}
           </div>
         )}
         {success && (
-          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-300 flex items-center gap-2">
+          <div className="rounded-xl border border-success/30 bg-success/10 p-3 text-xs font-semibold text-success flex items-center gap-2">
             <CheckCircle className="w-4 h-4 shrink-0" />
             {success}
           </div>
@@ -159,7 +159,7 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
             Aucun crédit fournisseur disponible.
           </p>
         ) : debt <= 0 ? (
-          <p className="text-xs text-on-surface-variant rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+          <p className="text-xs text-on-surface-variant rounded-xl border border-success/30 bg-success/10 p-3">
             Aucune dette ouverte à compenser. Le crédit de {formatMoney(credit)} reste reporté sur les prochains achats.
           </p>
         ) : (

@@ -439,7 +439,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                 ? 'bg-primary/10 text-primary border border-primary/20'
                 : mode === 'OPEN'
                 ? 'bg-primary/10 text-primary border border-primary/20'
-                : 'bg-rose-500/10 text-rose-400 border border-rose-500/20'
+                : 'bg-error/10 text-error border border-error/20'
             }`}>
               {closedReportData ? (
                 <CheckCircle className="w-5 h-5" />
@@ -532,7 +532,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                 {closedReportData.cash_refunds > 0 && (
                   <div className="flex justify-between text-on-surface-variant">
                     <span>Remboursements espèces :</span>
-                    <span className="font-mono font-bold text-rose-400">-{formatMoney(closedReportData.cash_refunds)}</span>
+                    <span className="font-mono font-bold text-error">-{formatMoney(closedReportData.cash_refunds)}</span>
                   </div>
                 )}
                 {(closedReportData.cash_in > 0 || closedReportData.cash_out > 0) && (
@@ -554,7 +554,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                 <div className="border-t border-surface-container-highest/60 pt-2 flex justify-between font-bold">
                   <span className="text-on-surface">Écart / Variance:</span>
                   <span className={`font-mono ${
-                    (closedReportData.variance ?? 0) === 0 ? 'text-primary' : (closedReportData.variance ?? 0) > 0 ? 'text-tertiary' : 'text-rose-400'
+                    (closedReportData.variance ?? 0) === 0 ? 'text-primary' : (closedReportData.variance ?? 0) > 0 ? 'text-tertiary' : 'text-error'
                   }`}>
                     {formatMoney(closedReportData.variance)}
                   </span>
@@ -596,7 +596,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
               >
                 <span>Terminer & Fermer</span>
                 {autoCloseSeconds !== null && (
-                  <span className="text-xs bg-slate-950/20 px-2 py-0.5 rounded-full font-mono">
+                  <span className="text-xs bg-surface-container-lowest/20 px-2 py-0.5 rounded-full font-mono">
                     {autoCloseSeconds}s
                   </span>
                 )}
@@ -607,11 +607,11 @@ export const SessionModal: React.FC<SessionModalProps> = ({
           <form onSubmit={handleOpenSubmit} className="flex-1 min-h-0 flex flex-col overflow-hidden print:hidden">
             <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
               {openSessions.length > 0 && counters.length > 0 && counters.every(c => openSessions.some(s => s.counter_name === c.name)) && (
-                <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-2.5 text-xs text-amber-200">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                <div className="p-3 bg-warning/10 border border-warning/30 rounded-xl flex items-start gap-2.5 text-xs text-warning">
+                  <AlertTriangle className="w-4 h-4 text-warning shrink-0 mt-0.5" />
                   <div>
                     <span className="font-bold">Toutes les caisses existantes sont actuellement ouvertes.</span>
-                    <p className="text-[11px] text-amber-300/80 mt-0.5">
+                    <p className="text-[11px] text-warning/80 mt-0.5">
                       Pour ouvrir une autre caisse, cliquez sur « + Ajouter une nouvelle caisse » ci-dessous, ou clôturez une session active depuis l'onglet Clôturer.
                     </p>
                   </div>
@@ -746,7 +746,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
               </div>
 
               {error && (
-                <p className="text-xs text-rose-400 font-semibold bg-rose-500/10 border border-rose-500/20 p-2.5 rounded-lg">
+                <p className="text-xs text-error font-semibold bg-error/10 border border-error/20 p-2.5 rounded-lg">
                   {error}
                 </p>
               )}
@@ -1049,7 +1049,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
               </div>
 
               {error && (
-                <p className="text-xs text-rose-400 font-semibold bg-rose-500/10 border border-rose-500/20 p-2.5 rounded-lg">
+                <p className="text-xs text-error font-semibold bg-error/10 border border-error/20 p-2.5 rounded-lg">
                   {error}
                 </p>
               )}
@@ -1066,7 +1066,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
               <button
                 type="submit"
                 disabled={submitting || (pendingSyncCount > 0 && syncOverrideText.trim() !== 'Clôturer quand même') || !closingCountedCash.trim()}
-                className="flex-1 min-h-[44px] py-2.5 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs sm:text-sm shadow-[0_0_20px_rgba(244,63,94,0.3)] transition-all active:scale-[0.99]"
+                className="flex-1 min-h-[44px] py-2.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs sm:text-sm shadow-[0_0_20px_rgba(244,63,94,0.3)] transition-all active:scale-[0.99]"
               >
                 {submitting ? 'Clôture en cours...' : 'Clôturer la session'}
               </button>

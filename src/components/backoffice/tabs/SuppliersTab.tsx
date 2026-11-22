@@ -171,16 +171,16 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
           </button>
           <button
             onClick={() => setIsPurchaseModalOpen(true)}
-            className="flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow transition-colors"
+            className="flex items-center gap-1.5 bg-surface-inverse hover:bg-surface-inverse/90 text-on-surface-inverse font-bold px-3.5 py-2 rounded-xl text-xs shadow transition-colors"
           >
-            <Truck className="w-4 h-4 text-emerald-400" />
+            <Truck className="w-4 h-4 text-success" />
             + Nouvel Achat
           </button>
         </div>
       </div>
 
       {supplierActionNotice && (
-        <div className="p-3 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold">
+        <div className="p-3 bg-success/10 text-success border border-success rounded-xl text-xs font-bold">
           {supplierActionNotice}
         </div>
       )}
@@ -248,7 +248,7 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
                       e.stopPropagation();
                       handleDeleteSupplier(s);
                     }}
-                    className="p-1 text-on-surface-variant/60 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
+                    className="p-1 text-on-surface-variant/60 hover:text-error hover:bg-error/10 rounded-lg transition-colors"
                     title="Supprimer le fournisseur"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -258,11 +258,11 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
               <div className="flex justify-between items-center mt-2 text-pos-badge">
                 <span className="text-on-surface-variant">{s.address || 'Sans adresse'}</span>
                 <div className="text-right">
-                  <span className={`font-bold font-mono ${s.total_debt ? 'text-rose-400' : 'text-on-surface-variant'}`}>
+                  <span className={`font-bold font-mono ${s.total_debt ? 'text-error' : 'text-on-surface-variant'}`}>
                     Dette : {formatMoney(s.total_debt)}
                   </span>
                   {Number(s.credit_balance) > 0 && (
-                    <span className="block font-bold font-mono text-emerald-400">
+                    <span className="block font-bold font-mono text-success">
                       Crédit : {formatMoney(s.credit_balance)}
                     </span>
                   )}
@@ -292,11 +292,11 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
                 </div>
                 <div className="text-right">
                   <span className="text-xs text-on-surface-variant block">Total Dette Fournisseur :</span>
-                  <span className="text-lg font-black text-rose-400 font-mono tabular-nums">
+                  <span className="text-lg font-black text-error font-mono tabular-nums">
                     {formatMoney(selectedSupplier.total_debt)}
                   </span>
                   {Number(selectedSupplier.credit_balance) > 0 && (
-                    <span className="text-xs font-bold text-emerald-400 font-mono block">
+                    <span className="text-xs font-bold text-success font-mono block">
                       Crédit disponible : {formatMoney(selectedSupplier.credit_balance)}
                     </span>
                   )}
@@ -308,7 +308,7 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
                   type="button"
                   onClick={() => setCreditSupplier(selectedSupplier)}
                   disabled={Number(selectedSupplier.credit_balance) <= 0 || Number(selectedSupplier.total_debt) <= 0}
-                  className="min-h-[40px] px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-emerald-500/20 disabled:opacity-40"
+                  className="min-h-[40px] px-3 rounded-xl bg-success/10 border border-success/30 text-success text-xs font-bold inline-flex items-center gap-1.5 hover:bg-success/20 disabled:opacity-40"
                 >
                   <Wallet className="w-3.5 h-3.5" />
                   Appliquer le crédit
@@ -324,8 +324,8 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
               </div>
 
               {/* FIFO Debt Repayment */}
-              <div className="bg-rose-950/20 p-3.5 rounded-xl border border-rose-500/30 space-y-2">
-                <span className="text-xs font-bold text-rose-300 block flex items-center gap-1.5">
+              <div className="bg-error/20 p-3.5 rounded-xl border border-error/30 space-y-2">
+                <span className="text-xs font-bold text-error block flex items-center gap-1.5">
                   <CreditCard className="w-3.5 h-3.5" />
                   Règlement Dette Fournisseur (FIFO)
                 </span>
@@ -373,10 +373,10 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
                           <td className="py-2 px-3 text-on-surface-variant font-mono text-pos-badge">{formatDate(t.date)}</td>
                           <td className="py-2 px-3 text-on-surface-variant font-mono text-pos-badge">{(t as any).purchase_number || '—'}</td>
                           <td className="py-2 px-3 text-right font-mono tabular-nums text-on-surface">{formatMoney(t.total_amount)}</td>
-                          <td className="py-2 px-3 text-right font-mono font-bold text-rose-400 tabular-nums">{formatMoney(t.remaining_amount)}</td>
+                          <td className="py-2 px-3 text-right font-mono font-bold text-error tabular-nums">{formatMoney(t.remaining_amount)}</td>
                           <td className="py-2 px-3 text-center">
                             <span className={`px-1.5 py-0.5 rounded text-pos-badge font-bold ${
-                              t.status === 'PAID' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+                              t.status === 'PAID' ? 'bg-success/20 text-success' : 'bg-error/20 text-error'
                             }`}>
                               {t.status}
                             </span>
@@ -407,7 +407,7 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
       <div className="bg-surface-container rounded-2xl shadow-sm border border-surface-container-highest/60 overflow-hidden flex flex-col max-h-[calc(100vh-280px)]">
         <div className="px-5 py-3.5 border-b border-surface-container-highest/60 bg-surface-container-high flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2">
-            <Truck className="w-4 h-4 text-emerald-400" />
+            <Truck className="w-4 h-4 text-success" />
             <h3 className="font-bold text-xs text-on-surface uppercase tracking-wider">
               Historique des Achats & Réceptions ({filteredPurchases.length})
             </h3>
@@ -459,11 +459,11 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
                   <td className="py-2 px-3 font-bold text-on-surface">{p.supplier_name}</td>
                   <td className="py-2 px-3 text-center font-mono font-semibold tabular-nums text-on-surface">{p.item_count || 1}</td>
                   <td className="py-2 px-3 text-right font-mono font-bold text-on-surface tabular-nums">{formatMoney(p.total_amount)}</td>
-                  <td className="py-2 px-3 text-right font-mono font-bold text-emerald-400 tabular-nums">{formatMoney(p.cash_paid)}</td>
-                  <td className="py-2 px-3 text-right font-mono font-bold text-rose-400 tabular-nums">{formatMoney(p.debt_amount)}</td>
+                  <td className="py-2 px-3 text-right font-mono font-bold text-success tabular-nums">{formatMoney(p.cash_paid)}</td>
+                  <td className="py-2 px-3 text-right font-mono font-bold text-error tabular-nums">{formatMoney(p.debt_amount)}</td>
                   <td className="py-2 px-3 text-center">
                     <span className={`px-2 py-0.5 rounded text-pos-badge font-bold ${
-                      p.payment_status === 'PAID' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
+                      p.payment_status === 'PAID' ? 'bg-success/20 text-success' : 'bg-warning/20 text-warning'
                     }`}>
                       {p.payment_status}
                     </span>

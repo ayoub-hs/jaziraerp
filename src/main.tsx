@@ -10,15 +10,27 @@ import { BluetoothLowEnergy } from '@capgo/capacitor-bluetooth-low-energy';
 import { Capacitor, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core';
 import { initBackButton } from './utils/backButton.js';
 import { installNumberInputGuards } from './utils/numberInputGuard.js';
+import { getThemeSnapshot, initTheme, subscribeTheme, THEME_COLORS } from './services/theme.js';
 
 // Strip stuck leading zeros and select-on-focus for every number input
 installNumberInputGuards();
 
-// Mark document root for native-only touch and layout rules
+// Apply the saved light/dark/system preference before the first render.
+initTheme();
+
+// Mark document root for native-only touch and layout rules.
 if (Capacitor.isNativePlatform()) {
   document.documentElement.classList.add('native-app');
-  document.documentElement.style.backgroundColor = '#0f172a';
-  SystemBars.setStyle({ style: SystemBarsStyle.Dark, bar: SystemBarType.StatusBar }).catch(() => {});
+  const syncNativeTheme = () => {
+    const resolved = getThemeSnapshot().resolved;
+    document.documentElement.style.backgroundColor = THEME_COLORS[resolved].surface;
+    SystemBars.setStyle({
+      style: resolved === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light,
+      bar: SystemBarType.StatusBar
+    }).catch(() => {});
+  };
+  syncNativeTheme();
+  subscribeTheme(syncNativeTheme);
 }
 
 // Attach native Android hardware back button handler

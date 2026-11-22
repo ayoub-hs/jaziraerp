@@ -46,7 +46,7 @@ export const DocumentsSettingsPanel: React.FC<DocumentsSettingsPanelProps> = ({ 
       onReload={() => void reload()}
       onSubmit={handleSubmit}
     >
-      <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs flex items-start gap-2">
+      <div className="p-3 rounded-xl border border-warning/30 bg-warning/10 text-warning text-xs flex items-start gap-2">
         <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
         <span>
           Les mentions obligatoires doivent être validées par le registre légal (E1/E2).

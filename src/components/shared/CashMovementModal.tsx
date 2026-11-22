@@ -180,7 +180,7 @@ export const CashMovementModal: React.FC<CashMovementModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
+            className="text-on-surface hover:text-on-surface min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -331,8 +331,8 @@ export const CashMovementModal: React.FC<CashMovementModalProps> = ({
               disabled={submitting}
               className={`flex-1 min-h-[44px] py-2.5 font-bold rounded-xl text-sm shadow transition-colors ${
                 type === 'CASH_OUT'
-                  ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                  : 'bg-primary hover:opacity-90 text-slate-950'
+                  ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                  : 'bg-primary hover:opacity-90 text-on-primary'
               }`}
             >
               {submitting

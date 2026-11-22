@@ -170,7 +170,7 @@ export const BackupManager: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-surface-container p-4 rounded-2xl shadow-sm border border-surface-container-highest/60">
         <div>
           <div className="flex items-center gap-2">
-            <Database className="w-5 h-5 text-emerald-500" />
+            <Database className="w-5 h-5 text-success" />
             <h2 className="text-base font-black text-on-surface">Sauvegardes Automatiques Quotidiennes & Instantanés</h2>
           </div>
           <p className="text-xs text-on-surface-variant mt-0.5">
@@ -234,14 +234,14 @@ export const BackupManager: React.FC = () => {
         <div
           className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
             statusMsg.type === 'success'
-              ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
-              : 'bg-rose-950/40 border-rose-500/40 text-rose-300'
+              ? 'bg-success/40 border-success/40 text-success'
+              : 'bg-error/40 border-error/40 text-error'
           }`}
         >
           {statusMsg.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-success" />
           ) : (
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+            <AlertCircle className="w-4 h-4 shrink-0 text-error" />
           )}
           <span>{statusMsg.text}</span>
         </div>
@@ -270,7 +270,7 @@ export const BackupManager: React.FC = () => {
                 {backups.map(item => (
                   <tr key={item.filename} className="hover:bg-surface-container-high/60 transition-colors">
                     <td className="py-2 px-3 font-mono font-bold text-on-surface text-pos-body flex items-center gap-2">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <ShieldCheck className="w-3.5 h-3.5 text-success shrink-0" />
                       {item.filename}
                     </td>
                     <td className="py-2 px-3 font-mono text-on-surface-variant text-pos-body">{formatFileSize(item.size_bytes)}</td>
@@ -284,10 +284,10 @@ export const BackupManager: React.FC = () => {
                           type="button"
                           onClick={() => handleRestoreSnapshot(item.filename)}
                           disabled={isRestoring}
-                          className="inline-flex items-center gap-1 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 font-bold px-2.5 py-1 rounded-lg text-xs transition-colors disabled:opacity-50"
+                          className="inline-flex items-center gap-1 bg-warning/15 hover:bg-warning/25 text-warning border border-warning/30 font-bold px-2.5 py-1 rounded-lg text-xs transition-colors disabled:opacity-50"
                           title="Restaurer cet instantané"
                         >
-                          <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                          <RotateCcw className="w-3.5 h-3.5 text-warning" />
                           Restaurer
                         </button>
                         <a

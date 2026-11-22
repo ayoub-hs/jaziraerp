@@ -287,15 +287,15 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
           {error && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl text-xs flex items-center gap-2">
+            <div className="p-3 bg-error/10 border border-error/20 text-error rounded-xl text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {materials.length === 0 && (
-            <div className="p-3 bg-amber-500/10 border border-amber-500/20 text-amber-300 rounded-xl text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+            <div className="p-3 bg-warning/10 border border-warning/20 text-warning rounded-xl text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-warning" />
               <span>Aucune matière première trouvée. Veuillez d'abord enregistrer des matières premières ou emballages dans le module Matières pour composer cette recette.</span>
             </div>
           )}
@@ -442,7 +442,7 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleRemoveIngredient(item.id)}
-                              className="text-on-surface-variant hover:text-rose-400 p-1 transition-colors"
+                              className="text-on-surface-variant hover:text-error p-1 transition-colors"
                               title="Supprimer l'ingrédient"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -471,7 +471,7 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
               <span className="text-base font-black font-mono text-primary">
                 {formatMoney(recipeCostSummary.totalCost)}
               </span>
-              <span className="text-pos-badge text-emerald-400 font-bold block font-mono">
+              <span className="text-pos-badge text-success font-bold block font-mono">
                 ≈ {formatMoney(recipeCostSummary.costPerUnit)} / {baseYieldUnit}
               </span>
             </div>
@@ -518,7 +518,7 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
                       <span className="font-semibold text-on-surface">{ing.material_name}:</span>
                       <div className="flex items-center gap-3">
                         <span className="font-mono text-on-surface-variant">Requis : {ing.quantity_consumed} {ing.material_unit} ({formatMoney(ing.total_cost)})</span>
-                        <span className={`font-mono font-bold px-1 rounded ${isShortage ? 'bg-rose-500/20 text-rose-300' : 'bg-emerald-500/20 text-emerald-300'}`}>
+                        <span className={`font-mono font-bold px-1 rounded ${isShortage ? 'bg-error/20 text-error' : 'bg-success/20 text-success'}`}>
                           {isShortage ? `Manque : ${Math.abs(ing.remaining_stock_after_batch)} ${ing.material_unit}` : `Restant : ${ing.remaining_stock_after_batch} ${ing.material_unit}`}
                         </span>
                       </div>
@@ -537,9 +537,9 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
                 type="button"
                 onClick={handleDelete}
                 disabled={isDeleting}
-                className="px-3.5 py-2.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                className="px-3.5 py-2.5 bg-error/10 hover:bg-error/20 text-error border border-error/30 font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 disabled:opacity-50"
               >
-                <Trash2 className="w-4 h-4 text-rose-400" />
+                <Trash2 className="w-4 h-4 text-error" />
                 <span>{isDeleting ? 'Suppression...' : 'Supprimer la formule'}</span>
               </button>
             ) : <div />}
@@ -555,7 +555,7 @@ export const CreateFormulationModal: React.FC<CreateFormulationModalProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting || materials.length === 0}
-                className="px-5 py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
+                className="px-5 py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
               >
                 <Layers className="w-4 h-4" />
                 <span>{isSubmitting ? 'Enregistrement...' : (formulationToEdit ? 'Enregistrer' : 'Créer la formule')}</span>

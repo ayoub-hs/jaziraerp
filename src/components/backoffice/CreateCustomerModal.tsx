@@ -152,7 +152,7 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg text-slate-600 dark:text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -292,7 +292,7 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <Users className="w-4 h-4" />
               <span>{isSubmitting ? 'Enregistrement...' : (customerToEdit ? 'Enregistrer' : 'Créer le client')}</span>

@@ -125,7 +125,7 @@ export const MobileCatalog: React.FC<MobileCatalogProps> = ({
         </div>
         <button
           onClick={onCreateCustomer}
-          className="px-2.5 py-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 rounded-xl text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"
+          className="px-2.5 py-1.5 bg-success/10 hover:bg-success/20 border border-success/30 text-success rounded-xl text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"
           title="Créer un nouveau client"
         >
           <UserPlus className="w-3.5 h-3.5" />
@@ -157,7 +157,7 @@ export const MobileCatalog: React.FC<MobileCatalogProps> = ({
       ))}
 
       {familyGroups.length === 0 && (
-        <div className="col-span-full py-16 text-center text-slate-600 text-xs">
+        <div className="col-span-full py-16 text-center text-on-surface-variant text-xs">
           Aucun produit trouvé.
         </div>
       )}
@@ -167,7 +167,7 @@ export const MobileCatalog: React.FC<MobileCatalogProps> = ({
     {cartLength > 0 && (
       <div
         onClick={onOpenCart}
-        className="absolute inset-x-3 min-h-[60px] bg-slate-900 text-white p-3.5 rounded-2xl shadow-xl flex items-center justify-between cursor-pointer active:scale-[0.99] transition-transform z-20"
+        className="absolute inset-x-3 min-h-[60px] bg-surface-inverse text-on-surface-inverse p-3.5 rounded-2xl shadow-xl flex items-center justify-between cursor-pointer active:scale-[0.99] transition-transform z-20"
         style={{
           bottom: 'calc(var(--nav-h) + var(--sab) + 8px)'
         }}
@@ -180,14 +180,14 @@ export const MobileCatalog: React.FC<MobileCatalogProps> = ({
             <span className="text-xs font-bold block">
               {totals.itemCount} article(s) au panier
             </span>
-            <span className="text-xs text-slate-400">Appuyer pour voir & encaisser</span>
+            <span className="text-xs text-on-surface-variant">Appuyer pour voir & encaisser</span>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-base font-black text-emerald-400 font-mono">
+          <span className="text-base font-black text-success font-mono">
             {formatMoney(totals.totalTTC)}
           </span>
-          <ChevronUp className="w-5 h-5 text-slate-400" />
+          <ChevronUp className="w-5 h-5 text-on-surface-variant" />
         </div>
       </div>
     )}
@@ -195,7 +195,7 @@ export const MobileCatalog: React.FC<MobileCatalogProps> = ({
     {cartLength === 0 && heldCartCount > 0 && (
       <div
         onClick={onOpenHeldCarts}
-        className="absolute inset-x-3 min-h-[60px] bg-amber-500 hover:bg-amber-600 text-slate-950 p-3.5 rounded-2xl shadow-xl flex items-center justify-between cursor-pointer active:scale-[0.99] transition-transform z-20 font-bold"
+        className="absolute inset-x-3 min-h-[60px] bg-amber-500 hover:bg-amber-600 text-on-warning-container p-3.5 rounded-2xl shadow-xl flex items-center justify-between cursor-pointer active:scale-[0.99] transition-transform z-20 font-bold"
         style={{
           bottom: 'calc(var(--nav-h) + var(--sab) + 8px)'
         }}
@@ -208,10 +208,10 @@ export const MobileCatalog: React.FC<MobileCatalogProps> = ({
             <span className="text-xs font-bold block">
               {heldCartCount} panier(s) en attente
             </span>
-            <span className="text-xs text-amber-950/80">Appuyer pour reprendre un panier</span>
+            <span className="text-xs text-on-warning-container/80">Appuyer pour reprendre un panier</span>
           </div>
         </div>
-        <Clock className="w-5 h-5 text-slate-950" />
+        <Clock className="w-5 h-5 text-on-warning-container" />
       </div>
     )}
   </div>

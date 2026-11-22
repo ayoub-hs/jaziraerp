@@ -46,7 +46,7 @@ export const MobileLookupTab: React.FC<MobileLookupTabProps> = ({
     </div>
 
     {lookupProduct ? (
-      <div className="bg-surface-container p-5 rounded-2xl shadow-md border border-emerald-500/50 space-y-4">
+      <div className="bg-surface-container p-5 rounded-2xl shadow-md border border-success/50 space-y-4">
         <div className="flex justify-between items-start">
           <div>
             <span className="text-xs font-bold text-on-surface-variant uppercase">
@@ -69,14 +69,14 @@ export const MobileLookupTab: React.FC<MobileLookupTabProps> = ({
         <div className="grid grid-cols-2 gap-3 pt-2">
           <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60">
             <span className="text-xs text-on-surface-variant font-bold uppercase">Prix détail (TTC)</span>
-            <div className="text-xl font-black text-emerald-400 font-mono mt-0.5">
+            <div className="text-xl font-black text-success font-mono mt-0.5">
               {formatMoney(lookupProduct.retail_price)}
             </div>
           </div>
 
           <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60">
             <span className="text-xs text-on-surface-variant font-bold uppercase">Prix gros (TTC)</span>
-            <div className="text-xl font-black text-blue-400 font-mono mt-0.5">
+            <div className="text-xl font-black text-info font-mono mt-0.5">
               {formatMoney(lookupProduct.wholesale_price)}
             </div>
           </div>
@@ -86,8 +86,8 @@ export const MobileLookupTab: React.FC<MobileLookupTabProps> = ({
           <span className="font-bold text-on-surface">Stock en rayon :</span>
           <span className={`font-black font-mono px-2 py-0.5 rounded ${
             lookupProduct.stock_quantity <= lookupProduct.low_stock_threshold
-              ? 'bg-amber-500/20 text-amber-300'
-              : 'bg-emerald-500/20 text-emerald-300'
+              ? 'bg-warning/20 text-warning'
+              : 'bg-success/20 text-success'
           }`}>
             {lookupProduct.stock_quantity} {lookupProduct.size_label || 'unités'}
           </span>
@@ -96,17 +96,17 @@ export const MobileLookupTab: React.FC<MobileLookupTabProps> = ({
         <button
           type="button"
           onClick={() => onAddToCart(lookupProduct)}
-          className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-colors text-sm"
+          className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-colors text-sm"
         >
           <Plus className="w-4 h-4" />
           Ajouter au panier & voir la caisse
         </button>
       </div>
     ) : lookupNotFound && lookupQuery ? (
-      <div className="bg-rose-500/10 border-2 border-rose-500/20 p-6 rounded-2xl text-center space-y-2 animate-in fade-in">
-        <AlertCircle className="w-8 h-8 text-rose-400 mx-auto" />
-        <h3 className="font-bold text-sm text-rose-300">Produit introuvable</h3>
-        <p className="text-xs text-rose-400/90 font-mono">
+      <div className="bg-error/10 border-2 border-error/20 p-6 rounded-2xl text-center space-y-2 animate-in fade-in">
+        <AlertCircle className="w-8 h-8 text-error mx-auto" />
+        <h3 className="font-bold text-sm text-error">Produit introuvable</h3>
+        <p className="text-xs text-error/90 font-mono">
           "{lookupQuery}" ne correspond à aucun code-barres ou article du catalogue
         </p>
       </div>

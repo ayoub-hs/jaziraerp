@@ -220,7 +220,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[260] flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-[260] flex items-center justify-center bg-surface-container-lowest/80 backdrop-blur-sm p-2 sm:p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-credentials-title"
@@ -262,7 +262,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
         <div className="p-4 sm:p-5 flex-1 min-h-0 overflow-y-auto">
           {success ? (
             <div className="text-center py-6 space-y-3">
-              <CheckCircle className="w-10 h-10 text-emerald-500 mx-auto" />
+              <CheckCircle className="w-10 h-10 text-success mx-auto" />
               <h4 className="font-bold text-on-surface text-sm">{success}</h4>
             </div>
           ) : mode === 'SETUP' ? (
@@ -398,7 +398,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                   onClick={() => setChangeType('PIN')}
                   className={`pb-2 border-b-2 transition-colors ${
                     changeType === 'PIN'
-                      ? 'border-emerald-600 text-primary'
+                      ? 'border-success text-primary'
                       : 'border-transparent text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
@@ -409,7 +409,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                   onClick={() => setChangeType('PASSWORD')}
                   className={`pb-2 border-b-2 transition-colors ${
                     changeType === 'PASSWORD'
-                      ? 'border-emerald-600 text-primary'
+                      ? 'border-success text-primary'
                       : 'border-transparent text-on-surface-variant hover:text-on-surface'
                   }`}
                 >

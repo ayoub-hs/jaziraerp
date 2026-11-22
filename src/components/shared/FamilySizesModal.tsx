@@ -43,7 +43,7 @@ export const FamilySizesModal: React.FC<FamilySizesModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-xl hover:bg-surface-container-high transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface hover:text-on-surface rounded-xl hover:bg-surface-container-high transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -107,7 +107,7 @@ export const FamilySizesModal: React.FC<FamilySizesModalProps> = ({
                         onSelectProduct(product, 1, undefined, null);
                         onClose();
                       }}
-                      className="min-h-[44px] px-3.5 py-2 bg-primary hover:bg-primary-hover text-slate-950 font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-sm transition-transform active:scale-95 cursor-pointer"
+                      className="min-h-[44px] px-3.5 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs rounded-xl flex items-center gap-1.5 shadow-sm transition-transform active:scale-95 cursor-pointer"
                       title="Ajouter au panier"
                     >
                       <Plus className="w-4 h-4 stroke-[2.5]" />

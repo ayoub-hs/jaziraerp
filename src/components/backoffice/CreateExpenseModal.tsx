@@ -118,7 +118,7 @@ export const CreateExpenseModal: React.FC<CreateExpenseModalProps> = ({
         {/* Header */}
         <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-low">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-rose-500/10 text-rose-400 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-xl bg-error/10 text-error flex items-center justify-center">
               <Receipt className="w-4 h-4" />
             </div>
             <div>
@@ -139,7 +139,7 @@ export const CreateExpenseModal: React.FC<CreateExpenseModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="p-5 space-y-3.5 text-xs flex-1 min-h-0 overflow-y-auto">
           {error && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl flex items-center gap-2">
+            <div className="p-3 bg-error/10 border border-error/20 text-error rounded-xl flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -183,7 +183,7 @@ export const CreateExpenseModal: React.FC<CreateExpenseModalProps> = ({
                 placeholder="0.000"
                 value={amount}
                 onChange={e => setAmount(e.target.value)}
-                className="w-full font-bold font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 rounded-xl focus:border-rose-500 focus:ring-1 focus:ring-rose-500/20 outline-none text-rose-400 text-sm placeholder:text-outline-variant/60"
+                className="w-full font-bold font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 rounded-xl focus:border-error focus:ring-1 focus:ring-rose-500/20 outline-none text-error text-sm placeholder:text-outline-variant/60"
               />
             </div>
 
@@ -202,12 +202,12 @@ export const CreateExpenseModal: React.FC<CreateExpenseModalProps> = ({
 
           {paymentSource === 'REGISTER_CASH' && (
             openSessions.length === 0 ? (
-              <div className="p-2.5 bg-rose-500/10 rounded-xl border border-rose-500/20 text-rose-400 text-xs leading-relaxed flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+              <div className="p-2.5 bg-error/10 rounded-xl border border-error/20 text-error text-xs leading-relaxed flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-error" />
                 <span>La caisse est fermée. Une session de caisse ouverte est obligatoire pour payer depuis le tiroir.</span>
               </div>
             ) : openSessions.length === 1 ? (
-              <div className="p-2.5 bg-amber-500/10 rounded-xl border border-amber-500/20 text-amber-300 text-xs leading-relaxed">
+              <div className="p-2.5 bg-warning/10 rounded-xl border border-warning/20 text-warning text-xs leading-relaxed">
                 <strong>Remarque :</strong> Le paiement par la caisse enregistrera automatiquement un mouvement de{' '}
                 <span className="font-mono font-bold">SORTIE (CASH_OUT)</span> lié à la session{' '}
                 <span className="font-mono font-bold">{openSessions[0].counter_name} ({openSessions[0].session_number})</span>.
@@ -254,7 +254,7 @@ export const CreateExpenseModal: React.FC<CreateExpenseModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
+              className="flex-1 py-2.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
             >
               <Receipt className="w-4 h-4" />
               <span>{isSubmitting ? 'Enregistrement...' : 'Enregistrer la dépense'}</span>

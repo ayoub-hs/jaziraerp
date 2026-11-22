@@ -132,7 +132,7 @@ export const QuickCopyModal: React.FC<QuickCopyModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-xl hover:bg-surface-container-high transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface hover:text-on-surface rounded-xl hover:bg-surface-container-high transition-colors"
           >
             <X className="w-5 h-5" />
           </button>

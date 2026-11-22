@@ -164,7 +164,7 @@ export const ContainerTransactionModal: React.FC<ContainerTransactionModalProps>
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-lg hover:bg-surface-container-high transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface hover:text-on-surface rounded-lg hover:bg-surface-container-high transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -320,10 +320,10 @@ export const ContainerTransactionModal: React.FC<ContainerTransactionModalProps>
             <button
               type="submit"
               disabled={isSubmitting}
-              className={`px-5 py-2 font-bold rounded-xl text-xs text-slate-950 min-h-[44px] shadow transition-all ${
+              className={`px-5 py-2 font-bold rounded-xl text-xs min-h-[44px] shadow transition-all ${
                 action === 'GIVE'
-                  ? 'bg-tertiary hover:opacity-90 disabled:opacity-50'
-                  : 'bg-primary hover:opacity-90 disabled:opacity-50'
+                  ? 'bg-tertiary text-on-tertiary hover:opacity-90 disabled:opacity-50'
+                  : 'bg-primary text-on-primary hover:opacity-90 disabled:opacity-50'
               }`}
             >
               {isSubmitting

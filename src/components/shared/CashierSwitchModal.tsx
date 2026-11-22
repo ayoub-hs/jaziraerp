@@ -169,7 +169,7 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
             <button
               onClick={onClose}
               aria-label="Fermer"
-              className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
+              className="text-on-surface hover:text-on-surface min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -226,7 +226,7 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
               {isSetupMode ? 'Définir un nouveau code PIN (4 chiffres)' : 'Code PIN (4 chiffres)'}
             </span>
             {isSetupMode && (
-              <span className="inline-block px-2 py-0.5 mb-1.5 text-[10px] font-bold rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/30">
+              <span className="inline-block px-2 py-0.5 mb-1.5 text-[10px] font-bold rounded-md bg-warning/20 text-warning border border-warning/30">
                 Profil sans code PIN — Initialisation requise
               </span>
             )}
@@ -290,7 +290,7 @@ export const CashierSwitchModal: React.FC<CashierSwitchModalProps> = ({
             type="button"
             disabled={loading || pin.length < 4 || !selectedCashier}
             onClick={handleVerifyAndSwitch}
-            className="w-full min-h-[50px] bg-primary hover:opacity-90 disabled:bg-surface-container-high disabled:text-on-surface-variant/40 text-slate-950 font-headline font-bold rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-sm"
+            className="w-full min-h-[50px] bg-primary hover:opacity-90 disabled:bg-surface-container-high disabled:text-on-surface-variant/40 text-on-primary font-headline font-bold rounded-xl transition-all shadow-md flex items-center justify-center gap-2 text-sm"
           >
             <KeyRound className="w-4 h-4" />
             <span>

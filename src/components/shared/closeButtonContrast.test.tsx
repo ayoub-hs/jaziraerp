@@ -114,7 +114,7 @@ describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
     expect(closeBtn.className).toContain('min-h-[44px]');
   });
 
-  it('ConfirmDeleteModal close button has min-w-[44px] and min-h-[44px] and text-slate-600 contrast on white', () => {
+  it('ConfirmDeleteModal close button has min-w-[44px] and min-h-[44px] and text-on-surface-variant contrast', () => {
     render(
       <ConfirmDeleteModal
         isOpen={true}
@@ -127,11 +127,11 @@ describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
     const closeBtn = screen.getByLabelText('Fermer');
     expect(closeBtn.className).toContain('min-w-[44px]');
     expect(closeBtn.className).toContain('min-h-[44px]');
-    expect(closeBtn.className).toContain('text-slate-600');
-    expect(closeBtn.className).not.toContain('text-slate-400');
+    expect(closeBtn.className).toContain('text-on-surface-variant');
+    expect(closeBtn.className).not.toContain('text-on-surface-variant/40');
   });
 
-  it('CreateCustomerModal close button has min-w-[44px] and min-h-[44px] and text-slate-600 contrast on white', () => {
+  it('CreateCustomerModal close button has min-w-[44px] and min-h-[44px] and text-on-surface-variant contrast', () => {
     render(
       <CreateCustomerModal
         isOpen={true}
@@ -143,8 +143,8 @@ describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
     const closeBtn = screen.getByLabelText('Fermer');
     expect(closeBtn.className).toContain('min-w-[44px]');
     expect(closeBtn.className).toContain('min-h-[44px]');
-    expect(closeBtn.className).toContain('text-slate-600');
-    expect(closeBtn.className).not.toContain('text-slate-400');
+    expect(closeBtn.className).toContain('text-on-surface-variant');
+    expect(closeBtn.className).not.toContain('text-on-surface-variant/40');
   });
 
   it('CashMovementModal close button has min-w-[44px] and min-h-[44px]', () => {
@@ -160,7 +160,7 @@ describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
     const closeBtn = screen.getByLabelText('Fermer');
     expect(closeBtn.className).toContain('min-w-[44px]');
     expect(closeBtn.className).toContain('min-h-[44px]');
-    expect(closeBtn.className).toContain('text-slate-300');
+    expect(closeBtn.className).toContain('text-on-surface');
   });
 
   it('HeldCartsModal close button has min-w-[44px] and min-h-[44px]', () => {
@@ -179,10 +179,10 @@ describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
     const closeBtn = screen.getByLabelText('Fermer');
     expect(closeBtn.className).toContain('min-w-[44px]');
     expect(closeBtn.className).toContain('min-h-[44px]');
-    expect(closeBtn.className).toContain('text-slate-300');
+    expect(closeBtn.className).toContain('text-on-surface');
   });
 
-  it('QuickPriceLookupModal close button has min-w-[44px], min-h-[44px] and text-slate-300', () => {
+  it('QuickPriceLookupModal close button has min-w-[44px], min-h-[44px] and text-on-surface', () => {
     render(
       <QuickPriceLookupModal
         isOpen={true}
@@ -196,11 +196,11 @@ describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
     const closeBtn = screen.getByLabelText('Fermer');
     expect(closeBtn.className).toContain('min-w-[44px]');
     expect(closeBtn.className).toContain('min-h-[44px]');
-    expect(closeBtn.className).toContain('text-slate-300');
-    expect(closeBtn.className).not.toContain('text-slate-400');
+    expect(closeBtn.className).toContain('text-on-surface');
+    expect(closeBtn.className).not.toContain('text-on-surface-variant/40');
   });
 
-  it('RefundModal close button has min-w-[44px], min-h-[44px] and text-slate-300', () => {
+  it('RefundModal close button has min-w-[44px], min-h-[44px] and text-on-surface', () => {
     render(
       <RefundModal
         isOpen={true}
@@ -213,8 +213,8 @@ describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
     const closeBtn = screen.getByLabelText('Fermer');
     expect(closeBtn.className).toContain('min-w-[44px]');
     expect(closeBtn.className).toContain('min-h-[44px]');
-    expect(closeBtn.className).toContain('text-slate-300');
-    expect(closeBtn.className).not.toContain('text-slate-400');
+    expect(closeBtn.className).toContain('text-on-surface');
+    expect(closeBtn.className).not.toContain('text-on-surface-variant/40');
   });
 
   it('CreateProductModal close button has min-w-[44px], min-h-[44px] and text-slate-600', () => {
@@ -232,7 +232,7 @@ describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
     const closeBtn = screen.getByLabelText('Fermer');
     expect(closeBtn.className).toContain('min-w-[44px]');
     expect(closeBtn.className).toContain('min-h-[44px]');
-    expect(closeBtn.className).toContain('text-slate-600');
-    expect(closeBtn.className).not.toContain('text-slate-400');
+    expect(closeBtn.className).toContain('text-on-surface-variant');
+    expect(closeBtn.className).not.toContain('text-on-surface-variant/40');
   });
 });

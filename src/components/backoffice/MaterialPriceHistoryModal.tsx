@@ -88,7 +88,7 @@ export const MaterialPriceHistoryModal: React.FC<MaterialPriceHistoryModalProps>
         {/* Content */}
         <div className="p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
           {error && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl">
+            <div className="p-3 bg-error/10 border border-error/20 text-error text-xs rounded-xl">
               {error}
             </div>
           )}
@@ -133,11 +133,11 @@ export const MaterialPriceHistoryModal: React.FC<MaterialPriceHistoryModalProps>
                         </td>
                         <td className="py-2 px-3 text-center">
                           {diff > 0.0001 ? (
-                            <span className="inline-flex items-center gap-0.5 text-pos-badge font-bold text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded">
+                            <span className="inline-flex items-center gap-0.5 text-pos-badge font-bold text-error bg-error/10 px-1.5 py-0.5 rounded">
                               <TrendingUp className="w-3 h-3" /> +{formatMoney(diff)}
                             </span>
                           ) : diff < -0.0001 ? (
-                            <span className="inline-flex items-center gap-0.5 text-pos-badge font-bold text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded">
+                            <span className="inline-flex items-center gap-0.5 text-pos-badge font-bold text-success bg-success/10 px-1.5 py-0.5 rounded">
                               <TrendingDown className="w-3 h-3" /> {formatMoney(diff)}
                             </span>
                           ) : (

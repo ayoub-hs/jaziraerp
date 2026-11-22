@@ -840,7 +840,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-600 dark:text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-high transition-colors cursor-pointer"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface-variant hover:text-on-surface rounded-lg hover:bg-surface-container-high transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -1272,7 +1272,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         Volume / Poids unitaire (L ou kg) *
                       </label>
                       {productToEdit && (productToEdit.size_volume === null || productToEdit.size_volume === undefined) && !hasValidVolume && (
-                        <span className="text-pos-badge font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                        <span className="text-pos-badge font-bold px-1.5 py-0.5 rounded bg-warning/20 text-warning border border-warning/40">
                           ⚠️ Size manquante
                         </span>
                       )}
@@ -1286,7 +1286,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                       placeholder="ex: 1.5 pour 1.5L, 2.0 pour 2L"
                       value={sizeVolume}
                       onChange={e => setSizeVolume(e.target.value)}
-                      className={`w-full text-xs font-mono font-semibold px-3 py-2 border rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface min-h-[44px] ${!hasValidVolume ? 'border-amber-500/60 bg-amber-500/10' : 'border-surface-container-highest/60'}`}
+                      className={`w-full text-xs font-mono font-semibold px-3 py-2 border rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none bg-surface-container text-on-surface min-h-[44px] ${!hasValidVolume ? 'border-warning/60 bg-warning/10' : 'border-surface-container-highest/60'}`}
                     />
                     <span className="text-pos-badge text-on-surface-variant">
                       Multiplicateur chimique pour la formule vrac.
@@ -1405,7 +1405,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleDeletePackagingLine(line)}
-                              className="p-2 text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-lg transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
+                              className="p-2 text-error hover:text-error hover:bg-error/10 rounded-lg transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center cursor-pointer"
                               title="Supprimer cet emballage"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -1450,7 +1450,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                           onClick={handleAddPackagingLine}
                           disabled={!selectedPackagingMaterialId}
                           aria-label="Ajouter cet emballage"
-                          className="px-3 py-2 bg-primary text-slate-950 font-bold text-xs rounded-lg hover:bg-primary-hover disabled:opacity-40 transition-colors flex items-center gap-1 shrink-0 min-h-[44px] cursor-pointer disabled:cursor-not-allowed"
+                          className="px-3 py-2 bg-primary text-on-primary font-bold text-xs rounded-lg hover:bg-primary-hover disabled:opacity-40 transition-colors flex items-center gap-1 shrink-0 min-h-[44px] cursor-pointer disabled:cursor-not-allowed"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           Ajouter
@@ -1478,7 +1478,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         Formule vrac : {hasValidVolume && bulkPart !== null ? (
                           <span className="font-mono font-bold text-on-surface">{parsedVol} L × {bulkCostPerLitre.toFixed(3)} = {bulkPart.toFixed(3)} DT</span>
                         ) : (
-                          <span className="font-semibold text-amber-300">Taille manquante</span>
+                          <span className="font-semibold text-warning">Taille manquante</span>
                         )}
                       </div>
                       <div>
@@ -1522,7 +1522,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                           onClick={handleSuggestWholesale}
                           disabled={!canSuggestWholesale}
                           title={wholesaleHint}
-                          className="px-2.5 py-1 text-xs font-bold rounded-lg bg-primary text-slate-950 hover:bg-primary-hover disabled:opacity-40 transition-colors shadow-sm cursor-pointer disabled:cursor-not-allowed"
+                          className="px-2.5 py-1 text-xs font-bold rounded-lg bg-primary text-on-primary hover:bg-primary-hover disabled:opacity-40 transition-colors shadow-sm cursor-pointer disabled:cursor-not-allowed"
                         >
                           Suggérer
                         </button>
@@ -1572,7 +1572,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                           onClick={handleSuggestRetail}
                           disabled={!canSuggestRetail}
                           title={retailHint}
-                          className="px-2.5 py-1 text-xs font-bold rounded-lg bg-primary text-slate-950 hover:bg-primary-hover disabled:opacity-40 transition-colors shadow-sm cursor-pointer disabled:cursor-not-allowed"
+                          className="px-2.5 py-1 text-xs font-bold rounded-lg bg-primary text-on-primary hover:bg-primary-hover disabled:opacity-40 transition-colors shadow-sm cursor-pointer disabled:cursor-not-allowed"
                         >
                           Suggérer
                         </button>
@@ -1710,7 +1710,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                   </div>
 
                   {packError && (
-                    <div className="p-2 mb-2 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl flex items-center gap-1.5">
+                    <div className="p-2 mb-2 bg-error/10 border border-error/20 text-error text-xs rounded-xl flex items-center gap-1.5">
                       <AlertCircle className="w-3.5 h-3.5 flex-shrink-0" />
                       <span>{packError}</span>
                     </div>
@@ -1752,7 +1752,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => handleDeletePack(p.id)}
-                                    className="p-1 text-on-surface-variant hover:text-rose-400 rounded-lg hover:bg-rose-500/10 transition-colors"
+                                    className="p-1 text-on-surface-variant hover:text-error rounded-lg hover:bg-error/10 transition-colors"
                                     title="Supprimer ce pack"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -1804,7 +1804,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
                         type="button"
                         onClick={handleAddPack}
                         disabled={isAddingPack}
-                        className="w-full py-1.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-lg text-xs flex items-center justify-center gap-1 shadow-sm transition-colors"
+                        className="w-full py-1.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary font-bold rounded-lg text-xs flex items-center justify-center gap-1 shadow-sm transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Ajouter</span>
@@ -1830,7 +1830,7 @@ export const CreateProductModal: React.FC<CreateProductModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting || (isManufactured && !hasValidVolume)}
-              className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
             >
               {familyToEdit || productToEdit ? <Edit2 className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
               <span>

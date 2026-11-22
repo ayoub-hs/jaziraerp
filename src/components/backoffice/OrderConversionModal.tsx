@@ -332,7 +332,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
           {/* Success Screen */}
           {conversionResult ? (
             <div className="py-6 text-center space-y-5 animate-in fade-in">
-              <div className="w-14 h-14 bg-emerald-500/10 text-emerald-400 rounded-2xl flex items-center justify-center mx-auto shadow-sm">
+              <div className="w-14 h-14 bg-success/10 text-success rounded-2xl flex items-center justify-center mx-auto shadow-sm">
                 <CheckCircle2 className="w-8 h-8" />
               </div>
               <div>
@@ -346,8 +346,8 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
 
               {/* Warnings Banner if credit limit exceeded */}
               {conversionResult.warnings.length > 0 && (
-                <div className="p-3.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-left text-amber-300 flex items-start gap-2.5">
-                  <AlertTriangle className="w-5 h-5 shrink-0 text-amber-400 mt-0.5" />
+                <div className="p-3.5 bg-warning/10 border border-warning/20 rounded-xl text-left text-warning flex items-start gap-2.5">
+                  <AlertTriangle className="w-5 h-5 shrink-0 text-warning mt-0.5" />
                   <div className="space-y-0.5">
                     <span className="font-black text-xs">Avertissement :</span>
                     {conversionResult.warnings.map((w, idx) => (
@@ -373,7 +373,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                   <button
                     type="button"
                     onClick={() => onPrintDeliveryNote(conversionResult.sale.id)}
-                    className="min-h-[44px] px-5 py-2.5 bg-primary hover:bg-primary-hover text-slate-950 rounded-xl font-bold flex items-center justify-center gap-2 shadow-sm transition-colors"
+                    className="min-h-[44px] px-5 py-2.5 bg-primary hover:bg-primary-hover text-on-primary rounded-xl font-bold flex items-center justify-center gap-2 shadow-sm transition-colors"
                   >
                     <Printer className="w-4 h-4" />
                     <span>Imprimer le Bon de Livraison</span>
@@ -390,9 +390,9 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
             </div>
           ) : noSession ? (
             /* Open Livraison Session Prompt */
-            <div className="p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl space-y-3">
-              <div className="flex items-center gap-2 text-amber-300 font-bold">
-                <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
+            <div className="p-4 bg-warning/10 border border-warning/20 rounded-2xl space-y-3">
+              <div className="flex items-center gap-2 text-warning font-bold">
+                <AlertTriangle className="w-5 h-5 text-warning shrink-0" />
                 <span>Aucune session de caisse ouverte sur le comptoir Livraison</span>
               </div>
               <p className="text-on-surface-variant text-xs">
@@ -416,7 +416,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                 <button
                   type="submit"
                   disabled={isOpeningSession}
-                  className="min-h-[44px] w-full py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2"
+                  className="min-h-[44px] w-full py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>{isOpeningSession ? 'Ouverture...' : 'Ouvrir la session Livraison'}</span>
@@ -427,8 +427,8 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
             /* Conversion Form */
             <form onSubmit={handleConvert} className="space-y-4">
               {error && (
-                <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+                <div className="p-3 bg-error/10 border border-error/20 text-error rounded-xl flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-error" />
                   <span className="font-semibold">{error}</span>
                 </div>
               )}
@@ -457,7 +457,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                             Commandé : {it.ordered_quantity} × {formatMoney(it.unit_price_ttc)} = {formatMoney(it.ordered_quantity * it.unit_price_ttc)}
                           </div>
                           {isExceeded && (
-                            <div className="text-[11px] text-rose-400 font-bold mt-0.5">
+                            <div className="text-[11px] text-error font-bold mt-0.5">
                               La quantité livrée ne peut pas dépasser la quantité commandée ({it.ordered_quantity}).
                             </div>
                           )}
@@ -477,7 +477,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                             value={currentDQty}
                             onChange={e => handleQuantityChange(it.id, it.ordered_quantity, e.target.value)}
                             className={`w-20 font-mono font-black text-sm text-center px-2 py-1.5 border rounded-lg focus:ring-1 outline-none ${
-                              isExceeded ? 'border-rose-500/60 focus:ring-rose-400 bg-rose-500/10 text-rose-300' : 'border-surface-container-highest/60 bg-surface-container-high text-on-surface focus:border-primary'
+                              isExceeded ? 'border-error/60 focus:ring-rose-400 bg-error/10 text-error' : 'border-surface-container-highest/60 bg-surface-container-high text-on-surface focus:border-primary'
                             }`}
                           />
                           <div className="w-24 text-right font-mono font-bold text-on-surface">
@@ -491,7 +491,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
               </div>
 
               {(order.delivery_count || 0) > 0 && (
-                <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-200 text-xs font-semibold">
+                <div className="p-3 rounded-xl bg-info/10 border border-info/30 text-info text-xs font-semibold">
                   Reliquat de livraison : {totalRemainingInitial} unité(s) restante(s). Les frais de livraison ont déjà été facturés.
                 </div>
               )}
@@ -517,7 +517,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
               </div>
 
               {isPartialDelivery && (
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs font-semibold">
+                <div className="p-3 rounded-xl bg-warning/10 border border-warning/30 text-warning text-xs font-semibold">
                   Livraison partielle : {totalUndelivered} unité(s) non livrée(s). La commande sera clôturée après validation.
                 </div>
               )}
@@ -565,7 +565,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                   {walletEnabled && (
                   <div className={`p-2.5 rounded-xl border ${!order.customer_id ? 'bg-surface-container border-surface-container-highest/40 opacity-50' : 'bg-surface-container-high border-surface-container-highest/60'}`}>
                     <label htmlFor="tender-wallet" className="block font-bold text-on-surface-variant mb-1 flex items-center gap-1.5">
-                      <Wallet className="w-3.5 h-3.5 text-blue-400" />
+                      <Wallet className="w-3.5 h-3.5 text-info" />
                       <span>Portefeuille client</span>
                     </label>
                     <input
@@ -610,7 +610,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
 
                 {/* Tender Balance Indicator */}
                 {!isTenderBalanced && (
-                  <div className="p-2.5 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-center justify-between text-rose-400 font-semibold">
+                  <div className="p-2.5 bg-error/10 border border-error/20 rounded-xl flex items-center justify-between text-error font-semibold">
                     <span>Le total des règlements doit être égal au total TTC</span>
                     <span className="font-mono font-bold">
                       Écart : {tenderDiff > 0 ? `+${formatMoney(tenderDiff)}` : formatMoney(tenderDiff)}
@@ -669,7 +669,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setContainersReturned(prev => prev.filter((_, i) => i !== idx))}
-                          className="p-1.5 text-rose-400 hover:text-rose-300"
+                          className="p-1.5 text-error hover:text-error"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -684,7 +684,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setContainersLoaned(prev => [...prev, { container_type_id: containerTypes[0].id, quantity: 1 }])}
-                        className="text-amber-400 hover:text-amber-300 font-bold flex items-center gap-1 text-[11px]"
+                        className="text-warning hover:text-warning font-bold flex items-center gap-1 text-[11px]"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Ajouter prêt</span>
@@ -718,7 +718,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setContainersLoaned(prev => prev.filter((_, i) => i !== idx))}
-                          className="p-1.5 text-rose-400 hover:text-rose-300"
+                          className="p-1.5 text-error hover:text-error"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -740,7 +740,7 @@ export const OrderConversionModal: React.FC<OrderConversionModalProps> = ({
                 <button
                   type="submit"
                   disabled={!isFormValid || isSubmitting}
-                  className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2"
+                  className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2"
                 >
                   <DollarSign className="w-4 h-4" />
                   <span>

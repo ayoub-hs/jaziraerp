@@ -66,7 +66,7 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
       <div className="flex flex-wrap justify-between items-center gap-3">
         <div>
           <h2 className="text-lg font-black text-on-surface flex items-center gap-2">
-            <Calculator className="w-5 h-5 text-indigo-400" />
+            <Calculator className="w-5 h-5 text-info" />
             Grand Livre & Flux Financiers
           </h2>
           <p className="text-xs text-on-surface-variant">Flux de trésorerie réels, analyse des dépenses d'exploitation et valorisation des stocks au coût d'achat</p>
@@ -137,14 +137,14 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
             {/* Executive KPI Ribbon */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* Card 1: Encaissements Totaux */}
-              <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-emerald-500/30">
+              <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-success/30">
                 <div className="flex items-center justify-between">
-                  <span className="text-pos-badge font-black text-emerald-400 uppercase tracking-wider">Total Encaissements</span>
-                  <div className="w-8 h-8 rounded-xl bg-emerald-500/20 flex items-center justify-center text-emerald-300">
+                  <span className="text-pos-badge font-black text-success uppercase tracking-wider">Total Encaissements</span>
+                  <div className="w-8 h-8 rounded-xl bg-success/20 flex items-center justify-center text-success">
                     <TrendingUp className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="font-mono font-black text-2xl text-emerald-300 mt-2 tabular-nums">
+                <div className="font-mono font-black text-2xl text-success mt-2 tabular-nums">
                   {formatMoney(totalIn)}
                 </div>
                 <div className="mt-2.5 pt-2 border-t border-surface-container-highest/60 space-y-1 text-pos-badge text-on-surface-variant">
@@ -166,14 +166,14 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
               </div>
 
               {/* Card 2: Décaissements Totaux */}
-              <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-rose-500/30">
+              <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-error/30">
                 <div className="flex items-center justify-between">
-                  <span className="text-pos-badge font-black text-rose-400 uppercase tracking-wider">Total Décaissements</span>
-                  <div className="w-8 h-8 rounded-xl bg-rose-500/20 flex items-center justify-center text-rose-300">
+                  <span className="text-pos-badge font-black text-error uppercase tracking-wider">Total Décaissements</span>
+                  <div className="w-8 h-8 rounded-xl bg-error/20 flex items-center justify-center text-error">
                     <TrendingDown className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="font-mono font-black text-2xl text-rose-300 mt-2 tabular-nums">
+                <div className="font-mono font-black text-2xl text-error mt-2 tabular-nums">
                   {formatMoney(totalOut)}
                 </div>
                 <div className="mt-2.5 pt-2 border-t border-surface-container-highest/60 space-y-1 text-pos-badge text-on-surface-variant">
@@ -188,7 +188,7 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
                   {cashRefunds > 0 && (
                     <div className="flex justify-between">
                       <span>Remboursements espèces :</span>
-                      <span className="font-mono font-bold text-rose-400">{formatMoney(cashRefunds)}</span>
+                      <span className="font-mono font-bold text-error">{formatMoney(cashRefunds)}</span>
                     </div>
                   )}
                 </div>
@@ -196,27 +196,27 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
 
               {/* Card 3: Position Nette de Trésorerie */}
               <div className={`bg-surface-container p-4 rounded-2xl shadow-sm border ${
-                netFlow >= 0 ? 'border-blue-500/30' : 'border-amber-500/30'
+                netFlow >= 0 ? 'border-info/30' : 'border-warning/30'
               }`}>
                 <div className="flex items-center justify-between">
-                  <span className={`text-pos-badge font-black uppercase tracking-wider ${netFlow >= 0 ? 'text-blue-300' : 'text-amber-300'}`}>
+                  <span className={`text-pos-badge font-black uppercase tracking-wider ${netFlow >= 0 ? 'text-info' : 'text-warning'}`}>
                     Solde Net de Trésorerie
                   </span>
                   <span className={`px-2 py-0.5 rounded-full text-pos-badge font-black ${
-                    netFlow >= 0 ? 'bg-blue-500/20 text-blue-300' : 'bg-rose-500/20 text-rose-300'
+                    netFlow >= 0 ? 'bg-info/20 text-info' : 'bg-error/20 text-error'
                   }`}>
                     {totalOut > 0 ? `${Math.round((totalIn / totalOut) * 100)}% Couverture` : 'Positif'}
                   </span>
                 </div>
                 <div className={`font-mono font-black text-2xl mt-2 tabular-nums ${
-                  netFlow >= 0 ? 'text-blue-300' : 'text-rose-400'
+                  netFlow >= 0 ? 'text-info' : 'text-error'
                 }`}>
                   {formatMoney(netFlow)}
                 </div>
                 <div className="mt-2.5 pt-2 border-t border-surface-container-highest/60 space-y-1 text-pos-badge text-on-surface-variant">
                   <div className="flex justify-between">
                     <span>Statut :</span>
-                    <span className={`font-bold ${netFlow >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    <span className={`font-bold ${netFlow >= 0 ? 'text-success' : 'text-error'}`}>
                       {netFlow >= 0 ? 'Excédentaire (+)' : 'Déficitaire (-)'}
                     </span>
                   </div>
@@ -230,14 +230,14 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
               </div>
 
               {/* Card 4: Actifs Stock au Coût */}
-              <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-indigo-500/30">
+              <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-info/30">
                 <div className="flex items-center justify-between">
-                  <span className="text-pos-badge font-black text-indigo-300 uppercase tracking-wider">Actifs Stocks au Coût</span>
-                  <div className="w-8 h-8 rounded-xl bg-indigo-500/20 flex items-center justify-center text-indigo-300">
+                  <span className="text-pos-badge font-black text-info uppercase tracking-wider">Actifs Stocks au Coût</span>
+                  <div className="w-8 h-8 rounded-xl bg-info/20 flex items-center justify-center text-info">
                     <Layers className="w-4 h-4" />
                   </div>
                 </div>
-                <div className="font-mono font-black text-2xl text-indigo-200 mt-2 tabular-nums">
+                <div className="font-mono font-black text-2xl text-info mt-2 tabular-nums">
                   {formatMoney(totalStock)}
                 </div>
                 <div className="mt-2.5 pt-2 border-t border-surface-container-highest/60 space-y-1 text-pos-badge text-on-surface-variant">
@@ -259,7 +259,7 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
               <div className="lg:col-span-6 bg-surface-container p-5 rounded-2xl shadow-sm border border-surface-container-highest/60 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-300">
+                    <div className="w-8 h-8 rounded-xl bg-success/20 border border-success/30 flex items-center justify-center text-success">
                       <PieChart className="w-4 h-4" />
                     </div>
                     <div>
@@ -278,25 +278,25 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
                     {inPct > 0 && (
                       <div
                         style={{ width: `${inPct}%` }}
-                        className="bg-emerald-500 hover:bg-emerald-400 transition-all cursor-pointer"
+                        className="bg-success hover:bg-emerald-400 transition-all cursor-pointer"
                         title={`Encaissements: ${formatMoney(totalIn)} (${inPct}%)`}
                       />
                     )}
                     {outPct > 0 && (
                       <div
                         style={{ width: `${outPct}%` }}
-                        className="bg-rose-500 hover:bg-rose-400 transition-all cursor-pointer"
+                        className="bg-error hover:bg-rose-400 transition-all cursor-pointer"
                         title={`Décaissements: ${formatMoney(totalOut)} (${outPct}%)`}
                       />
                     )}
                   </div>
                   <div className="flex items-center justify-between text-pos-badge text-on-surface-variant font-medium">
                     <span className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                      <span className="w-2 h-2 rounded-full bg-success"></span>
                       Encaissements : <strong className="text-on-surface">{formatMoney(totalIn)}</strong>
                     </span>
                     <span className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                      <span className="w-2 h-2 rounded-full bg-error"></span>
                       Décaissements : <strong className="text-on-surface">{formatMoney(totalOut)}</strong>
                     </span>
                   </div>
@@ -305,12 +305,12 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
                 {/* Detail mini-grid */}
                 <div className="grid grid-cols-2 gap-3 pt-2">
                   <div className="p-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60">
-                    <span className="text-pos-badge text-emerald-400 font-bold block uppercase">Entrées Net Ventes</span>
+                    <span className="text-pos-badge text-success font-bold block uppercase">Entrées Net Ventes</span>
                     <span className="font-mono font-bold text-on-surface text-sm">{formatMoney(cashSales)}</span>
                     <span className="text-pos-badge text-on-surface-variant block mt-0.5">Ventes au comptoir</span>
                   </div>
                   <div className="p-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60">
-                    <span className="text-pos-badge text-rose-400 font-bold block uppercase">Sorties Fournisseurs</span>
+                    <span className="text-pos-badge text-error font-bold block uppercase">Sorties Fournisseurs</span>
                     <span className="font-mono font-bold text-on-surface text-sm">{formatMoney(paidPurchases + supplierDebtPaid)}</span>
                     <span className="text-pos-badge text-on-surface-variant block mt-0.5">Achats comptant & dettes</span>
                   </div>
@@ -321,7 +321,7 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
               <div className="lg:col-span-6 bg-surface-container p-5 rounded-2xl shadow-sm border border-surface-container-highest/60 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <div className="w-8 h-8 rounded-xl bg-rose-500/20 border border-rose-500/30 flex items-center justify-center text-rose-300">
+                    <div className="w-8 h-8 rounded-xl bg-error/20 border border-error/30 flex items-center justify-center text-error">
                       <TrendingDown className="w-4 h-4" />
                     </div>
                     <div>
@@ -329,7 +329,7 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
                       <p className="text-pos-badge text-on-surface-variant">Répartition par poste de charge ({sortedCats.length} catégories)</p>
                     </div>
                   </div>
-                  <span className="font-mono font-black text-rose-400 text-xs">
+                  <span className="font-mono font-black text-error text-xs">
                     Total: {formatMoney(totalExpenseAmt)}
                   </span>
                 </div>
@@ -370,12 +370,12 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
             <div className="bg-surface-container rounded-2xl shadow-sm border border-surface-container-highest/60 overflow-hidden">
               <div className="px-5 py-3.5 border-b border-surface-container-highest/60 bg-surface-container-high flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <Receipt className="w-4 h-4 text-rose-400" />
+                  <Receipt className="w-4 h-4 text-error" />
                   <h3 className="font-bold text-xs text-on-surface uppercase tracking-wider">
                     Journal des Dépenses Générales ({filteredExpenses.length}/{expensesHistory.length})
                   </h3>
                   {filteredTotalAmt > 0 && (
-                    <span className="ml-2 px-2 py-0.5 rounded-full text-pos-badge font-black bg-rose-500/20 text-rose-300 font-mono">
+                    <span className="ml-2 px-2 py-0.5 rounded-full text-pos-badge font-black bg-error/20 text-error font-mono">
                       {formatMoney(filteredTotalAmt)}
                     </span>
                   )}
@@ -439,16 +439,16 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
                         <td className="py-2.5 px-3 text-on-surface font-medium">{exp.description || '—'}</td>
                         <td className="py-2.5 px-3 text-on-surface-variant font-mono text-pos-badge">
                           <span className={`px-2 py-0.5 rounded text-pos-badge font-semibold ${
-                            exp.payment_source === 'REGISTER_CASH' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-surface-container-highest text-on-surface-variant border border-surface-container-highest/60'
+                            exp.payment_source === 'REGISTER_CASH' ? 'bg-warning/20 text-warning border border-warning/30' : 'bg-surface-container-highest text-on-surface-variant border border-surface-container-highest/60'
                           }`}>
                             {exp.payment_source}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-rose-400 tabular-nums">{formatMoney(exp.amount)}</td>
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-error tabular-nums">{formatMoney(exp.amount)}</td>
                         <td className="py-2.5 px-3 text-right">
                           <button
                             onClick={() => handleDeleteExpense(exp)}
-                            className="p-1.5 text-on-surface-variant hover:text-rose-400 rounded-lg hover:bg-rose-500/10 transition-colors inline-flex items-center"
+                            className="p-1.5 text-on-surface-variant hover:text-error rounded-lg hover:bg-error/10 transition-colors inline-flex items-center"
                             title="Supprimer la dépense"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -458,7 +458,7 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
                     ))}
                     {filteredExpenses.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="p-8 text-center text-slate-500 text-xs">
+                        <td colSpan={6} className="p-8 text-center text-on-surface-variant text-xs">
                           {expensesHistory.length === 0
                             ? "Aucune dépense générale enregistrée pour le moment. Cliquez sur « + Nouvelle Dépense » pour enregistrer le loyer, l'électricité ou les fournitures."
                             : "Aucune dépense ne correspond aux critères de recherche actuels."}

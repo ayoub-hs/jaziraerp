@@ -144,7 +144,7 @@ export const SessionsTab: React.FC = () => {
             loadCounters();
             setIsCountersModalOpen(true);
           }}
-          className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+          className="px-3.5 py-2 bg-surface-inverse hover:bg-surface-inverse/90 text-on-surface-inverse font-bold rounded-xl text-xs flex items-center gap-1.5 transition-colors shadow-sm"
         >
           <Settings className="w-3.5 h-3.5" />
           <span>Gérer les Caisses ({counters.filter(c => c.is_active).length} Actives)</span>
@@ -181,14 +181,14 @@ export const SessionsTab: React.FC = () => {
                 <td className="py-2 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(s.closing_cash_counted)}</td>
                 <td className="py-2 px-3 text-right font-mono font-bold tabular-nums">
                   {s.variance !== null && s.variance !== undefined ? (
-                    <span className={s.variance === 0 ? 'text-emerald-400' : s.variance > 0 ? 'text-blue-400' : 'text-rose-400'}>
+                    <span className={s.variance === 0 ? 'text-success' : s.variance > 0 ? 'text-info' : 'text-error'}>
                       {formatMoney(s.variance)}
                     </span>
                   ) : '—'}
                 </td>
                 <td className="py-2 px-3 text-center">
                   <span className={`px-2 py-0.5 rounded text-pos-badge font-bold ${
-                    s.status === 'OPEN' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-surface-container-highest text-on-surface-variant'
+                    s.status === 'OPEN' ? 'bg-success/20 text-success' : 'bg-surface-container-highest text-on-surface-variant'
                   }`}>
                     {s.status}
                   </span>
@@ -247,7 +247,7 @@ export const SessionsTab: React.FC = () => {
                     onClick={() => handlePrintZReport(selectedSessionDetail?.session || selectedSessionDetail)}
                     className="px-2.5 py-1.5 bg-surface-container-highest hover:bg-surface-container text-on-surface rounded-lg text-xs font-bold inline-flex items-center gap-1.5 transition-colors border border-surface-container-highest/60"
                   >
-                    <Printer className="w-3.5 h-3.5 text-emerald-400" />
+                    <Printer className="w-3.5 h-3.5 text-success" />
                     Réimprimer Rapport Z
                   </button>
                 )}
@@ -274,15 +274,15 @@ export const SessionsTab: React.FC = () => {
                         {formatMoney(selectedSessionDetail?.session?.opening_cash ?? selectedSessionDetail?.opening_cash ?? 0)}
                       </span>
                     </div>
-                    <div className="bg-emerald-950/20 p-3 rounded-xl border border-emerald-500/30">
-                      <span className="text-emerald-300 text-pos-badge uppercase font-bold block">Encaissements Espèces</span>
-                      <span className="font-mono font-bold text-emerald-400 text-sm tabular-nums">
+                    <div className="bg-success/20 p-3 rounded-xl border border-success/30">
+                      <span className="text-success text-pos-badge uppercase font-bold block">Encaissements Espèces</span>
+                      <span className="font-mono font-bold text-success text-sm tabular-nums">
                         {formatMoney(selectedSessionDetail?.live_cash_breakdown?.cash_sales ?? selectedSessionDetail?.cash_sales ?? 0)}
                       </span>
                     </div>
-                    <div className="bg-blue-950/20 p-3 rounded-xl border border-blue-500/30">
-                      <span className="text-blue-300 text-pos-badge uppercase font-bold block">Espèces Attendues</span>
-                      <span className="font-mono font-bold text-blue-400 text-sm tabular-nums">
+                    <div className="bg-info/20 p-3 rounded-xl border border-info/30">
+                      <span className="text-info text-pos-badge uppercase font-bold block">Espèces Attendues</span>
+                      <span className="font-mono font-bold text-info text-sm tabular-nums">
                         {selectedSessionDetail?.session?.status === 'CLOSED'
                           ? formatMoney(selectedSessionDetail?.session?.expected_cash ?? selectedSessionDetail?.expected_cash ?? 0)
                           : '—'}
@@ -324,10 +324,10 @@ export const SessionsTab: React.FC = () => {
                               <td className="py-2 px-3 text-on-surface-variant font-mono text-pos-badge">{formatDateTime(sale.date)}</td>
                               <td className="py-2 px-3 text-on-surface">{sale.customer_name || 'Client Comptoir'}</td>
                               <td className="py-2 px-3 text-right font-mono font-bold text-on-surface tabular-nums">{formatMoney(sale.total_ttc)}</td>
-                              <td className="py-2 px-3 text-right font-mono text-emerald-400 font-bold tabular-nums">{formatMoney(sale.cash_paid)}</td>
+                              <td className="py-2 px-3 text-right font-mono text-success font-bold tabular-nums">{formatMoney(sale.cash_paid)}</td>
                               <td className="py-2 px-3 text-center">
                                 <span className={`px-1.5 py-0.5 rounded text-pos-badge font-bold ${
-                                  sale.status === 'COMPLETED' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'
+                                  sale.status === 'COMPLETED' ? 'bg-success/20 text-success' : 'bg-warning/20 text-warning'
                                 }`}>
                                   {sale.status}
                                 </span>
@@ -367,7 +367,7 @@ export const SessionsTab: React.FC = () => {
                               <tr key={m.id} className="hover:bg-surface-container-high/40 transition-colors">
                                 <td className="py-2 px-3 font-bold">
                                   <span className={`px-1.5 py-0.5 rounded text-pos-badge ${
-                                    m.type === 'CASH_IN' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'
+                                    m.type === 'CASH_IN' ? 'bg-success/20 text-success' : 'bg-error/20 text-error'
                                   }`}>
                                     {m.type}
                                   </span>
@@ -431,7 +431,7 @@ export const SessionsTab: React.FC = () => {
                 </button>
               </form>
               {counterError && (
-                <p className="text-xs text-rose-400 font-semibold">{counterError}</p>
+                <p className="text-xs text-error font-semibold">{counterError}</p>
               )}
 
               {/* Counters Table */}
@@ -450,7 +450,7 @@ export const SessionsTab: React.FC = () => {
                         <td className="py-2 px-3 font-bold text-on-surface">{c.name}</td>
                         <td className="py-2 px-3 text-center">
                           <span className={`px-2 py-0.5 rounded text-pos-badge font-bold ${
-                            c.is_active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-surface-container-highest text-on-surface-variant'
+                            c.is_active ? 'bg-success/20 text-success' : 'bg-surface-container-highest text-on-surface-variant'
                           }`}>
                             {c.is_active ? 'Active' : 'Inactive'}
                           </span>
@@ -460,7 +460,7 @@ export const SessionsTab: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => handleDeleteCounter(c)}
-                              className="p-1 hover:bg-rose-500/10 text-on-surface-variant hover:text-rose-400 rounded-lg transition-colors"
+                              className="p-1 hover:bg-error/10 text-on-surface-variant hover:text-error rounded-lg transition-colors"
                               title="Désactiver / Supprimer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />

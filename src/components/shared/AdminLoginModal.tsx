@@ -42,7 +42,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[250] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm print:hidden"
+      className="fixed inset-0 z-[250] flex items-center justify-center bg-surface-container-lowest/80 p-4 backdrop-blur-sm print:hidden"
       role="dialog"
       aria-modal="true"
       aria-labelledby="admin-login-title"
@@ -118,7 +118,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
           <button
             type="submit"
             disabled={isSubmitting || !password.trim()}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 text-xs font-bold transition-colors cursor-pointer min-h-[44px]"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary text-xs font-bold transition-colors cursor-pointer min-h-[44px]"
           >
             {isSubmitting ? <RefreshCw className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
             <span>{isSubmitting ? 'Connexion...' : 'Se connecter'}</span>

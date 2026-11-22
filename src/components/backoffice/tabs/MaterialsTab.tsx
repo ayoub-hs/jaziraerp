@@ -147,7 +147,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
             onClick={() => setMaterialsLowStockOnly(prev => !prev)}
             className={`flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-xl transition-colors border ${
               materialsLowStockOnly
-                ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                ? 'bg-amber-600 text-on-warning-container border-warning shadow-xs'
                 : 'bg-surface-container-high hover:bg-surface-bright text-on-surface border-surface-container-highest/60'
             }`}
           >
@@ -187,7 +187,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                   <td className="py-2 px-3 text-right font-mono font-bold text-primary tabular-nums">{formatMoney(cost)}</td>
                   <td className="py-2 px-3 text-center">
                     <span className={`px-2 py-0.5 rounded-full font-bold font-mono text-xs ${
-                      m.stock_quantity <= (m.low_stock_threshold || 0) ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-primary/10 text-primary border border-primary/20'
+                      m.stock_quantity <= (m.low_stock_threshold || 0) ? 'bg-warning/20 text-warning border border-warning/30' : 'bg-primary/10 text-primary border border-primary/20'
                     }`}>
                       {m.stock_quantity}
                     </span>
@@ -268,7 +268,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                   <td className="py-2 px-3 text-on-surface-variant font-mono text-[11px]">{formatDateTime(adj.date || adj.created_at)}</td>
                   <td className="py-2 px-3">
                     <span className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
-                      adj.item_type === 'RAW_MATERIAL' ? 'bg-amber-500/10 text-amber-300 border-amber-500/30' : 'bg-primary/10 text-primary border border-primary/20'
+                      adj.item_type === 'RAW_MATERIAL' ? 'bg-warning/10 text-warning border-warning/30' : 'bg-primary/10 text-primary border border-primary/20'
                     }`}>
                       {adj.item_type}
                     </span>
@@ -276,7 +276,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                   <td className="py-2 px-3 font-bold text-on-surface">{adj.item_name || '—'}</td>
                   <td className="py-2 px-3 text-on-surface-variant">{adj.reason}</td>
                   <td className="py-2 px-3 text-center font-mono font-bold tabular-nums">
-                    <span className={adj.quantity_delta >= 0 ? 'text-primary' : 'text-rose-400'}>
+                    <span className={adj.quantity_delta >= 0 ? 'text-primary' : 'text-error'}>
                       {adj.quantity_delta > 0 ? `+${adj.quantity_delta}` : adj.quantity_delta} {adj.unit_or_size || ''}
                     </span>
                   </td>
@@ -336,7 +336,7 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
                   <td className="py-2 px-3 font-bold text-on-surface">{mov.item_name || '—'}</td>
                   <td className="py-2 px-3 text-on-surface-variant">{mov.reference || '—'}</td>
                   <td className="py-2 px-3 text-center font-mono font-bold tabular-nums">
-                    <span className={mov.quantity_delta >= 0 ? 'text-primary' : 'text-rose-400'}>
+                    <span className={mov.quantity_delta >= 0 ? 'text-primary' : 'text-error'}>
                       {mov.quantity_delta > 0 ? `+${mov.quantity_delta}` : mov.quantity_delta} {mov.unit || ''}
                     </span>
                   </td>

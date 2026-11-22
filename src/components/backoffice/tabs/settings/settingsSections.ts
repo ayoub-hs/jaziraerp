@@ -9,7 +9,8 @@ import {
   Landmark,
   Calendar,
   HardDrive,
-  ShieldCheck
+  ShieldCheck,
+  Palette
 } from 'lucide-react';
 
 export type SettingsSection =
@@ -21,6 +22,7 @@ export type SettingsSection =
   | 'DELIVERY'
   | 'TAX'
   | 'FISCAL'
+  | 'APPEARANCE'
   | 'BACKUP'
   | 'SECURITY';
 
@@ -60,6 +62,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
   {
     label: 'Système',
     items: [
+      { id: 'APPEARANCE', label: 'Apparence', icon: Palette },
       { id: 'BACKUP', label: 'Sauvegardes', icon: HardDrive },
       { id: 'SECURITY', label: 'Sécurité', icon: ShieldCheck }
     ]

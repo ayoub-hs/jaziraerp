@@ -485,7 +485,7 @@ export const TaxSettingsPanel: React.FC = () => {
           </button>
         </div>
 
-        <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-200">
+        <div className="mt-4 flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 p-3 text-[11px] leading-relaxed text-warning">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
             Les valeurs <strong>DRAFT</strong> sont provisoires. Ne les considérez pas comme
@@ -498,7 +498,7 @@ export const TaxSettingsPanel: React.FC = () => {
           <div
             className={`mt-4 flex items-center gap-2 rounded-xl border p-3 text-xs font-semibold ${
               status.type === 'success'
-                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                ? 'border-success/30 bg-success/10 text-success'
                 : 'border-error/30 bg-error-container/20 text-error'
             }`}
           >
@@ -688,17 +688,17 @@ export const TaxSettingsPanel: React.FC = () => {
                   <td className="py-2.5 pr-3 text-on-surface-variant">{APPLIES_LABELS[component.applies_to]}</td>
                   <td className="py-2.5 pr-3">
                     {component.verification_status === 'VERIFIED' ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success">
                         <CheckCircle2 className="w-3 h-3" /> Vérifié
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-300">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning">
                         <AlertTriangle className="w-3 h-3" /> À vérifier
                       </span>
                     )}
                   </td>
                   <td className="py-2.5 pr-3">
-                    <span className={component.active ? 'text-emerald-300' : 'text-on-surface-variant'}>
+                    <span className={component.active ? 'text-success' : 'text-on-surface-variant'}>
                       {component.active ? 'Oui' : 'Non'}
                     </span>
                   </td>
@@ -1250,7 +1250,7 @@ export const TaxSettingsPanel: React.FC = () => {
                           : formatMoney(component.fixed_amount || 0)}
                       </span>
                       {component.verification_status === 'DRAFT' && (
-                        <span className="ml-auto text-[9px] font-bold text-amber-300">DRAFT</span>
+                        <span className="ml-auto text-[9px] font-bold text-warning">DRAFT</span>
                       )}
                     </label>
                   ))}
@@ -1261,7 +1261,7 @@ export const TaxSettingsPanel: React.FC = () => {
                   )}
                 </div>
                 {profileForm.applies_to === 'SALE' && (
-                  <p className="mt-1.5 text-[10px] text-amber-300">
+                  <p className="mt-1.5 text-[10px] text-warning">
                     À la caisse, seuls les composants TVA sont actifs pour l’instant. Les taxes
                     additionnelles seront branchées après validation (B4).
                   </p>

@@ -692,8 +692,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
         <div
           className={`fixed top-14 inset-x-3 z-50 flex items-center justify-between p-3.5 rounded-2xl shadow-2xl border text-xs font-bold animate-in fade-in slide-in-from-top-3 duration-200 ${
             scanAlert.type === 'error'
-              ? 'bg-rose-600 text-white border-rose-400'
-              : 'bg-emerald-700 text-white border-emerald-500'
+              ? 'bg-rose-600 text-white border-error'
+              : 'bg-emerald-700 text-white border-success'
           }`}
         >
           <div className="flex items-center gap-2.5">
@@ -939,7 +939,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
                 type="button"
                 disabled={isSubmittingContainer}
                 onClick={handleContainerTransaction}
-                className="flex-1 py-2 bg-primary hover:opacity-90 disabled:opacity-50 font-bold rounded-xl text-xs text-slate-950 min-h-[44px] shadow transition-colors"
+                className="flex-1 py-2 bg-primary hover:opacity-90 disabled:opacity-50 font-bold rounded-xl text-xs text-on-primary min-h-[44px] shadow transition-colors"
               >
                 {isSubmittingContainer ? 'Enregistrement...' : 'Enregistrer'}
               </button>

@@ -39,7 +39,7 @@ export const MobileCustomersTab: React.FC<MobileCustomersTabProps> = ({
         <h2 className="text-sm font-bold text-on-surface">Clients & Registre des Dettes</h2>
         <button
           onClick={onCreateCustomer}
-          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm transition-colors"
+          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-1 shadow-sm transition-colors"
         >
           <UserPlus className="w-3.5 h-3.5" />
           <span>+ Client</span>
@@ -76,7 +76,7 @@ export const MobileCustomersTab: React.FC<MobileCustomersTabProps> = ({
                 </div>
                 <div className="text-right">
                   <span className="text-xs text-on-surface-variant block font-semibold">Total dû :</span>
-                  <span className={`text-base font-black font-mono ${hasDebt ? 'text-amber-400' : 'text-on-surface-variant'}`}>
+                  <span className={`text-base font-black font-mono ${hasDebt ? 'text-warning' : 'text-on-surface-variant'}`}>
                     {formatMoney(customer.total_debt)}
                   </span>
                 </div>
@@ -96,7 +96,7 @@ export const MobileCustomersTab: React.FC<MobileCustomersTabProps> = ({
                   <button
                     disabled={isSubmittingPayment}
                     onClick={() => onRecordPayment(customer)}
-                    className="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold px-3 py-1.5 rounded-lg text-xs shrink-0 transition-colors"
+                    className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold px-3 py-1.5 rounded-lg text-xs shrink-0 transition-colors"
                   >
                     {isSubmittingPayment && selectedCustomerDetails?.id === customer.id ? 'Paiement...' : 'Payer (FIFO)'}
                   </button>
@@ -113,7 +113,7 @@ export const MobileCustomersTab: React.FC<MobileCustomersTabProps> = ({
               </div>
 
               {paymentMessage && selectedCustomerDetails?.id === customer.id && (
-                <p className="text-xs font-semibold text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 p-2 rounded-lg">
+                <p className="text-xs font-semibold text-success bg-success/10 border border-success/20 p-2 rounded-lg">
                   {paymentMessage}
                 </p>
               )}

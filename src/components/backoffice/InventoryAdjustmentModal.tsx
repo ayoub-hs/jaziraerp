@@ -158,7 +158,7 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="p-5 space-y-4 text-xs overflow-y-auto flex-1 min-h-0">
           {error && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl flex items-center gap-2">
+            <div className="p-3 bg-error/10 border border-error/20 text-error rounded-xl flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -223,7 +223,7 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
             </div>
             <div>
               <span className="text-pos-badge text-on-surface-variant font-bold block uppercase">Écart</span>
-              <span className={`font-mono font-bold text-sm ${parseFloat(quantityDelta) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+              <span className={`font-mono font-bold text-sm ${parseFloat(quantityDelta) >= 0 ? 'text-success' : 'text-error'}`}>
                 {parseFloat(quantityDelta) > 0 ? `+${quantityDelta}` : quantityDelta}
               </span>
             </div>
@@ -273,7 +273,7 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
+              className="flex-1 py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
             >
               <Scale className="w-4 h-4" />
               <span>{isSubmitting ? 'Ajustement...' : "Enregistrer l'Ajustement"}</span>

@@ -424,11 +424,11 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   const getStatusBadge = (status: ClientOrderStatus, partiallyDelivered?: number) => {
     switch (status) {
       case 'NEW':
-        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800">Nouveau</span>;
+        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-warning/15 text-warning">Nouveau</span>;
       case 'CONFIRMED':
-        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800">Confirmé</span>;
+        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-info/15 text-info">Confirmé</span>;
       case 'PREPARING':
-        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-800">En préparation</span>;
+        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-info/15 text-info">En préparation</span>;
       case 'OUT_FOR_DELIVERY':
         return partiallyDelivered
           ? <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-100 text-orange-800">Partielle</span>
@@ -436,9 +436,9 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       case 'DELIVERED':
         return partiallyDelivered
           ? <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-orange-100 text-orange-800">Partielle</span>
-          : <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">Livré</span>;
+          : <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-success/15 text-success">Livré</span>;
       case 'CANCELLED':
-        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">Annulé</span>;
+        return <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-error/15 text-error">Annulé</span>;
     }
   };
 
@@ -447,13 +447,13 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       {/* Top Header */}
       <div className="bg-surface-container p-5 rounded-2xl border border-surface-container-highest/60 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400">
+          <div className="w-12 h-12 rounded-xl bg-warning/10 border border-warning/20 flex items-center justify-center text-warning">
             <ShoppingBag className="w-6 h-6" />
           </div>
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-black text-on-surface">Commandes Clients</h1>
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold border border-amber-500/30">
+              <span className="px-2.5 py-0.5 rounded-full bg-warning/20 text-warning text-xs font-bold border border-warning/30">
                 {pendingCount} en attente
               </span>
             </div>
@@ -477,7 +477,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
             type="button"
             onClick={openNewOrderModal}
             disabled={readOnly}
-            className="min-h-[44px] flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 rounded-xl text-xs font-bold transition-colors shadow-sm"
+            className="min-h-[44px] flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-on-warning-container rounded-xl text-xs font-bold transition-colors shadow-sm"
           >
             <Plus className="w-4 h-4" />
             <span>Nouvelle commande</span>
@@ -486,7 +486,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       </div>
 
       {readOnly && (
-        <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs font-semibold flex items-center gap-2">
+        <div className="p-3 rounded-xl border border-warning/30 bg-warning/10 text-warning text-xs font-semibold flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           Module Commandes en Ligne désactivé — consultation seule. Réactivez-le pour créer, modifier ou convertir des commandes.
         </div>
@@ -584,15 +584,15 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
 
       {/* Notifications */}
       {error && (
-        <div className="p-4 bg-rose-500/10 border border-rose-500/20 text-rose-300 rounded-xl flex items-center justify-between gap-2 text-xs">
+        <div className="p-4 bg-error/10 border border-error/20 text-error rounded-xl flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+            <AlertCircle className="w-4 h-4 shrink-0 text-error" />
             <span className="font-semibold">{error}</span>
           </div>
           <button
             type="button"
             onClick={() => setError(null)}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-rose-400 hover:text-rose-200"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-error hover:text-error"
           >
             <X className="w-4 h-4" />
           </button>
@@ -600,15 +600,15 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       )}
 
       {successMsg && (
-        <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 rounded-xl flex items-center justify-between gap-2 text-xs">
+        <div className="p-4 bg-success/10 border border-success/20 text-success rounded-xl flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-success" />
             <span className="font-semibold">{successMsg}</span>
           </div>
           <button
             type="button"
             onClick={() => setSuccessMsg(null)}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-emerald-400 hover:text-emerald-200"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-success hover:text-success"
           >
             <X className="w-4 h-4" />
           </button>
@@ -632,7 +632,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
             onClick={() => setStatusFilter(tab.key as any)}
             className={`min-h-[44px] px-3.5 py-2 rounded-xl transition-colors whitespace-nowrap ${
               statusFilter === tab.key
-                ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                ? 'bg-amber-500 text-on-warning-container font-black shadow-sm'
                 : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high border border-surface-container-highest/60'
             }`}
           >
@@ -731,7 +731,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           <button
                             type="button"
                             onClick={() => handleStatusTransition(order.id, 'CONFIRMED')}
-                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 rounded-lg font-bold transition-colors"
+                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-info/10 text-info hover:bg-info/20 rounded-lg font-bold transition-colors"
                             aria-label="Confirmer la commande"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -743,7 +743,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           <button
                             type="button"
                             onClick={() => handleStatusTransition(order.id, 'PREPARING')}
-                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-indigo-500/10 text-indigo-400 hover:bg-indigo-500/20 rounded-lg font-bold transition-colors"
+                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-info/10 text-info hover:bg-info/20 rounded-lg font-bold transition-colors"
                             aria-label="Préparer la commande"
                           >
                             <Package className="w-3.5 h-3.5" />
@@ -768,7 +768,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           <button
                             type="button"
                             onClick={() => onConvertOrder(order)}
-                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg font-bold shadow-sm transition-colors"
+                            className="min-h-[44px] flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold shadow-sm transition-colors"
                             aria-label={order.partially_delivered || order.status === 'DELIVERED' ? 'Livrer le reliquat' : 'Convertir en vente'}
                           >
                             <DollarSign className="w-3.5 h-3.5" />
@@ -784,7 +784,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                               setCancellingOrder(order);
                               setCancellationReason('');
                             }}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-lg transition-colors font-bold"
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-error hover:text-error hover:bg-error/10 rounded-lg transition-colors font-bold"
                             title="Annuler la commande"
                             aria-label="Annuler la commande"
                           >
@@ -808,7 +808,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
           <div className="bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 animate-in fade-in zoom-in-95 duration-150">
             <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-high/50">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-warning/10 text-warning border border-warning/20 flex items-center justify-center">
                   <ShoppingBag className="w-4 h-4" />
                 </div>
                 <div>
@@ -841,7 +841,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                         name="customerMode"
                         checked={!isGuest}
                         onChange={() => setIsGuest(false)}
-                        className="text-amber-500 focus:ring-amber-500"
+                        className="text-warning focus:ring-amber-500"
                       />
                       <span>Client Répertoire</span>
                     </label>
@@ -851,7 +851,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                         name="customerMode"
                         checked={isGuest}
                         onChange={() => setIsGuest(true)}
-                        className="text-amber-500 focus:ring-amber-500"
+                        className="text-warning focus:ring-amber-500"
                       />
                       <span>Client de passage (Invité)</span>
                     </label>
@@ -990,7 +990,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                     <button
                       type="button"
                       onClick={handleAddItem}
-                      className="min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 text-amber-400 hover:bg-amber-500/10 font-bold rounded-lg transition-colors"
+                      className="min-h-[44px] flex items-center gap-1.5 px-3 py-1.5 text-warning hover:bg-warning/10 font-bold rounded-lg transition-colors"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Ajouter un article</span>
@@ -1031,7 +1031,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                           <button
                             type="button"
                             onClick={() => handleRemoveItem(idx)}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-lg transition-colors"
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-error hover:text-error hover:bg-error/10 rounded-lg transition-colors"
                             aria-label="Supprimer la ligne"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -1070,7 +1070,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex-1 min-h-[44px] py-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
+                  className="flex-1 min-h-[44px] py-2.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-on-warning-container font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
                 >
                   <span>
                     {isSubmitting 
@@ -1088,8 +1088,8 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       {cancellingOrder && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4 border border-surface-container-highest/60 animate-in fade-in zoom-in-95 duration-150">
-            <div className="flex items-center gap-3 text-rose-400">
-              <div className="w-10 h-10 rounded-xl bg-rose-500/10 flex items-center justify-center">
+            <div className="flex items-center gap-3 text-error">
+              <div className="w-10 h-10 rounded-xl bg-error/10 flex items-center justify-center">
                 <XCircle className="w-6 h-6" />
               </div>
               <div>
@@ -1125,7 +1125,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                 type="button"
                 onClick={handleConfirmCancel}
                 disabled={isCancelling || !cancellationReason.trim()}
-                className="flex-1 min-h-[44px] py-2.5 bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center"
+                className="flex-1 min-h-[44px] py-2.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center"
               >
                 <span>{isCancelling ? 'Annulation...' : "Confirmer l'annulation"}</span>
               </button>

@@ -1987,7 +1987,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="min-h-[44px] px-4 py-2 bg-primary hover:bg-primary-hover font-bold rounded-xl text-xs text-slate-950 shadow-md cursor-pointer transition-colors"
+                  className="min-h-[44px] px-4 py-2 bg-primary hover:bg-primary-hover font-bold rounded-xl text-xs text-on-primary shadow-md cursor-pointer transition-colors"
                 >
                   Enregistrer Certificat
                 </button>

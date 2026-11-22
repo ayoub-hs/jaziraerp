@@ -198,7 +198,7 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="p-5 space-y-4 flex-1 min-h-0 overflow-y-auto">
           {error && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl text-xs flex items-center gap-2">
+            <div className="p-3 bg-error/10 border border-error/20 text-error rounded-xl text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -370,7 +370,7 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
+              className="flex-1 py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary font-bold rounded-xl text-xs shadow-sm transition-colors flex items-center justify-center gap-1.5"
             >
               <FlaskConical className="w-4 h-4" />
               <span>{isSubmitting ? 'Enregistrement...' : (materialToEdit ? 'Enregistrer' : 'Créer la matière')}</span>

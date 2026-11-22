@@ -12,9 +12,9 @@ import {
 type ExternalBackupStatus = 'ok' | 'stale' | 'missing' | 'error' | 'disabled';
 
 const STATUS_STYLES: Record<ExternalBackupStatus, { label: string; className: string }> = {
-  ok: { label: 'Copie externe à jour', className: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' },
-  stale: { label: 'Copie externe ancienne', className: 'bg-amber-500/10 text-amber-300 border-amber-500/30' },
-  missing: { label: 'Aucune copie externe', className: 'bg-amber-500/10 text-amber-300 border-amber-500/30' },
+  ok: { label: 'Copie externe à jour', className: 'bg-success/10 text-success border-success/30' },
+  stale: { label: 'Copie externe ancienne', className: 'bg-warning/10 text-warning border-warning/30' },
+  missing: { label: 'Aucune copie externe', className: 'bg-warning/10 text-warning border-warning/30' },
   error: { label: 'Disque externe inaccessible', className: 'bg-error-container/20 text-error border-error/30' },
   disabled: { label: 'Copie externe désactivée', className: 'bg-surface-container-high text-on-surface-variant border-surface-container-highest/60' }
 };
@@ -162,12 +162,12 @@ export const BackupSettingsPanel: React.FC = () => {
         <div
           className={`p-3 rounded-xl border flex items-center gap-2 text-xs font-semibold ${
             storageStatusMsg.type === 'success'
-              ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+              ? 'bg-success/40 border-success/40 text-success'
               : 'bg-error-container/20 border-error/30 text-error'
           }`}
         >
           {storageStatusMsg.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-success" />
           ) : (
             <AlertCircle className="w-4 h-4 shrink-0 text-error" />
           )}
@@ -231,7 +231,7 @@ export const BackupSettingsPanel: React.FC = () => {
             type="button"
             onClick={handleSaveStorage}
             disabled={savingStorage}
-            className="flex items-center justify-center gap-2 px-4 py-2 bg-primary hover:bg-primary-hover text-slate-950 disabled:opacity-50 rounded-xl text-xs font-bold transition-colors shadow-sm cursor-pointer min-h-[44px]"
+            className="flex items-center justify-center gap-2 px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary disabled:opacity-50 rounded-xl text-xs font-bold transition-colors shadow-sm cursor-pointer min-h-[44px]"
           >
             <Save className="w-4 h-4" />
             <span>{savingStorage ? 'Enregistrement...' : 'Enregistrer la destination'}</span>

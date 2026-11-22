@@ -183,7 +183,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
         {/* Header */}
         <div className="bg-surface-container-high text-on-surface px-6 py-4 flex items-center justify-between shrink-0 border-b border-surface-container-highest/60">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+            <div className="w-10 h-10 rounded-xl bg-success/10 border border-success/20 flex items-center justify-center text-success">
               <ShoppingBag className="w-5 h-5" />
             </div>
             <div>
@@ -212,7 +212,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                   setReturnSuccess(null);
                   setIsReturnModalOpen(true);
                 }}
-                className="min-h-[44px] px-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 hover:bg-amber-500/20"
+                className="min-h-[44px] px-3 rounded-xl bg-warning/10 border border-warning/30 text-warning text-xs font-bold inline-flex items-center gap-1.5 hover:bg-warning/20"
               >
                 <RotateCcw className="w-4 h-4" />
                 Retour / Avoir
@@ -253,22 +253,22 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {error && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-center gap-2 text-rose-300 text-xs font-semibold">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+            <div className="p-3 bg-error/10 border border-error/20 rounded-xl flex items-center gap-2 text-error text-xs font-semibold">
+              <AlertCircle className="w-4 h-4 shrink-0 text-error" />
               <span>{error}</span>
             </div>
           )}
 
           {returnSuccess && (
-            <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center gap-2 text-emerald-300 text-xs font-semibold">
-              <RotateCcw className="w-4 h-4 shrink-0 text-emerald-400" />
+            <div className="p-3 bg-success/10 border border-success/20 rounded-xl flex items-center gap-2 text-success text-xs font-semibold">
+              <RotateCcw className="w-4 h-4 shrink-0 text-success" />
               <span>{returnSuccess}</span>
             </div>
           )}
 
           {isLoading ? (
             <div className="py-16 text-center">
-              <RefreshCw className="w-8 h-8 text-emerald-400 animate-spin mx-auto mb-2" />
+              <RefreshCw className="w-8 h-8 text-success animate-spin mx-auto mb-2" />
               <p className="text-sm font-semibold text-on-surface-variant">Chargement des détails de l'achat...</p>
             </div>
           ) : !purchase ? (
@@ -284,7 +284,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                 </div>
               )}
               {rsError && (
-                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+                <div className="rounded-xl border border-error/30 bg-error/10 p-3 text-xs text-error">
                   {rsError}
                 </div>
               )}
@@ -309,8 +309,8 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                   <span
                     className={`inline-block mt-0.5 px-2 py-0.5 text-pos-badge font-bold rounded-md ${
                       isPaid
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                        : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                        ? 'bg-success/20 text-success border border-success/30'
+                        : 'bg-warning/20 text-warning border border-warning/30'
                     }`}
                   >
                     {isPaid ? 'PAYÉ COMPTANT' : 'CRÉDIT / DETTE'}
@@ -319,7 +319,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
 
                 <div>
                   <span className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block">Acompte Versé</span>
-                  <span className="text-sm font-black font-mono text-emerald-400 mt-0.5 block">
+                  <span className="text-sm font-black font-mono text-success mt-0.5 block">
                     {formatMoney(downPayment)}
                   </span>
                 </div>
@@ -328,7 +328,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                   <span className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider block">Dette Restante</span>
                   <span
                     className={`text-sm font-black font-mono mt-0.5 block ${
-                      remainingDebt > 0 ? 'text-rose-400' : 'text-on-surface-variant'
+                      remainingDebt > 0 ? 'text-error' : 'text-on-surface-variant'
                     }`}
                   >
                     {formatMoney(remainingDebt)}
@@ -460,13 +460,13 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
 
               {/* Supplier credit notes */}
               {(purchase.returns?.length || 0) > 0 && (
-                <div className="border border-amber-500/30 rounded-xl overflow-hidden">
-                  <div className="px-4 py-2.5 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-amber-200 flex items-center gap-1.5">
+                <div className="border border-warning/30 rounded-xl overflow-hidden">
+                  <div className="px-4 py-2.5 bg-warning/10 border-b border-warning/30 flex items-center justify-between">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-warning flex items-center gap-1.5">
                       <FileText className="w-4 h-4" />
                       Avoirs fournisseur ({purchase.returns!.length})
                     </h3>
-                    <span className="text-xs font-bold text-amber-200">
+                    <span className="text-xs font-bold text-warning">
                       Total retourné : <strong className="font-mono">{formatMoney(purchase.returned_total || 0)}</strong>
                     </span>
                   </div>
@@ -479,7 +479,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                           <span className="text-on-surface-variant ml-2">· {note.reason}</span>
                         </div>
                         <div className="flex items-center gap-3">
-                          <span className="font-mono font-bold text-amber-300">{formatMoney(note.total_ttc)}</span>
+                          <span className="font-mono font-bold text-warning">{formatMoney(note.total_ttc)}</span>
                           <button
                             type="button"
                             onClick={() => setPrintReturnId(note.id)}

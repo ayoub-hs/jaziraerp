@@ -133,7 +133,7 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
             <button
               onClick={onClose}
               aria-label="Fermer"
-              className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
+              className="text-on-surface-variant hover:text-on-surface min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
             >
               <X className="w-5 h-5" />
             </button>
@@ -342,7 +342,7 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
               type="button"
               onClick={handlePrint}
               disabled={!deliveryNote?.number || loading}
-              className="min-h-[44px] py-2.5 px-5 bg-primary hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-bold rounded-xl text-xs sm:text-sm shadow transition-colors flex items-center justify-center gap-2"
+              className="min-h-[44px] py-2.5 px-5 bg-primary hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-on-primary font-bold rounded-xl text-xs sm:text-sm shadow transition-colors flex items-center justify-center gap-2"
             >
               <Printer className="w-4 h-4" />
               Imprimer Bon de Livraison

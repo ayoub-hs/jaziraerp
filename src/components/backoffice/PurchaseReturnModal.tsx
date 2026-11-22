@@ -186,7 +186,7 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
       <div className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col border border-surface-container-highest/60">
         <div className="px-5 py-4 border-b border-surface-container-highest/60 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-warning/10 border border-warning/20 text-warning flex items-center justify-center">
               <RotateCcw className="w-5 h-5" />
             </div>
             <div>
@@ -208,13 +208,13 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {error && (
-            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-semibold text-rose-300 flex items-center gap-2">
+            <div className="rounded-xl border border-error/30 bg-error/10 p-3 text-xs font-semibold text-error flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               {error}
             </div>
           )}
           {success && (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-300 flex items-center gap-2">
+            <div className="rounded-xl border border-success/30 bg-success/10 p-3 text-xs font-semibold text-success flex items-center gap-2">
               <CheckCircle className="w-4 h-4 shrink-0" />
               {success}
             </div>
@@ -305,7 +305,7 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
                 <div className="text-xs text-on-surface-variant">
                   {selectedLines.length} ligne(s) · montant estimé TTC
                 </div>
-                <div className="font-mono font-black text-sm text-amber-300">{formatMoney(estimatedTotal)}</div>
+                <div className="font-mono font-black text-sm text-warning">{formatMoney(estimatedTotal)}</div>
               </div>
 
               <div className="flex justify-end gap-2">

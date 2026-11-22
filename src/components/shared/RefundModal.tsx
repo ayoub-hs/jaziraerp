@@ -324,7 +324,7 @@ export const RefundModal: React.FC<RefundModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-xl hover:bg-surface-container-high transition-colors shrink-0 cursor-pointer"
+            className="w-11 h-11 min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface hover:text-on-surface rounded-xl hover:bg-surface-container-high transition-colors shrink-0 cursor-pointer"
             title="Fermer"
           >
             <X className="w-5 h-5" />

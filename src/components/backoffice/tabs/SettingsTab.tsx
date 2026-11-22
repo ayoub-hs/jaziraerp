@@ -8,6 +8,7 @@ import { PaymentsSettingsPanel } from './settings/PaymentsSettingsPanel.js';
 import { DeliverySettingsPanel } from './settings/DeliverySettingsPanel.js';
 import { SecuritySettingsPanel } from './settings/SecuritySettingsPanel.js';
 import { BackupSettingsPanel } from './settings/BackupSettingsPanel.js';
+import { AppearanceSettingsPanel } from './settings/AppearanceSettingsPanel.js';
 import { SettingsNav } from './settings/SettingsNav.js';
 import {
   SETTINGS_SECTION_IDS,
@@ -66,6 +67,8 @@ export const SettingsTab: React.FC = () => {
         return <TaxSettingsPanel />;
       case 'FISCAL':
         return <FiscalPeriodsPanel />;
+      case 'APPEARANCE':
+        return <AppearanceSettingsPanel />;
       case 'BACKUP':
         return <BackupSettingsPanel />;
       case 'SECURITY':

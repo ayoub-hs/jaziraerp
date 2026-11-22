@@ -148,8 +148,8 @@ export const BatchDetailModal: React.FC<BatchDetailModalProps> = ({
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 space-y-4">
           {error && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl flex items-center gap-2 text-rose-400 text-xs font-semibold">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+            <div className="p-3 bg-error/10 border border-error/20 rounded-xl flex items-center gap-2 text-error text-xs font-semibold">
+              <AlertCircle className="w-4 h-4 shrink-0 text-error" />
               <span>{error}</span>
             </div>
           )}

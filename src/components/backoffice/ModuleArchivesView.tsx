@@ -108,13 +108,13 @@ export const ModuleArchivesView: React.FC<ModuleArchivesViewProps> = ({
         </button>
       </div>
 
-      <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs font-semibold flex items-center gap-2">
+      <div className="p-3 rounded-xl border border-warning/30 bg-warning/10 text-warning text-xs font-semibold flex items-center gap-2">
         <AlertCircle className="w-4 h-4 shrink-0" />
         Les écritures sont bloquées pour ces modules. Les listes ci-dessous sont en lecture seule.
       </div>
 
       {error && (
-        <div className="p-3 rounded-xl border border-rose-500/30 bg-rose-500/10 text-rose-300 text-xs font-semibold">
+        <div className="p-3 rounded-xl border border-error/30 bg-error/10 text-error text-xs font-semibold">
           {error}
         </div>
       )}

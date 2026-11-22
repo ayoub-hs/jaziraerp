@@ -61,12 +61,12 @@ export const SettingsSectionCard: React.FC<SettingsSectionCardProps> = ({
       <div
         className={`p-4 rounded-xl border flex items-center gap-2 text-sm font-semibold ${
           status.type === 'success'
-            ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+            ? 'bg-success/40 border-success/40 text-success'
             : 'bg-error-container/20 border-error/30 text-error'
         }`}
       >
         {status.type === 'success' ? (
-          <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-400" />
+          <CheckCircle2 className="w-5 h-5 shrink-0 text-success" />
         ) : (
           <AlertCircle className="w-5 h-5 shrink-0 text-error" />
         )}
@@ -85,7 +85,7 @@ export const SettingsSectionCard: React.FC<SettingsSectionCardProps> = ({
       <button
         type="submit"
         disabled={isLoading || isSaving}
-        className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold text-sm shadow-sm transition-all active:scale-95 cursor-pointer min-h-[44px]"
+        className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary font-bold text-sm shadow-sm transition-all active:scale-95 cursor-pointer min-h-[44px]"
       >
         {isSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
         <span>{isSaving ? 'Enregistrement...' : submitLabel}</span>

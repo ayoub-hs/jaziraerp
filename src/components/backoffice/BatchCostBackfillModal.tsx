@@ -327,21 +327,21 @@ export const BatchCostBackfillModal: React.FC<BatchCostBackfillModalProps> = ({
           
           {/* Error Banner */}
           {error && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl text-xs flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+            <div className="p-3 bg-error/10 border border-error/20 text-error rounded-xl text-xs flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-error" />
               <span>{error}</span>
             </div>
           )}
 
           {/* Success Report Banner */}
           {successReport && (
-            <div className="p-4 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-xs space-y-2">
-              <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+            <div className="p-4 bg-success/10 border border-success/20 rounded-xl text-xs space-y-2">
+              <div className="flex items-center gap-2 text-success font-bold text-sm">
+                <CheckCircle2 className="w-5 h-5 text-success shrink-0" />
                 <span>{successReport.message}</span>
               </div>
               {successReport.valuation_unchanged ? (
-                <div className="pt-2 border-t border-emerald-500/20 font-mono text-xs flex items-center justify-between">
+                <div className="pt-2 border-t border-success/20 font-mono text-xs flex items-center justify-between">
                   <span className="text-on-surface-variant">Valorisation du stock :</span>
                   <span className="font-bold text-on-surface">
                     {formatMoney(successReport.total_valuation ?? 0)}
@@ -349,7 +349,7 @@ export const BatchCostBackfillModal: React.FC<BatchCostBackfillModalProps> = ({
                   </span>
                 </div>
               ) : (
-                <div className="grid grid-cols-3 gap-3 pt-2 border-t border-emerald-500/20 font-mono text-xs">
+                <div className="grid grid-cols-3 gap-3 pt-2 border-t border-success/20 font-mono text-xs">
                   <div>
                     <span className="text-on-surface-variant block text-pos-badge">Ancienne valorisation :</span>
                     <span className="font-bold text-on-surface">{formatMoney(successReport.old_valuation ?? 0)}</span>
@@ -360,7 +360,7 @@ export const BatchCostBackfillModal: React.FC<BatchCostBackfillModalProps> = ({
                   </div>
                   <div>
                     <span className="text-on-surface-variant block text-pos-badge">Variation totale :</span>
-                    <span className={`font-bold ${(successReport.delta_valuation ?? 0) >= 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                    <span className={`font-bold ${(successReport.delta_valuation ?? 0) >= 0 ? 'text-success' : 'text-warning'}`}>
                       {(successReport.delta_valuation ?? 0) >= 0 ? '+' : ''}{formatMoney(successReport.delta_valuation ?? 0)}
                     </span>
                   </div>
@@ -372,12 +372,12 @@ export const BatchCostBackfillModal: React.FC<BatchCostBackfillModalProps> = ({
           {/* TAB 1: BACKFILL SIZES */}
           {activeTab === 'BACKFILL_SIZES' && (
             <div className="space-y-4">
-              <div className="p-3.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-300 space-y-1">
+              <div className="p-3.5 bg-warning/10 border border-warning/20 rounded-xl text-xs text-warning space-y-1">
                 <p className="font-bold flex items-center gap-1.5">
-                  <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                  <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
                   Rattrapage du volume unitaire (L ou kg)
                 </p>
-                <p className="text-pos-badge text-amber-200/80">
+                <p className="text-pos-badge text-warning/80">
                   Les articles fabriqués doivent avoir une taille numérique positive pour permettre le calcul de formule vrac.
                   Cette action enregistre uniquement les tailles et ne modifie aucun coût existant.
                 </p>
@@ -390,7 +390,7 @@ export const BatchCostBackfillModal: React.FC<BatchCostBackfillModalProps> = ({
                 </div>
               ) : candidates.length === 0 ? (
                 <div className="p-8 text-center bg-surface-container-high border border-surface-container-highest/60 rounded-xl space-y-2">
-                  <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto" />
+                  <CheckCircle2 className="w-8 h-8 text-success mx-auto" />
                   <p className="font-bold text-xs text-on-surface">Aucun article fabriqué sans taille !</p>
                   <p className="text-pos-badge text-on-surface-variant">Tous vos articles fabriqués possèdent déjà un volume unitaire configuré.</p>
                 </div>
@@ -465,11 +465,11 @@ export const BatchCostBackfillModal: React.FC<BatchCostBackfillModalProps> = ({
                                     value={c.inputVolume}
                                     onChange={e => handleVolumeChange(c.id, e.target.value)}
                                     className={`w-24 text-right px-2 py-1 border rounded-lg font-mono text-xs outline-none bg-surface-container-high text-on-surface ${
-                                      isValid ? 'border-surface-container-highest/60 focus:border-primary' : 'border-amber-500/60 bg-amber-500/10'
+                                      isValid ? 'border-surface-container-highest/60 focus:border-primary' : 'border-warning/60 bg-warning/10'
                                     }`}
                                   />
                                   {c.suggested_size_volume !== null && c.suggested_size_volume !== undefined && (
-                                    <span className="text-pos-badge text-emerald-400 font-bold" title="Taille déduite du libellé">
+                                    <span className="text-pos-badge text-success font-bold" title="Taille déduite du libellé">
                                       ✓
                                     </span>
                                   )}
@@ -487,7 +487,7 @@ export const BatchCostBackfillModal: React.FC<BatchCostBackfillModalProps> = ({
                       type="button"
                       disabled={isSubmitting || candidates.filter(c => c.isSelected).length === 0}
                       onClick={handleConfirmBackfill}
-                      className="px-4 py-2 bg-primary hover:bg-primary-hover disabled:opacity-40 text-slate-950 font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 shadow-sm"
+                      className="px-4 py-2 bg-primary hover:bg-primary-hover disabled:opacity-40 text-on-primary font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 shadow-sm"
                     >
                       {isSubmitting ? (
                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -589,7 +589,7 @@ export const BatchCostBackfillModal: React.FC<BatchCostBackfillModalProps> = ({
                               <td className="py-2.5 px-3 font-mono text-on-surface">
                                 {item.size_volume !== null && item.size_volume !== undefined
                                   ? `${item.size_volume} L`
-                                  : <span className="text-amber-400 font-bold">Manquante</span>}
+                                  : <span className="text-warning font-bold">Manquante</span>}
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface">{item.stock_quantity}</td>
                               <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface">{formatMoney(item.current_cost)}</td>
@@ -607,7 +607,7 @@ export const BatchCostBackfillModal: React.FC<BatchCostBackfillModalProps> = ({
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                                 {unitDelta !== null ? (
-                                  <span className={unitDelta >= 0 ? 'text-emerald-400' : 'text-amber-400'}>
+                                  <span className={unitDelta >= 0 ? 'text-success' : 'text-warning'}>
                                     {unitDelta >= 0 ? '+' : ''}{formatMoney(unitDelta)}
                                   </span>
                                 ) : (
@@ -616,7 +616,7 @@ export const BatchCostBackfillModal: React.FC<BatchCostBackfillModalProps> = ({
                               </td>
                               <td className="py-2.5 px-3 text-right font-mono tabular-nums">
                                 {item.calculated_cost !== null ? (
-                                  <span className={item.delta_valuation >= 0 ? 'text-emerald-400' : 'text-amber-400'}>
+                                  <span className={item.delta_valuation >= 0 ? 'text-success' : 'text-warning'}>
                                     {item.delta_valuation >= 0 ? '+' : ''}{formatMoney(item.delta_valuation)}
                                   </span>
                                 ) : (
@@ -625,19 +625,19 @@ export const BatchCostBackfillModal: React.FC<BatchCostBackfillModalProps> = ({
                               </td>
                               <td className="py-2.5 px-3 text-center">
                                 {item.status === 'ok' ? (
-                                  <span className="px-2 py-0.5 rounded-full text-pos-badge font-bold bg-emerald-500/20 text-emerald-300">
+                                  <span className="px-2 py-0.5 rounded-full text-pos-badge font-bold bg-success/20 text-success">
                                     Prêt
                                   </span>
                                 ) : item.status === 'size_manquante' ? (
                                   <button
                                     type="button"
                                     onClick={() => setActiveTab('BACKFILL_SIZES')}
-                                    className="px-2 py-0.5 rounded-full text-pos-badge font-bold bg-amber-500/20 text-amber-300 hover:bg-amber-500/30 transition-colors"
+                                    className="px-2 py-0.5 rounded-full text-pos-badge font-bold bg-warning/20 text-warning hover:bg-warning/30 transition-colors"
                                   >
                                     ⚠️ Size manquante
                                   </button>
                                 ) : (
-                                  <span className="px-2 py-0.5 rounded-full text-pos-badge font-bold bg-rose-500/20 text-rose-300" title={item.warning || undefined}>
+                                  <span className="px-2 py-0.5 rounded-full text-pos-badge font-bold bg-error/20 text-error" title={item.warning || undefined}>
                                     ⚠️ Erreur
                                   </span>
                                 )}
@@ -661,7 +661,7 @@ export const BatchCostBackfillModal: React.FC<BatchCostBackfillModalProps> = ({
                     </div>
                     <div>
                       <span className="text-on-surface-variant block text-pos-badge">Impact Net sur le Stock :</span>
-                      <span className={`font-black ${selectedDeltaValuation >= 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
+                      <span className={`font-black ${selectedDeltaValuation >= 0 ? 'text-success' : 'text-warning'}`}>
                         {selectedDeltaValuation >= 0 ? '+' : ''}{formatMoney(selectedDeltaValuation)}
                       </span>
                     </div>
@@ -672,7 +672,7 @@ export const BatchCostBackfillModal: React.FC<BatchCostBackfillModalProps> = ({
                       type="button"
                       disabled={isSubmitting || selectedCostItems.length === 0}
                       onClick={handleConfirmBatchCosts}
-                      className="px-4 py-2 bg-primary hover:bg-primary-hover disabled:opacity-40 text-slate-950 font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 shadow-sm"
+                      className="px-4 py-2 bg-primary hover:bg-primary-hover disabled:opacity-40 text-on-primary font-bold rounded-xl text-xs transition-colors flex items-center gap-1.5 shadow-sm"
                     >
                       {isSubmitting ? (
                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />

@@ -557,8 +557,8 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
 
         {createdPurchase ? (
           <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4 text-sm">
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 space-y-1">
-              <div className="flex items-center gap-2 font-bold text-emerald-300">
+            <div className="rounded-xl border border-success/30 bg-success/10 p-4 space-y-1">
+              <div className="flex items-center gap-2 font-bold text-success">
                 <CheckCircle2 className="w-5 h-5" />
                 Achat enregistré
               </div>
@@ -601,7 +601,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                   />
                 </div>
                 {rsError && (
-                  <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-2 text-xs text-rose-300">
+                  <div className="rounded-lg border border-error/30 bg-error/10 p-2 text-xs text-error">
                     {rsError}
                   </div>
                 )}
@@ -609,7 +609,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                   type="button"
                   onClick={() => void handleGenerateRsCertificate()}
                   disabled={generatingRs}
-                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold"
+                  className="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold"
                 >
                   <FileCheck2 className="w-4 h-4" />
                   {generatingRs ? 'Génération...' : 'Générer le certificat RS'}
@@ -644,7 +644,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
               <label className="font-bold text-on-surface-variant block mb-1">
-                Fournisseur <span className="text-rose-400">*</span>
+                Fournisseur <span className="text-error">*</span>
               </label>
               <select
                 required
@@ -663,7 +663,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
 
             <div>
               <label className="font-bold text-on-surface-variant block mb-1">
-                Date d'achat <span className="text-rose-400">*</span>
+                Date d'achat <span className="text-error">*</span>
               </label>
               <DateInput
                 required
@@ -829,7 +829,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleRemoveItem(item.id)}
-                                className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1 text-on-surface-variant hover:text-rose-400 rounded hover:bg-surface-container-high transition-colors cursor-pointer"
+                                className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1 text-on-surface-variant hover:text-error rounded hover:bg-surface-container-high transition-colors cursor-pointer"
                                 title="Supprimer la ligne"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -855,14 +855,14 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                 <button
                   type="button"
                   onClick={() => handleSelectPaymentMethod('CASH')}
-                  className="px-2.5 py-1 bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 border border-emerald-500/30 rounded-lg font-bold text-xs transition-colors cursor-pointer"
+                  className="px-2.5 py-1 bg-success/60 hover:bg-success/60 text-success border border-success/30 rounded-lg font-bold text-xs transition-colors cursor-pointer"
                 >
                   Tout en espèces
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSelectPaymentMethod('CREDIT')}
-                  className="px-2.5 py-1 bg-amber-950/60 hover:bg-amber-900/60 text-amber-300 border border-amber-500/30 rounded-lg font-bold text-xs transition-colors cursor-pointer"
+                  className="px-2.5 py-1 bg-warning/60 hover:bg-warning/60 text-warning border border-warning/30 rounded-lg font-bold text-xs transition-colors cursor-pointer"
                 >
                   À crédit total (0 DT)
                 </button>
@@ -1201,7 +1201,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                     step="0.001"
                     value={cashPaid}
                     onValueChange={setCashPaid}
-                    className="w-full px-2 py-1 bg-surface-container-high border border-surface-container-highest/60 rounded-lg font-mono font-bold text-emerald-400 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+                    className="w-full px-2 py-1 bg-surface-container-high border border-surface-container-highest/60 rounded-lg font-mono font-bold text-success text-sm focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                   <span className="absolute right-2 top-1 text-on-surface-variant font-mono text-xs">DT</span>
                 </div>
@@ -1209,23 +1209,23 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
 
               <div className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60">
                 <span className="text-pos-badge uppercase font-bold text-on-surface-variant block">Reste Dû (Dette Fournisseur)</span>
-                <span className={`text-base font-mono font-black ${remainingDebt > 0 ? 'text-rose-400' : 'text-emerald-400'}`}>
+                <span className={`text-base font-mono font-black ${remainingDebt > 0 ? 'text-error' : 'text-success'}`}>
                   {remainingDebt.toFixed(3)} <span className="text-xs font-normal text-on-surface-variant">DT</span>
                 </span>
               </div>
             </div>
 
             {remainingDebt > 0 ? (
-              <div className="p-2.5 bg-amber-950/30 border border-amber-500/30 rounded-xl flex items-center gap-2 text-amber-300 text-xs">
-                <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+              <div className="p-2.5 bg-warning/30 border border-warning/30 rounded-xl flex items-center gap-2 text-warning text-xs">
+                <AlertCircle className="w-4 h-4 shrink-0 text-warning" />
                 <span>
                   Une dette fournisseur de <strong>{remainingDebt.toFixed(3)} DT</strong> sera enregistrée pour{' '}
                   <strong className="text-on-surface">{selectedSupplier?.name || 'le fournisseur'}</strong>.
                 </span>
               </div>
             ) : (
-              <div className="p-2.5 bg-emerald-950/30 border border-emerald-500/30 rounded-xl flex items-center gap-2 text-emerald-300 text-xs">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+              <div className="p-2.5 bg-success/30 border border-success/30 rounded-xl flex items-center gap-2 text-success text-xs">
+                <CheckCircle2 className="w-4 h-4 shrink-0 text-success" />
                 <span>Facture entièrement réglée. Aucune dette fournisseur créée.</span>
               </div>
             )}
@@ -1244,7 +1244,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting || taxLoading || totalAmount <= 0}
-              className="min-h-[44px] px-5 py-2 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl shadow-xs transition-colors flex items-center gap-2 cursor-pointer"
+              className="min-h-[44px] px-5 py-2 bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary font-bold rounded-xl shadow-xs transition-colors flex items-center gap-2 cursor-pointer"
             >
               {isSubmitting ? 'Enregistrement...' : 'Enregistrer la Réception'}
             </button>

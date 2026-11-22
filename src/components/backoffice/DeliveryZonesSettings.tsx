@@ -193,7 +193,7 @@ export const DeliveryZonesSettings: React.FC = () => {
           <button
             type="button"
             onClick={openAddForm}
-            className="min-h-[44px] flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary-hover text-slate-950 rounded-xl text-xs font-bold transition-colors shadow-sm cursor-pointer"
+            className="min-h-[44px] flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary-hover text-on-primary rounded-xl text-xs font-bold transition-colors shadow-sm cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Ajouter une zone</span>
@@ -220,15 +220,15 @@ export const DeliveryZonesSettings: React.FC = () => {
       )}
 
       {successMsg && (
-        <div className="p-4 bg-emerald-950/40 border border-emerald-500/40 text-emerald-300 rounded-xl flex items-center justify-between gap-2 text-xs">
+        <div className="p-4 bg-success/40 border border-success/40 text-success rounded-xl flex items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+            <CheckCircle2 className="w-4 h-4 shrink-0 text-success" />
             <span className="font-semibold">{successMsg}</span>
           </div>
           <button
             type="button"
             onClick={() => setSuccessMsg(null)}
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-emerald-400 hover:text-emerald-200 cursor-pointer"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-success hover:text-success cursor-pointer"
             aria-label="Fermer le message"
           >
             <X className="w-4 h-4" />
@@ -269,7 +269,7 @@ export const DeliveryZonesSettings: React.FC = () => {
                     <span
                       className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
                         z.active
-                          ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/30'
+                          ? 'bg-success/60 text-success border border-success/30'
                           : 'bg-surface-container-highest text-on-surface-variant'
                       }`}
                     >
@@ -283,8 +283,8 @@ export const DeliveryZonesSettings: React.FC = () => {
                         onClick={() => handleToggleActive(z)}
                         className={`min-h-[44px] min-w-[44px] flex items-center justify-center p-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                           z.active
-                            ? 'text-amber-400 hover:bg-amber-950/40'
-                            : 'text-emerald-400 hover:bg-emerald-950/40'
+                            ? 'text-warning hover:bg-warning/40'
+                            : 'text-success hover:bg-success/40'
                         }`}
                         title={z.active ? 'Désactiver la zone' : 'Activer la zone'}
                         aria-label={z.active ? 'Désactiver' : 'Activer'}
@@ -305,7 +305,7 @@ export const DeliveryZonesSettings: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setZoneToDelete(z)}
-                        className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-rose-400 hover:text-rose-300 hover:bg-rose-950/40 rounded-lg transition-colors cursor-pointer"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-error hover:text-error hover:bg-error/40 rounded-lg transition-colors cursor-pointer"
                         title="Supprimer"
                         aria-label="Supprimer"
                       >
@@ -417,7 +417,7 @@ export const DeliveryZonesSettings: React.FC = () => {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="flex-1 min-h-[44px] py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <span>{isSubmitting ? 'Enregistrement...' : 'Enregistrer'}</span>
                 </button>
@@ -431,8 +431,8 @@ export const DeliveryZonesSettings: React.FC = () => {
       {zoneToDelete && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
           <div className="bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4 border border-surface-container-highest/60">
-            <div className="flex items-center gap-3 text-rose-400">
-              <div className="w-10 h-10 rounded-xl bg-rose-950/40 border border-rose-500/30 flex items-center justify-center">
+            <div className="flex items-center gap-3 text-error">
+              <div className="w-10 h-10 rounded-xl bg-error/40 border border-error/30 flex items-center justify-center">
                 <AlertCircle className="w-6 h-6" />
               </div>
               <h3 className="text-sm font-black text-on-surface">Supprimer la zone</h3>

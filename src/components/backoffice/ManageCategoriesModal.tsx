@@ -191,14 +191,14 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
         {/* Content */}
         <div className="p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
           {error && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl text-xs flex items-center gap-2">
+            <div className="p-3 bg-error/10 border border-error/20 text-error rounded-xl text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {successNotice && (
-            <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-xl text-xs flex items-center gap-2">
+            <div className="p-3 bg-success/10 border border-success/20 text-success rounded-xl text-xs flex items-center gap-2">
               <Check className="w-4 h-4 shrink-0" />
               <span>{successNotice}</span>
             </div>
@@ -228,7 +228,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
               </select>
               <button
                 type="submit"
-                className="px-3.5 py-2 bg-primary hover:bg-primary-hover text-slate-950 font-bold rounded-lg text-xs flex items-center gap-1 shadow-sm transition-colors shrink-0"
+                className="px-3.5 py-2 bg-primary hover:bg-primary-hover text-on-primary font-bold rounded-lg text-xs flex items-center gap-1 shadow-sm transition-colors shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Ajouter</span>
@@ -264,7 +264,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                           type="button"
                           disabled={isRenaming}
                           onClick={() => handleSaveRename(cat.name)}
-                          className="px-3 py-1.5 bg-primary hover:bg-primary-hover text-slate-950 rounded-lg font-bold text-xs flex items-center gap-1 transition-colors"
+                          className="px-3 py-1.5 bg-primary hover:bg-primary-hover text-on-primary rounded-lg font-bold text-xs flex items-center gap-1 transition-colors"
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>{isRenaming ? 'Enregistrement...' : 'Appliquer'}</span>
@@ -285,7 +285,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                             cat.type === 'PRODUCT'
                               ? 'bg-primary/20 text-primary'
                               : cat.type === 'MATERIAL'
-                              ? 'bg-amber-500/20 text-amber-300'
+                              ? 'bg-warning/20 text-warning'
                               : 'bg-purple-500/20 text-purple-300'
                           }`}>
                             {cat.type === 'PRODUCT' ? 'PRODUIT' : cat.type === 'MATERIAL' ? 'MATIÈRE' : 'TOUT'}
@@ -313,7 +313,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleDeleteCategory(cat)}
-                              className="p-1 hover:bg-rose-500/20 text-on-surface-variant hover:text-rose-400 rounded-lg transition-colors"
+                              className="p-1 hover:bg-error/20 text-on-surface-variant hover:text-error rounded-lg transition-colors"
                               title="Supprimer la catégorie inutilisée"
                             >
                               <Trash2 className="w-3.5 h-3.5" />

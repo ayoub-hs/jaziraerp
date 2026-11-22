@@ -90,7 +90,7 @@ export const MobileCartDrawer: React.FC<MobileCartDrawerProps> = ({
               onClick={onOpenHeldCarts}
               className={`min-h-[44px] text-xs font-bold px-2.5 py-1 rounded-xl flex items-center gap-1 transition-colors border ${
                 heldCartCount > 0
-                  ? 'bg-primary text-slate-950 border-primary font-extrabold shadow-[0_0_12px_rgba(78,222,163,0.25)]'
+                  ? 'bg-primary text-on-primary border-primary font-extrabold shadow-[0_0_12px_rgba(78,222,163,0.25)]'
                   : 'bg-surface-container-high text-on-surface-variant border-surface-container-highest hover:text-on-surface'
               }`}
               title="Paniers en attente"
@@ -101,7 +101,7 @@ export const MobileCartDrawer: React.FC<MobileCartDrawerProps> = ({
             <button
               onClick={onClose}
               aria-label="Fermer"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-slate-300 hover:text-white rounded-lg hover:bg-surface-container-high transition-colors"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface hover:text-on-surface rounded-lg hover:bg-surface-container-high transition-colors"
               title="Fermer le panier"
             >
               <X className="w-5 h-5" />
@@ -189,7 +189,7 @@ export const MobileCartDrawer: React.FC<MobileCartDrawerProps> = ({
                   onClose();
                   if (onOpenSessionModal) onOpenSessionModal();
                 }}
-                className="bg-primary hover:opacity-90 text-slate-950 font-bold px-2.5 py-1 rounded-lg text-xs transition-colors shadow-xs"
+                className="bg-primary hover:opacity-90 text-on-primary font-bold px-2.5 py-1 rounded-lg text-xs transition-colors shadow-xs"
               >
                 Ouvrir
               </button>
@@ -208,10 +208,10 @@ export const MobileCartDrawer: React.FC<MobileCartDrawerProps> = ({
             <button
               type="button"
               onClick={onCheckout}
-              className={`flex-1 min-h-[52px] py-2.5 px-4 text-slate-950 font-headline font-black rounded-2xl text-lg shadow-lg flex items-center justify-center transition-all btn-tactile ${
+              className={`flex-1 min-h-[52px] py-2.5 px-4 font-headline font-black rounded-2xl text-lg shadow-lg flex items-center justify-center transition-all btn-tactile ${
                 !activeSession
-                  ? 'bg-tertiary hover:opacity-90'
-                  : 'bg-primary hover:opacity-90 shadow-[0_0_20px_rgba(78,222,163,0.3)]'
+                  ? 'bg-tertiary text-on-tertiary hover:opacity-90'
+                  : 'bg-primary text-on-primary hover:opacity-90 shadow-[0_0_20px_rgba(78,222,163,0.3)]'
               }`}
             >
               {!activeSession ? 'Ouvrir la caisse' : 'Encaisser'}

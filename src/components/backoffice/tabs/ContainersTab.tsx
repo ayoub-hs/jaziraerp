@@ -134,7 +134,7 @@ export const ContainersTab: React.FC<ContainersTabProps> = ({
                   </button>
                   <button
                     onClick={() => handleDeleteContainerType(ct)}
-                    className="p-1 text-on-surface-variant/60 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
+                    className="p-1 text-on-surface-variant/60 hover:text-error hover:bg-error/10 rounded-lg transition-colors"
                     title="Supprimer le type de contenant"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -143,11 +143,11 @@ export const ContainersTab: React.FC<ContainersTabProps> = ({
               </div>
               <div className="mt-3 flex justify-between items-center text-xs">
                 <span className="text-on-surface-variant">Stock en Boutique (Vide) :</span>
-                <span className="font-black font-mono text-emerald-400 tabular-nums">{ct.stock_quantity}</span>
+                <span className="font-black font-mono text-success tabular-nums">{ct.stock_quantity}</span>
               </div>
               <div className="mt-1 flex justify-between items-center text-xs">
                 <span className="text-on-surface-variant">Prêté aux Clients :</span>
-                <span className="font-black font-mono text-amber-400 tabular-nums">{ct.total_loaned_out || 0}</span>
+                <span className="font-black font-mono text-warning tabular-nums">{ct.total_loaned_out || 0}</span>
               </div>
             </div>
             <div className="mt-4 pt-2.5 border-t border-surface-container-highest/40 flex items-center gap-2">
@@ -157,7 +157,7 @@ export const ContainersTab: React.FC<ContainersTabProps> = ({
                   setContainerTxInitialContainerTypeId(ct.id);
                   setIsContainerTxOpen(true);
                 }}
-                className="flex-1 py-1.5 px-2 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-pos-badge rounded-lg transition-colors flex items-center justify-center gap-1 border border-amber-500/30"
+                className="flex-1 py-1.5 px-2 bg-warning/20 hover:bg-warning/30 text-warning font-bold text-pos-badge rounded-lg transition-colors flex items-center justify-center gap-1 border border-warning/30"
               >
                 <ArrowUpRight className="w-3 h-3" />
                 Prêter
@@ -168,7 +168,7 @@ export const ContainersTab: React.FC<ContainersTabProps> = ({
                   setContainerTxInitialContainerTypeId(ct.id);
                   setIsContainerTxOpen(true);
                 }}
-                className="flex-1 py-1.5 px-2 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-bold text-pos-badge rounded-lg transition-colors flex items-center justify-center gap-1 border border-emerald-500/30"
+                className="flex-1 py-1.5 px-2 bg-success/20 hover:bg-success/30 text-success font-bold text-pos-badge rounded-lg transition-colors flex items-center justify-center gap-1 border border-success/30"
               >
                 <ArrowDownLeft className="w-3 h-3" />
                 Retour
@@ -187,7 +187,7 @@ export const ContainersTab: React.FC<ContainersTabProps> = ({
       <div className="bg-surface-container rounded-2xl shadow-sm border border-surface-container-highest/60 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-surface-container-highest/60 bg-surface-container-high flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-emerald-400" />
+            <Users className="w-4 h-4 text-success" />
             <h3 className="font-bold text-xs text-on-surface uppercase tracking-wider">
               Prêts de Contenants en Cours ({customerContainerLoans.length})
             </h3>
@@ -213,7 +213,7 @@ export const ContainersTab: React.FC<ContainersTabProps> = ({
                   <tr key={`${loan.customer_id}-${loan.container_type_id}`} className="hover:bg-surface-container-high/40 transition-colors">
                     <td className="py-2 px-3 font-bold text-on-surface">{loan.customer_name}</td>
                     <td className="py-2 px-3 text-on-surface-variant">{loan.container_type_name || loan.container_name}</td>
-                    <td className="py-2 px-3 text-center font-bold font-mono text-amber-400 tabular-nums">{loan.quantity_owed}</td>
+                    <td className="py-2 px-3 text-center font-bold font-mono text-warning tabular-nums">{loan.quantity_owed}</td>
                     <td className="py-2 px-3 text-right">
                       <button
                         onClick={() => {
@@ -272,8 +272,8 @@ export const ContainersTab: React.FC<ContainersTabProps> = ({
                     <td className="py-2 px-3 text-center">
                       <span className={`px-2 py-0.5 rounded text-pos-badge font-bold ${
                         tx.action === 'GIVE'
-                          ? 'bg-amber-500/20 text-amber-300'
-                          : 'bg-emerald-500/20 text-emerald-300'
+                          ? 'bg-warning/20 text-warning'
+                          : 'bg-success/20 text-success'
                       }`}>
                         {tx.action === 'GIVE' ? 'PRÊT (GIVE)' : 'RETOUR (RETURN)'}
                       </span>

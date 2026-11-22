@@ -67,7 +67,7 @@ export const DocumentCancelModal: React.FC<DocumentCancelModalProps> = ({
       <div className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4 border border-surface-container-highest/60">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-black flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-rose-400" />
+            <AlertTriangle className="w-5 h-5 text-error" />
             {title}
           </h2>
           <button
@@ -80,7 +80,7 @@ export const DocumentCancelModal: React.FC<DocumentCancelModalProps> = ({
           </button>
         </div>
 
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+        <div className="rounded-xl border border-error/30 bg-error/10 p-3 text-xs text-error">
           <div className="font-mono font-bold">{documentNumber}</div>
           <p className="mt-1">
             {warning || 'Le document reste archivé avec son numéro. Il ne sera ni supprimé ni renuméroté.'}
@@ -88,7 +88,7 @@ export const DocumentCancelModal: React.FC<DocumentCancelModalProps> = ({
         </div>
 
         {error && (
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-semibold text-rose-300">
+          <div className="rounded-xl border border-error/30 bg-error/10 p-3 text-xs font-semibold text-error">
             {error}
           </div>
         )}
@@ -114,7 +114,7 @@ export const DocumentCancelModal: React.FC<DocumentCancelModalProps> = ({
             <button
               type="submit"
               disabled={busy || reason.trim().length < 3}
-              className="min-h-[44px] px-4 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold disabled:opacity-50"
+              className="min-h-[44px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold disabled:opacity-50"
             >
               {busy ? 'Annulation…' : confirmLabel}
             </button>

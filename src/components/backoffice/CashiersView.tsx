@@ -184,7 +184,7 @@ export const CashiersView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-on-surface flex items-center gap-2">
-            <Users className="w-6 h-6 text-emerald-500" />
+            <Users className="w-6 h-6 text-success" />
             <span>Gestion des Caissiers & Audit des Ventes</span>
           </h1>
           <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5">
@@ -203,8 +203,8 @@ export const CashiersView: React.FC = () => {
       </div>
 
       {feedback && (
-        <div className="p-3 bg-emerald-950/40 border border-emerald-500/40 text-emerald-300 text-xs font-bold rounded-xl flex items-center gap-2 shadow-xs">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="p-3 bg-success/40 border border-success/40 text-success text-xs font-bold rounded-xl flex items-center gap-2 shadow-xs">
+          <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
           <span>{feedback}</span>
         </div>
       )}
@@ -227,7 +227,7 @@ export const CashiersView: React.FC = () => {
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-on-surface text-sm">{c.name}</span>
                     <span className={`px-2 py-0.5 rounded-full text-pos-badge font-bold ${
-                      c.active ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-surface-container-highest text-on-surface-variant'
+                      c.active ? 'bg-success/20 text-success border border-success/30' : 'bg-surface-container-highest text-on-surface-variant'
                     }`}>
                       {c.active ? 'Actif' : 'Inactif'}
                     </span>
@@ -247,10 +247,10 @@ export const CashiersView: React.FC = () => {
                 <div className="flex items-center gap-2 pt-1 text-[11px] text-on-surface-variant font-medium">
                   {c.shift_start_time && c.shift_end_time ? (
                     <span className="flex items-center gap-1 font-mono bg-surface-container-high/60 px-2 py-0.5 rounded-lg border border-surface-container-highest/40">
-                      <Clock className="w-3 h-3 text-emerald-400" />
+                      <Clock className="w-3 h-3 text-success" />
                       <span>{c.shift_start_time} - {c.shift_end_time}</span>
                       {c.auto_shift ? (
-                        <span className="text-[10px] text-emerald-400 font-bold ml-1">Auto</span>
+                        <span className="text-[10px] text-success font-bold ml-1">Auto</span>
                       ) : null}
                     </span>
                   ) : (
@@ -280,7 +280,7 @@ export const CashiersView: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-surface-container-highest/60">
           <div>
             <h2 className="text-sm sm:text-base font-bold text-on-surface flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-emerald-500" />
+              <TrendingUp className="w-4 h-4 text-success" />
               <span>Audit des Encaissements par Caissier</span>
             </h2>
             <p className="text-xs text-on-surface-variant">
@@ -325,15 +325,15 @@ export const CashiersView: React.FC = () => {
               {auditBreakdown.map((row, idx) => (
                 <tr key={idx} className="hover:bg-surface-container-high/60 transition-colors">
                   <td className="p-3 font-bold text-on-surface flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span className="w-2 h-2 rounded-full bg-success"></span>
                     <span>{row.cashier_name}</span>
                   </td>
                   <td className="p-3 text-center font-bold text-on-surface-variant">{row.total_sales_count}</td>
                   <td className="p-3 text-right font-mono font-black text-on-surface">{formatMoney(row.total_sales_ttc)}</td>
-                  <td className="p-3 text-right font-mono font-bold text-emerald-400">{formatMoney(row.total_cash)}</td>
+                  <td className="p-3 text-right font-mono font-bold text-success">{formatMoney(row.total_cash)}</td>
                   <td className="p-3 text-right font-mono font-bold text-sky-400">{formatMoney(row.total_check)}</td>
-                  <td className="p-3 text-right font-mono font-bold text-indigo-400">{formatMoney(row.total_card)}</td>
-                  <td className="p-3 text-right font-mono font-bold text-amber-400">{formatMoney(row.total_credit)}</td>
+                  <td className="p-3 text-right font-mono font-bold text-info">{formatMoney(row.total_card)}</td>
+                  <td className="p-3 text-right font-mono font-bold text-warning">{formatMoney(row.total_credit)}</td>
                 </tr>
               ))}
 
@@ -556,7 +556,7 @@ export const CashiersView: React.FC = () => {
                       <div className="text-[11px] font-bold text-on-surface-variant uppercase tracking-wider">
                         Panier Moyen
                       </div>
-                      <div className="text-lg font-mono font-black text-emerald-400 mt-1">
+                      <div className="text-lg font-mono font-black text-success mt-1">
                         {formatMoney(historyData.kpis.average_basket)}
                       </div>
                     </div>
@@ -570,8 +570,8 @@ export const CashiersView: React.FC = () => {
                           (historyData.kpis.total_cash_discrepancy || 0) < 0
                             ? 'text-[#ffb4ab]'
                             : (historyData.kpis.total_cash_discrepancy || 0) > 0
-                            ? 'text-amber-400'
-                            : 'text-emerald-400'
+                            ? 'text-warning'
+                            : 'text-success'
                         }`}
                       >
                         {formatMoney(historyData.kpis.total_cash_discrepancy)}
@@ -640,8 +640,8 @@ export const CashiersView: React.FC = () => {
                                     s.difference < 0
                                       ? 'text-[#ffb4ab]'
                                       : s.difference > 0
-                                      ? 'text-amber-400'
-                                      : 'text-emerald-400'
+                                      ? 'text-warning'
+                                      : 'text-success'
                                   }`}
                                 >
                                   {s.difference !== null ? formatMoney(s.difference) : '—'}
@@ -650,7 +650,7 @@ export const CashiersView: React.FC = () => {
                                   <span
                                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                       s.status === 'OPEN'
-                                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                        ? 'bg-success/20 text-success border border-success/30'
                                         : 'bg-surface-container-highest text-on-surface-variant'
                                     }`}
                                   >
@@ -698,7 +698,7 @@ export const CashiersView: React.FC = () => {
                                   {sl.payment_method || 'COMPTANT'}
                                 </td>
                                 <td className="p-2.5 text-center">
-                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-success/20 text-success border border-success/30">
                                     {sl.status || 'COMPLETED'}
                                   </span>
                                 </td>

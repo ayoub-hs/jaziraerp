@@ -8,12 +8,114 @@
   --sal: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
   --sar: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
   --nav-h: 64px;
+
+  /* Lumina light theme. Dark overrides live on .dark below. */
+  color-scheme: light;
+  --surface: 246 248 251;
+  --surface-dim: 238 242 247;
+  --surface-bright: 255 255 255;
+  --surface-container-lowest: 255 255 255;
+  --surface-container-low: 248 250 252;
+  --surface-container: 238 242 247;
+  --surface-container-high: 229 235 242;
+  --surface-container-highest: 217 226 236;
+  --on-surface: 23 32 51;
+  --on-surface-variant: 82 97 114;
+  --outline-variant: 203 213 225;
+  --outline: 123 138 154;
+
+  --primary: 15 138 95;
+  --primary-container: 16 185 129;
+  --on-primary: 255 255 255;
+  --on-primary-container: 0 56 36;
+  --secondary: 67 56 202;
+  --secondary-container: 224 231 255;
+  --on-secondary: 255 255 255;
+  --on-secondary-container: 49 46 129;
+  --tertiary: 180 83 9;
+  --tertiary-container: 254 243 199;
+  --on-tertiary: 255 255 255;
+  --on-tertiary-container: 120 53 15;
+  --error: 185 28 28;
+  --error-container: 254 226 226;
+  --on-error: 255 255 255;
+  --on-error-container: 127 29 29;
+  --success: 4 120 87;
+  --success-container: 209 250 229;
+  --on-success: 255 255 255;
+  --on-success-container: 6 95 70;
+  --warning: 180 83 9;
+  --warning-container: 254 243 199;
+  --on-warning: 255 255 255;
+  --on-warning-container: 120 53 15;
+  --info: 29 78 216;
+  --info-container: 219 234 254;
+  --on-info: 255 255 255;
+  --on-info-container: 30 58 138;
+  --surface-inverse: 17 24 39;
+  --on-surface-inverse: 248 250 252;
+  --scrollbar-thumb: 203 213 225;
+  --scrollbar-thumb-hover: 148 163 184;
+}
+
+.dark {
+  color-scheme: dark;
+  --surface: 11 19 38;
+  --surface-dim: 11 19 38;
+  --surface-bright: 49 57 77;
+  --surface-container-lowest: 6 14 32;
+  --surface-container-low: 19 27 46;
+  --surface-container: 23 31 51;
+  --surface-container-high: 34 42 61;
+  --surface-container-highest: 45 52 73;
+  --on-surface: 218 226 253;
+  --on-surface-variant: 187 202 191;
+  --outline-variant: 60 74 66;
+  --outline: 134 148 138;
+
+  --primary: 78 222 163;
+  --primary-container: 16 185 129;
+  --on-primary: 0 56 36;
+  --on-primary-container: 0 56 36;
+  --secondary: 192 193 255;
+  --secondary-container: 49 49 192;
+  --on-secondary: 16 0 169;
+  --on-secondary-container: 176 178 255;
+  --tertiary: 255 185 95;
+  --tertiary-container: 226 145 0;
+  --on-tertiary: 71 42 0;
+  --on-tertiary-container: 82 50 0;
+  --error: 255 180 171;
+  --error-container: 147 0 10;
+  --on-error: 105 0 5;
+  --on-error-container: 255 218 214;
+  --success: 78 222 163;
+  --success-container: 16 185 129;
+  --on-success: 0 56 36;
+  --on-success-container: 0 56 36;
+  --warning: 255 185 95;
+  --warning-container: 226 145 0;
+  --on-warning: 71 42 0;
+  --on-warning-container: 82 50 0;
+  --info: 147 197 253;
+  --info-container: 30 58 138;
+  --on-info: 11 19 38;
+  --on-info-container: 219 234 254;
+  --surface-inverse: 6 14 32;
+  --on-surface-inverse: 248 250 252;
+  --scrollbar-thumb: 34 42 61;
+  --scrollbar-thumb-hover: 49 57 77;
 }
 
 html, body, #root {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
+}
+
+html, body {
+  background-color: rgb(var(--surface));
+  color: rgb(var(--on-surface));
 }
 
 @layer base {
@@ -41,11 +143,11 @@ html, body, #root {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #222a3d;
+  background: rgb(var(--scrollbar-thumb));
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #31394d;
+  background: rgb(var(--scrollbar-thumb-hover));
 }
 
 /* Hide scrollbar utility (keeps scrolling functional) */
@@ -211,18 +313,12 @@ html.native-app select {
   transform: scale(0.97);
 }
 
-.glass-panel {
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(226, 232, 240, 0.85);
-}
-
+.glass-panel,
 .dark-glass-panel {
-  background: rgba(15, 23, 42, 0.88);
+  background: rgb(var(--surface-container) / 0.9);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(51, 65, 85, 0.6);
+  border: 1px solid rgb(var(--outline-variant) / 0.7);
 }
 
 

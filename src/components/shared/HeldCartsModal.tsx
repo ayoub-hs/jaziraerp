@@ -117,7 +117,7 @@ export const HeldCartsModal: React.FC<HeldCartsModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-xl hover:bg-surface-container-high transition-colors"
+            className="text-on-surface hover:text-on-surface min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-xl hover:bg-surface-container-high transition-colors"
           >
             <X className="w-5 h-5" />
           </button>

@@ -178,7 +178,7 @@ export const FiscalPeriodsPanel: React.FC = () => {
       <div className="bg-surface-container p-6 rounded-2xl border border-surface-container-highest/60 shadow-sm">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-300">
+            <div className="w-12 h-12 rounded-xl bg-warning/10 border border-warning/20 flex items-center justify-center text-warning">
               <Calendar className="w-6 h-6" />
             </div>
             <div>
@@ -202,7 +202,7 @@ export const FiscalPeriodsPanel: React.FC = () => {
         {message && (
           <div className={`mt-4 flex items-center gap-2 rounded-xl border p-3 text-xs font-semibold ${
             message.type === 'success'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+              ? 'border-success/30 bg-success/10 text-success'
               : 'border-error/30 bg-error-container/20 text-error'
           }`}>
             {message.type === 'success' ? <Lock className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
@@ -228,7 +228,7 @@ export const FiscalPeriodsPanel: React.FC = () => {
           <button
             type="button"
             onClick={() => void closeYear()}
-            className="min-h-[44px] px-4 rounded-xl bg-amber-600/20 border border-amber-500/30 text-amber-200 text-xs font-bold hover:bg-amber-600/30"
+            className="min-h-[44px] px-4 rounded-xl bg-warning/20 border border-warning/30 text-warning text-xs font-bold hover:bg-warning/30"
           >
             Clôturer l’exercice
           </button>
@@ -240,13 +240,13 @@ export const FiscalPeriodsPanel: React.FC = () => {
               key={period.period_key}
               className={`p-3 rounded-xl border flex items-center justify-between gap-2 ${
                 period.status === 'LOCKED'
-                  ? 'border-amber-500/30 bg-amber-500/5'
+                  ? 'border-warning/30 bg-warning/5'
                   : 'border-surface-container-highest/60 bg-surface-container-low'
               }`}
             >
               <div>
                 <div className="font-mono font-bold text-sm text-on-surface">{period.period_key}</div>
-                <div className={`text-[10px] font-bold uppercase ${period.status === 'LOCKED' ? 'text-amber-300' : 'text-emerald-300'}`}>
+                <div className={`text-[10px] font-bold uppercase ${period.status === 'LOCKED' ? 'text-warning' : 'text-success'}`}>
                   {period.status === 'LOCKED' ? `Clôturée${period.locked_by ? ` · ${period.locked_by}` : ''}` : 'Ouverte'}
                 </div>
               </div>
@@ -262,7 +262,7 @@ export const FiscalPeriodsPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void lockPeriod(period.period_key)}
-                  className="min-h-[36px] px-2.5 rounded-lg bg-amber-600/15 border border-amber-500/30 text-[10px] font-bold text-amber-200 hover:bg-amber-600/25 inline-flex items-center gap-1"
+                  className="min-h-[36px] px-2.5 rounded-lg bg-warning/15 border border-warning/30 text-[10px] font-bold text-warning hover:bg-warning/25 inline-flex items-center gap-1"
                 >
                   <Lock className="w-3.5 h-3.5" /> Clôturer
                 </button>
@@ -274,7 +274,7 @@ export const FiscalPeriodsPanel: React.FC = () => {
 
       <div className="bg-surface-container p-6 rounded-2xl border border-surface-container-highest/60 shadow-sm">
         <div className="flex items-center gap-3">
-          <FileText className="w-5 h-5 text-emerald-400" />
+          <FileText className="w-5 h-5 text-success" />
           <div>
             <h2 className="text-sm font-black uppercase tracking-wide text-on-surface">Déclarations de travail</h2>
             <p className="text-[11px] text-on-surface-variant mt-0.5">
@@ -313,7 +313,7 @@ export const FiscalPeriodsPanel: React.FC = () => {
             type="button"
             onClick={() => void runLegalArchive()}
             disabled={reportLoading}
-            className="min-h-[44px] px-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs font-bold text-emerald-300 disabled:opacity-50 inline-flex items-center gap-1.5"
+            className="min-h-[44px] px-4 rounded-xl border border-success/30 bg-success/10 text-xs font-bold text-success disabled:opacity-50 inline-flex items-center gap-1.5"
           >
             <Archive className="w-4 h-4" />
             Archive légale
@@ -324,13 +324,13 @@ export const FiscalPeriodsPanel: React.FC = () => {
           <div className="mt-4 rounded-xl border border-surface-container-highest/60 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-on-surface">TVA — {vatReport.period?.from} → {vatReport.period?.to}</span>
-              <span className="text-[10px] font-bold text-amber-300 uppercase">Brouillon</span>
+              <span className="text-[10px] font-bold text-warning uppercase">Brouillon</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               <div>Sous-total HT<br /><strong className="font-mono">{formatMoney(vatReport.net_sales?.ht || 0)}</strong></div>
               <div>TVA collectée<br /><strong className="font-mono">{formatMoney(vatReport.net_sales?.vat || 0)}</strong></div>
               <div>TVA récupérable<br /><strong className="font-mono">{formatMoney(vatReport.purchases?.recoverable_vat || 0)}</strong></div>
-              <div>TVA à payer<br /><strong className="font-mono text-amber-300">{formatMoney(vatReport.vat_due || 0)}</strong></div>
+              <div>TVA à payer<br /><strong className="font-mono text-warning">{formatMoney(vatReport.vat_due || 0)}</strong></div>
             </div>
             {Array.isArray(vatReport.rates) && vatReport.rates.length > 0 && (
               <table className="w-full text-left text-[11px]">
@@ -357,12 +357,12 @@ export const FiscalPeriodsPanel: React.FC = () => {
           <div className="mt-4 rounded-xl border border-surface-container-highest/60 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-bold text-on-surface">Retenue — {withholdingReport.period?.year}-{String(withholdingReport.period?.month).padStart(2, '0')}</span>
-              <span className="text-[10px] font-bold text-amber-300 uppercase">Brouillon</span>
+              <span className="text-[10px] font-bold text-warning uppercase">Brouillon</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
               <div>Certificats<br /><strong className="font-mono">{withholdingReport.certificate_count || 0}</strong></div>
               <div>Brut<br /><strong className="font-mono">{formatMoney(withholdingReport.totals?.gross_amount || 0)}</strong></div>
-              <div>Retenue<br /><strong className="font-mono text-amber-300">{formatMoney(withholdingReport.totals?.withheld_amount || 0)}</strong></div>
+              <div>Retenue<br /><strong className="font-mono text-warning">{formatMoney(withholdingReport.totals?.withheld_amount || 0)}</strong></div>
             </div>
             {Array.isArray(withholdingReport.rows) && withholdingReport.rows.length > 0 && (
               <table className="w-full text-left text-[11px]">

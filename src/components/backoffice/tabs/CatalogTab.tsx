@@ -162,7 +162,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({
             onClick={() => setIsBarcodeLabelModalOpen(true)}
             className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-xs font-semibold border border-surface-container-highest/60 transition-all shadow-xs"
           >
-            <Printer className="w-4 h-4 text-emerald-400" />
+            <Printer className="w-4 h-4 text-success" />
             <span>Imprimer Étiquettes</span>
           </button>
           <button
@@ -350,7 +350,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({
             onClick={() => setCatalogLowStockOnly(prev => !prev)}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap flex items-center gap-1.5 transition-all ${
               catalogLowStockOnly
-                ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
+                ? 'bg-amber-500 text-on-warning-container font-bold shadow-sm'
                 : 'bg-surface-container-high hover:bg-surface-bright text-on-surface-variant hover:text-on-surface'
             }`}
           >
@@ -487,7 +487,7 @@ export const CatalogTab: React.FC<CatalogTabProps> = ({
                       p.stock_quantity <= 0
                         ? 'bg-error-container text-on-error-container'
                         : p.stock_quantity <= p.low_stock_threshold
-                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                        ? 'bg-warning/20 text-warning border border-warning/30'
                         : 'bg-primary/10 text-primary border border-primary/20'
                     }`}>
                       {p.stock_quantity}

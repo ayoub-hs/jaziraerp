@@ -1,4 +1,5 @@
 /** @type {import('tailwindcss').Config} */
+const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
 export default {
   darkMode: 'class',
   content: [
@@ -13,23 +14,22 @@ export default {
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
       },
       colors: {
-        // Lumina Midnight Slate Surfaces
-        surface: '#0b1326',
-        'surface-dim': '#0b1326',
-        'surface-bright': '#31394d',
-        'surface-container-lowest': '#060e20',
-        'surface-container-low': '#131b2e',
-        'surface-container': '#171f33',
-        'surface-container-high': '#222a3d',
-        'surface-container-highest': '#2d3449',
-        'on-surface': '#dae2fd',
-        'on-surface-variant': '#bbcabf',
-        'outline-variant': '#3c4a42',
-        outline: '#86948a',
+        background: token('surface'),
+        surface: token('surface'),
+        'surface-dim': token('surface-dim'),
+        'surface-bright': token('surface-bright'),
+        'surface-container-lowest': token('surface-container-lowest'),
+        'surface-container-low': token('surface-container-low'),
+        'surface-container': token('surface-container'),
+        'surface-container-high': token('surface-container-high'),
+        'surface-container-highest': token('surface-container-highest'),
+        'on-surface': token('on-surface'),
+        'on-surface-variant': token('on-surface-variant'),
+        'outline-variant': token('outline-variant'),
+        outline: token('outline'),
 
-        // Lumina Mint / Emerald Primary Accents
         primary: {
-          DEFAULT: '#4edea3',
+          DEFAULT: token('primary'),
           50: '#f0fdf4',
           100: '#dcfce7',
           200: '#bbf7d0',
@@ -41,45 +41,70 @@ export default {
           800: '#166534',
           900: '#14532d',
         },
-        'primary-container': '#10b981',
-        'on-primary': '#003824',
-        'on-primary-container': '#003824',
+        'primary-container': token('primary-container'),
+        'on-primary': token('on-primary'),
+        'on-primary-container': token('on-primary-container'),
         'primary-fixed': '#6ffbbe',
         'on-primary-fixed': '#002113',
 
-        // Lumina Secondary (Indigo / Violet)
         secondary: {
-          DEFAULT: '#c0c1ff',
-          container: '#3131c0',
+          DEFAULT: token('secondary'),
+          container: token('secondary-container'),
         },
-        'secondary-container': '#3131c0',
-        'on-secondary': '#1000a9',
-        'on-secondary-container': '#b0b2ff',
+        'secondary-container': token('secondary-container'),
+        'on-secondary': token('on-secondary'),
+        'on-secondary-container': token('on-secondary-container'),
 
-        // Lumina Tertiary (Amber / Warm Gold)
         tertiary: {
-          DEFAULT: '#ffb95f',
-          container: '#e29100',
+          DEFAULT: token('tertiary'),
+          container: token('tertiary-container'),
         },
-        'tertiary-container': '#e29100',
-        'on-tertiary': '#472a00',
-        'on-tertiary-container': '#523200',
+        'tertiary-container': token('tertiary-container'),
+        'on-tertiary': token('on-tertiary'),
+        'on-tertiary-container': token('on-tertiary-container'),
 
-        // Lumina Ruby / Error
         error: {
-          DEFAULT: '#ffb4ab',
-          container: '#93000a',
+          DEFAULT: token('error'),
+          container: token('error-container'),
         },
-        'error-container': '#93000a',
-        'on-error': '#690005',
-        'on-error-container': '#ffdad6',
+        'error-container': token('error-container'),
+        'on-error': token('on-error'),
+        'on-error-container': token('on-error-container'),
+
+        success: {
+          DEFAULT: token('success'),
+          container: token('success-container'),
+        },
+        'success-container': token('success-container'),
+        'on-success': token('on-success'),
+        'on-success-container': token('on-success-container'),
+
+        warning: {
+          DEFAULT: token('warning'),
+          container: token('warning-container'),
+        },
+        'warning-container': token('warning-container'),
+        'on-warning': token('on-warning'),
+        'on-warning-container': token('on-warning-container'),
+
+        info: {
+          DEFAULT: token('info'),
+          container: token('info-container'),
+        },
+        'info-container': token('info-container'),
+        'on-info': token('on-info'),
+        'on-info-container': token('on-info-container'),
+
+        'surface-inverse': token('surface-inverse'),
+        'on-surface-inverse': token('on-surface-inverse'),
+        scrim: 'rgb(2 6 23 / <alpha-value>)',
 
         brand: {
-          emerald: '#10b981',
-          dark: '#0b1326',
-          slate: '#171f33',
-          surface: '#0b1326',
-          border: '#222a3d',
+          emerald: token('primary-container'),
+          dark: token('surface'),
+          slate: token('surface-container'),
+          surface: token('surface'),
+          border: token('surface-container-high'),
         }
       },
       boxShadow: {

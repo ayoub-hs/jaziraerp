@@ -102,7 +102,7 @@ export const CheckPrintModal: React.FC<CheckPrintModalProps> = ({
           <button
             onClick={onClose}
             aria-label="Fermer"
-            className="text-slate-300 hover:text-white min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
+            className="text-on-surface-variant hover:text-on-surface min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg hover:bg-surface-container-high transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -173,7 +173,7 @@ export const CheckPrintModal: React.FC<CheckPrintModalProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="px-4 py-1.5 bg-primary hover:opacity-90 text-slate-950 font-bold rounded-lg transition-colors shadow flex items-center gap-1.5 min-h-[36px]"
+              className="px-4 py-1.5 bg-primary hover:opacity-90 text-on-primary font-bold rounded-lg transition-colors shadow flex items-center gap-1.5 min-h-[36px]"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimer sur Chèque</span>

@@ -189,7 +189,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
       </div>
 
       {actionNotice && (
-        <div className="p-3 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold">
+        <div className="p-3 bg-success/10 text-success border border-success rounded-xl text-xs font-bold">
           {actionNotice}
         </div>
       )}
@@ -225,8 +225,8 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
               onClick={() => setCustomersOverdueOnly(prev => !prev)}
               className={`flex items-center gap-1 text-pos-badge font-bold px-2.5 py-1.5 rounded-xl transition-colors border shrink-0 ${
                 customersOverdueOnly
-                  ? 'bg-rose-700 text-white border-rose-700 shadow-xs'
-                  : 'bg-surface-container-high hover:bg-rose-950/40 text-rose-400 border-rose-500/40'
+                  ? 'bg-rose-700 text-white border-error shadow-xs'
+                  : 'bg-surface-container-high hover:bg-error/40 text-error border-error/40'
               }`}
               title="Afficher uniquement les clients avec dettes en retard"
             >
@@ -252,7 +252,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
                       {c.type}
                     </span>
                     {c.has_overdue_tickets && (
-                      <span className="text-pos-badge font-bold px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 uppercase">
+                      <span className="text-pos-badge font-bold px-1.5 py-0.5 rounded bg-error/20 text-error uppercase">
                         En retard
                       </span>
                     )}
@@ -277,7 +277,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
                       e.stopPropagation();
                       handleDeleteCustomer(c);
                     }}
-                    className="p-1 text-on-surface-variant/60 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
+                    className="p-1 text-on-surface-variant/60 hover:text-error hover:bg-error/10 rounded-lg transition-colors"
                     title="Supprimer le client"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -286,7 +286,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
               </div>
               <div className="flex justify-between items-center mt-2 text-pos-badge">
                 <span className="text-on-surface-variant">Portefeuille : {formatMoney(c.wallet_balance)}</span>
-                <span className={`font-bold font-mono ${c.has_overdue_tickets ? 'text-rose-400 font-black' : c.total_debt ? 'text-amber-400' : 'text-on-surface-variant'}`}>
+                <span className={`font-bold font-mono ${c.has_overdue_tickets ? 'text-error font-black' : c.total_debt ? 'text-warning' : 'text-on-surface-variant'}`}>
                   Dette : {formatMoney(c.total_debt)}
                 </span>
               </div>
@@ -310,7 +310,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsCustomerStatementOpen(true)}
-                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/30 text-xs font-bold transition-colors cursor-pointer"
+                      className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-info/10 hover:bg-info/20 text-info border border-info/30 text-xs font-bold transition-colors cursor-pointer"
                       title="Consulter et imprimer le relevé de compte complet (A4 / PDF)"
                     >
                       <Printer className="w-3.5 h-3.5" />
@@ -330,7 +330,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
                 </div>
                 <div className="text-right">
                   <span className="text-xs text-on-surface-variant block">Dette Totale Ouverte :</span>
-                  <span className="text-lg font-black text-amber-400 font-mono tabular-nums">
+                  <span className="text-lg font-black text-warning font-mono tabular-nums">
                     {formatMoney(selectedCustomer.total_debt)}
                   </span>
                 </div>
@@ -339,8 +339,8 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
               {/* Debt & Wallet Operations */}
               <div className="grid grid-cols-2 gap-4">
                 {/* FIFO Debt Repayment */}
-                <div className="bg-amber-950/20 p-3 rounded-xl border border-amber-500/30 space-y-2">
-                  <span className="text-xs font-bold text-amber-300 block flex items-center gap-1">
+                <div className="bg-warning/20 p-3 rounded-xl border border-warning/30 space-y-2">
+                  <span className="text-xs font-bold text-warning block flex items-center gap-1">
                     <CreditCard className="w-3.5 h-3.5" />
                     Règlement de Dette (FIFO)
                   </span>
@@ -357,12 +357,12 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
                       type="button"
                       disabled={isPayingCustomerDebt}
                       onClick={handlePayCustomerDebt}
-                      className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white font-bold px-3 py-1.5 rounded-lg text-xs shrink-0 transition-colors"
+                      className="bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-on-warning-container font-bold px-3 py-1.5 rounded-lg text-xs shrink-0 transition-colors"
                     >
                       {isPayingCustomerDebt ? 'Règlement...' : 'Régler'}
                     </button>
                   </div>
-                  <p className="text-[10px] text-amber-200/70 leading-snug">
+                  <p className="text-[10px] text-warning/70 leading-snug">
                     Paiement en espèces : enregistrez aussi une entrée de caisse pour équilibrer le tiroir.
                   </p>
                 </div>
@@ -416,10 +416,10 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
                           <td className="py-2 px-3 font-mono font-bold text-on-surface">{t.ticket_number}</td>
                           <td className="py-2 px-3 text-on-surface-variant font-mono text-pos-badge">{formatDate(t.date)}</td>
                           <td className="py-2 px-3 text-right font-mono tabular-nums text-on-surface">{formatMoney(t.total_amount)}</td>
-                          <td className="py-2 px-3 text-right font-mono font-bold text-amber-400 tabular-nums">{formatMoney(t.remaining_amount)}</td>
+                          <td className="py-2 px-3 text-right font-mono font-bold text-warning tabular-nums">{formatMoney(t.remaining_amount)}</td>
                           <td className="py-2 px-3 text-center">
                             <span className={`px-1.5 py-0.5 rounded text-pos-badge font-bold ${
-                              t.is_overdue ? 'bg-rose-500/20 text-rose-300' : 'bg-amber-500/20 text-amber-300'
+                              t.is_overdue ? 'bg-error/20 text-error' : 'bg-warning/20 text-warning'
                             }`}>
                               {t.is_overdue ? 'En retard (>30j)' : t.status}
                             </span>

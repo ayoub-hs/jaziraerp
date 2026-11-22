@@ -26,7 +26,7 @@ export const PosFamilyTile: React.FC<PosFamilyTileProps> = ({
         <div>
           <div className="flex items-center justify-end gap-1 mb-1 min-h-[20px]">
             {group.products.length > 1 ? (
-              <span className="text-pos-badge font-extrabold bg-emerald-500/10 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/20">
+              <span className="text-pos-badge font-extrabold bg-success/10 text-success px-1.5 py-0.5 rounded border border-success/20">
                 {group.products.length} tailles
               </span>
             ) : (
@@ -41,12 +41,12 @@ export const PosFamilyTile: React.FC<PosFamilyTileProps> = ({
         </div>
 
         <div className="mt-2.5 pt-2 border-t border-surface-container-highest/60 flex items-center justify-between">
-          <span className="text-pos-price font-bold text-emerald-400 font-mono">
+          <span className="text-pos-price font-bold text-success font-mono">
             {group.products.length > 1 ? `dès ${formatMoney(group.minPrice)}` : formatMoney(group.minPrice)}
           </span>
           <span
             className={`text-pos-badge font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 ${
-              group.hasLowStock ? 'bg-amber-500/20 text-amber-300' : 'bg-surface-container-high text-on-surface-variant'
+              group.hasLowStock ? 'bg-warning/20 text-warning' : 'bg-surface-container-high text-on-surface-variant'
             }`}
           >
             {group.hasLowStock && <AlertTriangle className="w-2.5 h-2.5" />}

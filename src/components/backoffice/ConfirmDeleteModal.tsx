@@ -52,14 +52,14 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
       <div className="bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-surface-container-highest/60 text-on-surface animate-in fade-in zoom-in-95 duration-100">
         <div className="p-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
-            <div className="w-10 h-10 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-error/40 border border-error/30 text-error flex items-center justify-center shrink-0">
               <AlertTriangle className="w-5 h-5" />
             </div>
             <button
               onClick={onClose}
               disabled={isDeleting}
               aria-label="Fermer"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg text-slate-600 dark:text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer"
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center p-2 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>

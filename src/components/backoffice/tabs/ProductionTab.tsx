@@ -228,9 +228,9 @@ export const ProductionTab: React.FC<ProductionTabProps> = ({
                     );
                   } else {
                     return (
-                      <div className="p-3 bg-amber-500/10 border border-amber-500/30 text-amber-200 rounded-xl text-xs flex items-center justify-between mt-2">
+                      <div className="p-3 bg-warning/10 border border-warning/30 text-warning rounded-xl text-xs flex items-center justify-between mt-2">
                         <span className="flex items-center gap-1.5 font-semibold">
-                          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                          <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
                           Format manquant : cet article n'a aucun volume unitaire configuré.
                         </span>
                         <button
@@ -253,7 +253,7 @@ export const ProductionTab: React.FC<ProductionTabProps> = ({
                   });
                   if (!hasLinked) {
                     return (
-                      <p className="text-[11px] text-amber-300 font-semibold mt-1">
+                      <p className="text-[11px] text-warning font-semibold mt-1">
                         ℹ️ Cette formule n'est pas encore liée à une famille spécifique. Vous pouvez choisir n'importe quel produit fabriqué ci-dessus.
                       </p>
                     );
@@ -369,15 +369,15 @@ export const ProductionTab: React.FC<ProductionTabProps> = ({
               </div>
               {((batchResult.negative_stock_warnings && batchResult.negative_stock_warnings.length > 0) ||
                 (batchResult.warnings && batchResult.warnings.length > 0)) && (
-                <div className="bg-amber-500/10 border border-amber-500/30 p-3.5 rounded-xl text-xs text-amber-200 space-y-2">
-                  <span className="font-bold block flex items-center gap-1.5 text-amber-400">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                <div className="bg-warning/10 border border-warning/30 p-3.5 rounded-xl text-xs text-warning space-y-2">
+                  <span className="font-bold block flex items-center gap-1.5 text-warning">
+                    <AlertTriangle className="w-4 h-4 text-warning shrink-0" />
                     Avertissements de déficit de stock (passé en négatif) :
                   </span>
                   <div className="space-y-1 pl-1">
                     {(batchResult.negative_stock_warnings || []).map((w: any, i: number) => (
                       <div key={i} className="text-pos-badge font-mono text-on-surface">
-                        • <span className="font-sans font-bold text-on-surface">{w.material_name}</span> : Requis {w.quantity_required} {w.unit}, Disponible {w.current_stock} {w.unit} (Déficit : <span className="text-rose-400 font-bold">{w.deficit} {w.unit}</span>)
+                        • <span className="font-sans font-bold text-on-surface">{w.material_name}</span> : Requis {w.quantity_required} {w.unit}, Disponible {w.current_stock} {w.unit} (Déficit : <span className="text-error font-bold">{w.deficit} {w.unit}</span>)
                       </div>
                     ))}
                     {(!batchResult.negative_stock_warnings && batchResult.warnings) &&

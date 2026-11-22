@@ -466,16 +466,16 @@ export const Header: React.FC<HeaderProps> = ({
 
       {isReviewModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 text-slate-100 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div className="bg-surface-container border border-surface-container-highest text-on-surface rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-surface-container-highest pb-3">
               <div className="flex items-center gap-2">
-                <AlertCircle className="w-5 h-5 text-rose-400" />
+                <AlertCircle className="w-5 h-5 text-error" />
                 <h3 className="font-bold text-sm">Opérations à vérifier ({reviewItems.length})</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setIsReviewModalOpen(false)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
+                className="text-on-surface-variant hover:text-on-surface p-1 rounded-lg hover:bg-surface-container-high transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -483,28 +483,28 @@ export const Header: React.FC<HeaderProps> = ({
 
             <div className="max-h-60 overflow-y-auto space-y-2">
               {reviewItems.map(item => (
-                <div key={item.temp_client_id} className="p-3 bg-slate-800/80 rounded-xl border border-slate-700 text-xs space-y-1">
-                  <div className="flex justify-between font-mono font-bold text-slate-300">
+                <div key={item.temp_client_id} className="p-3 bg-surface-container-high/80 rounded-xl border border-surface-container-highest text-xs space-y-1">
+                  <div className="flex justify-between font-mono font-bold text-on-surface">
                     <span>{item.action_type}</span>
-                    <span className="text-pos-badge text-slate-400">{item.temp_client_id}</span>
+                    <span className="text-pos-badge text-on-surface-variant">{item.temp_client_id}</span>
                   </div>
-                  <div className="text-rose-400 font-semibold text-xs">
+                  <div className="text-error font-semibold text-xs">
                     Erreur: {item.error || 'Vérification requise'}
                   </div>
                 </div>
               ))}
               {reviewItems.length === 0 && (
-                <div className="text-center py-6 text-slate-400 text-xs">
+                <div className="text-center py-6 text-on-surface-variant text-xs">
                   Aucune opération en attente de vérification.
                 </div>
               )}
             </div>
 
-            <div className="flex gap-2 pt-2 border-t border-slate-800">
+            <div className="flex gap-2 pt-2 border-t border-surface-container-highest">
               <button
                 type="button"
                 onClick={() => setIsReviewModalOpen(false)}
-                className="flex-1 py-2 bg-slate-800 hover:bg-slate-700 font-bold rounded-xl text-xs text-slate-300 transition-colors"
+                className="flex-1 py-2 bg-surface-container-high hover:bg-surface-bright font-bold rounded-xl text-xs text-on-surface transition-colors"
               >
                 Fermer
               </button>

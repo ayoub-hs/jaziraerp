@@ -185,7 +185,7 @@ export const AgingReturnsPanel: React.FC = () => {
       </div>
 
       {error && (
-        <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs font-semibold text-rose-300 flex items-center gap-2">
+        <div className="rounded-xl border border-error/30 bg-error/10 p-3 text-xs font-semibold text-error flex items-center gap-2">
           <AlertCircle className="w-4 h-4" />
           {error}
         </div>
@@ -217,7 +217,7 @@ export const AgingReturnsPanel: React.FC = () => {
 
           <div className="bg-surface-container border border-surface-container-highest/60 rounded-2xl overflow-hidden">
             <div className="px-4 py-2.5 border-b border-surface-container-highest/60 flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-emerald-400" />
+              <Calendar className="w-4 h-4 text-success" />
               <span className="text-xs font-bold text-on-surface">Par fournisseur</span>
             </div>
             <div className="overflow-x-auto">
@@ -240,9 +240,9 @@ export const AgingReturnsPanel: React.FC = () => {
                       <td className="p-2.5 text-right font-mono">{row.count}</td>
                       <td className="p-2.5 text-right font-mono">{formatMoney(row.ht)}</td>
                       <td className="p-2.5 text-right font-mono">{formatMoney(row.tax)}</td>
-                      <td className="p-2.5 text-right font-mono font-bold text-amber-300">{formatMoney(row.ttc)}</td>
+                      <td className="p-2.5 text-right font-mono font-bold text-warning">{formatMoney(row.ttc)}</td>
                       <td className="p-2.5 text-right font-mono">{formatMoney(row.debt_reduced)}</td>
-                      <td className="p-2.5 text-right font-mono text-emerald-300">{formatMoney(row.credit_added)}</td>
+                      <td className="p-2.5 text-right font-mono text-success">{formatMoney(row.credit_added)}</td>
                     </tr>
                   ))}
                   {(data.by_supplier || []).length === 0 && (
@@ -325,9 +325,9 @@ export const AgingReturnsPanel: React.FC = () => {
                       <td className="p-2.5 font-mono text-on-surface-variant">{row.phone || '—'}</td>
                       <td className="p-2.5 text-right font-mono font-bold text-on-surface">{formatMoney(row.total)}</td>
                       <td className="p-2.5 text-right font-mono">{formatMoney(row.current)}</td>
-                      <td className="p-2.5 text-right font-mono text-amber-300">{formatMoney(row.days_31_60)}</td>
+                      <td className="p-2.5 text-right font-mono text-warning">{formatMoney(row.days_31_60)}</td>
                       <td className="p-2.5 text-right font-mono text-orange-300">{formatMoney(row.days_61_90)}</td>
-                      <td className="p-2.5 text-right font-mono text-rose-300">{formatMoney(row.days_over_90)}</td>
+                      <td className="p-2.5 text-right font-mono text-error">{formatMoney(row.days_over_90)}</td>
                       <td className="p-2.5 text-right font-mono">{row.oldest_days} j</td>
                       <td className="p-2.5 text-right font-mono">{row.ticket_count}</td>
                     </tr>

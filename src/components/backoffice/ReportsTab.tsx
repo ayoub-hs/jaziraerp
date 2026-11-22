@@ -966,7 +966,7 @@ export const ReportsTab: React.FC = () => {
 
       {/* KPI Summary Cards */}
       {fetchError && (
-        <div className="p-3 bg-rose-50 text-rose-800 border border-rose-200 rounded-xl text-xs font-bold">
+        <div className="p-3 bg-error/10 text-error border border-error rounded-xl text-xs font-bold">
           {fetchError}
         </div>
       )}
@@ -982,7 +982,7 @@ export const ReportsTab: React.FC = () => {
           </div>
           <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
             <span className="text-on-surface-variant text-xs uppercase font-semibold block">Espèces Encaissées</span>
-            <span className="font-headline font-bold text-emerald-400 text-xl tabular-nums">{formatMoney(salesByCustomerData.summary.total_cash)}</span>
+            <span className="font-headline font-bold text-success text-xl tabular-nums">{formatMoney(salesByCustomerData.summary.total_cash)}</span>
           </div>
           <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
             <span className="text-on-surface-variant text-xs uppercase font-semibold block">Portefeuille Client</span>
@@ -1007,7 +1007,7 @@ export const ReportsTab: React.FC = () => {
           </div>
           <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
             <span className="text-on-surface-variant text-xs uppercase font-semibold block">Total Espèces</span>
-            <span className="font-headline font-bold text-emerald-400 text-xl tabular-nums">{formatMoney(salesByRegisterData.summary.total_cash)}</span>
+            <span className="font-headline font-bold text-success text-xl tabular-nums">{formatMoney(salesByRegisterData.summary.total_cash)}</span>
           </div>
           <div className="bg-surface-container p-3.5 rounded-xl shadow-md border border-surface-container-highest/60">
             <span className="text-on-surface-variant text-xs uppercase font-semibold block">Total Crédits</span>
@@ -1095,9 +1095,9 @@ export const ReportsTab: React.FC = () => {
                   <th className="py-3 px-3">Téléphone</th>
                   <th className="py-3 px-3 text-center">Nb Ventes</th>
                   <th className="py-3 px-3 text-right">Total Brut</th>
-                  <th className="py-3 px-3 text-right text-rose-400">Remboursé</th>
+                  <th className="py-3 px-3 text-right text-error">Remboursé</th>
                   <th className="py-3 px-3 text-right font-bold text-primary">Total Net</th>
-                  <th className="py-3 px-3 text-right text-emerald-400">Espèces</th>
+                  <th className="py-3 px-3 text-right text-success">Espèces</th>
                   <th className="py-3 px-3 text-right text-secondary">Portefeuille</th>
                   <th className="py-3 px-3 text-right text-tertiary">Crédit (Dû)</th>
                 </tr>
@@ -1111,9 +1111,9 @@ export const ReportsTab: React.FC = () => {
                       <td className="py-2.5 px-3 font-mono text-on-surface-variant">{c.customer_phone || '—'}</td>
                       <td className="py-2.5 px-3 text-center font-mono font-bold">{c.sale_count}</td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(c.gross_ttc ?? c.total_ttc)}</td>
-                      <td className="py-2.5 px-3 text-right font-mono text-rose-400 tabular-nums">{formatMoney(c.refunded_amount || 0)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-error tabular-nums">{formatMoney(c.refunded_amount || 0)}</td>
                       <td className="py-2.5 px-3 text-right font-headline font-bold text-primary tabular-nums">{formatMoney(c.net_ttc ?? c.total_ttc)}</td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400 tabular-nums">{formatMoney(c.cash_paid)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-success tabular-nums">{formatMoney(c.cash_paid)}</td>
                       <td className="py-2.5 px-3 text-right font-mono text-secondary tabular-nums">{formatMoney(c.wallet_paid)}</td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-tertiary tabular-nums">
                         {c.credit_amount > 0 ? formatMoney(c.credit_amount) : '0.000'}
@@ -1142,9 +1142,9 @@ export const ReportsTab: React.FC = () => {
                   <th className="py-3 px-3 text-center">Sessions</th>
                   <th className="py-3 px-3 text-center">Nb Ventes</th>
                   <th className="py-3 px-3 text-right">Volume Brut</th>
-                  <th className="py-3 px-3 text-right text-rose-400">Remboursé</th>
+                  <th className="py-3 px-3 text-right text-error">Remboursé</th>
                   <th className="py-3 px-3 text-right font-bold text-primary">Volume Net</th>
-                  <th className="py-3 px-3 text-right text-emerald-400">Espèces</th>
+                  <th className="py-3 px-3 text-right text-success">Espèces</th>
                   <th className="py-3 px-3 text-right text-secondary">Portefeuille</th>
                   <th className="py-3 px-3 text-right text-tertiary">Crédit Accordé</th>
                 </tr>
@@ -1158,9 +1158,9 @@ export const ReportsTab: React.FC = () => {
                       <td className="py-2.5 px-3 text-center font-mono">{r.session_count}</td>
                       <td className="py-2.5 px-3 text-center font-mono font-bold text-on-surface">{r.sale_count}</td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(r.gross_ttc ?? r.total_ttc)}</td>
-                      <td className="py-2.5 px-3 text-right font-mono text-rose-400 tabular-nums">{formatMoney(r.refunded_amount || 0)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono text-error tabular-nums">{formatMoney(r.refunded_amount || 0)}</td>
                       <td className="py-2.5 px-3 text-right font-headline font-bold text-primary tabular-nums">{formatMoney(r.net_ttc ?? r.total_ttc)}</td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400 tabular-nums">{formatMoney(r.cash_paid)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-success tabular-nums">{formatMoney(r.cash_paid)}</td>
                       <td className="py-2.5 px-3 text-right font-mono text-secondary tabular-nums">{formatMoney(r.wallet_paid)}</td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-tertiary tabular-nums">{formatMoney(r.credit_amount)}</td>
                     </tr>
@@ -1251,7 +1251,7 @@ export const ReportsTab: React.FC = () => {
                       </td>
                       <td className="py-2.5 px-3 text-center font-mono font-bold text-on-surface">{p.stock_quantity}</td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(p.unit_cost)}</td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400 tabular-nums">{formatMoney(p.line_cost_valuation)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-success tabular-nums">{formatMoney(p.line_cost_valuation)}</td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(p.retail_price)}</td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-primary tabular-nums">{formatMoney(p.line_retail_valuation)}</td>
                     </tr>
@@ -1271,7 +1271,7 @@ export const ReportsTab: React.FC = () => {
                       </td>
                       <td className="py-2.5 px-3 text-center font-mono font-bold text-on-surface">{m.stock_quantity} {m.unit}</td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(m.unit_cost)}</td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-400 tabular-nums">{formatMoney(m.line_cost_valuation)}</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-success tabular-nums">{formatMoney(m.line_cost_valuation)}</td>
                       <td className="py-2.5 px-3 text-right font-mono text-on-surface-variant">—</td>
                       <td className="py-2.5 px-3 text-right font-mono text-on-surface-variant">—</td>
                     </tr>

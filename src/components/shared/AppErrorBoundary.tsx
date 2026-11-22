@@ -87,7 +87,7 @@ export class AppErrorBoundary extends React.Component<
         aria-live="assertive"
         className={
           isModal
-            ? 'fixed inset-0 z-[300] flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm print:hidden'
+            ? 'fixed inset-0 z-[300] flex items-center justify-center bg-surface-container-lowest/80 p-4 backdrop-blur-sm print:hidden'
             : isView
             ? 'flex-1 min-h-0 flex items-center justify-center bg-surface p-4 overflow-y-auto print:hidden'
             : 'h-dvh flex items-center justify-center bg-surface p-4 overflow-y-auto text-on-surface print:hidden'
@@ -131,7 +131,7 @@ export class AppErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={this.handleReload}
-              className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-primary-hover text-slate-950 font-bold text-xs px-4 shadow-sm"
+              className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-primary hover:bg-primary-hover text-on-primary font-bold text-xs px-4 shadow-sm"
             >
               <RefreshCw className="w-4 h-4" />
               Recharger l’application

@@ -942,7 +942,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
               {/* Validation Error */}
               {validationError && (
-                <div className="flex items-center gap-2 text-rose-400 bg-rose-500/10 border border-rose-500/20 px-3 py-2 rounded-xl text-xs font-semibold">
+                <div className="flex items-center gap-2 text-error bg-error/10 border border-error/20 px-3 py-2 rounded-xl text-xs font-semibold">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{validationError}</span>
                 </div>

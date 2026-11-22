@@ -171,7 +171,7 @@ export const CheckoutSuccess: React.FC<CheckoutSuccessProps> = ({
       >
         <span>Nouvelle Vente (Entrée)</span>
         {autoAdvanceSeconds !== null && (
-          <span className="text-xs bg-slate-950/20 px-2 py-0.5 rounded-full font-mono">
+          <span className="text-xs bg-surface-container-lowest/20 px-2 py-0.5 rounded-full font-mono">
             {autoAdvanceSeconds}s
           </span>
         )}

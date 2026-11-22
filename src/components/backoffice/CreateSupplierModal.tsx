@@ -183,7 +183,7 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
         <form onSubmit={handleSubmit} className="flex-1 min-h-0 flex flex-col">
           <div className="p-5 space-y-3.5 text-xs flex-1 min-h-0 overflow-y-auto">
             {error && (
-              <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 rounded-xl flex items-center gap-2">
+              <div className="p-3 bg-error/10 border border-error/20 text-error rounded-xl flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -212,12 +212,12 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
                   className="w-full font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface placeholder:text-outline-variant/60 rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
                 />
                 {mfInfo.category && (
-                  <p className="mt-1 text-[10px] font-semibold text-emerald-300">
+                  <p className="mt-1 text-[10px] font-semibold text-success">
                     Catégorie {mfInfo.categoryCode} → {mfInfo.category}
                   </p>
                 )}
                 {mfInfo.isFull && !mfInfo.category && (
-                  <p className="mt-1 text-[10px] font-semibold text-amber-300">
+                  <p className="mt-1 text-[10px] font-semibold text-warning">
                     {mfInfo.categoryLabel || 'Catégorie PP/PM à confirmer.'}
                   </p>
                 )}
@@ -227,7 +227,7 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
                   </p>
                 )}
                 {mfInfo.normalized && !mfInfo.isValid && mfInfo.issues.length > 0 && (
-                  <p className="mt-1 text-[10px] text-rose-300">{mfInfo.issues[0]}</p>
+                  <p className="mt-1 text-[10px] text-error">{mfInfo.issues[0]}</p>
                 )}
               </div>
               <div>
@@ -283,9 +283,9 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
               </p>
             </div>
 
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-3">
+            <div className="rounded-xl border border-success/30 bg-success/5 p-3 space-y-3">
               <div>
-                <h4 className="text-[11px] font-black uppercase tracking-wide text-emerald-300">Profil TEJ / Retenue à la source</h4>
+                <h4 className="text-[11px] font-black uppercase tracking-wide text-success">Profil TEJ / Retenue à la source</h4>
                 <p className="mt-1 text-[10px] text-on-surface-variant">
                   Ces valeurs préremplissent le certificat RS généré depuis une facture d'achat.
                 </p>
@@ -304,7 +304,7 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
                     <option value="PP">Personne physique (PP)</option>
                   </select>
                   {mfInfo.category && beneficiaryCategory && beneficiaryCategory !== mfInfo.category && (
-                    <p className="mt-1 text-[10px] text-amber-300">
+                    <p className="mt-1 text-[10px] text-warning">
                       Le MF indique {mfInfo.category}, la fiche indique {beneficiaryCategory}.
                     </p>
                   )}
@@ -407,7 +407,7 @@ export const CreateSupplierModal: React.FC<CreateSupplierModalProps> = ({
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
+              className="flex-1 py-2.5 bg-primary hover:bg-primary-hover disabled:opacity-50 text-on-primary font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-1.5"
             >
               <Truck className="w-4 h-4" />
               <span>{isSubmitting ? 'Enregistrement...' : (supplierToEdit ? 'Enregistrer' : 'Créer le Fournisseur')}</span>
