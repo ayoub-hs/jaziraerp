@@ -52,4 +52,33 @@ test.describe('Backoffice Inventory, Formulations & Executive Reports', () => {
     await expect(page).toHaveURL(/\/$/);
     await expect(page.locator('input[placeholder*="Rechercher des produits"]').first()).toBeVisible({ timeout: 10000 });
   });
+
+  test('every extracted back-office tab renders after the split', async ({ page }) => {
+    test.setTimeout(90000);
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+
+    await page.getByRole('button', { name: /Back-Office/ }).click();
+    await expect(page.getByText('Back-Office ERP')).toBeVisible({ timeout: 10000 });
+
+    const tabs: Array<[string, string]> = [
+      ['Catalogue & Articles', 'Inventaire & Catalogue'],
+      ['Matières Premières', 'Matières Premières & Emballages'],
+      ['Production', 'Assistant de Production par Lots'],
+      ['Clients & Créances', 'Comptes Clients & Billets de Dette'],
+      ['Fournisseurs & Achats', 'Fournisseurs & Achats'],
+      ['Consignes', 'Suivi des Consignes & Emballages'],
+      ['Caissiers', 'Gestion des Caissiers & Audit des Ventes'],
+      ['Effets (Chèques/Traites)', 'Gestion des Effets de Commerce'],
+      ['Grand Livre', 'Grand Livre & Flux Financiers'],
+      ['Rapports', 'Rapports Financiers & Opérationnels'],
+      ['Sauvegardes', 'Sauvegardes Automatiques Quotidiennes'],
+      ["Paramètres", "Paramètres de l'entreprise"]
+    ];
+
+    for (const [tab, heading] of tabs) {
+      await page.getByRole('button', { name: tab }).click();
+      await expect(page.getByRole('heading', { name: new RegExp(heading) })).toBeVisible({ timeout: 10000 });
+    }
+  });
 });
