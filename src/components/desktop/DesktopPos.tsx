@@ -25,7 +25,6 @@ import {
   HelpCircle,
   Copy,
   BookOpen,
-  Banknote,
   Printer,
   RefreshCw,
   Truck,
@@ -48,6 +47,8 @@ import { filterPosProducts, groupPosFamilies } from '../../utils/posCatalog.js';
 import { PosCategoryTabs } from '../pos/catalog/PosCategoryTabs.js';
 import { PosFamilyTile } from '../pos/catalog/PosFamilyTile.js';
 import { DesktopCartLine } from './DesktopCartLine.js';
+import { DesktopInlineTender } from './DesktopInlineTender.js';
+import { DesktopCartTotals } from './DesktopCartTotals.js';
 import { useHeldCarts } from '../../hooks/pos/useHeldCarts.js';
 import { usePosScanner } from '../../hooks/pos/usePosScanner.js';
 import {
@@ -90,35 +91,6 @@ const ScaleIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5'
     <path d="M15 13l3-6 3 6a3 3 0 0 1-6 0z" />
   </svg>
 );
-
-const DeliveryFeeInput: React.FC<{
-  currentFee: number;
-  onUpdate: (fee: number) => void;
-}> = ({ currentFee, onUpdate }) => {
-  const [val, setVal] = useState<string>(currentFee > 0 ? String(currentFee) : '');
-
-  useEffect(() => {
-    setVal(currentFee > 0 ? String(currentFee) : '');
-  }, [currentFee]);
-
-  return (
-    <input
-      type="number"
-      step="0.5"
-      min="0"
-      value={val}
-      onFocus={e => e.target.select()}
-      onChange={e => {
-        const sanitized = sanitizeNumericInput(e.target.value);
-        setVal(sanitized);
-        onUpdate(Math.max(0, parseFloat(sanitized) || 0));
-      }}
-      placeholder="7.000"
-      className="w-20 px-2 py-0.5 text-xs text-right font-mono font-bold border border-surface-container-high rounded-lg focus:outline-none focus:border-primary bg-surface-container text-on-surface"
-    />
-  );
-};
-
 
 interface DesktopPosProps {
   products: Product[];
@@ -1510,314 +1482,49 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
 
         {/* Totals & Checkout Box */}
         <div className="p-3.5 border-t border-surface-container-high bg-surface-container-lowest space-y-2 shrink-0">
-          {/* Global Discount Row */}
-          <div className="flex items-center justify-between pb-1.5 border-b border-surface-container-high/60 text-xs">
-            <span className="font-semibold text-on-surface-variant flex items-center gap-1">
-              <Tag className="w-3.5 h-3.5 text-primary" />
-              Remise globale (DT):
-            </span>
-            <input
-              type="number"
-              step="0.5"
-              min="0"
-              value={saleDiscountInput}
-              onFocus={e => e.target.select()}
-              onChange={e => {
-                const sanitized = sanitizeNumericInput(e.target.value);
-                setSaleDiscountInput(sanitized);
-                setSaleDiscount(Math.max(0, parseFloat(sanitized) || 0));
-              }}
-              placeholder="0.000"
-              className="w-24 px-2 py-0.5 text-xs text-right font-mono font-bold border border-surface-container-high rounded-lg focus:outline-none focus:border-primary bg-surface-container text-on-surface"
-            />
-          </div>
+          <DesktopCartTotals
+            totals={totals}
+            saleDiscountInput={saleDiscountInput}
+            onSaleDiscountChange={value => {
+              setSaleDiscountInput(value);
+              setSaleDiscount(Math.max(0, parseFloat(value) || 0));
+            }}
+            isDeliveryActive={isDeliveryActive}
+            onToggleDelivery={handleToggleDelivery}
+            deliveryFeeInput={deliveryFeeInput}
+            onUpdateDeliveryFee={handleUpdateDeliveryFee}
+            vatPercentLabel={vatPercentLabel}
+          />
 
-          {/* Delivery Fee Row */}
-          <div className="flex items-center justify-between pb-1.5 border-b border-surface-container-high/60 text-xs">
-            <label className="font-semibold text-on-surface-variant flex items-center gap-1.5 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={isDeliveryActive}
-                onChange={e => handleToggleDelivery(e.target.checked)}
-                className="w-4 h-4 rounded border-surface-container-highest text-primary focus:ring-primary accent-primary cursor-pointer"
-              />
-              <Truck className={`w-3.5 h-3.5 ${isDeliveryActive ? 'text-primary' : 'text-on-surface-variant'}`} />
-              <span>Livraison</span>
-            </label>
-            {isDeliveryActive && (
-              <div className="flex items-center gap-1">
-                <span className="text-pos-badge text-on-surface-variant">Frais:</span>
-                <DeliveryFeeInput
-                  currentFee={deliveryFeeInput}
-                  onUpdate={handleUpdateDeliveryFee}
-                />
-                <span className="text-pos-badge font-mono text-on-surface-variant">DT</span>
-              </div>
-            )}
-          </div>
-
-          {/* Subtotals & Taxes Breakdown (OmniPOS Tax Ribbon) */}
-          <div className="space-y-1.5 text-xs text-on-surface-variant border-t border-surface-container-high/60 pt-2">
-            <div className="flex justify-between items-center text-pos-caption pb-1 border-b border-surface-container-high/40">
-              <span>Articles ({totals.itemCount} items / {totals.totalPieces} pcs)</span>
-              <span className="font-mono text-on-surface font-semibold">{formatMoney(totals.rawTotalTTC)}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-pos-caption pb-1 border-b border-surface-container-high/40">
-              <div className="flex justify-between items-center">
-                <span>Sous-total HT :</span>
-                <span className="font-mono text-on-surface font-semibold">{formatMoney(totals.subtotalHT)}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span>
-                  TVA
-                  {totals.tvaRate > 0
-                    ? ` (${vatPercentLabel}%)`
-                    : totals.tvaAmount > 0
-                    ? ' (multi-taux)'
-                    : ''}{' '}
-                  :
-                </span>
-                <span className="font-mono text-on-surface font-semibold">{formatMoney(totals.tvaAmount)}</span>
-              </div>
-            </div>
-
-            {totals.totalDiscount > 0 && (
-              <div className="flex justify-between text-primary font-semibold text-pos-caption">
-                <span>Total Remises appliquées :</span>
-                <span className="font-mono">-{formatMoney(totals.totalDiscount)}</span>
-              </div>
-            )}
-
-            <div className="flex justify-between items-baseline pt-1">
-              <div>
-                <span className="text-xs font-extrabold text-on-surface-variant block uppercase tracking-wider">
-                  Total Net TTC à Payer
-                </span>
-                <span className="text-pos-badge text-primary font-medium">
-                  {totals.itemCount} articles • {totals.totalPieces} pièces
-                </span>
-              </div>
-              <span className="cart-grand-total font-headline text-3xl font-extrabold text-primary font-mono tabular-nums tracking-tight">
-                {formatMoney(totals.totalTTC)}
-              </span>
-            </div>
-          </div>
-
-          {/* INLINE PAYMENT TENDER PANEL (Direct Hypermarket Fast Checkout) */}
-          <div className="space-y-2 pt-1 border-t border-surface-container-high/80">
-            {/* Payment Mode Selector Tabs */}
-            <div className="grid grid-cols-4 gap-1.5">
-              <button
-                type="button"
-                onClick={() => setInlinePaymentMode('CASH')}
-                className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all border shadow-xs btn-tactile ${
-                  inlinePaymentMode === 'CASH'
-                    ? 'bg-primary-container text-on-primary-container border-primary font-bold shadow-[0_0_12px_rgba(16,185,129,0.25)]'
-                    : 'bg-surface-container text-on-surface hover:bg-surface-container-high border-surface-container-high'
-                }`}
-              >
-                <Banknote className="w-4 h-4 mb-0.5 text-primary" />
-                <span className="text-pos-badge font-semibold">Espèces [F8]</span>
-              </button>
-
-              {hasPaymentMethod('CARD') && (
-                <button
-                  type="button"
-                  onClick={() => setInlinePaymentMode('CARD')}
-                  className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all border shadow-xs btn-tactile ${
-                    inlinePaymentMode === 'CARD'
-                      ? 'bg-primary-container text-on-primary-container border-primary font-bold shadow-[0_0_12px_rgba(16,185,129,0.25)]'
-                      : 'bg-surface-container text-on-surface hover:bg-surface-container-high border-surface-container-high'
-                  }`}
-                >
-                  <CreditCard className="w-4 h-4 mb-0.5 text-secondary" />
-                  <span className="text-pos-badge font-semibold">Carte [F9]</span>
-                </button>
-              )}
-
-              {hasPaymentMethod('CREDIT') && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (selectedCustomer) {
-                      setInlinePaymentMode('CREDIT');
-                    } else {
-                      setIsCustomerDropdownOpen(true);
-                      customerSearchInputRef.current?.focus();
-                    }
-                  }}
-                  className={`flex flex-col items-center justify-center py-2 px-1 rounded-xl transition-all border shadow-xs btn-tactile ${
-                    inlinePaymentMode === 'CREDIT'
-                      ? 'bg-tertiary-container text-on-tertiary border-tertiary font-bold shadow-[0_0_12px_rgba(245,158,11,0.25)]'
-                      : 'bg-surface-container text-on-surface hover:bg-surface-container-high border-surface-container-high'
-                  }`}
-                  title={selectedCustomer ? "Vente à crédit sur le compte client [F10]" : "Sélectionner d'abord un client pour le crédit"}
-                >
-                  <Wallet className="w-4 h-4 mb-0.5 text-tertiary" />
-                  <span className="text-pos-badge font-semibold">Crédit [F10]</span>
-                </button>
-              )}
-
-              {hasExtendedTender && (
-                <button
-                  type="button"
-                  aria-label="Chèque/Traite..."
-                  onClick={() => {
-                    if (cart.length > 0 && activeSession?.status === 'OPEN') {
-                      setIsCheckoutOpen(true);
-                    }
-                  }}
-                  className="flex flex-col items-center justify-center py-2 px-1 rounded-xl bg-surface-container text-on-surface hover:bg-surface-container-high border border-surface-container-high transition-all shadow-xs btn-tactile"
-                  title="Ouvrir le formulaire complet pour Chèques, Traites, Virements ou règlements mixtes [F11]"
-                >
-                  <FileText className="w-4 h-4 mb-0.5 text-on-surface-variant" />
-                  <span className="text-pos-badge font-semibold">Chèque/Traite...</span>
-                </button>
-              )}
-            </div>
-
-            {/* CONDITIONAL TENDER INPUTS BASED ON INLINE PAYMENT MODE */}
-            {inlinePaymentMode === 'CASH' && (
-              <div className="space-y-1.5">
-                {/* Fast Tender Shortcut Buttons */}
-                <div className="grid grid-cols-4 gap-1.5">
-                  {quickCashOptions.map((opt, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setCashTenderedInput(opt.amount.toFixed(3))}
-                      className={`py-1.5 px-1 rounded-lg text-xs font-mono font-bold border transition-all text-center flex flex-col items-center justify-center btn-tactile ${
-                        Math.abs(effectiveTendered - opt.amount) < 0.001
-                          ? 'bg-primary/25 text-primary border-primary shadow-xs'
-                          : 'bg-surface-container text-on-surface hover:bg-surface-container-high border-surface-container-high'
-                      }`}
-                    >
-                      <span className="truncate w-full">{opt.label}</span>
-                      {opt.change > 0 && (
-                        <span className="text-pos-badge text-primary/80 font-normal">
-                          Rendu: {formatMoney(opt.change)}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Custom Tender Input & Real-Time Change / Remaining Display */}
-                <div className="flex items-center gap-2">
-                  <div className="flex-1 flex items-center gap-1.5 bg-surface-container border border-surface-container-high rounded-xl px-2.5 py-1.5">
-                    <span className="text-pos-caption font-bold text-on-surface-variant shrink-0">Reçu:</span>
-                    <input
-                      type="number"
-                      step="0.5"
-                      min="0"
-                      value={cashTenderedInput}
-                      onFocus={e => e.target.select()}
-                      onChange={e => setCashTenderedInput(sanitizeNumericInput(e.target.value))}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleDirectValidateSale();
-                        }
-                      }}
-                      placeholder={totals.totalTTC.toFixed(3)}
-                      className="w-full text-xl font-mono font-black text-on-surface bg-transparent focus:outline-none text-right"
-                    />
-                    <span className="text-pos-badge font-mono text-on-surface-variant shrink-0">DT</span>
-                  </div>
-
-                  <div className={`flex-1 flex items-center justify-between px-3 py-1.5 rounded-xl border font-mono text-xs font-bold ${
-                    effectiveTendered >= totals.totalTTC
-                      ? 'bg-primary-container/20 text-primary border-primary/40'
-                      : 'bg-tertiary-container/20 text-tertiary border-tertiary/40'
-                  }`}>
-                    <span className="text-pos-badge font-sans uppercase font-bold">
-                      {effectiveTendered >= totals.totalTTC ? 'Rendu:' : 'Reste:'}
-                    </span>
-                    <span className="text-xl tabular-nums font-black">
-                      {formatMoney(effectiveTendered >= totals.totalTTC ? liveChangeDue : liveRemainingDue)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {inlinePaymentMode === 'CARD' && (
-              <div className="p-2.5 rounded-xl bg-surface-container border border-surface-container-high flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2 text-secondary font-semibold">
-                  <CreditCard className="w-4 h-4 text-secondary" />
-                  <span>Terminal TPE / Carte Bancaire (Paiement direct)</span>
-                </div>
-                <span className="font-mono font-bold text-on-surface">{formatMoney(totals.totalTTC)}</span>
-              </div>
-            )}
-
-            {inlinePaymentMode === 'CREDIT' && (
-              <div className="p-2.5 rounded-xl bg-tertiary-container/20 border border-tertiary-container/40 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2 text-tertiary font-semibold">
-                  <Wallet className="w-4 h-4 text-tertiary" />
-                  <span>Crédit sur compte : {selectedCustomer?.name || 'Client requis'}</span>
-                </div>
-                <span className="font-mono font-bold text-tertiary">{formatMoney(totals.totalTTC)}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Closed Register Notice */}
-          {!activeSession && (
-            <div className="p-2 bg-tertiary-container/20 border border-tertiary-container/40 rounded-xl flex items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-1.5 text-tertiary font-semibold">
-                <AlertCircle className="w-4 h-4 text-tertiary shrink-0" />
-                <span>Caisse fermée — Session requise</span>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenSessionModal}
-                className="bg-tertiary-container hover:bg-tertiary text-on-tertiary font-bold px-2.5 py-1 rounded-lg text-xs transition-colors shadow-xs btn-tactile"
-              >
-                Ouvrir
-              </button>
-            </div>
-          )}
-
-          {/* GIANT DIRECT CHECKOUT BUTTON (VALIDER & ENCAISSER) */}
-          <button
-            disabled={cart.length === 0 || isDirectSubmitting}
-            onClick={handleDirectValidateSale}
-            className={`group relative w-full h-14 font-headline font-bold rounded-xl transition-all flex items-center justify-between px-4 btn-tactile shadow-lg ${
-              cart.length === 0
-                ? 'bg-surface-container-high text-on-surface-variant/40 cursor-not-allowed shadow-none'
-                : !activeSession || activeSession.status !== 'OPEN'
-                ? 'bg-tertiary-container hover:bg-tertiary text-on-tertiary shadow-[0_0_20px_rgba(245,158,11,0.25)]'
-                : 'bg-primary-container hover:bg-primary active:scale-[0.99] text-on-primary-container shadow-[0_0_24px_rgba(16,185,129,0.35)]'
-            }`}
-          >
-            <div className="flex items-center gap-2.5">
-              {isDirectSubmitting ? (
-                <RefreshCw className="w-5 h-5 animate-spin" />
-              ) : (
-                <Check className="w-5 h-5 group-hover:scale-110 transition-transform" />
-              )}
-              <div className="flex flex-col text-left">
-                <span className="text-sm font-bold leading-tight">
-                  {!activeSession || activeSession.status !== 'OPEN'
-                    ? 'Ouvrir la caisse pour encaisser'
-                    : isDirectSubmitting
-                    ? 'Encaissement en cours...'
-                    : 'Valider & Encaisser [Entrée / F12]'}
-                </span>
-                <span className="text-pos-badge opacity-80 font-normal">
-                  {inlinePaymentMode === 'CASH'
-                    ? `Espèces • ${effectiveTendered >= totals.totalTTC ? `Rendu: ${formatMoney(liveChangeDue)}` : 'Montant incomplet'}`
-                    : inlinePaymentMode === 'CARD'
-                    ? 'Carte bancaire / TPE sans rendu'
-                    : `Crédit au compte • ${selectedCustomer?.name || 'Sans client'}`}
-                </span>
-              </div>
-            </div>
-            <span className="font-headline font-bold text-xl tabular-nums">
-              {formatMoney(totals.totalTTC)}
-            </span>
-          </button>
+          <DesktopInlineTender
+            totalTTC={totals.totalTTC}
+            cartLength={cart.length}
+            activeSession={activeSession}
+            isDirectSubmitting={isDirectSubmitting}
+            inlinePaymentMode={inlinePaymentMode}
+            onSelectMode={setInlinePaymentMode}
+            cardEnabled={hasPaymentMethod('CARD')}
+            creditEnabled={hasPaymentMethod('CREDIT')}
+            extendedEnabled={hasExtendedTender}
+            selectedCustomer={selectedCustomer}
+            onRequestCustomer={() => {
+              setIsCustomerDropdownOpen(true);
+              customerSearchInputRef.current?.focus();
+            }}
+            quickCashOptions={quickCashOptions}
+            effectiveTendered={effectiveTendered}
+            liveChangeDue={liveChangeDue}
+            liveRemainingDue={liveRemainingDue}
+            cashTenderedInput={cashTenderedInput}
+            onCashTenderedChange={setCashTenderedInput}
+            onValidate={handleDirectValidateSale}
+            onOpenCheckout={() => {
+              if (cart.length > 0 && activeSession?.status === 'OPEN') {
+                setIsCheckoutOpen(true);
+              }
+            }}
+            onOpenSessionModal={onOpenSessionModal}
+          />
         </div>
       </div>
     </div>
