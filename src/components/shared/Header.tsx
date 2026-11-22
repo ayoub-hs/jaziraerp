@@ -239,7 +239,7 @@ export const Header: React.FC<HeaderProps> = ({
             </select>
           ) : (
             <span className="font-semibold text-on-surface truncate max-w-[150px]">
-              {activeSession.counter_name}
+              Caisse {activeSession.session_number.slice(-3)}
             </span>
           )}
         </div>

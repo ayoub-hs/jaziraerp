@@ -140,13 +140,10 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
     <div className="p-3 bg-surface-container border-b border-surface-container-high shrink-0 space-y-2">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="px-2.5 py-1 rounded-lg bg-surface-container-high font-headline text-xs font-bold text-primary border border-surface-container-highest">
-            {activeSession ? `#${activeSession.session_number.slice(-4)}` : 'Hors session'}
-          </span>
           <div className="flex flex-col">
             <span className="font-bold text-xs text-on-surface">Ticket en cours</span>
-            <span className="text-pos-badge text-on-surface-variant truncate max-w-[180px]">
-              {activeSession ? activeSession.counter_name : 'Aucune caisse ouverte'}
+            <span className="text-pos-badge text-on-surface-variant">
+              {activeSession ? 'Vente comptoir' : 'Aucune caisse ouverte'}
             </span>
           </div>
         </div>
