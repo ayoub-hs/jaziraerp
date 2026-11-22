@@ -8,7 +8,7 @@ test.describe('Backoffice Inventory, Formulations & Executive Reports', () => {
 
   test('Navigate to Backoffice, view stock inventory, formulation recipes, and Grand Livre financial analytics', async ({ page }) => {
     // 1. Click Back-Office & Stocks in top header navigation
-    const boNavBtn = page.getByRole('button', { name: /Back-Office/ });
+    const boNavBtn = page.getByRole('button', { name: /^Back-office$/i });
     await expect(boNavBtn).toBeVisible({ timeout: 10000 });
     await boNavBtn.click();
 
@@ -48,9 +48,9 @@ test.describe('Backoffice Inventory, Formulations & Executive Reports', () => {
     // 8. Switching tabs and returning to the POS updates the URL, not a new view.
     await page.getByRole('button', { name: 'Catalogue & Articles' }).click();
     await expect(page).toHaveURL(/\/backoffice\/catalog$/);
-    await page.getByRole('button', { name: 'Comptoir de Vente' }).click();
+    await page.getByRole('button', { name: 'Caisse', exact: true }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(page.locator('input[placeholder*="Rechercher des produits"]').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('input[placeholder*="Rechercher ou scanner"]').first()).toBeVisible({ timeout: 10000 });
   });
 
   test('every extracted back-office tab renders after the split', async ({ page }) => {
@@ -58,7 +58,7 @@ test.describe('Backoffice Inventory, Formulations & Executive Reports', () => {
     await page.goto('/');
     await page.waitForLoadState('networkidle');
 
-    await page.getByRole('button', { name: /Back-Office/ }).click();
+    await page.getByRole('button', { name: /^Back-office$/i }).click();
     await expect(page.getByText('Back-Office ERP')).toBeVisible({ timeout: 10000 });
 
     const tabs: Array<[string, string]> = [

@@ -126,11 +126,11 @@ test.describe('POS - Cart Hold & Customer Account Workflow', () => {
     await expect(page.locator('.cart-row')).toHaveCount(1);
     const productName = (await page.locator('.cart-row').first().innerText()).trim();
 
-    // Switch to the mobile register and back: the countertop cart is a draft
-    // owned by the desktop view, so it must be restored untouched.
-    await page.getByRole('button', { name: 'Caisse Mobile' }).click();
-    await expect(page.locator('nav.fixed.bottom-0')).toBeVisible({ timeout: 10000 });
-    await page.getByRole('button', { name: 'Comptoir de Vente' }).click();
+    // Switch to the back-office and back: the cart is a draft owned by the
+    // POS workspace, so it must be restored untouched.
+    await page.getByRole('button', { name: /^Back-office$/i }).click();
+    await expect(page.getByText('Back-Office ERP')).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Caisse', exact: true }).click();
     await expect(page.locator('.cart-row')).toHaveCount(1, { timeout: 10000 });
     expect((await page.locator('.cart-row').first().innerText()).trim()).toBe(productName);
 

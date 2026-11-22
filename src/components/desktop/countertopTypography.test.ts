@@ -34,7 +34,8 @@ describe('countertop typography contract', () => {
     for (const relative of [
       'src/components/desktop/DesktopPos.tsx',
       'src/components/desktop/DesktopCatalog.tsx',
-      'src/components/desktop/DesktopHardwareRibbon.tsx',
+      'src/components/pos/PosToolsMenu.tsx',
+      'src/components/pos/HardwareStatusModal.tsx',
       'src/components/desktop/DesktopCartPanel.tsx',
       'src/components/desktop/DesktopCartLine.tsx',
       'src/components/desktop/DesktopCartTotals.tsx',

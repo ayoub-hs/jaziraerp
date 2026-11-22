@@ -38,8 +38,44 @@ describe('F13: Quick-Edit and Container transactions offline queue fallback', ()
       />
     );
 
-    expect(screen.queryByTitle('Photocopies & Tirages')).toBeNull();
-    expect(screen.getByTitle('Packs & Lots Promotionnels')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Outils/ }));
+    expect(screen.queryByRole('menuitem', { name: /Copies & tirages/ })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: /Packs & lots/ })).toBeTruthy();
+  });
+
+  it('hides customer container actions when manufacturing is off', () => {
+    localStorage.setItem('aljazira_shop_info', JSON.stringify({
+      shop_name: 'Mon Entreprise',
+      modules_configured: '1',
+      enabled_modules: '[]'
+    }));
+
+    render(
+      <MobileRegister
+        products={[]}
+        families={[]}
+        customers={[{
+          id: 'cust-core',
+          name: 'Client Core',
+          phone: '',
+          type: 'RETAIL',
+          total_debt: 0,
+          wallet_balance: 0,
+          reseller_discount_percent: 0,
+          created_at: '2026-11-22'
+        } as any]}
+        containerTypes={[]}
+        activeSession={null}
+        onRefreshData={vi.fn()}
+        onProcessSale={vi.fn()}
+        onPrintReceipt={vi.fn()}
+        onPrintInvoice={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByText('Clients'));
+
+    expect(screen.queryByRole('button', { name: /Bidons/i })).toBeNull();
   });
 
   it('MobileRegister quick-edit queues stock_delta when stock changed, and omits stock keys on price-only edit', async () => {
@@ -239,10 +275,10 @@ describe('F13: Quick-Edit and Container transactions offline queue fallback', ()
     fireEvent.click(saveButton);
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy.mock.calls.some(([url]) => url === '/api/products/prod-online-qe')).toBe(true);
     });
 
-    const [firstUrl, firstOptions] = fetchSpy.mock.calls[0];
+    const [firstUrl, firstOptions] = fetchSpy.mock.calls.find(([url]) => url === '/api/products/prod-online-qe')!;
     expect(firstUrl).toBe('/api/products/prod-online-qe');
     expect(firstOptions.method).toBe('PUT');
     const firstBody = JSON.parse(firstOptions.body);
@@ -258,10 +294,10 @@ describe('F13: Quick-Edit and Container transactions offline queue fallback', ()
     fireEvent.click(saveButton);
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy.mock.calls.some(([url]) => url === '/api/products/prod-online-qe')).toBe(true);
     });
 
-    const [secondUrl, secondOptions] = fetchSpy.mock.calls[0];
+    const [secondUrl, secondOptions] = fetchSpy.mock.calls.find(([url]) => url === '/api/products/prod-online-qe')!;
     expect(secondUrl).toBe('/api/products/prod-online-qe');
     const secondBody = JSON.parse(secondOptions.body);
     expect(secondBody.retail_price).toBe(6.000);

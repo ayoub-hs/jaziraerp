@@ -86,7 +86,7 @@ describe('Component tests for scanner bursts and checkout cash guards (Batch 3 I
       />
     );
 
-    const searchInput = screen.getByPlaceholderText(/Rechercher des produits/i);
+    const searchInput = screen.getByPlaceholderText(/Rechercher ou scanner/i);
     searchInput.focus();
 
     simulateScannerBurst(searchInput, '619000333001');
@@ -110,7 +110,7 @@ describe('Component tests for scanner bursts and checkout cash guards (Batch 3 I
       />
     );
 
-    const searchInput = screen.getByPlaceholderText(/Rechercher des produits/i);
+    const searchInput = screen.getByPlaceholderText(/Rechercher ou scanner/i);
     searchInput.focus();
 
     simulateScannerBurst(searchInput, '619000333001');
@@ -175,8 +175,9 @@ describe('Component tests for scanner bursts and checkout cash guards (Batch 3 I
       />
     );
 
-    // Initial cart is empty
-    expect(screen.getByText(/Sous-total articles \(0 réf\. \/ 0 pcs\)/i)).toBeTruthy();
+    // Initial cart is empty: no totals/tender panel until an item is added.
+    expect(screen.getByText(/Le ticket est vide/i)).toBeTruthy();
+    expect(screen.queryByText(/Sous-total articles/i)).toBeNull();
 
     // Open Quick Add modal
     fireEvent.click(screen.getByText(/Ajout Rapide/i));
@@ -188,7 +189,7 @@ describe('Component tests for scanner bursts and checkout cash guards (Batch 3 I
     });
 
     // Cart behind modal MUST remain empty
-    expect(screen.getByText(/Sous-total articles \(0 réf\. \/ 0 pcs\)/i)).toBeTruthy();
+    expect(screen.getByText(/Le ticket est vide/i)).toBeTruthy();
 
     // Close the modal
     fireEvent.click(screen.getByText(/Annuler/i));

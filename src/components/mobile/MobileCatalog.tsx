@@ -1,22 +1,27 @@
 import React from 'react';
-import { Camera, ChevronUp, Clock, Copy, Package, RotateCcw, Search, Tag, UserPlus } from 'lucide-react';
+import { ChevronUp, Clock, Plus, Search, UserPlus } from 'lucide-react';
 import type { Customer } from '../../types/index.js';
 import type { CartTotals } from '../../utils/cart.js';
 import type { PosFamilyGroup } from '../../utils/posCatalog.js';
+import type { PosCapabilities } from '../../hooks/pos/usePosCapabilities.js';
 import { formatMoney } from '../../utils/formatters.js';
 import { PosCategoryTabs } from '../pos/catalog/PosCategoryTabs.js';
 import { PosFamilyTile } from '../pos/catalog/PosFamilyTile.js';
+import { PosToolsMenu } from '../pos/PosToolsMenu.js';
 
 interface MobileCatalogProps {
   searchQuery: string;
   onSearchChange: (value: string) => void;
   onSearchKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void;
+  capabilities: PosCapabilities;
   onOpenCamera: () => void;
-  bookshopEnabled: boolean;
+  onOpenPriceLookup: () => void;
   onOpenCopies: () => void;
   onOpenPacks: () => void;
   onOpenQuickAdd: () => void;
   onOpenRefunds: () => void;
+  onOpenHardware: () => void;
+  onRefreshData: () => void;
   customers: Customer[];
   selectedCustomer: Customer | null;
   onSelectCustomer: (customer: Customer | null) => void;
@@ -33,17 +38,20 @@ interface MobileCatalogProps {
   onOpenHeldCarts: () => void;
 }
 
-/** Mobile REGISTER tab: search/shortcuts, customer selector, categories and grid. */
+/** Mobile REGISTER tab: search, one Outils menu, customer selector and grid. */
 export const MobileCatalog: React.FC<MobileCatalogProps> = ({
   searchQuery,
   onSearchChange,
   onSearchKeyDown,
+  capabilities,
   onOpenCamera,
-  bookshopEnabled,
+  onOpenPriceLookup,
   onOpenCopies,
   onOpenPacks,
   onOpenQuickAdd,
   onOpenRefunds,
+  onOpenHardware,
+  onRefreshData,
   customers,
   selectedCustomer,
   onSelectCustomer,
@@ -67,7 +75,7 @@ export const MobileCatalog: React.FC<MobileCatalogProps> = ({
           <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-2.5" />
           <input
             type="text"
-            placeholder="Rechercher des produits..."
+            placeholder="Rechercher ou scanner…"
             value={searchQuery}
             onChange={e => onSearchChange(e.target.value)}
             onKeyDown={onSearchKeyDown}
@@ -76,42 +84,24 @@ export const MobileCatalog: React.FC<MobileCatalogProps> = ({
           />
         </div>
         <button
-          onClick={onOpenCamera}
-          className="px-2.5 py-1.5 bg-surface-container-high hover:bg-surface-container-highest border border-surface-container-highest/60 rounded-xl flex items-center justify-center shrink-0 text-on-surface min-h-[44px] min-w-[44px]"
-          title="Scanner code-barres caméra"
-        >
-          <Camera className="w-4 h-4" />
-        </button>
-        {bookshopEnabled && (
-          <button
-            onClick={onOpenCopies}
-            className="px-2.5 py-1.5 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 text-indigo-400 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
-            title="Photocopies & Tirages"
-          >
-            <Copy className="w-4 h-4" />
-          </button>
-        )}
-        <button
-          onClick={onOpenPacks}
-          className="px-2.5 py-1.5 bg-surface-container hover:bg-surface-container-high border border-surface-container-highest/60 text-primary rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
-          title="Packs & Lots Promotionnels"
-        >
-          <Package className="w-4 h-4" />
-        </button>
-        <button
           onClick={onOpenQuickAdd}
-          className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
+          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-primary-container text-on-primary-container border border-primary/30 shrink-0"
           title="Ajout rapide hors catalogue"
+          aria-label="Ajout rapide"
         >
-          <Tag className="w-4 h-4 text-emerald-400" />
+          <Plus className="w-4 h-4" />
         </button>
-        <button
-          onClick={onOpenRefunds}
-          className="px-2.5 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-400 rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
-          title="Remboursement / Retour"
-        >
-          <RotateCcw className="w-4 h-4" />
-        </button>
+        <PosToolsMenu
+          capabilities={capabilities}
+          onOpenCamera={onOpenCamera}
+          onOpenPriceLookup={onOpenPriceLookup}
+          onOpenCopies={onOpenCopies}
+          onOpenPacks={onOpenPacks}
+          onOpenRefunds={onOpenRefunds}
+          onOpenHardware={onOpenHardware}
+          onRefreshData={onRefreshData}
+          variant="mobile"
+        />
       </div>
 
       {/* Customer Selector & Quick Add Customer Row */}
@@ -154,7 +144,7 @@ export const MobileCatalog: React.FC<MobileCatalogProps> = ({
 
     {/* Product Grid Grouped by Family */}
     <div
-      className="flex-1 p-3 overflow-y-auto grid grid-cols-2 gap-2 content-start"
+      className="flex-1 p-3 overflow-y-auto grid grid-cols-2 auto-rows-max gap-2 content-start"
       style={{ paddingBottom: 'calc(var(--nav-h) + var(--sab) + 80px)' }}
     >
       {familyGroups.map(group => (
@@ -172,20 +162,6 @@ export const MobileCatalog: React.FC<MobileCatalogProps> = ({
         </div>
       )}
     </div>
-
-    {/* Floating Camera Barcode Scan FAB */}
-    <button
-      onClick={onOpenCamera}
-      className="absolute right-4 z-20 bg-emerald-700 hover:bg-emerald-800 active:scale-95 text-white p-3.5 rounded-full shadow-2xl flex items-center justify-center transition-all border-2 border-white"
-      style={{
-        bottom: cartLength > 0
-          ? 'calc(var(--nav-h) + var(--sab) + 76px)'
-          : 'calc(var(--nav-h) + var(--sab) + 8px)'
-      }}
-      title="Scanner code-barres caméra"
-    >
-      <Camera className="w-5 h-5" />
-    </button>
 
     {/* Sticky Bottom Cart Pill (Tap to open full sheet) */}
     {cartLength > 0 && (

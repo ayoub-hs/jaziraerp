@@ -121,13 +121,20 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
       />
     );
 
+    // An empty ticket keeps the payment area hidden and the POS quiet.
+    expect(screen.queryByText(/Espèces \[F8\]/i)).toBeNull();
+
+    const searchInput = screen.getByPlaceholderText(/Rechercher ou scanner/i);
+    fireEvent.change(searchInput, { target: { value: '619123456789' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+
     expect(screen.getAllByText(/Espèces \[F8\]/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Carte \[F9\]/i)).toBeNull();
     expect(screen.queryByText(/Crédit \[F10\]/i)).toBeNull();
     expect(screen.queryByText(/Chèque\/Traite/i)).toBeNull();
   });
 
-  it('renders top hardware ribbon with CS300 scale, peripherals, and function key chips', () => {
+  it('keeps hardware status in one Périphériques panel instead of a ribbon', () => {
     render(
       <DesktopPos
         products={dummyProducts}
@@ -143,17 +150,16 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
       />
     );
 
-    // Verify scale display
-    expect(screen.getByText(/CS300/i)).toBeTruthy();
-    expect(screen.getByText(/STABLE : 0.000 kg/i)).toBeTruthy();
+    expect(screen.queryByText(/CS300/i)).toBeNull();
+    expect(screen.queryByText(/TICKET 80 mm/i)).toBeNull();
 
-    // Verify peripherals badges
-    expect(screen.getByText(/TICKET 80 mm/i)).toBeTruthy();
-    expect(screen.getAllByText(/TIROIR/i).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /Outils/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Périphériques/ }));
 
-    // The ribbon stays compact: shortcuts are now a hint line, not duplicate buttons.
-    expect(screen.getByText(/F1 Recherche · F4 Client · F8 Espèces · F12 Valider/i)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /\[F1\] Vente/i })).toBeNull();
+    expect(screen.getByRole('dialog', { name: /Périphériques/ })).toBeTruthy();
+    expect(screen.getByText('Scanner')).toBeTruthy();
+    expect(screen.getByText('Imprimante')).toBeTruthy();
+    expect(screen.getByText('Tiroir-caisse')).toBeTruthy();
   });
 
   it('performs direct cash checkout with tender calculation and receipt printing without opening modal', async () => {
@@ -180,7 +186,7 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     );
 
     // 1. Scan item into cart (15.000 DT)
-    const searchInput = screen.getByPlaceholderText(/Rechercher des produits/i) as HTMLInputElement;
+    const searchInput = screen.getByPlaceholderText(/Rechercher ou scanner/i) as HTMLInputElement;
     fireEvent.change(searchInput, { target: { value: '619123456789' } });
     fireEvent.keyDown(searchInput, { key: 'Enter' });
 
@@ -248,7 +254,7 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     );
 
     // Add item to cart (15.000 DT)
-    const searchInput = screen.getByPlaceholderText(/Rechercher des produits/i) as HTMLInputElement;
+    const searchInput = screen.getByPlaceholderText(/Rechercher ou scanner/i) as HTMLInputElement;
     fireEvent.change(searchInput, { target: { value: '619123456789' } });
     fireEvent.keyDown(searchInput, { key: 'Enter' });
 
@@ -289,7 +295,7 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     );
 
     // Add item
-    const searchInput = screen.getByPlaceholderText(/Rechercher des produits/i) as HTMLInputElement;
+    const searchInput = screen.getByPlaceholderText(/Rechercher ou scanner/i) as HTMLInputElement;
     fireEvent.change(searchInput, { target: { value: '619123456789' } });
     fireEvent.keyDown(searchInput, { key: 'Enter' });
 

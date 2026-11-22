@@ -15,15 +15,7 @@ test.describe('Mobile Ergonomics, Touch Targets & Responsive Layout', () => {
       const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
       expect(scrollWidth).toBeLessThanOrEqual(clientWidth + 2);
 
-      // 3. Switch to Mobile Register view via top mobile menu
-      const menuBtn = page.getByRole('button', { name: 'Menu' });
-      await expect(menuBtn).toBeVisible({ timeout: 10000 });
-      await menuBtn.click();
-
-      const caisseOption = page.locator('.animate-in button:has-text("Caisse")').first();
-      await expect(caisseOption).toBeVisible();
-      await caisseOption.click();
-
+      // 3. The phone viewport selects the compact POS automatically.
       // 4. Verify mobile bottom navigation exists
       const bottomNav = page.locator('nav.fixed.bottom-0');
       await expect(bottomNav).toBeVisible({ timeout: 10000 });

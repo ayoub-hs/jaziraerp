@@ -12,15 +12,15 @@ import type {
 } from '../../types/index.js';
 import { calculateCartTotals, buildPaymentPayload, getProductPackPrice, recalculateCartForCustomer } from '../../utils/cart.js';
 import { filterPosProducts, groupPosFamilies } from '../../utils/posCatalog.js';
-import { PosCategoryTabs } from '../pos/catalog/PosCategoryTabs.js';
-import { PosFamilyTile } from '../pos/catalog/PosFamilyTile.js';
 import { DesktopCartLine } from './DesktopCartLine.js';
 import { DesktopInlineTender } from './DesktopInlineTender.js';
 import { DesktopCartTotals } from './DesktopCartTotals.js';
 import { DesktopCatalog } from './DesktopCatalog.js';
-import { DesktopHardwareRibbon } from './DesktopHardwareRibbon.js';
 import { DesktopCartPanel } from './DesktopCartPanel.js';
 import { useHeldCarts } from '../../hooks/pos/useHeldCarts.js';
+import { useHardwareStatus } from '../../hooks/pos/useHardwareStatus.js';
+import { usePosCapabilities } from '../../hooks/pos/usePosCapabilities.js';
+import { HardwareStatusModal } from '../pos/HardwareStatusModal.js';
 import { usePosScanner } from '../../hooks/pos/usePosScanner.js';
 import {
   addProductToCartLine,
@@ -46,7 +46,6 @@ import { HeldCartsModal } from '../shared/HeldCartsModal.js';
 import { QuickPriceLookupModal } from '../shared/QuickPriceLookupModal.js';
 import type { HeldCart, PriceDiscrepancy } from '../../services/heldCartsService.js';
 import { scannerService } from '../../services/hardware/scanner.js';
-import { isModuleEnabled } from '../../services/modules.js';
 import { getEnabledPaymentMethods } from '../../services/paymentMethods.js';
 import type { PaymentMethod } from '../../../shared/paymentMethods.js';
 
@@ -107,10 +106,9 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
 
   const [defaultDeliveryFee, setDefaultDeliveryFee] = useState<number>(7.0);
 
-  // Live Hardware State
-  const [printerConnected, setPrinterConnected] = useState<boolean | null>(null);
-  const [drawerConnected, setDrawerConnected] = useState<boolean | null>(null);
-  const [scannerHardwareConnected, setScannerHardwareConnected] = useState<boolean | null>(null);
+  const capabilities = usePosCapabilities();
+  const hardware = useHardwareStatus(onPopDrawer);
+  const [isHardwareOpen, setIsHardwareOpen] = useState(false);
   const [isScannerPaused, setIsScannerPaused] = useState<boolean>(scannerService.isPaused());
 
   useEffect(() => {
@@ -126,27 +124,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       })
       .catch(() => {});
 
-    const checkHardware = () => {
-      fetch('/api/hardware/printer/status')
-        .then(res => res.json())
-        .then(d => setPrinterConnected(!!d?.connected))
-        .catch(() => setPrinterConnected(false));
-
-      fetch('/api/hardware/drawer/status')
-        .then(res => res.json())
-        .then(d => setDrawerConnected(!!d?.connected))
-        .catch(() => setDrawerConnected(false));
-
-      fetch('/api/hardware/scanner/status')
-        .then(res => res.json())
-        .then(d => setScannerHardwareConnected(!!d?.connected))
-        .catch(() => setScannerHardwareConnected(false));
-
-      setIsScannerPaused(scannerService.isPaused());
-    };
-
-    checkHardware();
-    const interval = setInterval(checkHardware, 8000);
+    const interval = setInterval(() => setIsScannerPaused(scannerService.isPaused()), 8000);
     return () => clearInterval(interval);
   }, []);
 
@@ -209,22 +187,10 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   const [showImages, setShowImages] = useState<boolean>(() => {
     return localStorage.getItem('jazira_pos_show_images') !== 'false';
   });
-  const [simplePosMode, setSimplePosMode] = useState<boolean>(() => {
-    return localStorage.getItem('jazira_simple_pos_mode') === 'true';
-  });
-
   const toggleShowImages = () => {
     setShowImages(prev => {
       const next = !prev;
       localStorage.setItem('jazira_pos_show_images', String(next));
-      return next;
-    });
-  };
-
-  const toggleSimplePosMode = () => {
-    setSimplePosMode(prev => {
-      const next = !prev;
-      localStorage.setItem('jazira_simple_pos_mode', String(next));
       return next;
     });
   };
@@ -284,9 +250,6 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   const negativeStockNotification = lastSaleNotification?.negativeStockItems || [];
 
   // Live scale weight & stability
-  const [scaleNetWeight, setScaleNetWeight] = useState<number>(0.000);
-  const [isScaleStable, setIsScaleStable] = useState<boolean>(true);
-
   useEffect(() => {
     if (lastSaleNotification) {
       const timer = setTimeout(() => setLastSaleNotification(null), 6000);
@@ -528,7 +491,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       } else if (e.key === 'F5') {
         e.preventDefault();
         setIsRefundOpen(true);
-      } else if (e.key === 'F6' && isModuleEnabled('bookshop')) {
+      } else if (e.key === 'F6' && capabilities.bookshop) {
         e.preventDefault();
         setIsQuickCopyOpen(true);
       } else if (e.key === 'F7') {
@@ -819,17 +782,6 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         </div>
       )}
 
-      {/* TOP HARDWARE & FUNCTIONAL SHORTCUTS RIBBON (OmniPOS Hypermarket Model) */}
-      <DesktopHardwareRibbon
-        isScaleStable={isScaleStable}
-        scaleNetWeight={scaleNetWeight}
-        scannerHardwareConnected={Boolean(scannerHardwareConnected)}
-        isScannerPaused={isScannerPaused}
-        printerConnected={Boolean(printerConnected)}
-        drawerConnected={Boolean(drawerConnected)}
-        onPopDrawer={onPopDrawer}
-      />
-
       {/* MAIN TWO-COLUMN BODY */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* LEFT COLUMN: Products Browser (60% width) */}
@@ -838,28 +790,24 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
           searchQuery={searchQuery}
           onSearchChange={setSearchQuery}
           onSearchKeyDown={handleSearchKeyDown}
-          scannerHardwareConnected={Boolean(scannerHardwareConnected)}
+          scannerHardwareConnected={hardware.scannerConnected}
           isScannerPaused={isScannerPaused}
-          simplePosMode={simplePosMode}
-          onToggleSimpleMode={toggleSimplePosMode}
           showImages={showImages}
           onToggleImages={toggleShowImages}
-          bookshopEnabled={isModuleEnabled('bookshop')}
+          capabilities={capabilities}
           onOpenCamera={() => setIsCameraOpen(true)}
           onOpenPriceLookup={() => setIsPriceLookupOpen(true)}
           onOpenCopies={() => setIsQuickCopyOpen(true)}
           onOpenPacks={() => setIsSchoolBundleOpen(true)}
           onOpenQuickAdd={() => setIsQuickAddOpen(true)}
           onOpenRefunds={() => setIsRefundOpen(true)}
+          onOpenHardware={() => setIsHardwareOpen(true)}
+          onRefreshData={onRefreshData}
           categories={categories}
           selectedCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
           familyGroups={familyGroups}
           onSelectFamily={handleFamilyTileClick}
-          drawerConnected={Boolean(drawerConnected)}
-          printerConnected={Boolean(printerConnected)}
-          onPopDrawer={onPopDrawer}
-          onRefreshData={onRefreshData}
         />
 
       {/* RIGHT COLUMN: Persistent Cart & Terminal (40% width) */}
@@ -869,7 +817,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         products={products}
         selectedCustomer={selectedCustomer}
         heldCartCount={heldCartCount}
-        manufacturingEnabled={isModuleEnabled('manufacturing')}
+        manufacturingEnabled={capabilities.manufacturing}
         onOpenContainerTransactions={() => setIsContainerTxOpen(true)}
         onHoldCart={handleHoldCart}
         onOpenHeldCarts={() => setIsHeldCartsModalOpen(true)}
@@ -947,7 +895,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         onAddItem={item => setCart(prev => [...prev, item])}
       />
 
-      {isModuleEnabled('bookshop') && (
+      {capabilities.bookshop && (
         <QuickCopyModal
           isOpen={isQuickCopyOpen}
           onClose={() => setIsQuickCopyOpen(false)}
@@ -1064,6 +1012,12 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         families={families}
         customer={selectedCustomer}
         onAddToCart={handleAddToCartFromLookup}
+      />
+
+      <HardwareStatusModal
+        isOpen={isHardwareOpen}
+        onClose={() => setIsHardwareOpen(false)}
+        hardware={hardware}
       />
     </div>
   );

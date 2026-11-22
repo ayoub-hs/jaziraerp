@@ -18,16 +18,17 @@ import type {
   PackSize,
   NegativeStockItem
 } from '../../types/index.js';
-import { calculateCartTotals, getProductPackPrice, calculateContainersNeeded, recalculateCartForCustomer, getPriceSourceLabel } from '../../utils/cart.js';
+import { calculateCartTotals, getProductPackPrice, recalculateCartForCustomer } from '../../utils/cart.js';
 import { filterPosProducts, groupPosFamilies } from '../../utils/posCatalog.js';
-import { PosCategoryTabs } from '../pos/catalog/PosCategoryTabs.js';
-import { PosFamilyTile } from '../pos/catalog/PosFamilyTile.js';
 import { MobileCatalog } from './MobileCatalog.js';
 import { MobileCartDrawer } from './MobileCartDrawer.js';
 import { MobileLookupTab } from './MobileLookupTab.js';
 import { MobileQuickEditTab } from './MobileQuickEditTab.js';
 import { MobileCustomersTab } from './MobileCustomersTab.js';
 import { useHeldCarts } from '../../hooks/pos/useHeldCarts.js';
+import { useHardwareStatus } from '../../hooks/pos/useHardwareStatus.js';
+import { usePosCapabilities } from '../../hooks/pos/usePosCapabilities.js';
+import { HardwareStatusModal } from '../pos/HardwareStatusModal.js';
 import { usePosScanner } from '../../hooks/pos/usePosScanner.js';
 import {
   addProductToCartLine,
@@ -55,11 +56,8 @@ import { usePersistentCart } from '../../hooks/usePersistentCart.js';
 import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { syncManager } from '../../services/syncManager.js';
 import { clientDb } from '../../db/clientDb.js';
-import { BufferedNumberInput } from '../shared/BufferedNumberInput.js';
-import { NumericInput } from '../shared/NumericInput.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { isFetchNetworkError } from '../../utils/networkError.js';
-import { isModuleEnabled } from '../../services/modules.js';
 
 interface MobileRegisterProps {
   products: Product[];
@@ -69,6 +67,7 @@ interface MobileRegisterProps {
   activeSession: RegisterSession | null;
   onOpenSessionModal?: () => void;
   onRefreshData: () => void;
+  onPopDrawer?: () => void;
   onProcessSale: (saleData: any) => Promise<{
     sale_id: string;
     receipt_number: string;
@@ -87,6 +86,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   activeSession,
   onOpenSessionModal,
   onRefreshData,
+  onPopDrawer,
   onProcessSale,
   onPrintReceipt,
   onPrintInvoice,
@@ -95,6 +95,9 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
   const customerPaymentKey = useRequestKey();
   const containerTxnKey = useRequestKey();
   const [activeTab, setActiveTab] = useState<'REGISTER' | 'LOOKUP' | 'QUICK_EDIT' | 'CUSTOMERS'>('REGISTER');
+  const capabilities = usePosCapabilities();
+  const hardware = useHardwareStatus(onPopDrawer);
+  const [isHardwareOpen, setIsHardwareOpen] = useState(false);
 
   // Cart & Customer state. The draft survives a view switch and a reload for
   // the same register session.
@@ -726,11 +729,14 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             setCameraMode('REGISTER');
             setIsCameraOpen(true);
           }}
-          bookshopEnabled={isModuleEnabled('bookshop')}
+          capabilities={capabilities}
+          onOpenPriceLookup={() => setActiveTab('LOOKUP')}
           onOpenCopies={() => setIsQuickCopyOpen(true)}
           onOpenPacks={() => setIsSchoolBundleOpen(true)}
           onOpenQuickAdd={() => setIsQuickAddOpen(true)}
           onOpenRefunds={() => setIsRefundOpen(true)}
+          onOpenHardware={() => setIsHardwareOpen(true)}
+          onRefreshData={onRefreshData}
           customers={customers}
           selectedCustomer={selectedCustomer}
           onSelectCustomer={setSelectedCustomer}
@@ -797,7 +803,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           search={custSearch}
           onSearchChange={setCustSearch}
           onCreateCustomer={() => setIsCreateCustomerOpen(true)}
-          manufacturingEnabled={isModuleEnabled('manufacturing')}
+          manufacturingEnabled={capabilities.manufacturing}
           selectedCustomerDetails={selectedCustDetails}
           paymentAmount={paymentAmount}
           onPaymentAmountChange={(customer, amount) => {
@@ -1003,7 +1009,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
       />
 
       {/* Quick Photocopies & Prints */}
-      {isModuleEnabled('bookshop') && (
+      {capabilities.bookshop && (
         <QuickCopyModal
           isOpen={isQuickCopyOpen}
           onClose={() => setIsQuickCopyOpen(false)}
@@ -1099,6 +1105,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           <span className="text-xs">Clients</span>
         </button>
       </nav>
+
+      <HardwareStatusModal
+        isOpen={isHardwareOpen}
+        onClose={() => setIsHardwareOpen(false)}
+        hardware={hardware}
+      />
     </div>
   );
 };

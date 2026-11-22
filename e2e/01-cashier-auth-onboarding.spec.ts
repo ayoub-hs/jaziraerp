@@ -9,8 +9,9 @@ test.describe('Cashier Authentication & Onboarding Lifecycle', () => {
   });
 
   test('User can switch cashiers, set up a new PIN on the fly, and authenticate', async ({ page }) => {
-    // 1. Locate the cashier switch button in the header
-    const cashierBtn = page.locator('button[title*="Changer de caissier"]').first();
+    // 1. Open the header menu, then the cashier switch.
+    await page.getByRole('button', { name: 'Menu' }).click();
+    const cashierBtn = page.locator('button[title*="Changer de caissier"]:visible').first();
     await expect(cashierBtn).toBeVisible({ timeout: 10000 });
     await cashierBtn.click();
 

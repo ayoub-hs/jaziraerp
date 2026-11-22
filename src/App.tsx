@@ -51,11 +51,12 @@ import {
 } from './utils/backofficeRoute.js';
 
 export default function App() {
-  const [currentView, setCurrentView] = useState<'DESKTOP_POS' | 'MOBILE_REGISTER' | 'BACKOFFICE'>(() => {
-    if (typeof window !== 'undefined') {
-      if (isBackofficePath(window.location.pathname)) return 'BACKOFFICE';
-      if (window.innerWidth < 768) return 'MOBILE_REGISTER';
-    }
+  const [workspace, setWorkspace] = useState<'POS' | 'BACKOFFICE'>(() => {
+    if (typeof window !== 'undefined' && isBackofficePath(window.location.pathname)) return 'BACKOFFICE';
+    return 'POS';
+  });
+  const [posLayout, setPosLayout] = useState<'DESKTOP_POS' | 'MOBILE_REGISTER'>(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) return 'MOBILE_REGISTER';
     return 'DESKTOP_POS';
   });
   const [activeSession, setActiveSession] = useState<RegisterSession | null>(null);
@@ -98,32 +99,35 @@ export default function App() {
   const prevSyncStateRef = useRef<SyncState>('ONLINE_SYNCED');
 
   /**
-   * View navigation owns the URL: the POS stays at "/", the back-office uses
-   * /backoffice/<tab> deep links. One SPA, no separate /pos or /mobile route.
+   * Workspace navigation owns the URL: the POS stays at "/", the back-office
+   * uses /backoffice/<tab> deep links. Desktop vs compact is a layout, not a
+   * workspace: it follows the viewport and never changes the URL.
    */
-  const selectView = (view: 'DESKTOP_POS' | 'MOBILE_REGISTER' | 'BACKOFFICE') => {
-    setCurrentView(view);
+  const selectWorkspace = (next: 'POS' | 'BACKOFFICE') => {
+    setWorkspace(next);
     if (typeof window === 'undefined' || !window.history?.pushState) return;
-    const nextPath = view === 'BACKOFFICE'
+    const nextPath = next === 'BACKOFFICE'
       ? (readBackofficeTabFromPath(window.location.pathname) ? window.location.pathname : backofficeTabPath('CATALOG'))
       : '/';
     if (window.location.pathname !== nextPath) {
-      window.history.pushState({ view }, '', nextPath);
+      window.history.pushState({ workspace: next }, '', nextPath);
     }
   };
 
-  // Browser back/forward: a back-office path restores the back-office view; a
-  // POS path restores the responsive POS view.
+  // The POS shell is chosen from the viewport, never from a header tab.
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 767px)');
+    const syncLayout = () => setPosLayout(media.matches ? 'MOBILE_REGISTER' : 'DESKTOP_POS');
+    syncLayout();
+    media.addEventListener('change', syncLayout);
+    return () => media.removeEventListener('change', syncLayout);
+  }, []);
+
+  // Browser back/forward: a back-office path restores the back-office; a POS
+  // path restores the responsive POS workspace.
   useEffect(() => {
     const onPopState = () => {
-      if (isBackofficePath(window.location.pathname)) {
-        setCurrentView('BACKOFFICE');
-      } else {
-        setCurrentView(prev => {
-          if (prev !== 'BACKOFFICE') return prev;
-          return window.innerWidth < 768 ? 'MOBILE_REGISTER' : 'DESKTOP_POS';
-        });
-      }
+      setWorkspace(isBackofficePath(window.location.pathname) ? 'BACKOFFICE' : 'POS');
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -162,12 +166,12 @@ export default function App() {
   // Cashier identity gate: POS needs a cashier-bound session. Backoffice may
   // stay on an ADMIN session; switching to the POS re-checks.
   useEffect(() => {
-    if (isLocked || currentView === 'BACKOFFICE') {
+    if (isLocked || workspace === 'BACKOFFICE') {
       setNeedsCashierIdentity(false);
       return;
     }
     setNeedsCashierIdentity(!getCashierSession());
-  }, [isLocked, currentView]);
+  }, [isLocked, workspace]);
 
   // Initial load
   useEffect(() => {
@@ -272,17 +276,13 @@ export default function App() {
               const updated = allOpen.find(s => s.id === prev.id);
               return updated || prev;
             }
-            const preferredName = currentView === 'MOBILE_REGISTER' ? 'Mobile Register' : 'Countertop';
-            const match = allOpen.find(s => s.counter_name === preferredName);
-            return match || sess;
+            return sess;
           });
         } catch {
           warnings.push('session courante');
         }
       } else if (allOpen.length > 0) {
-        const preferredName = currentView === 'MOBILE_REGISTER' ? 'Mobile Register' : 'Countertop';
-        const match = allOpen.find(s => s.counter_name === preferredName);
-        setActiveSession(match || allOpen[0]);
+        setActiveSession(allOpen[0]);
       } else {
         setActiveSession(null);
       }
@@ -354,24 +354,12 @@ export default function App() {
         const openLocal = localSessions.filter(s => s.status === 'OPEN');
         if (openLocal.length > 0) {
           setOpenSessions(openLocal as any);
-          const preferredName = currentView === 'MOBILE_REGISTER' ? 'Mobile Register' : 'Countertop';
-          const match = openLocal.find(s => s.counter_name === preferredName);
-          setActiveSession((match || openLocal[0]) as any);
+          setActiveSession(openLocal[0] as any);
         }
       }
     }
   };
 
-  // Align active register session with current view if multiple registers are open
-  useEffect(() => {
-    if (openSessions.length > 1) {
-      const preferredName = currentView === 'MOBILE_REGISTER' ? 'Mobile Register' : 'Countertop';
-      const match = openSessions.find(s => s.counter_name === preferredName);
-      if (match && activeSession?.id !== match.id) {
-        setActiveSession(match);
-      }
-    }
-  }, [currentView, openSessions]);
 
   // Keep screen awake natively only while a register session is open
   useEffect(() => {
@@ -418,14 +406,14 @@ export default function App() {
       setPrintDeliveryNoteSaleId(null);
       return true;
     }
-    if (currentView === 'BACKOFFICE') {
-      selectView('MOBILE_REGISTER');
+    if (workspace === 'BACKOFFICE') {
+      selectWorkspace('POS');
       return true;
     }
     return false;
-  }, currentView === 'BACKOFFICE' || isSessionModalOpen || isCashMovementOpen || Boolean(printReceiptSaleId) || Boolean(printInvoiceSaleId) || Boolean(printDeliveryNoteSaleId));
+  }, workspace === 'BACKOFFICE' || isSessionModalOpen || isCashMovementOpen || Boolean(printReceiptSaleId) || Boolean(printInvoiceSaleId) || Boolean(printDeliveryNoteSaleId));
 
-  const triggerDrawerIfCash = (cashPaid: number, sourceView = currentView) => {
+  const triggerDrawerIfCash = (cashPaid: number, sourceView = posLayout) => {
     if (cashPaid > 0) {
       // ONLY trigger physical countertop cash drawer if sale originated from Desktop Countertop POS
       if (sourceView === 'DESKTOP_POS') {
@@ -483,7 +471,7 @@ export default function App() {
       } catch (networkErr: any) {
         console.warn('Network error during sale, falling back to offline outbox queue:', networkErr);
         const tempId = await syncManager.queueOfflineSale(fullPayload, clientRequestId);
-        triggerDrawerIfCash(Number(fullPayload.cash_paid || 0), currentView);
+        triggerDrawerIfCash(Number(fullPayload.cash_paid || 0), posLayout);
         return {
           sale_id: tempId,
           receipt_number: 'REC-OFFLINE-' + tempId.slice(5, 13).toUpperCase()
@@ -502,7 +490,7 @@ export default function App() {
       }
 
       const data = await res.json();
-      triggerDrawerIfCash(Number(fullPayload.cash_paid || 0), currentView);
+      triggerDrawerIfCash(Number(fullPayload.cash_paid || 0), posLayout);
       return {
         sale_id: data.sale_id || data.id,
         receipt_number: data.receipt_number,
@@ -511,7 +499,7 @@ export default function App() {
     } else {
       // Offline mode: queue in IndexedDB
       const tempId = await syncManager.queueOfflineSale(fullPayload, clientRequestId);
-      triggerDrawerIfCash(Number(fullPayload.cash_paid || 0), currentView);
+      triggerDrawerIfCash(Number(fullPayload.cash_paid || 0), posLayout);
       return {
         sale_id: tempId,
         receipt_number: 'REC-OFFLINE-' + tempId.slice(5, 13).toUpperCase()
@@ -545,7 +533,7 @@ export default function App() {
     isShopInfoLoaded &&
     !needsModuleSetup &&
     !isLocked &&
-    currentView !== 'BACKOFFICE' &&
+    workspace !== 'BACKOFFICE' &&
     needsCashierIdentity;
 
   return (
@@ -591,8 +579,8 @@ export default function App() {
       )}
       {/* Shared App Header */}
       <Header
-        currentView={currentView}
-        onSelectView={selectView}
+        workspace={workspace}
+        onSelectWorkspace={selectWorkspace}
         activeSession={activeSession}
         currentCashier={currentCashier}
         onOpenCashierSwitch={() => setIsCashierSwitchOpen(true)}
@@ -602,7 +590,6 @@ export default function App() {
         pendingSyncCount={pendingSyncCount}
         reviewSyncCount={reviewSyncCount}
         onManualSync={handleManualSync}
-        onPopDrawer={handlePopDrawer}
         onOpenCashMovement={() => setIsCashMovementOpen(true)}
         onOpenSessionModal={() => {
           setSessionModalMode('OPEN');
@@ -617,8 +604,8 @@ export default function App() {
 
       {/* Main View Area */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
-        <AppErrorBoundary variant="view" resetKey={currentView}>
-          {currentView === 'DESKTOP_POS' && (
+        <AppErrorBoundary variant="view" resetKey={`${workspace}:${posLayout}`}>
+          {workspace === 'POS' && posLayout === 'DESKTOP_POS' && (
             <React.Suspense
               fallback={
                 <div className="flex-1 min-h-0 flex items-center justify-center bg-surface">
@@ -646,7 +633,7 @@ export default function App() {
             </React.Suspense>
           )}
 
-          {currentView === 'MOBILE_REGISTER' && (
+          {workspace === 'POS' && posLayout === 'MOBILE_REGISTER' && (
             <React.Suspense
               fallback={
                 <div className="flex-1 min-h-0 flex items-center justify-center bg-surface">
@@ -665,6 +652,7 @@ export default function App() {
                 setIsSessionModalOpen(true);
               }}
               onRefreshData={loadAllData}
+              onPopDrawer={handlePopDrawer}
               onProcessSale={handleProcessSale}
               onPrintReceipt={saleId => setPrintReceiptSaleId(saleId)}
               onPrintInvoice={saleId => setPrintInvoiceSaleId(saleId)}
@@ -673,7 +661,7 @@ export default function App() {
             </React.Suspense>
           )}
 
-        {currentView === 'BACKOFFICE' && (
+        {workspace === 'BACKOFFICE' && (
           <React.Suspense
             fallback={
               <div className="flex-1 min-h-0 flex items-center justify-center bg-surface p-6">
@@ -725,7 +713,7 @@ export default function App() {
         mode={sessionModalMode}
         activeSession={activeSession}
         onSessionUpdated={loadAllData}
-        currentView={currentView}
+        currentView={posLayout}
         onSelectSession={sess => {
           setActiveSession(sess);
           loadAllData();

@@ -3,15 +3,27 @@ import React, { createRef } from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { DesktopCatalog } from './DesktopCatalog.js';
+import type { PosCapabilities } from '../../hooks/pos/usePosCapabilities.js';
 
-function renderCatalog(overrides: Partial<React.ComponentProps<typeof DesktopCatalog>> = {}) {
+const allCapabilities: PosCapabilities = {
+  bookshop: true,
+  manufacturing: true,
+  reseller: true,
+  commercialPaper: true
+};
+
+function renderCatalog(
+  overrides: Partial<React.ComponentProps<typeof DesktopCatalog>> = {},
+  capabilities: PosCapabilities = allCapabilities
+) {
   const handlers = {
     onOpenCamera: vi.fn(),
     onOpenPriceLookup: vi.fn(),
     onOpenCopies: vi.fn(),
     onOpenPacks: vi.fn(),
     onOpenQuickAdd: vi.fn(),
-    onOpenRefunds: vi.fn()
+    onOpenRefunds: vi.fn(),
+    onOpenHardware: vi.fn()
   };
 
   render(
@@ -22,26 +34,22 @@ function renderCatalog(overrides: Partial<React.ComponentProps<typeof DesktopCat
       onSearchKeyDown={vi.fn()}
       scannerHardwareConnected={false}
       isScannerPaused={false}
-      simplePosMode={false}
-      onToggleSimpleMode={vi.fn()}
       showImages={false}
       onToggleImages={vi.fn()}
-      bookshopEnabled={true}
+      capabilities={capabilities}
       onOpenCamera={handlers.onOpenCamera}
       onOpenPriceLookup={handlers.onOpenPriceLookup}
       onOpenCopies={handlers.onOpenCopies}
       onOpenPacks={handlers.onOpenPacks}
       onOpenQuickAdd={handlers.onOpenQuickAdd}
       onOpenRefunds={handlers.onOpenRefunds}
+      onOpenHardware={handlers.onOpenHardware}
+      onRefreshData={vi.fn()}
       categories={['ALL']}
       selectedCategory="ALL"
       onSelectCategory={vi.fn()}
       familyGroups={[]}
       onSelectFamily={vi.fn()}
-      drawerConnected={false}
-      printerConnected={false}
-      onPopDrawer={vi.fn()}
-      onRefreshData={vi.fn()}
       {...overrides}
     />
   );
@@ -53,8 +61,8 @@ describe('DesktopCatalog toolbar', () => {
   it('keeps search, quick-add and the Outils trigger visible, with secondary actions collapsed', () => {
     renderCatalog();
 
-    expect(screen.getByPlaceholderText(/Rechercher des produits/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Ajout Rapide/ })).toBeTruthy();
+    expect(screen.getByPlaceholderText(/Rechercher ou scanner/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Ajout rapide/i })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Outils/ })).toBeTruthy();
 
     expect(screen.queryByRole('menuitem', { name: /Caméra/ })).toBeNull();
@@ -70,9 +78,19 @@ describe('DesktopCatalog toolbar', () => {
     expect(screen.getByRole('menuitem', { name: /Vérifier prix & stock/ })).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: /Copies & tirages/ })).toBeTruthy();
     expect(screen.getByRole('menuitem', { name: /Packs & lots/ })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: /Périphériques/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('menuitem', { name: /Retours & remboursements/ }));
     expect(handlers.onOpenRefunds).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('menuitem', { name: /Retours/ })).toBeNull();
+  });
+
+  it('omits bookshop copies but keeps core packs when the module is off', () => {
+    renderCatalog({}, { ...allCapabilities, bookshop: false });
+
+    fireEvent.click(screen.getByRole('button', { name: /Outils/ }));
+
+    expect(screen.queryByRole('menuitem', { name: /Copies & tirages/ })).toBeNull();
+    expect(screen.getByRole('menuitem', { name: /Packs & lots/ })).toBeTruthy();
   });
 });

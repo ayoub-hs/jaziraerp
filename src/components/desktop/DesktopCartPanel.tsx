@@ -141,11 +141,13 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="px-2.5 py-1 rounded-lg bg-surface-container-high font-headline text-xs font-bold text-primary border border-surface-container-highest">
-            #{activeSession?.session_number?.slice(-4) || '1084'}
+            {activeSession ? `#${activeSession.session_number.slice(-4)}` : 'Hors session'}
           </span>
           <div className="flex flex-col">
-            <span className="font-bold text-xs text-on-surface">Vente Comptoir</span>
-            <span className="text-pos-badge text-on-surface-variant">Ticket direct • Caisse</span>
+            <span className="font-bold text-xs text-on-surface">Ticket en cours</span>
+            <span className="text-pos-badge text-on-surface-variant truncate max-w-[180px]">
+              {activeSession ? activeSession.counter_name : 'Aucune caisse ouverte'}
+            </span>
           </div>
         </div>
 
@@ -159,7 +161,7 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
               title="Consignes (prêts & retours)"
             >
               <Box className="w-3.5 h-3.5 text-tertiary" />
-              <span className="hidden 2xl:inline">Consignes</span>
+              <span className="sr-only">Consignes</span>
             </button>
           )}
           {cart.length > 0 && (
@@ -171,7 +173,7 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
               title="Mettre ce panier en attente pour servir un autre client"
             >
               <PauseCircle className="w-3.5 h-3.5 text-tertiary" />
-              <span className="hidden 2xl:inline">En attente</span>
+              <span className="sr-only">En attente</span>
             </button>
           )}
           <button
@@ -296,6 +298,7 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
     </div>
 
     {/* Totals & Checkout Box */}
+    {cart.length > 0 && (
     <div className="p-3.5 border-t border-surface-container-high bg-surface-container-lowest space-y-2 shrink-0">
       <DesktopCartTotals
         totals={totals}
@@ -331,5 +334,6 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
         onOpenSessionModal={onOpenSessionModal}
       />
     </div>
+    )}
   </div>
 );

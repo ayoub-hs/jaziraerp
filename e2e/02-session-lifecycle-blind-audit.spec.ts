@@ -7,8 +7,9 @@ test.describe('Register Session Lifecycle & Blind Audit Invariants', () => {
   });
 
   test('Open session, test blind cash count invariant, and inspect Z-Report', async ({ page }) => {
-    // 1. Locate and click Clôturer button in header
-    const closeBtn = page.getByRole('button', { name: 'Clôturer' });
+    // 1. Open the header menu, then close the session.
+    await page.getByRole('button', { name: 'Menu' }).click();
+    const closeBtn = page.getByRole('menuitem', { name: /Clôturer la caisse/ });
     await expect(closeBtn).toBeVisible({ timeout: 15000 });
     await closeBtn.click();
 
