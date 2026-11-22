@@ -13,7 +13,6 @@ import type {
 import { calculateCartTotals, buildPaymentPayload, getProductPackPrice, recalculateCartForCustomer } from '../../utils/cart.js';
 import { filterPosProducts, groupPosFamilies } from '../../utils/posCatalog.js';
 import { DesktopCartLine } from './DesktopCartLine.js';
-import { DesktopInlineTender } from './DesktopInlineTender.js';
 import { DesktopCartTotals } from './DesktopCartTotals.js';
 import { DesktopCatalog } from './DesktopCatalog.js';
 import { DesktopCartPanel } from './DesktopCartPanel.js';
@@ -32,7 +31,7 @@ import {
   updateCartItemUnitPrice
 } from '../../utils/posCart.js';
 import { buildSaleRequestPayload } from '../../utils/saleRequest.js';
-import { formatMoney, roundMoney, sanitizeNumericInput } from '../../utils/formatters.js';
+import { formatMoney, sanitizeNumericInput } from '../../utils/formatters.js';
 import { playBeep, playErrorBeep, vibrateError } from '../../utils/audio.js';
 import { QuickAddModal } from '../shared/QuickAddModal.js';
 import { QuickCopyModal } from '../shared/QuickCopyModal.js';
@@ -46,8 +45,6 @@ import { HeldCartsModal } from '../shared/HeldCartsModal.js';
 import { QuickPriceLookupModal } from '../shared/QuickPriceLookupModal.js';
 import type { HeldCart, PriceDiscrepancy } from '../../services/heldCartsService.js';
 import { scannerService } from '../../services/hardware/scanner.js';
-import { getEnabledPaymentMethods } from '../../services/paymentMethods.js';
-import type { PaymentMethod } from '../../../shared/paymentMethods.js';
 
 import { usePersistentCart } from '../../hooks/usePersistentCart.js';
 import { validateBarcode } from '../../utils/barcodeValidator.js';
@@ -225,19 +222,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   const customerDropdownRef = useRef<HTMLDivElement>(null);
   const customerSearchInputRef = useRef<HTMLInputElement>(null);
 
-  // Inline Fast Checkout State (OmniPOS Hypermarket Model)
-  const [inlinePaymentMode, setInlinePaymentMode] = useState<'CASH' | 'CARD' | 'CREDIT'>('CASH');
-  const enabledPaymentMethods = getEnabledPaymentMethods();
-  const paymentMethodsKey = enabledPaymentMethods.join('|');
-  const hasPaymentMethod = (method: PaymentMethod) => enabledPaymentMethods.includes(method);
-  const hasExtendedTender = (['CHECK', 'TRAITE', 'TRANSFER', 'WALLET'] as const).some(hasPaymentMethod);
-
-  useEffect(() => {
-    if (inlinePaymentMode !== 'CASH' && !hasPaymentMethod(inlinePaymentMode)) {
-      setInlinePaymentMode('CASH');
-    }
-  }, [inlinePaymentMode, paymentMethodsKey]);
-  const [cashTenderedInput, setCashTenderedInput] = useState<string>('');
+  // Desktop checkout: one fast exact-cash path, one detailed modal path.
   const [isDirectSubmitting, setIsDirectSubmitting] = useState<boolean>(false);
   const isDirectSubmittingRef = useRef<boolean>(false);
   const [lastSaleNotification, setLastSaleNotification] = useState<{
@@ -292,74 +277,9 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       ? String(Math.round(rawVatPercent))
       : rawVatPercent.toFixed(2);
 
-  const effectiveTendered = cashTenderedInput.trim() !== '' ? (parseFloat(cashTenderedInput) || 0) : totals.totalTTC;
-  const liveChangeDue = Math.max(0, roundMoney(effectiveTendered - totals.totalTTC));
-  const liveRemainingDue = Math.max(0, roundMoney(totals.totalTTC - effectiveTendered));
-
-  const quickCashOptions = useMemo(() => {
-    if (totals.totalTTC <= 0) return [];
-    const total = totals.totalTTC;
-    const options: { label: string; amount: number; change: number }[] = [];
-
-    // 1. Exact
-    options.push({
-      label: `Exact (${formatMoney(total)})`,
-      amount: total,
-      change: 0
-    });
-
-    // 2. Next whole Dinar if fractional
-    const ceilDinar = Math.ceil(total);
-    if (ceilDinar > total && ceilDinar <= total + 1) {
-      options.push({
-        label: `${ceilDinar.toFixed(3)} DT`,
-        amount: ceilDinar,
-        change: roundMoney(ceilDinar - total)
-      });
-    }
-
-    // 3. Next 5 Dinar step
-    const next5 = Math.ceil(total / 5) * 5;
-    if (next5 > total && !options.some(o => Math.abs(o.amount - next5) < 0.001)) {
-      options.push({
-        label: `${next5.toFixed(3)} DT`,
-        amount: next5,
-        change: roundMoney(next5 - total)
-      });
-    }
-
-    // 4. Next 10 Dinar step
-    const next10 = Math.ceil(total / 10) * 10;
-    if (next10 > total && !options.some(o => Math.abs(o.amount - next10) < 0.001) && options.length < 4) {
-      options.push({
-        label: `${next10.toFixed(3)} DT`,
-        amount: next10,
-        change: roundMoney(next10 - total)
-      });
-    }
-
-    // Common banknotes: 20, 50, 100
-    const notes = [20, 50, 100];
-    for (const n of notes) {
-      if (n > total && !options.some(o => Math.abs(o.amount - n) < 0.001) && options.length < 4) {
-        options.push({
-          label: `${n}.000 DT`,
-          amount: n,
-          change: roundMoney(n - total)
-        });
-      }
-    }
-
-    return options.slice(0, 4);
-  }, [totals.totalTTC]);
-
-  const handleDirectValidateSale = async () => {
+  const handleFastCashCheckout = async () => {
     if (isDirectSubmittingRef.current) return;
     if (cart.length === 0) return;
-    if (inlinePaymentMode !== 'CASH' && !hasPaymentMethod(inlinePaymentMode)) {
-      setInlinePaymentMode('CASH');
-      return;
-    }
 
     if (!activeSession || activeSession.status !== 'OPEN') {
       if (onOpenSessionModal) onOpenSessionModal();
@@ -367,32 +287,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     }
 
     const total = totals.totalTTC;
-    let tenderPayload: any;
-
-    if (inlinePaymentMode === 'CASH') {
-      const cashGiven = cashTenderedInput.trim() !== '' ? (parseFloat(cashTenderedInput) || 0) : total;
-      if (cashGiven < total) {
-        setScanAlert({
-          type: 'error',
-          message: `Montant espèces insuffisant : ${formatMoney(cashGiven)} reçu pour un total de ${formatMoney(total)}.`
-        });
-        playErrorBeep();
-        return;
-      }
-      tenderPayload = buildPaymentPayload(total, cashGiven, 0, 0);
-    } else if (inlinePaymentMode === 'CARD') {
-      tenderPayload = buildPaymentPayload(total, 0, 0, 0, 0, total);
-    } else if (inlinePaymentMode === 'CREDIT') {
-      if (!selectedCustomer) {
-        setScanAlert({
-          type: 'error',
-          message: 'Veuillez sélectionner un client avec compte avant de valider une vente à crédit.'
-        });
-        playErrorBeep();
-        return;
-      }
-      tenderPayload = buildPaymentPayload(total, 0, 0, total);
-    }
+    const tenderPayload = buildPaymentPayload(total, total, 0, 0);
 
     isDirectSubmittingRef.current = true;
     setIsDirectSubmitting(true);
@@ -409,30 +304,22 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       const result = await onProcessSale(salePayload);
       if (result) {
         playBeep();
-        const change = Math.max(0, roundMoney((tenderPayload.cash_tendered || 0) - total));
 
-        // Auto pop cash drawer if cash
-        if (tenderPayload.cash_paid > 0) {
-          onPopDrawer();
-        }
-
-        // Print receipt
+        // Exact cash always opens the drawer and prints a receipt.
+        onPopDrawer();
         onPrintReceipt(result.sale_id);
 
-        // Notify cashier of completion with clear change
         setLastSaleNotification({
           receiptNumber: result.receipt_number,
           totalTTC: total,
-          changeDue: change,
-          paymentMode: inlinePaymentMode,
+          changeDue: 0,
+          paymentMode: 'CASH',
           negativeStockItems: result.negative_stock_items
         });
 
-        // Clear cart and reset state. The stored draft is cleared synchronously
-        // so a crash right after payment cannot restore an already-sold cart.
+        // Clear cart and the persisted draft synchronously.
         clearCart();
         setSaleDiscountInput('');
-        setCashTenderedInput('');
         setPriceWarning(null);
         onRefreshData();
 
@@ -453,7 +340,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     }
   };
 
-  // Global POS Hotkeys (F1: Search, F2: Quick Add, F3: Price Lookup, F4: Client, F5: Refund, F8: Cash, F9: Card, F12 / Space: Checkout)
+  // Global POS Hotkeys (F1: Search, F2: Quick Add, F3: Price Lookup, F4: Client, F5: Refund, F11: Detailed checkout, F12 / Space: Fast cash)
   useEffect(() => {
     const handlePosHotkeys = (e: KeyboardEvent) => {
       if (
@@ -497,20 +384,6 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       } else if (e.key === 'F7') {
         e.preventDefault();
         setIsSchoolBundleOpen(true);
-      } else if (e.key === 'F8') {
-        e.preventDefault();
-        setInlinePaymentMode('CASH');
-      } else if (e.key === 'F9' && hasPaymentMethod('CARD')) {
-        e.preventDefault();
-        setInlinePaymentMode('CARD');
-      } else if (e.key === 'F10' && hasPaymentMethod('CREDIT')) {
-        e.preventDefault();
-        if (selectedCustomer) {
-          setInlinePaymentMode('CREDIT');
-        } else {
-          setIsCustomerDropdownOpen(true);
-          customerSearchInputRef.current?.focus();
-        }
       } else if (e.key === 'F11') {
         e.preventDefault();
         if (cart.length > 0) {
@@ -518,10 +391,10 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         }
       } else if (e.key === 'F12') {
         e.preventDefault();
-        handleDirectValidateSale();
+        void handleFastCashCheckout();
       } else if ((e.key === ' ' && !isInput) && cart.length > 0) {
         e.preventDefault();
-        handleDirectValidateSale();
+        void handleFastCashCheckout();
       } else if (e.key === '/' && !isInput) {
         e.preventDefault();
         searchInputRef.current?.focus();
@@ -544,9 +417,6 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     isHeldCartsModalOpen,
     isCreateCustomerOpen,
     selectedCustomer,
-    inlinePaymentMode,
-    paymentMethodsKey,
-    cashTenderedInput,
     totals.totalTTC,
     activeSession
   ]);
@@ -863,28 +733,12 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         onUpdateDeliveryFee={handleUpdateDeliveryFee}
         vatPercentLabel={vatPercentLabel}
         isDirectSubmitting={isDirectSubmitting}
-        inlinePaymentMode={inlinePaymentMode}
-        onSelectPaymentMode={setInlinePaymentMode}
-        cardEnabled={hasPaymentMethod('CARD')}
-        creditEnabled={hasPaymentMethod('CREDIT')}
-        extendedTenderEnabled={hasExtendedTender}
-        onRequestCustomer={() => {
-          setIsCustomerDropdownOpen(true);
-          customerSearchInputRef.current?.focus();
-        }}
-        quickCashOptions={quickCashOptions}
-        effectiveTendered={effectiveTendered}
-        liveChangeDue={liveChangeDue}
-        liveRemainingDue={liveRemainingDue}
-        cashTenderedInput={cashTenderedInput}
-        onCashTenderedChange={setCashTenderedInput}
-        onValidate={handleDirectValidateSale}
+        onFastCash={handleFastCashCheckout}
         onOpenCheckout={() => {
-          if (cart.length > 0 && activeSession?.status === 'OPEN') {
+          if (cart.length > 0) {
             setIsCheckoutOpen(true);
           }
         }}
-        onOpenSessionModal={onOpenSessionModal}
       />
       </div>
 

@@ -17,9 +17,6 @@ describe('countertop typography contract', () => {
     expect(cartLine).toContain('text-pos-name font-bold text-on-surface line-clamp-2');
     expect(cartLine).toContain('text-pos-qty font-bold font-mono');
     expect(cartLine).toContain('text-pos-price font-mono font-bold');
-
-    const tender = read('src/components/desktop/DesktopInlineTender.tsx');
-    expect(tender).toContain('text-xl font-mono font-black text-on-surface bg-transparent');
   });
 
   it('keeps checkout amount fields at or above the 2026-10 targets', () => {
@@ -39,7 +36,7 @@ describe('countertop typography contract', () => {
       'src/components/desktop/DesktopCartPanel.tsx',
       'src/components/desktop/DesktopCartLine.tsx',
       'src/components/desktop/DesktopCartTotals.tsx',
-      'src/components/desktop/DesktopInlineTender.tsx',
+      'src/components/desktop/DesktopCheckoutActions.tsx',
       'src/components/shared/checkout/TenderModeTabs.tsx',
       'src/components/shared/checkout/CashTenderSection.tsx',
       'src/components/shared/checkout/CheckTenderSection.tsx',

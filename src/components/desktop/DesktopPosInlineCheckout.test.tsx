@@ -98,12 +98,11 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     vi.restoreAllMocks();
   });
 
-  it('hides disabled non-cash inline tenders', () => {
+  it('offers only fast cash and detailed checkout for a non-empty cart', () => {
     localStorage.setItem('aljazira_shop_info', JSON.stringify({
       shop_name: 'Mon Entreprise',
       modules_configured: '1',
-      enabled_modules: '[]',
-      enabled_payment_methods: JSON.stringify(['CASH'])
+      enabled_modules: '[]'
     }));
 
     render(
@@ -121,17 +120,20 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
       />
     );
 
-    // An empty ticket keeps the payment area hidden and the POS quiet.
-    expect(screen.queryByText(/Espèces \[F8\]/i)).toBeNull();
+    // An empty ticket keeps the checkout actions hidden.
+    expect(screen.queryByRole('button', { name: /Encaisser espèces/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Paiement détaillé/i })).toBeNull();
 
     const searchInput = screen.getByPlaceholderText(/Rechercher ou scanner/i);
     fireEvent.change(searchInput, { target: { value: '619123456789' } });
     fireEvent.keyDown(searchInput, { key: 'Enter' });
 
-    expect(screen.getAllByText(/Espèces \[F8\]/i).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /Encaisser espèces/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Paiement détaillé/i })).toBeTruthy();
     expect(screen.queryByText(/Carte \[F9\]/i)).toBeNull();
     expect(screen.queryByText(/Crédit \[F10\]/i)).toBeNull();
     expect(screen.queryByText(/Chèque\/Traite/i)).toBeNull();
+    expect(screen.queryByText(/Reçu:/i)).toBeNull();
   });
 
   it('keeps hardware status in one Périphériques panel instead of a ribbon', () => {
@@ -162,7 +164,7 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     expect(screen.getByText('Tiroir-caisse')).toBeTruthy();
   });
 
-  it('performs direct cash checkout with tender calculation and receipt printing without opening modal', async () => {
+  it('performs exact fast-cash checkout without opening the checkout modal', async () => {
     const handleProcessSale = vi.fn().mockResolvedValue({
       sale_id: 'sale-hyper-001',
       receipt_number: 'REC-20261108-0001'
@@ -185,30 +187,16 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
       />
     );
 
-    // 1. Scan item into cart (15.000 DT)
     const searchInput = screen.getByPlaceholderText(/Rechercher ou scanner/i) as HTMLInputElement;
     fireEvent.change(searchInput, { target: { value: '619123456789' } });
     fireEvent.keyDown(searchInput, { key: 'Enter' });
 
-    // Verify item is in cart
     expect(screen.getAllByText(/Lessive Liquide 3L/i).length).toBeGreaterThan(0);
-
-    // Verify tax breakdown
     expect(screen.getByText(/Sous-total HT :/i)).toBeTruthy();
     expect(screen.getByText(/TVA \(19%\) :/i)).toBeTruthy();
 
-    // 2. Click tender button "20.000 DT"
-    const tenderBtn20 = screen.getByRole('button', { name: /20\.000 DT/i });
-    fireEvent.click(tenderBtn20);
+    fireEvent.click(screen.getByRole('button', { name: /Encaisser espèces/i }));
 
-    // Verify live change 5.000 is displayed in tender bar
-    expect(screen.getAllByText(/5\.000/).length).toBeGreaterThan(0);
-
-    // 3. Click giant direct validation button
-    const validateBtn = screen.getByRole('button', { name: /Valider & Encaisser/i });
-    fireEvent.click(validateBtn);
-
-    // Wait for sale processing
     await waitFor(() => {
       expect(handleProcessSale).toHaveBeenCalledTimes(1);
     });
@@ -216,69 +204,20 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     const callPayload = handleProcessSale.mock.calls[0][0];
     expect(callPayload.total_ttc).toBe(15.000);
     expect(callPayload.cash_paid).toBe(15.000);
-    expect(callPayload.cash_tendered).toBe(20.000);
+    expect(callPayload.cash_tendered).toBe(15.000);
+    expect(callPayload.card_paid ?? 0).toBe(0);
 
-    // Verify cash drawer and receipt printing
     expect(handlePopDrawer).toHaveBeenCalled();
     expect(handlePrintReceipt).toHaveBeenCalledWith('sale-hyper-001');
 
-    // Verify completion notification with change
     await waitFor(() => {
-      expect(screen.getByText(/Vente #REC-20261108-0001 validée !/i)).toBeTruthy();
-      expect(screen.getByText(/RENDU : 5\.000 DT/i)).toBeTruthy();
+      expect(screen.getByText(/Vente #REC-20261108-0001 validée/i)).toBeTruthy();
     });
-
-    // Verify cart is empty
+    expect(screen.queryByText(/RENDU :/i)).toBeNull();
     expect(screen.getByText(/Le ticket est vide/i)).toBeTruthy();
   });
 
-  it('performs 1-click card (TPE) payment directly when Carte mode is selected', async () => {
-    const handleProcessSale = vi.fn().mockResolvedValue({
-      sale_id: 'sale-card-002',
-      receipt_number: 'REC-20261108-0002'
-    });
-
-    render(
-      <DesktopPos
-        products={dummyProducts}
-        families={[]}
-        customers={[]}
-        containerTypes={[]}
-        activeSession={dummySession}
-        onRefreshData={vi.fn()}
-        onPopDrawer={vi.fn()}
-        onProcessSale={handleProcessSale}
-        onPrintReceipt={vi.fn()}
-        onPrintInvoice={vi.fn()}
-      />
-    );
-
-    // Add item to cart (15.000 DT)
-    const searchInput = screen.getByPlaceholderText(/Rechercher ou scanner/i) as HTMLInputElement;
-    fireEvent.change(searchInput, { target: { value: '619123456789' } });
-    fireEvent.keyDown(searchInput, { key: 'Enter' });
-
-    // Switch to Card mode via button
-    const cardModeBtn = screen.getByRole('button', { name: /Carte \[F9\]/i });
-    fireEvent.click(cardModeBtn);
-
-    expect(screen.getByText(/Terminal TPE \/ Carte Bancaire/i)).toBeTruthy();
-
-    // Validate sale
-    const validateBtn = screen.getByRole('button', { name: /Valider & Encaisser/i });
-    fireEvent.click(validateBtn);
-
-    await waitFor(() => {
-      expect(handleProcessSale).toHaveBeenCalledTimes(1);
-    });
-
-    const callPayload = handleProcessSale.mock.calls[0][0];
-    expect(callPayload.total_ttc).toBe(15.000);
-    expect(callPayload.card_paid).toBe(15.000);
-    expect(callPayload.cash_paid).toBe(0);
-  });
-
-  it('opens CheckoutModal when clicking "Chèque/Traite..." button', async () => {
+  it('opens the detailed CheckoutModal for card, credit, cheque and mixed tenders', async () => {
     render(
       <DesktopPos
         products={dummyProducts}
@@ -299,9 +238,7 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     fireEvent.change(searchInput, { target: { value: '619123456789' } });
     fireEvent.keyDown(searchInput, { key: 'Enter' });
 
-    // Click "Chèque/Traite..."
-    const modalBtn = screen.getByRole('button', { name: /Chèque\/Traite\.\.\./i });
-    fireEvent.click(modalBtn);
+    fireEvent.click(screen.getByRole('button', { name: /Paiement détaillé/i }));
 
     // CheckoutModal should now be open
     await waitFor(() => {

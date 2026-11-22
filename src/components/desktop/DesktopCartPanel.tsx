@@ -6,7 +6,7 @@ import { formatMoney } from '../../utils/formatters.js';
 import { DesktopCartLine } from './DesktopCartLine.js';
 import { DesktopCartTotals } from './DesktopCartTotals.js';
 import { DesktopCustomerPicker } from './DesktopCustomerPicker.js';
-import { DesktopInlineTender } from './DesktopInlineTender.js';
+import { DesktopCheckoutActions } from './DesktopCheckoutActions.js';
 
 interface SaleNotification {
   receiptNumber: string;
@@ -19,7 +19,6 @@ interface NegativeStockNotificationItem {
   stock_after: number;
 }
 
-type InlinePaymentMode = 'CASH' | 'CARD' | 'CREDIT';
 
 interface DesktopCartPanelProps {
   activeSession: RegisterSession | null;
@@ -61,21 +60,8 @@ interface DesktopCartPanelProps {
   onUpdateDeliveryFee: (fee: number) => void;
   vatPercentLabel: string;
   isDirectSubmitting: boolean;
-  inlinePaymentMode: InlinePaymentMode;
-  onSelectPaymentMode: (mode: InlinePaymentMode) => void;
-  cardEnabled: boolean;
-  creditEnabled: boolean;
-  extendedTenderEnabled: boolean;
-  onRequestCustomer: () => void;
-  quickCashOptions: Array<{ label: string; amount: number; change: number }>;
-  effectiveTendered: number;
-  liveChangeDue: number;
-  liveRemainingDue: number;
-  cashTenderedInput: string;
-  onCashTenderedChange: (value: string) => void;
-  onValidate: () => void;
+  onFastCash: () => void;
   onOpenCheckout: () => void;
-  onOpenSessionModal?: () => void;
 }
 
 /** Right column of the desktop POS: ticket header, customer, cart and inline tender. */
@@ -119,21 +105,8 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
   onUpdateDeliveryFee,
   vatPercentLabel,
   isDirectSubmitting,
-  inlinePaymentMode,
-  onSelectPaymentMode,
-  cardEnabled,
-  creditEnabled,
-  extendedTenderEnabled,
-  onRequestCustomer,
-  quickCashOptions,
-  effectiveTendered,
-  liveChangeDue,
-  liveRemainingDue,
-  cashTenderedInput,
-  onCashTenderedChange,
-  onValidate,
-  onOpenCheckout,
-  onOpenSessionModal
+  onFastCash,
+  onOpenCheckout
 }) => (
   <div className="w-5/12 flex flex-col min-h-0 bg-surface-container-low overflow-hidden shadow-2xl border-l border-surface-container-high">
     {/* Ticket & Customer Header Bar */}
@@ -308,27 +281,13 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
         vatPercentLabel={vatPercentLabel}
       />
 
-      <DesktopInlineTender
+      <DesktopCheckoutActions
         totalTTC={totals.totalTTC}
         cartLength={cart.length}
         activeSession={activeSession}
         isDirectSubmitting={isDirectSubmitting}
-        inlinePaymentMode={inlinePaymentMode}
-        onSelectMode={onSelectPaymentMode}
-        cardEnabled={cardEnabled}
-        creditEnabled={creditEnabled}
-        extendedEnabled={extendedTenderEnabled}
-        selectedCustomer={selectedCustomer}
-        onRequestCustomer={onRequestCustomer}
-        quickCashOptions={quickCashOptions}
-        effectiveTendered={effectiveTendered}
-        liveChangeDue={liveChangeDue}
-        liveRemainingDue={liveRemainingDue}
-        cashTenderedInput={cashTenderedInput}
-        onCashTenderedChange={onCashTenderedChange}
-        onValidate={onValidate}
+        onFastCash={onFastCash}
         onOpenCheckout={onOpenCheckout}
-        onOpenSessionModal={onOpenSessionModal}
       />
     </div>
     )}

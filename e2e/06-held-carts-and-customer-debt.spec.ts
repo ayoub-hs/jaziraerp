@@ -106,7 +106,7 @@ test.describe('POS - Cart Hold & Customer Account Workflow', () => {
       await expect(page.locator('span:has-text("Mohamed")').first()).toBeVisible();
 
       // 4. Open the full checkout form and verify customer details
-      const fullCheckoutBtn = page.locator('button[title*="Chèques"]').first();
+      const fullCheckoutBtn = page.getByRole('button', { name: /Paiement détaillé/i }).first();
       await expect(fullCheckoutBtn).toBeVisible();
       await fullCheckoutBtn.click();
 
