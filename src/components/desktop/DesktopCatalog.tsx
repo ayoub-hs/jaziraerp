@@ -131,7 +131,11 @@ export const DesktopCatalog: React.FC<DesktopCatalogProps> = ({
     </div>
 
     {/* Products Grid (Grouped by Family) */}
-    <div className="flex-1 p-3 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 auto-rows-max gap-3 content-start">
+    <div className={`flex-1 p-3 overflow-y-auto grid auto-rows-max content-start ${
+      showImages
+        ? 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3'
+        : 'grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5'
+    }`}>
       {familyGroups.map(group => (
         <PosFamilyTile
           key={group.familyKey}

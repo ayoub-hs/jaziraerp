@@ -144,7 +144,7 @@ export const MobileCatalog: React.FC<MobileCatalogProps> = ({
 
     {/* Product Grid Grouped by Family */}
     <div
-      className="flex-1 p-3 overflow-y-auto grid grid-cols-2 auto-rows-max gap-2 content-start"
+      className="flex-1 p-3 overflow-y-auto grid grid-cols-2 auto-rows-max gap-2.5 content-start"
       style={{ paddingBottom: 'calc(var(--nav-h) + var(--sab) + 80px)' }}
     >
       {familyGroups.map(group => (

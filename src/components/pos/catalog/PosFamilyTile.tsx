@@ -1,5 +1,5 @@
 import React from 'react';
-import { Package, AlertTriangle, Plus } from 'lucide-react';
+import { Package, Plus } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import type { PosFamilyGroup } from '../../../utils/posCatalog.js';
 
@@ -10,6 +10,22 @@ interface PosFamilyTileProps {
   onSelect: (group: PosFamilyGroup) => void;
 }
 
+function stockLabel(group: PosFamilyGroup): string {
+  if (group.totalStock <= 0) return 'Rupture';
+  return String(group.totalStock);
+}
+
+function stockTone(group: PosFamilyGroup): string {
+  if (group.totalStock <= 0) return 'bg-error-container/80 text-error border border-error/30';
+  if (group.hasLowStock) return 'bg-warning/15 text-warning border border-warning/30';
+  return 'bg-surface-container-lowest/85 text-on-surface-variant border border-surface-container-highest';
+}
+
+function sizeLabel(group: PosFamilyGroup): string | null {
+  if (group.products.length > 1) return `${group.products.length} tailles`;
+  return group.products[0]?.size_label || null;
+}
+
 /** Family/SKU tile used by both product grids. */
 export const PosFamilyTile: React.FC<PosFamilyTileProps> = ({
   group,
@@ -17,124 +33,104 @@ export const PosFamilyTile: React.FC<PosFamilyTileProps> = ({
   showImages = false,
   onSelect
 }) => {
+  const size = sizeLabel(group);
+  const stock = stockLabel(group);
+  const tone = stockTone(group);
+  const price = group.products.length > 1
+    ? <><small className="text-pos-badge font-bold opacity-75 mr-1">dès</small>{formatMoney(group.minPrice)}</>
+    : formatMoney(group.minPrice);
+
   if (variant === 'mobile') {
     return (
-      <div
+      <button
+        type="button"
         onClick={() => onSelect(group)}
-        className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60 flex flex-col justify-between shadow-sm active:bg-surface-container-high transition-colors cursor-pointer"
+        className="bg-surface-container p-2.5 rounded-xl border border-surface-container-highest/70 flex flex-col text-left shadow-sm active:bg-surface-container-high active:scale-[0.99] transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
       >
-        <div>
-          <div className="flex items-center justify-end gap-1 mb-1 min-h-[20px]">
-            {group.products.length > 1 ? (
-              <span className="text-pos-badge font-extrabold bg-success/10 text-success px-1.5 py-0.5 rounded border border-success/20">
-                {group.products.length} tailles
-              </span>
-            ) : (
-              group.products[0]?.size_label && (
-                <span className="text-pos-badge font-bold bg-surface-container-high text-on-surface-variant px-1.5 py-0.5 rounded">
-                  {group.products[0].size_label}
-                </span>
-              )
-            )}
-          </div>
-          <h3 className="text-sm font-bold text-on-surface line-clamp-2">{group.familyName}</h3>
+        <div className="flex items-center justify-between gap-1 min-h-[18px] mb-1">
+          {size ? (
+            <span className="text-pos-badge font-bold bg-surface-container-high text-on-surface-variant px-1.5 py-0.5 rounded shrink-0">
+              {size}
+            </span>
+          ) : <span />}
+          <span className={`text-pos-badge font-extrabold px-1.5 py-0.5 rounded shrink-0 ${tone}`}>
+            {stock}
+          </span>
         </div>
 
-        <div className="mt-2.5 pt-2 border-t border-surface-container-highest/60 flex items-center justify-between">
-          <span className="text-pos-price font-bold text-success font-mono">
-            {group.products.length > 1 ? `dès ${formatMoney(group.minPrice)}` : formatMoney(group.minPrice)}
+        <h3 className="text-[14px] font-extrabold text-on-surface leading-snug line-clamp-2 min-h-[2.75em]">
+          {group.familyName}
+        </h3>
+
+        <div className="mt-auto pt-2 border-t border-surface-container-highest/60 flex items-center gap-1.5">
+          <span className="text-[13px] font-headline font-extrabold text-primary font-mono tabular-nums whitespace-nowrap">
+            {formatMoney(group.minPrice)}
           </span>
-          <span
-            className={`text-pos-badge font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 ${
-              group.hasLowStock ? 'bg-warning/20 text-warning' : 'bg-surface-container-high text-on-surface-variant'
-            }`}
-          >
-            {group.hasLowStock && <AlertTriangle className="w-2.5 h-2.5" />}
-            {group.totalStock}
+          <span className="ml-auto w-6 h-6 rounded-lg bg-surface-container-high text-on-surface-variant flex items-center justify-center shrink-0">
+            <Plus className="w-3.5 h-3.5" />
           </span>
         </div>
-      </div>
+      </button>
     );
   }
 
   const imageUrl = group.products.find(product => product.image_url)?.image_url;
-  const stockClass = group.totalStock <= 0
-    ? 'bg-error-container/80 text-error border border-error/30'
-    : group.hasLowStock
-    ? 'bg-tertiary-container/40 text-tertiary border border-tertiary/30'
-    : 'bg-surface-container-lowest/80 text-primary border border-primary/20';
 
   return (
     <div
       onClick={() => onSelect(group)}
-      className="product-card group relative flex flex-col justify-between bg-surface-container border border-surface-container-high hover:border-primary/50 hover:bg-surface-container-high hover:shadow-lg p-3 rounded-xl cursor-pointer active:scale-[0.98] transition-all overflow-hidden"
+      className="product-card group relative flex flex-col bg-surface-container border border-surface-container-high hover:border-primary/50 hover:bg-surface-container-high hover:shadow-lg p-2.5 rounded-xl cursor-pointer active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
     >
-      <div>
-        {showImages ? (
-          <div className="relative w-full h-24 rounded-lg overflow-hidden mb-2.5 bg-surface-container-lowest flex items-center justify-center border border-surface-container-highest/40">
-            {imageUrl ? (
-              <img
-                src={imageUrl}
-                alt={group.familyName}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                loading="lazy"
-              />
-            ) : (
-              <Package className="w-8 h-8 text-on-surface-variant/30 group-hover:scale-110 group-hover:text-primary transition-all duration-300" />
-            )}
-            <span
-              className={`absolute top-1.5 right-1.5 text-pos-badge font-bold px-2 py-0.5 rounded-full flex items-center gap-1 backdrop-blur-md ${stockClass}`}
-              title="Stock disponible"
-            >
-              {group.hasLowStock && group.totalStock > 0 && <span className="w-1.5 h-1.5 rounded-full bg-tertiary animate-ping" />}
-              {group.totalStock <= 0 ? 'Rupture' : `Stock: ${group.totalStock}`}
-            </span>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-pos-badge text-primary uppercase font-bold tracking-wider truncate max-w-[100px]">
-              {group.category || 'Général'}
-            </span>
-            <span className={`text-pos-badge font-bold px-1.5 py-0.5 rounded ${stockClass}`}>
-              {group.totalStock <= 0 ? 'Rupture' : `Stock: ${group.totalStock}`}
-            </span>
-          </div>
-        )}
-
-        <div className="flex items-center justify-between gap-1 mb-1">
-          <div className="flex items-center gap-1 min-w-0">
-            {group.products.length === 1 && group.products[0]?.barcode && (
-              <span className="text-pos-badge font-mono font-bold bg-surface-container-highest text-on-surface-variant px-1 py-0.2 rounded border border-surface-container-high shrink-0">
-                PLU {group.products[0].barcode.slice(-4)}
-              </span>
-            )}
-            <span className="text-pos-badge text-primary uppercase font-bold tracking-wider truncate">
-              {group.category || 'Général'}
-            </span>
-          </div>
-          {group.products.length > 1 ? (
-            <span className="text-pos-badge font-extrabold bg-primary/10 text-primary border border-primary/30 px-1.5 py-0.5 rounded shrink-0">
-              {group.products.length} tailles
-            </span>
+      {showImages ? (
+        <div className="relative w-full h-24 rounded-lg overflow-hidden mb-2.5 bg-gradient-to-br from-surface-container-low to-surface-container-lowest flex items-center justify-center border border-surface-container-highest/50">
+          {imageUrl ? (
+            <img
+              src={imageUrl}
+              alt={group.familyName}
+              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              loading="lazy"
+            />
           ) : (
-            group.products[0]?.size_label && (
-              <span className="text-pos-badge font-extrabold bg-surface-container-high text-on-surface-variant px-1.5 py-0.5 rounded shrink-0">
-                {group.products[0].size_label}
-              </span>
-            )
+            <Package className="w-8 h-8 text-on-surface-variant/30 group-hover:scale-110 group-hover:text-primary transition-all duration-300" />
           )}
+          {size && (
+            <span className="absolute top-1.5 left-1.5 text-pos-badge font-bold bg-surface-container/85 text-on-surface-variant px-2 py-0.5 rounded-full backdrop-blur-md">
+              {size}
+            </span>
+          )}
+          <span
+            className={`absolute top-1.5 right-1.5 text-pos-badge font-extrabold px-2 py-0.5 rounded-full backdrop-blur-md ${tone}`}
+            title="Stock disponible"
+          >
+            {group.hasLowStock && group.totalStock > 0 && (
+              <span className="inline-block w-1.5 h-1.5 rounded-full bg-warning mr-1 animate-pulse" />
+            )}
+            {stock}
+          </span>
         </div>
-        <h3 className="text-xs font-bold text-on-surface line-clamp-2 group-hover:text-primary transition-colors">
-          {group.familyName}
-        </h3>
-      </div>
+      ) : (
+        <div className="flex items-center justify-between gap-1 min-h-[18px] mb-1">
+          {size ? (
+            <span className="text-pos-badge font-bold bg-surface-container-high text-on-surface-variant px-1.5 py-0.5 rounded shrink-0">
+              {size}
+            </span>
+          ) : <span />}
+          <span className={`text-pos-badge font-extrabold px-1.5 py-0.5 rounded shrink-0 ${tone}`}>
+            {stock}
+          </span>
+        </div>
+      )}
 
-      <div className="mt-3 pt-2 border-t border-surface-container-highest/40 flex items-center justify-between">
-        <span className="font-headline font-bold text-sm text-on-surface font-mono tabular-nums">
-          {group.products.length > 1 ? `dès ${formatMoney(group.minPrice)}` : formatMoney(group.minPrice)}
+      <h3 className="text-[15px] font-extrabold text-on-surface leading-snug line-clamp-2 min-h-[2.75em] group-hover:text-primary transition-colors">
+        {group.familyName}
+      </h3>
+
+      <div className="mt-auto pt-2 border-t border-surface-container-highest/50 flex items-center gap-1">
+        <span className={`${showImages ? 'text-[15px]' : 'text-[14px]'} font-headline font-extrabold text-primary font-mono tabular-nums whitespace-nowrap`}>
+          {price}
         </span>
-        <span className="w-7 h-7 rounded-lg bg-surface-container-high group-hover:bg-primary-container group-hover:text-on-primary-container flex items-center justify-center text-on-surface transition-colors shadow-sm">
-          <Plus className="w-4 h-4" />
+        <span className="ml-auto w-6 h-6 rounded-lg bg-surface-container-high text-on-surface-variant group-hover:bg-primary group-hover:text-on-primary flex items-center justify-center transition-colors shrink-0">
+          <Plus className="w-3.5 h-3.5" />
         </span>
       </div>
     </div>
