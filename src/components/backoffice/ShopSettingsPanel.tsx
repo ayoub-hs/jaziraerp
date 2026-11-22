@@ -1,84 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Settings, Save, CheckCircle2, AlertCircle, RefreshCw, Store, KeyRound, HardDrive, FolderCheck, DownloadCloud, Truck, Copy, BookOpen, FlaskConical, ShoppingBag, Check, Layers, Landmark, Calculator } from 'lucide-react';
+import { Save, CheckCircle2, AlertCircle, RefreshCw, Store, KeyRound, HardDrive, FolderCheck, DownloadCloud, Copy, BookOpen } from 'lucide-react';
 import { getShopInfo, setCachedShopInfo, type ShopInfo } from '../../services/shopInfo.js';
 import { AuthCredentialsModal } from '../shared/AuthCredentialsModal.js';
 import { authService } from '../../services/authService.js';
 import { DeliveryZonesSettings } from './DeliveryZonesSettings.js';
-import {
-  getEnabledModules,
-  saveEnabledModules,
-  MODULE_LABELS,
-  ALL_MODULES,
-  PRESET_IDS,
-  PRESET_LABELS,
-  presetForModules,
-  presetModules,
-  type ERPModule,
-  type BusinessPreset
-} from '../../services/modules.js';
-import { getEnabledPaymentMethods } from '../../services/paymentMethods.js';
-import {
-  PAYMENT_METHODS,
-  PAYMENT_METHOD_LABELS,
-  normalizePaymentMethods,
-  type PaymentMethod
-} from '../../../shared/paymentMethods.js';
-
-const PRESET_ICONS: Record<BusinessPreset, React.ComponentType<{ className?: string }>> = {
-  STORE: ShoppingBag,
-  MANUFACTURING: FlaskConical,
-  BOOKSHOP: BookOpen,
-  RESELLER: Truck,
-  ALL: Layers
-};
-
-async function countRows(url: string): Promise<number> {
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return 0;
-    const data = await res.json().catch(() => null);
-    return Array.isArray(data) ? data.length : Number(data?.count) || 0;
-  } catch {
-    return 0;
-  }
-}
-
-/**
- * A disabled module keeps its data, but its UI disappears. Count the records
- * that will be hidden so the admin sees what they are trading away.
- */
-async function countModuleHistory(module: ERPModule): Promise<number> {
-  switch (module) {
-    case 'online_ordering':
-      return countRows('/api/orders/pending-count');
-    case 'manufacturing': {
-      const [materials, batches, containers] = await Promise.all([
-        countRows('/api/materials'),
-        countRows('/api/production/batches'),
-        countRows('/api/containers')
-      ]);
-      return materials + batches + containers;
-    }
-    case 'commercial_paper':
-      return countRows('/api/commercial-paper');
-    case 'management_reporting':
-      return countRows('/api/accounting/expenses');
-    case 'tej_withholding':
-      return countRows('/api/withholding');
-    default:
-      return 0;
-  }
-}
-
-const MODULE_HISTORY_LABELS: Partial<Record<ERPModule, string>> = {
-  online_ordering: 'commande(s) en attente',
-  manufacturing: 'élément(s) de fabrication',
-  commercial_paper: 'effet(s) de commerce',
-  management_reporting: 'dépense(s) / écriture(s)',
-  tej_withholding: 'certificat(s) de retenue'
-};
+import { useEnabledModules } from '../../hooks/useEnabledModules.js';
 
 export const ShopSettingsPanel: React.FC = () => {
+  const [enabledModules] = useEnabledModules();
   const [shopName, setShopName] = useState('');
   const [shopSubtitle, setShopSubtitle] = useState('');
   const [shopAddress, setShopAddress] = useState('');
@@ -91,15 +20,6 @@ export const ShopSettingsPanel: React.FC = () => {
   const [documentRetentionNote, setDocumentRetentionNote] = useState('');
   const [defaultRetailMarkup, setDefaultRetailMarkup] = useState('');
   const [defaultWholesaleMarkup, setDefaultWholesaleMarkup] = useState('');
-  const [enabledModules, setEnabledModules] = useState<ERPModule[]>(() => getEnabledModules());
-  const [enabledPaymentMethods, setEnabledPaymentMethods] = useState<PaymentMethod[]>(() => getEnabledPaymentMethods());
-  const [withholdingAgent, setWithholdingAgent] = useState(false);
-  const activePreset = presetForModules(enabledModules);
-  const profileLabel = enabledModules.length === 0
-    ? 'Caisse seulement'
-    : activePreset
-    ? PRESET_LABELS[activePreset]
-    : 'Personnalisé';
 
   // Service & Delivery Presets
   const [defaultDeliveryFee, setDefaultDeliveryFee] = useState('7.000');
@@ -113,8 +33,6 @@ export const ShopSettingsPanel: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const isSavingRef = useRef(false);
-  const [isModuleSaving, setIsModuleSaving] = useState(false);
-  const isModuleSavingRef = useRef(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -160,7 +78,6 @@ export const ShopSettingsPanel: React.FC = () => {
       setDeliveryNoteLegalMentions(cached.delivery_note_legal_mentions || '');
       setDocumentRetentionYears(cached.document_retention_years || '');
       setDocumentRetentionNote(cached.document_retention_note || '');
-      setWithholdingAgent(cached.withholding_agent === '1');
       setDefaultRetailMarkup(cached.default_retail_markup_percent || '');
       setDefaultWholesaleMarkup(cached.default_wholesale_markup_percent || '');
 
@@ -177,15 +94,12 @@ export const ShopSettingsPanel: React.FC = () => {
         setDeliveryNoteLegalMentions(data.delivery_note_legal_mentions || '');
         setDocumentRetentionYears(data.document_retention_years || '');
         setDocumentRetentionNote(data.document_retention_note || '');
-        setWithholdingAgent(data.withholding_agent === '1');
         setDefaultRetailMarkup(data.default_retail_markup_percent || '');
         setDefaultWholesaleMarkup(data.default_wholesale_markup_percent || '');
         // Cache first, then normalize through the same policy every other
         // surface uses. This fails closed on corrupt/absent configured data
         // instead of leaving the last rendered (shipped) set in state.
         setCachedShopInfo(data);
-        setEnabledModules(getEnabledModules());
-        setEnabledPaymentMethods(getEnabledPaymentMethods());
       }
 
       const settingsRes = await fetch('/api/settings');
@@ -206,76 +120,9 @@ export const ShopSettingsPanel: React.FC = () => {
     }
   };
 
-  const handleApplyPreset = async (preset: BusinessPreset) => {
-    if (isModuleSavingRef.current) return;
-    isModuleSavingRef.current = true;
-    setIsModuleSaving(true);
-    const mods = presetModules(preset);
-    const previous = enabledModules;
-    setEnabledModules(mods);
-    try {
-      const saved = await saveEnabledModules(mods, preset);
-      if (!saved) {
-        setEnabledModules(previous);
-        setStatusMsg({ type: 'error', text: 'Impossible d’enregistrer le profil. Vérifiez le serveur puis réessayez.' });
-        return;
-      }
-      setStatusMsg({ type: 'success', text: `Profil appliqué : ${PRESET_LABELS[preset]}.` });
-    } finally {
-      isModuleSavingRef.current = false;
-      setIsModuleSaving(false);
-    }
-  };
-
-  const handleToggleModule = async (mod: ERPModule) => {
-    if (isModuleSavingRef.current) return;
-    if (mod === 'tej_withholding' && withholdingAgent) return;
-    const isEnabled = enabledModules.includes(mod);
-
-    // Disabling a module hides its management UI, but not its data. Warn with
-    // the real record count before writing the setting.
-    if (isEnabled) {
-      const count = await countModuleHistory(mod);
-      if (count > 0) {
-        const label = MODULE_HISTORY_LABELS[mod] || 'élément(s) historique(s)';
-        const proceed = window.confirm(
-          `Attention : ${count} ${label}. En désactivant « ${MODULE_LABELS[mod].title} », ces données ne seront plus consultables depuis ce menu tant qu'il reste désactivé (elles ne sont pas supprimées).\n\nContinuer ?`
-        );
-        if (!proceed) return;
-      }
-    }
-
-    const updated = isEnabled
-      ? enabledModules.filter(m => m !== mod)
-      : [...enabledModules, mod];
-    const nextPreset = presetForModules(updated) || '';
-    isModuleSavingRef.current = true;
-    setIsModuleSaving(true);
-    setEnabledModules(updated);
-    try {
-      const saved = await saveEnabledModules(updated, nextPreset);
-      if (!saved) {
-        setEnabledModules(enabledModules);
-        setStatusMsg({ type: 'error', text: 'Impossible d’enregistrer les modules. Vérifiez le serveur puis réessayez.' });
-      }
-    } finally {
-      isModuleSavingRef.current = false;
-      setIsModuleSaving(false);
-    }
-  };
-
-  const handleTogglePaymentMethod = (method: PaymentMethod) => {
-    if (method === 'CASH' || isLoading || isSaving) return;
-    setEnabledPaymentMethods(prev =>
-      normalizePaymentMethods(
-        prev.includes(method) ? prev.filter(item => item !== method) : [...prev, method]
-      )
-    );
-  };
-
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSavingRef.current || isModuleSavingRef.current) return;
+    if (isSavingRef.current) return;
     isSavingRef.current = true;
     setIsSaving(true);
     setStatusMsg(null);
@@ -294,10 +141,6 @@ export const ShopSettingsPanel: React.FC = () => {
         document_retention_note: documentRetentionNote,
         default_retail_markup_percent: defaultRetailMarkup,
         default_wholesale_markup_percent: defaultWholesaleMarkup,
-        withholding_agent: withholdingAgent ? '1' : '0',
-        enabled_modules: JSON.stringify(enabledModules),
-        enabled_payment_methods: JSON.stringify(enabledPaymentMethods),
-        business_preset: activePreset || ''
       };
 
       const res = await fetch('/api/settings/shop', {
@@ -334,7 +177,6 @@ export const ShopSettingsPanel: React.FC = () => {
       setReceiptLegalMentions(saved.receipt_legal_mentions || '');
       setInvoiceLegalMentions(saved.invoice_legal_mentions || '');
       setDeliveryNoteLegalMentions(saved.delivery_note_legal_mentions || '');
-      setWithholdingAgent(saved.withholding_agent === '1');
       setDefaultRetailMarkup(saved.default_retail_markup_percent || '');
       setDefaultWholesaleMarkup(saved.default_wholesale_markup_percent || '');
       setCachedShopInfo(saved);
@@ -471,178 +313,6 @@ export const ShopSettingsPanel: React.FC = () => {
 
       {/* Settings Form */}
       <form onSubmit={handleSave} className="bg-surface-container p-6 rounded-2xl border border-surface-container-highest/60 shadow-sm space-y-5">
-        {/* Architecture Multi-usages & Modules Applicatifs */}
-        <div className="bg-surface-container-high/60 border border-surface-container-highest/60 rounded-xl p-4 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-surface-container-highest/60 pb-3">
-            <div>
-              <h2 className="text-sm font-bold text-on-surface flex items-center gap-2">
-                <Layers className="w-4 h-4 text-primary" />
-                <span>Modules & Métier (Architecture Modulaire Multi-usages)</span>
-              </h2>
-              <p className="text-pos-badge text-on-surface-variant mt-0.5">
-                La caisse, le stock, les achats, les clients et les documents restent toujours actifs. Activez les modules métier selon votre activité.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-pos-badge font-mono font-bold bg-primary/10 text-primary border border-primary/25 px-2 py-0.5 rounded-full">
-                {enabledModules.length} / {ALL_MODULES.length} modules actifs
-              </span>
-              <span className="text-pos-badge font-mono font-bold bg-surface-container border border-surface-container-highest/60 text-on-surface-variant px-2 py-0.5 rounded-full">
-                Profil : {profileLabel}
-              </span>
-            </div>
-          </div>
-
-          {/* Quick Business Presets */}
-          <div>
-            <label className="block text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider mb-2">
-              Profils & Préréglages Métier Rapides
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-              {PRESET_IDS.map(presetId => {
-                const IconComp = PRESET_ICONS[presetId];
-                return (
-                  <button
-                    key={presetId}
-                    type="button"
-                    onClick={() => handleApplyPreset(presetId)}
-                    disabled={isModuleSaving}
-                    className="p-2.5 rounded-xl border border-surface-container-highest/60 bg-surface-container hover:bg-surface-bright text-on-surface text-center flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer group active:scale-[0.98] disabled:opacity-50 disabled:cursor-wait"
-                  >
-                    <IconComp className="w-4 h-4 text-primary group-hover:scale-110 transition-transform" />
-                    <span className="text-pos-caption font-bold leading-tight">{PRESET_LABELS[presetId]}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Detailed Module Toggles */}
-          <div>
-            <label className="block text-pos-badge font-bold text-on-surface-variant uppercase tracking-wider mb-2">
-              Activation Granulaire par Module
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {ALL_MODULES.map(modKey => {
-                const isEnabled = enabledModules.includes(modKey);
-                const info = MODULE_LABELS[modKey];
-                const isForced = modKey === 'tej_withholding' && withholdingAgent;
-                return (
-                  <div
-                    key={modKey}
-                    onClick={() => {
-                      if (!isForced) void handleToggleModule(modKey);
-                    }}
-                    className={`p-3 rounded-xl border flex items-start justify-between gap-3 select-none transition-all ${
-                      isModuleSaving
-                        ? 'opacity-50 cursor-wait'
-                        : 'cursor-pointer'
-                    } ${
-                      isEnabled
-                        ? 'bg-surface-container border-primary/40 shadow-xs'
-                        : 'bg-surface-container/40 border-surface-container-highest/40 opacity-60'
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-on-surface">{info.title}</span>
-                        {isEnabled && (
-                          <span className="text-pos-badge font-bold bg-primary/15 text-primary px-1.5 py-0.2 rounded font-mono uppercase">
-                            Actif
-                          </span>
-                        )}
-                        {isForced && (
-                          <span className="text-pos-badge font-bold bg-amber-500/15 text-amber-300 px-1.5 py-0.2 rounded font-mono uppercase">
-                            Obligatoire
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-pos-caption text-on-surface-variant mt-0.5 leading-snug">
-                        {info.desc}
-                      </p>
-                    </div>
-                    <div className="pt-0.5 shrink-0">
-                      <input
-                        type="checkbox"
-                        checked={isEnabled}
-                        disabled={isForced || isModuleSaving}
-                        onChange={() => {}} // Handled by container onClick
-                        className="w-4 h-4 text-primary rounded cursor-pointer accent-primary disabled:cursor-not-allowed"
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <label className="flex items-start gap-3 p-3 rounded-xl border border-surface-container-highest/60 bg-surface-container/60 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={withholdingAgent}
-              disabled={isModuleSaving || isSaving}
-              onChange={e => {
-                const checked = e.target.checked;
-                setWithholdingAgent(checked);
-                if (checked && !enabledModules.includes('tej_withholding')) {
-                  setEnabledModules(prev =>
-                    prev.includes('tej_withholding') ? prev : [...prev, 'tej_withholding']
-                  );
-                }
-              }}
-              className="w-4 h-4 mt-0.5 text-primary rounded border-surface-container-highest focus:ring-primary accent-primary disabled:cursor-not-allowed"
-            />
-            <div className="min-w-0">
-              <span className="text-xs font-bold text-on-surface">
-                Agent de retenue à la source
-              </span>
-              <p className="text-pos-caption text-on-surface-variant mt-0.5 leading-snug">
-                Active le module TEJ et le rend obligatoire : les certificats de retenue doivent être déposés sur la plateforme TEJ. Désactivez uniquement si l'entreprise n'opère aucune retenue.
-              </p>
-            </div>
-          </label>
-        </div>
-
-        {/* Payment Tenders */}
-        <div className="bg-surface-container-high/60 border border-surface-container-highest/60 rounded-xl p-4 space-y-3">
-          <div className="border-b border-surface-container-highest/60 pb-2">
-            <h2 className="text-sm font-bold text-on-surface">Moyens de paiement</h2>
-            <p className="text-pos-caption text-on-surface-variant mt-0.5">
-              Les types désactivés ne sont plus proposés à l'encaissement. Espèces reste toujours actif.
-            </p>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {PAYMENT_METHODS.map(method => {
-              const isCash = method === 'CASH';
-              const checked = isCash || enabledPaymentMethods.includes(method);
-              return (
-                <label
-                  key={method}
-                  className={`flex items-center justify-between gap-3 p-2.5 rounded-xl border transition-colors ${
-                    checked
-                      ? 'bg-surface-container border-primary/30'
-                      : 'bg-surface-container/40 border-surface-container-highest/40 opacity-70'
-                  } ${isCash ? 'cursor-default' : 'cursor-pointer'}`}
-                >
-                  <span className="text-xs font-bold text-on-surface">{PAYMENT_METHOD_LABELS[method]}</span>
-                  <span className="flex items-center gap-2">
-                    {isCash && (
-                      <span className="text-pos-badge font-bold uppercase tracking-wider text-primary">Toujours actif</span>
-                    )}
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={isCash || isLoading || isSaving}
-                      onChange={() => handleTogglePaymentMethod(method)}
-                      className="w-4 h-4 text-primary rounded accent-primary disabled:cursor-not-allowed"
-                    />
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </div>
-
         {/* Shop Name */}
         <div>
           <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">
@@ -1005,7 +675,7 @@ export const ShopSettingsPanel: React.FC = () => {
         <div className="pt-3 border-t border-surface-container-highest/40 flex items-center justify-end">
           <button
             type="submit"
-            disabled={isLoading || isSaving || isModuleSaving}
+            disabled={isLoading || isSaving}
             className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary hover:bg-primary-hover disabled:opacity-50 text-slate-950 font-bold text-sm shadow-sm transition-all active:scale-95 cursor-pointer min-h-[44px]"
           >
             {isSaving ? (
