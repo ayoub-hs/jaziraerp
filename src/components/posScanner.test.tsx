@@ -92,7 +92,7 @@ describe('Component tests for scanner bursts and checkout cash guards (Batch 3 I
     simulateScannerBurst(searchInput, '619000333001');
 
     // Cart total pieces should be exactly 1, not 2
-    expect(screen.getByText(/Articles \(1 items \/ 1 pcs\)/i)).toBeTruthy();
+    expect(screen.getByText(/Sous-total articles \(1 réf\. \/ 1 pcs\)/i)).toBeTruthy();
   });
 
   it('(a) a scanner burst + Enter with the MobileRegister search input focused adds exactly 1 unit', () => {
@@ -176,7 +176,7 @@ describe('Component tests for scanner bursts and checkout cash guards (Batch 3 I
     );
 
     // Initial cart is empty
-    expect(screen.getByText(/Articles \(0 items \/ 0 pcs\)/i)).toBeTruthy();
+    expect(screen.getByText(/Sous-total articles \(0 réf\. \/ 0 pcs\)/i)).toBeTruthy();
 
     // Open Quick Add modal
     fireEvent.click(screen.getByText(/Ajout Rapide/i));
@@ -188,7 +188,7 @@ describe('Component tests for scanner bursts and checkout cash guards (Batch 3 I
     });
 
     // Cart behind modal MUST remain empty
-    expect(screen.getByText(/Articles \(0 items \/ 0 pcs\)/i)).toBeTruthy();
+    expect(screen.getByText(/Sous-total articles \(0 réf\. \/ 0 pcs\)/i)).toBeTruthy();
 
     // Close the modal
     fireEvent.click(screen.getByText(/Annuler/i));
@@ -200,7 +200,7 @@ describe('Component tests for scanner bursts and checkout cash guards (Batch 3 I
     });
 
     // Cart now has the item
-    expect(screen.getByText(/Articles \(1 items \/ 1 pcs\)/i)).toBeTruthy();
+    expect(screen.getByText(/Sous-total articles \(1 réf\. \/ 1 pcs\)/i)).toBeTruthy();
   });
 
   it('A3: cart line displays correct price-source tag per customer type (Détail, Gros, -X% Revendeur, Modifié)', () => {

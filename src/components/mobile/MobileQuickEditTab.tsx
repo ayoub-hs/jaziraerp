@@ -38,13 +38,13 @@ export const MobileQuickEditTab: React.FC<MobileQuickEditTabProps> = ({
 }) => (
   <div className="flex-1 p-4 overflow-y-auto space-y-4">
     <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-surface-container-highest/60">
-      <h2 className="text-sm font-bold text-on-surface mb-2">In-Aisle Price & Stock Quick-Edit</h2>
+      <h2 className="text-sm font-bold text-on-surface mb-2">Modification rapide prix & stock</h2>
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-3" />
           <input
             type="text"
-            placeholder="Scan barcode to edit..."
+            placeholder="Scanner un code-barres..."
             value={editQuery}
             onChange={e => onEditSearch(e.target.value)}
             className="w-full pl-9 pr-3 py-2 text-sm border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
@@ -67,7 +67,7 @@ export const MobileQuickEditTab: React.FC<MobileQuickEditTabProps> = ({
         <div className="space-y-3">
           <div>
             <label className="block text-xs font-bold text-on-surface-variant mb-1">
-              Prix Détail (TTC en DT)
+              Prix détail (TTC en DT)
             </label>
             <input
               type="number"
@@ -80,7 +80,7 @@ export const MobileQuickEditTab: React.FC<MobileQuickEditTabProps> = ({
 
           <div>
             <label className="block text-xs font-bold text-on-surface-variant mb-1">
-              Prix Gros (TTC en DT)
+              Prix gros (TTC en DT)
             </label>
             <input
               type="number"
@@ -93,7 +93,7 @@ export const MobileQuickEditTab: React.FC<MobileQuickEditTabProps> = ({
 
           <div>
             <label className="block text-xs font-bold text-on-surface-variant mb-1">
-              Stock en Magasin
+              Stock en magasin
             </label>
             <input
               type="number"
@@ -124,7 +124,7 @@ export const MobileQuickEditTab: React.FC<MobileQuickEditTabProps> = ({
           disabled={isSubmitting}
           className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-xl shadow text-sm transition-colors"
         >
-          {isSubmitting ? 'Saving...' : 'Save & Update'}
+          {isSubmitting ? 'Enregistrement...' : 'Enregistrer les modifications'}
         </button>
       </div>
     )}

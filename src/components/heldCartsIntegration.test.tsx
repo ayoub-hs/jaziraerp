@@ -65,7 +65,7 @@ describe('Held Carts Integration (Batch 2 Item B4)', () => {
     fireEvent.click(prodCard);
 
     // Verify item is in cart
-    expect(screen.getByText(/Articles \(1 items/i)).toBeTruthy();
+    expect(screen.getByText(/Sous-total articles \(1 réf\./i)).toBeTruthy();
 
     // "En attente" button should be visible
     const holdBtn = screen.getByRole('button', { name: /En attente/i });
@@ -87,7 +87,7 @@ describe('Held Carts Integration (Batch 2 Item B4)', () => {
     fireEvent.click(resumeBtn);
 
     // Cart is restored in POS
-    expect(screen.getByText(/Articles \(1 items/i)).toBeTruthy();
+    expect(screen.getByText(/Sous-total articles \(1 réf\./i)).toBeTruthy();
     expect(heldCartsService.getHeldCartCount()).toBe(0);
   });
 

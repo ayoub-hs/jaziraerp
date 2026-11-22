@@ -23,13 +23,13 @@ export const MobileLookupTab: React.FC<MobileLookupTabProps> = ({
 }) => (
   <div className="flex-1 p-4 overflow-y-auto space-y-4">
     <div className="bg-surface-container p-4 rounded-2xl shadow-sm border border-surface-container-highest/60">
-      <h2 className="text-sm font-bold text-on-surface mb-2">Price & Aisle Lookup</h2>
+      <h2 className="text-sm font-bold text-on-surface mb-2">Vérification prix & rayon</h2>
       <div className="flex gap-2">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-on-surface-variant absolute left-3 top-3" />
           <input
             type="text"
-            placeholder="Scan barcode or type name..."
+            placeholder="Scanner ou saisir un nom..."
             value={lookupQuery}
             onChange={e => onLookupSearch(e.target.value)}
             className="w-full pl-9 pr-3 py-2 text-sm border border-surface-container-highest/60 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none bg-surface-container-high text-on-surface"
@@ -56,7 +56,7 @@ export const MobileLookupTab: React.FC<MobileLookupTabProps> = ({
               {lookupProduct.name}
             </h3>
             <p className="text-xs text-on-surface-variant font-mono mt-1">
-              Barcode: {lookupProduct.barcode || 'N/A'}
+              Code-barres : {lookupProduct.barcode || 'N/A'}
             </p>
           </div>
           {lookupProduct.size_label && (
@@ -68,14 +68,14 @@ export const MobileLookupTab: React.FC<MobileLookupTabProps> = ({
 
         <div className="grid grid-cols-2 gap-3 pt-2">
           <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60">
-            <span className="text-xs text-on-surface-variant font-bold uppercase">Prix Détail (TTC)</span>
+            <span className="text-xs text-on-surface-variant font-bold uppercase">Prix détail (TTC)</span>
             <div className="text-xl font-black text-emerald-400 font-mono mt-0.5">
               {formatMoney(lookupProduct.retail_price)}
             </div>
           </div>
 
           <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60">
-            <span className="text-xs text-on-surface-variant font-bold uppercase">Prix Gros (TTC)</span>
+            <span className="text-xs text-on-surface-variant font-bold uppercase">Prix gros (TTC)</span>
             <div className="text-xl font-black text-blue-400 font-mono mt-0.5">
               {formatMoney(lookupProduct.wholesale_price)}
             </div>
@@ -83,7 +83,7 @@ export const MobileLookupTab: React.FC<MobileLookupTabProps> = ({
         </div>
 
         <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60 flex justify-between items-center text-xs">
-          <span className="font-bold text-on-surface">Stock en Rayon / Magasin:</span>
+          <span className="font-bold text-on-surface">Stock en rayon :</span>
           <span className={`font-black font-mono px-2 py-0.5 rounded ${
             lookupProduct.stock_quantity <= lookupProduct.low_stock_threshold
               ? 'bg-amber-500/20 text-amber-300'
@@ -99,7 +99,7 @@ export const MobileLookupTab: React.FC<MobileLookupTabProps> = ({
           className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-sm transition-colors text-sm"
         >
           <Plus className="w-4 h-4" />
-          Ajouter au Panier & Voir Caisse
+          Ajouter au panier & voir la caisse
         </button>
       </div>
     ) : lookupNotFound && lookupQuery ? (
@@ -112,7 +112,7 @@ export const MobileLookupTab: React.FC<MobileLookupTabProps> = ({
       </div>
     ) : (
       <div className="py-16 text-center text-on-surface-variant text-xs">
-        Scan barcode to view product details instantly without touching cart.
+        Scannez un code-barres pour voir le prix et le stock sans toucher au panier.
       </div>
     )}
   </div>

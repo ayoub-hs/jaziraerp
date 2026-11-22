@@ -1060,7 +1060,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           }`}
         >
           <ShoppingCart className="w-4 h-4 shrink-0" />
-          <span className="text-xs">Register</span>
+          <span className="text-xs">Caisse</span>
         </button>
 
         <button
@@ -1072,7 +1072,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           }`}
         >
           <Search className="w-4 h-4 shrink-0" />
-          <span className="text-xs">Lookup</span>
+          <span className="text-xs">Vérif</span>
         </button>
 
         <button
@@ -1084,7 +1084,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           }`}
         >
           <Edit3 className="w-4 h-4 shrink-0" />
-          <span className="text-xs">Quick-Edit</span>
+          <span className="text-xs">Modif.</span>
         </button>
 
         <button
@@ -1096,7 +1096,7 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
           }`}
         >
           <Users className="w-4 h-4 shrink-0" />
-          <span className="text-xs">Customers</span>
+          <span className="text-xs">Clients</span>
         </button>
       </nav>
     </div>

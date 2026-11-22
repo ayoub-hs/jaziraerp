@@ -101,7 +101,7 @@ export const MobileCatalog: React.FC<MobileCatalogProps> = ({
         <button
           onClick={onOpenQuickAdd}
           className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl flex items-center justify-center shrink-0 min-h-[44px] min-w-[44px]"
-          title="Quick-add uncataloged product"
+          title="Ajout rapide hors catalogue"
         >
           <Tag className="w-4 h-4 text-emerald-400" />
         </button>

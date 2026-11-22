@@ -71,11 +71,11 @@ export const MobileCustomersTab: React.FC<MobileCustomersTabProps> = ({
                 <div>
                   <h3 className="font-bold text-on-surface text-sm">{customer.name}</h3>
                   <span className="text-xs font-bold text-on-surface-variant uppercase">
-                    Tier: {customer.type}
+                    Catégorie : {customer.type}
                   </span>
                 </div>
                 <div className="text-right">
-                  <span className="text-xs text-on-surface-variant block font-semibold">Total Dû:</span>
+                  <span className="text-xs text-on-surface-variant block font-semibold">Total dû :</span>
                   <span className={`text-base font-black font-mono ${hasDebt ? 'text-amber-400' : 'text-on-surface-variant'}`}>
                     {formatMoney(customer.total_debt)}
                   </span>

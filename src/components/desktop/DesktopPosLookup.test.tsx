@@ -88,8 +88,9 @@ describe('DesktopPos Quick Price/Stock Lookup Integration (Batch 2 Item B5)', ()
     // Initial state: lookup modal not visible
     expect(screen.queryByText(/Vérification Prix & Stock/i)).toBeNull();
 
-    // Click toolbar button
-    const verifBtn = screen.getByRole('button', { name: /Vérif Prix/i });
+    // Open the Outils menu, then the price lookup action.
+    fireEvent.click(screen.getByRole('button', { name: /Outils/i }));
+    const verifBtn = screen.getByRole('menuitem', { name: /Vérifier prix & stock/i });
     fireEvent.click(verifBtn);
 
     // Lookup modal should now be open

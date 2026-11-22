@@ -92,7 +92,7 @@ export const DesktopCartTotals: React.FC<DesktopCartTotalsProps> = ({
 
     <div className="space-y-1.5 text-xs text-on-surface-variant border-t border-surface-container-high/60 pt-2">
       <div className="flex justify-between items-center text-pos-caption pb-1 border-b border-surface-container-high/40">
-        <span>Articles ({totals.itemCount} items / {totals.totalPieces} pcs)</span>
+        <span>Sous-total articles ({totals.itemCount} réf. / {totals.totalPieces} pcs)</span>
         <span className="font-mono text-on-surface font-semibold">{formatMoney(totals.rawTotalTTC)}</span>
       </div>
       <div className="grid grid-cols-2 gap-2 text-pos-caption pb-1 border-b border-surface-container-high/40">
@@ -122,14 +122,9 @@ export const DesktopCartTotals: React.FC<DesktopCartTotalsProps> = ({
       )}
 
       <div className="flex justify-between items-baseline pt-1">
-        <div>
-          <span className="text-xs font-extrabold text-on-surface-variant block uppercase tracking-wider">
-            Total Net TTC à Payer
-          </span>
-          <span className="text-pos-badge text-primary font-medium">
-            {totals.itemCount} articles • {totals.totalPieces} pièces
-          </span>
-        </div>
+        <span className="text-xs font-extrabold text-on-surface-variant block uppercase tracking-wider">
+          TOTAL NET TTC
+        </span>
         <span className="cart-grand-total font-headline text-3xl font-extrabold text-primary font-mono tabular-nums tracking-tight">
           {formatMoney(totals.totalTTC)}
         </span>

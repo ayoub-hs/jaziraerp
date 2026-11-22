@@ -828,22 +828,6 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         printerConnected={Boolean(printerConnected)}
         drawerConnected={Boolean(drawerConnected)}
         onPopDrawer={onPopDrawer}
-        onFocusSearch={() => {
-          searchInputRef.current?.focus();
-          searchInputRef.current?.select();
-        }}
-        onOpenQuickAdd={() => setIsQuickAddOpen(true)}
-        onOpenPriceLookup={() => setIsPriceLookupOpen(true)}
-        onOpenCustomer={() => {
-          setIsCustomerDropdownOpen(true);
-          customerSearchInputRef.current?.focus();
-        }}
-        onSelectCash={() => setInlinePaymentMode('CASH')}
-        onSelectCard={() => setInlinePaymentMode('CARD')}
-        onValidate={handleDirectValidateSale}
-        inlinePaymentMode={inlinePaymentMode}
-        cardEnabled={hasPaymentMethod('CARD')}
-        cartLength={cart.length}
       />
 
       {/* MAIN TWO-COLUMN BODY */}

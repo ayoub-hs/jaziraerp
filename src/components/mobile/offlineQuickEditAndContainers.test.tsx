@@ -77,11 +77,11 @@ describe('F13: Quick-Edit and Container transactions offline queue fallback', ()
     );
 
     // Navigate to QUICK-EDIT tab
-    const quickEditNav = screen.getByText('Quick-Edit');
+    const quickEditNav = screen.getByText('Modif.');
     fireEvent.click(quickEditNav);
 
     // Search for product barcode
-    const searchInput = screen.getByPlaceholderText(/Scan barcode to edit.../i);
+    const searchInput = screen.getByPlaceholderText(/Scanner un code-barres.../i);
     fireEvent.change(searchInput, { target: { value: '111222333' } });
 
     // Product card appears
@@ -94,7 +94,7 @@ describe('F13: Quick-Edit and Container transactions offline queue fallback', ()
     fireEvent.change(retailInput, { target: { value: '4.200' } });
 
     // Click Save
-    const saveButton = screen.getByRole('button', { name: /Save & Update/i });
+    const saveButton = screen.getByRole('button', { name: /Enregistrer les modifications/i });
     fireEvent.click(saveButton);
 
     await waitFor(() => {
@@ -172,14 +172,14 @@ describe('F13: Quick-Edit and Container transactions offline queue fallback', ()
       />
     );
 
-    fireEvent.click(screen.getByText('Quick-Edit'));
-    fireEvent.change(screen.getByPlaceholderText(/Scan barcode to edit.../i), { target: { value: '999888777' } });
+    fireEvent.click(screen.getByText('Modif.'));
+    fireEvent.change(screen.getByPlaceholderText(/Scanner un code-barres.../i), { target: { value: '999888777' } });
 
     await waitFor(() => {
       expect(screen.getByText('Produit Bug Test')).toBeDefined();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /Save & Update/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Enregistrer les modifications/i }));
 
     // Must show error message, and MUST NOT queue offline
     await waitFor(() => {
@@ -224,8 +224,8 @@ describe('F13: Quick-Edit and Container transactions offline queue fallback', ()
     );
 
     // Navigate to QUICK-EDIT
-    fireEvent.click(screen.getByText('Quick-Edit'));
-    fireEvent.change(screen.getByPlaceholderText(/Scan barcode to edit.../i), { target: { value: '555666777' } });
+    fireEvent.click(screen.getByText('Modif.'));
+    fireEvent.change(screen.getByPlaceholderText(/Scanner un code-barres.../i), { target: { value: '555666777' } });
 
     await waitFor(() => {
       expect(screen.getByText('Produit Test Online QE')).toBeDefined();
@@ -235,7 +235,7 @@ describe('F13: Quick-Edit and Container transactions offline queue fallback', ()
     const retailInput = screen.getByDisplayValue('5.000');
     fireEvent.change(retailInput, { target: { value: '6.000' } });
 
-    const saveButton = screen.getByRole('button', { name: /Save & Update/i });
+    const saveButton = screen.getByRole('button', { name: /Enregistrer les modifications/i });
     fireEvent.click(saveButton);
 
     await waitFor(() => {
@@ -311,7 +311,7 @@ describe('F13: Quick-Edit and Container transactions offline queue fallback', ()
     );
 
     // Go to Customers tab
-    const customersNav = screen.getByText('Customers');
+    const customersNav = screen.getByText('Clients');
     fireEvent.click(customersNav);
 
     // Click Bidons button

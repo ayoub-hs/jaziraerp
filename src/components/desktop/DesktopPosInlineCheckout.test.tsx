@@ -151,13 +151,9 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     expect(screen.getByText(/TICKET 80 mm/i)).toBeTruthy();
     expect(screen.getAllByText(/TIROIR/i).length).toBeGreaterThan(0);
 
-    // Verify quick shortcut chips
-    expect(screen.getByRole('button', { name: /\[F1\] Vente/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /\[F2\] Ajout/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /\[F3\] Vérif/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /\[F4\] Client/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /\[F8\] Espèces/i })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /\[F9\] Carte/i })).toBeTruthy();
+    // The ribbon stays compact: shortcuts are now a hint line, not duplicate buttons.
+    expect(screen.getByText(/F1 Recherche · F4 Client · F8 Espèces · F12 Valider/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /\[F1\] Vente/i })).toBeNull();
   });
 
   it('performs direct cash checkout with tender calculation and receipt printing without opening modal', async () => {

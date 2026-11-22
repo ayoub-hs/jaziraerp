@@ -1,4 +1,4 @@
-import React, { type RefObject } from 'react';
+import React, { useEffect, useRef, useState, type RefObject } from 'react';
 import {
   Search,
   Barcode as BarcodeIcon,
@@ -10,6 +10,7 @@ import {
   Package,
   Tag,
   RotateCcw,
+  Wrench,
   Printer,
   RefreshCw
 } from 'lucide-react';
@@ -77,7 +78,22 @@ export const DesktopCatalog: React.FC<DesktopCatalogProps> = ({
   printerConnected,
   onPopDrawer,
   onRefreshData
-}) => (
+}) => {
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (toolsRef.current && !toolsRef.current.contains(event.target as Node)) {
+        setToolsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [toolsOpen]);
+
+  return (
   <div className="w-7/12 flex flex-col border-r border-surface-container-high bg-surface-container-low overflow-hidden">
     {/* Top Filter Bar */}
     <div className="p-3 border-b border-surface-container-high space-y-2.5 bg-surface-container/60">
@@ -164,49 +180,80 @@ export const DesktopCatalog: React.FC<DesktopCatalogProps> = ({
         </button>
 
         {!simplePosMode && (
-          <>
-            {/* Camera Scan Button */}
+          <div className="relative shrink-0" ref={toolsRef}>
             <button
-              onClick={onOpenCamera}
-              title="Scanner code-barres caméra"
-              className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-on-surface font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
+              onClick={() => setToolsOpen(open => !open)}
+              aria-haspopup="menu"
+              aria-expanded={toolsOpen}
+              className={`flex items-center gap-1 font-semibold px-2.5 py-2 rounded-xl text-xs border transition-colors shrink-0 ${
+                toolsOpen
+                  ? 'bg-surface-container-high text-on-surface border-surface-container-highest'
+                  : 'bg-surface-container hover:bg-surface-container-high text-on-surface border-surface-container-high'
+              }`}
+              title="Outils : caméra, vérification prix, copies, packs et retours"
             >
-              <Camera className="w-3.5 h-3.5 text-on-surface-variant" />
-              <span className="hidden xl:inline">Caméra</span>
+              <Wrench className="w-3.5 h-3.5 text-on-surface-variant" />
+              <span className="hidden xl:inline">Outils</span>
             </button>
-
-            {/* Quick Price/Stock Lookup Button */}
-            <button
-              onClick={onOpenPriceLookup}
-              title="Vérifier prix et stock [F3 / Ctrl+L]"
-              className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-secondary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-            >
-              <HelpCircle className="w-3.5 h-3.5 text-secondary" />
-              <span className="hidden xl:inline">Vérif Prix [F3]</span>
-            </button>
-
-            {/* Quick Photocopies / Print Button */}
-            {bookshopEnabled && (
-              <button
-                onClick={onOpenCopies}
-                title="Photocopies & Tirages [F6]"
-                className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-tertiary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
+            {toolsOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full mt-1 z-30 w-56 bg-surface-container-high border border-surface-container-highest rounded-xl shadow-2xl p-1.5 space-y-0.5"
               >
-                <Copy className="w-3.5 h-3.5 text-tertiary" />
-                <span className="hidden xl:inline">Copies [F6]</span>
-              </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { setToolsOpen(false); onOpenCamera(); }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors text-left"
+                >
+                  <Camera className="w-4 h-4 text-on-surface-variant" />
+                  Caméra
+                  <span className="ml-auto text-pos-badge text-on-surface-variant">Scan</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { setToolsOpen(false); onOpenPriceLookup(); }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors text-left"
+                >
+                  <HelpCircle className="w-4 h-4 text-secondary" />
+                  Vérifier prix & stock
+                  <span className="ml-auto text-pos-badge text-on-surface-variant">F3</span>
+                </button>
+                {bookshopEnabled && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => { setToolsOpen(false); onOpenCopies(); }}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors text-left"
+                  >
+                    <Copy className="w-4 h-4 text-tertiary" />
+                    Copies & tirages
+                    <span className="ml-auto text-pos-badge text-on-surface-variant">F6</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { setToolsOpen(false); onOpenPacks(); }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors text-left"
+                >
+                  <Package className="w-4 h-4 text-primary" />
+                  Packs & lots
+                  <span className="ml-auto text-pos-badge text-on-surface-variant">F7</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { setToolsOpen(false); onOpenRefunds(); }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors text-left"
+                >
+                  <RotateCcw className="w-4 h-4 text-tertiary" />
+                  Retours & remboursements
+                </button>
+              </div>
             )}
-
-            {/* Quick Packs / Lots Promotionnels Button */}
-            <button
-              onClick={onOpenPacks}
-              title="Packs & Lots Promotionnels [F7]"
-              className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-primary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-            >
-              <Package className="w-3.5 h-3.5 text-primary" />
-              <span className="hidden xl:inline">Packs [F7]</span>
-            </button>
-          </>
+          </div>
         )}
 
         {/* Quick Add Button */}
@@ -217,17 +264,6 @@ export const DesktopCatalog: React.FC<DesktopCatalogProps> = ({
           <Tag className="w-3.5 h-3.5" />
           <span>Ajout Rapide</span>
         </button>
-
-        {!simplePosMode && (
-          /* Returns / Refund Button */
-          <button
-            onClick={onOpenRefunds}
-            className="flex items-center gap-1 bg-surface-container hover:bg-surface-container-high text-tertiary font-semibold px-2.5 py-2 rounded-xl text-xs border border-surface-container-high transition-colors shrink-0"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-tertiary" />
-            <span className="hidden xl:inline">Retours</span>
-          </button>
-        )}
       </div>
 
       {/* Category Tabs (Tactile Pills) */}
@@ -302,4 +338,5 @@ export const DesktopCatalog: React.FC<DesktopCatalogProps> = ({
       </div>
     </div>
   </div>
-);
+  );
+};

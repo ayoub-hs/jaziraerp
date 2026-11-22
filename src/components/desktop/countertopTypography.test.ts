@@ -13,22 +13,40 @@ function read(relative: string): string {
 
 describe('countertop typography contract', () => {
   it('keeps sale-critical desktop cart text on readable tokens', () => {
-    const source = read('src/components/desktop/DesktopPos.tsx');
-    expect(source).toContain('text-pos-name font-bold text-on-surface line-clamp-2');
-    expect(source).toContain('text-pos-qty font-bold font-mono');
-    expect(source).toContain('text-pos-price font-mono font-bold');
-    expect(source).toContain('text-xl font-mono font-black text-on-surface bg-transparent');
+    const cartLine = read('src/components/desktop/DesktopCartLine.tsx');
+    expect(cartLine).toContain('text-pos-name font-bold text-on-surface line-clamp-2');
+    expect(cartLine).toContain('text-pos-qty font-bold font-mono');
+    expect(cartLine).toContain('text-pos-price font-mono font-bold');
+
+    const tender = read('src/components/desktop/DesktopInlineTender.tsx');
+    expect(tender).toContain('text-xl font-mono font-black text-on-surface bg-transparent');
   });
 
   it('keeps checkout amount fields at or above the 2026-10 targets', () => {
-    const source = read('src/components/shared/CheckoutModal.tsx');
-    expect(source).toContain('text-pos-input font-bold font-mono');
-    expect(source).toContain('text-3xl font-headline font-black text-primary font-mono');
+    const cashTender = read('src/components/shared/checkout/CashTenderSection.tsx');
+    expect(cashTender).toContain('text-pos-input font-bold font-mono');
+
+    const modal = read('src/components/shared/CheckoutModal.tsx');
+    expect(modal).toContain('text-3xl font-headline font-black text-primary font-mono');
   });
 
   it('removes arbitrary sub-12px labels from the POS, checkout and module settings', () => {
     for (const relative of [
       'src/components/desktop/DesktopPos.tsx',
+      'src/components/desktop/DesktopCatalog.tsx',
+      'src/components/desktop/DesktopHardwareRibbon.tsx',
+      'src/components/desktop/DesktopCartPanel.tsx',
+      'src/components/desktop/DesktopCartLine.tsx',
+      'src/components/desktop/DesktopCartTotals.tsx',
+      'src/components/desktop/DesktopInlineTender.tsx',
+      'src/components/shared/checkout/TenderModeTabs.tsx',
+      'src/components/shared/checkout/CashTenderSection.tsx',
+      'src/components/shared/checkout/CheckTenderSection.tsx',
+      'src/components/shared/checkout/TraiteTenderSection.tsx',
+      'src/components/shared/checkout/TransferTenderSection.tsx',
+      'src/components/shared/checkout/CardTenderSection.tsx',
+      'src/components/shared/checkout/SplitTenderSection.tsx',
+      'src/components/shared/checkout/CheckoutSuccess.tsx',
       'src/components/shared/CheckoutModal.tsx',
       'src/components/shared/BusinessPresetWizard.tsx',
       'src/components/backoffice/tabs/SettingsTab.tsx',
