@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { RefreshCw } from 'lucide-react';
 import type { 
   Product, 
   ProductFamily, 
@@ -10,30 +11,13 @@ import type {
   RegisterSession, 
   ClientOrder
 } from '../../types/index.js';
-import { BackupManager } from './BackupManager.js';
 import { BatchCostBackfillModal } from './BatchCostBackfillModal.js';
-import { AccountingTab } from './tabs/AccountingTab.js';
 import { BackofficeNav } from './BackofficeNav.js';
-import { SettingsTab } from './tabs/SettingsTab.js';
-import { CatalogTab } from './tabs/CatalogTab.js';
-import { SuppliersTab } from './tabs/SuppliersTab.js';
-import { CustomersTab } from './tabs/CustomersTab.js';
-import { MaterialsTab } from './tabs/MaterialsTab.js';
-import { ProductionTab } from './tabs/ProductionTab.js';
-import { ContainersTab } from './tabs/ContainersTab.js';
-import { SessionsTab } from './tabs/SessionsTab.js';
 import { InventoryAdjustmentModal } from './InventoryAdjustmentModal.js';
 import { ManageCategoriesModal } from './ManageCategoriesModal.js';
-import { ReportsTab } from './ReportsTab.js';
-import { SalesHistoryTab } from './SalesHistoryTab.js';
 import { BatchDetailModal } from './BatchDetailModal.js';
-import { OrdersTab } from './OrdersTab.js';
 import { PreparationSlipModal } from './PreparationSlipModal.js';
 import { OrderConversionModal } from './OrderConversionModal.js';
-import { CommercialPaperView } from './CommercialPaperView.js';
-import { WithholdingView } from './WithholdingView.js';
-import { ModuleArchivesView } from './ModuleArchivesView.js';
-import { CashiersView } from './CashiersView.js';
 import { getShopInfo, subscribeShopInfo } from '../../services/shopInfo.js';
 import { DEFAULT_SHOP_NAME, shopInitial } from '../../../shared/branding.js';
 import { isModuleEnabled } from '../../services/modules.js';
@@ -49,6 +33,58 @@ import {
   readBackofficeTabFromPath,
   type BackofficeTab
 } from '../../utils/backofficeRoute.js';
+
+const CatalogTab = React.lazy(() =>
+  import('./tabs/CatalogTab.js').then(module => ({ default: module.CatalogTab }))
+);
+const MaterialsTab = React.lazy(() =>
+  import('./tabs/MaterialsTab.js').then(module => ({ default: module.MaterialsTab }))
+);
+const ProductionTab = React.lazy(() =>
+  import('./tabs/ProductionTab.js').then(module => ({ default: module.ProductionTab }))
+);
+const CustomersTab = React.lazy(() =>
+  import('./tabs/CustomersTab.js').then(module => ({ default: module.CustomersTab }))
+);
+const SuppliersTab = React.lazy(() =>
+  import('./tabs/SuppliersTab.js').then(module => ({ default: module.SuppliersTab }))
+);
+const ContainersTab = React.lazy(() =>
+  import('./tabs/ContainersTab.js').then(module => ({ default: module.ContainersTab }))
+);
+const SessionsTab = React.lazy(() =>
+  import('./tabs/SessionsTab.js').then(module => ({ default: module.SessionsTab }))
+);
+const AccountingTab = React.lazy(() =>
+  import('./tabs/AccountingTab.js').then(module => ({ default: module.AccountingTab }))
+);
+const SettingsTab = React.lazy(() =>
+  import('./tabs/SettingsTab.js').then(module => ({ default: module.SettingsTab }))
+);
+const ReportsTab = React.lazy(() =>
+  import('./ReportsTab.js').then(module => ({ default: module.ReportsTab }))
+);
+const SalesHistoryTab = React.lazy(() =>
+  import('./SalesHistoryTab.js').then(module => ({ default: module.SalesHistoryTab }))
+);
+const OrdersTab = React.lazy(() =>
+  import('./OrdersTab.js').then(module => ({ default: module.OrdersTab }))
+);
+const CommercialPaperView = React.lazy(() =>
+  import('./CommercialPaperView.js').then(module => ({ default: module.CommercialPaperView }))
+);
+const WithholdingView = React.lazy(() =>
+  import('./WithholdingView.js').then(module => ({ default: module.WithholdingView }))
+);
+const ModuleArchivesView = React.lazy(() =>
+  import('./ModuleArchivesView.js').then(module => ({ default: module.ModuleArchivesView }))
+);
+const CashiersView = React.lazy(() =>
+  import('./CashiersView.js').then(module => ({ default: module.CashiersView }))
+);
+const BackupManager = React.lazy(() =>
+  import('./BackupManager.js').then(module => ({ default: module.BackupManager }))
+);
 
 interface BackofficeProps {
   products: Product[];
@@ -267,6 +303,13 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
       {/* Main Content Pane */}
       <main className="flex-1 p-4 md:p-6 overflow-y-auto">
+        <React.Suspense
+          fallback={
+            <div className="flex items-center justify-center py-24 text-on-surface-variant">
+              <RefreshCw className="w-6 h-6 animate-spin text-primary" />
+            </div>
+          }
+        >
         {/* 0. SALES TAB */}
         {activeTab === 'SALES' && (
           <SalesHistoryTab
@@ -423,6 +466,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
         {/* 11. SETTINGS TAB */}
         {activeTab === 'SETTINGS' && isAdmin && <SettingsTab />}
+        </React.Suspense>
       </main>
 
       <AdminLoginModal
