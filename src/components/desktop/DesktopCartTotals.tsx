@@ -35,6 +35,7 @@ interface DesktopCartTotalsProps {
   totals: CartTotals;
   saleDiscountInput: string;
   onSaleDiscountChange: (value: string) => void;
+  deliveryEnabled: boolean;
   isDeliveryActive: boolean;
   onToggleDelivery: (checked: boolean) => void;
   deliveryFeeInput: number;
@@ -46,6 +47,7 @@ export const DesktopCartTotals: React.FC<DesktopCartTotalsProps> = ({
   totals,
   saleDiscountInput,
   onSaleDiscountChange,
+  deliveryEnabled,
   isDeliveryActive,
   onToggleDelivery,
   deliveryFeeInput,
@@ -70,6 +72,7 @@ export const DesktopCartTotals: React.FC<DesktopCartTotalsProps> = ({
       />
     </div>
 
+    {deliveryEnabled && (
     <div className="flex items-center justify-between pb-1.5 border-b border-surface-container-high/60 text-xs">
       <label className="font-semibold text-on-surface-variant flex items-center gap-1.5 cursor-pointer select-none">
         <input
@@ -89,6 +92,7 @@ export const DesktopCartTotals: React.FC<DesktopCartTotalsProps> = ({
         </div>
       )}
     </div>
+    )}
 
     <div className="space-y-1.5 text-xs text-on-surface-variant border-t border-surface-container-high/60 pt-2">
       <div className="flex justify-between items-center text-pos-caption pb-1 border-b border-surface-container-high/40">

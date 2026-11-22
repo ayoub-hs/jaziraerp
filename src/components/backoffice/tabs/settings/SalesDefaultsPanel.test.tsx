@@ -12,6 +12,7 @@ const baseShop = {
 };
 
 const generalSettings = {
+  pos_delivery_enabled: '0',
   default_delivery_fee: '7.000',
   service_price_copy_bw: '0.100',
   service_price_copy_color: '0.500',
@@ -81,6 +82,27 @@ describe('SalesDefaultsPanel', () => {
       default_delivery_fee: '7.000',
       service_price_copy_bw: '0.100',
       service_price_reliure: '2.500'
+    });
+  });
+
+  it('saves the per-install counter delivery toggle', async () => {
+    render(<SalesDefaultsPanel />);
+    await waitFor(() => expect(screen.getByDisplayValue('7.000')).toBeTruthy());
+
+    const deliveryToggle = screen.getByRole('checkbox', { name: /Activer la livraison au comptoir/i });
+    expect((deliveryToggle as HTMLInputElement).checked).toBe(false);
+
+    fireEvent.click(deliveryToggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => expect(screen.getByText('Tarifs et marges enregistrés.')).toBeTruthy());
+
+    const generalPut = (global.fetch as any).mock.calls.find(([url, opts]: any[]) =>
+      url === '/api/settings' && opts?.method === 'PUT'
+    );
+    expect(JSON.parse(generalPut[1].body)).toMatchObject({
+      pos_delivery_enabled: '1',
+      default_delivery_fee: '7.000'
     });
   });
 

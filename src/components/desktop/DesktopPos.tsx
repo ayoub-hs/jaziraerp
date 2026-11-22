@@ -50,6 +50,30 @@ import { usePersistentCart } from '../../hooks/usePersistentCart.js';
 import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
 
+const DELIVERY_ENABLED_CACHE_KEY = 'jazira_pos_delivery_enabled';
+const DELIVERY_FEE_CACHE_KEY = 'jazira_pos_default_delivery_fee';
+
+function isDeliveryLine(item: CartItem): boolean {
+  return item.name === 'Frais de livraison' || Boolean((item as any).is_delivery_fee);
+}
+
+function readCachedDeliveryEnabled(): boolean {
+  try {
+    return localStorage.getItem(DELIVERY_ENABLED_CACHE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function readCachedDeliveryFee(): number {
+  try {
+    const cached = parseFloat(localStorage.getItem(DELIVERY_FEE_CACHE_KEY) || '');
+    return Number.isFinite(cached) && cached >= 0 ? cached : 7.0;
+  } catch {
+    return 7.0;
+  }
+}
+
 interface DesktopPosProps {
   products: Product[];
   families: ProductFamily[];
@@ -101,7 +125,9 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   });
   const [editingOptionsItemId, setEditingOptionsItemId] = useState<string | null>(null);
 
-  const [defaultDeliveryFee, setDefaultDeliveryFee] = useState<number>(7.0);
+  const [deliveryEnabled, setDeliveryEnabled] = useState<boolean>(readCachedDeliveryEnabled);
+  const [deliverySettingsLoaded, setDeliverySettingsLoaded] = useState<boolean>(false);
+  const [defaultDeliveryFee, setDefaultDeliveryFee] = useState<number>(readCachedDeliveryFee);
 
   const capabilities = usePosCapabilities();
   const hardware = useHardwareStatus(onPopDrawer);
@@ -109,28 +135,58 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   const [isScannerPaused, setIsScannerPaused] = useState<boolean>(scannerService.isPaused());
 
   useEffect(() => {
+    let cancelled = false;
+
     fetch('/api/settings')
-      .then(res => res.json())
+      .then(res => {
+        if (!res.ok) throw new Error(`Settings unavailable (${res.status})`);
+        return res.json();
+      })
       .then(data => {
-        if (data?.default_delivery_fee) {
-          const parsed = parseFloat(data.default_delivery_fee);
-          if (!isNaN(parsed) && parsed >= 0) {
-            setDefaultDeliveryFee(parsed);
+        if (cancelled) return;
+        const enabled = String(data?.pos_delivery_enabled ?? '0') === '1';
+        setDeliveryEnabled(enabled);
+        try {
+          localStorage.setItem(DELIVERY_ENABLED_CACHE_KEY, enabled ? '1' : '0');
+        } catch {
+          // localStorage can be unavailable; the in-memory value still applies.
+        }
+
+        const parsed = parseFloat(data?.default_delivery_fee || '');
+        if (Number.isFinite(parsed) && parsed >= 0) {
+          setDefaultDeliveryFee(parsed);
+          try {
+            localStorage.setItem(DELIVERY_FEE_CACHE_KEY, String(parsed));
+          } catch {
+            // Ignore cache write failures.
           }
         }
+        setDeliverySettingsLoaded(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setDeliverySettingsLoaded(true);
+      });
 
     const interval = setInterval(() => setIsScannerPaused(scannerService.isPaused()), 8000);
-    return () => clearInterval(interval);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
   }, []);
 
-  // Delivery fee helpers
-  const deliveryItem = cart.find(i => i.name === 'Frais de livraison' || (i as any).is_delivery_fee);
+  // Delivery fee helpers. The per-sale checkbox only exists when the shop
+  // setting is on; a restored draft must never keep a hidden delivery line.
+  const deliveryItem = deliveryEnabled ? cart.find(isDeliveryLine) : undefined;
   const isDeliveryActive = !!deliveryItem;
   const deliveryFeeInput = deliveryItem ? deliveryItem.unit_price : defaultDeliveryFee;
 
+  useEffect(() => {
+    if (!deliverySettingsLoaded || deliveryEnabled) return;
+    setCart(prev => prev.some(isDeliveryLine) ? prev.filter(item => !isDeliveryLine(item)) : prev);
+  }, [deliverySettingsLoaded, deliveryEnabled, cart, setCart]);
+
   const handleToggleDelivery = (checked: boolean) => {
+    if (!deliveryEnabled) return;
     if (checked) {
       const fee = defaultDeliveryFee > 0 ? defaultDeliveryFee : 7.0;
       const newDeliveryItem: CartItem = {
@@ -144,14 +200,15 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         is_quick_add: true,
         pack_multiplier: 1
       };
-      setCart(prev => [...prev.filter(i => i.name !== 'Frais de livraison'), newDeliveryItem]);
+      setCart(prev => [...prev.filter(item => !isDeliveryLine(item)), newDeliveryItem]);
     } else {
-      setCart(prev => prev.filter(i => i.name !== 'Frais de livraison'));
+      setCart(prev => prev.filter(item => !isDeliveryLine(item)));
     }
   };
 
   const handleUpdateDeliveryFee = (fee: number) => {
-    setCart(prev => prev.map(i => i.name === 'Frais de livraison' ? { ...i, unit_price: fee } : i));
+    if (!deliveryEnabled) return;
+    setCart(prev => prev.map(item => isDeliveryLine(item) ? { ...item, unit_price: fee } : item));
   };
 
   // Search & Filter
@@ -727,6 +784,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
           setSaleDiscountInput(value);
           setSaleDiscount(Math.max(0, parseFloat(value) || 0));
         }}
+        deliveryEnabled={deliveryEnabled}
         isDeliveryActive={isDeliveryActive}
         onToggleDelivery={handleToggleDelivery}
         deliveryFeeInput={deliveryFeeInput}

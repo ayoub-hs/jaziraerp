@@ -54,6 +54,7 @@ interface DesktopCartPanelProps {
   totals: CartTotals;
   saleDiscountInput: string;
   onSaleDiscountChange: (value: string) => void;
+  deliveryEnabled: boolean;
   isDeliveryActive: boolean;
   onToggleDelivery: (checked: boolean) => void;
   deliveryFeeInput: number;
@@ -99,6 +100,7 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
   totals,
   saleDiscountInput,
   onSaleDiscountChange,
+  deliveryEnabled,
   isDeliveryActive,
   onToggleDelivery,
   deliveryFeeInput,
@@ -274,6 +276,7 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
         totals={totals}
         saleDiscountInput={saleDiscountInput}
         onSaleDiscountChange={onSaleDiscountChange}
+        deliveryEnabled={deliveryEnabled}
         isDeliveryActive={isDeliveryActive}
         onToggleDelivery={onToggleDelivery}
         deliveryFeeInput={deliveryFeeInput}

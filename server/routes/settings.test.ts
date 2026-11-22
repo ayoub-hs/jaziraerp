@@ -421,6 +421,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
     expect(res.body.install_salt).toBeUndefined();
     expect(res.body.is_auth_configured).toBeUndefined();
     expect(res.body.default_delivery_fee).toBe('5.000');
+    expect(res.body.pos_delivery_enabled).toBe('0');
   });
 
   it('rejects writes to auth, secret and host-path keys without changing them', async () => {
@@ -449,11 +450,13 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
 
   it('still accepts whitelisted general keys and dynamic service_price keys', async () => {
     const res = await request(app).put('/api/settings').send({
+      pos_delivery_enabled: '1',
       default_delivery_fee: '7.500',
       service_price_plastif: '2.000',
       service_price_laser_color: '0.900'
     });
     expect(res.status).toBe(200);
+    expect(res.body.pos_delivery_enabled).toBe('1');
     expect(res.body.default_delivery_fee).toBe('7.500');
     expect(res.body.service_price_plastif).toBe('2.000');
     expect(res.body.service_price_laser_color).toBe('0.900');

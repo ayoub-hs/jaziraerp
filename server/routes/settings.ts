@@ -168,6 +168,7 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
 }
 
 const GENERAL_SETTINGS_DEFAULTS: Record<string, string> = {
+  pos_delivery_enabled: '0',
   default_delivery_fee: '5.000',
   service_price_copy_bw: '0.100',
   service_price_copy_color: '0.500',
