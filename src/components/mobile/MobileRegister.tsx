@@ -39,6 +39,8 @@ import type {
 } from '../../types/index.js';
 import { calculateCartTotals, getProductPackPrice, calculateContainersNeeded, recalculateCartForCustomer, getPriceSourceLabel } from '../../utils/cart.js';
 import { filterPosProducts, groupPosFamilies } from '../../utils/posCatalog.js';
+import { PosCategoryTabs } from '../pos/catalog/PosCategoryTabs.js';
+import { PosFamilyTile } from '../pos/catalog/PosFamilyTile.js';
 import { useHeldCarts } from '../../hooks/pos/useHeldCarts.js';
 import { usePosScanner } from '../../hooks/pos/usePosScanner.js';
 import {
@@ -790,21 +792,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             </div>
 
             {/* Category Pills */}
-            <div className="flex gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
-              {categories.map(cat => (
-                <button
-                  key={cat}
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1 rounded-lg font-semibold whitespace-nowrap text-xs transition-colors ${
-                    selectedCategory === cat
-                      ? 'bg-primary text-on-primary shadow-sm'
-                      : 'bg-surface-container-high text-on-surface-variant'
-                  }`}
-                >
-                  {cat}
-                </button>
-              ))}
-            </div>
+            <PosCategoryTabs
+              categories={categories}
+              selected={selectedCategory}
+              onSelect={setSelectedCategory}
+              variant="mobile"
+            />
           </div>
 
           {/* Product Grid Grouped by Family */}
@@ -813,46 +806,12 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
             style={{ paddingBottom: 'calc(var(--nav-h) + var(--sab) + 80px)' }}
           >
             {familyGroups.map(group => (
-              <div
+              <PosFamilyTile
                 key={group.familyKey}
-                onClick={() => handleFamilyTileClick(group)}
-                className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60 flex flex-col justify-between shadow-sm active:bg-surface-container-high transition-colors cursor-pointer"
-              >
-                <div>
-                  <div className="flex items-center justify-end gap-1 mb-1 min-h-[20px]">
-                    {group.products.length > 1 ? (
-                      <span className="text-pos-badge font-extrabold bg-emerald-500/10 text-emerald-400 px-1.5 py-0.5 rounded border border-emerald-500/20">
-                        {group.products.length} tailles
-                      </span>
-                    ) : (
-                      group.products[0]?.size_label && (
-                        <span className="text-pos-badge font-bold bg-surface-container-high text-on-surface-variant px-1.5 py-0.5 rounded">
-                          {group.products[0].size_label}
-                        </span>
-                      )
-                    )}
-                  </div>
-                  <h3 className="text-sm font-bold text-on-surface line-clamp-2">
-                    {group.familyName}
-                  </h3>
-                </div>
-
-                <div className="mt-2.5 pt-2 border-t border-surface-container-highest/60 flex items-center justify-between">
-                  <span className="text-pos-price font-bold text-emerald-400 font-mono">
-                    {group.products.length > 1 ? `dès ${formatMoney(group.minPrice)}` : formatMoney(group.minPrice)}
-                  </span>
-                  <span
-                    className={`text-pos-badge font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5 ${
-                      group.hasLowStock
-                        ? 'bg-amber-500/20 text-amber-300'
-                        : 'bg-surface-container-high text-on-surface-variant'
-                    }`}
-                  >
-                    {group.hasLowStock && <AlertTriangle className="w-2.5 h-2.5" />}
-                    {group.totalStock}
-                  </span>
-                </div>
-              </div>
+                group={group}
+                variant="mobile"
+                onSelect={handleFamilyTileClick}
+              />
             ))}
 
             {familyGroups.length === 0 && (
