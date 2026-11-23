@@ -232,6 +232,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   }>({ isOpen: false, familyName: '', products: [] });
   const [scanAlert, setScanAlert] = useState<{ type: 'error' | 'success'; message: string; barcode?: string } | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const previousCartLengthRef = useRef(0);
 
   // Customer Search & Quick Create
   const [isCreateCustomerOpen, setIsCreateCustomerOpen] = useState(false);
@@ -336,6 +337,21 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     Math.abs(rawVatPercent - Math.round(rawVatPercent)) < 1e-6
       ? String(Math.round(rawVatPercent))
       : rawVatPercent.toFixed(2);
+
+  // The countertop flow starts and continues at the search field: type or scan,
+  // add items, and keep the keyboard focus ready for the next code.
+  useEffect(() => {
+    const timer = setTimeout(() => searchInputRef.current?.focus(), 80);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const grew = cart.length > previousCartLengthRef.current;
+    previousCartLengthRef.current = cart.length;
+    if (!grew) return;
+    const timer = setTimeout(() => searchInputRef.current?.focus(), 80);
+    return () => clearTimeout(timer);
+  }, [cart.length]);
 
   const handleFastCashCheckout = async () => {
     if (isDirectSubmittingRef.current) return;
