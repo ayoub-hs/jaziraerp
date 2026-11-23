@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fs from 'fs';
 import child_process from 'child_process';
-import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { app, request, resetTestDb, getDb, unauthenticatedRequest } from '../../tests/testApp.js';
 import {
   buildReceiptEscPosBuffer,
   findSerialPort,
@@ -14,6 +14,20 @@ import {
 describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
   beforeEach(() => {
     resetTestDb();
+  });
+
+  it('rejects unauthenticated hardware writes', async () => {
+    const drawer = await unauthenticatedRequest(app)
+      .post('/api/hardware/drawer/kick')
+      .send({ port: '/dev/ttyUSB0' });
+    expect(drawer.status).toBe(401);
+    expect(drawer.body.code).toBe('AUTH_REQUIRED');
+
+    const print = await unauthenticatedRequest(app)
+      .post('/api/hardware/printer/print')
+      .send({ sale_id: 'missing' });
+    expect(print.status).toBe(401);
+    expect(print.body.code).toBe('AUTH_REQUIRED');
   });
 
   it('GET /api/hardware/scanner/status returns barcode scanner status', async () => {

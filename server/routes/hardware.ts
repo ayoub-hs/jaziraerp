@@ -5,6 +5,7 @@ import path from 'path';
 import { getDb } from '../db/index.js';
 import { getShopSettingsFromDb } from './settings.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
+import { requireSession } from '../middleware/adminGuard.js';
 
 export const hardwareRouter = Router();
 
@@ -102,7 +103,7 @@ hardwareRouter.get('/drawer/status', (req: Request, res: Response) => {
  * POST /api/hardware/drawer/kick
  * Fires the hardware pulse to pop open the USB serial cash drawer
  */
-hardwareRouter.post('/drawer/kick', (req: Request, res: Response) => {
+hardwareRouter.post('/drawer/kick', requireSession, (req: Request, res: Response) => {
   const requestedPort = req.body?.port;
   const result = kickSerialDrawer(requestedPort);
 
@@ -551,7 +552,7 @@ hardwareRouter.get('/printer/status', (req: Request, res: Response) => {
  * POST /api/hardware/printer/print
  * Prints an ESC/POS receipt directly via libusb / Linux USB printer device
  */
-hardwareRouter.post('/printer/print', (req: Request, res: Response) => {
+hardwareRouter.post('/printer/print', requireSession, (req: Request, res: Response) => {
   const { sale, rawBytes, sale_id } = req.body || {};
 
   // Raw ESC/POS bytes let any caller drive the printer (and, with the right
