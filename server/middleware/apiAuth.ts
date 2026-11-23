@@ -16,6 +16,7 @@ const SELF_AUTHENTICATED_WRITES = new Set([
   'POST /api/auth/session',
   'POST /api/auth/change',
   'POST /api/portal/orders',
+  'POST /api/orders',
   'POST /api/backups/restore',
   'POST /api/cashiers/verify-pin'
 ]);
