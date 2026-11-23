@@ -12,10 +12,30 @@ import {
   sanitizeErrorMessage
 } from '../utils/validation.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import { normalizePurchaseTaxProfileId } from '../services/taxService.js';
 import { isStockPolicy } from '../../shared/stock.js';
 
 export const productsRouter = Router();
+
+productsRouter.use(requireSession);
+
+/** Cashiers see the catalogue but never cost prices. ADMIN keeps full control. */
+function stripProductCost(req: Request, product: any): any {
+  if (!product || req.auth?.role === 'ADMIN' || process.env.REQUIRE_AUTH === '0') return product;
+  const clone = { ...product };
+  delete clone.cost_reference;
+  return clone;
+}
+
+function stripPackagingCosts(req: Request, items: any[]): any[] {
+  if (req.auth?.role === 'ADMIN' || process.env.REQUIRE_AUTH === '0') return items;
+  return items.map(item => {
+    const clone = { ...item };
+    delete clone.latest_purchase_cost;
+    return clone;
+  });
+}
 
 // ==========================================
 // Product Families
@@ -66,10 +86,10 @@ productsRouter.get('/families', (req: Request, res: Response) => {
       const packSizes = db.prepare(`
         SELECT * FROM product_pack_sizes WHERE product_id = ? ORDER BY multiplier ASC
       `).all(prod.id);
-      return { ...prod, pack_sizes: packSizes };
+      return stripProductCost(req, { ...prod, pack_sizes: packSizes });
     });
 
-    return { ...family, products: enrichedProducts };
+    return { ...family, products: enrichedProducts.map(prod => stripProductCost(req, prod)) };
   });
 
   res.json(result);
@@ -129,10 +149,10 @@ productsRouter.get('/families/:id', (req: Request, res: Response) => {
     const packSizes = db.prepare(`
       SELECT * FROM product_pack_sizes WHERE product_id = ? ORDER BY multiplier ASC
     `).all(prod.id);
-    return { ...prod, pack_sizes: packSizes };
+    return stripProductCost(req, { ...prod, pack_sizes: packSizes });
   });
 
-  res.json({ ...family, products: enrichedProducts });
+  res.json({ ...family, products: enrichedProducts.map(prod => stripProductCost(req, prod)) });
 });
 
 // PUT /api/products/families/:id - update family
@@ -228,7 +248,7 @@ productsRouter.get('/', (req: Request, res: Response) => {
     const packSizes = db.prepare(`
       SELECT * FROM product_pack_sizes WHERE product_id = ? ORDER BY multiplier ASC
     `).all(prod.id);
-    return { ...prod, pack_sizes: packSizes };
+    return stripProductCost(req, { ...prod, pack_sizes: packSizes });
   });
 
   res.json(enriched);
@@ -261,7 +281,7 @@ productsRouter.get('/isbn/:isbn', (req: Request, res: Response) => {
     SELECT * FROM product_pack_sizes WHERE product_id = ? ORDER BY multiplier ASC
   `).all(product.id);
 
-  res.json({ match_type: 'ISBN', product: { ...product, pack_sizes: packSizes } });
+  res.json({ match_type: 'ISBN', product: stripProductCost(req, { ...product, pack_sizes: packSizes }) });
 });
 
 // GET /api/products/lookup/:barcode - instant lookup for POS scanner (barcode or ISBN)
@@ -290,7 +310,7 @@ productsRouter.get('/lookup/:barcode', (req: Request, res: Response) => {
     `).all(product.id);
     res.json({
       match_type: 'SKU',
-      product: { ...product, pack_sizes: packSizes }
+      product: stripProductCost(req, { ...product, pack_sizes: packSizes })
     });
     return;
   }
@@ -321,7 +341,7 @@ productsRouter.get('/lookup/:barcode', (req: Request, res: Response) => {
       res.json({
         match_type: 'PACK_SIZE',
         matched_pack_size: packSize,
-        product: { ...parentProduct, pack_sizes: packSizes }
+        product: stripProductCost(req, { ...parentProduct, pack_sizes: packSizes })
       });
       return;
     }
@@ -331,7 +351,7 @@ productsRouter.get('/lookup/:barcode', (req: Request, res: Response) => {
 });
 
 // GET /api/products/cost-preview - backoffice preview of manufactured product unit costs
-productsRouter.get('/cost-preview', (req: Request, res: Response) => {
+productsRouter.get('/cost-preview', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const products: any[] = db.prepare(`
     SELECT p.*, pf.name as family_name, pf.formulation_id
@@ -835,7 +855,11 @@ productsRouter.get('/:id', (req: Request, res: Response) => {
     ORDER BY rm.name ASC
   `).all(product.id);
 
-  res.json({ ...product, pack_sizes: packSizes, packaging_items: packagingItems });
+  res.json(stripProductCost(req, {
+    ...product,
+    pack_sizes: packSizes,
+    packaging_items: stripPackagingCosts(req, packagingItems)
+  }));
 });
 
 // POST /api/products - create a SKU (variant) under an existing family (`family_id`), or a
@@ -1445,7 +1469,7 @@ productsRouter.get('/:id/packaging', (req: Request, res: Response) => {
     ORDER BY rm.name ASC
   `).all(req.params.id);
 
-  res.json(items);
+  res.json(stripPackagingCosts(req, items));
 });
 
 // POST /api/products/:id/packaging - add packaging item to a product

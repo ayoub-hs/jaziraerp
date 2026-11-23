@@ -51,7 +51,7 @@ describe('Register cash hardening (Phase 3)', () => {
     expect(detail.body.sales.every((sale: any) => sale.cash_paid === undefined)).toBe(true);
 
     // Interim X stays available but hides every cash component (any role).
-    const blindX = await unauthenticatedRequest(app).get(`/api/register/sessions/${sessionId}/report-x`);
+    const blindX = await request(app).get(`/api/register/sessions/${sessionId}/report-x`);
     expect(blindX.status).toBe(200);
     expect(blindX.body.blind).toBe(true);
     expect(blindX.body.cash_breakdown.expected_cash).toBeUndefined();

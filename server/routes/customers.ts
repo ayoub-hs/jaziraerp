@@ -8,9 +8,11 @@ import { completeRequest } from '../services/idempotencyService.js';
 import { requireFinitePositive, requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
-import { requireAdmin } from '../middleware/adminGuard.js';
+import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 
 export const customersRouter = Router();
+
+customersRouter.use(requireSession);
 
 // GET /api/customers - list all customers with debt, wallet balance, and overdue indicators
 customersRouter.get('/', (req: Request, res: Response) => {
@@ -90,11 +92,16 @@ customersRouter.get('/:id', (req: Request, res: Response) => {
     ORDER BY date ASC, created_at ASC
   `).all(customer.id);
 
+  // A cashier only needs the open balance at the counter, not the full ledger.
+  const visibleTickets = req.auth?.role === 'ADMIN'
+    ? debtTickets
+    : debtTickets.filter((ticket: any) => ticket.status === 'UNPAID' || ticket.status === 'PARTIALLY_PAID');
+
   res.json({
     ...customer,
     total_debt: round3(debtSummary?.total_debt || 0),
     open_ticket_count: debtSummary?.open_ticket_count || 0,
-    debt_tickets: debtTickets
+    debt_tickets: visibleTickets
   });
 });
 
@@ -520,7 +527,7 @@ customersRouter.post('/:id/wallet-topup', handleWalletTopUp);
 // GET /api/customers/:id/statement - two ledgers with running balances:
 // debt (tickets in, payment allocations applied to tickets out; final = total_debt)
 // wallet (top-ups/overpayments/refund credits in, wallet sales out; final = wallet_balance)
-customersRouter.get('/:id/statement', (req: Request, res: Response) => {
+customersRouter.get('/:id/statement', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const customer: any = db.prepare('SELECT id, wallet_balance FROM customers WHERE id = ?').get(req.params.id);
   if (!customer) {

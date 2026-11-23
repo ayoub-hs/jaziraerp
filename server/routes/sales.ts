@@ -12,7 +12,7 @@ import { getShopSettingsFromDb } from './settings.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 import { nextDocumentNumber, nextInvoiceNumber } from '../services/documentNumbering.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
-import { requireAdmin } from '../middleware/adminGuard.js';
+import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import {
   SaleError,
   createSale,
@@ -31,6 +31,8 @@ export {
 export type { CreateSaleInput, CreateSaleItemInput, CreateSaleResult } from '../services/saleService.js';
 
 export const salesRouter = Router();
+
+salesRouter.use(requireSession);
 
 export function generateDeliveryNoteNumber(db: any): string {
   const dateStr = businessDateKey();
@@ -1615,6 +1617,8 @@ salesRouter.post('/:id/refund/preview', (req: Request, res: Response) => {
 
 // Refunds router mounted at /api/refunds
 export const refundsRouter = Router();
+
+refundsRouter.use(requireSession);
 
 refundsRouter.post('/', (req: Request, res: Response) => {
   const saleId = req.body.sale_id;

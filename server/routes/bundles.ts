@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { requireSession } from '../middleware/adminGuard.js';
 import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { round3, addMoney, multiplyMoney } from '../utils/money.js';
@@ -10,6 +11,8 @@ import {
 } from '../utils/validation.js';
 
 export const bundlesRouter = Router();
+
+bundlesRouter.use(requireSession);
 
 // GET /api/bundles - list all bundles (with embedded items)
 bundlesRouter.get('/', (req: Request, res: Response) => {

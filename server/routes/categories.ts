@@ -1,8 +1,11 @@
 import { Router, Request, Response } from 'express';
+import { requireSession } from '../middleware/adminGuard.js';
 import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 
 export const categoriesRouter = Router();
+
+categoriesRouter.use(requireSession);
 
 // GET /api/categories - list all categories with usage counts
 categoriesRouter.get('/', (req: Request, res: Response) => {

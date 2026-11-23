@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { requireSession } from '../middleware/adminGuard.js';
 import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import {
@@ -15,6 +16,8 @@ import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodSer
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const containersRouter = Router();
+
+containersRouter.use(requireSession);
 
 // GET /api/containers or /api/containers/types - list container types with stock and total loaned out
 const listContainerTypes = (req: Request, res: Response) => {

@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import { requireSession } from '../middleware/adminGuard.js';
 import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3 } from '../utils/money.js';
@@ -13,6 +14,8 @@ import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { backupService } from '../services/backupService.js';
 
 export const registerRouter = Router();
+
+registerRouter.use(requireSession);
 
 /**
  * Blind count: the expected drawer amount, and every component that would let a
