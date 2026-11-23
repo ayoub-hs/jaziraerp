@@ -11,6 +11,7 @@ import type { ZReportSessionData } from '../../services/hardware/escpos.js';
 import { heldCartsService } from '../../services/heldCartsService.js';
 import { syncManager } from '../../services/syncManager.js';
 import { getShopInfo } from '../../services/shopInfo.js';
+import { clientDb } from '../../db/clientDb.js';
 
 interface SessionModalProps {
   isOpen: boolean;
@@ -73,6 +74,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
   const [printFeedback, setPrintFeedback] = useState<string | null>(null);
   const [isPrintingXReport, setIsPrintingXReport] = useState(false);
   const [xReportFeedback, setXReportFeedback] = useState<string | null>(null);
+  const [offlineCloseSaved, setOfflineCloseSaved] = useState(false);
   const [autoCloseSeconds, setAutoCloseSeconds] = useState<number | null>(null);
 
   // Auto-close countdown after session closed (10 seconds)
@@ -154,6 +156,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
       setXReportData(null);
       setPrintFeedback(null);
       setXReportFeedback(null);
+      setOfflineCloseSaved(false);
       setSyncOverrideText('');
       setAutoCloseSeconds(null);
       setCounts({ b50: 0, b20: 0, b10: 0, b5: 0, c2: 0, c1: 0, c05: 0, c02: 0, c01: 0 });
@@ -275,6 +278,23 @@ export const SessionModal: React.FC<SessionModalProps> = ({
     }
   };
 
+  const queueOfflineClose = async (targetSessionId: string, countedVal: number, finalNotes: string) => {
+    await syncManager.queueOfflineAction('REGISTER_CLOSE', {
+      session_id: targetSessionId,
+      counted_cash: countedVal,
+      notes: finalNotes,
+      date: new Date().toISOString()
+    });
+    try {
+      await clientDb.active_session.update(targetSessionId, { status: 'CLOSED' });
+    } catch {
+      // The queue is the source of truth; the local cache is best effort.
+    }
+    setOfflineCloseSaved(true);
+    setClosedReportData(null);
+    onSessionUpdated();
+  };
+
   const handleCloseSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const targetSessionId = selectedSessionToCloseId || activeSession?.id;
@@ -289,7 +309,8 @@ export const SessionModal: React.FC<SessionModalProps> = ({
       return;
     }
 
-    if (pendingSyncCount > 0 && syncOverrideText.trim() !== 'Clôturer quand même') {
+    const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+    if (isOnline && pendingSyncCount > 0 && syncOverrideText.trim() !== 'Clôturer quand même') {
       setError('Veuillez attendre la synchronisation des données ou taper « Clôturer quand même » pour forcer.');
       return;
     }
@@ -297,22 +318,34 @@ export const SessionModal: React.FC<SessionModalProps> = ({
     setSubmitting(true);
     setError(null);
     try {
-      const isForced = pendingSyncCount > 0 && syncOverrideText.trim() === 'Clôturer quand même';
+      const isForced = isOnline && pendingSyncCount > 0 && syncOverrideText.trim() === 'Clôturer quand même';
       const overrideNote = isForced ? `[Clôturer quand même - Synchro en attente (${pendingSyncCount} op)]` : '';
       const finalNotes = notes.trim()
         ? (overrideNote ? `${notes.trim()} ${overrideNote}` : notes.trim())
         : overrideNote;
 
-      const res = await fetch('/api/register/close', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          session_id: targetSessionId,
-          counted_cash: countedVal,
-          closing_cash_counted: countedVal,
-          notes: finalNotes
-        })
-      });
+      if (!isOnline) {
+        await queueOfflineClose(targetSessionId, countedVal, finalNotes);
+        return;
+      }
+
+      let res: Response;
+      try {
+        res = await fetch('/api/register/close', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            session_id: targetSessionId,
+            counted_cash: countedVal,
+            closing_cash_counted: countedVal,
+            notes: finalNotes
+          })
+        });
+      } catch (networkErr) {
+        // The server is unreachable even though the browser reports online.
+        await queueOfflineClose(targetSessionId, countedVal, finalNotes);
+        return;
+      }
 
       if (!res.ok) {
         const data = await res.json();
@@ -1055,6 +1088,11 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                   {error}
                 </p>
               )}
+              {offlineCloseSaved && (
+                <p className="text-xs text-success font-semibold bg-success/10 border border-success/20 p-2.5 rounded-lg">
+                  Clôture enregistrée localement. Le comptage est conservé et la session sera clôturée sur le serveur dès la synchronisation. Le Rapport Z officiel sera disponible à ce moment-là.
+                </p>
+              )}
             </div>
 
             <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex gap-3">
@@ -1063,14 +1101,19 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                 onClick={onClose}
                 className="flex-1 min-h-[44px] py-2.5 bg-surface-container-high hover:bg-surface-bright text-on-surface font-bold rounded-xl text-xs sm:text-sm transition-colors border border-surface-container-highest/60"
               >
-                Annuler
+                {offlineCloseSaved ? 'Fermer' : 'Annuler'}
               </button>
               <button
                 type="submit"
-                disabled={submitting || (pendingSyncCount > 0 && syncOverrideText.trim() !== 'Clôturer quand même') || !closingCountedCash.trim()}
+                disabled={
+                  submitting ||
+                  offlineCloseSaved ||
+                  (typeof navigator !== 'undefined' && navigator.onLine && pendingSyncCount > 0 && syncOverrideText.trim() !== 'Clôturer quand même') ||
+                  !closingCountedCash.trim()
+                }
                 className="flex-1 min-h-[44px] py-2.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold rounded-xl text-xs sm:text-sm shadow-[0_0_20px_rgba(244,63,94,0.3)] transition-all active:scale-[0.99]"
               >
-                {submitting ? 'Clôture en cours...' : 'Clôturer la session'}
+                {submitting ? 'Clôture en cours...' : offlineCloseSaved ? 'En attente de synchronisation' : 'Clôturer la session'}
               </button>
             </div>
           </form>

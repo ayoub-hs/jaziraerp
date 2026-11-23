@@ -1,0 +1,151 @@
+import { round3 } from '../utils/money.js';
+import { calculateSessionExpectedCash } from './registerService.js';
+import { calculateSessionTaxSummary } from './sessionTaxService.js';
+import { ensurePeriodOpen, FiscalPeriodError } from './fiscalPeriodService.js';
+
+export class RegisterCloseError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.name = 'RegisterCloseError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export interface RegisterCloseInput {
+  sessionId: string;
+  countedCash: number | string;
+  notes?: string;
+  /** Close timestamp; defaults to now. Offline close sends its local time. */
+  date?: string;
+}
+
+export interface RegisterCloseResult {
+  session: any;
+  movements: any[];
+  audit_breakdown: any;
+  tax_summary: ReturnType<typeof calculateSessionTaxSummary>;
+  payments: {
+    total_sales_ttc: number;
+    cash_paid: number;
+    check_paid: number;
+    traite_paid: number;
+    transfer_paid: number;
+    card_paid: number;
+    wallet_paid: number;
+    credit_amount: number;
+    sales_count: number;
+  };
+}
+
+/**
+ * Closes an OPEN register session and returns the Z data. Used by the online
+ * close route and by the offline sync replay; both share the same status guard,
+ * period checks, expected-cash formula and frozen tax summary.
+ */
+export function closeRegisterSession(db: any, input: RegisterCloseInput): RegisterCloseResult {
+  const sessionId = String(input.sessionId || '').trim();
+  if (!sessionId) {
+    throw new RegisterCloseError(400, 'session_id est obligatoire.');
+  }
+
+  const session: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId);
+  if (!session) {
+    throw new RegisterCloseError(404, 'Session not found');
+  }
+  if (session.status !== 'OPEN') {
+    throw new RegisterCloseError(400, 'Session is already closed', 'ALREADY_CLOSED');
+  }
+
+  const countedRaw = Number(input.countedCash);
+  if (!Number.isFinite(countedRaw) || countedRaw < 0) {
+    throw new RegisterCloseError(400, 'counted_cash must be a finite non-negative number');
+  }
+  const counted = round3(countedRaw);
+  const closeDate = input.date ? new Date(input.date) : new Date();
+  if (Number.isNaN(closeDate.getTime())) {
+    throw new RegisterCloseError(400, 'Date de clôture invalide.');
+  }
+  const closeIso = closeDate.toISOString();
+  const notes = input.notes ? String(input.notes) : '';
+
+  try {
+    ensurePeriodOpen(db, session.opened_at);
+    ensurePeriodOpen(db, closeIso);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      throw new RegisterCloseError(err.status, err.message, err.code);
+    }
+    throw err;
+  }
+
+  let cashAudit: any = null;
+  const closeTx = db.transaction(() => {
+    const current: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId);
+    if (!current || current.status !== 'OPEN') {
+      throw new RegisterCloseError(400, 'Session is already closed', 'ALREADY_CLOSED');
+    }
+    cashAudit = calculateSessionExpectedCash(db, sessionId);
+    const difference = round3(counted - cashAudit.expected_cash);
+    const result = db.prepare(`
+      UPDATE register_sessions
+      SET closed_at = ?,
+          counted_cash = ?,
+          expected_cash = ?,
+          difference = ?,
+          status = 'CLOSED',
+          notes = CASE WHEN ? != '' THEN ? ELSE notes END
+      WHERE id = ? AND status = 'OPEN'
+    `).run(
+      closeIso,
+      counted,
+      cashAudit.expected_cash,
+      difference,
+      notes,
+      notes,
+      sessionId
+    );
+    if (result.changes === 0) {
+      throw new RegisterCloseError(400, 'Session is already closed', 'ALREADY_CLOSED');
+    }
+  });
+  closeTx();
+
+  const closedSession = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId) as any;
+  const movements = db.prepare('SELECT * FROM register_cash_movements WHERE session_id = ? ORDER BY date ASC').all(sessionId);
+  const paymentsRow: any = db.prepare(`
+    SELECT
+      COUNT(*) as sales_count,
+      COALESCE(SUM(total_ttc), 0) as total_sales_ttc,
+      COALESCE(SUM(cash_paid), 0) as total_cash_paid,
+      COALESCE(SUM(check_paid), 0) as total_check_paid,
+      COALESCE(SUM(traite_paid), 0) as total_traite_paid,
+      COALESCE(SUM(transfer_paid), 0) as total_transfer_paid,
+      COALESCE(SUM(card_paid), 0) as total_card_paid,
+      COALESCE(SUM(wallet_paid), 0) as total_wallet_paid,
+      COALESCE(SUM(credit_amount), 0) as total_credit_amount
+    FROM sales
+    WHERE session_id = ? AND status != 'CANCELLED'
+  `).get(sessionId);
+
+  return {
+    session: closedSession,
+    movements,
+    audit_breakdown: cashAudit,
+    tax_summary: calculateSessionTaxSummary(db, sessionId),
+    payments: {
+      total_sales_ttc: round3(Number(paymentsRow?.total_sales_ttc) || 0),
+      cash_paid: round3(Number(paymentsRow?.total_cash_paid) || 0),
+      check_paid: round3(Number(paymentsRow?.total_check_paid) || 0),
+      traite_paid: round3(Number(paymentsRow?.total_traite_paid) || 0),
+      transfer_paid: round3(Number(paymentsRow?.total_transfer_paid) || 0),
+      card_paid: round3(Number(paymentsRow?.total_card_paid) || 0),
+      wallet_paid: round3(Number(paymentsRow?.total_wallet_paid) || 0),
+      credit_amount: round3(Number(paymentsRow?.total_credit_amount) || 0),
+      sales_count: Number(paymentsRow?.sales_count) || 0
+    }
+  };
+}

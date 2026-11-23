@@ -62,7 +62,7 @@ export interface LocalActiveSession {
 export interface PendingSyncItem {
   queue_id?: number;
   temp_client_id: string;
-  action_type: 'SALE' | 'CASH_MOVEMENT' | 'CONTAINER_TRANSACTION' | 'PRICE_STOCK_EDIT';
+  action_type: 'SALE' | 'CASH_MOVEMENT' | 'CONTAINER_TRANSACTION' | 'PRICE_STOCK_EDIT' | 'REGISTER_CLOSE';
   payload: any;
   created_at: string;
   attempts?: number;

@@ -179,6 +179,37 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     expect(JSON.parse(item.tax_breakdown_json)[0].rate).toBe(13);
   });
 
+  it('Y-04b closes a register from an offline close operation', async () => {
+    seed();
+    const sessionId = await openSession();
+    const close = await flush({
+      temp_client_id: 'off-close',
+      action_type: 'REGISTER_CLOSE',
+      payload: {
+        session_id: sessionId,
+        counted_cash: 10,
+        notes: 'Clôture hors-ligne',
+        date: now()
+      }
+    });
+    expect(close.body.failed).toHaveLength(0);
+    expect(close.body.reconciled).toHaveLength(1);
+    expect(close.body.reconciled[0].status).toBe('SYNCED');
+    expect(close.body.reconciled[0].expected_cash).toBe(0);
+    expect(close.body.reconciled[0].difference).toBe(10);
+
+    const session: any = getDb().prepare('SELECT status, counted_cash, expected_cash, difference FROM register_sessions WHERE id = ?').get(sessionId);
+    expect(session).toMatchObject({ status: 'CLOSED', counted_cash: 10, expected_cash: 0, difference: 10 });
+
+    const duplicate = await flush({
+      temp_client_id: 'off-close',
+      action_type: 'REGISTER_CLOSE',
+      payload: { session_id: sessionId, counted_cash: 10, date: now() }
+    });
+    expect(duplicate.body.failed).toHaveLength(0);
+    expect(duplicate.body.reconciled[0].already_closed).toBe(true);
+  });
+
   it('Y-04 attributes a late sale to its closed session and reconciles the Z', async () => {
     seed();
     const sessionId = await openSession();

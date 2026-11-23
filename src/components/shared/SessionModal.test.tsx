@@ -4,6 +4,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { SessionModal } from './SessionModal';
 import * as zReportPrinter from '../../services/hardware/zReportPrinter';
+import { syncManager } from '../../services/syncManager.js';
+import { clientDb } from '../../db/clientDb.js';
 
 describe('SessionModal Z-Report Thermal Slip', () => {
   beforeEach(() => {
@@ -487,6 +489,47 @@ describe('SessionModal Z-Report Thermal Slip', () => {
     fireEvent.click(plusBtn100);
 
     expect(countedInput.value).toBe('0.400');
+  });
+
+  it('queues an offline close without printing a fake Z', async () => {
+    const originalOnLine = navigator.onLine;
+    Object.defineProperty(navigator, 'onLine', { configurable: true, value: false });
+    const queueSpy = vi.spyOn(syncManager, 'queueOfflineAction').mockResolvedValue('temp_close');
+    vi.spyOn(clientDb.active_session, 'update').mockResolvedValue(1 as any);
+    const printSpy = vi.spyOn(zReportPrinter, 'printZReportThermal').mockResolvedValue({ success: true });
+
+    try {
+      render(
+        <SessionModal
+          isOpen={true}
+          onClose={vi.fn()}
+          mode="CLOSE"
+          activeSession={{
+            id: 'ses-offline',
+            session_number: 'SES-OFFLINE',
+            counter_name: 'Countertop',
+            opened_at: '2026-11-23T08:00:00Z',
+            opening_cash: 100,
+            status: 'OPEN'
+          } as any}
+          onSessionUpdated={vi.fn()}
+        />
+      );
+
+      fireEvent.change(screen.getByPlaceholderText('0.000'), { target: { value: '125.000' } });
+      fireEvent.click(screen.getByRole('button', { name: /Clôturer la session/i }));
+
+      await waitFor(() => {
+        expect(queueSpy).toHaveBeenCalledWith('REGISTER_CLOSE', expect.objectContaining({
+          session_id: 'ses-offline',
+          counted_cash: 125
+        }));
+      });
+      expect(screen.getByText(/Clôture enregistrée localement/i)).toBeTruthy();
+      expect(printSpy).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, value: originalOnLine });
+    }
   });
 
   it('renders professional printable thermal receipt with shop header, VAT breakdown, and dual signatures', async () => {

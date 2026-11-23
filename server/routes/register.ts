@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { calculateSessionExpectedCash, calculateSessionReportX } from '../services/registerService.js';
+import { closeRegisterSession, RegisterCloseError } from '../services/registerCloseService.js';
 import { businessDateKey, isOnOrAfterBusinessDay } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
@@ -32,70 +33,6 @@ function redactSessionRow(session: Record<string, any>): Record<string, any> {
   if (session.status !== 'OPEN') return session;
   const { expected_cash, difference, counted_cash, ...rest } = session;
   return rest;
-}
-
-interface SessionTaxSummary {
-  subtotal_ht: number;
-  tva_amount: number;
-  total_ttc: number;
-  rates: Array<{ rate: number; base: number; amount: number }>;
-}
-
-function parseTaxComponents(raw: unknown): any[] {
-  if (typeof raw !== 'string' || raw.trim() === '') return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-/**
- * Aggregates the frozen tax breakdown of the session's sales and refunds. The
- * Z report must not recompute VAT from a hardcoded rate.
- */
-function aggregateSessionTax(db: any, sessionId: string): SessionTaxSummary {
-  const sales = db.prepare(`
-    SELECT tax_breakdown_json FROM sales
-    WHERE session_id = ? AND status != 'CANCELLED'
-  `).all(sessionId) as any[];
-  const refunds = db.prepare(`
-    SELECT tax_breakdown_json FROM refunds
-    WHERE session_id = ?
-  `).all(sessionId) as any[];
-
-  const rows = new Map<number, { base: number; amount: number }>();
-  const add = (components: any[], sign: 1 | -1) => {
-    for (const component of components) {
-      if (String(component?.kind) !== 'VAT') continue;
-      const rate = Number(component.rate);
-      if (!Number.isFinite(rate)) continue;
-      const row = rows.get(rate) || { base: 0, amount: 0 };
-      row.base = round3(row.base + sign * (Number(component.base) || 0));
-      row.amount = round3(row.amount + sign * (Number(component.amount) || 0));
-      rows.set(rate, row);
-    }
-  };
-
-  for (const sale of sales) add(parseTaxComponents(sale.tax_breakdown_json), 1);
-  for (const refund of refunds) add(parseTaxComponents(refund.tax_breakdown_json), -1);
-
-  const rates = [...rows.entries()]
-    .filter(([, row]) => Math.abs(row.base) > 0.0005 || Math.abs(row.amount) > 0.0005)
-    .sort(([a], [b]) => a - b)
-    .map(([rate, row]) => ({
-      rate,
-      base: round3(row.base),
-      amount: round3(row.amount)
-    }));
-
-  return {
-    subtotal_ht: round3(rates.reduce((sum, row) => sum + row.base, 0)),
-    tva_amount: round3(rates.reduce((sum, row) => sum + row.amount, 0)),
-    total_ttc: round3(rates.reduce((sum, row) => sum + row.base + row.amount, 0)),
-    rates
-  };
 }
 
 function generateSessionNumber(db: any): string {
@@ -482,131 +419,46 @@ registerRouter.post('/close', (req: Request, res: Response) => {
   }
 
   const db = getDb();
-  const session: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(session_id);
-  if (!session) {
-    res.status(404).json({ error: 'Session not found' });
-    return;
-  }
-
-  if (session.status !== 'OPEN') {
-    res.status(400).json({ error: 'Session is already closed' });
-    return;
-  }
-
-  const countedRaw = Number(counted_cash);
-  if (!Number.isFinite(countedRaw) || countedRaw < 0) {
-    res.status(400).json({ error: 'counted_cash must be a finite non-negative number' });
-    return;
-  }
-  const counted = round3(countedRaw);
-  const now = new Date().toISOString();
-
   try {
-    ensurePeriodOpen(db, session.opened_at);
-    ensurePeriodOpen(db, now);
+    const result = closeRegisterSession(db, {
+      sessionId: String(session_id),
+      countedCash: counted_cash,
+      notes: String(notes || '')
+    });
+
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'REGISTER_SESSION_CLOSED',
+      entity_type: 'REGISTER_SESSION',
+      entity_id: String(session_id),
+      after: {
+        session_number: result.session.session_number,
+        counted_cash: result.session.counted_cash,
+        expected_cash: result.session.expected_cash,
+        difference: result.session.difference,
+        status: 'CLOSED'
+      }
+    });
+
+    const externalBackup = await runZExternalBackup(db);
+
+    res.json({
+      ...result.session,
+      movements: result.movements,
+      audit_breakdown: result.audit_breakdown,
+      tax_summary: result.tax_summary,
+      external_backup: externalBackup,
+      payments: result.payments
+    });
   } catch (err) {
-    if (err instanceof FiscalPeriodError) {
-      res.status(err.status).json({ error: err.message, code: err.code });
+    if (err instanceof RegisterCloseError) {
+      res.status(err.status).json({
+        error: err.message,
+        ...(err.code ? { code: err.code } : {})
+      });
       return;
     }
     throw err;
   }
-
-  // Expected cash is computed from the same state the close commits: read,
-  // compute and update inside one transaction, with the status as a guard.
-  let cashAudit: any = null;
-  let closedConcurrently = false;
-  const closeTx = db.transaction(() => {
-    const current: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(session_id);
-    if (!current || current.status !== 'OPEN') {
-      closedConcurrently = true;
-      return;
-    }
-
-    cashAudit = calculateSessionExpectedCash(db, session_id);
-    const difference = round3(counted - cashAudit.expected_cash);
-
-    const result = db.prepare(`
-      UPDATE register_sessions
-      SET closed_at = ?,
-          counted_cash = ?,
-          expected_cash = ?,
-          difference = ?,
-          status = 'CLOSED',
-          notes = CASE WHEN ? != '' THEN ? ELSE notes END
-      WHERE id = ? AND status = 'OPEN'
-    `).run(
-      now,
-      counted,
-      cashAudit.expected_cash,
-      difference,
-      notes,
-      notes,
-      session_id
-    );
-
-    if (result.changes === 0) {
-      closedConcurrently = true;
-    }
-  });
-  closeTx();
-
-  if (closedConcurrently || !cashAudit) {
-    res.status(400).json({ error: 'Session is already closed' });
-    return;
-  }
-
-  const closedSession = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(session_id) as any;
-  const movements = db.prepare('SELECT * FROM register_cash_movements WHERE session_id = ? ORDER BY date ASC').all(session_id);
-
-  const paymentsRow: any = db.prepare(`
-    SELECT
-      COUNT(*) as sales_count,
-      COALESCE(SUM(total_ttc), 0) as total_sales_ttc,
-      COALESCE(SUM(cash_paid), 0) as total_cash_paid,
-      COALESCE(SUM(check_paid), 0) as total_check_paid,
-      COALESCE(SUM(traite_paid), 0) as total_traite_paid,
-      COALESCE(SUM(transfer_paid), 0) as total_transfer_paid,
-      COALESCE(SUM(card_paid), 0) as total_card_paid,
-      COALESCE(SUM(wallet_paid), 0) as total_wallet_paid,
-      COALESCE(SUM(credit_amount), 0) as total_credit_amount
-    FROM sales
-    WHERE session_id = ? AND status != 'CANCELLED'
-  `).get(session_id);
-
-  writeAudit(db, actorFromContext(req.auth), {
-    action: 'REGISTER_SESSION_CLOSED',
-    entity_type: 'REGISTER_SESSION',
-    entity_id: String(session_id),
-    after: {
-      session_number: closedSession.session_number,
-      counted_cash: closedSession.counted_cash,
-      expected_cash: closedSession.expected_cash,
-      difference: closedSession.difference,
-      status: 'CLOSED'
-    }
-  });
-
-  const externalBackup = await runZExternalBackup(db);
-
-  res.json({
-    ...closedSession,
-    movements,
-    audit_breakdown: cashAudit,
-    tax_summary: aggregateSessionTax(db, session_id),
-    external_backup: externalBackup,
-    payments: {
-      total_sales_ttc: round3(Number(paymentsRow?.total_sales_ttc) || 0),
-      cash_paid: round3(Number(paymentsRow?.total_cash_paid) || 0),
-      check_paid: round3(Number(paymentsRow?.total_check_paid) || 0),
-      traite_paid: round3(Number(paymentsRow?.total_traite_paid) || 0),
-      transfer_paid: round3(Number(paymentsRow?.total_transfer_paid) || 0),
-      card_paid: round3(Number(paymentsRow?.total_card_paid) || 0),
-      wallet_paid: round3(Number(paymentsRow?.total_wallet_paid) || 0),
-      credit_amount: round3(Number(paymentsRow?.total_credit_amount) || 0),
-      sales_count: Number(paymentsRow?.sales_count) || 0
-    }
-  });
   })().catch(err => {
     console.error('[register:close] Unexpected error:', err);
     if (!res.headersSent) {

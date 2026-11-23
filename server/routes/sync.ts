@@ -5,6 +5,7 @@ import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3, addMoney } from '../utils/money.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { createSale, SaleError } from '../services/saleService.js';
+import { closeRegisterSession, RegisterCloseError } from '../services/registerCloseService.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { requirePastTimestamp } from '../utils/validation.js';
 import { findCompletedRequest } from '../services/idempotencyService.js';
@@ -262,6 +263,79 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         } catch (err) {
           if (err instanceof SaleError) {
             failSale(err.body?.error || err.message);
+            return;
+          }
+          throw err;
+        }
+      } else if (action_type === 'REGISTER_CLOSE') {
+        const clientId = temp_client_id || payload?.temp_client_id;
+        if (clientId) {
+          const already: any = db.prepare('SELECT client_id FROM sync_processed WHERE client_id = ?').get(clientId);
+          if (already) {
+            reconciled.push({
+              temp_client_id: clientId,
+              action_type: 'REGISTER_CLOSE',
+              status: 'SYNCED',
+              already_closed: true
+            });
+            return;
+          }
+        }
+
+        let closeDate: string | undefined;
+        if (payload?.date !== undefined && payload?.date !== null && payload?.date !== '') {
+          try {
+            closeDate = requirePastTimestamp(payload.date, 'date de clôture') ?? undefined;
+          } catch (err: any) {
+            failed.push({
+              temp_client_id,
+              action_type: 'REGISTER_CLOSE',
+              reason: err.message
+            });
+            return;
+          }
+        }
+
+        try {
+          const result = closeRegisterSession(db, {
+            sessionId: String(payload?.session_id || ''),
+            countedCash: payload?.counted_cash,
+            notes: payload?.notes,
+            date: closeDate
+          });
+          if (clientId) {
+            db.prepare('INSERT OR IGNORE INTO sync_processed (client_id, action_type, processed_at) VALUES (?, ?, ?)')
+              .run(clientId, 'REGISTER_CLOSE', now);
+          }
+          reconciled.push({
+            temp_client_id,
+            action_type: 'REGISTER_CLOSE',
+            server_id: result.session.id,
+            session_number: result.session.session_number,
+            expected_cash: result.session.expected_cash,
+            difference: result.session.difference,
+            status: 'SYNCED'
+          });
+        } catch (err) {
+          if (err instanceof RegisterCloseError) {
+            if (err.code === 'ALREADY_CLOSED') {
+              if (clientId) {
+                db.prepare('INSERT OR IGNORE INTO sync_processed (client_id, action_type, processed_at) VALUES (?, ?, ?)')
+                  .run(clientId, 'REGISTER_CLOSE', now);
+              }
+              reconciled.push({
+                temp_client_id,
+                action_type: 'REGISTER_CLOSE',
+                status: 'SYNCED',
+                already_closed: true
+              });
+              return;
+            }
+            failed.push({
+              temp_client_id,
+              action_type: 'REGISTER_CLOSE',
+              reason: err.message
+            });
             return;
           }
           throw err;
