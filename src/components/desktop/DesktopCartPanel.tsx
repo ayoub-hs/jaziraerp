@@ -39,6 +39,7 @@ interface DesktopCartPanelProps {
   onCustomerSearchTermChange: (value: string) => void;
   isCustomerDropdownOpen: boolean;
   onOpenCustomerDropdown: () => void;
+  onCloseCustomerDropdown: () => void;
   onSelectCustomer: (customer: Customer | null) => void;
   filteredCustomers: Customer[];
   onCreateCustomer: () => void;
@@ -86,6 +87,7 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
   onCustomerSearchTermChange,
   isCustomerDropdownOpen,
   onOpenCustomerDropdown,
+  onCloseCustomerDropdown,
   onSelectCustomer,
   filteredCustomers,
   onCreateCustomer,
@@ -187,6 +189,7 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
         onSearchTermChange={onCustomerSearchTermChange}
         isDropdownOpen={isCustomerDropdownOpen}
         onOpenDropdown={onOpenCustomerDropdown}
+        onCloseDropdown={onCloseCustomerDropdown}
         onSelectCustomer={onSelectCustomer}
         filteredCustomers={filteredCustomers}
         onCreateCustomer={onCreateCustomer}

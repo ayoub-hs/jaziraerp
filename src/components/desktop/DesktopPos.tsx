@@ -798,6 +798,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         }}
         isCustomerDropdownOpen={isCustomerDropdownOpen}
         onOpenCustomerDropdown={() => setIsCustomerDropdownOpen(true)}
+        onCloseCustomerDropdown={() => setIsCustomerDropdownOpen(false)}
         onSelectCustomer={customer => {
           setSelectedCustomer(customer);
           setIsCustomerDropdownOpen(false);
