@@ -4,13 +4,23 @@ import express from 'express';
 import { getDb } from '../db/index.js';
 import { cashiersRouter } from './cashiers.js';
 import { hashSecret } from './auth.js';
+import { hashPin } from '../services/cashierPin.js';
+import { resetTestDb } from '../../tests/testApp.js';
 
 describe('Cashiers & Shift Auditing API', () => {
   let app: express.Express;
 
   beforeEach(() => {
-    process.env.DATABASE_PATH = ':memory:';
-    const db = getDb(':memory:');
+    const db = resetTestDb();
+    const now = new Date().toISOString();
+    const insertCashier = db.prepare(`
+      INSERT INTO cashiers (id, name, pin, role, active, created_at)
+      VALUES (?, ?, ?, ?, 1, ?)
+    `);
+    // Explicit test fixtures. Production never seeds cashiers.
+    insertCashier.run('cashier-admin', 'Administrateur', hashPin('0000'), 'ADMIN', now);
+    insertCashier.run('cashier-1', 'Caissier Principal', hashPin('1234'), 'CASHIER', now);
+
     app = express();
     app.use(express.json());
     // This suite exercises the cashier router itself; admin authorization is
@@ -27,7 +37,7 @@ describe('Cashiers & Shift Auditing API', () => {
     app.use('/api/cashiers', cashiersRouter);
   });
 
-  it('lists default seeded cashiers without exposing PIN', async () => {
+  it('lists configured cashiers without exposing PIN', async () => {
     const res = await request(app).get('/api/cashiers');
     expect(res.status).toBe(200);
     expect(res.body.length).toBeGreaterThanOrEqual(2);

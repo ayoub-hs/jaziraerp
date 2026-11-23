@@ -120,6 +120,7 @@ authRouter.post('/setup', (req: Request, res: Response) => {
   const masterHash = hashSecret(String(effectivePassword), salt);
 
   const insert = db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)`);
+  let firstAdminId: string | null = null;
   const runTransaction = db.transaction(() => {
     insert.run('pin_hash', pinHash);
     insert.run('master_password_hash', masterHash);
@@ -130,6 +131,20 @@ authRouter.post('/setup', (req: Request, res: Response) => {
     if (shop_address) insert.run('shop_address', String(shop_address).trim());
     if (shop_phone) insert.run('shop_phone', String(shop_phone).trim());
     if (tax_id) insert.run('tax_id', String(tax_id).trim());
+
+    // First-run setup creates the first ADMIN cashier from the PIN the owner
+    // chose. There are no default cashiers in a fresh database.
+    const activeAdmin = db
+      .prepare("SELECT id FROM cashiers WHERE role = 'ADMIN' AND active = 1 LIMIT 1")
+      .get() as { id?: string } | undefined;
+    if (!activeAdmin) {
+      const idTaken = db.prepare('SELECT id FROM cashiers WHERE id = ?').get('cashier-admin');
+      firstAdminId = idTaken ? `cashier-${crypto.randomUUID()}` : 'cashier-admin';
+      db.prepare(`
+        INSERT INTO cashiers (id, name, pin, role, active, created_at)
+        VALUES (?, 'Administrateur', ?, 'ADMIN', 1, ?)
+      `).run(firstAdminId, hashPin(String(pin)), new Date().toISOString());
+    }
   });
 
   runTransaction();
@@ -138,7 +153,7 @@ authRouter.post('/setup', (req: Request, res: Response) => {
   // wizard save from LAN/tablet clients without a loopback-only bypass.
   const created = createSession(
     {
-      cashier_id: null,
+      cashier_id: firstAdminId,
       cashier_name: 'Administrateur',
       role: 'ADMIN',
       user_agent: req.get('user-agent') ?? null,

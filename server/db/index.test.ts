@@ -4,7 +4,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { getDb, cleanupOldSettings } from './index.js';
+import { getDb, cleanupOldSettings, disableSeededCashiers } from './index.js';
+import { hashPin } from '../services/cashierPin.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -54,6 +55,39 @@ describe('DB boot reconciliation of duplicate OPEN sessions', () => {
     expect(idx?.name).toBe('idx_one_open_session_per_counter');
 
     db.close();
+  });
+
+  it('disables only the historical seeded cashiers on upgrade', () => {
+    const memoryDb = new Database(':memory:');
+    memoryDb.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+    const now = new Date().toISOString();
+    const insert = memoryDb.prepare(`
+      INSERT INTO cashiers (id, name, pin, role, active, created_at)
+      VALUES (?, ?, ?, ?, 1, ?)
+    `);
+    insert.run('cashier-admin', 'Administrateur', hashPin('0000'), 'ADMIN', now);
+    insert.run('cashier-1', 'Caissier Principal', hashPin('1234'), 'CASHIER', now);
+    insert.run('cashier-changed', 'Administrateur', hashPin('9876'), 'ADMIN', now);
+
+    disableSeededCashiers(memoryDb);
+
+    expect(memoryDb.prepare("SELECT active, pin FROM cashiers WHERE id = 'cashier-admin'").get())
+      .toEqual({ active: 0, pin: '' });
+    expect(memoryDb.prepare("SELECT active, pin FROM cashiers WHERE id = 'cashier-1'").get())
+      .toEqual({ active: 0, pin: '' });
+    expect(memoryDb.prepare("SELECT active FROM cashiers WHERE id = 'cashier-changed'").get())
+      .toEqual({ active: 1 });
+    expect((memoryDb.prepare("SELECT value FROM settings WHERE key = 'seeded_cashiers_disabled_2026_11'").get() as any).value)
+      .toBe('1');
+
+    // A second boot must not touch a cashier whose PIN was changed after the
+    // migration marker.
+    memoryDb.prepare("UPDATE cashiers SET active = 1, pin = ? WHERE id = 'cashier-admin'").run(hashPin('0000'));
+    disableSeededCashiers(memoryDb);
+    expect(memoryDb.prepare("SELECT active FROM cashiers WHERE id = 'cashier-admin'").get())
+      .toEqual({ active: 1 });
+
+    memoryDb.close();
   });
 
   it('clears a legacy configured_hash instead of installing known dev credentials', () => {

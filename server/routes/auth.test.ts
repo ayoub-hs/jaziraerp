@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb, unauthenticatedRequest } from '../../tests/testApp.js';
 import { hashSecret, verifySecret, getInstallSalt, isValidPinHash } from './auth.js';
+import { verifyPinHash } from '../services/cashierPin.js';
 import { cleanupOldSettings } from '../db/index.js';
 
 describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () => {
@@ -135,6 +136,26 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
 
     const pinRowAfter: any = db.prepare(`SELECT value FROM settings WHERE key = 'pin_hash'`).get();
     expect(pinRowAfter.value).toBe(pinRow.value);
+  });
+
+  it('creates the first ADMIN cashier from setup and seeds no default cashiers', async () => {
+    const db = getDb();
+    expect((db.prepare('SELECT COUNT(*) as c FROM cashiers').get() as any).c).toBe(0);
+
+    const res = await request(app)
+      .post('/api/auth/setup')
+      .send({ pin: '4321', password: 'masterRecoveryKey123' });
+    expect(res.status).toBe(200);
+    expect(res.body.session?.cashier_id).toBe('cashier-admin');
+
+    const admin: any = db.prepare("SELECT id, name, pin, role, active FROM cashiers WHERE id = 'cashier-admin'").get();
+    expect(admin).toBeTruthy();
+    expect(admin.name).toBe('Administrateur');
+    expect(admin.role).toBe('ADMIN');
+    expect(admin.active).toBe(1);
+    expect(verifyPinHash('4321', admin.pin).ok).toBe(true);
+    expect(verifyPinHash('0000', admin.pin).ok).toBe(false);
+    expect(db.prepare("SELECT id FROM cashiers WHERE id = 'cashier-1'").get()).toBeUndefined();
   });
 
   it('POST /api/auth/lock and POST /api/auth/unlock manage session lock state', async () => {

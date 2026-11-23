@@ -889,10 +889,8 @@ CREATE TABLE IF NOT EXISTS cashiers (
     created_at TEXT NOT NULL
 );
 
-INSERT OR IGNORE INTO cashiers (id, name, pin, role, active, created_at)
-VALUES 
-    ('cashier-1', 'Caissier Principal', '1234', 'CASHIER', 1, '2026-01-01T00:00:00.000Z'),
-    ('cashier-admin', 'Administrateur', '0000', 'ADMIN', 1, '2026-01-01T00:00:00.000Z');
+-- No seed cashiers: first-run setup creates the first ADMIN from the PIN the
+-- owner chooses. Dev/E2E seeds insert their own explicit test profiles.
 
 -- 18. Commercial Paper (Chèques & Traites Bancaires)
 CREATE TABLE IF NOT EXISTS commercial_paper (

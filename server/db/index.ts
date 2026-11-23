@@ -2,6 +2,7 @@ import Database, { Database as DatabaseType } from 'better-sqlite3';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { verifyPinHash } from '../services/cashierPin.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -335,6 +336,7 @@ export function getDb(customPath?: string): DatabaseType {
 
   // Clean up old placeholder settings
   cleanupOldSettings(db);
+  disableSeededCashiers(db);
   try {
     db.exec('CREATE INDEX IF NOT EXISTS idx_register_movements_expense ON register_cash_movements(expense_id)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_general_expenses_date ON general_expenses(date)');
@@ -485,15 +487,8 @@ export function getDb(customPath?: string): DatabaseType {
     }
     // Always ensure the dedicated 'Livraison' counter exists idempotently
     db.prepare("INSERT OR IGNORE INTO counters (id, name, is_active, created_at) VALUES ('counter-delivery', 'Livraison', 1, ?)").run(now);
-
-    const cashierCount: any = db.prepare('SELECT COUNT(*) as count FROM cashiers').get();
-    if (cashierCount && cashierCount.count === 0) {
-      const insertCashier = db.prepare('INSERT OR IGNORE INTO cashiers (id, name, pin, role, active, created_at) VALUES (?, ?, ?, ?, 1, ?)');
-      insertCashier.run('cashier-1', 'Caissier Principal', '1234', 'CASHIER', now);
-      insertCashier.run('cashier-admin', 'Administrateur', '0000', 'ADMIN', now);
-    }
   } catch {
-    // Ignore if counters or cashiers table not yet created
+    // Ignore if counters table not yet created
   }
 
   if (!customPath) {
@@ -607,6 +602,47 @@ export function isUniqueViolation(err: any): boolean {
   const code = String(err?.code || '');
   const msg = String(err?.message || '');
   return code === 'SQLITE_CONSTRAINT_UNIQUE' || msg.includes('UNIQUE constraint failed');
+}
+
+/**
+ * One-time removal of the historical bootstrap cashiers.
+ *
+ * Older builds created `cashier-admin` / `cashier-1` with the public PINs
+ * `0000` / `1234`. A fresh install must never have those credentials, and an
+ * upgraded install must not keep them. Only rows whose PIN still verifies
+ * against the known default are disabled; a shop that already changed the PIN
+ * is left untouched. The marker makes this a one-time scan.
+ */
+export function disableSeededCashiers(db: DatabaseType): void {
+  const MARKER = 'seeded_cashiers_disabled_2026_11';
+  try {
+    const marker = db.prepare("SELECT value FROM settings WHERE key = ?").get(MARKER) as
+      | { value?: string }
+      | undefined;
+    if (marker?.value === '1') return;
+
+    const defaults = [
+      { id: 'cashier-admin', pin: '0000' },
+      { id: 'cashier-1', pin: '1234' }
+    ];
+
+    const tx = db.transaction(() => {
+      for (const candidate of defaults) {
+        const row = db.prepare('SELECT pin FROM cashiers WHERE id = ?').get(candidate.id) as
+          | { pin?: string | null }
+          | undefined;
+        if (!row?.pin) continue;
+        if (verifyPinHash(candidate.pin, row.pin).ok) {
+          db.prepare("UPDATE cashiers SET active = 0, pin = '' WHERE id = ?").run(candidate.id);
+        }
+      }
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')").run(MARKER);
+    });
+    tx();
+  } catch {
+    // The cashiers/settings table may not exist during a partial upgrade; retry
+    // on the next boot. A failure must not prevent the database from opening.
+  }
 }
 
 export function cleanupOldSettings(db: DatabaseType): void {

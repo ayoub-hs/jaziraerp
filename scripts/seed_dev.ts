@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { getInstallSalt, hashSecret } from '../server/routes/auth.js';
+import { hashPin } from '../server/services/cashierPin.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -45,8 +46,23 @@ export function seedDevDatabase(targetDbPath?: string) {
     ('modules_configured', '1'),
     ('enabled_modules', '["manufacturing","management_reporting","commercial_paper","online_ordering","tej_withholding"]'),
     ('auth_failed_attempts', '0'),
-    ('auth_locked_until', '')
+    ('auth_locked_until', ''),
+    ('seeded_cashiers_disabled_2026_11', '1')
   `).run(devPinHash, devMasterHash);
+
+  // Dev-only explicit cashiers. Production never seeds these; the setup route
+  // creates the first ADMIN cashier from the owner's chosen PIN.
+  const insertDevCashier = db.prepare(`
+    INSERT INTO cashiers (id, name, pin, role, active, created_at)
+    VALUES (?, ?, ?, ?, 1, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      pin = excluded.pin,
+      role = excluded.role,
+      active = 1
+  `);
+  insertDevCashier.run('cashier-1', 'Caissier Principal', hashPin('1234'), 'CASHIER', now);
+  insertDevCashier.run('cashier-admin', 'Administrateur', hashPin('0000'), 'ADMIN', now);
 
   // Categories
   const categories = [
