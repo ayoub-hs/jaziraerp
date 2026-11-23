@@ -152,6 +152,27 @@ describe('SyncManager & Offline Fallback', () => {
     expect(queueAddSpy).not.toHaveBeenCalled();
   });
 
+  it('queueOfflineSale blocks a credit sale that exceeds the cached credit limit', async () => {
+    vi.spyOn(clientDb.customers, 'get').mockResolvedValue({
+      id: 'cust-credit',
+      name: 'Client Crédit',
+      type: 'RETAIL',
+      reseller_discount_percent: 0,
+      wallet_balance: 0,
+      total_debt: 90.000,
+      credit_limit: 100.000
+    } as any);
+    const queueAddSpy = vi.spyOn(clientDb.pending_sync_queue, 'add');
+
+    await expect(syncMgr.queueOfflineSale({
+      customer_id: 'cust-credit',
+      credit_amount: 20.000,
+      items: []
+    })).rejects.toThrow(/Plafond de crédit dépassé hors-ligne/);
+
+    expect(queueAddSpy).not.toHaveBeenCalled();
+  });
+
   it('queueOfflineSale deducts wallet balance in IndexedDB when wallet_paid is valid', async () => {
     vi.spyOn(clientDb.customers, 'get').mockResolvedValue({
       id: 'cust-1',

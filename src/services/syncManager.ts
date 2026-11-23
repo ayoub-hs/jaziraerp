@@ -1,4 +1,4 @@
-import { clientDb, type PendingSyncItem } from '../db/clientDb.js';
+import { clientDb, type LocalCustomer, type PendingSyncItem } from '../db/clientDb.js';
 import { roundMoney } from '../utils/formatters.js';
 
 export type SyncState = 'ONLINE_SYNCED' | 'OFFLINE_PENDING' | 'SYNCING';
@@ -155,11 +155,16 @@ export class SyncManager {
 
     // Check and deduct customer wallet balance if used
     const walletPaid = Number(payload.wallet_paid) || 0;
+    const creditAmount = Number(payload.credit_amount) || 0;
+    let localCust: LocalCustomer | undefined;
+    if (payload.customer_id) {
+      localCust = await clientDb.customers.get(payload.customer_id);
+    }
+
     if (walletPaid > 0) {
       if (!payload.customer_id) {
         throw new Error('Customer required for wallet payment');
       }
-      const localCust = await clientDb.customers.get(payload.customer_id);
       const currentBalance = localCust ? (Number(localCust.wallet_balance) || 0) : 0;
       if (walletPaid > currentBalance) {
         throw new Error(`Solde portefeuille insuffisant hors-ligne (Disponible: ${currentBalance.toFixed(3)} DT, Demandé: ${walletPaid.toFixed(3)} DT)`);
@@ -168,6 +173,24 @@ export class SyncManager {
         await clientDb.customers.update(payload.customer_id, {
           wallet_balance: Math.max(0, roundMoney(currentBalance - walletPaid))
         });
+      }
+    }
+
+    // Block an offline credit sale that already exceeds the cached credit limit.
+    // The server enforces the same rule at sync; checking here prevents a sale
+    // that the customer has already taken home from becoming unpostable.
+    if (creditAmount > 0) {
+      if (!payload.customer_id || !localCust) {
+        throw new Error('Client introuvable hors-ligne : impossible de vérifier le plafond de crédit.');
+      }
+      const limit = localCust.credit_limit;
+      if (limit !== null && limit !== undefined) {
+        const exposure = roundMoney((Number(localCust.total_debt) || 0) + creditAmount);
+        if (exposure > Number(limit)) {
+          throw new Error(
+            `Plafond de crédit dépassé hors-ligne (encours ${exposure.toFixed(3)} DT, plafond ${Number(limit).toFixed(3)} DT).`
+          );
+        }
       }
     }
 

@@ -37,6 +37,7 @@ export interface LocalCustomer {
   type: 'RETAIL' | 'WHOLESALE' | 'RESELLER';
   reseller_discount_percent: number;
   wallet_balance: number;
+  credit_limit?: number | null;
   total_debt?: number;
   open_ticket_count?: number;
   has_overdue_tickets?: boolean;
