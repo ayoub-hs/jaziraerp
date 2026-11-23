@@ -275,6 +275,12 @@ export interface ZReportSessionData {
   cash_out: number;
   expected_cash: number;
   blind?: boolean;
+  tax_summary?: {
+    subtotal_ht: number;
+    tva_amount: number;
+    total_ttc: number;
+    rates: Array<{ rate: number; base: number; amount: number }>;
+  };
   closing_cash_counted?: number | null;
   counted_cash?: number | null;
   variance?: number | null;

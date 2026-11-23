@@ -67,6 +67,12 @@ describe('SessionModal Z-Report Thermal Slip', () => {
               cash_in: 50,
               cash_out: 0,
               expected_cash: 250
+            },
+            tax_summary: {
+              subtotal_ht: 210.084,
+              tva_amount: 39.916,
+              total_ttc: 250.000,
+              rates: [{ rate: 19, base: 210.084, amount: 39.916 }]
             }
           })
         });

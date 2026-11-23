@@ -94,6 +94,28 @@ describe('Register cash hardening (Phase 3)', () => {
     expect(detail.body.live_cash_breakdown.expected_cash).toBe(120);
   });
 
+  it('returns the frozen VAT rate breakdown in the Z close', async () => {
+    const sessionId = await openSession('Countertop', 0);
+    const sale = await request(app).post('/api/sales').send({
+      session_id: sessionId,
+      items: [{ is_quick_add: 1, quick_add_name: 'Article test', quantity: 1, unit_price: 100 }],
+      cash_paid: 100,
+      cash_tendered: 100
+    });
+    expect(sale.status).toBe(201);
+
+    const close = await request(app).post('/api/register/close').send({
+      session_id: sessionId,
+      counted_cash: 100
+    });
+    expect(close.status).toBe(200);
+    expect(close.body.tax_summary.rates).toHaveLength(1);
+    expect(close.body.tax_summary.rates[0].rate).toBe(19);
+    expect(close.body.tax_summary.subtotal_ht).toBe(84.034);
+    expect(close.body.tax_summary.tva_amount).toBe(15.966);
+    expect(close.body.tax_summary.total_ttc).toBe(100);
+  });
+
   it('G-02 refuses to delete a drawer expense whose session is closed', async () => {
     const sessionId = await openSession();
 

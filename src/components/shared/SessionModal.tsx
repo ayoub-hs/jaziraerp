@@ -340,6 +340,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
         sync_override: isForced,
         movements: closed.movements || [],
         cashier_name: closed.cashier_name || (activeSession?.cashier_name ? String(activeSession.cashier_name) : undefined),
+        tax_summary: closed.tax_summary,
         payments: closed.payments
       };
 
@@ -1223,26 +1224,26 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                 </div>
               )}
 
-              {/* VAT Breakdown (19% TVA) */}
+              {/* VAT Breakdown from the frozen session tax summary */}
               {(() => {
-                const totalTTC = rep.payments?.total_sales_ttc ?? rep.cash_sales ?? 0;
-                if (totalTTC <= 0) return null;
-                const baseHT = roundMoney(totalTTC / 1.19);
-                const tvaAmount = roundMoney(totalTTC - baseHT);
+                const summary = rep.tax_summary;
+                if (!summary || summary.rates.length === 0) return null;
                 return (
                   <div className="py-2 border-b border-dashed border-black text-xs space-y-0.5">
-                    <div className="font-bold text-center pb-0.5 text-[11px]">-- VENTILATION TVA (19%) --</div>
+                    <div className="font-bold text-center pb-0.5 text-[11px]">-- VENTILATION TVA --</div>
                     <div className="flex justify-between">
                       <span>Base Imposable HT :</span>
-                      <span className="font-mono">{formatMoney(baseHT)}</span>
+                      <span className="font-mono">{formatMoney(summary.subtotal_ht)}</span>
                     </div>
-                    <div className="flex justify-between">
-                      <span>TVA 19.0% :</span>
-                      <span className="font-mono">{formatMoney(tvaAmount)}</span>
-                    </div>
+                    {summary.rates.map(row => (
+                      <div key={row.rate} className="flex justify-between">
+                        <span>TVA {row.rate.toFixed(1)}% :</span>
+                        <span className="font-mono">{formatMoney(row.amount)}</span>
+                      </div>
+                    ))}
                     <div className="flex justify-between font-bold pt-0.5 border-t border-dotted border-black">
                       <span>Total TTC :</span>
-                      <span className="font-mono">{formatMoney(totalTTC)}</span>
+                      <span className="font-mono">{formatMoney(summary.total_ttc)}</span>
                     </div>
                   </div>
                 );
