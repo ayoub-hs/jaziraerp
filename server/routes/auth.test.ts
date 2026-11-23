@@ -224,6 +224,54 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
     expect(newAttempt.status).toBe(200);
   });
 
+  it('only lets an ADMIN with the current master change the master password', async () => {
+    await request(app)
+      .post('/api/auth/setup')
+      .send({ pin: '1122', password: 'oldMasterKey' });
+
+    // The register PIN is not sufficient, even for a caller with no session.
+    const pinOnly = await unauthenticatedRequest(app)
+      .post('/api/auth/change')
+      .send({ current_secret: '1122', new_password: 'attackerMasterKey' });
+    expect(pinOnly.status).toBe(401);
+
+    const adminLogin = await unauthenticatedRequest(app)
+      .post('/api/auth/session')
+      .send({ master_password: 'oldMasterKey' });
+    expect(adminLogin.status).toBe(200);
+    const adminToken = adminLogin.body.token as string;
+
+    // An ADMIN session plus the PIN is still not sufficient.
+    const pinWithAdmin = await unauthenticatedRequest(app)
+      .post('/api/auth/change')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ current_secret: '1122', new_password: 'attackerMasterKey' });
+    expect(pinWithAdmin.status).toBe(401);
+
+    // Wrong current master is rejected.
+    const wrongMaster = await unauthenticatedRequest(app)
+      .post('/api/auth/change')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ current_secret: 'wrongMasterKey', new_password: 'attackerMasterKey' });
+    expect(wrongMaster.status).toBe(401);
+
+    // ADMIN + current master succeeds.
+    const changed = await unauthenticatedRequest(app)
+      .post('/api/auth/change')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ current_secret: 'oldMasterKey', new_password: 'newMasterKey123' });
+    expect(changed.status).toBe(200);
+
+    const oldLogin = await unauthenticatedRequest(app)
+      .post('/api/auth/session')
+      .send({ master_password: 'oldMasterKey' });
+    expect(oldLogin.status).toBe(401);
+    const newLogin = await unauthenticatedRequest(app)
+      .post('/api/auth/session')
+      .send({ master_password: 'newMasterKey123' });
+    expect(newLogin.status).toBe(200);
+  });
+
   it('triggers HTTP 429 lockout after 5 consecutive failed unlock attempts', async () => {
     // 1. Initial setup
     await request(app)

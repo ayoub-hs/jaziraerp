@@ -315,9 +315,15 @@ authRouter.post('/lock', (req: Request, res: Response) => {
  */
 authRouter.post('/change', (req: Request, res: Response) => {
   const { current_secret, new_pin, new_password } = req.body;
+  const wantsMasterChange = typeof new_password === 'string' && new_password.trim().length > 0;
+  const wantsPinChange = typeof new_pin === 'string' && new_pin.trim().length > 0;
 
   if (!current_secret) {
     res.status(400).json({ error: 'Current PIN or Master Password is required' });
+    return;
+  }
+  if (!wantsMasterChange && !wantsPinChange) {
+    res.status(400).json({ error: 'A new PIN or master password is required' });
     return;
   }
 
@@ -336,8 +342,32 @@ authRouter.post('/change', (req: Request, res: Response) => {
   const pinHashRow = db.prepare(`SELECT value FROM settings WHERE key = 'pin_hash'`).get() as { value: string } | undefined;
   const masterHashRow = db.prepare(`SELECT value FROM settings WHERE key = 'master_password_hash'`).get() as { value: string } | undefined;
 
-  const isAuthorized = (pinHashRow && verifySecret(String(current_secret), pinHashRow.value, salt)) ||
-                       (masterHashRow && verifySecret(String(current_secret), masterHashRow.value, salt));
+  // Changing the master password is a privilege operation: a PIN is the
+  // lower-trust register credential and must never authorize it. Require an
+  // ADMIN session and proof of the current master password.
+  if (wantsMasterChange) {
+    if (!req.auth) {
+      res.status(401).json({
+        error: 'Session administrateur requise pour changer le mot de passe maître.',
+        code: 'AUTH_REQUIRED'
+      });
+      return;
+    }
+    if (req.auth.role !== 'ADMIN') {
+      res.status(403).json({
+        error: 'Privilèges administrateur requis pour changer le mot de passe maître.',
+        code: 'ADMIN_REQUIRED'
+      });
+      return;
+    }
+  }
+
+  const isAuthorized = wantsMasterChange
+    ? Boolean(masterHashRow?.value && verifySecret(String(current_secret), masterHashRow.value, salt))
+    : Boolean(
+        (pinHashRow && verifySecret(String(current_secret), pinHashRow.value, salt)) ||
+        (masterHashRow && verifySecret(String(current_secret), masterHashRow.value, salt))
+      );
 
   if (!isAuthorized) {
     const failure = recordAuthFailure(db);
@@ -347,14 +377,18 @@ authRouter.post('/change', (req: Request, res: Response) => {
         retry_after_seconds: failure.retryAfterSeconds
       });
     } else {
-      res.status(401).json({ error: 'Current credential is incorrect' });
+      res.status(401).json({
+        error: wantsMasterChange
+          ? 'Mot de passe maître actuel incorrect.'
+          : 'Current credential is incorrect'
+      });
     }
     return;
   }
 
   clearAuthFailure(db);
 
-  if (new_pin) {
+  if (wantsPinChange) {
     if (!/^\d{4}$/.test(String(new_pin).trim())) {
       res.status(400).json({ error: 'New PIN must be exactly 4 digits' });
       return;
@@ -363,7 +397,7 @@ authRouter.post('/change', (req: Request, res: Response) => {
     db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('pin_hash', ?)`).run(newPinHash);
   }
 
-  if (new_password) {
+  if (wantsMasterChange) {
     if (String(new_password).trim().length < 4) {
       res.status(400).json({ error: 'New master password must be at least 4 characters' });
       return;
