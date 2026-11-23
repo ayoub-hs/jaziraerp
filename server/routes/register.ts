@@ -622,15 +622,15 @@ registerRouter.get('/sessions/:id/report-x', (req: Request, res: Response) => {
   const db = getDb();
   try {
     const reportX = calculateSessionReportX(db, req.params.id);
-    // An interim X report necessarily shows the cash breakdown. Only a trusted
-    // ADMIN may see it before the cashier has submitted the blind count; the
-    // cashier gets the full figures in the Z response after close.
-    if (reportX.status === 'OPEN' && req.auth?.role !== 'ADMIN') {
-      res.status(403).json({
-        error: "Rapport X réservé à l’administrateur tant que le comptage aveugle n’est pas clôturé.",
-        code: 'BLIND_COUNT_ACTIVE'
-      });
-      return;
+    if (reportX.status === 'OPEN') {
+      // Interim X: keep the non-cash tender breakdown, but hide the cash
+      // components and expected drawer so the blind count cannot be bypassed.
+      reportX.cash_breakdown = redactExpectedCash(
+        reportX.cash_breakdown as any,
+        reportX.status
+      ) as any;
+      reportX.movements = [];
+      reportX.blind = true;
     }
     res.json(reportX);
   } catch (err: any) {

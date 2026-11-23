@@ -50,15 +50,18 @@ describe('Register cash hardening (Phase 3)', () => {
     expect(detail.body.movements).toEqual([]);
     expect(detail.body.sales.every((sale: any) => sale.cash_paid === undefined)).toBe(true);
 
-    // Admin-only X while OPEN; a cashier/unauthenticated caller cannot get it.
+    // Interim X stays available but hides every cash component (any role).
     const blindX = await unauthenticatedRequest(app).get(`/api/register/sessions/${sessionId}/report-x`);
-    expect(blindX.status).toBe(403);
-    expect(blindX.body.code).toBe('BLIND_COUNT_ACTIVE');
+    expect(blindX.status).toBe(200);
+    expect(blindX.body.blind).toBe(true);
+    expect(blindX.body.cash_breakdown.expected_cash).toBeUndefined();
+    expect(blindX.body.cash_breakdown.cash_sales).toBeUndefined();
+    expect(blindX.body.movements).toEqual([]);
 
     const reportX = await request(app).get(`/api/register/sessions/${sessionId}/report-x`);
     expect(reportX.status).toBe(200);
     expect(reportX.body.cash_breakdown.opening_cash).toBe(100);
-    expect(reportX.body.cash_breakdown.expected_cash).toBe(100);
+    expect(reportX.body.cash_breakdown.expected_cash).toBeUndefined();
 
     const list = await request(app).get('/api/register/sessions');
     const row = list.body.find((s: any) => s.id === sessionId);

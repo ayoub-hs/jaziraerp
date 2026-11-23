@@ -80,6 +80,7 @@ export interface SessionReportX {
   counter_name: string;
   opened_at: string;
   status: string;
+  blind?: boolean;
   cash_breakdown: SessionCashBreakdown;
   payments: {
     total_sales_ttc: number;

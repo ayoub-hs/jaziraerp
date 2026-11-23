@@ -274,6 +274,7 @@ export interface ZReportSessionData {
   cash_in: number;
   cash_out: number;
   expected_cash: number;
+  blind?: boolean;
   closing_cash_counted?: number | null;
   counted_cash?: number | null;
   variance?: number | null;
