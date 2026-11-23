@@ -765,6 +765,10 @@ CREATE TABLE IF NOT EXISTS inventory_adjustments (
     product_id TEXT REFERENCES products(id),
     quantity_delta REAL NOT NULL,
     reason TEXT NOT NULL,
+    reversal_of_id TEXT REFERENCES inventory_adjustments(id),
+    reversed_at TEXT,
+    reversed_by TEXT,
+    reversal_reason TEXT,
     created_at TEXT NOT NULL,
     CHECK ((item_type = 'RAW_MATERIAL' AND material_id IS NOT NULL) OR (item_type = 'PRODUCT' AND product_id IS NOT NULL))
 );

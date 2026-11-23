@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
-import { tunisDayRangeUTC, isFilterDay } from '../utils/businessDate.js';
+import { tunisDayRangeUTC, isFilterDay, businessDateISO } from '../utils/businessDate.js';
 import { requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
@@ -335,7 +335,7 @@ inventoryRouter.post('/adjust', handleAdjust);
 inventoryRouter.post('/adjustment', handleAdjust);
 inventoryRouter.post('/adjustments', handleAdjust);
 
-// DELETE /api/inventory/adjustments/:id - rollback and delete stock adjustment
+// DELETE /api/inventory/adjustments/:id - reverse a stock adjustment without deleting history
 inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
   const db = getDb();
   const adj: any = db.prepare('SELECT * FROM inventory_adjustments WHERE id = ?').get(req.params.id);
@@ -343,9 +343,23 @@ inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Inventory adjustment not found' });
     return;
   }
+  if (adj.reversal_of_id) {
+    res.status(400).json({ error: 'Une écriture d’annulation ne peut pas être annulée.' });
+    return;
+  }
+  const existingReversal: any = db
+    .prepare('SELECT id FROM inventory_adjustments WHERE reversal_of_id = ?')
+    .get(adj.id);
+  if (adj.reversed_at || existingReversal) {
+    res.status(400).json({ error: 'Cet ajustement de stock a déjà été annulé.' });
+    return;
+  }
 
+  const now = new Date().toISOString();
+  const reversalDate = businessDateISO(new Date());
   try {
     ensurePeriodOpen(db, adj.date);
+    ensurePeriodOpen(db, reversalDate);
   } catch (err) {
     if (err instanceof FiscalPeriodError) {
       res.status(err.status).json({ error: err.message, code: err.code });
@@ -354,36 +368,75 @@ inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
     throw err;
   }
 
-  const now = new Date().toISOString();
+  const reason = String(req.body?.reason || '').trim() || 'Annulation de l’ajustement';
+  const reversalId = crypto.randomUUID();
+  const reversalDelta = round3(-Number(adj.quantity_delta));
+
   const rollbackTx = db.transaction(() => {
     if (adj.item_type === 'RAW_MATERIAL' && adj.material_id) {
       db.prepare(`
         UPDATE raw_materials
-        SET stock_quantity = stock_quantity - ?,
+        SET stock_quantity = stock_quantity + ?,
             updated_at = ?
         WHERE id = ?
-      `).run(adj.quantity_delta, now, adj.material_id);
+      `).run(reversalDelta, now, adj.material_id);
     } else if (adj.item_type === 'PRODUCT' && adj.product_id) {
       db.prepare(`
         UPDATE products
-        SET stock_quantity = stock_quantity - ?,
+        SET stock_quantity = stock_quantity + ?,
             updated_at = ?
         WHERE id = ?
-      `).run(adj.quantity_delta, now, adj.product_id);
+      `).run(reversalDelta, now, adj.product_id);
     }
 
-    db.prepare('DELETE FROM inventory_adjustments WHERE id = ?').run(req.params.id);
+    db.prepare(`
+      INSERT INTO inventory_adjustments (
+        id, date, item_type, material_id, product_id, quantity_delta, reason,
+        reversal_of_id, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      reversalId,
+      reversalDate,
+      adj.item_type,
+      adj.material_id,
+      adj.product_id,
+      reversalDelta,
+      `[ANNULATION] ${reason}`,
+      adj.id,
+      now
+    );
+
+    db.prepare(`
+      UPDATE inventory_adjustments
+      SET reversed_at = ?, reversed_by = ?, reversal_reason = ?
+      WHERE id = ?
+    `).run(
+      now,
+      req.auth?.cashier_name || req.auth?.session_id || 'SYSTEM',
+      reason,
+      adj.id
+    );
   });
 
   try {
     rollbackTx();
     writeAudit(db, actorFromContext(req.auth), {
-      action: 'INVENTORY_ADJUSTMENT_DELETED',
+      action: 'INVENTORY_ADJUSTMENT_REVERSED',
       entity_type: 'INVENTORY_ADJUSTMENT',
       entity_id: adj.id,
-      before: adj
+      before: adj,
+      after: {
+        reversal_id: reversalId,
+        quantity_delta: reversalDelta,
+        reason
+      }
     });
-    res.json({ success: true, id: req.params.id, message: 'Stock adjustment rolled back and deleted' });
+    res.json({
+      success: true,
+      id: adj.id,
+      reversal_id: reversalId,
+      message: 'Stock adjustment reversed; the original journal row is preserved'
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

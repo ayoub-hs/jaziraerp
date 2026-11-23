@@ -57,9 +57,9 @@ export const MaterialsTab: React.FC<MaterialsTabProps> = ({
 
   const handleDeleteAdjustment = (adj: any) => {
     confirmDelete({
-      title: "Annuler & Supprimer l'Ajustement de Stock",
+      title: "Annuler l'Ajustement de Stock",
       itemName: `${adj.item_name} (${adj.quantity_delta > 0 ? `+${adj.quantity_delta}` : adj.quantity_delta})`,
-      message: `Êtes-vous sûr de vouloir annuler et supprimer cet ajustement de stock ? La quantité en stock sera inversée de ${adj.quantity_delta > 0 ? `-${adj.quantity_delta}` : `+${Math.abs(adj.quantity_delta)}`}.`,
+      message: `Cette action conserve l'écriture d'origine et ajoute une écriture inverse. La quantité en stock sera inversée de ${adj.quantity_delta > 0 ? `-${adj.quantity_delta}` : `+${Math.abs(adj.quantity_delta)}`}.`,
       onConfirm: async () => {
         const res = await fetch(`/api/inventory/adjustments/${adj.id}`, { method: 'DELETE' });
         if (!res.ok) {
