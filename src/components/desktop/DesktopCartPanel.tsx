@@ -1,5 +1,5 @@
 import React, { type RefObject } from 'react';
-import { Box, Clock, PauseCircle, Trash2, Package, AlertTriangle, CheckCircle2, X } from 'lucide-react';
+import { Box, Clock, PauseCircle, Trash2, Package, AlertTriangle, CheckCircle2, Printer, X } from 'lucide-react';
 import type { CartItem, Customer, Product, RegisterSession } from '../../types/index.js';
 import type { CartTotals } from '../../utils/cart.js';
 import { formatMoney } from '../../utils/formatters.js';
@@ -45,6 +45,7 @@ interface DesktopCartPanelProps {
   lastSaleNotification: SaleNotification | null;
   negativeStockNotification: NegativeStockNotificationItem[];
   onDismissNotification: () => void;
+  onReprintReceipt: (saleId: string) => void;
   editingOptionsItemId: string | null;
   onToggleOptions: (cartItemId: string) => void;
   onUpdateQuantity: (cartItemId: string, quantity: number) => void;
@@ -91,6 +92,7 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
   lastSaleNotification,
   negativeStockNotification,
   onDismissNotification,
+  onReprintReceipt,
   editingOptionsItemId,
   onToggleOptions,
   onUpdateQuantity,
@@ -235,13 +237,28 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
             )}
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onDismissNotification}
-          className="p-1 rounded-lg hover:bg-black/20"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              onReprintReceipt(lastSaleNotification.saleId);
+              onDismissNotification();
+            }}
+            className="min-h-[32px] px-2 rounded-lg bg-black/10 hover:bg-black/20 text-xs font-bold flex items-center gap-1 transition-colors"
+            title="Réimprimer le ticket"
+          >
+            <Printer className="w-3.5 h-3.5" />
+            Ticket
+          </button>
+          <button
+            type="button"
+            onClick={onDismissNotification}
+            className="p-1 rounded-lg hover:bg-black/20"
+            aria-label="Fermer la notification"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
     )}
 

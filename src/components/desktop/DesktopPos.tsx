@@ -299,7 +299,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   // Live scale weight & stability
   useEffect(() => {
     if (lastSaleNotification) {
-      const timer = setTimeout(() => setLastSaleNotification(null), 6000);
+      const timer = setTimeout(() => setLastSaleNotification(null), 10000);
       return () => clearTimeout(timer);
     }
   }, [lastSaleNotification]);
@@ -808,6 +808,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         lastSaleNotification={lastSaleNotification}
         negativeStockNotification={negativeStockNotification}
         onDismissNotification={() => setLastSaleNotification(null)}
+        onReprintReceipt={onPrintReceipt}
         editingOptionsItemId={editingOptionsItemId}
         onToggleOptions={cartItemId => setEditingOptionsItemId(
           editingOptionsItemId === cartItemId ? null : cartItemId

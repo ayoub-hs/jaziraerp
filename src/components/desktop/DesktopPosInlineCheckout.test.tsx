@@ -275,6 +275,9 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     });
     expect(screen.queryByText(/RENDU :/i)).toBeNull();
     expect(screen.getByText(/Le ticket est vide/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Ticket$/i }));
+    expect(handlePrintReceipt).toHaveBeenCalledWith('sale-hyper-001');
   });
 
   it('opens the detailed CheckoutModal for card, credit, cheque and mixed tenders', async () => {
