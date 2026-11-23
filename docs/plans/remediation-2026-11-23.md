@@ -26,9 +26,19 @@ tax or stock invariants.
 - **Gate 1b pushed:** management reads (suppliers, purchases, accounting,
   backup storage, cashier audit) require ADMIN.
 - **Gate 2 partial pushed:** offline credit-limit block, inactive-cashier sync,
-  safe catalogue pull with a pending outbox, no offline A4 invoice. Still open:
-  per-line tax snapshot, offline close/Z, receipt numbering policy, review UI.
-- **Next:** close Gate 2, then Gate 3 legal snapshots/tax; Gate 4 channel-aware
+  safe catalogue pull with a pending outbox, no offline A4 invoice, and a frozen
+  per-line tax snapshot accepted by SYNC. Still open: offline close/Z, receipt
+  numbering policy, review resolution UI.
+- **Gate 3 partial pushed:** invoice issuance-year numbering, frozen refund tax
+  in customer/register reports, and Z VAT from the frozen session breakdown.
+  Still open: immutable customer/product/shop snapshots and the reproducible
+  legal archive over them.
+- **Gate 5 started:** GitHub Actions covers type-check, full Vitest, build,
+  production dependency audit and Playwright. Installer/Android/manual/import
+  remain.
+- **Verification:** 202 files / 1,389 tests, 14/14 E2E, 5/5 invariant seeds,
+  `tsc -b` and build green.
+- **Next:** finish Gate 2 close/Z and Gate 3 snapshots; Gate 4 channel-aware
   wallet/debt; Gate 5 release; Gate 6 legal.
 
 ---

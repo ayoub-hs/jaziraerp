@@ -26,11 +26,12 @@ reporting, TEJ and online-ordering modules.
 >    but a register still cannot be closed offline.
 >
 > **Still open before a general sale:** customer/sale/product-cost read
-> authorization, offline close/Z, per-line tax snapshot on offline sync,
-> immutable invoice/BL snapshots, invoice-year numbering, Z/report 19% tax, CI,
-> installer, release-signed Android, user manual/import, and legal sign-off.
-> Offline credit limits, inactive-cashier sync, catalogue pulls with pending
-> state and A4 invoices for unsynced sales are fixed.
+> authorization, offline close/Z, immutable invoice/BL snapshots, permanent
+> offline receipt numbering, CI, installer, release-signed Android, user
+> manual/import, and legal sign-off. Offline credit limits, inactive-cashier
+> sync, catalogue pulls with pending state, A4 invoices for unsynced sales,
+> per-line tax snapshots, invoice-year numbering and frozen Z/report VAT are
+> fixed. A CI workflow is added; its first GitHub run is pending.
 >
 > Full evidence, impact and fixes: [`docs/audit-2026-11-23/00_SUMMARY.md`](docs/audit-2026-11-23/00_SUMMARY.md).
 >

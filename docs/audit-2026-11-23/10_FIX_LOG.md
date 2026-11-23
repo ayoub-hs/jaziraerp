@@ -43,22 +43,55 @@ tests pass.
 | `2508ebb` | Offline checkout blocks a credit sale above the cached `credit_limit` before it enters the outbox | SyncManager tests 13 pass |
 | `c3acb55` | A completed offline sale syncs even if its cashier was deactivated later | Sync parity tests 12 pass |
 | `1a16537` | Catalogue pull is skipped while the outbox has pending operations, so optimistic wallet/stock state is not overwritten | Pull test + SyncManager 14 pass |
+| `21611e8` | Per-line tax snapshot is captured at checkout and accepted by SYNC; a completed sale survives a later tax/profile change. Invoice/refund breakdowns are frozen from it. | Sync parity + cart/sale-request tests 65 pass; sales/refund/tax sync 118 pass |
 | `7aaff6c` | Unsynced sales cannot print an A4 invoice; no `FAC-OFFLINE` legal number is produced | Invoice modal tests 7 pass |
 
-**Still open in Gate 2:** per-line tax snapshot at queue time, offline close/Z,
-offline receipt numbering policy, and the sync review resolution UI.
+**Still open in Gate 2:** offline close/Z, offline receipt numbering policy, and
+the sync review resolution UI.
+
+### Gate 3 — legal/tax reporting (partial)
+
+| Commit | Change | Verification |
+|---|---|---|
+| `c1cd24f` | Invoice numbers use the issuance year (Africa/Tunis), not the sale date; a prior-year sale invoiced now gets the current annual sequence | Document lifecycle 5 pass |
+| `9eace01` | Sales-by-customer and sales-by-register use the stored `refunds.refunded_ht`/`refunded_tva`, not `/1.19` | Reports/golden 14 pass |
+| `f31f7be` | Z close returns and prints VAT from the frozen session sales/refund breakdown; hardcoded 19% removed | Register + SessionModal 16 pass |
+
+**Still open in Gate 3:** immutable customer/product/shop snapshots on
+invoices/BLs and a reproducible legal archive over those snapshots.
+
+### Gate 5 — release engineering (started)
+
+| Commit | Change | Verification |
+|---|---|---|
+| `9f94871` | GitHub Actions: `npm ci`, `tsc -b`, full Vitest, build, production dependency audit, Playwright with report artifact. | YAML validated; GitHub run pending |
+
+**Still open:** installer/appliance, release-signed Android, Windows decision,
+user manual/import, support bundle and the actual first CI run.
+
+## Final verification — 2026-11-23
+
+| Check | Result |
+|---|---|
+| `npx tsc -b` | exit 0 |
+| `npx vitest run` | **202 files / 1,389 tests passed**, exit 0 |
+| `npx playwright test` | **14/14 passed** |
+| `npm run test:invariants` | **5/5 seeds passed**, 0 failures |
+| `npm run build` | exit 0; 555.41 kB main / 160.31 kB gzip |
+| CI workflow | added; first GitHub run pending |
 
 ## Still open
 
-- Read authorization (customer/sale/cost data is still readable by any reachable
-  client). Gate 1b.
+- Read authorization for customer/sale/product-cost data (management reads are
+  ADMIN; per-role scoping is Gate 1b).
 - Offline close/Z; no dedicated device-bound token yet (7-day cashier session is
   the interim credential).
-- Immutable invoice/BL snapshots; invoice numbering by issuance year.
-- Z/report tax from frozen breakdowns (19% / `1.19` still hardcoded).
+- Immutable customer/product/shop snapshots on invoices/BLs and the reproducible
+  legal archive over them.
 - Wallet/debt POS-vs-backoffice channel model (Gate 4.1).
-- CI, installer/appliance, Android release signing, user manual, import,
-  legal/compliance sign-off.
+- Installer/appliance, Android release signing, user manual, import,
+  legal/compliance sign-off. CI workflow is added; its first GitHub run is
+  pending.
 
 ## Regression commands
 

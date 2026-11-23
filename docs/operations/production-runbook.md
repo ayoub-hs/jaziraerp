@@ -435,8 +435,6 @@ lands and a verification test is added.
 | Offline documents | Receipts print `REC-OFFLINE-…`; invoices print `FAC-OFFLINE-…` | Do not issue A4 invoices offline; reprint after sync |
 | Sync | A completed offline sale can be rejected by current tax/credit/payment/cashier rules | Resolve in the review queue; no edit/void/force action exists |
 | Legal documents | Invoice/BL/receipt reprints join current product/customer/shop data | Preserve the original sale data; fix snapshots before legal reliance |
-| Numbering | Invoice year comes from the sale date, not the issuance date | Check year-boundary invoices manually |
-| Tax reports | Z report uses 19%; two report queries use 1.19 | Use the VAT return/draft and frozen breakdowns; fix before filing |
 | Credits | Cashier can create a refund/avoir but legal credit-note reads are ADMIN-only | Have an ADMIN print the avoir |
 | Drawer | Current code records wallet top-ups/debt payments only in the customer ledger: POS cash is missing from Z, back-office cash has no source/link. | Target: POS cash → register `CASH_IN`; back-office cash → money records only (separate owner cashbook); non-cash → money only. Until implemented, record cash manually and do not put back-office cash in the drawer. |
 | Instruments | A bounced cheque/traite does not reopen a receivable | Manual customer debt entry; treat cash-flow as engagements |

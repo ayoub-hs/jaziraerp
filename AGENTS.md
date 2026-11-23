@@ -24,12 +24,12 @@
 >   credit limit, an inactive cashier can still sync a completed sale, and A4
 >   invoices are blocked for unsynced sales. A register still **cannot be closed
 >   offline**, and there is no dedicated device-bound token yet.
-> - Offline sync still re-evaluates current tax/payment rules; the per-line tax
->   snapshot at queue time remains the next Gate 2 fix.
+> - Offline sync uses a frozen per-line tax snapshot from checkout, so a
+>   completed sale survives a later tax-rate/profile change. Payment-method
+>   settings are still re-evaluated server-side.
 > - Invoice/BL/receipt reprints still join current product/customer/shop data
->   instead of immutable snapshots; invoice numbers use the sale year, not the
->   issuance year.
-> - Z-report VAT and two report queries still hardcode 19% / `1.19`.
+>   instead of immutable snapshots. Invoice numbers now use the issuance year;
+>   Z VAT, sales-by-customer and sales-by-register use the frozen tax breakdowns.
 > - There is no CI, no compiled server artifact (`npm start` uses `tsx`), no
 >   release-signed Android build, no installer, no user manual and no
 >   product/customer import.
