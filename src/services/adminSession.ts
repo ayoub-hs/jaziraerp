@@ -12,6 +12,13 @@ const TOKEN_KEY = 'aljazira_admin_token';
 const SESSION_KEY = 'aljazira_admin_session';
 const FETCH_PATCH_FLAG = '__erpAdminAuthFetchInstalled';
 
+export const ADMIN_LOGIN_REQUIRED_EVENT = 'erp:admin-login-required';
+
+export function requestAdminLogin(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(ADMIN_LOGIN_REQUIRED_EVENT));
+}
+
 type Listener = (session: AdminSessionInfo | null) => void;
 const listeners = new Set<Listener>();
 

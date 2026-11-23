@@ -22,6 +22,7 @@ import { getShopInfo, subscribeShopInfo } from '../../services/shopInfo.js';
 import { DEFAULT_SHOP_NAME, shopInitial } from '../../../shared/branding.js';
 import { isModuleEnabled } from '../../services/modules.js';
 import {
+  ADMIN_LOGIN_REQUIRED_EVENT,
   getAdminSession,
   logoutAdmin,
   subscribeAdminSession,
@@ -164,6 +165,12 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
   useEffect(() => {
     return subscribeAdminSession(setAdminSession);
+  }, []);
+
+  useEffect(() => {
+    const openLogin = () => setIsAdminLoginOpen(true);
+    window.addEventListener(ADMIN_LOGIN_REQUIRED_EVENT, openLogin);
+    return () => window.removeEventListener(ADMIN_LOGIN_REQUIRED_EVENT, openLogin);
   }, []);
 
   useEffect(() => {

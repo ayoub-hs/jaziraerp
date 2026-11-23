@@ -59,6 +59,45 @@ describe('PaymentsSettingsPanel', () => {
     expect(methods).not.toContain('CARD');
   });
 
+  it('keeps the explicit selection when the save response omits the payment policy', async () => {
+    installFetch(() => Promise.resolve({
+      ok: true,
+      json: async () => ({ shop_name: 'Mon Entreprise' })
+    }));
+    render(<PaymentsSettingsPanel />);
+    await waitFor(() => expect(screen.getByText('Carte bancaire')).toBeTruthy());
+
+    const cardInput = screen.getByText('Carte bancaire').closest('label')?.querySelector('input') as HTMLInputElement;
+    expect(cardInput.checked).toBe(true);
+
+    fireEvent.click(screen.getByText('Carte bancaire'));
+
+    await waitFor(() => expect(screen.getByText('Moyens de paiement enregistrés.')).toBeTruthy());
+    expect(cardInput.checked).toBe(false);
+  });
+
+  it('surfaces an expired admin session and offers re-login', async () => {
+    installFetch(() => Promise.resolve({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: 'Session administrateur requise. Connectez-vous pour continuer.', code: 'AUTH_REQUIRED' })
+    }));
+    render(<PaymentsSettingsPanel />);
+    await waitFor(() => expect(screen.getByText('Carte bancaire')).toBeTruthy());
+
+    const loginRequested = vi.fn();
+    window.addEventListener('erp:admin-login-required', loginRequested);
+
+    fireEvent.click(screen.getByText('Carte bancaire'));
+
+    await waitFor(() => expect(screen.getByText(/Session administrateur expirée/i)).toBeTruthy());
+    expect(loginRequested).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /Se reconnecter/i }));
+    expect(loginRequested).toHaveBeenCalledTimes(2);
+    window.removeEventListener('erp:admin-login-required', loginRequested);
+  });
+
   it('rolls back the tender when the save fails', async () => {
     installFetch(() => Promise.resolve({ ok: false, json: async () => ({ error: 'nope' }) }));
     render(<PaymentsSettingsPanel />);
