@@ -27,12 +27,13 @@
 > - Offline sync uses a frozen per-line tax snapshot from checkout, so a
 >   completed sale survives a later tax-rate/profile change. Payment-method
 >   settings are still re-evaluated server-side.
-> - Invoice/BL/receipt reprints still join current product/customer/shop data
->   instead of immutable snapshots. Invoice numbers now use the issuance year;
->   Z VAT, sales-by-customer and sales-by-register use the frozen tax breakdowns.
-> - There is no CI, no compiled server artifact (`npm start` uses `tsx`), no
->   release-signed Android build, no installer, no user manual and no
->   product/customer import.
+> - Invoice/BL/receipt reprints now use customer, product and shop snapshots
+>   frozen on the sale. Legacy sales without snapshots fall back to current data.
+>   Invoice numbers use the issuance year; Z VAT, sales-by-customer and
+>   sales-by-register use frozen tax breakdowns.
+> - CI exists but its first GitHub run is pending; no compiled server artifact
+>   (`npm start` uses `tsx`), no release-signed Android build, no installer, no
+>   user manual and no product/customer import.
 >
 > **The invariants below are targets.** Where they conflict with this section or
 > the audit, this section and the audit are the current truth until the relevant

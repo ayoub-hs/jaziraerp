@@ -56,9 +56,10 @@ the sync review resolution UI.
 | `c1cd24f` | Invoice numbers use the issuance year (Africa/Tunis), not the sale date; a prior-year sale invoiced now gets the current annual sequence | Document lifecycle 5 pass |
 | `9eace01` | Sales-by-customer and sales-by-register use the stored `refunds.refunded_ht`/`refunded_tva`, not `/1.19` | Reports/golden 14 pass |
 | `f31f7be` | Z close returns and prints VAT from the frozen session sales/refund breakdown; hardcoded 19% removed | Register + SessionModal 16 pass |
+| `84420cc` | Sales freeze customer, product and shop identity/legal mentions; receipt, invoice, BL and legal archive prefer snapshots. Legacy rows fall back to current data | Document lifecycle 6 pass; sales 42 pass; build green |
 
-**Still open in Gate 3:** immutable customer/product/shop snapshots on
-invoices/BLs and a reproducible legal archive over those snapshots.
+**Still open in Gate 3:** backfilling historical rows (with a `BACKFILL_CURRENT`
+marker) and the accountant's legal wording review.
 
 ### Gate 5 — release engineering (started)
 
@@ -86,8 +87,8 @@ user manual/import, support bundle and the actual first CI run.
   ADMIN; per-role scoping is Gate 1b).
 - Offline close/Z; no dedicated device-bound token yet (7-day cashier session is
   the interim credential).
-- Immutable customer/product/shop snapshots on invoices/BLs and the reproducible
-  legal archive over them.
+- Historical pre-snapshot rows need a marked backfill before legal reliance on
+  their reprints.
 - Wallet/debt POS-vs-backoffice channel model (Gate 4.1).
 - Installer/appliance, Android release signing, user manual, import,
   legal/compliance sign-off. CI workflow is added; its first GitHub run is

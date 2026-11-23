@@ -30,16 +30,17 @@ tax or stock invariants.
   per-line tax snapshot accepted by SYNC. Still open: offline close/Z, receipt
   numbering policy, review resolution UI.
 - **Gate 3 partial pushed:** invoice issuance-year numbering, frozen refund tax
-  in customer/register reports, and Z VAT from the frozen session breakdown.
-  Still open: immutable customer/product/shop snapshots and the reproducible
-  legal archive over them.
+  in customer/register reports, Z VAT from the frozen session breakdown, and
+  customer/product/shop snapshots on sales/documents. Still open: marked backfill
+  of historical pre-snapshot rows and accountant wording review.
 - **Gate 5 started:** GitHub Actions covers type-check, full Vitest, build,
   production dependency audit and Playwright. Installer/Android/manual/import
   remain.
 - **Verification:** 202 files / 1,389 tests, 14/14 E2E, 5/5 invariant seeds,
-  `tsc -b` and build green.
-- **Next:** finish Gate 2 close/Z and Gate 3 snapshots; Gate 4 channel-aware
-  wallet/debt; Gate 5 release; Gate 6 legal.
+  `tsc -b` and build green (before the snapshot addition; snapshot suite/build
+  independently green).
+- **Next:** finish Gate 2 close/Z; Gate 4 channel-aware wallet/debt; Gate 5
+  release; Gate 6 legal.
 
 ---
 

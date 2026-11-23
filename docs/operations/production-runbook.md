@@ -434,7 +434,7 @@ lands and a verification test is added.
 | Offline | Cashier session 7 days; credit limit blocked at queue, inactive cashier syncs, pending pulls are safe, offline A4 invoice is blocked. No offline close/Z yet | Keep the server reachable; keep session open until close |
 | Offline documents | Receipts print `REC-OFFLINE-…`; invoices print `FAC-OFFLINE-…` | Do not issue A4 invoices offline; reprint after sync |
 | Sync | A completed offline sale can be rejected by current tax/credit/payment/cashier rules | Resolve in the review queue; no edit/void/force action exists |
-| Legal documents | Invoice/BL/receipt reprints join current product/customer/shop data | Preserve the original sale data; fix snapshots before legal reliance |
+| Legal documents | New sales freeze customer/product/shop identity; legacy sales without snapshots fall back to current data | Treat legacy reprints as reconstructed until reissued |
 | Credits | Cashier can create a refund/avoir but legal credit-note reads are ADMIN-only | Have an ADMIN print the avoir |
 | Drawer | Current code records wallet top-ups/debt payments only in the customer ledger: POS cash is missing from Z, back-office cash has no source/link. | Target: POS cash → register `CASH_IN`; back-office cash → money records only (separate owner cashbook); non-cash → money only. Until implemented, record cash manually and do not put back-office cash in the drawer. |
 | Instruments | A bounced cheque/traite does not reopen a receivable | Manual customer debt entry; treat cash-flow as engagements |
