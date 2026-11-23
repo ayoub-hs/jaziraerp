@@ -438,7 +438,7 @@ lands and a verification test is added.
 | Credits | Cashier can create a refund/avoir but legal credit-note reads are ADMIN-only | Have an ADMIN print the avoir |
 | Drawer | POS cash debt payments/wallet top-ups insert a linked register `CASH_IN` and count in the Z; back-office cash and POS non-cash only write the customer ledger | POS cash requires an OPEN session; back-office cash requires ADMIN; never add back-office cash to the drawer manually |
 | Instruments | A bounced cheque/traite does not reopen a receivable | Manual customer debt entry; treat cash-flow as engagements |
-| Packaging | Double-count guard recognizes English category names only | Use English `bottle`/`cap`/`label`/`packaging` categories until fixed |
+| Packaging | Explicit `packaging_role` drives the double-count guard; startup backfills English/French category synonyms and the material form can set it | Set the role when the category is custom; a legacy row with no role still falls back to its category |
 | Approvals | No manager approval for price overrides, discounts, cash refunds, wallet top-ups | Owner-operated only; review the override report |
 | Backups | Off-machine copy is optional; restore can run with open sessions | Configure USB/NAS, enable Z copy; close sessions before restore |
 | CI/release | No CI; server runs via `tsx`; Android is debug-signed | Run the manual gate; do not distribute the debug APK |

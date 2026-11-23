@@ -38,15 +38,15 @@ tax or stock invariants.
   of historical pre-snapshot rows and accountant wording review.
 - **Gate 4 partial pushed:** POS cash debt payments/wallet top-ups create a
   linked register `CASH_IN` and reconcile in the Z; POS non-cash and back-office
-  cash stay in the customer ledger; back-office cash requires ADMIN. Still open:
-  bounced instruments, approvals, refund-tender policy, purchase/inventory
-  correction and packaging role flag.
+  cash stay in the customer ledger; back-office cash requires ADMIN. Packaging
+  roles now drive the double-count guard. Still open: bounced instruments,
+  approvals, refund-tender policy and purchase/inventory correction.
 - **Gate 5 started:** GitHub Actions covers type-check, full Vitest, build,
   production dependency audit and Playwright. Installer/Android/manual/import
   remain.
-- **Verification:** 204 files / 1,402 tests, 14/14 E2E, 5/5 invariant seeds,
+- **Verification:** 204 files / 1,404 tests, 14/14 E2E, 5/5 invariant seeds,
   `tsc -b` and build green.
-- **Next:** Gate 4 remaining (bounced instruments, approvals, packaging role);
+- **Next:** Gate 4 remaining (bounced instruments, approvals, refund tender);
   Gate 5 release; Gate 6 legal.
 
 ---
@@ -182,7 +182,7 @@ snapshots; tax reports are correct for 7/13/19/mixed; the archive is reproducibl
 | 4.4 | Refund tender policy: original tender or manager override; no cash refund of card/transfer without approval. | `sales.ts`, `RefundModal.tsx` | Card sale cash refund requires approval; cash sale unchanged. |
 | 4.5 | Purchase edit/cancel: void with reason, period guard, stock/debt reversal, audit; never delete. | `suppliers.ts` | Wrong supplier/amount can be voided; stock/debt reconcile; row remains. |
 | 4.6 | Inventory adjustment reversal instead of delete; keep the journal append-only. | `inventory.ts` | Delete endpoint becomes reverse; movement ledger contains both rows. |
-| 4.7 | Packaging role enum/flag; backfill from categories (English + French synonyms); double-count guard uses the flag. | `raw_materials` schema, `costingService.ts`, migration | “Flacon/Bouchon/Étiquette” + packaging BOM → 400; costing table unchanged for valid cases. |
+| 4.7 | **Done (`8b2fdbd`).** Packaging role enum/flag; backfill from categories (English + French synonyms); double-count guard uses the flag. | `raw_materials` schema, `costingService.ts`, migration | “Flacon/Bouchon/Étiquette” + packaging BOM → 400; costing table unchanged for valid cases. |
 
 #### 4.1.1 Channel model (owner decision, 2026-11-23)
 
