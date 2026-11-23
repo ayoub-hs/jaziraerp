@@ -92,10 +92,10 @@ user manual/import, support bundle and the actual first CI run.
 | Check | Result |
 |---|---|
 | `npx tsc -b` | exit 0 |
-| `npx vitest run` | **204 files / 1,404 tests passed**, exit 0; refund approval suite 44 pass |
-| `npx playwright test` | **14/14 passed** |
-| `npm run test:invariants` | **5/5 seeds passed**, 0 failures |
-| `npm run build` | exit 0; 555.41 kB main / 160.31 kB gzip |
+| `npx vitest run` | **205 files / 1,407 tests passed**, exit 0 |
+| `npx playwright test` | **14/14 passed** (latest run) |
+| `npm run test:invariants` | **5/5 seeds passed**, 0 failures (latest run) |
+| `npm run build` | exit 0 (Vite bundle-size warning only) |
 | CI workflow | added; first GitHub run pending |
 
 ## Still open
@@ -104,10 +104,11 @@ user manual/import, support bundle and the actual first CI run.
   permanent range policy is chosen.
 - Historical pre-snapshot rows need a marked backfill before legal reliance on
   their reprints.
-- Bounced instruments, price/discount approvals and purchase void (rest of Gate 4).
-- Installer/appliance, Android release signing, user manual, import,
-  legal/compliance sign-off. CI workflow is added; its first GitHub run is
-  pending.
+- Bounced instruments, price/discount approvals and purchase void (rest of
+  Gate 4); bounced-instrument accounting needs an owner/accountant decision.
+- Installer/appliance, Android release signing, user manual, import, and the CI
+  workflow's first GitHub run; no release artifact exists yet.
+- Legal/compliance sign-off; the legal register is still unsigned.
 
 ## Regression commands
 

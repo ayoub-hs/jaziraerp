@@ -46,7 +46,7 @@ tax or stock invariants.
 - **Gate 5 started:** GitHub Actions covers type-check, full Vitest, build,
   production dependency audit and Playwright. Installer/Android/manual/import
   remain.
-- **Verification:** 204 files / 1,404 tests, 14/14 E2E, 5/5 invariant seeds,
+- **Verification:** 205 files / 1,407 tests, 14/14 E2E, 5/5 invariant seeds,
   `tsc -b` and build green.
 - **Next:** Gate 4 remaining (bounced instruments, price/discount approvals,
   purchase void); Gate 5 release; Gate 6 legal.
