@@ -62,6 +62,9 @@ describe('PosFamilyTile', () => {
 
     fireEvent.click(screen.getByText('Eau de Javel'));
     expect(onSelect).toHaveBeenCalledWith(group);
+
+    fireEvent.keyDown(screen.getByRole('button', { name: /Ajouter Eau de Javel/i }), { key: 'Enter' });
+    expect(onSelect).toHaveBeenCalledTimes(2);
   });
 
   it('keeps the image card clean with stock top-right and the family size beside +', () => {

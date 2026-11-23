@@ -78,7 +78,16 @@ export const PosFamilyTile: React.FC<PosFamilyTileProps> = ({
 
   return (
     <div
+      role="button"
+      tabIndex={0}
+      aria-label={`Ajouter ${group.familyName}`}
       onClick={() => onSelect(group)}
+      onKeyDown={event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onSelect(group);
+        }
+      }}
       className="product-card group relative flex flex-col bg-surface-container border border-surface-container-high hover:border-primary/50 hover:bg-surface-container-high hover:shadow-lg p-2.5 rounded-xl cursor-pointer active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/70"
     >
       {showImages ? (
