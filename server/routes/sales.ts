@@ -539,10 +539,14 @@ salesRouter.post('/', (req: Request, res: Response) => {
 
   const rawSessionId = directSessionId || register_session_id || null;
 
-  // A cashier bearer session is authoritative for attribution. The service
-  // still resolves the display name from the cashiers table.
-  const effectiveCashierId = req.auth?.cashier_id || cashier_id;
-  const effectiveCashierName = req.auth?.cashier_name || cashier_name;
+  // The bearer session is authoritative. A CASHIER can only sell as the
+  // authenticated cashier; an ADMIN may attribute a sale to a selected cashier
+  // (for example, an owner correcting a shift), but the client display name is
+  // never trusted. The service resolves the real name from the cashiers table.
+  const auth = req.auth;
+  const effectiveCashierId = auth?.cashier_id
+    ?? (auth?.role === 'ADMIN' ? cashier_id : null);
+  const effectiveCashierName = auth?.cashier_name ?? null;
 
   const db = getDb();
   const idem = beginIdempotentRequest(db, req, res, 'SALE');
