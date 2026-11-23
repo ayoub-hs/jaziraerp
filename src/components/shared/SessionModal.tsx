@@ -11,6 +11,7 @@ import type { ZReportSessionData } from '../../services/hardware/escpos.js';
 import { heldCartsService } from '../../services/heldCartsService.js';
 import { syncManager } from '../../services/syncManager.js';
 import { getShopInfo } from '../../services/shopInfo.js';
+import { isAdminAuthenticated } from '../../services/adminSession.js';
 
 interface SessionModalProps {
   isOpen: boolean;
@@ -73,6 +74,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
   const [printFeedback, setPrintFeedback] = useState<string | null>(null);
   const [isPrintingXReport, setIsPrintingXReport] = useState(false);
   const [xReportFeedback, setXReportFeedback] = useState<string | null>(null);
+  const canPrintXReport = isAdminAuthenticated();
   const [autoCloseSeconds, setAutoCloseSeconds] = useState<number | null>(null);
 
   // Auto-close countdown after session closed (10 seconds)
@@ -368,6 +370,10 @@ export const SessionModal: React.FC<SessionModalProps> = ({
   };
 
   const handlePrintXReport = async () => {
+    if (!isAdminAuthenticated()) {
+      setXReportFeedback('Le Rapport X est réservé à l’administrateur pendant le comptage aveugle. La clôture affichera le Rapport Z complet.');
+      return;
+    }
     const targetSessionId = selectedSessionToCloseId || activeSession?.id;
     if (!targetSessionId) return;
 
@@ -826,11 +832,12 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                   <button
                     type="button"
                     onClick={handlePrintXReport}
-                    disabled={isPrintingXReport}
-                    className="flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] bg-surface-container-high hover:bg-surface-bright text-secondary font-semibold border border-secondary/30 rounded-lg text-xs transition-colors"
+                    disabled={isPrintingXReport || !canPrintXReport}
+                    title={!canPrintXReport ? 'Rapport X réservé à l’administrateur pendant le comptage aveugle' : undefined}
+                    className="flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] bg-surface-container-high hover:bg-surface-bright text-secondary font-semibold border border-secondary/30 rounded-lg text-xs transition-colors disabled:opacity-50"
                   >
                     <Printer className={`w-3.5 h-3.5 ${isPrintingXReport ? 'animate-spin' : ''}`} />
-                    <span>{isPrintingXReport ? 'Impression...' : 'Imprimer Rapport X'}</span>
+                    <span>{isPrintingXReport ? 'Impression...' : 'Rapport X (admin)'}</span>
                   </button>
                 </div>
               </div>

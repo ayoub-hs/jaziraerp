@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { app, request, resetTestDb, getDb, unauthenticatedRequest } from '../../tests/testApp.js';
 
 /**
  * Phase 3 hardening (docs/audit-2026-11-15/30_REGISTER.md):
@@ -18,31 +18,47 @@ describe('Register cash hardening (Phase 3)', () => {
     resetTestDb();
   });
 
-  it('G-01 hides expected cash from every open-session payload', async () => {
+  it('G-01 hides expected cash and its components from every open-session payload', async () => {
     const sessionId = await openSession();
 
     const current = await request(app).get('/api/register/current');
     expect(current.status).toBe(200);
     expect(current.body.expected_cash).toBeUndefined();
     expect(current.body.active_session.expected_cash).toBeUndefined();
+    expect(current.body.active_session.cash_sales).toBeUndefined();
+    expect(current.body.active_session.cash_in).toBeUndefined();
+    expect(current.body.active_session.opening_cash).toBe(100);
 
     const active = await request(app).get('/api/register/active');
     expect(active.body.expected_cash).toBeUndefined();
+    expect(active.body.cash_sales).toBeUndefined();
 
     const openSessions = await request(app).get('/api/register/open-sessions');
     expect(openSessions.body[0].expected_cash).toBeUndefined();
+    expect(openSessions.body[0].cash_sales).toBeUndefined();
 
     const detail = await request(app).get(`/api/register/sessions/${sessionId}`);
     expect(detail.body.expected_cash).toBeUndefined();
     expect(detail.body.live_cash_breakdown.expected_cash).toBeUndefined();
+    expect(detail.body.live_cash_breakdown.cash_sales).toBeUndefined();
+    expect(detail.body.live_cash_breakdown.cash_refunds).toBeUndefined();
+    expect(detail.body.live_cash_breakdown.cash_in).toBeUndefined();
+    expect(detail.body.live_cash_breakdown.cash_out).toBeUndefined();
     expect(detail.body.session.expected_cash).toBeUndefined();
-    // The non-sensitive parts of the breakdown are still available.
+    // The opening float is known to the cashier; everything else is hidden.
     expect(detail.body.live_cash_breakdown.opening_cash).toBe(100);
+    expect(detail.body.movements).toEqual([]);
+    expect(detail.body.sales.every((sale: any) => sale.cash_paid === undefined)).toBe(true);
+
+    // Admin-only X while OPEN; a cashier/unauthenticated caller cannot get it.
+    const blindX = await unauthenticatedRequest(app).get(`/api/register/sessions/${sessionId}/report-x`);
+    expect(blindX.status).toBe(403);
+    expect(blindX.body.code).toBe('BLIND_COUNT_ACTIVE');
 
     const reportX = await request(app).get(`/api/register/sessions/${sessionId}/report-x`);
     expect(reportX.status).toBe(200);
-    expect(reportX.body.cash_breakdown.expected_cash).toBeUndefined();
     expect(reportX.body.cash_breakdown.opening_cash).toBe(100);
+    expect(reportX.body.cash_breakdown.expected_cash).toBe(100);
 
     const list = await request(app).get('/api/register/sessions');
     const row = list.body.find((s: any) => s.id === sessionId);
@@ -53,6 +69,7 @@ describe('Register cash hardening (Phase 3)', () => {
     });
     expect(movement.status).toBe(201);
     expect(movement.body.live_cash_status.expected_cash).toBeUndefined();
+    expect(movement.body.live_cash_status.cash_in).toBeUndefined();
   });
 
   it('G-01 reveals expected cash and the variance only at close', async () => {

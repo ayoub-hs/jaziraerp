@@ -14,14 +14,17 @@ import { backupService } from '../services/backupService.js';
 export const registerRouter = Router();
 
 /**
- * Blind count: the expected drawer amount must stay hidden while the session is
- * open. It is revealed only by the close response (after the cashier submitted
- * the physical count) and by CLOSED-session payloads.
+ * Blind count: the expected drawer amount, and every component that would let a
+ * cashier compute it, must stay hidden while the session is open. It is
+ * revealed only by the close response (after the cashier submitted the physical
+ * count) and by CLOSED-session payloads.
  */
 function redactExpectedCash(breakdown: Record<string, any>, sessionStatus: string): Record<string, any> {
   if (sessionStatus !== 'OPEN') return breakdown;
-  const { expected_cash, ...rest } = breakdown;
-  return rest;
+  return {
+    session_id: breakdown.session_id,
+    opening_cash: breakdown.opening_cash
+  };
 }
 
 /** Same rule for the session row itself (the column is NULL until close). */
@@ -574,16 +577,26 @@ const handleGetSessionById = (req: Request, res: Response) => {
 
   const cashBreakdown = redactExpectedCash(calculateSessionExpectedCash(db, session.id), session.status);
 
-  const movements = db.prepare(`
-    SELECT * FROM register_cash_movements WHERE session_id = ? ORDER BY date ASC
-  `).all(req.params.id);
+  const movements = session.status === 'OPEN'
+    ? []
+    : db.prepare(`
+        SELECT * FROM register_cash_movements WHERE session_id = ? ORDER BY date ASC
+      `).all(req.params.id);
 
-  const sales = db.prepare(`
+  const rawSales = db.prepare(`
     SELECT id, receipt_number, date, total_ttc, cash_paid, wallet_paid, credit_amount, change_given, status
     FROM sales
     WHERE session_id = ?
     ORDER BY date DESC
   `).all(req.params.id);
+
+  // A cashier could sum cash_paid/change_given to recover the expected drawer.
+  // Hide those fields while the session is open; closed sessions keep them.
+  const sales = rawSales.map((sale: any) => {
+    if (session.status !== 'OPEN') return sale;
+    const { cash_paid, change_given, ...rest } = sale;
+    return rest;
+  });
 
   const sessionData = {
     ...redactSessionRow(session),
@@ -609,7 +622,16 @@ registerRouter.get('/sessions/:id/report-x', (req: Request, res: Response) => {
   const db = getDb();
   try {
     const reportX = calculateSessionReportX(db, req.params.id);
-    reportX.cash_breakdown = redactExpectedCash(reportX.cash_breakdown as any, reportX.status) as any;
+    // An interim X report necessarily shows the cash breakdown. Only a trusted
+    // ADMIN may see it before the cashier has submitted the blind count; the
+    // cashier gets the full figures in the Z response after close.
+    if (reportX.status === 'OPEN' && req.auth?.role !== 'ADMIN') {
+      res.status(403).json({
+        error: "Rapport X réservé à l’administrateur tant que le comptage aveugle n’est pas clôturé.",
+        code: 'BLIND_COUNT_ACTIVE'
+      });
+      return;
+    }
     res.json(reportX);
   } catch (err: any) {
     res.status(404).json({ error: err.message || 'Session not found' });
