@@ -8,6 +8,7 @@ import { completeRequest } from '../services/idempotencyService.js';
 import { requireFinitePositive, requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { requireAdmin } from '../middleware/adminGuard.js';
 
 export const customersRouter = Router();
 
@@ -98,7 +99,7 @@ customersRouter.get('/:id', (req: Request, res: Response) => {
 });
 
 // POST /api/customers - create customer
-customersRouter.post('/', (req: Request, res: Response) => {
+customersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
   const {
     name,
     phone = null,
@@ -173,7 +174,7 @@ customersRouter.post('/', (req: Request, res: Response) => {
 });
 
 // PUT /api/customers/:id - update customer info
-customersRouter.put('/:id', (req: Request, res: Response) => {
+customersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
   const { name, phone, address, matricule_fiscal, email, type, reseller_discount_percent, credit_limit } = req.body;
   const db = getDb();
 
@@ -500,7 +501,7 @@ customersRouter.get('/:id/statement', (req: Request, res: Response) => {
 });
 
 // DELETE /api/customers/:id - delete or soft-delete customer
-customersRouter.delete('/:id', (req: Request, res: Response) => {
+customersRouter.delete('/:id', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const customer: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
   if (!customer) {

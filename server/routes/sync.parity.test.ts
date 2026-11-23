@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { app, request, resetTestDb, getDb, unauthenticatedRequest } from '../../tests/testApp.js';
 
 /**
  * Phase 6 hardening (docs/audit-2026-11-15/60_SYNC.md):
@@ -204,6 +204,33 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     });
     expect(fresh.body.failed).toHaveLength(0);
     expect((db.prepare("SELECT retail_price FROM products WHERE id='p'").get() as any).retail_price).toBe(11);
+  });
+
+  it('rejects offline price/stock edits from a cashier session', async () => {
+    seed();
+    await request(app)
+      .post('/api/auth/setup')
+      .send({ pin: '9999', password: 'masterPass123' });
+    const login = await unauthenticatedRequest(app)
+      .post('/api/auth/session')
+      .send({ pin: '0000', cashier_id: 'cash1' });
+    expect(login.status).toBe(200);
+    const token = login.body.token as string;
+
+    const res = await unauthenticatedRequest(app)
+      .post('/api/sync/flush')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        operations: [{
+          temp_client_id: 'price-cashier',
+          action_type: 'PRICE_STOCK_EDIT',
+          payload: { product_id: 'p', retail_price: 1, base_retail_price: 10, stock_delta: 0, date: now() }
+        }]
+      });
+    expect(res.status).toBe(200);
+    expect(res.body.failed).toHaveLength(1);
+    expect(res.body.failed[0].reason).toContain('réservée à l’administrateur');
+    expect((getDb().prepare("SELECT retail_price FROM products WHERE id='p'").get() as any).retail_price).toBe(10);
   });
 
   it('Y-07 rejects future movement and container dates', async () => {

@@ -38,8 +38,9 @@ import { fiscalRouter } from './routes/fiscal.js';
 import { swaggerRouter } from './routes/swagger.js';
 import { backupService } from './services/backupService.js';
 import { apiHeaders, lockGuard, originGuard } from './middleware/apiSecurity.js';
+import { requireWriteSession } from './middleware/apiAuth.js';
 import { requireModule } from './middleware/moduleGuard.js';
-import { optionalSession } from './middleware/adminGuard.js';
+import { optionalSession, requireAdminForWrites } from './middleware/adminGuard.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -100,7 +101,7 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 // API-wide guards: no-store caching, cross-site write rejection, register lock
-app.use('/api', apiHeaders, originGuard(allowedOrigins), lockGuard, optionalSession);
+app.use('/api', apiHeaders, originGuard(allowedOrigins), lockGuard, optionalSession, requireWriteSession);
 
 // Swagger / OpenAPI documentation
 app.use('/api-docs', swaggerRouter);
@@ -108,31 +109,31 @@ app.use('/api-docs', swaggerRouter);
 // Routes
 app.use('/api/auth', authRouter);
 app.use('/api/backups', backupRouter);
-app.use('/api/materials', requireModule('manufacturing'), materialsRouter);
-app.use('/api/formulations', requireModule('manufacturing'), formulationsRouter);
-app.use('/api/products', productsRouter);
-app.use('/api/production', requireModule('manufacturing'), productionRouter);
+app.use('/api/materials', requireModule('manufacturing'), requireAdminForWrites, materialsRouter);
+app.use('/api/formulations', requireModule('manufacturing'), requireAdminForWrites, formulationsRouter);
+app.use('/api/products', requireAdminForWrites, productsRouter);
+app.use('/api/production', requireModule('manufacturing'), requireAdminForWrites, productionRouter);
 app.use('/api/customers', customersRouter);
-app.use('/api/suppliers', suppliersRouter);
-app.use('/api/purchases', purchasesRouter);
+app.use('/api/suppliers', requireAdminForWrites, suppliersRouter);
+app.use('/api/purchases', requireAdminForWrites, purchasesRouter);
 app.use('/api/containers', requireModule('manufacturing'), containersRouter);
 app.use('/api/register', registerRouter);
 app.use('/api/sales', salesRouter);
 app.use('/api/refunds', refundsRouter);
-app.use('/api/inventory', inventoryRouter);
-app.use('/api/accounting', requireModule('management_reporting'), accountingRouter);
+app.use('/api/inventory', requireAdminForWrites, inventoryRouter);
+app.use('/api/accounting', requireModule('management_reporting'), requireAdminForWrites, accountingRouter);
 app.use('/api/sync', syncRouter);
 app.use('/api/hardware', hardwareRouter);
-app.use('/api/categories', categoriesRouter);
+app.use('/api/categories', requireAdminForWrites, categoriesRouter);
 app.use('/api/reports', reportsRouter);
 app.use('/api/settings', settingsRouter);
 app.use('/api/version', versionRouter);
 app.use('/api/delivery-zones', requireModule('online_ordering'), deliveryZonesRouter);
 app.use('/api/orders', requireModule('online_ordering'), clientOrdersRouter);
 app.use('/api/portal', requireModule('online_ordering'), portalIngestRouter);
-app.use('/api/bundles', bundlesRouter);
+app.use('/api/bundles', requireAdminForWrites, bundlesRouter);
 app.use('/api/withholding', requireModule('tej_withholding'), withholdingRouter);
-app.use('/api/commercial-paper', requireModule('commercial_paper'), commercialPaperRouter);
+app.use('/api/commercial-paper', requireModule('commercial_paper'), requireAdminForWrites, commercialPaperRouter);
 app.use('/api/cashiers', cashiersRouter);
 app.use('/api/tax', taxRouter);
 app.use('/api/credit-notes', creditNotesRouter);

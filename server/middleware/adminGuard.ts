@@ -76,3 +76,22 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
   }
   next();
 }
+
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+/**
+ * Mount-level guard for a router that mixes public reads with privileged
+ * writes. GET/HEAD/OPTIONS stay available (the POS catalogue reads them); a
+ * mutating method requires an ADMIN session.
+ */
+export function requireAdminForWrites(req: Request, res: Response, next: NextFunction): void {
+  if (!MUTATING_METHODS.has(req.method)) {
+    next();
+    return;
+  }
+  if (process.env.REQUIRE_AUTH === '0') {
+    next();
+    return;
+  }
+  requireAdmin(req, res, next);
+}

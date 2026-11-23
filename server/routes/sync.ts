@@ -508,6 +508,14 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           status: 'SYNCED'
         });
       } else if (action_type === 'PRICE_STOCK_EDIT') {
+        if (req.auth?.role !== 'ADMIN') {
+          failed.push({
+            temp_client_id,
+            action_type: 'PRICE_STOCK_EDIT',
+            reason: 'La modification des prix et du stock hors ligne est réservée à l’administrateur.'
+          });
+          return;
+        }
         const clientId = temp_client_id || payload?.temp_client_id;
         if (clientId) {
           const already: any = db.prepare('SELECT client_id FROM sync_processed WHERE client_id = ?').get(clientId);
