@@ -27,7 +27,16 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
   const [isIssuingInvoice, setIsIssuingInvoice] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isOfflineDraft, setIsOfflineDraft] = useState(false);
-  const shop = getShopInfo();
+  const liveShop = getShopInfo();
+  const shop = {
+    ...liveShop,
+    shop_name: (sale as any)?.shop_name_snapshot || liveShop.shop_name,
+    shop_subtitle: (sale as any)?.shop_subtitle_snapshot || liveShop.shop_subtitle,
+    shop_address: (sale as any)?.shop_address_snapshot || liveShop.shop_address,
+    shop_phone: (sale as any)?.shop_phone_snapshot || liveShop.shop_phone,
+    tax_id: (sale as any)?.shop_tax_id_snapshot || liveShop.tax_id,
+    invoice_legal_mentions: (sale as any)?.invoice_legal_mentions_snapshot || liveShop.invoice_legal_mentions
+  };
 
   useBackButton(() => {
     onClose();

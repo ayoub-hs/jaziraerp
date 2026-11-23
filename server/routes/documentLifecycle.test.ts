@@ -46,6 +46,35 @@ describe('Document lifecycle and legal archive', () => {
     seedSaleFixture();
   });
 
+  it('freezes customer, product and shop identity on the sale for reprints', async () => {
+    const db = getDb();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('shop_name', 'Boutique Origine')").run();
+    const customer = await request(app)
+      .post('/api/customers')
+      .send({ name: 'Client Origine', address: 'Rue Origine' });
+    expect(customer.status).toBe(201);
+
+    const saleRes = await request(app).post('/api/sales').send({
+      session_id: 'ses-doc',
+      customer_id: customer.body.id,
+      items: [{ product_id: 'prod-doc', quantity: 2, unit_price: 10 }],
+      cash_paid: 20,
+      cash_tendered: 20
+    });
+    expect(saleRes.status).toBe(201);
+
+    db.prepare("UPDATE products SET name = 'Produit Renommé' WHERE id = 'prod-doc'").run();
+    db.prepare("UPDATE customers SET name = 'Client Renommé', address = 'Rue Renommée' WHERE id = ?").run(customer.body.id);
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('shop_name', 'Boutique Renommée')").run();
+
+    const detail = await request(app).get(`/api/sales/${saleRes.body.id}`);
+    expect(detail.status).toBe(200);
+    expect(detail.body.customer_name).toBe('Client Origine');
+    expect(detail.body.customer_address).toBe('Rue Origine');
+    expect(detail.body.items[0].name).toBe('Produit Document');
+    expect(detail.body.receipt.shop_name).toBe('Boutique Origine');
+  });
+
   it('numbers an invoice in its issuance year, not the sale year', async () => {
     const { sale } = await createSale();
     const currentYear = Number(businessDateISO().slice(0, 4));

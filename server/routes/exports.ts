@@ -57,8 +57,10 @@ exportsRouter.get('/legal-archive', (req: Request, res: Response) => {
     const shop = getShopSettingsFromDb(db);
 
     const sales = db.prepare(`
-      SELECT s.*, c.name as customer_name, c.matricule_fiscal as customer_tax_id,
-        c.address as customer_address
+      SELECT s.*,
+        COALESCE(s.customer_name_snapshot, c.name) as customer_name,
+        COALESCE(s.customer_tax_id_snapshot, c.matricule_fiscal) as customer_tax_id,
+        COALESCE(s.customer_address_snapshot, c.address) as customer_address
       FROM sales s
       LEFT JOIN customers c ON s.customer_id = c.id
       WHERE s.date >= ? AND s.date < ?

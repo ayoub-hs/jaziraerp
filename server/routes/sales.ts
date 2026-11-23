@@ -285,7 +285,8 @@ salesRouter.post('/:id/invoice/cancel', requireAdmin, (req: Request, res: Respon
 salesRouter.get('/:id', (req: Request, res: Response) => {
   const db = getDb();
   const sale: any = db.prepare(`
-    SELECT s.*, c.name as customer_name, c.phone as customer_phone, c.address as customer_address, c.type as customer_type,
+    SELECT s.*, c.name as customer_name, c.phone as customer_phone, c.address as customer_address,
+      c.matricule_fiscal as customer_tax_id, c.type as customer_type,
       rs.session_number
     FROM sales s
     LEFT JOIN customers c ON s.customer_id = c.id
@@ -297,6 +298,12 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Sale not found' });
     return;
   }
+
+  // Prefer the frozen identity; legacy sales fall back to the current customer.
+  sale.customer_name = sale.customer_name_snapshot || sale.customer_name || null;
+  sale.customer_phone = sale.customer_phone_snapshot || sale.customer_phone || null;
+  sale.customer_address = sale.customer_address_snapshot || sale.customer_address || null;
+  sale.customer_tax_id = sale.customer_tax_id_snapshot || sale.customer_tax_id || null;
 
   const items = db.prepare(`
     SELECT si.*, p.name as catalog_product_name, p.size_label, p.barcode as product_barcode,
@@ -323,12 +330,18 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
     // Persisted flag (sale-time truth) or, for legacy rows predating the
     // column, the catalog comparison.
     const isOverridden = si.overridden === 1 || priceDiffers;
+    // Snapshot fields are the sale-time truth; legacy rows fall back to the
+    // current catalogue.
+    const productLabel = si.product_name_snapshot || si.catalog_product_name || 'Article';
     return {
       ...si,
       catalog_unit_price: si.catalog_unit_price ?? null,
       overridden: isOverridden,
-      name: si.is_quick_add ? si.quick_add_name : (si.catalog_product_name || 'Article'),
-      description: si.is_quick_add ? si.quick_add_name : (si.catalog_product_name || 'Article'),
+      name: si.is_quick_add ? si.quick_add_name : productLabel,
+      description: si.is_quick_add ? si.quick_add_name : productLabel,
+      size_label: si.size_label_snapshot ?? si.size_label,
+      pack_label: si.pack_label_snapshot ?? si.pack_label,
+      product_barcode: si.barcode_snapshot ?? si.product_barcode,
       total_line: si.line_total,
       tax_breakdown: parseTaxBreakdown(si.tax_breakdown_json)
     };
@@ -342,11 +355,11 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
   const shopTaxRow: any = db.prepare("SELECT value FROM settings WHERE key = 'tax_id'").get();
 
   const receiptFormat = {
-    shop_name: shopNameRow?.value || DEFAULT_SHOP_NAME,
-    shop_subtitle: shopSubtitleRow?.value || '',
-    shop_address: shopAddressRow?.value || '',
-    shop_phone: shopPhoneRow?.value || '',
-    shop_tax_id: shopTaxRow?.value || '',
+    shop_name: sale.shop_name_snapshot || shopNameRow?.value || DEFAULT_SHOP_NAME,
+    shop_subtitle: sale.shop_subtitle_snapshot || shopSubtitleRow?.value || '',
+    shop_address: sale.shop_address_snapshot || shopAddressRow?.value || '',
+    shop_phone: sale.shop_phone_snapshot || shopPhoneRow?.value || '',
+    shop_tax_id: sale.shop_tax_id_snapshot || shopTaxRow?.value || '',
     receipt_number: sale.receipt_number,
     date: sale.date,
     customer_name: sale.customer_name || 'Walk-in Retail Customer',

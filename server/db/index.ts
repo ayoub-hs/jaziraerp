@@ -195,6 +195,23 @@ export function getDb(customPath?: string): DatabaseType {
     // The table may not exist during a partial upgrade; the next boot retries.
   }
   ensureColumn('sales', 'tax_breakdown_json', 'TEXT');
+  ensureColumn('sales', 'customer_name_snapshot', 'TEXT');
+  ensureColumn('sales', 'customer_tax_id_snapshot', 'TEXT');
+  ensureColumn('sales', 'customer_address_snapshot', 'TEXT');
+  ensureColumn('sales', 'customer_phone_snapshot', 'TEXT');
+  ensureColumn('sales', 'shop_name_snapshot', 'TEXT');
+  ensureColumn('sales', 'shop_subtitle_snapshot', 'TEXT');
+  ensureColumn('sales', 'shop_address_snapshot', 'TEXT');
+  ensureColumn('sales', 'shop_phone_snapshot', 'TEXT');
+  ensureColumn('sales', 'shop_tax_id_snapshot', 'TEXT');
+  ensureColumn('sales', 'receipt_legal_mentions_snapshot', 'TEXT');
+  ensureColumn('sales', 'invoice_legal_mentions_snapshot', 'TEXT');
+  ensureColumn('sales', 'delivery_note_legal_mentions_snapshot', 'TEXT');
+  ensureColumn('sales', 'snapshot_source', 'TEXT');
+  ensureColumn('sale_items', 'product_name_snapshot', 'TEXT');
+  ensureColumn('sale_items', 'size_label_snapshot', 'TEXT');
+  ensureColumn('sale_items', 'pack_label_snapshot', 'TEXT');
+  ensureColumn('sale_items', 'barcode_snapshot', 'TEXT');
   ensureColumn('sales', 'invoice_number', 'TEXT');
   ensureColumn('sales', 'invoice_issued_at', 'TEXT');
   ensureColumn('sales', 'invoice_status', "TEXT NOT NULL DEFAULT 'NONE'");

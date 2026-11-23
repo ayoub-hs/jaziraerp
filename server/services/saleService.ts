@@ -35,6 +35,51 @@ export class SaleError extends Error {
   }
 }
 
+interface ShopDocumentSnapshot {
+  shop_name: string;
+  shop_subtitle: string;
+  shop_address: string;
+  shop_phone: string;
+  shop_tax_id: string;
+  receipt_legal_mentions: string;
+  invoice_legal_mentions: string;
+  delivery_note_legal_mentions: string;
+}
+
+/**
+ * Copies the shop identity and legal mentions onto the sale at issuance so a
+ * later settings change cannot rewrite a reprinted ticket, invoice or BL.
+ */
+function getShopDocumentSnapshot(db: any, nameOverride?: string | null): ShopDocumentSnapshot {
+  const keys = [
+    'shop_name',
+    'shop_subtitle',
+    'shop_address',
+    'shop_phone',
+    'tax_id',
+    'receipt_legal_mentions',
+    'invoice_legal_mentions',
+    'delivery_note_legal_mentions'
+  ];
+  const values = new Map<string, string>();
+  for (const key of keys) {
+    const row = db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as
+      | { value?: string }
+      | undefined;
+    values.set(key, row?.value ? String(row.value) : '');
+  }
+  return {
+    shop_name: String(nameOverride || values.get('shop_name') || DEFAULT_SHOP_NAME),
+    shop_subtitle: values.get('shop_subtitle') || '',
+    shop_address: values.get('shop_address') || '',
+    shop_phone: values.get('shop_phone') || '',
+    shop_tax_id: values.get('tax_id') || '',
+    receipt_legal_mentions: values.get('receipt_legal_mentions') || '',
+    invoice_legal_mentions: values.get('invoice_legal_mentions') || '',
+    delivery_note_legal_mentions: values.get('delivery_note_legal_mentions') || ''
+  };
+}
+
 export function generateReceiptNumber(db: any): string {
   const dateStr = businessDateKey();
   const prefix = `REC-${dateStr}-`;
@@ -389,6 +434,7 @@ export function createSale(
   }
 
   const now = new Date().toISOString();
+  const shopSnapshot = getShopDocumentSnapshot(db, options.shopName);
 
   // Register policy differs between the online and offline adapters.
   let session: any = null;
@@ -503,6 +549,10 @@ export function createSale(
     let catalogUnitPrice: number | null = null;
     let stockPolicy: StockPolicy = 'ALLOW_NEGATIVE';
     let productName: string | null = null;
+    let productBaseName: string | null = null;
+    let productSizeLabel: string | null = null;
+    let packLabel: string | null = null;
+    let barcodeSnapshot: string | null = null;
 
     const resolvedQuickAddName = item.quick_add_name || item.description || item.name;
     if (item.is_quick_add) {
@@ -519,6 +569,9 @@ export function createSale(
         throw new SaleError(404, { error: `Product not found: ${item.product_id}` });
       }
       productName = product.size_label ? `${product.name} (${product.size_label})` : String(product.name);
+      productBaseName = String(product.name);
+      productSizeLabel = product.size_label ? String(product.size_label) : null;
+      barcodeSnapshot = product.barcode ? String(product.barcode) : null;
       stockPolicy = product.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE';
 
       if (product.is_service === 1) {
@@ -532,6 +585,8 @@ export function createSale(
           throw new SaleError(400, { error: `Pack size ${item.pack_size_id} does not belong to product ${item.product_id}` });
         }
         packMultiplier = packSize.multiplier;
+        packLabel = packSize.pack_label ? String(packSize.pack_label) : null;
+        barcodeSnapshot = packSize.barcode ? String(packSize.barcode) : barcodeSnapshot;
         baseStockDeducted = qty * packMultiplier;
       } else if (item.pack_multiplier !== undefined && item.pack_multiplier !== null && item.pack_multiplier !== '') {
         const pm = Number(item.pack_multiplier);
@@ -559,6 +614,10 @@ export function createSale(
       product_id: item.product_id || null,
       is_quick_add: item.is_quick_add ? 1 : 0,
       quick_add_name: item.is_quick_add ? String(resolvedQuickAddName).trim() : null,
+      product_name_snapshot: item.is_quick_add ? String(resolvedQuickAddName).trim() : productBaseName,
+      size_label_snapshot: productSizeLabel,
+      pack_label_snapshot: packLabel,
+      barcode_snapshot: barcodeSnapshot,
       pack_size_id: item.pack_size_id || null,
       pack_multiplier: packMultiplier,
       quantity: qty,
@@ -839,8 +898,12 @@ export function createSale(
         traite_number, traite_bank, traite_due_date,
         transfer_reference, transfer_bank, transfer_status,
         cashier_id, cashier_name,
-        status, synced_from_client_id, tax_breakdown_json, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?)
+        status, synced_from_client_id, tax_breakdown_json,
+        customer_name_snapshot, customer_tax_id_snapshot, customer_address_snapshot, customer_phone_snapshot,
+        shop_name_snapshot, shop_subtitle_snapshot, shop_address_snapshot, shop_phone_snapshot, shop_tax_id_snapshot,
+        receipt_legal_mentions_snapshot, invoice_legal_mentions_snapshot, delivery_note_legal_mentions_snapshot,
+        snapshot_source, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       saleId,
       receiptNumber,
@@ -873,6 +936,19 @@ export function createSale(
       resolvedCashierName,
       synced_from_client_id,
       taxSummary.tax_breakdown_json,
+      customer?.name ?? null,
+      customer?.matricule_fiscal ?? null,
+      customer?.address ?? null,
+      customer?.phone ?? null,
+      shopSnapshot.shop_name,
+      shopSnapshot.shop_subtitle,
+      shopSnapshot.shop_address,
+      shopSnapshot.shop_phone,
+      shopSnapshot.shop_tax_id,
+      shopSnapshot.receipt_legal_mentions,
+      shopSnapshot.invoice_legal_mentions,
+      shopSnapshot.delivery_note_legal_mentions,
+      syncMode ? 'SYNC' : 'SALE',
       now
     );
 
@@ -903,7 +979,7 @@ export function createSale(
         checkAmount,
         words,
         drawerName,
-        options.shopName || DEFAULT_SHOP_NAME,
+        shopSnapshot.shop_name,
         date.split('T')[0],
         saleId,
         customer_id || null,
@@ -939,7 +1015,7 @@ export function createSale(
         traiteAmount,
         words,
         drawerName,
-        options.shopName || DEFAULT_SHOP_NAME,
+        shopSnapshot.shop_name,
         date.split('T')[0],
         traite_due_date ? String(traite_due_date).trim() : null,
         saleId,
@@ -953,11 +1029,12 @@ export function createSale(
     const insertSaleItem = db.prepare(`
       INSERT INTO sale_items (
         id, sale_id, product_id, is_quick_add, quick_add_name,
+        product_name_snapshot, size_label_snapshot, pack_label_snapshot, barcode_snapshot,
         pack_size_id, pack_multiplier, quantity, quantity_refunded,
         base_stock_deducted, unit_price, catalog_unit_price, overridden,
         discount_amount, line_total,
         tax_profile_id, discount_allocated, net_total, tax_total, tax_breakdown_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
@@ -967,6 +1044,10 @@ export function createSale(
         item.product_id,
         item.is_quick_add,
         item.quick_add_name,
+        item.product_name_snapshot,
+        item.size_label_snapshot,
+        item.pack_label_snapshot,
+        item.barcode_snapshot,
         item.pack_size_id,
         item.pack_multiplier,
         item.quantity,
