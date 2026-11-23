@@ -435,7 +435,7 @@ lands and a verification test is added.
 | Offline documents | Receipts print `REC-OFFLINE-…`; invoices print `FAC-OFFLINE-…` | Do not issue A4 invoices offline; reprint after sync |
 | Sync | A completed offline sale keeps its frozen tax breakdown but is re-checked against current payment-method settings and business rules | Resolve in the review queue; no edit/void/force action exists |
 | Legal documents | New sales freeze customer/product/shop identity; legacy sales without snapshots fall back to current data | Treat legacy reprints as reconstructed until reissued |
-| Credits | Cashier can create a refund/avoir but legal credit-note reads are ADMIN-only | Have an ADMIN print the avoir |
+| Credits | Cashier can create a refund/avoir but legal credit-note reads are ADMIN-only. A cash refund above the cash tendered (card/cheque/wallet sale) requires ADMIN | Refund non-cash sales to wallet/credit, or call an ADMIN for cash |
 | Drawer | POS cash debt payments/wallet top-ups insert a linked register `CASH_IN` and count in the Z; back-office cash and POS non-cash only write the customer ledger | POS cash requires an OPEN session; back-office cash requires ADMIN; never add back-office cash to the drawer manually |
 | Instruments | A bounced cheque/traite does not reopen a receivable | Manual customer debt entry; treat cash-flow as engagements |
 | Packaging | Explicit `packaging_role` drives the double-count guard; startup backfills English/French category synonyms and the material form can set it | Set the role when the category is custom; a legacy row with no role still falls back to its category |

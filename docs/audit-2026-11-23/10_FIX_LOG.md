@@ -71,9 +71,10 @@ marker) and the accountant's legal wording review.
 | `1d2fc57` | Wallet top-ups and customer debt payments carry `channel`, `payment_method`, session and `cash_movement_id`. POS cash inserts a register `CASH_IN` linked by unique `source_type`/`source_id`; POS non-cash and back-office cash stay in the customer ledger. Retries create one movement. | 6 channel tests pass; 47 customer/register/accounting tests pass |
 | `9a2d29e` | Back-office cash wallet/debt entries require an ADMIN session; a CASHIER token gets 403 and writes nothing | Channel test covers payment and top-up denial |
 | `8b2fdbd` | `raw_materials.packaging_role` (BOTTLE/CAP/LABEL/PACKAGING) is the double-count source of truth. Startup backfills it from English/French category synonyms; the material form can set it explicitly; costing falls back to category inference for legacy/direct rows. | Packaging 9 pass; costing 8 pass; full suite 204 files / 1,404 tests; build green |
+| `f21904f` | A cash refund above the cash actually tendered on the sale requires an ADMIN session; a cashier can still refund a cash sale and can refund non-cash sales to wallet/credit. The refusal writes nothing. | Refunds 44 pass; targeted 92 pass |
 
-**Still open in Gate 4:** bounced cheque/traite receivable, approvals,
-refund-tender policy, purchase/inventory correction.
+**Still open in Gate 4:** bounced cheque/traite receivable, price/discount
+approvals, purchase/inventory correction.
 
 ### Gate 5 — release engineering (started)
 
@@ -89,7 +90,7 @@ user manual/import, support bundle and the actual first CI run.
 | Check | Result |
 |---|---|
 | `npx tsc -b` | exit 0 |
-| `npx vitest run` | **204 files / 1,404 tests passed**, exit 0 |
+| `npx vitest run` | **204 files / 1,404 tests passed**, exit 0; refund approval suite 44 pass |
 | `npx playwright test` | **14/14 passed** |
 | `npm run test:invariants` | **5/5 seeds passed**, 0 failures |
 | `npm run build` | exit 0; 555.41 kB main / 160.31 kB gzip |
@@ -101,7 +102,7 @@ user manual/import, support bundle and the actual first CI run.
   permanent range policy is chosen.
 - Historical pre-snapshot rows need a marked backfill before legal reliance on
   their reprints.
-- Bounced instruments, approvals and refund-tender policy (rest of Gate 4).
+- Bounced instruments and price/discount approvals (rest of Gate 4).
 - Installer/appliance, Android release signing, user manual, import,
   legal/compliance sign-off. CI workflow is added; its first GitHub run is
   pending.
