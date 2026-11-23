@@ -12,6 +12,17 @@ const totals: CartTotals = {
   totalDiscount: 0,
   itemCount: 2,
   totalPieces: 3,
+  taxLines: [
+    {
+      net_total: 20,
+      tax_total: 3.193,
+      tax_profile_id: 'vat-19',
+      tax_profile_code: 'TVA19',
+      tax_breakdown: [
+        { component_id: 'vat-19', code: 'TVA19', label: 'TVA 19%', kind: 'VAT', rate: 19, amount: 3.193 }
+      ]
+    }
+  ],
   taxBreakdown: [
     { component_id: 'vat-19', code: 'TVA19', label: 'TVA 19%', kind: 'VAT', rate: 0.19, amount: 3.193, base: 16.807 }
   ]
@@ -110,6 +121,12 @@ describe('buildSaleRequestPayload', () => {
     expect(payload.tva_amount).toBe(3.193);
     expect(payload.total_ttc).toBe(20);
     expect(payload.tax_breakdown).toEqual(totals.taxBreakdown);
+    expect(payload.tax_snapshot).toMatchObject({
+      subtotal_ht: 16.807,
+      tva_amount: 3.193,
+      total_ttc: 20,
+      lines: totals.taxLines
+    });
     expect(payload.cash_paid).toBe(15);
     expect(payload.cash_tendered).toBe(20);
     expect(payload.wallet_paid).toBe(3);

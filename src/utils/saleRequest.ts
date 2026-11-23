@@ -43,6 +43,16 @@ export function buildSaleRequestPayload({
   saleDiscount,
   tender
 }: SaleRequestInput): Record<string, any> {
+  const taxSnapshot = Array.isArray(totals.taxLines)
+    ? {
+        subtotal_ht: totals.subtotalHT,
+        tva_amount: totals.tvaAmount,
+        total_ttc: totals.totalTTC,
+        tax_breakdown: totals.taxBreakdown,
+        lines: totals.taxLines
+      }
+    : undefined;
+
   return {
     customer_id: customer?.id || null,
     items: cart.map(item => ({
@@ -63,6 +73,7 @@ export function buildSaleRequestPayload({
     tva_rate: totals.tvaRate,
     tva_amount: totals.tvaAmount,
     tax_breakdown: totals.taxBreakdown,
+    tax_snapshot: taxSnapshot,
     total_ttc: totals.totalTTC,
     cash_paid: tender.cash_paid,
     cash_tendered: tender.cash_tendered !== undefined ? tender.cash_tendered : tender.cash_paid,

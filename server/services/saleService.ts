@@ -2,7 +2,8 @@ import crypto from 'crypto';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 import { isUniqueViolation } from '../db/index.js';
 import { round3, addMoney, multiplyMoney } from '../utils/money.js';
-import { computeSaleTax, TaxCalculationError } from './taxService.js';
+import { computeSaleTax, TaxCalculationError, type SaleTaxSummary } from './taxService.js';
+import { allocateDiscount } from '../../shared/tax.js';
 import { ensurePeriodOpen, FiscalPeriodError } from './fiscalPeriodService.js';
 import { calculateContainersNeeded } from '../utils/container.js';
 import { businessDateKey } from '../utils/businessDate.js';
@@ -111,6 +112,29 @@ export interface CreateSaleItemInput {
   container_type_id?: string | null;
 }
 
+export interface SaleTaxSnapshotLine {
+  net_total: number;
+  tax_total: number;
+  tax_profile_id?: string | null;
+  tax_profile_code?: string | null;
+  tax_breakdown?: Array<{
+    component_id: string;
+    code: string;
+    label: string;
+    kind: string;
+    rate: number | null;
+    amount: number;
+  }>;
+}
+
+export interface SaleTaxSnapshot {
+  subtotal_ht: number;
+  tva_amount: number;
+  total_ttc: number;
+  tax_breakdown?: unknown[];
+  lines: SaleTaxSnapshotLine[];
+}
+
 export interface CreateSaleInput {
   session_id?: string | null;
   customer_id?: string | null;
@@ -139,6 +163,8 @@ export interface CreateSaleInput {
   request_id?: string | null;
   /** Offline queue identity, persisted on the sale for replay detection. */
   synced_from_client_id?: string | null;
+  /** Frozen per-line tax data captured by the POS before going offline. */
+  tax_snapshot?: SaleTaxSnapshot | null;
 }
 
 export interface CreateSaleOptions {
@@ -200,6 +226,128 @@ export interface CreateSaleResult {
   negative_stock_items: NegativeStockItem[];
   items: any[];
   sale: any;
+}
+
+/**
+ * Builds the authoritative tax summary from the snapshot a POS device captured
+ * before going offline. The snapshot is accepted only when every line is
+ * internally consistent and matches the line totals/global discount the server
+ * is about to persist. This is what prevents a completed sale from being
+ * rejected after a tax-rate or tax-profile change.
+ */
+function buildTaxSummaryFromSnapshot(
+  db: any,
+  snapshot: SaleTaxSnapshot,
+  processedItems: any[],
+  globalDiscount: number
+): SaleTaxSummary {
+  const invalid = (detail: string): never => {
+    throw new SaleError(400, {
+      error: `Instantané fiscal hors-ligne invalide : ${detail}`,
+      code: 'TAX_SNAPSHOT_INVALID'
+    });
+  };
+
+  if (!snapshot || !Array.isArray(snapshot.lines) || snapshot.lines.length !== processedItems.length) {
+    invalid('le nombre de lignes ne correspond pas à la vente.');
+  }
+
+  const lineTotals = processedItems.map(item => round3(Number(item.line_total) || 0));
+  const discounts = allocateDiscount(lineTotals, globalDiscount);
+  const aggregate = new Map<string, any>();
+  let subtotalHt = 0;
+  let tvaAmount = 0;
+  let totalTtc = 0;
+
+  const lines = processedItems.map((item, index) => {
+    const source = snapshot.lines[index] || ({} as SaleTaxSnapshotLine);
+    const expectedNet = round3(lineTotals[index] - discounts[index]);
+    const net = round3(Number(source.net_total));
+    if (!Number.isFinite(net) || Math.abs(net - expectedNet) > 0.001) {
+      invalid(`ligne ${index + 1}: total TTC incohérent.`);
+    }
+
+    const taxTotal = round3(Number(source.tax_total));
+    if (!Number.isFinite(taxTotal) || taxTotal < 0 || taxTotal > net + 0.001) {
+      invalid(`ligne ${index + 1}: taxe invalide.`);
+    }
+    if (!source.tax_profile_id && !source.tax_profile_code) {
+      invalid(`ligne ${index + 1}: profil fiscal absent.`);
+    }
+
+    const components = Array.isArray(source.tax_breakdown)
+      ? source.tax_breakdown.map(component => ({
+          ...component,
+          amount: round3(Number(component.amount) || 0)
+        }))
+      : [];
+    if (components.length === 0) {
+      invalid(`ligne ${index + 1}: ventilation TVA absente.`);
+    }
+    if (components.some(component => component.kind !== 'VAT')) {
+      invalid(`ligne ${index + 1}: seules les composantes TVA sont autorisées à la caisse.`);
+    }
+    const componentTotal = round3(components.reduce((sum, component) => sum + component.amount, 0));
+    if (Math.abs(componentTotal - taxTotal) > 0.001) {
+      invalid(`ligne ${index + 1}: la somme des composantes TVA ne correspond pas à la taxe.`);
+    }
+
+    const profileId = source.tax_profile_id
+      ? (db.prepare('SELECT id FROM tax_profiles WHERE id = ?').get(String(source.tax_profile_id)) ? String(source.tax_profile_id) : null)
+      : null;
+    const lineNet = round3(net - taxTotal);
+    subtotalHt = round3(subtotalHt + lineNet);
+    tvaAmount = round3(tvaAmount + taxTotal);
+    totalTtc = round3(totalTtc + net);
+
+    for (const component of components) {
+      const key = `${component.kind}|${component.rate ?? 'fixed'}`;
+      const existing = aggregate.get(key);
+      if (existing) {
+        existing.amount = round3(existing.amount + component.amount);
+        existing.base = round3(existing.base + lineNet);
+      } else {
+        aggregate.set(key, {
+          ...component,
+          base: lineNet
+        });
+      }
+    }
+
+    return {
+      ...item,
+      tax_profile_id: profileId,
+      tax_profile_code: source.tax_profile_code ?? null,
+      discount_allocated: discounts[index],
+      net_total: net,
+      tax_total: taxTotal,
+      tax_breakdown_json: JSON.stringify(components)
+    };
+  });
+
+  if (
+    Math.abs(round3(Number(snapshot.subtotal_ht)) - subtotalHt) > 0.001 ||
+    Math.abs(round3(Number(snapshot.tva_amount)) - tvaAmount) > 0.001 ||
+    Math.abs(round3(Number(snapshot.total_ttc)) - totalTtc) > 0.001
+  ) {
+    invalid('les totaux de l’instantané ne correspondent pas aux lignes.');
+  }
+
+  const taxBreakdown = [...aggregate.values()];
+  const rates = [...new Set(taxBreakdown.map(component => component.rate))];
+  const tvaRate =
+    rates.length === 1 && rates[0] !== null ? Number(rates[0]) / 100 : 0;
+  const taxBreakdownJson = JSON.stringify(taxBreakdown);
+
+  return {
+    lines,
+    subtotal_ht: subtotalHt,
+    tva_amount: tvaAmount,
+    total_ttc: totalTtc,
+    tva_rate: tvaRate,
+    tax_breakdown: taxBreakdown,
+    tax_breakdown_json: taxBreakdownJson
+  };
 }
 
 export function createSale(
@@ -429,14 +577,18 @@ export function createSale(
   }
 
   const globalDiscount = round3(Number(total_discount) || 0);
-  let taxSummary;
-  try {
-    taxSummary = computeSaleTax(db, processedItems, globalDiscount, date.slice(0, 10));
-  } catch (err) {
-    if (err instanceof TaxCalculationError) {
-      throw new SaleError(err.status, { error: err.message });
+  let taxSummary: SaleTaxSummary;
+  if (syncMode && input.tax_snapshot) {
+    taxSummary = buildTaxSummaryFromSnapshot(db, input.tax_snapshot, processedItems, globalDiscount);
+  } else {
+    try {
+      taxSummary = computeSaleTax(db, processedItems, globalDiscount, date.slice(0, 10));
+    } catch (err) {
+      if (err instanceof TaxCalculationError) {
+        throw new SaleError(err.status, { error: err.message });
+      }
+      throw err;
     }
-    throw err;
   }
   const totalTTC = taxSummary.total_ttc;
   for (let index = 0; index < processedItems.length; index++) {

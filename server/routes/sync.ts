@@ -234,7 +234,8 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
               transfer_reference: payload.transfer_reference,
               transfer_bank: payload.transfer_bank,
               cashier_id: payload.cashier_id || null,
-              synced_from_client_id: temp_client_id || null
+              synced_from_client_id: temp_client_id || null,
+              tax_snapshot: payload.tax_snapshot || null
             },
             {
               mode: 'SYNC',

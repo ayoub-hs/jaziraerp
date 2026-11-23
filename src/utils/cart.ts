@@ -3,6 +3,21 @@ import { roundMoney } from './formatters.js';
 import { allocateDiscount, computeLineTax } from '../../shared/tax.js';
 import { findSaleProfile, getCachedTaxCatalog } from '../services/taxCatalog.js';
 
+export interface CartTaxSnapshotLine {
+  net_total: number;
+  tax_total: number;
+  tax_profile_id: string | null;
+  tax_profile_code: string | null;
+  tax_breakdown: Array<{
+    component_id: string;
+    code: string;
+    label: string;
+    kind: string;
+    rate: number | null;
+    amount: number;
+  }>;
+}
+
 export interface CartTotals {
   subtotalHT: number;
   tvaRate: number;
@@ -12,6 +27,7 @@ export interface CartTotals {
   totalDiscount: number;
   itemCount: number;
   totalPieces: number;
+  taxLines: CartTaxSnapshotLine[];
   taxBreakdown: Array<{
     component_id: string;
     code: string;
@@ -123,6 +139,7 @@ export function calculateCartTotals(items: CartItem[], saleDiscount: number = 0)
   let tvaAmount = 0;
   let totalTTC = 0;
   const rates = new Set<number>();
+  const taxLines: CartTaxSnapshotLine[] = [];
   const taxAggregate = new Map<
     string,
     {
@@ -147,6 +164,13 @@ export function calculateCartTotals(items: CartItem[], saleDiscount: number = 0)
     subtotalHT = roundMoney(subtotalHT + line.net);
     tvaAmount = roundMoney(tvaAmount + line.tax_total);
     totalTTC = roundMoney(totalTTC + discountedTotal);
+    taxLines.push({
+      net_total: discountedTotal,
+      tax_total: line.tax_total,
+      tax_profile_id: profile?.id ?? null,
+      tax_profile_code: profile?.code ?? null,
+      tax_breakdown: line.components
+    });
     for (const component of line.components) {
       if (component.rate !== null) rates.add(component.rate);
       const key = `${component.kind}|${component.rate ?? 'fixed'}`;
@@ -177,6 +201,7 @@ export function calculateCartTotals(items: CartItem[], saleDiscount: number = 0)
     totalDiscount,
     itemCount: items.length,
     totalPieces,
+    taxLines,
     taxBreakdown: [...taxAggregate.values()]
   };
 }

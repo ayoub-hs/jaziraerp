@@ -138,6 +138,47 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     expect(sale.cashier_name).toBe('Ahmed');
   });
 
+  it('uses the frozen offline tax snapshot instead of the current profile', async () => {
+    seed();
+    const sessionId = await openSession();
+    const res = await flush(saleOp('off-tax-snapshot', {
+      session_id: sessionId,
+      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      cash_paid: 10,
+      tax_snapshot: {
+        subtotal_ht: 8.700,
+        tva_amount: 1.300,
+        total_ttc: 10.000,
+        tax_breakdown: [
+          { component_id: 'legacy', code: 'TVA_13', label: 'TVA 13%', kind: 'VAT', rate: 13, amount: 1.300 }
+        ],
+        lines: [{
+          net_total: 10.000,
+          tax_total: 1.300,
+          tax_profile_id: 'legacy-deleted-profile',
+          tax_profile_code: 'LEGACY_13',
+          tax_breakdown: [
+            { component_id: 'legacy', code: 'TVA_13', label: 'TVA 13%', kind: 'VAT', rate: 13, amount: 1.300 }
+          ]
+        }]
+      }
+    }));
+
+    expect(res.body.failed).toHaveLength(0);
+    expect(res.body.reconciled).toHaveLength(1);
+    const sale: any = getDb().prepare(
+      "SELECT subtotal_ht, tva_amount, total_ttc, tva_rate FROM sales WHERE synced_from_client_id = 'off-tax-snapshot'"
+    ).get();
+    expect(sale).toMatchObject({ subtotal_ht: 8.700, tva_amount: 1.300, total_ttc: 10.000, tva_rate: 0.13 });
+    const item: any = getDb().prepare(`
+      SELECT si.tax_total, si.tax_breakdown_json
+      FROM sale_items si JOIN sales s ON s.id = si.sale_id
+      WHERE s.synced_from_client_id = 'off-tax-snapshot'
+    `).get();
+    expect(item.tax_total).toBe(1.300);
+    expect(JSON.parse(item.tax_breakdown_json)[0].rate).toBe(13);
+  });
+
   it('Y-04 attributes a late sale to its closed session and reconciles the Z', async () => {
     seed();
     const sessionId = await openSession();
