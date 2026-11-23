@@ -14,6 +14,23 @@ tax or stock invariants.
 - Legal/certification work (NACEF, TTN, TEJ, invoice mentions) runs in parallel
   and is not assumed to be solved by code.
 
+## Progress — 2026-11-23
+
+- **Gate 0 complete and pushed:** no seeded cashiers, ADMIN+master change,
+  hardware session, blind-count redaction, upgraded-install migration.
+  Full suite 200/1,375 and E2E 14/14 green.
+- **Gate 1 foundation pushed:** app-wide write gate, ADMIN guards for
+  catalog/stock/purchasing/accounting, 7-day cashier session, session-bound sale
+  attribution, public order creation preserved. See
+  `docs/audit-2026-11-23/10_FIX_LOG.md`.
+- **Gate 1b pushed:** management reads (suppliers, purchases, accounting,
+  backup storage, cashier audit) require ADMIN.
+- **Gate 2 partial pushed:** offline credit-limit block, inactive-cashier sync,
+  safe catalogue pull with a pending outbox, no offline A4 invoice. Still open:
+  per-line tax snapshot, offline close/Z, receipt numbering policy, review UI.
+- **Next:** close Gate 2, then Gate 3 legal snapshots/tax; Gate 4 channel-aware
+  wallet/debt; Gate 5 release; Gate 6 legal.
+
 ---
 
 ## 1. Success criteria

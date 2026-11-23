@@ -8,18 +8,21 @@ run before go-live. It does **not** replace the accountant/lawyer sign-off in
 > ## Current status — 2026-11-23 audit
 >
 > **Do not call an install production-ready or legally compliant yet.**
-> The 2026-11-23 audit found five stop-ship issues: seeded cashier PINs
-> `0000`/`1234`, a register PIN that can reset the master password,
-> unauthenticated money/hardware APIs, a blind-count API that exposes the
-> expected-cash inputs, and an offline POS that stops after the 12-hour session
-> and cannot close a register offline.
+> Gate 0 is fixed: fresh installs no longer seed `0000`/`1234`, master changes
+> require ADMIN + current master, business writes and hardware require a
+> session, and the blind-count API is redacted. Cashier devices now keep a
+> 7-day session so they can survive offline use.
 >
-> Full evidence and fixes: `docs/audit-2026-11-23/00_SUMMARY.md`.
+> **Still open:** read authorization (customer/sale/cost reads remain open),
+> offline close/Z, immutable invoice/BL snapshots, invoice-year numbering,
+> Z/report 19% tax, CI/installer/release Android, user manual/import, and legal
+> sign-off. Full evidence: `docs/audit-2026-11-23/00_SUMMARY.md`; progress:
+> `docs/audit-2026-11-23/10_FIX_LOG.md`.
 >
-> **Safe operating mode until the P0 fixes land:** one owner-operated PC,
-> `HOST=127.0.0.1`, no LAN/tailnet exposure, no external clients, no official
-> invoice/TEJ filing claim. See §3 for the seeded-cashier mitigation and §10 for
-> the full limitation list.
+> **Safe operating mode until Gate 1b/2:** one owner-operated PC,
+> `HOST=127.0.0.1`, no untrusted LAN/tailnet exposure, no external clients, no
+> official invoice/TEJ filing claim. See §3 for the upgrade mitigation and §10
+> for the full limitation list.
 
 ## 1. Host prerequisites
 
@@ -115,13 +118,14 @@ Keep `WorkingDirectory` at the repo root: `BackupService` writes to
 
 1. Open the app on the server host and create the master password and global
    register PIN. Use a master password of at least 12 characters even though the
-   current form accepts 4. Setup returns an ADMIN session.
-2. **Immediately remove the seeded cashiers.** The current bootstrap creates
-   `Administrateur` (role ADMIN, PIN `0000`) and `Caissier Principal` (role
-   CASHIER, PIN `1234`). Until they are changed or deactivated, anyone who can
-   reach the API can log in as ADMIN with `0000`. In **Caissiers**, change the
-   ADMIN PIN and change or deactivate the seeded cashier. Do not delete every
-   cashier: an empty table is re-seeded with the known PINs on the next start.
+   current form accepts 4. Setup returns an ADMIN session and creates the first
+   ADMIN cashier from the PIN you chose.
+2. **Upgrade check only:** older databases created `Administrateur` (ADMIN, PIN
+   `0000`) and `Caissier Principal` (CASHIER, PIN `1234`). Startup now disables
+   only rows whose PIN still verifies against those defaults. Verify that
+   `POST /api/auth/session {"pin":"0000"}` and `{"pin":"1234"}` both return
+   `401`. If either still works, change/deactivate the cashier with the master
+   password. A fresh install has no seeded cashiers; an empty table is valid.
 3. Complete the business preset and enabled modules. Module onboarding always
    requires an ADMIN session; an existing install can use the in-wizard
    administrator login. `inventory` is core and cannot be disabled.
@@ -356,8 +360,8 @@ Rollback:
       profile, shell history or shared document.
 - [ ] `DATABASE_PATH` and `backups/` are owned by the service user, mode
       `600`/`700`.
-- [ ] Admin/cashier sessions are understood to be 12h sliding bearer tokens in
-      `localStorage`; there is no idle auto-lock yet.
+- [ ] Admin/cashier sessions are understood: ADMIN/master 12h, cashier device
+      7 days, both sliding bearer tokens in `localStorage`; no idle auto-lock yet.
 - [ ] `ALLOWED_ORIGINS` lists only the real UI origin.
 - [ ] Backups are copied off the shop PC and access-controlled.
 - [ ] No untrusted device can reach the server while a cash drawer or printer is
@@ -374,15 +378,15 @@ these are true.
 
 - [ ] Fresh install no longer seeds `0000`/`1234`; the first ADMIN cashier is
       created from setup or created explicitly.
-- [ ] The register PIN can no longer reset the master password; changing the
-      master requires an ADMIN session and the current master.
-- [ ] Every business write and the hardware endpoints require an authenticated
-      session (or the install is explicitly loopback-only and documented as
-      single-owner).
+- [ ] Changing the master requires an ADMIN session and the current master.
+- [ ] Every business **write** and the hardware endpoints require an
+      authenticated session; catalog/stock/purchasing/accounting writes require
+      ADMIN. Read authorization is implemented (Gate 1b).
 - [ ] The blind-count API no longer returns the cash components for an OPEN
       session.
-- [ ] A POS can sell after 12h offline and a register can be closed offline (or
-      the limitation is accepted in writing for the pilot).
+- [ ] A cashier can sell after a multi-day offline period (7-day session) and a
+      register can be closed offline (or the limitation is accepted in writing
+      for the pilot).
 
 ### 9.2 Legal and accounting
 
@@ -423,11 +427,11 @@ lands and a verification test is added.
 
 | Area | Limitation | Safe workaround / decision |
 |---|---|---|
-| Bootstrap | Fresh DB seeds ADMIN PIN `0000` and cashier PIN `1234` | Change/deactivate both immediately (§3); keep loopback |
-| Auth | Register PIN can reset the master password | Keep the server loopback; do not share the register PIN |
-| Authorization | Most money APIs and hardware are unauthenticated | Loopback only; no untrusted LAN/tailnet |
-| Blind count | API returns `opening_cash`, `cash_sales`, `cash_refunds`, `cash_in`, `cash_out` for OPEN sessions | Treat as UI-only; restrict API access |
-| Offline | Session expires after 12h; no offline close | Keep the server reachable; keep session open until close |
+| Bootstrap | Fixed in Gate 0: no seeded cashiers; setup creates the first ADMIN | Existing installs: verify `0000`/`1234` return 401 |
+| Auth | Fixed in Gate 0: master change requires ADMIN + current master | Keep loopback until read authorization lands |
+| Authorization | **Writes** require a session; catalog/stock/purchasing/accounting writes require ADMIN. Management reads are ADMIN. Customer/sale/product-cost reads are still open | Loopback only; scope those reads in Gate 1b |
+| Blind count | Fixed: open-session cash components and movements are redacted; interim X is `blind` | Do not expose raw JSON as a trusted audit |
+| Offline | Cashier session 7 days; credit limit blocked at queue, inactive cashier syncs, pending pulls are safe, offline A4 invoice is blocked. No offline close/Z yet | Keep the server reachable; keep session open until close |
 | Offline documents | Receipts print `REC-OFFLINE-…`; invoices print `FAC-OFFLINE-…` | Do not issue A4 invoices offline; reprint after sync |
 | Sync | A completed offline sale can be rejected by current tax/credit/payment/cashier rules | Resolve in the review queue; no edit/void/force action exists |
 | Legal documents | Invoice/BL/receipt reprints join current product/customer/shop data | Preserve the original sale data; fix snapshots before legal reliance |

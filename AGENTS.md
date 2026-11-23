@@ -9,22 +9,26 @@
 >
 > Known deviations from the invariants below (all reproduced in the audit):
 >
-> - A fresh database seeds cashier PINs `0000` (ADMIN) and `1234` (CASHIER).
->   `POST /api/auth/change` accepts the register PIN and can reset the master
->   password.
-> - Most business writes and `/api/hardware` are unauthenticated. Only settings,
->   backups, cashiers, reports, legal/tax/fiscal routes and some order/delivery
->   routes require a session or ADMIN; products, inventory, customers,
->   suppliers/purchases, sales/refunds, register and sync are open.
-> - The blind-count API removes `expected_cash` but still returns
->   `opening_cash`, `cash_sales`, `cash_refunds`, `cash_in`, `cash_out` for OPEN
->   sessions.
-> - The POS cannot sell after the 12-hour session expires offline, and a register
->   cannot be closed offline. Offline receipts/invoices use `REC-OFFLINE` /
->   `FAC-OFFLINE` numbers.
-> - Invoice/BL/receipt reprints join current product/customer/shop data instead
->   of immutable snapshots; invoice numbers use the sale year, not the issuance
->   year.
+> - ~~A fresh database seeds cashier PINs `0000`/`1234`.~~ Fixed in `bc86ebd`.
+>   `POST /api/auth/change` also no longer accepts the register PIN to reset the
+>   master password (`915aba6`).
+> - Most business **writes** and `/api/hardware` require a bearer session;
+>   catalog/stock/purchasing/accounting writes require ADMIN. Management reads
+>   (suppliers, purchases, accounting, backup paths, cashier audit) are ADMIN.
+>   Customer/sale/product-cost reads still need Gate 1b scoping.
+> - The blind-count API redacts `cash_sales`, `cash_refunds`, `cash_in`,
+>   `cash_out`, open-session movements and open-sale cash fields; the interim X
+>   report shows `blind: true` (`6b7c92c`, `daa16ae`).
+> - Cashier bearer sessions are 7 days to survive offline use; ADMIN/master
+>   sessions remain 12h. Offline credit sales are blocked above the cached
+>   credit limit, an inactive cashier can still sync a completed sale, and A4
+>   invoices are blocked for unsynced sales. A register still **cannot be closed
+>   offline**, and there is no dedicated device-bound token yet.
+> - Offline sync still re-evaluates current tax/payment rules; the per-line tax
+>   snapshot at queue time remains the next Gate 2 fix.
+> - Invoice/BL/receipt reprints still join current product/customer/shop data
+>   instead of immutable snapshots; invoice numbers use the sale year, not the
+>   issuance year.
 > - Z-report VAT and two report queries still hardcode 19% / `1.19`.
 > - There is no CI, no compiled server artifact (`npm start` uses `tsx`), no
 >   release-signed Android build, no installer, no user manual and no

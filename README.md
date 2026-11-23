@@ -10,15 +10,27 @@ reporting, TEJ and online-ordering modules.
 > **This repository is not production-ready for a LAN/tablet/multi-staff shop,
 > and it must not be presented as a legally compliant or certified till.**
 >
-> The 2026-11-23 audit found five stop-ship issues:
+> The 2026-11-23 audit found five stop-ship issues. Gate 0 is now fixed:
 >
-> 1. A fresh database seeds cashier PINs `0000` (ADMIN) and `1234` (CASHIER).
-> 2. The 4-digit register PIN can reset the ADMIN master password.
-> 3. Core money APIs and the cash-drawer/printer endpoints are unauthenticated.
-> 4. The “blind cash count” API still returns every input needed to compute
->    expected cash.
-> 5. An offline POS stops selling after the 12-hour session expires, and a
->    register cannot be closed while offline.
+> 1. ~~A fresh database seeds cashier PINs `0000`/`1234`.~~ Removed; setup
+>    creates the first ADMIN from the chosen PIN.
+> 2. ~~The 4-digit register PIN can reset the ADMIN master password.~~ Master
+>    changes now require an ADMIN session and the current master.
+> 3. ~~Core money APIs and the cash-drawer/printer endpoints are
+>    unauthenticated.~~ All business writes and hardware now require a session;
+>    catalog/stock/purchasing/accounting writes require ADMIN.
+> 4. ~~The blind cash count API returns the expected-cash inputs.~~ Cash
+>    components and open-session movements are redacted; the interim X report is
+>    marked blind.
+> 5. **Offline close remains open.** A cashier device now keeps a 7-day session,
+>    but a register still cannot be closed offline.
+>
+> **Still open before a general sale:** customer/sale/product-cost read
+> authorization, offline close/Z, per-line tax snapshot on offline sync,
+> immutable invoice/BL snapshots, invoice-year numbering, Z/report 19% tax, CI,
+> installer, release-signed Android, user manual/import, and legal sign-off.
+> Offline credit limits, inactive-cashier sync, catalogue pulls with pending
+> state and A4 invoices for unsynced sales are fixed.
 >
 > Full evidence, impact and fixes: [`docs/audit-2026-11-23/00_SUMMARY.md`](docs/audit-2026-11-23/00_SUMMARY.md).
 >
@@ -120,23 +132,24 @@ from that root.
 
 ---
 
-## First-run security mitigation (current code only)
+## Upgrade security check (older databases)
 
-The current bootstrap creates two cashiers with known PINs:
+Older builds created two cashiers with public PINs:
 
 - `Administrateur` — role `ADMIN`, PIN `0000`
 - `Caissier Principal` — role `CASHIER`, PIN `1234`
 
-After the master password is configured, anyone who can reach the API can log in
-as ADMIN with `0000`. Until the bootstrap is fixed, do this immediately:
+Fresh installs no longer seed them; `POST /api/auth/setup` creates the first
+ADMIN from the PIN you choose. Startup now disables only rows whose PIN still
+verifies against those defaults. Verify an upgraded install immediately:
 
 1. Log in to the back-office with the **master password**.
 2. Open **Caissiers**.
-3. Change the PIN of `Administrateur` to a private value, and either change or
-   deactivate `Caissier Principal`.
-4. Do **not** delete every cashier: an empty `cashiers` table is re-seeded with
-   the known PINs on the next server start.
-5. Keep the server loopback-only.
+3. Confirm `POST /api/auth/session {"pin":"0000"}` and
+   `{"pin":"1234"}` both return `401`. If either still works, change the PIN of
+   `Administrateur` and change or deactivate `Caissier Principal`.
+4. An empty cashier table is valid; it is no longer re-seeded.
+5. Keep the server loopback-only until read authorization lands.
 
 API alternative (requires `jq`):
 
@@ -267,6 +280,7 @@ The `https://localhost` app origin is already allowlisted in CORS.
 | Document | Purpose |
 |---|---|
 | [`docs/audit-2026-11-23/00_SUMMARY.md`](docs/audit-2026-11-23/00_SUMMARY.md) | Current deep audit, P0/P1/P2, decision review, roadmap |
+| [`docs/audit-2026-11-23/10_FIX_LOG.md`](docs/audit-2026-11-23/10_FIX_LOG.md) | Commits, status and verification for the remediation |
 | [`docs/plans/remediation-2026-11-23.md`](docs/plans/remediation-2026-11-23.md) | Executable remediation plan, gates, tests, migrations and rollout |
 | [`docs/operations/production-runbook.md`](docs/operations/production-runbook.md) | Deploy, backup, restore, update, security and go-live gates |
 | [`docs/operations/handoff-decisions.md`](docs/operations/handoff-decisions.md) | Agreed product/engineering decisions and known deviations |
