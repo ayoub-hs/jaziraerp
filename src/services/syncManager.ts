@@ -97,6 +97,16 @@ export class SyncManager {
    */
   public async pullMasterCatalog(): Promise<void> {
     try {
+      // Never overwrite the optimistic stock/wallet state of an unflushed
+      // sale. The queue is replayed first; the catalogue refresh follows.
+      const pendingBeforePull = await this.getPendingCount();
+      if (pendingBeforePull > 0) {
+        console.warn(`[SyncManager] Pull skipped: ${pendingBeforePull} pending operation(s) still in the outbox.`);
+        this.state = 'OFFLINE_PENDING';
+        await this.notify();
+        return;
+      }
+
       const res = await fetch('/api/sync/pull');
       if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
       const data = await res.json();

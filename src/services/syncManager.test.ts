@@ -129,6 +129,20 @@ describe('SyncManager & Offline Fallback', () => {
     expect(queueSpy).toHaveBeenCalledTimes(1);
   });
 
+  it('does not overwrite local pending state when pulling the catalogue', async () => {
+    vi.spyOn(syncMgr, 'getPendingCount').mockResolvedValue(1);
+    const clearSpy = vi.spyOn(clientDb.products, 'clear');
+    const fetchSpy = vi.fn();
+
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await syncMgr.pullMasterCatalog();
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(clearSpy).not.toHaveBeenCalled();
+    expect(syncMgr.getState()).toBe('OFFLINE_PENDING');
+  });
+
   it('queueOfflineSale blocks offline sale when cached wallet balance is insufficient', async () => {
     vi.spyOn(clientDb.customers, 'get').mockResolvedValue({
       id: 'cust-1',
