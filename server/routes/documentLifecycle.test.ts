@@ -46,6 +46,17 @@ describe('Document lifecycle and legal archive', () => {
     seedSaleFixture();
   });
 
+  it('numbers an invoice in its issuance year, not the sale year', async () => {
+    const { sale } = await createSale();
+    const currentYear = Number(businessDateISO().slice(0, 4));
+    getDb().prepare('UPDATE sales SET date = ? WHERE id = ?')
+      .run(`${currentYear - 1}-12-31T10:00:00.000Z`, sale.id);
+
+    const issued = await request(app).post(`/api/sales/${sale.id}/invoice`).send({});
+    expect(issued.status).toBe(200);
+    expect(issued.body.invoice_number).toBe(`FAC-${currentYear}-0001`);
+  });
+
   it('cancels an issued invoice without reusing its number', async () => {
     const { sale } = await createSale();
     const issued = await request(app).post(`/api/sales/${sale.id}/invoice`).send({});

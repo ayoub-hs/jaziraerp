@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3, addMoney, subtractMoney, toMillimes } from '../utils/money.js';
-import { businessDateKey, tunisDayRangeUTC, isFilterDay } from '../utils/businessDate.js';
+import { businessDateKey, businessDateISO, tunisDayRangeUTC, isFilterDay } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { completeRequest } from '../services/idempotencyService.js';
 import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
@@ -187,7 +187,7 @@ salesRouter.post('/:id/invoice', (req: Request, res: Response) => {
     }
 
     if (!sale.invoice_number) {
-      const year = Number(String(sale.date).slice(0, 4)) || new Date().getFullYear();
+      const year = Number(businessDateISO().slice(0, 4)) || new Date().getFullYear();
       try {
         const issueTx = db.transaction(() => {
           const current = findSale();
