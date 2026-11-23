@@ -35,6 +35,7 @@ tests pass.
 | Commit | Change | Verification |
 |---|---|---|
 | `08fd992` | Suppliers, purchases, accounting, storage settings, cashier audit and cashier history reads require ADMIN. Cashier token gets 403; anonymous gets 401. | 55 auth/settings/cashier/router tests pass |
+| `15f1773` | Customer, sale, refund, register, container, bundle/category and catalogue reads require a session. Product and packaging costs are stripped for cashiers; manufacturing and commercial-paper reads require ADMIN; full customer statements are ADMIN. `REQUIRE_AUTH=0` still works. | Read-auth 4 pass; targeted 124; full suite 204 files / 1,402 tests; E2E 14/14 |
 
 ### Gate 2 — offline reliability (partial)
 
@@ -45,9 +46,11 @@ tests pass.
 | `1a16537` | Catalogue pull is skipped while the outbox has pending operations, so optimistic wallet/stock state is not overwritten | Pull test + SyncManager 14 pass |
 | `21611e8` | Per-line tax snapshot is captured at checkout and accepted by SYNC; a completed sale survives a later tax/profile change. Invoice/refund breakdowns are frozen from it. | Sync parity + cart/sale-request tests 65 pass; sales/refund/tax sync 118 pass |
 | `7aaff6c` | Unsynced sales cannot print an A4 invoice; no `FAC-OFFLINE` legal number is produced | Invoice modal tests 7 pass |
+| `265b4a2` | Offline close queues counted cash, marks the local session closed, and syncs a shared close service; the server produces the official Z/tax summary after sync. Duplicate close replays safely. | Sync parity 14 pass; register + SessionModal tests 16 pass |
+| `0f6aa43` | Every register close, including an offline sync replay, writes a hash-chained `REGISTER_SESSION_CLOSED` audit entry with the actor | Sync parity + register tests 32 pass |
 
-**Still open in Gate 2:** offline close/Z, offline receipt numbering policy, and
-the sync review resolution UI.
+**Still open in Gate 2:** permanent offline receipt numbering and the sync review
+resolution UI.
 
 ### Gate 3 — legal/tax reporting (partial)
 
@@ -60,6 +63,16 @@ the sync review resolution UI.
 
 **Still open in Gate 3:** backfilling historical rows (with a `BACKFILL_CURRENT`
 marker) and the accountant's legal wording review.
+
+### Gate 4 — money controls (partial)
+
+| Commit | Change | Verification |
+|---|---|---|
+| `1d2fc57` | Wallet top-ups and customer debt payments carry `channel`, `payment_method`, session and `cash_movement_id`. POS cash inserts a register `CASH_IN` linked by unique `source_type`/`source_id`; POS non-cash and back-office cash stay in the customer ledger. Retries create one movement. | 6 channel tests pass; 47 customer/register/accounting tests pass |
+| `9a2d29e` | Back-office cash wallet/debt entries require an ADMIN session; a CASHIER token gets 403 and writes nothing | Channel test covers payment and top-up denial |
+
+**Still open in Gate 4:** bounced cheque/traite receivable, approvals,
+refund-tender policy, purchase/inventory correction, packaging role flag.
 
 ### Gate 5 — release engineering (started)
 
@@ -75,7 +88,7 @@ user manual/import, support bundle and the actual first CI run.
 | Check | Result |
 |---|---|
 | `npx tsc -b` | exit 0 |
-| `npx vitest run` | **202 files / 1,389 tests passed**, exit 0 |
+| `npx vitest run` | **204 files / 1,402 tests passed**, exit 0 |
 | `npx playwright test` | **14/14 passed** |
 | `npm run test:invariants` | **5/5 seeds passed**, 0 failures |
 | `npm run build` | exit 0; 555.41 kB main / 160.31 kB gzip |
@@ -83,13 +96,12 @@ user manual/import, support bundle and the actual first CI run.
 
 ## Still open
 
-- Read authorization for customer/sale/product-cost data (management reads are
-  ADMIN; per-role scoping is Gate 1b).
-- Offline close/Z; no dedicated device-bound token yet (7-day cashier session is
-  the interim credential).
+- Offline receipt numbering remains provisional (`REC-OFFLINE`) until the
+  permanent range policy is chosen.
 - Historical pre-snapshot rows need a marked backfill before legal reliance on
   their reprints.
-- Wallet/debt POS-vs-backoffice channel model (Gate 4.1).
+- Bounced instruments, approvals, refund-tender policy and packaging role flag
+  (rest of Gate 4).
 - Installer/appliance, Android release signing, user manual, import,
   legal/compliance sign-off. CI workflow is added; its first GitHub run is
   pending.

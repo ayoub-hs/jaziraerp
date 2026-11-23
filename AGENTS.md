@@ -14,16 +14,19 @@
 >   master password (`915aba6`).
 > - Most business **writes** and `/api/hardware` require a bearer session;
 >   catalog/stock/purchasing/accounting writes require ADMIN. Management reads
->   (suppliers, purchases, accounting, backup paths, cashier audit) are ADMIN.
->   Customer/sale/product-cost reads still need Gate 1b scoping.
+>   (suppliers, purchases, accounting, backup paths, cashier audit,
+>   manufacturing, commercial paper) are ADMIN. Customer, sale, register,
+>   container and catalogue reads require a session; product costs are hidden
+>   from cashiers (`15f1773`).
 > - The blind-count API redacts `cash_sales`, `cash_refunds`, `cash_in`,
 >   `cash_out`, open-session movements and open-sale cash fields; the interim X
 >   report shows `blind: true` (`6b7c92c`, `daa16ae`).
 > - Cashier bearer sessions are 7 days to survive offline use; ADMIN/master
 >   sessions remain 12h. Offline credit sales are blocked above the cached
->   credit limit, an inactive cashier can still sync a completed sale, and A4
->   invoices are blocked for unsynced sales. A register still **cannot be closed
->   offline**, and there is no dedicated device-bound token yet.
+>   credit limit, an inactive cashier can still sync a completed sale, A4
+>   invoices are blocked for unsynced sales, and an offline close queues the
+>   counted cash; the official Z is produced after sync. There is no dedicated
+>   device-bound token yet.
 > - Offline sync uses a frozen per-line tax snapshot from checkout, so a
 >   completed sale survives a later tax-rate/profile change. Payment-method
 >   settings are still re-evaluated server-side.
@@ -116,7 +119,8 @@ At the end, if you found a non-obvious project fact (a command, gotcha, or conve
 - Per-install modules live in `shared/modules.ts`. `enabled_modules=[]` is a real core-only configuration; a missing/invalid value fails closed server-side and the client shows the shipped set only until the first explicit configuration. Every shipped non-UI module must have a `MODULE_GATES` entry; `bookshop` and `reseller` are UI-only. `server/middleware/moduleGateAudit.test.ts` and `docs/operations/module-gate-matrix.md` keep the mount audit current. Legal obligations (reports, fiscal, tax, credit notes, legal archive) are never module-gated. Business-neutral defaults live in `shared/branding.ts`; never hardcode a shop name in UI or server fallbacks.
 - Module gates are surface/write gates, not data-path gates: core sales/purchases/inventory/sync may write `commercial_paper`, raw-material stock, packaging and container rows intentionally (documented in `docs/operations/module-gate-matrix.md`). `online_ordering` is `WRITES`, not `ALL`, so historical orders/zones remain readable. A TEJ snapshot export is POST-only (`POST /api/withholding/export/tej-xml`); never reintroduce a mutating GET. First-run auth setup returns an ADMIN session; module onboarding always requires ADMIN and works from LAN or loopback (peer IP is not a trust boundary behind a reverse proxy). Disabled modules keep read-only UI: TEJ/Effets/Commandes tabs and the manufacturing/accounting Archives panel; never hide historical legal or operational data behind a toggle.
 - POS tender policy lives in `shared/paymentMethods.ts` and the `enabled_payment_methods` setting. Cash is always enabled and cannot be toggled off. Missing/empty settings preserve the all-tenders default; invalid values fail closed to cash. The settings UI, checkout, inline POS, order conversion, online sales and `/api/sync/flush` all share the policy; refunds of historical tenders stay available.
-- Admin writes (settings, cashiers, backups) require a bearer session with role `ADMIN` from `POST /api/auth/session`; sessions live in `auth_sessions`, audit entries in `audit_log`. `tests/testApp.ts` seeds an admin session and `request(app)` injects it — use `unauthenticatedRequest(app)` to assert 401/403.
+- Wallet/debt cash is channel-scoped: `channel=POS` + `CASH` inserts a linked register `CASH_IN` (unique `source_type`/`source_id`) and counts in the Z; `BACKOFFICE` cash or POS non-cash only writes the customer ledger. POS cash requires an OPEN session, back-office cash requires ADMIN, and duplicate retries must create one movement. See `server/routes/walletCashChannel.test.ts`.
+- Admin writes (settings, cashiers, backups) require a bearer session with role `ADMIN` from `POST /api/auth/session`; sessions live in `auth_sessions`, audit entries in `audit_log`. `tests/testApp.ts` seeds an admin session and `request(app)` injects it — use `unauthenticatedRequest(app)` to assert 401/403. Sensitive reads follow the same rule: customer/sale/register/container/catalogue reads need a session, product and packaging costs are stripped for non-admin, and manufacturing/commercial-paper reads are ADMIN. `REQUIRE_AUTH=0` bypasses `requireSession`, not `requireAdmin`.
 - Phase B legal values are gated by `docs/compliance/tn-2026-legal-register.md`; no rate, threshold, base or TEJ operation code is verified until its sign-off row is complete. The legacy TEJ XML is not schema-valid — the pinned September 2026 XSD set is in `docs/compliance/tej-2026-09/`. That archive has a malformed duplicate `</xs:enumeration>` in `TEJISOPaysDevises.xsd`; tests patch a temporary validation copy, never the pinned file.
 - Tax tables live in `schema.sql`, but `products.tax_profile_id` is added by `ensureColumn` **after** schema execution because it references `tax_profiles`; do not move that migration before the schema. `seedTaxDefaults()` seeds only a draft 19% sale profile and sets `tax_seeded=1`.
 - Sale prices are TTC. B3 extracts VAT per line after a pro-rata global-discount allocation and freezes it in `sales.tax_breakdown_json` / `sale_items.tax_breakdown_json`; never recompute historical tax from the current profiles. Sale profiles still accept only VAT at checkout; FODEC/excise/timbre are purchase-side in B4.

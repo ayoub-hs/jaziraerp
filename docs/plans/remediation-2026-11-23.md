@@ -24,23 +24,30 @@ tax or stock invariants.
   attribution, public order creation preserved. See
   `docs/audit-2026-11-23/10_FIX_LOG.md`.
 - **Gate 1b pushed:** management reads (suppliers, purchases, accounting,
-  backup storage, cashier audit) require ADMIN.
+  backup storage, cashier audit, manufacturing, commercial paper) require ADMIN.
+  Customer/sale/register/container/catalogue reads require a session; product
+  and packaging costs are hidden from cashiers.
 - **Gate 2 partial pushed:** offline credit-limit block, inactive-cashier sync,
-  safe catalogue pull with a pending outbox, no offline A4 invoice, and a frozen
-  per-line tax snapshot accepted by SYNC. Still open: offline close/Z, receipt
-  numbering policy, review resolution UI.
+  safe catalogue pull with a pending outbox, no offline A4 invoice, a frozen
+  per-line tax snapshot and an offline close that queues counted cash (official
+  Z after sync). Still open: permanent offline receipt numbering and review
+  resolution UI.
 - **Gate 3 partial pushed:** invoice issuance-year numbering, frozen refund tax
   in customer/register reports, Z VAT from the frozen session breakdown, and
   customer/product/shop snapshots on sales/documents. Still open: marked backfill
   of historical pre-snapshot rows and accountant wording review.
+- **Gate 4 partial pushed:** POS cash debt payments/wallet top-ups create a
+  linked register `CASH_IN` and reconcile in the Z; POS non-cash and back-office
+  cash stay in the customer ledger; back-office cash requires ADMIN. Still open:
+  bounced instruments, approvals, refund-tender policy, purchase/inventory
+  correction and packaging role flag.
 - **Gate 5 started:** GitHub Actions covers type-check, full Vitest, build,
   production dependency audit and Playwright. Installer/Android/manual/import
   remain.
-- **Verification:** 202 files / 1,389 tests, 14/14 E2E, 5/5 invariant seeds,
-  `tsc -b` and build green (before the snapshot addition; snapshot suite/build
-  independently green).
-- **Next:** finish Gate 2 close/Z; Gate 4 channel-aware wallet/debt; Gate 5
-  release; Gate 6 legal.
+- **Verification:** 204 files / 1,402 tests, 14/14 E2E, 5/5 invariant seeds,
+  `tsc -b` and build green.
+- **Next:** Gate 4 remaining (bounced instruments, approvals, packaging role);
+  Gate 5 release; Gate 6 legal.
 
 ---
 
@@ -104,7 +111,7 @@ This is the foundation that makes LAN/tablet use defensible.
 | 1.3 | Stop trusting client-supplied cashier identity. `req.auth.cashier_id` is the only attribution; reject `cashier_id` body mismatches; sales/register/audit use the session actor. | `server/routes/sales.ts`, `server/services/saleService.ts`, register/audit call sites | Unauthenticated sale → 401; body `cashier_id` cannot impersonate; audit actor equals session. |
 | 1.4 | Device credential for offline use. Issue a long-lived, revocable, device-bound token at cashier login (hashed server-side). It authenticates sync/refresh while the 12-hour bearer is expired; it cannot perform admin actions. | new `server/services/deviceTokenService.ts`, `auth_sessions`/new table, `src/services/adminSession.ts`, `src/db/clientDb.ts` | 13h/72h offline → local sale and sync continue; revoked device token → 401; device token cannot call ADMIN routes. |
 | 1.5 | Session hardening: absolute + idle expiry, revoke-all on restore, cleanup job, no token in logs, optional idle auto-lock in the UI. | `sessionService.ts`, `src/services/adminSession.ts`, `src/App.tsx` | Expired/revoked token → 401; idle lock after configured minutes; cleanup removes expired rows. |
-| 1.6 | Read authorization for sensitive data: supplier costs/purchases, customer phone/debt, sales history. Cashier gets operational reads only. | route guards + UI tabs | Cashier cannot read supplier cost/purchase list or full customer ledger; manager can. |
+| 1.6 | **Done (`08fd992`, `15f1773`).** Read authorization for sensitive data: supplier costs/purchases, customer phone/debt, sales history. Cashier gets operational reads only. | route guards + UI tabs | Cashier cannot read supplier cost/purchase list, manufacturing costs, commercial paper or the full customer ledger; admin can. |
 | 1.7 | Hardware local binding: require session + optionally `HARDWARE_LOCAL_ONLY=1` checking loopback/pipe; document. | `server/routes/hardware.ts`, env docs | Non-local hardware call → 403 when flag set; UI still works on the shop PC. |
 | 1.8 | Migration/rollout: revoke all sessions on deploy; force re-login; update E2E auth setup to use a test-only seed. | migration, `e2e/global-setup.ts` | Existing tokens invalid; E2E logs in with test credentials only. |
 
@@ -169,7 +176,7 @@ snapshots; tax reports are correct for 7/13/19/mixed; the archive is reproducibl
 
 | ID | Task | Files | Tests / acceptance |
 |---|---|---|---|
-| 4.1 | Channel-aware wallet/debt cash. POS cash creates a register `CASH_IN` linked to the open session; back-office cash is a money/cash-flow record with no register movement; non-cash is a money record only. Back-office entries are ADMIN/MANAGER only. | `customers.ts`, `registerService.ts`, `accounting.ts`, UI modals, schema | POS cash reconciles in Z; back-office cash does not; each economic inflow is counted once; source/channel/link present; duplicate retry creates one row. |
+| 4.1 | **Done (`1d2fc57`, `9a2d29e`).** Channel-aware wallet/debt cash. POS cash creates a register `CASH_IN` linked to the open session; back-office cash is a money/cash-flow record with no register movement; non-cash is a money record only. Back-office entries are ADMIN only. | `customers.ts`, `registerService.ts`, `accounting.ts`, UI modals, schema | POS cash reconciles in Z; back-office cash does not; each economic inflow is counted once; source/channel/link present; duplicate retry creates one row. |
 | 4.2 | Bounced cheque/traite: on `IMPAYE`, reopen a customer debt ticket for the amount, link to the paper, audit. Cash-flow counts instruments only at `ENCAISSE`; show portfolio separately. | `commercialPaper.ts`, `debtService.ts`, `accounting.ts` | Bounce creates receivable; re-deposit/clear closes it; cash-flow report matches. |
 | 4.3 | Approvals: price override, discount above threshold, cash refund, wallet top-up require MANAGER/ADMIN + reason; audit. Add settings thresholds. | `saleService.ts`, `sales.ts`, `customers.ts`, checkout UI | CASHIER blocked above threshold; MANAGER succeeds with reason; audit row. |
 | 4.4 | Refund tender policy: original tender or manager override; no cash refund of card/transfer without approval. | `sales.ts`, `RefundModal.tsx` | Card sale cash refund requires approval; cash sale unchanged. |

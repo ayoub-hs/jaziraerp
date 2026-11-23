@@ -22,16 +22,18 @@ reporting, TEJ and online-ordering modules.
 > 4. ~~The blind cash count API returns the expected-cash inputs.~~ Cash
 >    components and open-session movements are redacted; the interim X report is
 >    marked blind.
-> 5. **Offline close remains open.** A cashier device now keeps a 7-day session,
->    but a register still cannot be closed offline.
+> 5. ~~A register cannot be closed offline.~~ A cashier device keeps a 7-day
+>    session, and an offline close queues the counted cash; the official Z is
+>    produced after sync.
 >
-> **Still open before a general sale:** customer/sale/product-cost read
-> authorization, offline close/Z, permanent offline receipt numbering, CI
+> **Still open before a general sale:** permanent offline receipt numbering, CI
 > installer/release signing, user manual/import, and legal sign-off. Offline
 > credit limits, inactive-cashier sync, catalogue pulls with pending state, A4
-> invoices for unsynced sales, per-line tax snapshots, invoice-year numbering,
-> frozen Z/report VAT and immutable sale/customer/shop snapshots are fixed. A CI
-> workflow is added; its first GitHub run is pending.
+> invoices for unsynced sales, offline close (Z after sync), per-line tax
+> snapshots, invoice-year numbering, frozen Z/report VAT, immutable
+> sale/customer/shop snapshots, channel-aware wallet/debt cash and read
+> authorization for customer/sale/cost data are fixed. A CI workflow is added;
+> its first GitHub run is pending.
 >
 > Full evidence, impact and fixes: [`docs/audit-2026-11-23/00_SUMMARY.md`](docs/audit-2026-11-23/00_SUMMARY.md).
 >
@@ -150,7 +152,7 @@ verifies against those defaults. Verify an upgraded install immediately:
    `{"pin":"1234"}` both return `401`. If either still works, change the PIN of
    `Administrateur` and change or deactivate `Caissier Principal`.
 4. An empty cashier table is valid; it is no longer re-seeded.
-5. Keep the server loopback-only until read authorization lands.
+5. Keep the server loopback-only until the release is signed off.
 
 API alternative (requires `jq`):
 
