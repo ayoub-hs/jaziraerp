@@ -20,6 +20,7 @@ import { useHeldCarts } from '../../hooks/pos/useHeldCarts.js';
 import { useHardwareStatus } from '../../hooks/pos/useHardwareStatus.js';
 import { usePosCapabilities } from '../../hooks/pos/usePosCapabilities.js';
 import { HardwareStatusModal } from '../pos/HardwareStatusModal.js';
+import { PosUndoToast } from '../pos/PosUndoToast.js';
 import { usePosScanner } from '../../hooks/pos/usePosScanner.js';
 import {
   addProductToCartLine,
@@ -295,6 +296,12 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     negativeStockItems?: NegativeStockItem[];
   } | null>(null);
   const negativeStockNotification = lastSaleNotification?.negativeStockItems || [];
+  const [clearedCartSnapshot, setClearedCartSnapshot] = useState<{
+    items: CartItem[];
+    saleDiscount: number;
+    saleDiscountInput: string;
+  } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
 
   // Live scale weight & stability
   useEffect(() => {
@@ -656,12 +663,54 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
 
   const handleClearCart = () => {
     if (cart.length === 0) return;
-    if (window.confirm('Voulez-vous vraiment vider tout le panier ?')) {
-      setCart([]);
-      setSaleDiscount(0);
-      setSaleDiscountInput('');
+    setClearedCartSnapshot({
+      items: cart,
+      saleDiscount,
+      saleDiscountInput
+    });
+    setCart([]);
+    setSaleDiscount(0);
+    setSaleDiscountInput('');
+
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    undoTimerRef.current = window.setTimeout(() => {
+      setClearedCartSnapshot(null);
+      undoTimerRef.current = null;
+    }, 8000);
+  };
+
+  const handleUndoClearCart = () => {
+    if (!clearedCartSnapshot) return;
+    if (cart.length > 0) {
+      setClearedCartSnapshot(null);
+      return;
+    }
+    setCart(clearedCartSnapshot.items);
+    setSaleDiscount(clearedCartSnapshot.saleDiscount);
+    setSaleDiscountInput(clearedCartSnapshot.saleDiscountInput);
+    setClearedCartSnapshot(null);
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
     }
   };
+
+  useEffect(() => {
+    if (!clearedCartSnapshot || cart.length === 0) return;
+    setClearedCartSnapshot(null);
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+  }, [cart.length, clearedCartSnapshot]);
+
+  useEffect(() => () => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+  }, []);
 
 
   // Recalculate customer tier prices on cart when customer changes
@@ -841,6 +890,15 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         }}
       />
       </div>
+
+      {clearedCartSnapshot && (
+        <PosUndoToast
+          message="Panier vidé"
+          actionLabel="Annuler"
+          onUndo={handleUndoClearCart}
+          onDismiss={() => setClearedCartSnapshot(null)}
+        />
+      )}
 
       {/* Shared Modals */}
       <QuickAddModal
