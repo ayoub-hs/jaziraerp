@@ -423,20 +423,8 @@ registerRouter.post('/close', (req: Request, res: Response) => {
     const result = closeRegisterSession(db, {
       sessionId: String(session_id),
       countedCash: counted_cash,
-      notes: String(notes || '')
-    });
-
-    writeAudit(db, actorFromContext(req.auth), {
-      action: 'REGISTER_SESSION_CLOSED',
-      entity_type: 'REGISTER_SESSION',
-      entity_id: String(session_id),
-      after: {
-        session_number: result.session.session_number,
-        counted_cash: result.session.counted_cash,
-        expected_cash: result.session.expected_cash,
-        difference: result.session.difference,
-        status: 'CLOSED'
-      }
+      notes: String(notes || ''),
+      actor: actorFromContext(req.auth)
     });
 
     const externalBackup = await runZExternalBackup(db);

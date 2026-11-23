@@ -201,6 +201,11 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     const session: any = getDb().prepare('SELECT status, counted_cash, expected_cash, difference FROM register_sessions WHERE id = ?').get(sessionId);
     expect(session).toMatchObject({ status: 'CLOSED', counted_cash: 10, expected_cash: 0, difference: 10 });
 
+    const audit: any = getDb()
+      .prepare("SELECT actor_name, entity_id FROM audit_log WHERE action = 'REGISTER_SESSION_CLOSED'")
+      .get();
+    expect(audit).toMatchObject({ actor_name: 'Test Admin', entity_id: sessionId });
+
     const duplicate = await flush({
       temp_client_id: 'off-close',
       action_type: 'REGISTER_CLOSE',

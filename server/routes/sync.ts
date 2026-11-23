@@ -9,6 +9,7 @@ import { closeRegisterSession, RegisterCloseError } from '../services/registerCl
 import { businessDateKey } from '../utils/businessDate.js';
 import { requirePastTimestamp } from '../utils/validation.js';
 import { findCompletedRequest } from '../services/idempotencyService.js';
+import { actorFromContext } from '../services/auditLog.js';
 
 export const syncRouter = Router();
 
@@ -301,7 +302,8 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             sessionId: String(payload?.session_id || ''),
             countedCash: payload?.counted_cash,
             notes: payload?.notes,
-            date: closeDate
+            date: closeDate,
+            actor: actorFromContext(req.auth)
           });
           if (clientId) {
             db.prepare('INSERT OR IGNORE INTO sync_processed (client_id, action_type, processed_at) VALUES (?, ?, ?)')

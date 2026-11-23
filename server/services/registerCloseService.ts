@@ -2,6 +2,7 @@ import { round3 } from '../utils/money.js';
 import { calculateSessionExpectedCash } from './registerService.js';
 import { calculateSessionTaxSummary } from './sessionTaxService.js';
 import { ensurePeriodOpen, FiscalPeriodError } from './fiscalPeriodService.js';
+import { writeAudit, type AuditActor } from './auditLog.js';
 
 export class RegisterCloseError extends Error {
   status: number;
@@ -21,6 +22,7 @@ export interface RegisterCloseInput {
   notes?: string;
   /** Close timestamp; defaults to now. Offline close sends its local time. */
   date?: string;
+  actor?: AuditActor;
 }
 
 export interface RegisterCloseResult {
@@ -115,6 +117,18 @@ export function closeRegisterSession(db: any, input: RegisterCloseInput): Regist
   closeTx();
 
   const closedSession = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId) as any;
+  writeAudit(db, input.actor ?? { cashier_name: 'Système', role: 'SYSTEM' }, {
+    action: 'REGISTER_SESSION_CLOSED',
+    entity_type: 'REGISTER_SESSION',
+    entity_id: sessionId,
+    after: {
+      session_number: closedSession.session_number,
+      counted_cash: closedSession.counted_cash,
+      expected_cash: closedSession.expected_cash,
+      difference: closedSession.difference,
+      status: 'CLOSED'
+    }
+  });
   const movements = db.prepare('SELECT * FROM register_cash_movements WHERE session_id = ? ORDER BY date ASC').all(sessionId);
   const paymentsRow: any = db.prepare(`
     SELECT
