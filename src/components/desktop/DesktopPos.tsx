@@ -47,6 +47,7 @@ import type { HeldCart, PriceDiscrepancy } from '../../services/heldCartsService
 import { scannerService } from '../../services/hardware/scanner.js';
 
 import { usePersistentCart } from '../../hooks/usePersistentCart.js';
+import { buildReceiptSalePayload, printReceiptSilently } from '../../services/receiptPrinting.js';
 import { validateBarcode } from '../../utils/barcodeValidator.js';
 import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
 
@@ -283,10 +284,12 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   const [isDirectSubmitting, setIsDirectSubmitting] = useState<boolean>(false);
   const isDirectSubmittingRef = useRef<boolean>(false);
   const [lastSaleNotification, setLastSaleNotification] = useState<{
+    saleId: string;
     receiptNumber: string;
     totalTTC: number;
     changeDue: number;
     paymentMode: string;
+    printStatus?: 'PENDING' | 'PRINTED' | 'FAILED';
     negativeStockItems?: NegativeStockItem[];
   } | null>(null);
   const negativeStockNotification = lastSaleNotification?.negativeStockItems || [];
@@ -362,16 +365,38 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
       if (result) {
         playBeep();
 
-        // Exact cash always opens the drawer and prints a receipt.
+        // Exact cash always opens the drawer. Printing is hardware-only and
+        // must never open a blocking receipt modal during fast checkout.
         onPopDrawer();
-        onPrintReceipt(result.sale_id);
+
+        const printPayload = buildReceiptSalePayload({
+          saleId: result.sale_id,
+          receiptNumber: result.receipt_number,
+          cart,
+          customer: selectedCustomer,
+          totals,
+          saleDiscount,
+          tender: tenderPayload,
+          changeDue: 0,
+          sessionId: activeSession.id
+        });
 
         setLastSaleNotification({
+          saleId: result.sale_id,
           receiptNumber: result.receipt_number,
           totalTTC: total,
           changeDue: 0,
           paymentMode: 'CASH',
+          printStatus: 'PENDING',
           negativeStockItems: result.negative_stock_items
+        });
+
+        void printReceiptSilently(printPayload).then(printResult => {
+          setLastSaleNotification(prev => (
+            prev && prev.receiptNumber === result.receipt_number
+              ? { ...prev, printStatus: printResult.ok ? 'PRINTED' : 'FAILED' }
+              : prev
+          ));
         });
 
         // Clear cart and the persisted draft synchronously.

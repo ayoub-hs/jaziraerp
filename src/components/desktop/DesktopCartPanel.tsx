@@ -9,9 +9,11 @@ import { DesktopCustomerPicker } from './DesktopCustomerPicker.js';
 import { DesktopCheckoutActions } from './DesktopCheckoutActions.js';
 
 interface SaleNotification {
+  saleId: string;
   receiptNumber: string;
   totalTTC: number;
   changeDue: number;
+  printStatus?: 'PENDING' | 'PRINTED' | 'FAILED';
 }
 
 interface NegativeStockNotificationItem {
@@ -215,6 +217,15 @@ export const DesktopCartPanel: React.FC<DesktopCartPanelProps> = ({
                 </span>
               )}
             </div>
+            {lastSaleNotification.printStatus && (
+              <div className="text-pos-caption mt-0.5">
+                {lastSaleNotification.printStatus === 'PENDING'
+                  ? 'Ticket en cours d’impression…'
+                  : lastSaleNotification.printStatus === 'PRINTED'
+                  ? 'Ticket imprimé'
+                  : 'Ticket non imprimé'}
+              </div>
+            )}
             {negativeStockNotification.length > 0 && (
               <div className="text-pos-caption font-semibold mt-0.5">
                 {negativeStockNotification

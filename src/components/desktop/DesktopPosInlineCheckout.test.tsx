@@ -164,7 +164,7 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     expect(screen.getByText('Tiroir-caisse')).toBeTruthy();
   });
 
-  it('performs exact fast-cash checkout without opening the checkout modal', async () => {
+  it('performs exact fast-cash checkout with silent hardware printing and no receipt modal', async () => {
     const handleProcessSale = vi.fn().mockResolvedValue({
       sale_id: 'sale-hyper-001',
       receipt_number: 'REC-20261108-0001'
@@ -208,10 +208,11 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     expect(callPayload.card_paid ?? 0).toBe(0);
 
     expect(handlePopDrawer).toHaveBeenCalled();
-    expect(handlePrintReceipt).toHaveBeenCalledWith('sale-hyper-001');
+    expect(handlePrintReceipt).not.toHaveBeenCalled();
 
     await waitFor(() => {
       expect(screen.getByText(/Vente #REC-20261108-0001 validée/i)).toBeTruthy();
+      expect(screen.getByText(/Ticket imprimé/i)).toBeTruthy();
     });
     expect(screen.queryByText(/RENDU :/i)).toBeNull();
     expect(screen.getByText(/Le ticket est vide/i)).toBeTruthy();
