@@ -537,13 +537,13 @@ function handleCashierAuditSales(req: Request, res: Response) {
 }
 
 // GET /api/cashiers/audit-sales - breakdown of sales and collections by cashier
-cashiersRouter.get('/audit-sales', handleCashierAuditSales);
+cashiersRouter.get('/audit-sales', requireAdmin, handleCashierAuditSales);
 
 // GET /api/cashiers/audit/sales-breakdown - alias for frontend CashiersView
-cashiersRouter.get('/audit/sales-breakdown', handleCashierAuditSales);
+cashiersRouter.get('/audit/sales-breakdown', requireAdmin, handleCashierAuditSales);
 
 // GET /api/cashiers/:id/history - full detailed history of sessions, sales, and lifetime KPIs
-cashiersRouter.get('/:id/history', (req: Request, res: Response) => {
+cashiersRouter.get('/:id/history', requireAdmin, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const cashier: any = db.prepare(`

@@ -518,7 +518,7 @@ settingsRouter.put('/shop', requireAdminOrModuleOnboarding, handleShopSettingsUp
 settingsRouter.post('/shop', requireAdminOrModuleOnboarding, handleShopSettingsUpdate);
 
 // GET /api/settings/storage - get external backup storage config
-settingsRouter.get('/storage', (req: Request, res: Response) => {
+settingsRouter.get('/storage', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const pathRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
   const autoBackupRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auto_backup_on_z_report'").get();

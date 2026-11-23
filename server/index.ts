@@ -40,7 +40,7 @@ import { backupService } from './services/backupService.js';
 import { apiHeaders, lockGuard, originGuard } from './middleware/apiSecurity.js';
 import { requireWriteSession } from './middleware/apiAuth.js';
 import { requireModule } from './middleware/moduleGuard.js';
-import { optionalSession, requireAdminForWrites } from './middleware/adminGuard.js';
+import { optionalSession, requireAdmin, requireAdminForWrites } from './middleware/adminGuard.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -114,14 +114,14 @@ app.use('/api/formulations', requireModule('manufacturing'), requireAdminForWrit
 app.use('/api/products', requireAdminForWrites, productsRouter);
 app.use('/api/production', requireModule('manufacturing'), requireAdminForWrites, productionRouter);
 app.use('/api/customers', customersRouter);
-app.use('/api/suppliers', requireAdminForWrites, suppliersRouter);
-app.use('/api/purchases', requireAdminForWrites, purchasesRouter);
+app.use('/api/suppliers', requireAdmin, suppliersRouter);
+app.use('/api/purchases', requireAdmin, purchasesRouter);
 app.use('/api/containers', requireModule('manufacturing'), containersRouter);
 app.use('/api/register', registerRouter);
 app.use('/api/sales', salesRouter);
 app.use('/api/refunds', refundsRouter);
 app.use('/api/inventory', requireAdminForWrites, inventoryRouter);
-app.use('/api/accounting', requireModule('management_reporting'), requireAdminForWrites, accountingRouter);
+app.use('/api/accounting', requireModule('management_reporting'), requireAdmin, accountingRouter);
 app.use('/api/sync', syncRouter);
 app.use('/api/hardware', hardwareRouter);
 app.use('/api/categories', requireAdminForWrites, categoriesRouter);

@@ -100,6 +100,43 @@ describe('API write session gate', () => {
     }
   });
 
+  it('protects management reads from anonymous and cashier callers', async () => {
+    const paths = [
+      '/api/suppliers',
+      '/api/purchases',
+      '/api/accounting/cash-flow',
+      '/api/settings/storage',
+      '/api/cashiers/audit-sales'
+    ];
+
+    for (const path of paths) {
+      const anon = await unauthenticatedRequest(app).get(path);
+      expect(anon.status, path).toBe(401);
+    }
+
+    await request(app)
+      .post('/api/auth/setup')
+      .send({ pin: '9999', password: 'masterPass123' });
+    const created = await request(app)
+      .post('/api/cashiers')
+      .send({ name: 'Caisse', pin: '4321', role: 'CASHIER' });
+    const login = await unauthenticatedRequest(app)
+      .post('/api/auth/session')
+      .send({ pin: '4321', cashier_id: created.body.id });
+    const cashierToken = login.body.token as string;
+
+    for (const path of paths) {
+      const cashier = await unauthenticatedRequest(app)
+        .get(path)
+        .set('Authorization', `Bearer ${cashierToken}`);
+      expect(cashier.status, path).toBe(403);
+      expect(cashier.body.code, path).toBe('ADMIN_REQUIRED');
+
+      const admin = await request(app).get(path);
+      expect(admin.status, path).toBe(200);
+    }
+  });
+
   it('allows the explicit loopback-only escape hatch', async () => {
     process.env.REQUIRE_AUTH = '0';
     const res = await unauthenticatedRequest(app).post('/api/products').send({});
