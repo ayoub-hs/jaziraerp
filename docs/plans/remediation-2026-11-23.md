@@ -40,15 +40,16 @@ tax or stock invariants.
   linked register `CASH_IN` and reconcile in the Z; POS non-cash and back-office
   cash stay in the customer ledger; back-office cash requires ADMIN. Packaging
   roles now drive the double-count guard, and cash refunds above the cash
-  tendered require ADMIN. Still open: bounced instruments, price/discount
-  approvals and purchase/inventory correction.
+  tendered require ADMIN, and inventory adjustments are reversed instead of
+  deleted. Still open: bounced instruments, price/discount approvals and
+  purchase void.
 - **Gate 5 started:** GitHub Actions covers type-check, full Vitest, build,
   production dependency audit and Playwright. Installer/Android/manual/import
   remain.
 - **Verification:** 204 files / 1,404 tests, 14/14 E2E, 5/5 invariant seeds,
   `tsc -b` and build green.
-- **Next:** Gate 4 remaining (bounced instruments, price/discount approvals);
-  Gate 5 release; Gate 6 legal.
+- **Next:** Gate 4 remaining (bounced instruments, price/discount approvals,
+  purchase void); Gate 5 release; Gate 6 legal.
 
 ---
 
@@ -182,7 +183,7 @@ snapshots; tax reports are correct for 7/13/19/mixed; the archive is reproducibl
 | 4.3 | Approvals: price override, discount above threshold, cash refund, wallet top-up require MANAGER/ADMIN + reason; audit. Add settings thresholds. | `saleService.ts`, `sales.ts`, `customers.ts`, checkout UI | CASHIER blocked above threshold; MANAGER succeeds with reason; audit row. |
 | 4.4 | **Done (`f21904f`).** Refund tender policy: original tender or manager override; no cash refund of card/transfer without approval. | `sales.ts`, `RefundModal.tsx` | Card sale cash refund requires approval; cash sale unchanged. |
 | 4.5 | Purchase edit/cancel: void with reason, period guard, stock/debt reversal, audit; never delete. | `suppliers.ts` | Wrong supplier/amount can be voided; stock/debt reconcile; row remains. |
-| 4.6 | Inventory adjustment reversal instead of delete; keep the journal append-only. | `inventory.ts` | Delete endpoint becomes reverse; movement ledger contains both rows. |
+| 4.6 | **Done (`4442bf8`).** Inventory adjustment reversal instead of delete; keep the journal append-only. | `inventory.ts` | Delete endpoint becomes reverse; movement ledger contains both rows. |
 | 4.7 | **Done (`8b2fdbd`).** Packaging role enum/flag; backfill from categories (English + French synonyms); double-count guard uses the flag. | `raw_materials` schema, `costingService.ts`, migration | “Flacon/Bouchon/Étiquette” + packaging BOM → 400; costing table unchanged for valid cases. |
 
 #### 4.1.1 Channel model (owner decision, 2026-11-23)

@@ -270,6 +270,8 @@ only mounted for the interactive desktop user.
   issued document.
 - **Audit:** admin writes and fiscal actions append to the hash-chained
   `audit_log`. Do not truncate it; anchor the head hash in the backup records.
+  Inventory adjustments are reversed with a linked entry; never delete the
+  original journal row.
 - **Offline:** checkout works while the browser has cached data and the cashier
   session is valid (7 days). An offline close queues the counted cash and marks
   the local session closed; the official Z is produced after sync. Offline

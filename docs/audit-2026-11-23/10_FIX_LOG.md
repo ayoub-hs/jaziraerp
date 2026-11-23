@@ -72,9 +72,11 @@ marker) and the accountant's legal wording review.
 | `9a2d29e` | Back-office cash wallet/debt entries require an ADMIN session; a CASHIER token gets 403 and writes nothing | Channel test covers payment and top-up denial |
 | `8b2fdbd` | `raw_materials.packaging_role` (BOTTLE/CAP/LABEL/PACKAGING) is the double-count source of truth. Startup backfills it from English/French category synonyms; the material form can set it explicitly; costing falls back to category inference for legacy/direct rows. | Packaging 9 pass; costing 8 pass; full suite 204 files / 1,404 tests; build green |
 | `f21904f` | A cash refund above the cash actually tendered on the sale requires an ADMIN session; a cashier can still refund a cash sale and can refund non-cash sales to wallet/credit. The refusal writes nothing. | Refunds 44 pass; targeted 92 pass |
+| `4442bf8` | Inventory adjustments are reversed, never deleted: a linked negative entry is appended, the original keeps `reversed_at`/`reversed_by`/`reversal_reason`, stock moves once, and double reversal is rejected. | Inventory reversal + fiscal lock + delete guards 23 pass; build green |
 
 **Still open in Gate 4:** bounced cheque/traite receivable, price/discount
-approvals, purchase/inventory correction.
+approvals, purchase void/cancel (purchases are currently immutable but have no
+void endpoint).
 
 ### Gate 5 — release engineering (started)
 
@@ -102,7 +104,7 @@ user manual/import, support bundle and the actual first CI run.
   permanent range policy is chosen.
 - Historical pre-snapshot rows need a marked backfill before legal reliance on
   their reprints.
-- Bounced instruments and price/discount approvals (rest of Gate 4).
+- Bounced instruments, price/discount approvals and purchase void (rest of Gate 4).
 - Installer/appliance, Android release signing, user manual, import,
   legal/compliance sign-off. CI workflow is added; its first GitHub run is
   pending.
