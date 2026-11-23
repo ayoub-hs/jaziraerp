@@ -65,7 +65,7 @@ export const DesktopCheckoutActions: React.FC<DesktopCheckoutActionsProps> = ({
 
       <button
         type="button"
-        disabled={cartLength === 0}
+        disabled={cartLength === 0 || isDirectSubmitting}
         onClick={onOpenCheckout}
         className="min-h-[58px] rounded-xl px-3.5 py-2 bg-surface-container hover:bg-surface-container-high border border-surface-container-high text-on-surface font-headline transition-all flex items-center justify-between gap-2 btn-tactile disabled:opacity-40 disabled:cursor-not-allowed"
       >
