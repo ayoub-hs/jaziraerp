@@ -438,7 +438,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     }
   };
 
-  // Global POS Hotkeys (F1: Search, F2: Quick Add, F3: Price Lookup, F4: Client, F5: Refund, F11: Detailed checkout, F12 / Space: Fast cash)
+  // Global POS Hotkeys (F1: Search, F2: Quick Add, F3: Price Lookup, F4: Client, F5: Refund, F11: Detailed checkout, F12: Fast cash)
   useEffect(() => {
     const handlePosHotkeys = (e: KeyboardEvent) => {
       if (
@@ -488,9 +488,6 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
           setIsCheckoutOpen(true);
         }
       } else if (e.key === 'F12') {
-        e.preventDefault();
-        void handleFastCashCheckout();
-      } else if ((e.key === ' ' && !isInput) && cart.length > 0) {
         e.preventDefault();
         void handleFastCashCheckout();
       } else if (e.key === '/' && !isInput) {
