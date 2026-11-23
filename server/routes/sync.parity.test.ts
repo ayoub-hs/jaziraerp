@@ -121,6 +121,23 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     expect(sale.cashier_name).toBe('Ahmed');
   });
 
+  it('Y-03b accepts an offline sale whose cashier was deactivated later', async () => {
+    seed();
+    getDb().prepare("UPDATE cashiers SET active = 0 WHERE id = 'cash1'").run();
+    const sessionId = await openSession();
+    const res = await flush(saleOp('off-inactive-cashier', {
+      session_id: sessionId,
+      cashier_id: 'cash1',
+      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      cash_paid: 10
+    }));
+    expect(res.body.reconciled).toHaveLength(1);
+    expect(res.body.failed).toHaveLength(0);
+    const sale: any = getDb().prepare("SELECT cashier_id, cashier_name FROM sales WHERE synced_from_client_id = 'off-inactive-cashier'").get();
+    expect(sale.cashier_id).toBe('cash1');
+    expect(sale.cashier_name).toBe('Ahmed');
+  });
+
   it('Y-04 attributes a late sale to its closed session and reconciles the Z', async () => {
     seed();
     const sessionId = await openSession();

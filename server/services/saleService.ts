@@ -308,7 +308,7 @@ export function createSale(
     if (!cashier) {
       throw new SaleError(400, { error: `Caissier introuvable: ${cashier_id}` });
     }
-    if (cashier.active !== 1) {
+    if (cashier.active !== 1 && !syncMode) {
       throw new SaleError(400, { error: `Caissier désactivé: ${cashier.name}` });
     }
     resolvedCashierId = cashier.id;
