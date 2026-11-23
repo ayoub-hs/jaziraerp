@@ -284,6 +284,9 @@ CREATE TABLE IF NOT EXISTS customer_payments (
     date TEXT NOT NULL,
     amount REAL NOT NULL CHECK (amount > 0),
     payment_method TEXT NOT NULL, -- Cash, Bank, etc.
+    channel TEXT NOT NULL DEFAULT 'BACKOFFICE',
+    register_session_id TEXT REFERENCES register_sessions(id),
+    cash_movement_id TEXT,
     notes TEXT,
     created_at TEXT NOT NULL
 );
@@ -301,6 +304,10 @@ CREATE TABLE IF NOT EXISTS customer_wallet_transactions (
     date TEXT NOT NULL,
     type TEXT NOT NULL CHECK (type IN ('TOP_UP', 'SALE_PAYMENT', 'REFUND_CREDIT', 'OVERPAYMENT_DEPOSIT')),
     amount REAL NOT NULL,
+    payment_method TEXT,
+    channel TEXT NOT NULL DEFAULT 'BACKOFFICE',
+    register_session_id TEXT REFERENCES register_sessions(id),
+    cash_movement_id TEXT,
     reference_id TEXT,
     notes TEXT,
     created_at TEXT NOT NULL
@@ -556,12 +563,18 @@ CREATE TABLE IF NOT EXISTS register_cash_movements (
     id TEXT PRIMARY KEY,
     session_id TEXT NOT NULL REFERENCES register_sessions(id) ON DELETE CASCADE,
     expense_id TEXT REFERENCES general_expenses(id) ON DELETE SET NULL,
+    source_type TEXT,
+    source_id TEXT,
     date TEXT NOT NULL,
     type TEXT NOT NULL CHECK (type IN ('CASH_IN', 'CASH_OUT')),
     amount REAL NOT NULL CHECK (amount > 0),
     reason TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_register_movement_source
+    ON register_cash_movements(source_type, source_id)
+    WHERE source_type IS NOT NULL AND source_id IS NOT NULL;
 
 -- Append-only reconciliation for sales that sync after their session closed.
 CREATE TABLE IF NOT EXISTS register_session_adjustments (

@@ -8,6 +8,8 @@ export interface CustomerPaymentInput {
   customerId: string;
   amount: number;
   paymentMethod: string;
+  channel?: 'POS' | 'BACKOFFICE';
+  registerSessionId?: string | null;
   notes?: string;
   date?: string;
   requestId?: string | null;
@@ -19,6 +21,9 @@ export interface AllocationResult {
   amount_paid: number;
   amount_allocated: number;
   overpayment_wallet_credit: number;
+  channel: 'POS' | 'BACKOFFICE';
+  register_session_id: string | null;
+  cash_movement_id: string | null;
   tickets_affected: {
     ticket_id: string;
     ticket_number: string;
@@ -47,6 +52,24 @@ export function allocateCustomerPayment(
     throw new Error(`Customer not found: ${input.customerId}`);
   }
 
+  const channel: 'POS' | 'BACKOFFICE' = input.channel === 'POS' ? 'POS' : 'BACKOFFICE';
+  const paymentMethod = String(input.paymentMethod || 'Cash').trim() || 'Cash';
+  const isPosCash = channel === 'POS' && paymentMethod.toUpperCase() === 'CASH';
+  let registerSessionId: string | null = null;
+  if (isPosCash) {
+    if (!input.registerSessionId) {
+      throw new Error('Une session de caisse ouverte est requise pour un paiement en espèces au POS.');
+    }
+    const session: any = db.prepare('SELECT id, status FROM register_sessions WHERE id = ?').get(input.registerSessionId);
+    if (!session) {
+      throw new Error(`Session de caisse introuvable: ${input.registerSessionId}`);
+    }
+    if (session.status !== 'OPEN') {
+      throw new Error('La session de caisse est fermée : le paiement en espèces ne peut pas être ajouté au tiroir.');
+    }
+    registerSessionId = session.id;
+  }
+
   const paymentId = crypto.randomUUID();
   const date = input.date || new Date().toISOString();
   const now = new Date().toISOString();
@@ -59,6 +82,7 @@ export function allocateCustomerPayment(
   `).all(input.customerId);
 
   let unallocated = amount;
+  let cashMovementId: string | null = null;
   const ticketsAffected: AllocationResult['tickets_affected'] = [];
 
   const buildAllocationResult = (): AllocationResult => ({
@@ -67,20 +91,28 @@ export function allocateCustomerPayment(
     amount_paid: amount,
     amount_allocated: round3(amount - unallocated),
     overpayment_wallet_credit: unallocated,
+    channel,
+    register_session_id: registerSessionId,
+    cash_movement_id: cashMovementId,
     tickets_affected: ticketsAffected
   });
 
   const paymentTx = db.transaction(() => {
     // 1. Record customer payment
     db.prepare(`
-      INSERT INTO customer_payments (id, customer_id, date, amount, payment_method, notes, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO customer_payments (
+        id, customer_id, date, amount, payment_method,
+        channel, register_session_id, cash_movement_id, notes, created_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
     `).run(
       paymentId,
       input.customerId,
       date,
       amount,
-      input.paymentMethod || 'Cash',
+      paymentMethod,
+      channel,
+      registerSessionId,
       input.notes || '',
       now
     );
@@ -153,6 +185,27 @@ export function allocateCustomerPayment(
             updated_at = ?
         WHERE id = ?
       `).run(unallocated, now, input.customerId);
+    }
+
+    // 4. POS cash is drawer cash; back-office cash is a money record only.
+    if (isPosCash && registerSessionId) {
+      cashMovementId = crypto.randomUUID();
+      db.prepare(`
+        INSERT INTO register_cash_movements (
+          id, session_id, date, type, amount, reason,
+          source_type, source_id, created_at
+        ) VALUES (?, ?, ?, 'CASH_IN', ?, ?, 'CUSTOMER_PAYMENT', ?, ?)
+      `).run(
+        cashMovementId,
+        registerSessionId,
+        date,
+        amount,
+        `Règlement dette client ${customer.name}`,
+        paymentId,
+        now
+      );
+      db.prepare('UPDATE customer_payments SET cash_movement_id = ? WHERE id = ?')
+        .run(cashMovementId, paymentId);
     }
 
     if (input.requestId) {

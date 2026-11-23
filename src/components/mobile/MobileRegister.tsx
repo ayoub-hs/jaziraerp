@@ -600,6 +600,8 @@ export const MobileRegister: React.FC<MobileRegisterProps> = ({
         body: JSON.stringify({
           amount: val,
           session_id: activeSession?.id,
+          channel: 'POS',
+          payment_method: 'CASH',
           client_request_id: clientRequestId
         })
       });

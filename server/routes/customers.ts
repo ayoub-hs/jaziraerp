@@ -263,7 +263,19 @@ customersRouter.get('/:id/tickets', (req: Request, res: Response) => {
 
 // Handler for customer debt payments
 const handleCustomerPayment = (req: Request, res: Response) => {
-  const { amount, payment_method = 'Cash', notes = '', date } = req.body;
+  const {
+    amount,
+    payment_method = 'Cash',
+    channel = 'BACKOFFICE',
+    session_id = null,
+    notes = '',
+    date
+  } = req.body;
+
+  if (channel !== 'POS' && channel !== 'BACKOFFICE') {
+    res.status(400).json({ error: 'channel doit être POS ou BACKOFFICE.' });
+    return;
+  }
 
   let validAmount: number;
   let validDate: string | null;
@@ -295,6 +307,8 @@ const handleCustomerPayment = (req: Request, res: Response) => {
       customerId: req.params.id,
       amount: validAmount,
       paymentMethod: payment_method,
+      channel,
+      registerSessionId: session_id || null,
       notes,
       date: validDate ?? undefined,
       requestId
@@ -318,7 +332,20 @@ customersRouter.post('/:id/pay-debt', handleCustomerPayment);
 
 // Handler for wallet top up
 const handleWalletTopUp = (req: Request, res: Response) => {
-  const { amount, notes = '', date } = req.body;
+  const {
+    amount,
+    payment_method = 'CASH',
+    channel = 'BACKOFFICE',
+    session_id = null,
+    notes = '',
+    date
+  } = req.body;
+
+  if (channel !== 'POS' && channel !== 'BACKOFFICE') {
+    res.status(400).json({ error: 'channel doit être POS ou BACKOFFICE.' });
+    return;
+  }
+  const topUpMethod = String(payment_method || 'CASH').trim().toUpperCase() || 'CASH';
 
   let topUpAmount: number;
   let validDate: string;
@@ -351,14 +378,47 @@ const handleWalletTopUp = (req: Request, res: Response) => {
     return;
   }
 
+  const isPosCash = channel === 'POS' && topUpMethod === 'CASH';
+  let registerSessionId: string | null = null;
+  if (isPosCash) {
+    if (!session_id) {
+      res.status(400).json({ error: 'Une session de caisse ouverte est requise pour une recharge en espèces au POS.' });
+      return;
+    }
+    const session: any = db.prepare('SELECT id, status FROM register_sessions WHERE id = ?').get(session_id);
+    if (!session) {
+      res.status(400).json({ error: `Session de caisse introuvable: ${session_id}` });
+      return;
+    }
+    if (session.status !== 'OPEN') {
+      res.status(400).json({ error: 'La session de caisse est fermée : la recharge en espèces ne peut pas être ajoutée au tiroir.' });
+      return;
+    }
+    registerSessionId = session.id;
+  }
+
   const now = new Date().toISOString();
   const txId = crypto.randomUUID();
+  let cashMovementId: string | null = null;
 
   const topUpTx = db.transaction(() => {
     db.prepare(`
-      INSERT INTO customer_wallet_transactions (id, customer_id, date, type, amount, notes, created_at)
-      VALUES (?, ?, ?, 'TOP_UP', ?, ?, ?)
-    `).run(txId, req.params.id, validDate, topUpAmount, notes, now);
+      INSERT INTO customer_wallet_transactions (
+        id, customer_id, date, type, amount, payment_method, channel,
+        register_session_id, cash_movement_id, notes, created_at
+      )
+      VALUES (?, ?, ?, 'TOP_UP', ?, ?, ?, ?, NULL, ?, ?)
+    `).run(
+      txId,
+      req.params.id,
+      validDate,
+      topUpAmount,
+      topUpMethod,
+      channel,
+      registerSessionId,
+      notes,
+      now
+    );
 
     db.prepare(`
       UPDATE customers
@@ -366,6 +426,26 @@ const handleWalletTopUp = (req: Request, res: Response) => {
           updated_at = ?
       WHERE id = ?
     `).run(topUpAmount, now, req.params.id);
+
+    if (isPosCash && registerSessionId) {
+      cashMovementId = crypto.randomUUID();
+      db.prepare(`
+        INSERT INTO register_cash_movements (
+          id, session_id, date, type, amount, reason,
+          source_type, source_id, created_at
+        ) VALUES (?, ?, ?, 'CASH_IN', ?, ?, 'WALLET_TOP_UP', ?, ?)
+      `).run(
+        cashMovementId,
+        registerSessionId,
+        validDate,
+        topUpAmount,
+        `Recharge portefeuille client ${customer.name}`,
+        txId,
+        now
+      );
+      db.prepare('UPDATE customer_wallet_transactions SET cash_movement_id = ? WHERE id = ?')
+        .run(cashMovementId, txId);
+    }
 
     if (requestId) {
       const updated: any = db.prepare('SELECT wallet_balance FROM customers WHERE id = ?').get(req.params.id);
@@ -376,7 +456,10 @@ const handleWalletTopUp = (req: Request, res: Response) => {
           transaction_id: txId,
           customer_id: req.params.id,
           top_up_amount: topUpAmount,
-          new_wallet_balance: updated?.wallet_balance ?? null
+          new_wallet_balance: updated?.wallet_balance ?? null,
+          channel,
+          register_session_id: registerSessionId,
+          cash_movement_id: cashMovementId
         }
       });
     }
@@ -393,14 +476,22 @@ const handleWalletTopUp = (req: Request, res: Response) => {
       transaction_id: txId,
       customer_id: req.params.id,
       top_up_amount: topUpAmount,
-      new_wallet_balance: updated?.wallet_balance ?? null
+      new_wallet_balance: updated?.wallet_balance ?? null,
+      channel,
+      payment_method: topUpMethod,
+      register_session_id: registerSessionId,
+      cash_movement_id: cashMovementId
     }
   });
   res.status(201).json({
     transaction_id: txId,
     customer_id: req.params.id,
     top_up_amount: topUpAmount,
-    new_wallet_balance: updated.wallet_balance
+    new_wallet_balance: updated.wallet_balance,
+    channel,
+    payment_method: topUpMethod,
+    register_session_id: registerSessionId,
+    cash_movement_id: cashMovementId
   });
 };
 

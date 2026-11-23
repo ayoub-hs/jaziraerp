@@ -54,6 +54,15 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('sale_items', 'catalog_unit_price', 'REAL');
   ensureColumn('sale_items', 'overridden', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('register_cash_movements', 'expense_id', 'TEXT REFERENCES general_expenses(id) ON DELETE SET NULL');
+  ensureColumn('register_cash_movements', 'source_type', 'TEXT');
+  ensureColumn('register_cash_movements', 'source_id', 'TEXT');
+  ensureColumn('customer_payments', 'channel', "TEXT NOT NULL DEFAULT 'BACKOFFICE'");
+  ensureColumn('customer_payments', 'register_session_id', 'TEXT REFERENCES register_sessions(id)');
+  ensureColumn('customer_payments', 'cash_movement_id', 'TEXT');
+  ensureColumn('customer_wallet_transactions', 'payment_method', 'TEXT');
+  ensureColumn('customer_wallet_transactions', 'channel', "TEXT NOT NULL DEFAULT 'BACKOFFICE'");
+  ensureColumn('customer_wallet_transactions', 'register_session_id', 'TEXT REFERENCES register_sessions(id)');
+  ensureColumn('customer_wallet_transactions', 'cash_movement_id', 'TEXT');
   ensureColumn('products', 'size_volume', 'REAL');
   ensureColumn('products', 'isbn', 'TEXT');
   ensureColumn('products', 'author', 'TEXT');
@@ -356,6 +365,9 @@ export function getDb(customPath?: string): DatabaseType {
   disableSeededCashiers(db);
   try {
     db.exec('CREATE INDEX IF NOT EXISTS idx_register_movements_expense ON register_cash_movements(expense_id)');
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_register_movement_source
+      ON register_cash_movements(source_type, source_id)
+      WHERE source_type IS NOT NULL AND source_id IS NOT NULL`);
     db.exec('CREATE INDEX IF NOT EXISTS idx_general_expenses_date ON general_expenses(date)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_customer_payments_date ON customer_payments(date)');
     db.exec('CREATE INDEX IF NOT EXISTS idx_supplier_payments_date ON supplier_payments(date)');
