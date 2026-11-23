@@ -86,7 +86,7 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
           setSale({
             id: p.temp_client_id || id,
             receipt_number: 'REC-OFFLINE-' + id.slice(5, 13).toUpperCase(),
-            invoice_number: 'FAC-OFFLINE-' + id.slice(5, 13).toUpperCase(),
+            invoice_number: null,
             date: p.date || pending.created_at || new Date().toISOString(),
             customer_name: p.customer_name || 'Passager',
             subtotal_ht: subtotalHT,
@@ -147,6 +147,10 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
 
   const handlePrint = async () => {
     if (!sale || isIssuingInvoice) return;
+    if (isOfflineDraft || sale.id.startsWith('temp_')) {
+      setError('La facture officielle ne peut pas être imprimée hors-ligne. Synchronisez la vente puis rouvrez la facture.');
+      return;
+    }
 
     if (!sale.invoice_number) {
       setIsIssuingInvoice(true);
@@ -229,7 +233,7 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
           {isOfflineDraft && (
             <div className="w-full max-w-2xl mb-4 bg-blue-50 border border-blue-200 text-blue-900 px-4 py-3 rounded-xl flex items-center gap-2 text-xs print:hidden shadow-sm">
               <AlertCircle className="w-4 h-4 text-blue-600 flex-shrink-0" />
-              <span>Vente hors-ligne en attente de synchronisation. Facture provisoire : le numéro officiel sera attribué après synchronisation.</span>
+              <span>Vente hors-ligne en attente de synchronisation. Aucune facture officielle ne peut être émise avant la synchronisation.</span>
             </div>
           )}
 
@@ -381,11 +385,11 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
           <button
             type="button"
             onClick={handlePrint}
-            disabled={!sale || loading || isIssuingInvoice}
+            disabled={!sale || loading || isIssuingInvoice || isOfflineDraft}
             className="min-h-[44px] py-2.5 px-5 bg-secondary hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-on-secondary font-bold rounded-xl text-xs sm:text-sm shadow transition-colors flex items-center gap-2"
           >
             <Printer className="w-4 h-4" />
-            {isIssuingInvoice ? 'Émission du numéro…' : 'Imprimer Facture A4'}
+            {isOfflineDraft ? 'Synchronisation requise' : isIssuingInvoice ? 'Émission du numéro…' : 'Imprimer Facture A4'}
           </button>
         </div>
       </div>

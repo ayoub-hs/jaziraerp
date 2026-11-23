@@ -240,6 +240,9 @@ describe('InvoicePrintModal - F16: Offline & Error States', () => {
 
     expect(screen.getByText('Savon Mains 500ml')).toBeTruthy();
     expect(screen.getByText(/Vente hors-ligne en attente de synchronisation/i)).toBeTruthy();
+    expect(screen.queryByText(/FAC-OFFLINE/i)).toBeNull();
+    const printBtn = screen.getByRole('button', { name: /Synchronisation requise/i });
+    expect((printBtn as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('shows unsynced notice when temp_ id is not found in clientDb queue', async () => {
