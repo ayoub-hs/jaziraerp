@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { app, request, unauthenticatedRequest, resetTestDb, getDb } from '../../tests/testApp.js';
 
 async function openRegister(): Promise<string> {
   const res = await request(app).post('/api/register/open').send({
@@ -139,6 +139,30 @@ describe('wallet/debt cash channel', () => {
     });
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/session de caisse/i);
+  });
+
+  it('blocks a cashier from recording back-office cash', async () => {
+    getDb().prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')").run();
+    await request(app).post('/api/cashiers').send({ name: 'Caissier Canal', pin: '4321', role: 'CASHIER' });
+    const login = await unauthenticatedRequest(app).post('/api/auth/session').send({ pin: '4321' });
+    expect(login.status).toBe(200);
+    const customerId = await createCustomer('Client Back-office');
+
+    const payment = await unauthenticatedRequest(app)
+      .post(`/api/customers/${customerId}/payments`)
+      .set('Authorization', `Bearer ${login.body.token}`)
+      .send({ amount: 5, channel: 'BACKOFFICE', payment_method: 'CASH' });
+    expect(payment.status).toBe(403);
+    expect(payment.body.code).toBe('ADMIN_REQUIRED');
+
+    const topUp = await unauthenticatedRequest(app)
+      .post(`/api/customers/${customerId}/wallet/top-up`)
+      .set('Authorization', `Bearer ${login.body.token}`)
+      .send({ amount: 5, channel: 'BACKOFFICE', payment_method: 'CASH' });
+    expect(topUp.status).toBe(403);
+
+    const count: any = getDb().prepare('SELECT COUNT(*) AS c FROM customer_payments').get();
+    expect(count.c).toBe(0);
   });
 
   it('links one register movement when the POS cash payment is retried', async () => {

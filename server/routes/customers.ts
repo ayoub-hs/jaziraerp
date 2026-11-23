@@ -276,6 +276,17 @@ const handleCustomerPayment = (req: Request, res: Response) => {
     res.status(400).json({ error: 'channel doit être POS ou BACKOFFICE.' });
     return;
   }
+  if (
+    channel === 'BACKOFFICE' &&
+    String(payment_method || 'Cash').trim().toUpperCase() === 'CASH' &&
+    req.auth?.role !== 'ADMIN'
+  ) {
+    res.status(403).json({
+      error: 'Seul un administrateur peut enregistrer un encaissement espèces en back-office.',
+      code: 'ADMIN_REQUIRED'
+    });
+    return;
+  }
 
   let validAmount: number;
   let validDate: string | null;
@@ -346,6 +357,13 @@ const handleWalletTopUp = (req: Request, res: Response) => {
     return;
   }
   const topUpMethod = String(payment_method || 'CASH').trim().toUpperCase() || 'CASH';
+  if (channel === 'BACKOFFICE' && topUpMethod === 'CASH' && req.auth?.role !== 'ADMIN') {
+    res.status(403).json({
+      error: 'Seul un administrateur peut enregistrer une recharge espèces en back-office.',
+      code: 'ADMIN_REQUIRED'
+    });
+    return;
+  }
 
   let topUpAmount: number;
   let validDate: string;
