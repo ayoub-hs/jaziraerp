@@ -166,6 +166,35 @@ describe('DesktopPos Inline Direct Checkout & Hypermarket Layout', () => {
     expect(handleProcessSale).not.toHaveBeenCalled();
   });
 
+  it('runs the latest fast-cash handler through F12', async () => {
+    const handleProcessSale = vi.fn().mockResolvedValue({
+      sale_id: 'sale-f12',
+      receipt_number: 'REC-F12'
+    });
+
+    render(
+      <DesktopPos
+        products={dummyProducts}
+        families={[]}
+        customers={[]}
+        containerTypes={[]}
+        activeSession={dummySession}
+        onRefreshData={vi.fn()}
+        onPopDrawer={vi.fn()}
+        onProcessSale={handleProcessSale}
+        onPrintReceipt={vi.fn()}
+        onPrintInvoice={vi.fn()}
+      />
+    );
+
+    const searchInput = screen.getByPlaceholderText(/Rechercher ou scanner/i);
+    fireEvent.change(searchInput, { target: { value: '619123456789' } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+
+    fireEvent.keyDown(window, { key: 'F12' });
+    await waitFor(() => expect(handleProcessSale).toHaveBeenCalledTimes(1));
+  });
+
   it('keeps hardware status in one Périphériques panel instead of a ribbon', () => {
     render(
       <DesktopPos

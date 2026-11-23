@@ -284,6 +284,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
   // Desktop checkout: one fast exact-cash path, one detailed modal path.
   const [isDirectSubmitting, setIsDirectSubmitting] = useState<boolean>(false);
   const isDirectSubmittingRef = useRef<boolean>(false);
+  const fastCashCheckoutRef = useRef<() => void>(() => {});
   const [lastSaleNotification, setLastSaleNotification] = useState<{
     saleId: string;
     receiptNumber: string;
@@ -438,6 +439,10 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     }
   };
 
+  // The global key listener reads the latest cart/totals through this ref;
+  // reattaching the listener on every quantity edit is unnecessary.
+  fastCashCheckoutRef.current = handleFastCashCheckout;
+
   // Global POS Hotkeys (F1: Search, F2: Quick Add, F3: Price Lookup, F4: Client, F5: Refund, F11: Detailed checkout, F12: Fast cash)
   useEffect(() => {
     const handlePosHotkeys = (e: KeyboardEvent) => {
@@ -489,7 +494,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
         }
       } else if (e.key === 'F12') {
         e.preventDefault();
-        void handleFastCashCheckout();
+        void fastCashCheckoutRef.current();
       } else if (e.key === '/' && !isInput) {
         e.preventDefault();
         searchInputRef.current?.focus();
@@ -510,10 +515,7 @@ export const DesktopPos: React.FC<DesktopPosProps> = ({
     isContainerTxOpen,
     familyModalData.isOpen,
     isHeldCartsModalOpen,
-    isCreateCustomerOpen,
-    selectedCustomer,
-    totals.totalTTC,
-    activeSession
+    isCreateCustomerOpen
   ]);
 
   // Extract unique categories
