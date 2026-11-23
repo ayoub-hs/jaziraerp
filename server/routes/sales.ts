@@ -1235,6 +1235,21 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     return;
   }
 
+  // Refunding more cash than the customer tendered in cash is effectively a
+  // cash payout of a card/cheque/transfer/wallet sale. A cashier must not be
+  // able to convert a non-cash tender into drawer cash without approval.
+  const cashTenderedRemaining = Math.max(
+    0,
+    round3((Number(sale.cash_paid) || 0) - capacities.prior_cash)
+  );
+  if (cashPayout > cashTenderedRemaining && req.auth?.role !== 'ADMIN') {
+    res.status(403).json({
+      error: `Un remboursement en espèces supérieur aux espèces encaissées (${cashTenderedRemaining.toFixed(3)} DT) requiert l'approbation d'un administrateur.`,
+      code: 'ADMIN_REQUIRED'
+    });
+    return;
+  }
+
   // 3. TARGETED CREDIT REDUCTION: Must reduce the specific ticket tied to THIS sale_id
   let targetTicket: any = null;
   if (creditReduction > 0) {

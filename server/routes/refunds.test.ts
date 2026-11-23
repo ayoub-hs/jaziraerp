@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
+import { resetTestDb, app, request, unauthenticatedRequest, getDb } from '../../tests/testApp.js';
 import { calculateSessionExpectedCash } from '../services/registerService.js';
 
 describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration Tests', () => {
@@ -1367,6 +1367,46 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       const paper: any = getDb().prepare("SELECT status, notes FROM commercial_paper WHERE sale_id = ?").get(sale.body.id);
       expect(paper.status).toBe('ANNULE');
       expect(paper.notes).toContain('Annulé par remboursement');
+    });
+
+    it('requires an administrator to cash-refund a non-cash sale', async () => {
+      getDb()
+        .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('is_auth_configured', 'true')")
+        .run();
+      await request(app).post('/api/cashiers').send({ name: 'Caissier Refund', pin: '4321', role: 'CASHIER' });
+      const login = await unauthenticatedRequest(app).post('/api/auth/session').send({ pin: '4321' });
+      expect(login.status).toBe(200);
+      const token = login.body.token as string;
+
+      const cardSale = await makeSale({ cash_paid: 0, card_paid: 4 });
+      const cardItems = cardSale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity }));
+
+      const denied = await unauthenticatedRequest(app)
+        .post(`/api/sales/${cardSale.body.id}/refund`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ items: cardItems });
+      expect(denied.status).toBe(403);
+      expect(denied.body.code).toBe('ADMIN_REQUIRED');
+
+      const count: any = getDb()
+        .prepare('SELECT COUNT(*) AS c FROM refunds WHERE sale_id = ?')
+        .get(cardSale.body.id);
+      expect(count.c).toBe(0);
+
+      const approved = await request(app)
+        .post(`/api/sales/${cardSale.body.id}/refund`)
+        .send({ items: cardItems });
+      expect(approved.status).toBe(201);
+      expect(approved.body.cash_refunded).toBe(4);
+
+      const cashSale = await makeSale({ cash_paid: 4 });
+      const cashItems = cashSale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity }));
+      const cashierCash = await unauthenticatedRequest(app)
+        .post(`/api/sales/${cashSale.body.id}/refund`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ items: cashItems });
+      expect(cashierCash.status).toBe(201);
+      expect(cashierCash.body.cash_refunded).toBe(4);
     });
 
     it('R-01 refunds card, virement and traite sales in cash', async () => {
