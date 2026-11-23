@@ -175,6 +175,81 @@ describe('Product Packaging Items API & Cost Preview', () => {
     expect(res.body.error).toMatch(/double décompte/i);
   });
 
+  it('infers the packaging role from French categories and rejects invalid roles', async () => {
+    const flacon = await request(app).post('/api/materials').send({
+      name: 'Flacon 1L PEHD', category: 'flacon', unit: 'pcs', stock_quantity: 100, latest_purchase_cost: 0.4
+    });
+    expect(flacon.status).toBe(201);
+    expect(flacon.body.packaging_role).toBe('BOTTLE');
+
+    const etiquette = await request(app).post('/api/materials').send({
+      name: 'Étiquette 1L', category: 'étiquette', unit: 'pcs', stock_quantity: 100, latest_purchase_cost: 0.05
+    });
+    expect(etiquette.status).toBe(201);
+    expect(etiquette.body.packaging_role).toBe('LABEL');
+
+    const invalid = await request(app).post('/api/materials').send({
+      name: 'Rôle invalide', category: 'divers', packaging_role: 'NOT_A_ROLE', unit: 'pcs'
+    });
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error).toMatch(/Rôle d’emballage invalide/i);
+
+    const chem = await request(app).post('/api/materials').send({
+      name: 'Chimie', category: 'chemical', unit: 'kg', stock_quantity: 10, latest_purchase_cost: 1
+    });
+    const form = await request(app).post('/api/formulations').send({
+      name: 'Formule Flacon', base_yield_quantity: 100, base_yield_unit: 'L',
+      items: [
+        { material_id: chem.body.id, quantity_required: 99 },
+        { material_id: flacon.body.id, quantity_required: 1 }
+      ]
+    });
+    const fam = await request(app).post('/api/products/families').send({
+      name: 'Famille Flacon', category: 'Divers', type: 'MANUFACTURED', formulation_id: form.body.id
+    });
+    const prod = await request(app).post('/api/products').send({
+      family_id: fam.body.id, name: 'Produit Flacon', size_label: '1L', size_volume: 1, stock_quantity: 0
+    });
+
+    const add = await request(app).post(`/api/products/${prod.body.id}/packaging`).send({
+      material_id: flacon.body.id, quantity_per_unit: 1
+    });
+    expect(add.status).toBe(400);
+    expect(add.body.error).toMatch(/double décompte/i);
+  });
+
+  it('accepts an explicit role for a custom category and can clear it', async () => {
+    const mat = await request(app).post('/api/materials').send({
+      name: 'Bidon spécial', category: 'plastique', packaging_role: 'BOTTLE',
+      unit: 'pcs', stock_quantity: 20, latest_purchase_cost: 0.9
+    });
+    expect(mat.status).toBe(201);
+    expect(mat.body.packaging_role).toBe('BOTTLE');
+
+    const chem = await request(app).post('/api/materials').send({
+      name: 'Chimie 2', category: 'chemical', unit: 'kg', stock_quantity: 20, latest_purchase_cost: 1
+    });
+    const form = await request(app).post('/api/formulations').send({
+      name: 'Formule Bidon', base_yield_quantity: 100, base_yield_unit: 'L',
+      items: [{ material_id: chem.body.id, quantity_required: 100 }]
+    });
+    const fam = await request(app).post('/api/products/families').send({
+      name: 'Famille Bidon', category: 'Divers', type: 'MANUFACTURED', formulation_id: form.body.id
+    });
+    const prod = await request(app).post('/api/products').send({
+      family_id: fam.body.id, name: 'Produit Bidon', size_label: '1L', size_volume: 1, stock_quantity: 0
+    });
+
+    const add = await request(app).post(`/api/products/${prod.body.id}/packaging`).send({
+      material_id: mat.body.id, quantity_per_unit: 1
+    });
+    expect(add.status).toBe(201);
+
+    const cleared = await request(app).put(`/api/materials/${mat.body.id}`).send({ packaging_role: null });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.packaging_role).toBeNull();
+  });
+
   it('updates a packaging item via PUT /api/products/:id/packaging/:itemId and deletes via DELETE without modifying cost_reference', async () => {
     const { prod, matBottle } = await setupMfgProduct();
 

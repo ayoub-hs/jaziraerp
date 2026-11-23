@@ -308,6 +308,7 @@ export interface RawMaterial {
   name: string;
   type?: 'CHEMICAL' | 'PACKAGING' | string;
   category?: string;
+  packaging_role?: 'BOTTLE' | 'CAP' | 'LABEL' | 'PACKAGING' | null;
   unit: string;
   stock_quantity: number;
   low_stock_threshold: number;

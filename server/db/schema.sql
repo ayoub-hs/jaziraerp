@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS raw_materials (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     category TEXT NOT NULL, -- surfactant, fragrance, bottle, cap, label, etc.
+    packaging_role TEXT,    -- BOTTLE, CAP, LABEL, PACKAGING; explicit double-count guard
     unit TEXT NOT NULL,     -- kg, pcs, L, etc.
     stock_quantity REAL NOT NULL DEFAULT 0,
     latest_supplier_id TEXT REFERENCES suppliers(id),

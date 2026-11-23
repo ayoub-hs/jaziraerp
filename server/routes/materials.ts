@@ -11,6 +11,11 @@ import {
 } from '../utils/validation.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { normalizePurchaseTaxProfileId } from '../services/taxService.js';
+import {
+  inferPackagingRole,
+  normalizePackagingRole,
+  type PackagingRole
+} from '../../shared/packaging.js';
 
 export const materialsRouter = Router();
 
@@ -163,6 +168,7 @@ materialsRouter.post('/', (req: Request, res: Response) => {
   const {
     name,
     category,
+    packaging_role,
     unit,
     stock_quantity,
     initial_stock,
@@ -174,6 +180,16 @@ materialsRouter.post('/', (req: Request, res: Response) => {
 
   if (!name?.trim() || !category?.trim() || !unit?.trim()) {
     res.status(400).json({ error: 'Name, category, and unit are required and cannot be empty.' });
+    return;
+  }
+
+  let validPackagingRole: PackagingRole | null;
+  try {
+    validPackagingRole = packaging_role === undefined
+      ? inferPackagingRole(category)
+      : normalizePackagingRole(packaging_role);
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
     return;
   }
 
@@ -216,10 +232,10 @@ materialsRouter.post('/', (req: Request, res: Response) => {
 
   const insert = db.prepare(`
     INSERT INTO raw_materials (
-      id, name, category, unit, stock_quantity, latest_supplier_id,
+      id, name, category, packaging_role, unit, stock_quantity, latest_supplier_id,
       latest_purchase_cost, low_stock_threshold, purchase_tax_profile_id,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   // Insert + initial price history are one atomic unit: a history-write
@@ -229,6 +245,7 @@ materialsRouter.post('/', (req: Request, res: Response) => {
       id,
       name.trim(),
       category.trim(),
+      validPackagingRole,
       unit.trim(),
       stock,
       latest_supplier_id,
@@ -272,6 +289,7 @@ materialsRouter.put('/:id', (req: Request, res: Response) => {
   const {
     name,
     category,
+    packaging_role,
     unit,
     low_stock_threshold,
     latest_supplier_id,
@@ -288,7 +306,11 @@ materialsRouter.put('/:id', (req: Request, res: Response) => {
   let validThreshold: number | undefined;
   let validCost: number | undefined;
   let validPurchaseProfileId: string | null | undefined;
+  let validPackagingRole: PackagingRole | null | undefined;
   try {
+    if (packaging_role !== undefined) {
+      validPackagingRole = normalizePackagingRole(packaging_role);
+    }
     if (purchase_tax_profile_id !== undefined) {
       validPurchaseProfileId = normalizePurchaseTaxProfileId(
         db,
@@ -308,6 +330,7 @@ materialsRouter.put('/:id', (req: Request, res: Response) => {
     UPDATE raw_materials
     SET name = COALESCE(?, name),
         category = COALESCE(?, category),
+        packaging_role = CASE WHEN ? = 1 THEN ? ELSE packaging_role END,
         unit = COALESCE(?, unit),
         low_stock_threshold = COALESCE(?, low_stock_threshold),
         latest_supplier_id = COALESCE(?, latest_supplier_id),
@@ -317,6 +340,8 @@ materialsRouter.put('/:id', (req: Request, res: Response) => {
   `).run(
     name !== undefined ? name.trim() : null,
     category !== undefined ? category.trim() : null,
+    validPackagingRole !== undefined ? 1 : 0,
+    validPackagingRole ?? null,
     unit !== undefined ? unit.trim() : null,
     validThreshold !== undefined ? validThreshold : null,
     latest_supplier_id !== undefined ? latest_supplier_id : null,

@@ -15,6 +15,7 @@ import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import { normalizePurchaseTaxProfileId } from '../services/taxService.js';
 import { isStockPolicy } from '../../shared/stock.js';
+import { inferPackagingRole } from '../../shared/packaging.js';
 
 export const productsRouter = Router();
 
@@ -787,9 +788,7 @@ productsRouter.post('/preview-cost', (req: Request, res: Response) => {
   }
 
   // Double-count guard
-  const recipeHasPackaging = formulationCost.items.some(i =>
-    ['bottle', 'cap', 'label', 'packaging'].includes(i.material_category)
-  );
+  const recipeHasPackaging = formulationCost.items.some(i => i.packaging_role != null || inferPackagingRole(i.material_category) != null);
   if (recipeHasPackaging && Array.isArray(packaging_items) && packaging_items.length > 0) {
     res.status(400).json({
       error: "Incohérence : la formule contient déjà des articles d'emballage alors que le produit a des emballages spécifiques configurés (risque de double décompte)."
@@ -1050,9 +1049,7 @@ productsRouter.post('/', (req: Request, res: Response) => {
   if (Array.isArray(rawPackagingItems) && rawPackagingItems.length > 0) {
     if (family?.formulation_id) {
       const formulationCost = calculateFormulationCost(db, family.formulation_id);
-      const recipeHasPackaging = formulationCost.items.some(i =>
-        ['bottle', 'cap', 'label', 'packaging'].includes(i.material_category)
-      );
+      const recipeHasPackaging = formulationCost.items.some(i => i.packaging_role != null || inferPackagingRole(i.material_category) != null);
       if (recipeHasPackaging) {
         res.status(400).json({
           error: "Incohérence : la formule contient déjà des articles d'emballage alors que le produit a des emballages spécifiques configurés (risque de double décompte)."
@@ -1499,9 +1496,9 @@ productsRouter.post('/:id/packaging', (req: Request, res: Response) => {
     return;
   }
 
-  if (!['bottle', 'cap', 'label', 'packaging'].includes(material.category)) {
+  if (!material.packaging_role && !inferPackagingRole(material.category)) {
     res.status(400).json({
-      error: "La matière sélectionnée n'est pas un emballage valide (catégories autorisées : bottle, cap, label, packaging)."
+      error: "La matière sélectionnée n'est pas un emballage valide (rôle BOTTLE, CAP, LABEL ou PACKAGING attendu)."
     });
     return;
   }
@@ -1524,9 +1521,7 @@ productsRouter.post('/:id/packaging', (req: Request, res: Response) => {
   // Double-count guard against family recipe
   if (family && family.formulation_id) {
     const formulationCost = calculateFormulationCost(db, family.formulation_id);
-    const recipeHasPackaging = formulationCost.items.some(i =>
-      ['bottle', 'cap', 'label', 'packaging'].includes(i.material_category)
-    );
+    const recipeHasPackaging = formulationCost.items.some(i => i.packaging_role != null || inferPackagingRole(i.material_category) != null);
     if (recipeHasPackaging) {
       res.status(400).json({
         error: "Incohérence : la formule contient déjà des articles d'emballage alors que le produit a des emballages spécifiques configurés (risque de double décompte)."

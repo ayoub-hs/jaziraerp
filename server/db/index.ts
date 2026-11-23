@@ -3,11 +3,34 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { verifyPinHash } from '../services/cashierPin.js';
+import { inferPackagingRole } from '../../shared/packaging.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 let dbInstance: DatabaseType | null = null;
+
+/**
+ * Legacy materials only carry a free-text category. Set the explicit role once
+ * from the known English/French synonyms so the double-count guard no longer
+ * depends on category spelling. Never overwrite an explicit role.
+ */
+function backfillPackagingRoles(db: DatabaseType): void {
+  const rows = db.prepare(
+    'SELECT id, category FROM raw_materials WHERE packaging_role IS NULL AND category IS NOT NULL'
+  ).all() as Array<{ id: string; category: string }>;
+  if (rows.length === 0) return;
+  const update = db.prepare(
+    'UPDATE raw_materials SET packaging_role = ? WHERE id = ? AND packaging_role IS NULL'
+  );
+  const tx = db.transaction(() => {
+    for (const row of rows) {
+      const role = inferPackagingRole(row.category);
+      if (role) update.run(role, row.id);
+    }
+  });
+  tx();
+}
 
 export function getDb(customPath?: string): DatabaseType {
   if (dbInstance && !customPath) {
@@ -42,6 +65,7 @@ export function getDb(customPath?: string): DatabaseType {
     }
   };
   ensureColumn('raw_materials', 'active', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('raw_materials', 'packaging_role', 'TEXT');
   ensureColumn('customers', 'active', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('customers', 'credit_limit', 'REAL DEFAULT NULL');
   ensureColumn('customers', 'matricule_fiscal', 'TEXT');
@@ -180,6 +204,7 @@ export function getDb(customPath?: string): DatabaseType {
   const schemaPath = path.join(__dirname, 'schema.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
   db.exec(schemaSql);
+  backfillPackagingRoles(db);
   // Existing databases predate the tax profile links. These run after schema
   // execution because the referenced tax_profiles table must exist first.
   ensureColumn('products', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');

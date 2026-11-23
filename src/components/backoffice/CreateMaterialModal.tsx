@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, FlaskConical, AlertCircle } from 'lucide-react';
 import type { Supplier, RawMaterial, TaxProfile } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
+import { inferPackagingRole, type PackagingRole } from '../../../shared/packaging.js';
 
 interface CreateMaterialModalProps {
   isOpen: boolean;
@@ -43,6 +44,7 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
 }) => {
   const [name, setName] = useState('');
   const [category, setCategory] = useState('surfactant');
+  const [packagingRole, setPackagingRole] = useState<PackagingRole | ''>('');
   const [customCategory, setCustomCategory] = useState('');
   const [unit, setUnit] = useState('kg');
   const [stockQuantity, setStockQuantity] = useState('0');
@@ -72,6 +74,7 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
           setCategory('other');
           setCustomCategory(materialToEdit.category || '');
         }
+        setPackagingRole(materialToEdit.packaging_role ?? inferPackagingRole(materialToEdit.category) ?? '');
         setUnit(materialToEdit.unit || 'kg');
         setStockQuantity(String(materialToEdit.stock_quantity ?? 0));
         setLatestPurchaseCost(String(materialToEdit.latest_purchase_cost ?? materialToEdit.current_cost_per_unit ?? '0.000'));
@@ -82,6 +85,7 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
         setName('');
         setCategory('surfactant');
         setCustomCategory('');
+        setPackagingRole('');
         setUnit('kg');
         setStockQuantity('0');
         setLatestPurchaseCost('0.000');
@@ -120,6 +124,7 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
     const finalCategory = category === 'other' && customCategory.trim() 
       ? customCategory.trim().toLowerCase() 
       : category;
+    const finalPackagingRole = packagingRole || inferPackagingRole(finalCategory) || null;
 
     setIsSubmitting(true);
     try {
@@ -130,6 +135,7 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
         ? {
             name: finalName,
             category: finalCategory,
+            packaging_role: finalPackagingRole,
             unit: unit.trim(),
             low_stock_threshold: parseFloat(lowStockThreshold) || 0,
             latest_purchase_cost: parseFloat(latestPurchaseCost) || 0,
@@ -139,6 +145,7 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
         : {
             name: finalName,
             category: finalCategory,
+            packaging_role: finalPackagingRole,
             unit: unit.trim(),
             stock_quantity: parseFloat(stockQuantity) || 0,
             latest_purchase_cost: parseFloat(latestPurchaseCost) || 0,
@@ -225,7 +232,11 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
               </label>
               <select
                 value={category}
-                onChange={e => setCategory(e.target.value)}
+                onChange={e => {
+                  const next = e.target.value;
+                  setCategory(next);
+                  if (next !== 'other') setPackagingRole(inferPackagingRole(next) ?? '');
+                }}
                 className="w-full text-xs font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
               >
                 {COMMON_CATEGORIES.map(c => (
@@ -248,6 +259,26 @@ export const CreateMaterialModal: React.FC<CreateMaterialModalProps> = ({
                 ))}
               </select>
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-on-surface-variant mb-1">
+              Rôle d'emballage (anti double-comptage)
+            </label>
+            <select
+              value={packagingRole}
+              onChange={e => setPackagingRole(e.target.value as PackagingRole | '')}
+              className="w-full text-xs font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
+            >
+              <option value="" className="bg-surface-container text-on-surface">Aucun (matière / chimie)</option>
+              <option value="BOTTLE" className="bg-surface-container text-on-surface">Flacon / Bouteille / Bidon</option>
+              <option value="CAP" className="bg-surface-container text-on-surface">Bouchon / Capsule</option>
+              <option value="LABEL" className="bg-surface-container text-on-surface">Étiquette</option>
+              <option value="PACKAGING" className="bg-surface-container text-on-surface">Emballage / Carton</option>
+            </select>
+            <p className="text-[11px] text-on-surface-variant/80 mt-1">
+              Définissez-le pour exclure cette matière du coût chimique et éviter un double décompte.
+            </p>
           </div>
 
           {category === 'other' && (

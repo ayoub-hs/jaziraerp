@@ -1,10 +1,17 @@
 import { round3, addMoney, multiplyMoney, divideMoney } from '../utils/money.js';
+import { inferPackagingRole } from '../../shared/packaging.js';
+
+function hasPackagingRole(item: any): boolean {
+  // Legacy/direct inserts may predate packaging_role; fall back to category.
+  return item?.packaging_role != null || inferPackagingRole(item?.material_category) != null;
+}
 
 export interface FormulationItemCost {
   id: string;
   material_id: string;
   material_name: string;
   material_category: string;
+  packaging_role: string | null;
   material_unit: string;
   quantity_required: number;
   unit_cost: number;
@@ -105,7 +112,7 @@ export function calculateFormulationCost(
   const items: any[] = db.prepare(`
     SELECT fi.id, fi.material_id, fi.quantity_required,
            rm.name as material_name, rm.category as material_category,
-           rm.unit as material_unit
+           rm.packaging_role as packaging_role, rm.unit as material_unit
     FROM formulation_items fi
     JOIN raw_materials rm ON fi.material_id = rm.id
     WHERE fi.formulation_id = ?
@@ -125,6 +132,7 @@ export function calculateFormulationCost(
       material_id: item.material_id,
       material_name: item.material_name,
       material_category: item.material_category,
+      packaging_role: item.packaging_role ?? null,
       material_unit: item.material_unit,
       quantity_required: item.quantity_required,
       unit_cost: unitCost,
@@ -235,9 +243,7 @@ export function calculateProductUnitCost(
 
   // Double-count guard:
   // If recipe has packaging items (bottle, cap, label, packaging) AND product has product_packaging_items:
-  const recipeHasPackaging = formulationCost.items.some(i =>
-    ['bottle', 'cap', 'label', 'packaging'].includes(i.material_category)
-  );
+  const recipeHasPackaging = formulationCost.items.some(hasPackagingRole);
   if (recipeHasPackaging && packagingItems.length > 0) {
     throw new ProductionValidationError("Incohérence : la formule contient déjà des articles d'emballage alors que le produit a des emballages spécifiques configurés (risque de double décompte).");
   }
@@ -344,9 +350,7 @@ export function calculateBatchRequirements(
       WHERE ppi.product_id = ?
     `).all(targetProductId);
 
-    const recipeHasPackaging = formulationCost.items.some(i =>
-      ['bottle', 'cap', 'label', 'packaging'].includes(i.material_category)
-    );
+    const recipeHasPackaging = formulationCost.items.some(hasPackagingRole);
     if (recipeHasPackaging && packagingItems.length > 0) {
       throw new ProductionValidationError("Incohérence : la formule contient déjà des articles d'emballage alors que le produit a des emballages spécifiques configurés (risque de double décompte).");
     }
@@ -357,7 +361,7 @@ export function calculateBatchRequirements(
 
     // Recipe chemistry items
     const chemistryItems = packagingItems.length > 0
-      ? formulationCost.items.filter(i => !['bottle', 'cap', 'label', 'packaging'].includes(i.material_category))
+      ? formulationCost.items.filter(i => !hasPackagingRole(i))
       : formulationCost.items;
 
     for (const item of chemistryItems) {
