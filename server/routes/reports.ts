@@ -75,8 +75,8 @@ reportsRouter.get('/sales-by-customer', requireAdmin, (req: Request, res: Respon
         SELECT 
           sale_id,
           SUM(total_refunded) as total_refunded,
-          SUM(ROUND(total_refunded / 1.19, 3)) as refunded_ht,
-          SUM(total_refunded - ROUND(total_refunded / 1.19, 3)) as refunded_tva,
+          SUM(refunded_ht) as refunded_ht,
+          SUM(refunded_tva) as refunded_tva,
           SUM(cash_refunded) as cash_refunded,
           SUM(wallet_refunded) as wallet_refunded,
           SUM(credit_reduced) as credit_reduced
@@ -214,8 +214,8 @@ reportsRouter.get('/sales-by-register', requireAdmin, (req: Request, res: Respon
         SELECT 
           sale_id,
           SUM(total_refunded) as total_refunded,
-          SUM(ROUND(total_refunded / 1.19, 3)) as refunded_ht,
-          SUM(total_refunded - ROUND(total_refunded / 1.19, 3)) as refunded_tva,
+          SUM(refunded_ht) as refunded_ht,
+          SUM(refunded_tva) as refunded_tva,
           SUM(cash_refunded) as cash_refunded,
           SUM(wallet_refunded) as wallet_refunded,
           SUM(credit_reduced) as credit_reduced
