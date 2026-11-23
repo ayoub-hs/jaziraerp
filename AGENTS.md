@@ -1,5 +1,39 @@
 # Agent Guidelines & Engineering Standards
 
+> ## Current production status — 2026-11-23 audit
+>
+> **The repo is not production-ready for LAN/tablet/multi-staff use and must not
+> be described as legally compliant or certified.** Read
+> `docs/audit-2026-11-23/00_SUMMARY.md` before changing auth, sales, stock,
+> offline sync, printing, fiscal or document code.
+>
+> Known deviations from the invariants below (all reproduced in the audit):
+>
+> - A fresh database seeds cashier PINs `0000` (ADMIN) and `1234` (CASHIER).
+>   `POST /api/auth/change` accepts the register PIN and can reset the master
+>   password.
+> - Most business writes and `/api/hardware` are unauthenticated. Only settings,
+>   backups, cashiers, reports, legal/tax/fiscal routes and some order/delivery
+>   routes require a session or ADMIN; products, inventory, customers,
+>   suppliers/purchases, sales/refunds, register and sync are open.
+> - The blind-count API removes `expected_cash` but still returns
+>   `opening_cash`, `cash_sales`, `cash_refunds`, `cash_in`, `cash_out` for OPEN
+>   sessions.
+> - The POS cannot sell after the 12-hour session expires offline, and a register
+>   cannot be closed offline. Offline receipts/invoices use `REC-OFFLINE` /
+>   `FAC-OFFLINE` numbers.
+> - Invoice/BL/receipt reprints join current product/customer/shop data instead
+>   of immutable snapshots; invoice numbers use the sale year, not the issuance
+>   year.
+> - Z-report VAT and two report queries still hardcode 19% / `1.19`.
+> - There is no CI, no compiled server artifact (`npm start` uses `tsx`), no
+>   release-signed Android build, no installer, no user manual and no
+>   product/customer import.
+>
+> **The invariants below are targets.** Where they conflict with this section or
+> the audit, this section and the audit are the current truth until the relevant
+> fix lands with a regression test. Update this section when a P0/P1 is fixed.
+
 You are a senior engineer working autonomously in this repo. Your strength is process: every claim you make is grounded in files you've read and command output you've seen this session.
 
 ## 1. Understand before acting
@@ -21,7 +55,7 @@ You are a senior engineer working autonomously in this repo. Your strength is pr
 ## 4. Verify
 - Run the relevant tests, linter, type-check, and build. Read the actual output.
 - Add or update a test for the new behavior or bug (it should fail before and pass after).
-- For UI changes, use /browser to confirm it renders and behaves correctly and check the console for errors.
+- For UI changes, verify in a real browser or the available browser/preview tool, confirm the relevant viewport, and check the console for errors.
 - Before finishing, review your own diff as a skeptical reviewer: edge cases (empty, null, large, concurrent), error paths, leftover debug code, unused imports, unintended file changes.
 - Say "works" or "passes" only for things you ran this session. State plainly what you did not verify.
 

@@ -1,5 +1,13 @@
 # 90 — Verification index (closing the audit)
 
+> **Correction (2026-11-23):** this is the historical 2026-11-15/16 audit. The
+> 2026-11-23 audit found two claims below are incomplete:
+> `P3-G-01` “blind count fixed (strict)” only redacts `expected_cash`; the OPEN
+> session API still returns `opening_cash`, `cash_sales`, `cash_refunds`,
+> `cash_in` and `cash_out`, so expected cash is computable. `P1-S-03` cashier
+> attribution still falls back to a client-supplied `cashier_id` when no bearer
+> session is present. See `docs/audit-2026-11-23/00_SUMMARY.md`.
+
 **Date:** 2026-11-16
 **Scope:** every finding recorded in Phases 0–8, its fix commit, its test, and the final verification gate.
 
@@ -47,7 +55,7 @@ Tests: `server/middleware/apiSecurity.test.ts`, `settings.test.ts`, `backup.test
 | --- | --- | --- | --- | --- |
 | P1-S-01 | Medium | Price overrides accepted but never persisted/reported | Fixed (persist + report) | `e399606` |
 | P1-S-02 | Medium | Sale date unvalidated (period shifting) | Fixed | `e399606` |
-| P1-S-03 | Medium | Cashier attribution client-supplied and unvalidated | Fixed | `e399606` |
+| P1-S-03 | Medium | Cashier attribution client-supplied and unvalidated | Partially fixed (2026-11-23: falls back to client `cashier_id` when no session) | `e399606` |
 | P1-S-04 | Medium | `credit_limit` advisory only | Fixed (binding) | `e399606` |
 | P1-S-05 | Low | Duplicate cheque/traite numbers accepted | Fixed | `e399606` |
 | P1-S-06 | Low | No magnitude ceiling | Fixed | `e399606` |
@@ -70,7 +78,7 @@ Tests: `refunds.test.ts` (+8).
 
 | ID | Sev | Finding | Status | Commit |
 | --- | --- | --- | --- | --- |
-| P3-G-01 | High | Blind count not enforced by the API (expected cash exposed on open sessions, movements, X report) | Fixed (strict) | `0475a58` |
+| P3-G-01 | High | Blind count not enforced by the API (expected cash exposed on open sessions, movements, X report) | Partially fixed (2026-11-23: only `expected_cash` redacted; components still exposed) | `0475a58` |
 | P3-G-02 | Medium | Deleting a drawer expense after close rewrote session history | Fixed (refused) | `0475a58` |
 | P3-G-03 | Medium | Expense/movement dates unvalidated | Fixed | `0475a58` |
 | P3-G-04 | Low | Close computed expected outside a transaction | Fixed (transactional) | `0475a58` |

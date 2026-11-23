@@ -5,15 +5,39 @@ runbook covers deployment, backup/restore, updates, rollback and the checks to
 run before go-live. It does **not** replace the accountant/lawyer sign-off in
 `docs/compliance/tn-2026-legal-register.md`.
 
+> ## Current status — 2026-11-23 audit
+>
+> **Do not call an install production-ready or legally compliant yet.**
+> The 2026-11-23 audit found five stop-ship issues: seeded cashier PINs
+> `0000`/`1234`, a register PIN that can reset the master password,
+> unauthenticated money/hardware APIs, a blind-count API that exposes the
+> expected-cash inputs, and an offline POS that stops after the 12-hour session
+> and cannot close a register offline.
+>
+> Full evidence and fixes: `docs/audit-2026-11-23/00_SUMMARY.md`.
+>
+> **Safe operating mode until the P0 fixes land:** one owner-operated PC,
+> `HOST=127.0.0.1`, no LAN/tailnet exposure, no external clients, no official
+> invoice/TEJ filing claim. See §3 for the seeded-cashier mitigation and §10 for
+> the full limitation list.
+
 ## 1. Host prerequisites
 
-- Linux x64 (or the shop PC), Node.js 22 LTS, npm, build tools for
-  `better-sqlite3` (`python3`, `make`, `g++`).
+- Linux x64 (the current deployment scripts assume Linux), Node.js 22 LTS, npm,
+  and build tools for `better-sqlite3` (`python3`, `make`, `g++`). A Windows
+  server is not supported by the current systemd/hardware scripts.
+- `npm start` runs `tsx server/index.ts`; `tsx` is a **devDependency**. Install
+  with full `npm ci`, not `npm ci --omit=dev`.
 - A local disk with enough free space for the database plus at least two full
   backups.
 - Timezone `Africa/Tunis` for business-date numbering and reports.
-- Bound to loopback by default. Expose it on the LAN/tailnet deliberately
-  (`HOST=0.0.0.0` plus a firewall rule), never directly to the internet.
+- Bound to loopback by default. **Do not expose it on the LAN/tailnet until the
+  P0 authentication fixes land** (see §10). The current API does not authenticate
+  most business writes or the hardware endpoints. If you must expose it, use a
+  private tunnel and a device you control, and understand that every reachable
+  peer is effectively an administrator.
+- No TLS is terminated by this app. A reverse proxy/Tailscale is required for
+  HTTPS; plain HTTP on a shop LAN exposes bearer tokens and customer data.
 
 Recommended environment:
 
@@ -32,6 +56,8 @@ different origin. Same-origin requests and the Capacitor
 
 ## 2. Install / build
 
+The commands below assume `DATABASE_PATH` and `BACKUP_DIR` from §1 are exported.
+
 ```bash
 cd /opt/jazira-erp
 git fetch origin
@@ -39,11 +65,15 @@ git checkout master
 git pull --ff-only
 npm ci
 npm run build
-npm run ops:preflight
+npm run ops:preflight -- --db "${DATABASE_PATH:?set DATABASE_PATH}" --backups "${BACKUP_DIR:?set BACKUP_DIR}"
 ```
 
 The build writes `dist/` and `dist/build-id.txt`. The server serves `dist/` and
 the API from the same process.
+
+`npm ci` installs the dev dependencies because `npm start` uses `tsx`.
+`npm run build` builds only the client; the server is executed from source.
+There is no compiled server artifact and no CI pipeline yet.
 
 ### systemd unit
 
@@ -65,6 +95,7 @@ Environment=NODE_ENV=production
 Environment=HOST=127.0.0.1
 Environment=PORT=3000
 Environment=DATABASE_PATH=/var/lib/jazira-erp/erp.sqlite
+Environment=BACKUP_DIR=/var/backups/jazira
 Environment=TZ=Africa/Tunis
 ExecStart=/usr/bin/npm start
 Restart=on-failure
@@ -80,22 +111,48 @@ Keep `WorkingDirectory` at the repo root: `BackupService` writes to
 `cwd/backups` unless `BACKUP_DIR` is set, and `getRequiredTables()` reads
 `server/db/schema.sql` from the same root.
 
-## 3. First-run setup
+## 3. First-run setup and the seeded-cashier mitigation
 
-1. Open the app, create the master password and PIN. There are no default
-   production credentials. Setup returns an ADMIN session, so the next step can
-   be completed from a LAN client or the server host.
-2. Complete the business preset and enabled modules. Module onboarding always
+1. Open the app on the server host and create the master password and global
+   register PIN. Use a master password of at least 12 characters even though the
+   current form accepts 4. Setup returns an ADMIN session.
+2. **Immediately remove the seeded cashiers.** The current bootstrap creates
+   `Administrateur` (role ADMIN, PIN `0000`) and `Caissier Principal` (role
+   CASHIER, PIN `1234`). Until they are changed or deactivated, anyone who can
+   reach the API can log in as ADMIN with `0000`. In **Caissiers**, change the
+   ADMIN PIN and change or deactivate the seeded cashier. Do not delete every
+   cashier: an empty table is re-seeded with the known PINs on the next start.
+3. Complete the business preset and enabled modules. Module onboarding always
    requires an ADMIN session; an existing install can use the in-wizard
    administrator login. `inventory` is core and cannot be disabled.
-3. In **Paramètres → Fiscalité**, enter the shop legal profile, VAT/FODEC/
+4. In **Paramètres → Fiscalité**, enter the shop legal profile, VAT/FODEC/
    timbre components and default sale/purchase profiles. All values start as
    `DRAFT`; do not mark them `VERIFIED` before the register is signed.
-4. Enter opening stock through a purchase or an inventory adjustment dated in
+5. Enter opening stock through a purchase or an inventory adjustment dated in
    an open period.
-5. Create cashier profiles and PINs; test the identity gate and a sale in a
-   test session.
-6. Confirm `GET /api/health` returns `{"status":"ok"}`.
+6. Create the real cashier profiles and PINs; test the identity gate and a sale
+   in a test session.
+7. Confirm `GET /api/health` returns `{"status":"ok"}`.
+
+API alternative for step 2 (requires `jq` and the master password):
+
+```bash
+TOKEN=$(curl -sS -X POST http://127.0.0.1:3000/api/auth/session \
+  -H 'Content-Type: application/json' \
+  -d '{"master_password":"YOUR_MASTER_PASSWORD"}' | jq -r .token)
+
+curl -sS -X PUT http://127.0.0.1:3000/api/cashiers/cashier-admin \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"pin":"NEW_PRIVATE_ADMIN_PIN","master_password":"YOUR_MASTER_PASSWORD"}'
+
+curl -sS -X PUT http://127.0.0.1:3000/api/cashiers/cashier-1 \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"pin":"NEW_PRIVATE_CASHIER_PIN","master_password":"YOUR_MASTER_PASSWORD"}'
+```
+
+Verify that `POST /api/auth/session {"pin":"0000"}` and
+`POST /api/auth/session {"pin":"1234"}` both return `401` before you let anyone
+else use the install.
 
 ## 4. Preflight and backup drill
 
@@ -113,11 +170,9 @@ a throwaway path, runs the normal schema/migration init on the copy, then
 checks integrity, foreign keys, current tables/columns and core row counts. It
 never restores over the live file.
 
-Expected result for a ready install:
-
-```text
-13 contrôles · 0 échec(s) · 0 avertissement(s)
-```
+Expected result for a ready install: `0 échec(s)` and `0 avertissement(s)`.
+The check count can grow as new migrations are added; read the failure line, not
+the total.
 
 A `WARN` for authentication or modules means the install is not finished, not
 that the backup is bad. A `FAIL` means stop and fix the host/database.
@@ -209,21 +264,41 @@ only mounted for the interactive desktop user.
   issued document.
 - **Audit:** admin writes and fiscal actions append to the hash-chained
   `audit_log`. Do not truncate it; anchor the head hash in the backup records.
+- **Offline:** checkout works while the browser has cached data and the server
+  is reachable at least once every 12 hours. A register cannot be closed offline;
+  keep the session open until the server is reachable. Offline receipts are
+  provisional (`REC-OFFLINE-…`); do not issue an A4 invoice offline.
+- **Blind count:** the UI hides the theoretical cash, but the current API still
+  returns the components (`opening_cash`, `cash_sales`, `cash_refunds`,
+  `cash_in`, `cash_out`). A technical cashier can compute the expected amount.
+  Treat the blind count as a UI control, not a security boundary, until the
+  audit fix lands (see §10).
 
 ## 6. Update / rollback
 
 Update:
 
 ```bash
+# On the staging/build machine: run the release gate first.
 cd /opt/jazira-erp
-npm run ops:preflight
-git fetch origin && git pull --ff-only
 npm ci
+npx tsc -b
+npm test
+npx playwright install chromium   # once per machine
+npm run test:e2e                  # isolated ports 3002/5176
+npm run build
+npm run ops:preflight
+# Then deploy the verified tree to the shop PC and run:
+cd /opt/jazira-erp
+npm ci                  # full install; tsx is a devDependency
 npm run build
 npm run ops:preflight
 sudo systemctl restart jazira-erp
 curl -fsS http://127.0.0.1:3000/api/health
 ```
+
+There is no CI pipeline in the repository yet. Run the full gate manually on
+every release candidate and record the results.
 
 Then smoke-test: login, open a register, one sale, one refund/avoir, purchase
 list, TEJ tab, fiscal periods. Check the browser console for errors.
@@ -240,8 +315,11 @@ Rollback:
 ## 7. Monitoring and logs
 
 - Health: `GET /api/health` every minute from the host or a tailnet monitor.
-  `GET /api/health/ready` adds DB writability, backup age and disk checks;
-  `503` means DB/disk critical.
+  `GET /api/health/ready` adds DB reachability, directory write access, backup
+  age and disk checks; `503` means DB/disk critical. It does **not** perform a
+  database write or `PRAGMA quick_check`, so a read-only or partially corrupt
+  database can still report `db: ok`; run `npm run ops:preflight` for a real
+  integrity check.
 - Disk: alert at 20% free; SQLite needs room for WAL, backups and the
   pre-restore snapshot.
 - Backup age: the newest file in `backups/` must be < 24h old; the startup check
@@ -270,30 +348,100 @@ Rollback:
 
 ## 8. Security checklist
 
-- [ ] Server bound to loopback or a private tailnet; no public port.
-- [ ] OS firewall allows only the shop LAN/VPN and the reverse proxy.
-- [ ] `DATABASE_PATH` and `backups/` owned by the service user, mode `600`/`700`.
-- [ ] Master password and cashier PINs set; no default credentials.
-- [ ] Admin session tokens are short-lived and revoked on restore.
+- [ ] Server bound to `127.0.0.1`. Do **not** expose LAN/tailnet until the P0
+      authentication fixes in `docs/audit-2026-11-23/00_SUMMARY.md` land.
+- [ ] Seeded cashiers `Administrateur` (`0000`) and `Caissier Principal` (`1234`)
+      have been changed or deactivated; both default PINs return `401`.
+- [ ] Master password is at least 12 characters and is not stored in a browser
+      profile, shell history or shared document.
+- [ ] `DATABASE_PATH` and `backups/` are owned by the service user, mode
+      `600`/`700`.
+- [ ] Admin/cashier sessions are understood to be 12h sliding bearer tokens in
+      `localStorage`; there is no idle auto-lock yet.
 - [ ] `ALLOWED_ORIGINS` lists only the real UI origin.
-- [ ] Backups copied off the shop PC and access-controlled.
+- [ ] Backups are copied off the shop PC and access-controlled.
+- [ ] No untrusted device can reach the server while a cash drawer or printer is
+      attached: the hardware endpoints are currently unauthenticated.
 - [ ] The legal register sign-off and TEJ portal acceptance are recorded before
       any official filing claim.
 
 ## 9. Go-live gate
 
-Do not call the install production-compliant until all of these are true:
+Do not call the install production-ready or production-compliant until all of
+these are true.
+
+### 9.1 Safety and correctness (P0 from the 2026-11-23 audit)
+
+- [ ] Fresh install no longer seeds `0000`/`1234`; the first ADMIN cashier is
+      created from setup or created explicitly.
+- [ ] The register PIN can no longer reset the master password; changing the
+      master requires an ADMIN session and the current master.
+- [ ] Every business write and the hardware endpoints require an authenticated
+      session (or the install is explicitly loopback-only and documented as
+      single-owner).
+- [ ] The blind-count API no longer returns the cash components for an OPEN
+      session.
+- [ ] A POS can sell after 12h offline and a register can be closed offline (or
+      the limitation is accepted in writing for the pilot).
+
+### 9.2 Legal and accounting
 
 - [ ] Accountant/lawyer signed the legal register rows and questionnaire.
 - [ ] Tax values are `VERIFIED` and the first VAT/withholding returns reconcile.
 - [ ] A TEJ sandbox/production upload was accepted; the declaration is marked
       `Acceptée` with the portal reference.
+- [ ] Invoice/ticket/BL/avoir legal mentions are configured and the retention
+      period is signed.
+- [ ] Invoice/BL/product/customer/shop identity snapshots are fixed so a reprint
+      is reproducible.
+- [ ] Z-report and VAT/customer/register reports use the frozen tax breakdowns,
+      not a hardcoded 19%/1.19.
+- [ ] A TEJ/certification (NACEF) and TTN e-invoicing decision is recorded.
+
+### 9.3 Operations
+
 - [ ] `npm run ops:preflight` passes on a copy of the production DB.
-- [ ] Full restore drill passed on a staging copy.
+- [ ] Full restore drill passed on a staging copy, with all register sessions
+      closed.
 - [ ] Golden ticket, facture, BL, avoir and TEJ files are archived.
+- [ ] `npm ci`, `npx tsc -b`, `npm test`, `npm run test:e2e` and `npm run build`
+      are green on the exact release tree.
+- [ ] The shop PC installs from a verified build, not an uncommitted working
+      tree.
 - [ ] Cashiers and admin are trained on the identity gate, refunds/avoirs,
-      month close and backup restore.
+      month close, offline limits and backup restore.
 - [ ] A rollback path to the previous process/commit is documented and tested.
 
 Until then the system may be used for a controlled pilot with `DRAFT` tax
 values, but it must not file VAT/TEJ or be represented as legally certified.
+
+## 10. Known limitations — safe operating mode (2026-11-23)
+
+These are reproduced from `docs/audit-2026-11-23/00_SUMMARY.md`. They are
+documentation-accurate as of this date; remove a limitation only when its fix
+lands and a verification test is added.
+
+| Area | Limitation | Safe workaround / decision |
+|---|---|---|
+| Bootstrap | Fresh DB seeds ADMIN PIN `0000` and cashier PIN `1234` | Change/deactivate both immediately (§3); keep loopback |
+| Auth | Register PIN can reset the master password | Keep the server loopback; do not share the register PIN |
+| Authorization | Most money APIs and hardware are unauthenticated | Loopback only; no untrusted LAN/tailnet |
+| Blind count | API returns `opening_cash`, `cash_sales`, `cash_refunds`, `cash_in`, `cash_out` for OPEN sessions | Treat as UI-only; restrict API access |
+| Offline | Session expires after 12h; no offline close | Keep the server reachable; keep session open until close |
+| Offline documents | Receipts print `REC-OFFLINE-…`; invoices print `FAC-OFFLINE-…` | Do not issue A4 invoices offline; reprint after sync |
+| Sync | A completed offline sale can be rejected by current tax/credit/payment/cashier rules | Resolve in the review queue; no edit/void/force action exists |
+| Legal documents | Invoice/BL/receipt reprints join current product/customer/shop data | Preserve the original sale data; fix snapshots before legal reliance |
+| Numbering | Invoice year comes from the sale date, not the issuance date | Check year-boundary invoices manually |
+| Tax reports | Z report uses 19%; two report queries use 1.19 | Use the VAT return/draft and frozen breakdowns; fix before filing |
+| Credits | Cashier can create a refund/avoir but legal credit-note reads are ADMIN-only | Have an ADMIN print the avoir |
+| Drawer | Current code records wallet top-ups/debt payments only in the customer ledger: POS cash is missing from Z, back-office cash has no source/link. | Target: POS cash → register `CASH_IN`; back-office cash → money records only (separate owner cashbook); non-cash → money only. Until implemented, record cash manually and do not put back-office cash in the drawer. |
+| Instruments | A bounced cheque/traite does not reopen a receivable | Manual customer debt entry; treat cash-flow as engagements |
+| Packaging | Double-count guard recognizes English category names only | Use English `bottle`/`cap`/`label`/`packaging` categories until fixed |
+| Approvals | No manager approval for price overrides, discounts, cash refunds, wallet top-ups | Owner-operated only; review the override report |
+| Backups | Off-machine copy is optional; restore can run with open sessions | Configure USB/NAS, enable Z copy; close sessions before restore |
+| CI/release | No CI; server runs via `tsx`; Android is debug-signed | Run the manual gate; do not distribute the debug APK |
+| Legal | Legal register unsigned; TEJ/TTN/certification open | Pilot only; no official filing/compliance claim |
+
+The audit also lists the exact code locations and remediation tests. Do not
+weaken a limitation in this table without adding the corresponding regression
+test first.

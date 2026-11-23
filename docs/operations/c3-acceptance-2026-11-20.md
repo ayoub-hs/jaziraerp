@@ -1,5 +1,10 @@
 # C3 acceptance — modular product hardening
 
+> **Historical acceptance, not a production go-live sign-off (2026-11-23).**
+> The current status and stop-ship list are in
+> `docs/audit-2026-11-23/00_SUMMARY.md`. Modular hardening is not evidence that
+> the auth default, blind-count or offline limits are closed.
+
 **Date:** 2026-11-20
 
 ## Per-install preset/module model

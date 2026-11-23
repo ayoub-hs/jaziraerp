@@ -1,5 +1,12 @@
 # Deployment artifacts
 
+> **Current status (2026-11-23):** do not expose this server on a LAN/tailnet or
+> represent it as legally compliant yet. A fresh database seeds known cashier
+> PINs, most business APIs and the hardware endpoints are unauthenticated, and
+> the offline session/close limits are open. See
+> `docs/audit-2026-11-23/00_SUMMARY.md`. Keep `HOST=127.0.0.1` until the P0 fixes
+> land.
+
 These files are templates. Edit users and paths for the host before installing.
 
 ## systemd
@@ -18,6 +25,8 @@ The unit expects:
 - database at `/var/lib/jazira-erp/erp.sqlite`
 - backups at `/var/backups/jazira` (`BACKUP_DIR` is honored by `BackupService`)
 - `dist/` built with `npm run build`
+- **full `npm ci`**, including dev dependencies: `npm start` runs the server with
+  `tsx`, which is a devDependency. `npm ci --omit=dev` will break the service.
 
 Create the directories and permissions once:
 

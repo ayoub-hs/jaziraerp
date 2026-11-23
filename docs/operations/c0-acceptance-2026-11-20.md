@@ -1,5 +1,11 @@
 # C0 acceptance — 2026-11-20
 
+> **Historical acceptance, not a production go-live sign-off (2026-11-23).**
+> The current status and stop-ship list are in
+> `docs/audit-2026-11-23/00_SUMMARY.md`. This file records the engineering
+> acceptance run for B8/Phase B; legal sign-off, TEJ acceptance and the current
+> P0 findings remain open.
+
 **Scope:** close the engineering part of B8 / Phase B before go-live.
 
 ## Completed

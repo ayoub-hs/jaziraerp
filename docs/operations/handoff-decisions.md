@@ -1,5 +1,11 @@
 # Handoff decisions — 2026-11-21
 
+> **Status (2026-11-23):** these remain the agreed product direction. The
+> 2026-11-23 audit found that the offline session/close limits, blind-count API,
+> invoice/BL snapshots, invoice-year numbering and Z-report tax are not yet
+> implemented as the documents describe. See
+> `docs/audit-2026-11-23/00_SUMMARY.md` before treating any item as delivered.
+
 These decisions supersede the implementation details in older plan documents.
 They apply to the single-install ERP handoff to a third-party shop.
 

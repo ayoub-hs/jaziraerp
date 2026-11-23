@@ -1,5 +1,12 @@
 # ERP Spec — Al Jazira SHSP
 
+> **Implementation note (2026-11-23):** this is the original scope document and
+> is kept for history. The current code has ADMIN/CASHIER sessions, cashier
+> identity gates, modules/presets, legal documents, TEJ, fiscal periods and
+> offline sync beyond this spec. Its “single user / no roles / no credit limits”
+> assumptions are no longer true. For current status and limitations, read
+> `README.md` and `docs/audit-2026-11-23/00_SUMMARY.md`.
+
 **Users:** Single user (owner-operated). No roles/permissions system needed — one login is enough.
 **Deployment:** Web app, self-hosted on own server. Accessed remotely via VPN over cellular data.
 **Platforms:** Must run on Linux (backoffice/countertop) and Android (mobile register + product management), with hardware access for barcode scanning, printing (thermal receipt printer + A4 invoice printer — two distinct printer types), and a cash drawer.

@@ -1,5 +1,11 @@
 # Modular ERP — UX/UI & Production Readiness Audit
 
+> **Correction (2026-11-23):** this audit is historical. The 2026-11-23 audit
+> supersedes its production-readiness conclusion and corrects one security claim
+> below: a clean install does seed known cashier PINs (`0000`/`1234`), and the
+> blind-count API still exposes the components needed to compute expected cash.
+> See `docs/audit-2026-11-23/00_SUMMARY.md`.
+
 > **Post-fix status (2026-11-21):** every finding below has a remediation commit.
 > See `20_FIX_LOG.md` and `30_FINAL_VERIFICATION.md`. The findings and verdict
 > in this file describe the pre-fix audit snapshot.
@@ -265,7 +271,7 @@ A transient `/api/containers` failure can make the POS show stale products/price
 - **Server-side module contract:** empty selection is core-only; missing/invalid fails closed after explicit configuration; planned/unknown ids are rejected; TEJ is compliance-locked when `withholding_agent=1`; presets round-trip.
 - **Write gates:** every shipped non-UI module has a mount guard; `online_ordering` is now `WRITES`; TEJ export is `POST` only; core-only write attempts return `403 MODULE_DISABLED`; all historical GETs return `200`.
 - **UI gating that now works:** online orders nav/deep link, delivery zones, bookshop copy/print and mobile buttons, F6/F7 hotkeys, module settings auto-save serialization, preset provenance, fail-closed cache handling.
-- **Security/roles:** admin-gated legal reads/reports, admin-gated settings/backups, origin/lock guards, no-store API responses, no default production credentials **on a clean install** (the legacy `configured_hash` auto-heal is M-04b).
+- **Security/roles:** admin-gated legal reads/reports, admin-gated settings/backups, origin/lock guards, no-store API responses. **Corrected 2026-11-23:** the claim “no default production credentials on a clean install” is false — a fresh DB seeds `0000`/`1234`; see `docs/audit-2026-11-23/00_SUMMARY.md`.
 - **Print/currency invariants:** printable classes are present on receipt, A4 invoice, delivery note, statement, preparation slip, barcode sheet, Z-report, credit note, purchase return and TEJ certificate; `formatMoney`/TND 3-decimal paths are unchanged in the audited surface.
 - **Branding:** no user-visible “Al Jazira” fallback remains outside internal storage keys; `shared/branding.ts` is the fallback source. The internal Dexie database name is intentionally retained.
 
