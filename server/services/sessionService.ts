@@ -22,7 +22,17 @@ export interface AuthContext {
 }
 
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+/**
+ * A cashier device is often offline. A 7-day sliding session is the interim
+ * device credential until the dedicated revocable device-token flow lands; the
+ * ADMIN/master session stays at 12h.
+ */
+export const CASHIER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const SLIDING_REFRESH_MS = 5 * 60 * 1000;
+
+function ttlForRole(role: SessionRole): number {
+  return role === 'CASHIER' ? CASHIER_SESSION_TTL_MS : SESSION_TTL_MS;
+}
 
 export function hashSessionToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -35,12 +45,13 @@ export function createSession(
     role: SessionRole;
     user_agent?: string | null;
     ip?: string | null;
+    ttl_ms?: number;
   },
   db = getDb()
 ): { token: string; session: AuthSession } {
   const token = crypto.randomBytes(32).toString('hex');
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
+  const expiresAt = new Date(now.getTime() + (input.ttl_ms ?? ttlForRole(input.role))).toISOString();
   const id = crypto.randomUUID();
 
   db.prepare(`
@@ -97,7 +108,7 @@ export function findSessionByToken(token: string, db = getDb()): AuthSession | n
   // Sliding expiry, but only write when the session has been idle for a while.
   const lastSeen = new Date(row.last_seen_at).getTime();
   if (!Number.isFinite(lastSeen) || now - lastSeen > SLIDING_REFRESH_MS) {
-    const nextExpiry = new Date(now + SESSION_TTL_MS).toISOString();
+    const nextExpiry = new Date(now + ttlForRole(row.role)).toISOString();
     db.prepare("UPDATE auth_sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?")
       .run(new Date(now).toISOString(), nextExpiry, row.id);
     return { ...row, last_seen_at: new Date(now).toISOString(), expires_at: nextExpiry };
