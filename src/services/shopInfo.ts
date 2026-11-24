@@ -29,6 +29,7 @@ export interface ShopInfo {
   document_retention_note?: string;
   enabled_modules?: string;
   enabled_payment_methods?: string;
+  pos_price_approval_enabled?: string;
 }
 
 const STORAGE_KEY = 'aljazira_shop_info';
@@ -57,7 +58,8 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   invoice_legal_mentions: '',
   delivery_note_legal_mentions: '',
   enabled_modules: '',
-  enabled_payment_methods: JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS)
+  enabled_payment_methods: JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS),
+  pos_price_approval_enabled: '0'
 };
 
 const shopInfoListeners = new Set<(info: ShopInfo) => void>();
@@ -103,7 +105,8 @@ export function getShopInfo(): ShopInfo {
           invoice_legal_mentions: parsed.invoice_legal_mentions ?? '',
           delivery_note_legal_mentions: parsed.delivery_note_legal_mentions ?? '',
           enabled_modules: parsed.enabled_modules ?? '',
-          enabled_payment_methods: parsed.enabled_payment_methods ?? JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS)
+          enabled_payment_methods: parsed.enabled_payment_methods ?? JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS),
+          pos_price_approval_enabled: parsed.pos_price_approval_enabled ?? '0'
         };
       }
     } catch {
@@ -142,7 +145,8 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     invoice_legal_mentions: info.invoice_legal_mentions !== undefined ? info.invoice_legal_mentions : current.invoice_legal_mentions,
     delivery_note_legal_mentions: info.delivery_note_legal_mentions !== undefined ? info.delivery_note_legal_mentions : current.delivery_note_legal_mentions,
     enabled_modules: info.enabled_modules !== undefined ? info.enabled_modules : current.enabled_modules,
-    enabled_payment_methods: info.enabled_payment_methods !== undefined ? info.enabled_payment_methods : current.enabled_payment_methods
+    enabled_payment_methods: info.enabled_payment_methods !== undefined ? info.enabled_payment_methods : current.enabled_payment_methods,
+    pos_price_approval_enabled: info.pos_price_approval_enabled !== undefined ? info.pos_price_approval_enabled : current.pos_price_approval_enabled
   };
 
   if (typeof localStorage !== 'undefined') {
@@ -194,6 +198,17 @@ export async function fetchShopInfo(): Promise<ShopInfo> {
     if (res.ok) {
       const data = await res.json();
       setCachedShopInfo(data);
+      try {
+        const generalRes = await fetch('/api/settings');
+        if (generalRes.ok) {
+          const general = await generalRes.json();
+          setCachedShopInfo({
+            pos_price_approval_enabled: general.pos_price_approval_enabled === '1' ? '1' : '0'
+          });
+        }
+      } catch {
+        // The cached approval setting remains in force offline.
+      }
       return getShopInfo();
     }
   } catch (err) {

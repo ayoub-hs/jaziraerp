@@ -66,6 +66,7 @@ export function getDb(customPath?: string): DatabaseType {
   };
   ensureColumn('raw_materials', 'active', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('raw_materials', 'packaging_role', 'TEXT');
+  ensureColumn('commercial_paper', 'debt_ticket_id', 'TEXT REFERENCES customer_debt_tickets(id) ON DELETE SET NULL');
   ensureColumn('inventory_adjustments', 'reversal_of_id', 'TEXT REFERENCES inventory_adjustments(id)');
   ensureColumn('inventory_adjustments', 'reversed_at', 'TEXT');
   ensureColumn('inventory_adjustments', 'reversed_by', 'TEXT');

@@ -262,6 +262,14 @@ describe('Cart Utilities', () => {
 
       const resCredit = validateSplitPayment(20.000, 10.000, 0, 10.000, null);
       expect(resCredit.valid).toBe(false);
+
+      const resCheck = validateSplitPayment(20.000, 10.000, 0, 0, null, { checkPaid: 10 });
+      expect(resCheck.valid).toBe(false);
+      expect(resCheck.error).toContain('chèque');
+
+      const resTraite = validateSplitPayment(20.000, 10.000, 0, 0, null, { traitePaid: 10 });
+      expect(resTraite.valid).toBe(false);
+      expect(resTraite.error).toContain('traite');
     });
 
     it('calculates accurate change due on cash overpayment', () => {

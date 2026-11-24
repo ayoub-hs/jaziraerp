@@ -62,7 +62,7 @@ describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
     resetTestDb();
   });
 
-  it('R-01 counts every tender as money in and splits purchases and expenses', async () => {
+  it('R-01 counts cash/card/transfer at sale and instruments at clearance', async () => {
     seed();
     const session = await request(app).post('/api/register/open').send({ counter_name: 'Countertop', opening_cash: 0 });
 
@@ -93,15 +93,15 @@ describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
     const flow = await request(app).get('/api/accounting/cash-flow');
     expect(flow.status).toBe(200);
 
-    expect(flow.body.basis).toBe('ALL_TENDERS');
-    expect(flow.body.money_in.sales_total).toBe(100);
+    expect(flow.body.basis).toBe('CASH_AND_CLEARED_INSTRUMENTS');
+    expect(flow.body.money_in.sales_total).toBe(50);
     expect(flow.body.money_in.sales_cash).toBe(20);
-    expect(flow.body.money_in.sales_check).toBe(30);
+    expect(flow.body.money_in.sales_check).toBe(0);
     expect(flow.body.money_in.sales_card).toBe(10);
-    expect(flow.body.money_in.sales_traite).toBe(20);
+    expect(flow.body.money_in.sales_traite).toBe(0);
     expect(flow.body.money_in.sales_transfer).toBe(20);
     expect(flow.body.money_in.customer_debt_repayments).toBe(50);
-    expect(flow.body.money_in.total_in).toBe(150);
+    expect(flow.body.money_in.total_in).toBe(100);
 
     expect(flow.body.money_out.paid_purchases).toBe(40);
     expect(flow.body.money_out.purchases_by_method).toEqual(
@@ -112,7 +112,7 @@ describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
       expect.arrayContaining([expect.objectContaining({ source: 'BANK_OTHER', total: 15 })])
     );
     expect(flow.body.money_out.total_out).toBe(55);
-    expect(flow.body.net_cash_flow).toBe(95);
+    expect(flow.body.net_cash_flow).toBe(45);
   });
 
   it('R-02 enforces the paper lifecycle, duplicates and idempotency', async () => {

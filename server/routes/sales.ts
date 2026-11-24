@@ -549,7 +549,9 @@ salesRouter.post('/', (req: Request, res: Response) => {
     transfer_reference = null,
     transfer_bank = null,
     cashier_id = null,
-    cashier_name = null
+    cashier_name = null,
+    device_id = null,
+    receipt_number = null
   } = req.body;
 
   const rawSessionId = directSessionId || register_session_id || null;
@@ -618,7 +620,14 @@ salesRouter.post('/', (req: Request, res: Response) => {
       transfer_bank,
       cashier_id: effectiveCashierId,
       cashier_name: effectiveCashierName,
+      device_id,
+      receipt_number,
       request_id: requestId
+    }, {
+      actorRole: auth?.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
+      actorName: auth?.cashier_name,
+      actorSessionId: auth?.session_id,
+      actorCashierId: auth?.cashier_id
     });
     res.status(201).json(result);
   } catch (err: any) {
@@ -769,15 +778,18 @@ export function computeRefundCapacities(db: any, sale: any): RefundCapacities {
   }
 
   // Value actually received for this sale across every tender, plus debt paid
-  // against its ticket after the sale. Refunds are capped by money received,
-  // not by the cash portion: a cheque/card/traite/transfer sale is refundable
-  // too (paid back in cash unless the operator chooses store credit).
+  // against its ticket after the sale. Cheque/traite count only once the bank
+  // clears them: until then the amount is still a customer receivable.
+  const clearedPaperRow: any = db.prepare(`
+    SELECT COALESCE(SUM(amount), 0) as cleared
+    FROM commercial_paper
+    WHERE sale_id = ? AND direction = 'RECEIVED' AND status = 'ENCAISSE'
+  `).get(sale.id);
   const actualPaid = round3(
     (Number(sale.cash_paid) || 0) +
     (Number(sale.wallet_paid) || 0) +
-    (Number(sale.check_paid) || 0) +
+    (Number(clearedPaperRow?.cleared) || 0) +
     (Number(sale.card_paid) || 0) +
-    (Number(sale.traite_paid) || 0) +
     (Number(sale.transfer_paid) || 0) +
     debtPaidOnTicket
   );

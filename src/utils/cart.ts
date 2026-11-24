@@ -330,6 +330,11 @@ export function validateSplitPayment(
     return { valid: false, error: 'Cannot issue credit ticket for anonymous customer', changeDue: 0 };
   }
 
+  // Cheque/traite are customer receivables until the bank clears them.
+  if (check > 0 && !customer) {
+    return { valid: false, error: 'Un chèque nécessite obligatoirement la sélection d\'un client identifié.', changeDue: 0 };
+  }
+
   // Traite payment validation: requires named customer (B2B rule)
   if (traite > 0 && !customer) {
     return { valid: false, error: 'Une traite nécessite obligatoirement la sélection d\'un client identifié (B2B).', changeDue: 0 };

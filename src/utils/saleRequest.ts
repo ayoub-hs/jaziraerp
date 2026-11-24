@@ -61,6 +61,7 @@ export function buildSaleRequestPayload({
       description: item.name,
       quantity: item.quantity,
       unit_price: item.unit_price,
+      price_overridden: Boolean(item.price_overridden),
       pack_multiplier: item.pack_multiplier || 1,
       is_quick_add: Boolean(item.is_quick_add),
       discount_amount: item.discount_amount || 0,

@@ -949,6 +949,7 @@ CREATE TABLE IF NOT EXISTS commercial_paper (
     purchase_id TEXT REFERENCES purchases(id) ON DELETE SET NULL,
     customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
     supplier_id TEXT REFERENCES suppliers(id) ON DELETE SET NULL,
+    debt_ticket_id TEXT REFERENCES customer_debt_tickets(id) ON DELETE SET NULL,
     notes TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL

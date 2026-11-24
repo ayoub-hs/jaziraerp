@@ -244,38 +244,82 @@ accountingRouter.get('/cash-flow', (req: Request, res: Response) => {
     }
   }
 
-  // --- MONEY IN (all tenders: the shop records cheques, cards, traites and
-  // transfers, so a cash-only inflow understates every non-cash day) ---
-  // 1. Sales by tender. Wallet and credit are excluded: wallet money entered
-  // through a top-up (counted below) and credit was never received.
+  // Instruments are money only when the bank clears them, so their date is
+  // the clearance date, not the sale date.
+  let paperDateFilter = '';
+  const paperParams: any[] = [];
+  if (start_date && end_date) {
+    const s = String(start_date);
+    const e = String(end_date);
+    if (isFilterDay(s) && isFilterDay(e)) {
+      paperDateFilter = ` AND clearance_date >= ? AND clearance_date <= ?`;
+      paperParams.push(s, e);
+    } else {
+      paperDateFilter = ` AND date(clearance_date) BETWEEN date(?) AND date(?)`;
+      paperParams.push(s, e);
+    }
+  } else if (start_date) {
+    const s = String(start_date);
+    if (isFilterDay(s)) {
+      paperDateFilter = ` AND clearance_date >= ?`;
+      paperParams.push(s);
+    } else {
+      paperDateFilter = ` AND date(clearance_date) >= date(?)`;
+      paperParams.push(s);
+    }
+  } else if (end_date) {
+    const e = String(end_date);
+    if (isFilterDay(e)) {
+      paperDateFilter = ` AND clearance_date <= ?`;
+      paperParams.push(e);
+    } else {
+      paperDateFilter = ` AND date(clearance_date) <= date(?)`;
+      paperParams.push(e);
+    }
+  }
+
+  // --- MONEY IN (cash/card/transfer at sale, instruments at clearance) ---
+  // 1. Sales by tender. Cheque/traite are excluded here and counted when the
+  // bank clears the paper. Wallet and credit were never received at checkout.
   const salesRow: any = db.prepare(`
     SELECT
       COALESCE(SUM(cash_paid), 0) as cash,
-      COALESCE(SUM(check_paid), 0) as cheque,
       COALESCE(SUM(card_paid), 0) as card,
-      COALESCE(SUM(traite_paid), 0) as traite,
       COALESCE(SUM(transfer_paid), 0) as transfer
     FROM sales
     WHERE 1=1 ${dateFilter}
   `).get(...params);
   const salesCashIn = round3(salesRow?.cash || 0);
-  const salesCheckIn = round3(salesRow?.cheque || 0);
   const salesCardIn = round3(salesRow?.card || 0);
-  const salesTraiteIn = round3(salesRow?.traite || 0);
   const salesTransferIn = round3(salesRow?.transfer || 0);
-  const salesTotalIn = round3(salesCashIn + salesCheckIn + salesCardIn + salesTraiteIn + salesTransferIn);
 
-  // 2. Customer debt repayments, with a method breakdown
+  // 1b. Customer instruments are money in only at ENCAISSE.
+  const clearedPapersRow: any = db.prepare(`
+    SELECT
+      COALESCE(SUM(CASE WHEN type = 'CHEQUE' THEN amount ELSE 0 END), 0) as cheque,
+      COALESCE(SUM(CASE WHEN type = 'TRAITE' THEN amount ELSE 0 END), 0) as traite
+    FROM commercial_paper
+    WHERE direction = 'RECEIVED' AND status = 'ENCAISSE'
+      AND clearance_date IS NOT NULL ${paperDateFilter}
+  `).get(...paperParams);
+  const salesCheckIn = round3(clearedPapersRow?.cheque || 0);
+  const salesTraiteIn = round3(clearedPapersRow?.traite || 0);
+  const salesTotalIn = round3(
+    salesCashIn + salesCheckIn + salesCardIn + salesTraiteIn + salesTransferIn
+  );
+
+  // 2. Customer debt repayments, with a method breakdown. Instrument
+  // settlements are excluded here because they are counted above at clearance.
   const custPaymentsRow: any = db.prepare(`
     SELECT COALESCE(SUM(amount), 0) as total
     FROM customer_payments
-    WHERE 1=1 ${dateFilter}
+    WHERE COALESCE(channel, 'BACKOFFICE') != 'INSTRUMENT' ${dateFilter}
   `).get(...params);
   const debtPaymentsIn = round3(custPaymentsRow?.total || 0);
   const debtPaymentsByMethod: any[] = db.prepare(`
     SELECT COALESCE(payment_method, 'Cash') as method, ROUND(SUM(amount), 3) as total
     FROM customer_payments
-    WHERE 1=1 ${dateFilter}
+    WHERE COALESCE(channel, 'BACKOFFICE') != 'INSTRUMENT' ${dateFilter}
     GROUP BY COALESCE(payment_method, 'Cash')
     ORDER BY total DESC
   `).all(...params);
@@ -341,7 +385,7 @@ accountingRouter.get('/cash-flow', (req: Request, res: Response) => {
   const netCashFlow = round3(totalMoneyIn - totalMoneyOut);
 
   res.json({
-    basis: 'ALL_TENDERS',
+    basis: 'CASH_AND_CLEARED_INSTRUMENTS',
     total_inflow: totalMoneyIn,
     total_outflow: totalMoneyOut,
     money_in: {

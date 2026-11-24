@@ -934,6 +934,11 @@ clientOrdersRouter.post('/:id/convert', requireSession, (req: Request, res: Resp
         cash_tendered: cashTendered,
         wallet_paid: walletPaid,
         credit_amount: creditAmount
+      }, {
+        actorRole: req.auth?.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
+        actorName: req.auth?.cashier_name,
+        actorSessionId: req.auth?.session_id,
+        actorCashierId: req.auth?.cashier_id
       });
 
       // C. Generate Delivery Note (BL-YYYYMMDD-XXXX) with collision retry

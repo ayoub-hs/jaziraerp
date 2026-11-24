@@ -70,6 +70,11 @@ export interface PendingSyncItem {
   needs_review?: boolean;
 }
 
+export interface LocalReceiptCounter {
+  key: string;
+  next_seq: number;
+}
+
 export interface LocalProductFamily {
   id: string;
   name: string;
@@ -88,6 +93,7 @@ export class AppClientDatabase extends Dexie {
   active_session!: Table<LocalActiveSession, string>;
   pending_sync_queue!: Table<PendingSyncItem, number>;
   product_families!: Table<LocalProductFamily, string>;
+  receipt_counter!: Table<LocalReceiptCounter, string>;
 
   constructor() {
     super('AlJaziraERP_ClientDB');
@@ -103,6 +109,10 @@ export class AppClientDatabase extends Dexie {
 
     this.version(2).stores({
       product_families: 'id, name, category'
+    });
+
+    this.version(3).stores({
+      receipt_counter: 'key'
     });
   }
 }

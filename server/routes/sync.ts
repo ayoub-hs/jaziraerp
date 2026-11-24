@@ -237,13 +237,19 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
               transfer_bank: payload.transfer_bank,
               cashier_id: payload.cashier_id || null,
               synced_from_client_id: temp_client_id || null,
-              tax_snapshot: payload.tax_snapshot || null
+              tax_snapshot: payload.tax_snapshot || null,
+              device_id: payload.device_id || null,
+              receipt_number: payload.receipt_number || null
             },
             {
               mode: 'SYNC',
               allowMissingSession: true,
               allowClosedSession: true,
-              shopName
+              shopName,
+              actorRole: req.auth?.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
+              actorName: req.auth?.cashier_name,
+              actorSessionId: req.auth?.session_id,
+              actorCashierId: req.auth?.cashier_id
             }
           );
 

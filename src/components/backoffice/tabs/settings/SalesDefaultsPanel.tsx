@@ -9,6 +9,7 @@ const selectShop = (info: ShopInfo) => ({
   default_retail_markup_percent: info.default_retail_markup_percent || '',
   default_wholesale_markup_percent: info.default_wholesale_markup_percent || '',
   pos_delivery_enabled: '',
+  pos_price_approval_enabled: '',
   default_delivery_fee: '',
   service_price_copy_bw: '',
   service_price_copy_color: '',
@@ -20,6 +21,7 @@ const selectShop = (info: ShopInfo) => ({
 
 const selectGeneral = (general: Record<string, string>) => ({
   pos_delivery_enabled: general.pos_delivery_enabled || '0',
+  pos_price_approval_enabled: general.pos_price_approval_enabled || '0',
   default_delivery_fee: general.default_delivery_fee || '',
   service_price_copy_bw: general.service_price_copy_bw || '',
   service_price_copy_color: general.service_price_copy_color || '',
@@ -57,6 +59,7 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
       },
       {
         pos_delivery_enabled: form.pos_delivery_enabled === '1' ? '1' : '0',
+        pos_price_approval_enabled: form.pos_price_approval_enabled === '1' ? '1' : '0',
         default_delivery_fee: form.default_delivery_fee,
         service_price_copy_bw: form.service_price_copy_bw,
         service_price_copy_color: form.service_price_copy_color,
@@ -136,6 +139,23 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
         <p className="text-pos-badge text-on-surface-variant/70">
           Tarifs par défaut configurés pour le module de caisse, copies, reliures et livraisons.
         </p>
+
+        <label className="flex items-start gap-2.5 rounded-xl border border-surface-container-highest/60 bg-surface-container-high/50 p-3 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={form.pos_price_approval_enabled === '1'}
+            onChange={e => update('pos_price_approval_enabled', e.target.checked ? '1' : '0')}
+            disabled={isLoading || isSaving}
+            className="mt-0.5 w-4 h-4 rounded border-surface-container-highest text-primary focus:ring-primary accent-primary cursor-pointer"
+          />
+          <span>
+            <span className="block text-xs font-bold text-on-surface">Approbation des prix et remises</span>
+            <span className="block text-pos-badge text-on-surface-variant/70 mt-0.5">
+              Si activé, une remise ou un prix modifié par un caissier exige un administrateur.
+              Désactivé par défaut.
+            </span>
+          </span>
+        </label>
 
         <label className="flex items-start gap-2.5 rounded-xl border border-surface-container-highest/60 bg-surface-container-high/50 p-3 cursor-pointer select-none">
           <input

@@ -9,6 +9,7 @@ import { completeRequest } from '../services/idempotencyService.js';
 import { businessDateISO, normalizeFilterDay } from '../utils/businessDate.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { settleClearedCustomerPaper } from '../services/commercialPaperSettlement.js';
 
 export const commercialPaperRouter = Router();
 
@@ -360,34 +361,47 @@ commercialPaperRouter.put('/:id/status', (req: Request, res: Response) => {
       throw err;
     }
 
-    db.prepare(`
-      UPDATE commercial_paper
-      SET status = ?,
-          deposit_date = ?,
-          deposit_bank = ?,
-          clearance_date = ?,
-          notes = COALESCE(?, notes),
-          updated_at = ?
-      WHERE id = ?
-    `).run(
-      status,
-      resolvedDepositDate,
-      resolvedDepositBank,
-      resolvedClearanceDate,
-      notes !== undefined ? notes : null,
-      now,
-      req.params.id
-    );
+    let updated: any = null;
+    let settlement: any = null;
+    const transitionTx = db.transaction(() => {
+      db.prepare(`
+        UPDATE commercial_paper
+        SET status = ?,
+            deposit_date = ?,
+            deposit_bank = ?,
+            clearance_date = ?,
+            notes = COALESCE(?, notes),
+            updated_at = ?
+        WHERE id = ?
+      `).run(
+        status,
+        resolvedDepositDate,
+        resolvedDepositBank,
+        resolvedClearanceDate,
+        notes !== undefined ? notes : null,
+        now,
+        req.params.id
+      );
 
-    const updated = db.prepare('SELECT * FROM commercial_paper WHERE id = ?').get(req.params.id);
+      updated = db.prepare('SELECT * FROM commercial_paper WHERE id = ?').get(req.params.id);
+
+      // Clearing a customer paper settles the receivable created at sale time.
+      // A bounce or cancellation never removes that debt.
+      if (status === 'ENCAISSE') {
+        settlement = settleClearedCustomerPaper(db, updated);
+      }
+    });
+    transitionTx();
+
     writeAudit(db, actorFromContext(req.auth), {
       action: 'COMMERCIAL_PAPER_STATUS_CHANGED',
       entity_type: 'COMMERCIAL_PAPER',
       entity_id: String(req.params.id),
       before: existing,
-      after: updated
+      after: updated,
+      metadata: settlement ? { debt_settlement: settlement } : undefined
     });
-    res.json(updated);
+    res.json(settlement ? { ...updated, debt_settlement: settlement } : updated);
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Erreur lors de la mise à jour du statut de l\'effet.' });
   }

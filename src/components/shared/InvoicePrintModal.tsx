@@ -94,7 +94,7 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
 
           setSale({
             id: p.temp_client_id || id,
-            receipt_number: 'REC-OFFLINE-' + id.slice(5, 13).toUpperCase(),
+            receipt_number: p.receipt_number || 'REC-OFFLINE-' + id.slice(5, 13).toUpperCase(),
             invoice_number: null,
             date: p.date || pending.created_at || new Date().toISOString(),
             customer_name: p.customer_name || 'Passager',

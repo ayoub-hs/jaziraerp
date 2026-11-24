@@ -80,9 +80,20 @@ function getShopDocumentSnapshot(db: any, nameOverride?: string | null): ShopDoc
   };
 }
 
-export function generateReceiptNumber(db: any): string {
+export function normalizeDeviceId(value: unknown): string | null {
+  if (value === undefined || value === null || value === '') return null;
+  const normalized = String(value).trim().toUpperCase();
+  return /^[A-Z0-9]{4,12}$/.test(normalized) ? normalized : null;
+}
+
+/**
+ * Receipt numbers are scoped per device so an offline device can keep issuing
+ * the same sequence and the server can accept it on sync without collisions.
+ */
+export function generateReceiptNumber(db: any, deviceId?: string | null): string {
   const dateStr = businessDateKey();
-  const prefix = `REC-${dateStr}-`;
+  const device = normalizeDeviceId(deviceId);
+  const prefix = device ? `REC-${device}-${dateStr}-` : `REC-${dateStr}-`;
   const maxRow: any = db.prepare(`
     SELECT MAX(CAST(SUBSTR(receipt_number, ?) AS INTEGER)) as max_seq
     FROM sales
@@ -210,6 +221,10 @@ export interface CreateSaleInput {
   synced_from_client_id?: string | null;
   /** Frozen per-line tax data captured by the POS before going offline. */
   tax_snapshot?: SaleTaxSnapshot | null;
+  /** Stable browser/device id used for a receipt sequence. */
+  device_id?: string | null;
+  /** Client-reserved receipt number (offline or online per-device sequence). */
+  receipt_number?: string | null;
 }
 
 export interface CreateSaleOptions {
@@ -222,6 +237,11 @@ export interface CreateSaleOptions {
   allowClosedSession?: boolean;
   shopName?: string;
   paperNoteSuffix?: string;
+  /** Role of the authenticated actor, for approval rules and audit. */
+  actorRole?: 'ADMIN' | 'CASHIER';
+  actorName?: string | null;
+  actorSessionId?: string | null;
+  actorCashierId?: string | null;
 }
 
 export interface CreateSaleResult {
@@ -636,6 +656,21 @@ export function createSale(
   }
 
   const globalDiscount = round3(Number(total_discount) || 0);
+  const priceApprovalRow: any = db
+    .prepare("SELECT value FROM settings WHERE key = 'pos_price_approval_enabled'")
+    .get();
+  const priceApprovalEnabled = priceApprovalRow?.value === '1';
+  const overrideItems = processedItems.filter(item =>
+    Boolean(item.overridden) || round3(Number(item.discount_amount) || 0) > 0
+  );
+  const hasPriceOverride = overrideItems.length > 0 || globalDiscount > 0;
+  const priceApproved = options.actorRole === 'ADMIN';
+  if (priceApprovalEnabled && hasPriceOverride && !priceApproved && options.mode !== 'SYNC') {
+    throw new SaleError(403, {
+      error: 'Un remise ou une modification de prix requiert l’approbation d’un administrateur.',
+      code: 'APPROVAL_REQUIRED'
+    });
+  }
   let taxSummary: SaleTaxSummary;
   if (syncMode && input.tax_snapshot) {
     taxSummary = buildTaxSummaryFromSnapshot(db, input.tax_snapshot, processedItems, globalDiscount);
@@ -722,9 +757,11 @@ export function createSale(
     throw new SaleError(400, { error: 'Credit sale (unpaid balance) requires selecting a customer' });
   }
 
-  // 4b. Validate Traite portion (requires customer B2B account)
-  if (traiteAmount > 0 && !customer) {
-    throw new SaleError(400, { error: "Une traite nécessite obligatoirement la sélection d'un compte client (B2B)." });
+  // 4b. Cheque/traite are customer receivables until the paper is cleared.
+  if ((traiteAmount > 0 || checkAmount > 0) && !customer) {
+    throw new SaleError(400, {
+      error: "Un chèque ou une traite nécessite obligatoirement la sélection d'un compte client."
+    });
   }
 
   // 4c. Credit ceiling: open tickets + this sale must stay within the limit.
@@ -748,8 +785,16 @@ export function createSale(
   const openCashDrawer = cashAmount > 0; // Drawer kicks ONLY if sale includes cash
 
   const saleId = crypto.randomUUID();
-  let receiptNumber = generateReceiptNumber(db);
+  const deviceId = normalizeDeviceId(input.device_id);
+  const requestedReceipt = input.receipt_number ? String(input.receipt_number).trim().toUpperCase() : '';
+  const requestedReceiptValid = requestedReceipt !== ''
+    && new RegExp(`^REC-${deviceId ? `${deviceId}-` : ''}\\d{8}-\\d{4,6}$`).test(requestedReceipt)
+    && !db.prepare('SELECT 1 FROM sales WHERE receipt_number = ?').get(requestedReceipt);
+  let receiptNumber = requestedReceiptValid
+    ? requestedReceipt
+    : generateReceiptNumber(db, deviceId);
   let createdTicket: any = null;
+  const createdPaperIds: string[] = [];
   const containerLoansCreated: any[] = [];
   const negativeStockItems: NegativeStockItem[] = [];
 
@@ -964,6 +1009,8 @@ export function createSale(
       const bankName = check_bank ? String(check_bank).trim() : 'Banque';
       const drawerName = customer?.name || 'Client';
       const words = amountToFrenchWordsTND(checkAmount, { checkFormatting: true });
+      const paperId = crypto.randomUUID();
+      createdPaperIds.push(paperId);
       db.prepare(`
         INSERT INTO commercial_paper (
           id, paper_number, type, direction, bank_name, agency,
@@ -971,9 +1018,9 @@ export function createSale(
           due_date, status, deposit_date, deposit_bank, clearance_date,
           sale_id, purchase_id, customer_id, supplier_id, notes,
           created_at, updated_at
-        ) VALUES (?, ?, 'CHEQUE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, NULL, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement vente comptoir', ?, ?)
+        ) VALUES (?, ?, 'CHEQUE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, NULL, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement vente comptoir — créance jusqu''à encaissement', ?, ?)
       `).run(
-        crypto.randomUUID(),
+        paperId,
         paperNum,
         bankName,
         checkAmount,
@@ -1000,6 +1047,8 @@ export function createSale(
       const bankName = traite_bank ? String(traite_bank).trim() : 'Banque';
       const drawerName = customer?.name || 'Client';
       const words = amountToFrenchWordsTND(traiteAmount, { checkFormatting: true });
+      const paperId = crypto.randomUUID();
+      createdPaperIds.push(paperId);
       db.prepare(`
         INSERT INTO commercial_paper (
           id, paper_number, type, direction, bank_name, agency,
@@ -1007,9 +1056,9 @@ export function createSale(
           due_date, status, deposit_date, deposit_bank, clearance_date,
           sale_id, purchase_id, customer_id, supplier_id, notes,
           created_at, updated_at
-        ) VALUES (?, ?, 'TRAITE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, ?, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement traite vente comptoir', ?, ?)
+        ) VALUES (?, ?, 'TRAITE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, ?, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement traite vente comptoir — créance jusqu''à encaissement', ?, ?)
       `).run(
-        crypto.randomUUID(),
+        paperId,
         paperNum,
         bankName,
         traiteAmount,
@@ -1095,8 +1144,10 @@ export function createSale(
       );
     }
 
-    // E. Create Open Debt Ticket if credit used
-    if (creditAmount > 0 && customer_id) {
+    // E. Credit, cheque and traite are a customer receivable until paid or
+    // cleared. One ticket per sale keeps refunds and statements coherent.
+    const unpaidAmount = round3(creditAmount + checkAmount + traiteAmount);
+    if (unpaidAmount > 0 && customer_id) {
       const ticketId = crypto.randomUUID();
       const ticketNumber = generateTicketNumber(db);
 
@@ -1111,19 +1162,24 @@ export function createSale(
         customer_id,
         saleId,
         date,
-        creditAmount,
-        creditAmount,
+        unpaidAmount,
+        unpaidAmount,
         now,
         now
       );
+
+      if (createdPaperIds.length > 0) {
+        const linkPaper = db.prepare('UPDATE commercial_paper SET debt_ticket_id = ? WHERE id = ?');
+        for (const paperId of createdPaperIds) linkPaper.run(ticketId, paperId);
+      }
 
       createdTicket = {
         id: ticketId,
         ticket_number: ticketNumber,
         customer_id,
         sale_id: saleId,
-        total_amount: creditAmount,
-        remaining_amount: creditAmount,
+        total_amount: unpaidAmount,
+        remaining_amount: unpaidAmount,
         status: 'UNPAID'
       };
     }
@@ -1181,6 +1237,37 @@ export function createSale(
           }
         }
       }
+    }
+
+    // F2. Price overrides and discounts keep an explicit actor trail even
+    // when the shop has not enabled approval.
+    if (hasPriceOverride) {
+      writeAudit(
+        db,
+        {
+          session_id: options.actorSessionId ?? session?.id ?? null,
+          cashier_id: options.actorCashierId ?? resolvedCashierId,
+          cashier_name: options.actorName || resolvedCashierName || 'Système',
+          role: priceApproved ? 'ADMIN' : 'CASHIER'
+        },
+        {
+          action: 'SALE_PRICE_OVERRIDE',
+          entity_type: 'SALE',
+          entity_id: saleId,
+          metadata: {
+            receipt_number: receiptNumber,
+            approval_enabled: priceApprovalEnabled,
+            approved: priceApproved,
+            global_discount: globalDiscount,
+            items: overrideItems.map(item => ({
+              product_id: item.product_id,
+              unit_price: item.unit_price,
+              catalog_unit_price: item.catalog_unit_price,
+              discount_amount: item.discount_amount
+            }))
+          }
+        }
+      );
     }
 
     // G. A sale that takes a SKU negative is recorded in the hash-chained
@@ -1255,7 +1342,7 @@ export function createSale(
         throw new SaleError(400, { error: err.message.replace('INSUFFICIENT_WALLET: ', '') });
       }
       if (isUniqueViolation(err) && attempt < 2) {
-        receiptNumber = generateReceiptNumber(db);
+        receiptNumber = generateReceiptNumber(db, deviceId);
         // Tx aborted, but JS-side collectors may hold partial entries: reset.
         createdTicket = null;
         containerLoansCreated.length = 0;

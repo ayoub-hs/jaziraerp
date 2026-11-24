@@ -179,6 +179,7 @@ describe('Sales hardening (Phase 1)', () => {
   it('S-05 rejects a cheque number already recorded', async () => {
     seedFixtures();
     const body = saleBody({
+      customer_id: 'cust-h',
       cash_paid: 0,
       check_paid: 10,
       check_number: 'CHQ-UNIQUE-1',

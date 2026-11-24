@@ -8,7 +8,8 @@ export interface CustomerPaymentInput {
   customerId: string;
   amount: number;
   paymentMethod: string;
-  channel?: 'POS' | 'BACKOFFICE';
+  channel?: 'POS' | 'BACKOFFICE' | 'INSTRUMENT';
+  preferredTicketId?: string | null;
   registerSessionId?: string | null;
   notes?: string;
   date?: string;
@@ -21,7 +22,7 @@ export interface AllocationResult {
   amount_paid: number;
   amount_allocated: number;
   overpayment_wallet_credit: number;
-  channel: 'POS' | 'BACKOFFICE';
+  channel: 'POS' | 'BACKOFFICE' | 'INSTRUMENT';
   register_session_id: string | null;
   cash_movement_id: string | null;
   tickets_affected: {
@@ -52,7 +53,8 @@ export function allocateCustomerPayment(
     throw new Error(`Customer not found: ${input.customerId}`);
   }
 
-  const channel: 'POS' | 'BACKOFFICE' = input.channel === 'POS' ? 'POS' : 'BACKOFFICE';
+  const channel: 'POS' | 'BACKOFFICE' | 'INSTRUMENT' =
+    input.channel === 'POS' ? 'POS' : input.channel === 'INSTRUMENT' ? 'INSTRUMENT' : 'BACKOFFICE';
   const paymentMethod = String(input.paymentMethod || 'Cash').trim() || 'Cash';
   const isPosCash = channel === 'POS' && paymentMethod.toUpperCase() === 'CASH';
   let registerSessionId: string | null = null;
@@ -80,6 +82,13 @@ export function allocateCustomerPayment(
     WHERE customer_id = ? AND status IN ('UNPAID', 'PARTIALLY_PAID')
     ORDER BY date ASC, created_at ASC
   `).all(input.customerId);
+  if (input.preferredTicketId) {
+    const preferredIndex = openTickets.findIndex(t => t.id === input.preferredTicketId);
+    if (preferredIndex > 0) {
+      const [preferred] = openTickets.splice(preferredIndex, 1);
+      openTickets.unshift(preferred);
+    }
+  }
 
   let unallocated = amount;
   let cashMovementId: string | null = null;

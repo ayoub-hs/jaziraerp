@@ -1350,18 +1350,23 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         ...over
       });
 
-    it('R-01 refunds a cheque-paid sale in cash and cancels the paper', async () => {
+    it('R-01 refunds an uncleared cheque as a debt reduction and cancels the paper', async () => {
       const sale = await makeSale({
+        customer_id: 'cust-refund-test',
         cash_paid: 0, check_paid: 4, check_number: 'CHQ-AUDIT-R1', check_bank: 'BIAT'
       });
       expect(sale.status).toBe(201);
 
       const refund = await request(app)
         .post(`/api/sales/${sale.body.id}/refund`)
-        .send({ items: sale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })) });
+        .send({
+          items: sale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })),
+          credit_reduced: 4
+        });
 
       expect(refund.status).toBe(201);
-      expect(refund.body.cash_refunded).toBe(4);
+      expect(refund.body.cash_refunded).toBe(0);
+      expect(refund.body.credit_reduced).toBe(4);
       expect(refund.body.total_refunded).toBe(4);
 
       const paper: any = getDb().prepare("SELECT status, notes FROM commercial_paper WHERE sale_id = ?").get(sale.body.id);
@@ -1428,28 +1433,46 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       });
       expect(traite.status).toBe(201);
       const traiteRefund = await request(app).post(`/api/sales/${traite.body.id}/refund`)
-        .send({ items: traite.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })) });
+        .send({
+          items: traite.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })),
+          credit_reduced: 4
+        });
       expect(traiteRefund.status).toBe(201);
-      expect(traiteRefund.body.cash_refunded).toBe(4);
+      expect(traiteRefund.body.cash_refunded).toBe(0);
+      expect(traiteRefund.body.credit_reduced).toBe(4);
 
       const traitePaper: any = getDb().prepare("SELECT status FROM commercial_paper WHERE sale_id = ?").get(traite.body.id);
       expect(traitePaper.status).toBe('ANNULE');
     });
 
-    it('R-01 refunds a walk-in mixed cash + cheque sale fully in cash', async () => {
-      const sale = await makeSale({ cash_paid: 2, cash_tendered: 2, check_paid: 2, check_number: 'CHQ-AUDIT-R2', check_bank: 'BIAT' });
+    it('R-01 refunds a mixed cash + uncleared cheque sale as cash plus debt reduction', async () => {
+      const sale = await makeSale({
+        customer_id: 'cust-refund-test',
+        cash_paid: 2, cash_tendered: 2, check_paid: 2, check_number: 'CHQ-AUDIT-R2', check_bank: 'BIAT'
+      });
       expect(sale.status).toBe(201);
 
       const refund = await request(app).post(`/api/sales/${sale.body.id}/refund`)
-        .send({ items: sale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })) });
+        .send({
+          items: sale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })),
+          cash_refunded: 2,
+          credit_reduced: 2
+        });
       expect(refund.status).toBe(201);
-      expect(refund.body.cash_refunded).toBe(4);
-      expect(refund.body.wallet_refunded).toBe(0);
+      expect(refund.body.cash_refunded).toBe(2);
+      expect(refund.body.credit_reduced).toBe(2);
+      expect(refund.body.total_refunded).toBe(4);
     });
 
-    it('R-04 does not rewrite a deposited cheque when the sale is fully refunded', async () => {
-      const sale = await makeSale({ cash_paid: 0, check_paid: 4, check_number: 'CHQ-AUDIT-R4', check_bank: 'BIAT' });
-      getDb().prepare("UPDATE commercial_paper SET status = 'ENCAISSE' WHERE sale_id = ?").run(sale.body.id);
+    it('R-04 does not rewrite a cleared cheque when the sale is fully refunded', async () => {
+      const sale = await makeSale({
+        customer_id: 'cust-refund-test',
+        cash_paid: 0, check_paid: 4, check_number: 'CHQ-AUDIT-R4', check_bank: 'BIAT'
+      });
+      const paperRow: any = getDb().prepare('SELECT id FROM commercial_paper WHERE sale_id = ?').get(sale.body.id);
+      await request(app).put(`/api/commercial-paper/${paperRow.id}/status`).send({ status: 'DEPOSE', deposit_bank: 'BIAT' });
+      const cleared = await request(app).put(`/api/commercial-paper/${paperRow.id}/status`).send({ status: 'ENCAISSE' });
+      expect(cleared.status).toBe(200);
 
       const refund = await request(app).post(`/api/sales/${sale.body.id}/refund`)
         .send({ items: sale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity })) });
@@ -1462,7 +1485,10 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
     });
 
     it('R-04 keeps a partially refunded cheque live and records the refund on it', async () => {
-      const sale = await makeSale({ cash_paid: 0, check_paid: 4, check_number: 'CHQ-AUDIT-R3', check_bank: 'BIAT' });
+      const sale = await makeSale({
+        customer_id: 'cust-refund-test',
+        cash_paid: 0, check_paid: 4, check_number: 'CHQ-AUDIT-R3', check_bank: 'BIAT'
+      });
       const firstItem = sale.body.items[0];
 
       const refund = await request(app).post(`/api/sales/${sale.body.id}/refund`)

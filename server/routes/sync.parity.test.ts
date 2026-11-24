@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb, unauthenticatedRequest } from '../../tests/testApp.js';
+import { businessDateISO } from '../utils/businessDate.js';
 
 /**
  * Phase 6 hardening (docs/audit-2026-11-15/60_SYNC.md):
@@ -361,6 +362,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
 
     await request(app).post('/api/sales').send({
       session_id: sessionId,
+      customer_id: 'c',
       items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 0,
       check_paid: 10,
@@ -369,6 +371,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     });
     const dup = await flush(saleOp('off-dup', {
       session_id: sessionId,
+      customer_id: 'c',
       items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 0,
       check_paid: 10,
@@ -377,6 +380,34 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     }));
     expect(dup.body.failed).toHaveLength(1);
     expect(dup.body.failed[0].reason).toContain('déjà enregistré');
+  });
+
+  it('Y-10 keeps the device receipt number and the cheque receivable on sync', async () => {
+    seed();
+    const sessionId = await openSession();
+    const day = businessDateISO().replace(/-/g, '');
+    const receipt = `REC-QW12ER-${day}-0003`;
+
+    const res = await flush(saleOp('off-device-receipt', {
+      session_id: sessionId,
+      customer_id: 'c',
+      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      cash_paid: 0,
+      check_paid: 10,
+      check_number: 'CHQ-DEV-1',
+      check_bank: 'BIAT',
+      device_id: 'QW12ER',
+      receipt_number: receipt
+    }));
+    expect(res.body.failed).toHaveLength(0);
+    expect(res.body.reconciled[0].receipt_number).toBe(receipt);
+
+    const sale: any = getDb().prepare('SELECT id, receipt_number FROM sales WHERE receipt_number = ?').get(receipt);
+    expect(sale).toBeTruthy();
+    const ticket: any = getDb().prepare('SELECT total_amount, remaining_amount FROM customer_debt_tickets WHERE sale_id = ?').get(sale.id);
+    expect(ticket).toMatchObject({ total_amount: 10, remaining_amount: 10 });
+    const paper: any = getDb().prepare('SELECT debt_ticket_id FROM commercial_paper WHERE sale_id = ?').get(sale.id);
+    expect(paper.debt_ticket_id).toBeTruthy();
   });
 
   it('golden matrix: the same cart has identical totals, tax and stock online and offline', async () => {

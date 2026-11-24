@@ -11,6 +11,7 @@ import type {
 } from './types/index.js';
 import { syncManager, type SyncState } from './services/syncManager.js';
 import { newRequestId } from './services/idempotency.js';
+import { getDeviceId, reserveReceiptNumber, rememberReceiptNumber } from './services/deviceIdentity.js';
 import { clientDb } from './db/clientDb.js';
 import { Header } from './components/shared/Header.js';
 const DesktopPos = React.lazy(() =>
@@ -37,6 +38,7 @@ import { authService } from './services/authService.js';
 import { fetchShopInfo } from './services/shopInfo.js';
 import { refreshTaxCatalog } from './services/taxCatalog.js';
 import { getCashierSession } from './services/adminSession.js';
+import { getShopInfo } from './services/shopInfo.js';
 import { getServerUrl, isNativeApp } from './services/serverUrl.js';
 import { ServerSetup } from './components/shared/ServerSetup.js';
 import { updateRegisterSessionState } from './utils/keepScreen.js';
@@ -448,8 +450,24 @@ export default function App() {
       throw new Error('La caisse est fermée. Veuillez ouvrir une session de caisse avant de finaliser la vente.');
     }
 
+    const priceApprovalRequired = getShopInfo().pos_price_approval_enabled === '1'
+      && getCashierSession()?.role !== 'ADMIN'
+      && (
+        Number(saleData.total_discount || 0) > 0 ||
+        (Array.isArray(saleData.items) && saleData.items.some((item: any) =>
+          Boolean(item.price_overridden) || Number(item.discount_amount || 0) > 0
+        ))
+      );
+    if (priceApprovalRequired) {
+      throw new Error('Un remise ou une modification de prix requiert l’approbation d’un administrateur.');
+    }
+
     // One key for the online attempt and any offline fallback of this sale.
     const clientRequestId = newRequestId();
+    // The device counter is shared by online and offline sales, so the receipt
+    // sequence never restarts when connectivity drops.
+    const deviceId = getDeviceId();
+    const receiptNumber = await reserveReceiptNumber();
 
     // Add active register session
     const fullPayload = {
@@ -457,7 +475,9 @@ export default function App() {
       session_id: activeSession.id,
       register_session_id: activeSession.id,
       cashier_id: currentCashier?.id || null,
-      client_request_id: clientRequestId
+      client_request_id: clientRequestId,
+      device_id: deviceId,
+      receipt_number: receiptNumber
     };
 
     if (navigator.onLine) {
@@ -474,7 +494,7 @@ export default function App() {
         triggerDrawerIfCash(Number(fullPayload.cash_paid || 0), posLayout);
         return {
           sale_id: tempId,
-          receipt_number: 'REC-OFFLINE-' + tempId.slice(5, 13).toUpperCase()
+          receipt_number: receiptNumber
         };
       }
 
@@ -490,10 +510,11 @@ export default function App() {
       }
 
       const data = await res.json();
+      rememberReceiptNumber(data.receipt_number);
       triggerDrawerIfCash(Number(fullPayload.cash_paid || 0), posLayout);
       return {
         sale_id: data.sale_id || data.id,
-        receipt_number: data.receipt_number,
+        receipt_number: data.receipt_number || receiptNumber,
         negative_stock_items: Array.isArray(data.negative_stock_items) ? data.negative_stock_items : []
       };
     } else {
@@ -502,7 +523,7 @@ export default function App() {
       triggerDrawerIfCash(Number(fullPayload.cash_paid || 0), posLayout);
       return {
         sale_id: tempId,
-        receipt_number: 'REC-OFFLINE-' + tempId.slice(5, 13).toUpperCase()
+        receipt_number: receiptNumber
       };
     }
   };

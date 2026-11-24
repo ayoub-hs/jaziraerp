@@ -13,6 +13,7 @@ const baseShop = {
 
 const generalSettings = {
   pos_delivery_enabled: '0',
+  pos_price_approval_enabled: '0',
   default_delivery_fee: '7.000',
   service_price_copy_bw: '0.100',
   service_price_copy_color: '0.500',
@@ -103,6 +104,26 @@ describe('SalesDefaultsPanel', () => {
     expect(JSON.parse(generalPut[1].body)).toMatchObject({
       pos_delivery_enabled: '1',
       default_delivery_fee: '7.000'
+    });
+  });
+
+  it('saves the price approval toggle', async () => {
+    render(<SalesDefaultsPanel />);
+    await waitFor(() => expect(screen.getByDisplayValue('7.000')).toBeTruthy());
+
+    const approvalToggle = screen.getByRole('checkbox', { name: /Approbation des prix et remises/i });
+    expect((approvalToggle as HTMLInputElement).checked).toBe(false);
+
+    fireEvent.click(approvalToggle);
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => expect(screen.getByText('Tarifs et marges enregistrés.')).toBeTruthy());
+
+    const generalPut = (global.fetch as any).mock.calls.find(([url, opts]: any[]) =>
+      url === '/api/settings' && opts?.method === 'PUT'
+    );
+    expect(JSON.parse(generalPut[1].body)).toMatchObject({
+      pos_price_approval_enabled: '1'
     });
   });
 
