@@ -1361,3 +1361,15 @@ CREATE TABLE IF NOT EXISTS stock_levels (
 );
 
 CREATE INDEX IF NOT EXISTS idx_stock_levels_sku ON stock_levels(sku_id);
+
+-- Catalogue change feed for incremental offline POS sync.
+CREATE TABLE IF NOT EXISTS catalog_changes (
+    rev INTEGER PRIMARY KEY AUTOINCREMENT,
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    op TEXT NOT NULL CHECK (op IN ('UPSERT', 'DELETE')),
+    payload_json TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_catalog_changes_entity ON catalog_changes(entity_type, entity_id);

@@ -109,6 +109,32 @@ describe('catalogue v2 — product model and SKU', () => {
     expect(rebuilt.body.differences).toEqual([]);
   });
 
+  it('serves bootstrap and incremental change feed with tombstones', async () => {
+    const created = await request(app).post('/api/catalog-v2/products').send(simplePayload);
+    const bootstrap = await request(app).get('/api/catalog-v2/bootstrap');
+    expect(bootstrap.status).toBe(200);
+    expect(bootstrap.body.rev).toBeGreaterThan(0);
+    expect(bootstrap.body.products.some((p: any) => p.id === created.body.id)).toBe(true);
+
+    const before = await request(app).get('/api/catalog-v2/changes?since=0');
+    expect(before.body.changes[0].op).toBe('UPSERT');
+    const rev = before.body.rev;
+
+    await request(app).post('/api/catalog-v2/bulk-price/apply').send({
+      sku_ids: [created.body.skus[0].id],
+      retail_price: 4,
+      reason: 'Feed test'
+    });
+    const afterPrice = await request(app).get(`/api/catalog-v2/changes?since=${rev}`);
+    expect(afterPrice.body.changes).toHaveLength(1);
+    expect(afterPrice.body.changes[0].entity_type).toBe('PRODUCT_MODEL');
+
+    const deactivated = await request(app).post(`/api/catalog-v2/products/${created.body.id}/deactivate`).send({});
+    expect(deactivated.status).toBe(200);
+    const afterDelete = await request(app).get(`/api/catalog-v2/changes?since=${afterPrice.body.rev}`);
+    expect(afterDelete.body.changes[0].op).toBe('DELETE');
+  });
+
   it('previews and applies a bulk price update with history', async () => {
     const created = await request(app).post('/api/catalog-v2/products').send(simplePayload);
     const skuId = created.body.skus[0].id;

@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { generateBarcode } from '../utils/barcode.js';
 import { round3 } from '../utils/money.js';
+import { recordCatalogChange } from './catalogChangeService.js';
 
 export class CatalogV2Error extends Error {
   status: number;
@@ -372,7 +373,7 @@ export function listProductModels(db: any, filters: { search?: string; active?: 
   if (filters.active !== 'all') {
     where.push('pm.active = 1');
   }
-  const limit = Math.max(1, Math.min(200, Number(filters.limit) || 100));
+  const limit = Math.max(1, Math.min(10000, Number(filters.limit) || 100));
   const offset = Math.max(0, Number(filters.offset) || 0);
   const rows = db.prepare(`
     SELECT pm.id FROM product_models pm
@@ -451,7 +452,9 @@ export function createProductModel(db: any, input: any): Row {
     }
   });
   tx();
-  return getProductModel(db, model.id);
+  const created = getProductModel(db, model.id);
+  recordCatalogChange(db, 'PRODUCT_MODEL', model.id, 'UPSERT', created);
+  return created;
 }
 
 export function duplicateProductModel(db: any, id: string, input: any = {}): Row {
@@ -533,7 +536,9 @@ export function duplicateProductModel(db: any, id: string, input: any = {}): Row
     }
   });
   tx();
-  return getProductModel(db, newId);
+  const created = getProductModel(db, newId);
+  recordCatalogChange(db, 'PRODUCT_MODEL', newId, 'UPSERT', created);
+  return created;
 }
 
 export function duplicateSku(db: any, id: string, input: any = {}): Row {
@@ -615,12 +620,14 @@ export function applyBulkPrices(db: any, input: any, actor: string) {
   const batchId = crypto.randomUUID();
   const now = new Date().toISOString();
   const changed: any[] = [];
+  const modelIds = new Set<string>();
   const tx = db.transaction(() => {
     db.prepare('INSERT INTO price_update_batches (id, reason, actor, created_at) VALUES (?, ?, ?, ?)')
       .run(batchId, text(input.reason) || null, actor, now);
     for (const id of ids) {
-      const sku: any = db.prepare('SELECT id, code, retail_price, wholesale_price FROM skus WHERE id = ?').get(id);
+      const sku: any = db.prepare('SELECT id, code, retail_price, wholesale_price, product_model_id FROM skus WHERE id = ?').get(id);
       if (!sku) throw new CatalogV2Error(404, `SKU introuvable : ${id}.`);
+      modelIds.add(sku.product_model_id);
       if (retail !== undefined && retail !== sku.retail_price) {
         db.prepare('INSERT INTO sku_price_history (id, sku_id, field, old_value, new_value, batch_id, reason, changed_by, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
           .run(crypto.randomUUID(), id, 'RETAIL', sku.retail_price, retail, batchId, text(input.reason) || null, actor, now);
@@ -640,5 +647,8 @@ export function applyBulkPrices(db: any, input: any, actor: string) {
     }
   });
   tx();
+  for (const modelId of modelIds) {
+    recordCatalogChange(db, 'PRODUCT_MODEL', modelId, 'UPSERT', getProductModel(db, modelId));
+  }
   return { batch_id: batchId, count: changed.length, skus: changed };
 }

@@ -4,6 +4,7 @@ import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { CatalogV2SaleError, createCatalogV2Sale } from '../services/catalogV2SaleService.js';
 import { getSkuStock, recordStockMove, rebuildStockLevels, StockError } from '../services/stockLedgerService.js';
+import { getCatalogChanges, recordCatalogChange } from '../services/catalogChangeService.js';
 import {
   CatalogV2Error,
   applyBulkPrices,
@@ -26,6 +27,27 @@ function fail(res: Response, err: any): void {
   }
   res.status(400).json({ error: err?.message || 'Erreur catalogue.' });
 }
+
+catalogV2Router.get('/bootstrap', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const rev: any = db.prepare('SELECT COALESCE(MAX(rev), 0) AS rev FROM catalog_changes').get();
+    res.json({
+      rev: Number(rev?.rev || 0),
+      products: listProductModels(db, { active: '1', limit: 10000 })
+    });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.get('/changes', (req: Request, res: Response) => {
+  try {
+    res.json(getCatalogChanges(getDb(), Number(req.query.since) || 0));
+  } catch (err) {
+    fail(res, err);
+  }
+});
 
 catalogV2Router.get('/products', (req: Request, res: Response) => {
   try {
@@ -146,6 +168,51 @@ catalogV2Router.post('/products', requireAdmin, (req: Request, res: Response) =>
       after: created
     });
     res.status(201).json(created);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/products/:id/deactivate', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const model: any = db.prepare('SELECT id, name FROM product_models WHERE id = ?').get(req.params.id);
+    if (!model) {
+      res.status(404).json({ error: 'Produit introuvable.' });
+      return;
+    }
+    db.prepare('UPDATE product_models SET active = 0, updated_at = ? WHERE id = ?')
+      .run(new Date().toISOString(), model.id);
+    recordCatalogChange(db, 'PRODUCT_MODEL', model.id, 'DELETE', { id: model.id, name: model.name });
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'CATALOG_PRODUCT_DEACTIVATED',
+      entity_type: 'PRODUCT_MODEL',
+      entity_id: model.id
+    });
+    res.json({ success: true, id: model.id, active: 0 });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/products/:id/activate', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const model: any = db.prepare('SELECT id FROM product_models WHERE id = ?').get(req.params.id);
+    if (!model) {
+      res.status(404).json({ error: 'Produit introuvable.' });
+      return;
+    }
+    db.prepare('UPDATE product_models SET active = 1, updated_at = ? WHERE id = ?')
+      .run(new Date().toISOString(), model.id);
+    const product = getProductModel(db, model.id);
+    recordCatalogChange(db, 'PRODUCT_MODEL', model.id, 'UPSERT', product);
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'CATALOG_PRODUCT_ACTIVATED',
+      entity_type: 'PRODUCT_MODEL',
+      entity_id: model.id
+    });
+    res.json(product);
   } catch (err) {
     fail(res, err);
   }
