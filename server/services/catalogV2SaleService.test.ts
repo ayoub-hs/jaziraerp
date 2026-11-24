@@ -94,3 +94,54 @@ describe('catalogue v2 sales vertical slice', () => {
     expect(getSkuStock(getDb(), sku.id)).toBe(36);
   });
 });
+
+describe('catalogue v2 bundle stock semantics', () => {
+  beforeEach(() => resetTestDb());
+
+  it('deducts component stock only for a virtual bundle', async () => {
+    const component = await createProduct({}, { code: 'SKU-BUNDLE-COMP', retail_price: 2 });
+    recordStockMove(getDb(), { skuId: component.skus[0].id, qtyBase: 10, unitCost: 1, moveType: 'OPENING' });
+
+    const bundle = await createProduct({
+      item_type: 'BUNDLE',
+      bundle_mode: 'VIRTUAL',
+      name: 'Pack virtuel'
+    }, { code: 'SKU-BUNDLE-VIRTUAL', retail_price: 10 });
+    const added = await request(app).post(`/api/catalog-v2/bundles/${bundle.skus[0].id}/items`).send({
+      component_sku_id: component.skus[0].id,
+      qty_base: 2
+    });
+    expect(added.status).toBe(201);
+
+    const sale = await request(app).post('/api/catalog-v2/sales').send({
+      sku_id: bundle.skus[0].id,
+      quantity: 1,
+      cash_paid: 10
+    });
+    expect(sale.status).toBe(201);
+    expect(sale.body.bundle_virtual).toBe(true);
+    expect(sale.body.stock_move).toBeNull();
+    expect(getSkuStock(getDb(), component.skus[0].id)).toBe(8);
+  });
+
+  it('deducts only the assembled bundle for an assembled bundle', async () => {
+    const component = await createProduct({}, { code: 'SKU-ASSEMBLED-COMP', retail_price: 2 });
+    const bundle = await createProduct({
+      item_type: 'BUNDLE',
+      bundle_mode: 'ASSEMBLED',
+      name: 'Pack assemblé'
+    }, { code: 'SKU-BUNDLE-ASSEMBLED', retail_price: 10 });
+    recordStockMove(getDb(), { skuId: component.skus[0].id, qtyBase: 10, unitCost: 1, moveType: 'OPENING' });
+    recordStockMove(getDb(), { skuId: bundle.skus[0].id, qtyBase: 3, unitCost: 5, moveType: 'OPENING' });
+
+    const sale = await request(app).post('/api/catalog-v2/sales').send({
+      sku_id: bundle.skus[0].id,
+      quantity: 1,
+      cash_paid: 10
+    });
+    expect(sale.status).toBe(201);
+    expect(sale.body.bundle_virtual).toBe(false);
+    expect(getSkuStock(getDb(), bundle.skus[0].id)).toBe(2);
+    expect(getSkuStock(getDb(), component.skus[0].id)).toBe(10);
+  });
+});

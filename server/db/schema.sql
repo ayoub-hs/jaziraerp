@@ -1383,3 +1383,45 @@ CREATE TABLE IF NOT EXISTS catalog_changes (
 );
 
 CREATE INDEX IF NOT EXISTS idx_catalog_changes_entity ON catalog_changes(entity_type, entity_id);
+
+-- Bundle composition. A VIRTUAL bundle has no stock and deducts components at
+-- sale; an ASSEMBLED bundle is stocked through production and deducts itself.
+CREATE TABLE IF NOT EXISTS bundle_items (
+    bundle_sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE CASCADE,
+    component_sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE RESTRICT,
+    qty_base REAL NOT NULL CHECK (qty_base > 0),
+    PRIMARY KEY (bundle_sku_id, component_sku_id)
+);
+
+-- Manufacturing BOM (one versioned recipe per output SKU).
+CREATE TABLE IF NOT EXISTS boms (
+    id TEXT PRIMARY KEY,
+    output_sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE RESTRICT,
+    output_qty REAL NOT NULL CHECK (output_qty > 0),
+    version INTEGER NOT NULL DEFAULT 1,
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (output_sku_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS bom_lines (
+    id TEXT PRIMARY KEY,
+    bom_id TEXT NOT NULL REFERENCES boms(id) ON DELETE CASCADE,
+    component_sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE RESTRICT,
+    qty_base REAL NOT NULL CHECK (qty_base > 0),
+    loss_pct REAL NOT NULL DEFAULT 0 CHECK (loss_pct >= 0 AND loss_pct < 100),
+    UNIQUE (bom_id, component_sku_id)
+);
+
+CREATE TABLE IF NOT EXISTS production_orders (
+    id TEXT PRIMARY KEY,
+    bom_id TEXT NOT NULL REFERENCES boms(id) ON DELETE RESTRICT,
+    output_sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE RESTRICT,
+    qty_planned REAL NOT NULL CHECK (qty_planned > 0),
+    qty_produced REAL NOT NULL DEFAULT 0 CHECK (qty_produced >= 0),
+    status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'IN_PROGRESS', 'DONE', 'CANCELLED')),
+    output_lot_id TEXT REFERENCES lots(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);

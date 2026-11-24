@@ -14,6 +14,7 @@ import {
   duplicateSku,
   getProductModel,
   getSku,
+  addBundleItem,
   listProductModels,
   previewBulkPrices
 } from '../services/catalogV2Service.js';
@@ -132,6 +133,26 @@ catalogV2Router.post('/stock/rebuild', requireAdmin, (req: Request, res: Respons
       metadata: { rows: result.rows, differences: result.differences.length }
     });
     res.json(result);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/bundles/:bundleSkuId/items', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const item = addBundleItem(
+      getDb(),
+      req.params.bundleSkuId,
+      String(req.body?.component_sku_id || ''),
+      Number(req.body?.qty_base)
+    );
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'BUNDLE_ITEM_ADDED',
+      entity_type: 'SKU',
+      entity_id: req.params.bundleSkuId,
+      metadata: item
+    });
+    res.status(201).json(item);
   } catch (err) {
     fail(res, err);
   }

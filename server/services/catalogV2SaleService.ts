@@ -120,7 +120,30 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
       lineTotal, taxLine.tax_profile_id, taxLine.discount_allocated,
       taxLine.net_total, taxLine.tax_total, taxLine.tax_breakdown_json
     );
-    if (Number(sku.track_stock) === 1) {
+    if (sku.item_type === 'BUNDLE' && sku.bundle_mode === 'VIRTUAL') {
+      const components: any[] = db.prepare(`
+        SELECT bi.component_sku_id, bi.qty_base, s.track_stock, s.cost_reference
+        FROM bundle_items bi JOIN skus s ON s.id = bi.component_sku_id
+        WHERE bi.bundle_sku_id = ?
+      `).all(sku.id);
+      if (components.length === 0) {
+        throw new CatalogV2SaleError(400, 'Ce bundle virtuel n’a aucun composant.', 'BUNDLE_EMPTY');
+      }
+      for (const component of components) {
+        if (Number(component.track_stock) !== 1) continue;
+        recordStockMove(db, {
+          skuId: component.component_sku_id,
+          qtyBase: -round3(qtyBase * Number(component.qty_base)),
+          unitCost: Number(component.cost_reference) || 0,
+          moveType: 'SALE_BUNDLE_COMPONENT',
+          sourceType: 'SALE',
+          sourceId: saleId,
+          sourceLineId: itemId,
+          idempotencyKey: `catalog-v2-sale:${saleId}:${component.component_sku_id}`,
+          actor: input.cashier_name || null
+        });
+      }
+    } else if (Number(sku.track_stock) === 1) {
       recordStockMove(db, {
         skuId: sku.id,
         qtyBase: -qtyBase,
@@ -149,6 +172,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
     price_source: price.source,
     total_ttc: tax.total_ttc,
     stock_move: Number(sku.track_stock) === 1 ? { qty_base: -qtyBase } : null,
+    bundle_virtual: sku.item_type === 'BUNDLE' && sku.bundle_mode === 'VIRTUAL',
     duplicate: false
   };
 }

@@ -652,3 +652,21 @@ export function applyBulkPrices(db: any, input: any, actor: string) {
   }
   return { batch_id: batchId, count: changed.length, skus: changed };
 }
+
+export function addBundleItem(db: any, bundleSkuId: string, componentSkuId: string, qtyBase: number) {
+  const bundle = getSku(db, bundleSkuId);
+  if (bundle.item_type !== 'BUNDLE' || bundle.bundle_mode !== 'VIRTUAL') {
+    throw new CatalogV2Error(400, 'Les composants ne s’appliquent qu’à un bundle VIRTUAL.');
+  }
+  const component = getSku(db, componentSkuId);
+  if (component.id === bundle.id) throw new CatalogV2Error(400, 'Un bundle ne peut pas se contenir lui-même.');
+  const qty = nonNegative(qtyBase, 'qty_base');
+  if (qty <= 0) throw new CatalogV2Error(400, 'qty_base doit être strictement positif.');
+  db.prepare(`
+    INSERT INTO bundle_items (bundle_sku_id, component_sku_id, qty_base)
+    VALUES (?, ?, ?)
+    ON CONFLICT(bundle_sku_id, component_sku_id)
+    DO UPDATE SET qty_base = excluded.qty_base
+  `).run(bundle.id, component.id, qty);
+  return { bundle_sku_id: bundle.id, component_sku_id: component.id, qty_base: qty };
+}
