@@ -91,6 +91,24 @@ describe('catalogue v2 — product model and SKU', () => {
     expect(duplicate.body.code).not.toBe(created.body.skus[0].code);
   });
 
+  it('records a stock move and rebuilds the ledger through the API', async () => {
+    const created = await request(app).post('/api/catalog-v2/products').send(simplePayload);
+    const skuId = created.body.skus[0].id;
+    const move = await request(app).post('/api/catalog-v2/stock/move').send({
+      sku_id: skuId,
+      qty_base: 12,
+      unit_cost: 1.5,
+      move_type: 'OPENING',
+      idempotency_key: 'api-stock-1'
+    });
+    expect(move.status).toBe(201);
+    const stock = await request(app).get(`/api/catalog-v2/stock/${skuId}`);
+    expect(stock.body.qty).toBe(12);
+    const rebuilt = await request(app).post('/api/catalog-v2/stock/rebuild').send({ apply: true });
+    expect(rebuilt.status).toBe(200);
+    expect(rebuilt.body.differences).toEqual([]);
+  });
+
   it('previews and applies a bulk price update with history', async () => {
     const created = await request(app).post('/api/catalog-v2/products').send(simplePayload);
     const skuId = created.body.skus[0].id;

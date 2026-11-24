@@ -3,6 +3,7 @@ import { getDb } from '../db/index.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { CatalogV2SaleError, createCatalogV2Sale } from '../services/catalogV2SaleService.js';
+import { getSkuStock, recordStockMove, rebuildStockLevels, StockError } from '../services/stockLedgerService.js';
 import {
   CatalogV2Error,
   applyBulkPrices,
@@ -50,6 +51,64 @@ catalogV2Router.get('/products/:id', (req: Request, res: Response) => {
 catalogV2Router.get('/skus/:id', (req: Request, res: Response) => {
   try {
     res.json(getSku(getDb(), req.params.id));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.get('/stock/:skuId', (req: Request, res: Response) => {
+  try {
+    res.json({
+      sku_id: req.params.skuId,
+      location_id: req.query.location_id ? String(req.query.location_id) : undefined,
+      qty: getSkuStock(getDb(), req.params.skuId, req.query.location_id ? String(req.query.location_id) : undefined)
+    });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/stock/move', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const move = recordStockMove(getDb(), {
+      skuId: String(req.body?.sku_id || ''),
+      qtyBase: Number(req.body?.qty_base),
+      unitCost: Number(req.body?.unit_cost) || 0,
+      moveType: String(req.body?.move_type || 'ADJUSTMENT'),
+      locationId: req.body?.location_id ? String(req.body.location_id) : undefined,
+      lotId: req.body?.lot_id ? String(req.body.lot_id) : null,
+      skuUomId: req.body?.uom_id ? String(req.body.uom_id) : null,
+      qtyEntered: req.body?.qty_entered !== undefined ? Number(req.body.qty_entered) : null,
+      sourceType: req.body?.source_type ? String(req.body.source_type) : 'MANUAL',
+      sourceId: req.body?.source_id ? String(req.body.source_id) : null,
+      idempotencyKey: req.body?.idempotency_key ? String(req.body.idempotency_key) : null,
+      actor: req.auth?.cashier_name || null
+    });
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'STOCK_MOVE_CREATED',
+      entity_type: 'SKU',
+      entity_id: move.sku_id,
+      metadata: move
+    });
+    res.status(201).json(move);
+  } catch (err) {
+    if (err instanceof StockError) {
+      res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
+      return;
+    }
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/stock/rebuild', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const result = rebuildStockLevels(getDb(), req.body?.apply !== false);
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'STOCK_LEVELS_REBUILT',
+      entity_type: 'STOCK',
+      metadata: { rows: result.rows, differences: result.differences.length }
+    });
+    res.json(result);
   } catch (err) {
     fail(res, err);
   }
