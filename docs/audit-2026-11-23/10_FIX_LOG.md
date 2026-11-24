@@ -75,7 +75,9 @@ marker) and the accountant's legal wording review.
 | `f21904f` | A cash refund above the cash actually tendered on the sale requires an ADMIN session; a cashier can still refund a cash sale and can refund non-cash sales to wallet/credit. The refusal writes nothing. | Refunds 44 pass; targeted 92 pass |
 | `4442bf8` | Inventory adjustments are reversed, never deleted: a linked negative entry is appended, the original keeps `reversed_at`/`reversed_by`/`reversal_reason`, stock moves once, and double reversal is rejected. | Inventory reversal + fiscal lock + delete guards 23 pass; build green |
 
-| `2667746` | Cheque/traite is a customer debt ticket from the sale until `ENCAISSE`; cash-flow counts it at clearance, a bounce leaves the debt open. Optional POS price/discount approval (`pos_price_approval_enabled`, default off) requires ADMIN and audits the actor. | Cheque receivable 5 pass; approval 3 pass; full suite 208 files / 1,420 tests; E2E 14/14 |
+| `2667746` | Cheque/traite is a customer debt ticket from the sale until `ENCAISSE`; cash-flow counts it at clearance, a bounce leaves the debt open. Optional POS price/discount approval (`pos_price_approval_enabled`, default off) requires ADMIN and audits the actor. | Cheque receivable 6 pass; approval 3 pass; full suite 208 files / 1,421 tests; E2E 14/14 |
+
+| `c34100a` | A manual customer debt repayment with `payment_method` CHEQUE/TRAITE is rejected (`INSTRUMENT_REQUIRES_PAPER`); a RECEIVED commercial paper linked to the customer settles FIFO debt only at `ENCAISSE`, or becomes wallet credit if the debt was already paid. | Cheque receivable + instruments tests 12 pass; full suite 208 files / 1,421 tests; E2E 14/14 |
 
 **Still open in Gate 4:** purchase void/cancel (purchases are currently immutable
 but have no void endpoint).
@@ -94,7 +96,7 @@ user manual/import, support bundle and the actual first CI run.
 | Check | Result |
 |---|---|
 | `npx tsc -b` | exit 0 |
-| `npx vitest run` | **208 files / 1,420 tests passed**, exit 0 |
+| `npx vitest run` | **208 files / 1,421 tests passed**, exit 0 |
 | `npx playwright test` | **14/14 passed** (latest run) |
 | `npm run test:invariants` | **5/5 seeds passed**, 0 failures (latest run) |
 | `npm run build` | exit 0 (Vite bundle-size warning only) |
