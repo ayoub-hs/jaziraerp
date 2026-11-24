@@ -378,7 +378,11 @@ CREATE TABLE IF NOT EXISTS purchase_items (
     item_type TEXT NOT NULL CHECK (item_type IN ('RAW_MATERIAL', 'RESALE_PRODUCT')),
     material_id TEXT REFERENCES raw_materials(id),
     product_id TEXT REFERENCES products(id),
+    sku_id TEXT REFERENCES skus(id),
+    uom_id TEXT REFERENCES sku_uoms(id),
     quantity REAL NOT NULL CHECK (quantity > 0),
+    qty_entered REAL,
+    qty_base REAL,
     unit_cost REAL NOT NULL CHECK (unit_cost >= 0),
     total_cost REAL NOT NULL CHECK (total_cost >= 0),
     tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
@@ -389,8 +393,14 @@ CREATE TABLE IF NOT EXISTS purchase_items (
     non_recoverable_tax_total REAL NOT NULL DEFAULT 0,
     line_total_ttc REAL,
     tax_breakdown_json TEXT,
-    CHECK ((item_type = 'RAW_MATERIAL' AND material_id IS NOT NULL) OR (item_type = 'RESALE_PRODUCT' AND product_id IS NOT NULL))
+    CHECK (
+        (item_type = 'RAW_MATERIAL' AND material_id IS NOT NULL)
+        OR (item_type = 'RESALE_PRODUCT' AND product_id IS NOT NULL)
+        OR sku_id IS NOT NULL
+    )
 );
+
+CREATE INDEX IF NOT EXISTS idx_purchase_items_sku ON purchase_items(sku_id);
 
 -- Purchase returns / supplier credit notes (AVF-YYYYMMDD-XXXX). The header
 -- snapshots the supplier and original purchase; items reverse the original

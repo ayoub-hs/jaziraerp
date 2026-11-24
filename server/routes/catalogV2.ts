@@ -3,6 +3,7 @@ import { getDb } from '../db/index.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { CatalogV2SaleError, createCatalogV2Sale } from '../services/catalogV2SaleService.js';
+import { CatalogV2PurchaseError, createCatalogV2Purchase } from '../services/catalogV2PurchaseService.js';
 import { getSkuStock, recordStockMove, rebuildStockLevels, StockError } from '../services/stockLedgerService.js';
 import { getCatalogChanges, recordCatalogChange } from '../services/catalogChangeService.js';
 import {
@@ -132,6 +133,25 @@ catalogV2Router.post('/stock/rebuild', requireAdmin, (req: Request, res: Respons
     });
     res.json(result);
   } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/purchases', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const purchase = createCatalogV2Purchase(getDb(), req.body || {});
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'CATALOG_V2_PURCHASE_CREATED',
+      entity_type: 'PURCHASE',
+      entity_id: purchase.id,
+      metadata: { purchase_number: purchase.purchase_number, total_amount: purchase.total_amount }
+    });
+    res.status(201).json(purchase);
+  } catch (err) {
+    if (err instanceof CatalogV2PurchaseError) {
+      res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
+      return;
+    }
     fail(res, err);
   }
 });
