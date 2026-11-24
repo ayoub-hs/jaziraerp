@@ -400,8 +400,6 @@ CREATE TABLE IF NOT EXISTS purchase_items (
     )
 );
 
-CREATE INDEX IF NOT EXISTS idx_purchase_items_sku ON purchase_items(sku_id);
-
 -- Purchase returns / supplier credit notes (AVF-YYYYMMDD-XXXX). The header
 -- snapshots the supplier and original purchase; items reverse the original
 -- quantity, cost and tax proportionally.
@@ -820,7 +818,6 @@ CREATE INDEX IF NOT EXISTS idx_sales_date ON sales(date);
 CREATE INDEX IF NOT EXISTS idx_sales_customer ON sales(customer_id);
 CREATE INDEX IF NOT EXISTS idx_sales_session ON sales(session_id);
 CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id);
-CREATE INDEX IF NOT EXISTS idx_sale_items_sku ON sale_items(sku_id);
 CREATE INDEX IF NOT EXISTS idx_purchases_supplier ON purchases(supplier_id);
 CREATE INDEX IF NOT EXISTS idx_purchases_date ON purchases(date);
 CREATE INDEX IF NOT EXISTS idx_batches_product ON production_batches(target_product_id);

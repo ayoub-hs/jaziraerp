@@ -234,6 +234,22 @@ export function getDb(customPath?: string): DatabaseType {
     // The table may not exist during a partial upgrade; the next boot retries.
   }
   ensureColumn('sales', 'tax_breakdown_json', 'TEXT');
+  ensureColumn('sale_items', 'sku_id', 'TEXT');
+  ensureColumn('sale_items', 'uom_id', 'TEXT');
+  ensureColumn('sale_items', 'qty_entered', 'REAL');
+  ensureColumn('sale_items', 'qty_base', 'REAL');
+  ensureColumn('sale_items', 'sku_code_snapshot', 'TEXT');
+  ensureColumn('sale_items', 'variant_label_snapshot', 'TEXT');
+  ensureColumn('purchase_items', 'sku_id', 'TEXT');
+  ensureColumn('purchase_items', 'uom_id', 'TEXT');
+  ensureColumn('purchase_items', 'qty_entered', 'REAL');
+  ensureColumn('purchase_items', 'qty_base', 'REAL');
+  try {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_sale_items_sku ON sale_items(sku_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_purchase_items_sku ON purchase_items(sku_id)');
+  } catch {
+    // A very old partial schema can be repaired by the next reset.
+  }
   ensureColumn('sales', 'late_offline', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('refunds', 'created_by_cashier_id', 'TEXT');
   ensureColumn('purchases', 'voided_at', 'TEXT');
