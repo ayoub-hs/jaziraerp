@@ -70,7 +70,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
     expect(res.body.error).toMatch(/not configured/i);
   });
 
-  it('POST /api/auth/setup validates 4-digit PIN and minimum password length', async () => {
+  it('POST /api/auth/setup validates 4-digit PIN and minimum master password length', async () => {
     // 1. PIN too short
     const resShortPin = await request(app)
       .post('/api/auth/setup')
@@ -89,7 +89,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
       .post('/api/auth/setup')
       .send({ pin: '1234', password: 'abc' });
     expect(resShortPass.status).toBe(400);
-    expect(resShortPass.body.error).toMatch(/at least 4 characters/i);
+    expect(resShortPass.body.error).toMatch(/at least 8 characters/i);
   });
 
   it('POST /api/auth/setup configures PIN, Master Password, and shop metadata with scrypt hashing', async () => {
@@ -270,6 +270,37 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
       .post('/api/auth/session')
       .send({ master_password: 'newMasterKey123' });
     expect(newLogin.status).toBe(200);
+  });
+
+  it('rejects short and common master passwords at setup and on change', async () => {
+    const short = await unauthenticatedRequest(app)
+      .post('/api/auth/setup')
+      .send({ pin: '1234', password: 'short' });
+    expect(short.status).toBe(400);
+    expect(short.body.error).toMatch(/at least 8/i);
+
+    const common = await unauthenticatedRequest(app)
+      .post('/api/auth/setup')
+      .send({ pin: '1234', password: 'password' });
+    expect(common.status).toBe(400);
+    expect(common.body.error).toMatch(/too common/i);
+
+    const ok = await unauthenticatedRequest(app)
+      .post('/api/auth/setup')
+      .send({ pin: '1234', password: 'A-strong-passphrase-2026' });
+    expect(ok.status).toBe(200);
+
+    const login = await unauthenticatedRequest(app)
+      .post('/api/auth/session')
+      .send({ master_password: 'A-strong-passphrase-2026' });
+    expect(login.status).toBe(200);
+
+    const weakChange = await unauthenticatedRequest(app)
+      .post('/api/auth/change')
+      .set('Authorization', `Bearer ${login.body.token}`)
+      .send({ current_secret: 'A-strong-passphrase-2026', new_password: '12345678' });
+    expect(weakChange.status).toBe(400);
+    expect(weakChange.body.error).toMatch(/too common/i);
   });
 
   it('triggers HTTP 429 lockout after 5 consecutive failed unlock attempts', async () => {

@@ -34,6 +34,7 @@ export interface LocalCustomer {
   name: string;
   phone?: string | null;
   address?: string | null;
+  matricule_fiscal?: string | null;
   type: 'RETAIL' | 'WHOLESALE' | 'RESELLER';
   reseller_discount_percent: number;
   wallet_balance: number;

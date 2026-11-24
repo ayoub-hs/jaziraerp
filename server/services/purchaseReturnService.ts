@@ -113,6 +113,9 @@ export function createPurchaseReturn(
   if (!purchase) {
     throw new PurchaseReturnError(404, 'Achat introuvable.');
   }
+  if (purchase.voided_at) {
+    throw new PurchaseReturnError(409, 'Cet achat est annulé ; aucun retour supplémentaire n’est possible.', 'PURCHASE_VOIDED');
+  }
 
   if (businessDateISO(new Date(input.date)) < businessDateISO(new Date(purchase.date))) {
     throw new PurchaseReturnError(400, 'La date du retour ne peut pas précéder la date de l’achat.');

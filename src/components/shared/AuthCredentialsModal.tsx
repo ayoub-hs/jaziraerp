@@ -111,8 +111,8 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
       setError('Les codes PIN ne correspondent pas');
       return;
     }
-    if (setupPassword.trim().length < 4) {
-      setError('Le mot de passe maître doit comporter au moins 4 caractères');
+    if (setupPassword.trim().length < 8) {
+      setError('Le mot de passe maître doit comporter au moins 8 caractères');
       return;
     }
     if (setupPassword !== confirmSetupPassword) {
@@ -175,8 +175,8 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
       }
       payload.new_pin = newPin.trim();
     } else {
-      if (newPassword.trim().length < 4) {
-        setError('Le nouveau mot de passe maître doit comporter au moins 4 caractères');
+      if (newPassword.trim().length < 8) {
+        setError('Le nouveau mot de passe maître doit comporter au moins 8 caractères');
         return;
       }
       if (newPassword !== confirmNewPassword) {
@@ -329,7 +329,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                     <input
                       type="password"
                       required
-                      placeholder="Au moins 4 caractères"
+                      placeholder="Au moins 8 caractères"
                       value={setupPassword}
                       onChange={e => setSetupPassword(e.target.value)}
                       className="w-full px-3 py-2 border border-surface-container-highest/60 rounded-xl font-bold text-on-surface bg-surface-container-lowest placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"
@@ -453,7 +453,7 @@ export const AuthCredentialsModal: React.FC<AuthCredentialsModalProps> = ({
                     <input
                       type="password"
                       required
-                      placeholder="Au moins 4 caractères"
+                      placeholder="Au moins 8 caractères"
                       value={newPassword}
                       onChange={e => setNewPassword(e.target.value)}
                       className="w-full px-3 py-2 border border-surface-container-highest/60 rounded-xl font-bold text-on-surface bg-surface-container-lowest placeholder:text-on-surface-variant/70 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary"

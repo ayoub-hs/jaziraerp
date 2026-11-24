@@ -18,7 +18,6 @@ const LOCK_ALLOWLIST = new Set([
   '/api/auth/status',
   '/api/auth/unlock',
   '/api/auth/setup',
-  '/api/auth/change',
   '/api/backups/restore',
   '/api/portal/orders'
 ]);

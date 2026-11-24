@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { getDb } from './db/index.js';
+import { cleanupExpiredSessions } from './services/sessionService.js';
 import { materialsRouter } from './routes/materials.js';
 import { formulationsRouter } from './routes/formulations.js';
 import { productsRouter } from './routes/products.js';
@@ -23,6 +24,7 @@ import { categoriesRouter } from './routes/categories.js';
 import { reportsRouter } from './routes/reports.js';
 import { settingsRouter } from './routes/settings.js';
 import { versionRouter } from './routes/version.js';
+import { supportRouter } from './routes/support.js';
 import { deliveryZonesRouter } from './routes/deliveryZones.js';
 import { clientOrdersRouter } from './routes/clientOrders.js';
 import { portalIngestRouter } from './routes/portalIngest.js';
@@ -70,8 +72,8 @@ app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  // The SPA has no inline scripts; styles are inline (Tailwind) and fonts come
-  // from Google Fonts. connect-src stays broad because the Android shell points
+  // The SPA has no inline scripts (the theme bootstrap is /theme-boot.js);
+  // styles are inline (Tailwind) and fonts come from Google Fonts. connect-src stays broad because the Android shell points
   // at a user-configured server origin (LAN or tailnet).
   res.setHeader(
     'Content-Security-Policy',
@@ -92,12 +94,30 @@ app.use((req, res, next) => {
   next();
 });
 
+// A real shop database can exceed the normal API body cap. Restore is the only
+// route that accepts a large base64 upload; give it its own limit before the
+// global parser. (The route still authenticates with the master password.)
+app.use('/api/backups/restore', express.json({ limit: '500mb' }));
 app.use(express.json({ limit: '10mb' }));
 
 // Initialize SQLite database schema
 getDb();
+try {
+  cleanupExpiredSessions();
+} catch {
+  // A partially migrated database must still boot; the next request will
+  // surface the real error if the session table is unusable.
+}
 if (process.env.NODE_ENV !== 'test') {
   backupService.startDailySchedule();
+  const sessionCleanup = setInterval(() => {
+    try {
+      cleanupExpiredSessions();
+    } catch {
+      // best-effort housekeeping
+    }
+  }, 60 * 60 * 1000);
+  sessionCleanup.unref?.();
 }
 
 // API-wide guards: no-store caching, cross-site write rejection, register lock
@@ -128,6 +148,7 @@ app.use('/api/categories', requireAdminForWrites, categoriesRouter);
 app.use('/api/reports', reportsRouter);
 app.use('/api/settings', settingsRouter);
 app.use('/api/version', versionRouter);
+app.use('/api/support', supportRouter);
 app.use('/api/delivery-zones', requireModule('online_ordering'), deliveryZonesRouter);
 app.use('/api/orders', requireModule('online_ordering'), clientOrdersRouter);
 app.use('/api/portal', requireModule('online_ordering'), portalIngestRouter);
@@ -154,7 +175,13 @@ app.get('/api/health/ready', (req, res) => {
 
   try {
     const db = getDb();
-    db.prepare('SELECT 1').get();
+    const integrity = db.prepare('PRAGMA quick_check').get() as { quick_check?: string } | undefined;
+    if (integrity?.quick_check !== 'ok') {
+      throw new Error('SQLite quick_check failed');
+    }
+    // A read-only or full database can still answer SELECT 1. Probe an actual
+    // write transaction without changing data (the key never exists).
+    db.prepare("UPDATE settings SET value = value WHERE key = '__health_write_probe__'").run();
     const dbPath = process.env.DATABASE_PATH || path.join(process.cwd(), 'data/erp.sqlite');
     if (dbPath !== ':memory:') {
       fs.accessSync(path.dirname(dbPath), fs.constants.W_OK);
@@ -266,9 +293,29 @@ app.use((err: any, req: express.Request, res: express.Response, next: express.Ne
 // set HOST=0.0.0.0 plus a firewall rule to expose on LAN/VPN).
 const HOST = process.env.HOST || '127.0.0.1';
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(Number(PORT), HOST, () => {
+  const server = app.listen(Number(PORT), HOST, () => {
     console.log(`[ERP] Server running on http://${HOST}:${PORT} (bound to ${HOST})`);
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`[ERP] ${signal} received, closing HTTP server and SQLite.`);
+    const force = setTimeout(() => {
+      console.error('[ERP] Forced shutdown after 10s.');
+      process.exit(1);
+    }, 10_000);
+    force.unref?.();
+    server.close(() => {
+      try {
+        getDb().close();
+      } catch (err) {
+        console.error('[ERP] Failed to close SQLite cleanly:', err);
+      }
+      clearTimeout(force);
+      process.exit(0);
+    });
+  };
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+  process.once('SIGINT', () => shutdown('SIGINT'));
 }
 
 export default app;

@@ -28,6 +28,8 @@ export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
  * ADMIN/master session stays at 12h.
  */
 export const CASHIER_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** Device credential survives a long offline stretch; revocable server-side. */
+export const DEVICE_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 const SLIDING_REFRESH_MS = 5 * 60 * 1000;
 
 function ttlForRole(role: SessionRole): number {
@@ -107,6 +109,14 @@ export function findSessionByToken(token: string, db = getDb()): AuthSession | n
 
   // Sliding expiry, but only write when the session has been idle for a while.
   const lastSeen = new Date(row.last_seen_at).getTime();
+  // An ADMIN session on a shared shop PC must not stay open forever. Cashier
+  // sessions keep their long offline TTL; admin/master sessions idle out.
+  const adminIdleMs = Math.max(1, Number(process.env.ADMIN_IDLE_TIMEOUT_MINUTES || 15)) * 60 * 1000;
+  if (row.role === 'ADMIN' && Number.isFinite(lastSeen) && now - lastSeen > adminIdleMs) {
+    db.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
+      .run(`${new Date(now).toISOString()}:idle`, row.id);
+    return null;
+  }
   if (!Number.isFinite(lastSeen) || now - lastSeen > SLIDING_REFRESH_MS) {
     const nextExpiry = new Date(now + ttlForRole(row.role)).toISOString();
     db.prepare("UPDATE auth_sessions SET last_seen_at = ?, expires_at = ? WHERE id = ?")
@@ -132,8 +142,104 @@ export function revokeAllSessions(db = getDb(), reason = 'revoked'): number {
 }
 
 export function cleanupExpiredSessions(db = getDb()): number {
-  const result = db.prepare(
+  const now = new Date().toISOString();
+  const sessions = db.prepare(
     "UPDATE auth_sessions SET revoked_at = ? WHERE revoked_at IS NULL AND expires_at <= ?"
-  ).run(new Date().toISOString(), new Date().toISOString());
+  ).run(now, now);
+  try {
+    db.prepare(
+      "UPDATE device_tokens SET revoked_at = ? WHERE revoked_at IS NULL AND expires_at <= ?"
+    ).run(now, now);
+  } catch {
+    // Older databases may not have the device_tokens table yet.
+  }
+  return sessions.changes;
+}
+
+
+export interface DeviceTokenResult {
+  token: string;
+  expires_at: string;
+  device_id: string;
+  cashier_id: string;
+}
+
+/**
+ * Issues (or rotates) a device-bound credential for a cashier profile. Only the
+ * hash is stored. The token always resolves to CASHIER, even for an ADMIN
+ * profile, so it can never satisfy requireAdmin.
+ */
+export function createDeviceToken(
+  input: { cashier_id: string; cashier_name: string; device_id: string },
+  db = getDb()
+): DeviceTokenResult {
+  const token = crypto.randomBytes(32).toString('hex');
+  const id = crypto.randomUUID();
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + DEVICE_TOKEN_TTL_MS).toISOString();
+  db.prepare(`
+    UPDATE device_tokens SET revoked_at = ?
+    WHERE cashier_id = ? AND device_id = ? AND revoked_at IS NULL
+  `).run(now.toISOString(), input.cashier_id, input.device_id);
+  db.prepare(`
+    INSERT INTO device_tokens (
+      id, token_hash, cashier_id, device_id, created_at, last_seen_at, expires_at, revoked_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
+  `).run(
+    id,
+    hashSessionToken(token),
+    input.cashier_id,
+    input.device_id,
+    now.toISOString(),
+    now.toISOString(),
+    expiresAt
+  );
+  return { token, expires_at: expiresAt, device_id: input.device_id, cashier_id: input.cashier_id };
+}
+
+/** Resolves a device token to a CASHIER AuthContext, sliding its expiry. */
+export function findDeviceToken(token: string, db = getDb()): AuthContext | null {
+  const row = db.prepare(`
+    SELECT dt.id, dt.cashier_id, dt.device_id, dt.last_seen_at, dt.expires_at, dt.revoked_at,
+           c.name AS cashier_name, c.role, c.active
+    FROM device_tokens dt
+    JOIN cashiers c ON c.id = dt.cashier_id
+    WHERE dt.token_hash = ?
+  `).get(hashSessionToken(token)) as any;
+
+  if (!row || row.revoked_at || row.active !== 1) return null;
+  const now = Date.now();
+  const expiresAt = new Date(row.expires_at).getTime();
+  if (!Number.isFinite(expiresAt) || expiresAt <= now) {
+    db.prepare("UPDATE device_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
+      .run(new Date(now).toISOString(), row.id);
+    return null;
+  }
+  const lastSeen = new Date(row.last_seen_at).getTime();
+  let nextExpiry = row.expires_at;
+  if (!Number.isFinite(lastSeen) || now - lastSeen > SLIDING_REFRESH_MS) {
+    nextExpiry = new Date(now + DEVICE_TOKEN_TTL_MS).toISOString();
+    db.prepare("UPDATE device_tokens SET last_seen_at = ?, expires_at = ? WHERE id = ?")
+      .run(new Date(now).toISOString(), nextExpiry, row.id);
+  }
+  return {
+    session_id: `device:${row.id}`,
+    cashier_id: row.cashier_id,
+    cashier_name: row.cashier_name,
+    role: 'CASHIER'
+  };
+}
+
+export function revokeDeviceToken(token: string, db = getDb()): boolean {
+  const result = db.prepare(
+    "UPDATE device_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL"
+  ).run(new Date().toISOString(), hashSessionToken(token));
+  return result.changes > 0;
+}
+
+export function revokeAllDeviceTokens(db = getDb(), reason = 'revoked'): number {
+  const result = db.prepare(
+    "UPDATE device_tokens SET revoked_at = ? WHERE revoked_at IS NULL"
+  ).run(`${new Date().toISOString()}:${reason}`);
   return result.changes;
 }

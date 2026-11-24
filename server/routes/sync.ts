@@ -9,7 +9,8 @@ import { closeRegisterSession, RegisterCloseError } from '../services/registerCl
 import { businessDateKey } from '../utils/businessDate.js';
 import { requirePastTimestamp } from '../utils/validation.js';
 import { findCompletedRequest } from '../services/idempotencyService.js';
-import { actorFromContext } from '../services/auditLog.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { requireAdmin } from '../middleware/adminGuard.js';
 
 export const syncRouter = Router();
 
@@ -104,6 +105,26 @@ syncRouter.get('/pull', (req: Request, res: Response) => {
 });
 
 // POST /api/sync/flush - execute queued offline operations in SQLite
+// A failed queue item lives in the device's IndexedDB, not in SQLite. Voiding
+// it is an audited admin decision so a completed sale cannot silently vanish
+// from the review queue without a reason.
+syncRouter.post('/review/void', requireAdmin, (req: Request, res: Response) => {
+  const tempClientId = String(req.body?.temp_client_id || '').trim();
+  const actionType = String(req.body?.action_type || '').trim();
+  const reason = String(req.body?.reason || '').trim();
+  if (!tempClientId || reason.length < 3) {
+    res.status(400).json({ error: 'temp_client_id et un motif de 3 caractères minimum sont requis.' });
+    return;
+  }
+  writeAudit(getDb(), actorFromContext(req.auth), {
+    action: 'SYNC_REVIEW_VOIDED',
+    entity_type: 'SYNC_QUEUE',
+    entity_id: tempClientId,
+    metadata: { action_type: actionType || null, reason }
+  });
+  res.json({ success: true, temp_client_id: tempClientId });
+});
+
 syncRouter.post('/flush', (req: Request, res: Response) => {
   const { operations = [] } = req.body;
 
@@ -216,8 +237,14 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
                 unit_price: item.unit_price,
                 discount_amount: item.discount_amount,
                 loan_container: item.loan_container,
-                container_type_id: item.container_type_id
+                container_type_id: item.container_type_id,
+                product_name_snapshot: item.product_name_snapshot,
+                size_label_snapshot: item.size_label_snapshot,
+                pack_label_snapshot: item.pack_label_snapshot,
+                barcode_snapshot: item.barcode_snapshot
               })),
+              customer_snapshot: payload.customer_snapshot || null,
+              shop_snapshot: payload.shop_snapshot || null,
               total_discount: payload.total_discount,
               cash_paid: payload.cash_paid,
               cash_tendered: payload.cash_tendered,
@@ -245,6 +272,8 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
               mode: 'SYNC',
               allowMissingSession: true,
               allowClosedSession: true,
+              allowLateOffline: true,
+              allowOfflinePolicy: true,
               shopName,
               actorRole: req.auth?.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
               actorName: req.auth?.cashier_name,
@@ -309,6 +338,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             countedCash: payload?.counted_cash,
             notes: payload?.notes,
             date: closeDate,
+            allowLateClose: true,
             actor: actorFromContext(req.auth)
           });
           if (clientId) {

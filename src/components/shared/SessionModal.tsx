@@ -1218,7 +1218,9 @@ export const SessionModal: React.FC<SessionModalProps> = ({
                   <div className="font-bold text-center pb-0.5 text-[11px]">-- MODES DE RÈGLEMENT --</div>
                   <div className="flex justify-between">
                     <span>Espèces :</span>
-                    <span className="font-mono font-semibold">{formatMoney(rep.payments.cash_paid)}</span>
+                    <span className="font-mono font-semibold">
+                      {rep.payments.cash_paid === undefined ? '—' : formatMoney(rep.payments.cash_paid)}
+                    </span>
                   </div>
                   {rep.payments.check_paid > 0 && (
                     <div className="flex justify-between">

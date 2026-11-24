@@ -138,8 +138,9 @@ describe('Multi-Purpose ERP & Commercial Paper Integration Tests', () => {
     // Blind count: the interim X report must not reveal expected cash while OPEN.
     expect(xRes.body.cash_breakdown.expected_cash).toBeUndefined();
 
-    // Verify tender breakdown includes non-cash tenders
-    expect(xRes.body.payments.cash_paid).toBe(10.000);
+    // Cash is a blind-count component; only non-cash tenders remain visible.
+    expect(xRes.body.payments.cash_paid).toBeUndefined();
+    expect(xRes.body.cashiers.every((c: any) => c.cash_paid === undefined)).toBe(true);
     expect(xRes.body.payments.traite_paid).toBe(25.000);
     expect(xRes.body.payments.transfer_paid).toBe(15.000);
   });

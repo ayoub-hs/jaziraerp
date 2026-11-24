@@ -234,6 +234,13 @@ export function getDb(customPath?: string): DatabaseType {
     // The table may not exist during a partial upgrade; the next boot retries.
   }
   ensureColumn('sales', 'tax_breakdown_json', 'TEXT');
+  ensureColumn('sales', 'late_offline', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('refunds', 'created_by_cashier_id', 'TEXT');
+  ensureColumn('purchases', 'voided_at', 'TEXT');
+  ensureColumn('purchases', 'voided_by', 'TEXT');
+  ensureColumn('purchases', 'void_reason', 'TEXT');
+  ensureColumn('refunds', 'created_by_name', 'TEXT');
+  ensureColumn('register_sessions', 'late_close', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('sales', 'customer_name_snapshot', 'TEXT');
   ensureColumn('sales', 'customer_tax_id_snapshot', 'TEXT');
   ensureColumn('sales', 'customer_address_snapshot', 'TEXT');
@@ -391,6 +398,19 @@ export function getDb(customPath?: string): DatabaseType {
   }
 
   // Clean up old placeholder settings
+  // Supplier invoices must be unique per supplier. Existing databases may
+  // already contain duplicates; never block startup, but warn so the operator
+  // can clean them before the next attempt.
+  try {
+    db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_purchases_supplier_invoice
+      ON purchases(supplier_id, supplier_invoice_number)
+      WHERE supplier_invoice_number IS NOT NULL
+    `);
+  } catch {
+    console.warn('[db] Could not create unique supplier invoice index (duplicate rows exist).');
+  }
+
   cleanupOldSettings(db);
   disableSeededCashiers(db);
   try {

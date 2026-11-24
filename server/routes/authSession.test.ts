@@ -132,6 +132,62 @@ describe('bearer sessions, admin role and audit', () => {
     expect(expiredWrite.status).toBe(401);
   });
 
+  it('idles out an ADMIN session but keeps a cashier offline session', async () => {
+    await setupCredentials();
+    const adminToken = await adminSessionToken();
+    const cashierToken = await cashierSessionToken();
+    const stale = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+
+    getDb().prepare("UPDATE auth_sessions SET last_seen_at = ? WHERE role = 'ADMIN'").run(stale);
+    const adminAfterIdle = await unauthenticatedRequest(app)
+      .put('/api/settings/shop')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ shop_name: 'Idle' });
+    expect(adminAfterIdle.status).toBe(401);
+
+    getDb().prepare("UPDATE auth_sessions SET last_seen_at = ? WHERE role = 'CASHIER'").run(stale);
+    const cashierAfterIdle = await unauthenticatedRequest(app)
+      .get('/api/products')
+      .set('Authorization', `Bearer ${cashierToken}`);
+    expect(cashierAfterIdle.status).toBe(200);
+  });
+
+  it('issues a revocable device credential that is cashier-only', async () => {
+    await setupCredentials();
+    const create = await request(app)
+      .post('/api/cashiers')
+      .send({ name: 'Caissier Terrain', pin: '4321', role: 'CASHIER' });
+    expect(create.status).toBe(201);
+
+    const login = await unauthenticatedRequest(app)
+      .post('/api/auth/session')
+      .send({ pin: '4321', device_id: 'DEV01' });
+    expect(login.status).toBe(200);
+    expect(login.body.device_token).toBeTruthy();
+    const device = login.body.device_token as string;
+
+    const read = await unauthenticatedRequest(app)
+      .get('/api/products')
+      .set('X-Device-Token', device);
+    expect(read.status).toBe(200);
+
+    const adminWrite = await unauthenticatedRequest(app)
+      .put('/api/settings/shop')
+      .set('X-Device-Token', device)
+      .send({ shop_name: 'Device Admin Try' });
+    expect(adminWrite.status).toBe(403);
+
+    const logout = await unauthenticatedRequest(app)
+      .delete('/api/auth/session')
+      .set('X-Device-Token', device);
+    expect(logout.status).toBe(200);
+
+    const after = await unauthenticatedRequest(app)
+      .get('/api/products')
+      .set('X-Device-Token', device);
+    expect(after.status).toBe(401);
+  });
+
   it('binds a PIN session to the selected cashier id', async () => {
     await setupCredentials();
 

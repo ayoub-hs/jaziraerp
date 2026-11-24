@@ -2,12 +2,43 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { hashPin, verifyPinHash } from '../services/cashierPin.js';
-import { createSession, revokeSession } from '../services/sessionService.js';
+import { createSession, createDeviceToken, revokeSession, revokeDeviceToken, revokeAllDeviceTokens } from '../services/sessionService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
-import { bearerToken, requireSession } from '../middleware/adminGuard.js';
+import { bearerToken, deviceToken, requireSession } from '../middleware/adminGuard.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 
 export const authRouter = Router();
+
+export const MIN_MASTER_PASSWORD_LENGTH = 8;
+const WEAK_MASTER_PASSWORDS = new Set([
+  'password',
+  'password1',
+  'motdepasse',
+  'admin123',
+  'admin1234',
+  '12345678',
+  '123456789',
+  '00000000',
+  '11111111',
+  'qwertyui',
+  'azertyui'
+]);
+
+/**
+ * A master password restores the database and opens every administrative
+ * surface. Keep the minimum at 8 characters and reject the obvious values an
+ * operator would guess on a shared shop PC.
+ */
+export function validateMasterPassword(value: unknown): string | null {
+  const password = String(value ?? '').trim();
+  if (password.length < MIN_MASTER_PASSWORD_LENGTH) {
+    return `Master password must be at least ${MIN_MASTER_PASSWORD_LENGTH} characters`;
+  }
+  if (WEAK_MASTER_PASSWORDS.has(password.toLowerCase())) {
+    return 'Master password is too common. Choose a unique passphrase.';
+  }
+  return null;
+}
 
 /**
  * Retrieves the unique cryptographic salt for this installation from settings,
@@ -100,8 +131,9 @@ authRouter.post('/setup', (req: Request, res: Response) => {
     return;
   }
 
-  if (!effectivePassword || String(effectivePassword).trim().length < 4) {
-    res.status(400).json({ error: 'Master password must be at least 4 characters' });
+  const masterPasswordError = validateMasterPassword(effectivePassword);
+  if (masterPasswordError) {
+    res.status(400).json({ error: masterPasswordError });
     return;
   }
 
@@ -395,11 +427,14 @@ authRouter.post('/change', (req: Request, res: Response) => {
     }
     const newPinHash = hashSecret(String(new_pin), salt);
     db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('pin_hash', ?)`).run(newPinHash);
+    // A register PIN rotation must invalidate long-lived device credentials.
+    revokeAllDeviceTokens(db, 'pin_changed');
   }
 
   if (wantsMasterChange) {
-    if (String(new_password).trim().length < 4) {
-      res.status(400).json({ error: 'New master password must be at least 4 characters' });
+    const masterPasswordError = validateMasterPassword(new_password);
+    if (masterPasswordError) {
+      res.status(400).json({ error: masterPasswordError });
       return;
     }
     const newMasterHash = hashSecret(String(new_password), salt);
@@ -416,6 +451,7 @@ authRouter.post('/change', (req: Request, res: Response) => {
 authRouter.post('/session', (req: Request, res: Response) => {
   const db = getDb();
   const pin = String(req.body?.pin || '').trim();
+  const requestedDeviceId = String(req.body?.device_id || req.body?.deviceId || '').trim();
   const requestedCashierId = String(req.body?.cashier_id || req.body?.cashierId || '').trim();
   const masterPassword = String(
     req.body?.master_password || req.body?.masterPassword || req.body?.password || ''
@@ -526,6 +562,19 @@ authRouter.post('/session', (req: Request, res: Response) => {
     );
   }
 
+  let deviceCredentials: { token: string; expires_at: string } | null = null;
+  if (requestedDeviceId && created.session.cashier_id) {
+    const issued = createDeviceToken(
+      {
+        cashier_id: created.session.cashier_id,
+        cashier_name: created.session.cashier_name,
+        device_id: requestedDeviceId
+      },
+      db
+    );
+    deviceCredentials = { token: issued.token, expires_at: issued.expires_at };
+  }
+
   writeAudit(
     db,
     {
@@ -545,10 +594,16 @@ authRouter.post('/session', (req: Request, res: Response) => {
   res.json({
     token: created.token,
     expires_at: created.session.expires_at,
+    ...(deviceCredentials ? {
+      device_token: deviceCredentials.token,
+      device_expires_at: deviceCredentials.expires_at
+    } : {}),
     session: {
+      session_id: created.session.id,
       role: created.session.role,
       cashier_id: created.session.cashier_id,
-      name: created.session.cashier_name
+      name: created.session.cashier_name,
+      expires_at: created.session.expires_at
     }
   });
 });
@@ -571,6 +626,8 @@ authRouter.get('/session', requireSession, (req: Request, res: Response) => {
 authRouter.delete('/session', requireSession, (req: Request, res: Response) => {
   const token = bearerToken(req);
   if (token) revokeSession(token);
+  const device = deviceToken(req);
+  if (device) revokeDeviceToken(device);
   if (req.auth) {
     writeAudit(getDb(), actorFromContext(req.auth), {
       action: 'SESSION_REVOKED',

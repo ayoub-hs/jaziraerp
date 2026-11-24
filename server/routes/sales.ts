@@ -239,7 +239,7 @@ salesRouter.post('/:id/invoice/cancel', requireAdmin, (req: Request, res: Respon
   }
 
   const sale: any = db.prepare(`
-    SELECT id, receipt_number, invoice_number, invoice_issued_at, invoice_status
+    SELECT id, receipt_number, date, invoice_number, invoice_issued_at, invoice_status
     FROM sales WHERE id = ? OR receipt_number = ?
   `).get(req.params.id, req.params.id);
   if (!sale) {
@@ -253,6 +253,16 @@ salesRouter.post('/:id/invoice/cancel', requireAdmin, (req: Request, res: Respon
   if (sale.invoice_status === 'CANCELLED') {
     res.status(409).json({ error: 'Cette facture est déjà annulée.' });
     return;
+  }
+
+  try {
+    ensurePeriodOpen(db, sale.invoice_issued_at || sale.date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
   }
 
   const now = new Date().toISOString();
@@ -499,6 +509,16 @@ salesRouter.post('/:id/delivery-note/cancel', requireAdmin, (req: Request, res: 
   if (note.status === 'CANCELLED') {
     res.status(409).json({ error: 'Ce bon de livraison est déjà annulé.' });
     return;
+  }
+
+  try {
+    ensurePeriodOpen(db, note.date || note.created_at);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
   }
 
   const now = new Date().toISOString();
@@ -1404,8 +1424,8 @@ export function processRefund(saleId: string, req: Request, res: Response) {
         id, refund_number, sale_id, date, total_refunded,
         cash_refunded, wallet_refunded, credit_reduced,
         refunded_ht, refunded_tva, tax_breakdown_json,
-        reason, session_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        reason, session_id, created_by_cashier_id, created_by_name, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       refundId,
       refundNumber,
@@ -1420,6 +1440,8 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       refundTax.tax_breakdown_json,
       reason,
       session ? session.id : null,
+      req.auth?.cashier_id ?? null,
+      req.auth?.cashier_name ?? null,
       now
     );
 

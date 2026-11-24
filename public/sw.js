@@ -1,9 +1,12 @@
 /* ERP offline shell. Hand-written: app shell is tiny, no build plugin needed.
  * Rules: same-origin GET only, never touch /api/*, no automatic skipWaiting. */
-const SHELL_CACHE = 'erp-shell-v1';
+// Bump this version on every release so `activate` deletes the previous
+// shell cache instead of accumulating stale hashed assets forever.
+const SHELL_CACHE = 'erp-shell-v2';
 
 const PRECACHE_URLS = [
   '/',
+  '/theme-boot.js',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png'

@@ -1,5 +1,5 @@
 import { NextFunction, Request, Response } from 'express';
-import { findSessionByToken, type AuthContext } from '../services/sessionService.js';
+import { findSessionByToken, findDeviceToken, type AuthContext } from '../services/sessionService.js';
 
 declare global {
   namespace Express {
@@ -16,23 +16,40 @@ export function bearerToken(req: Request): string | null {
   return token.length > 0 ? token : null;
 }
 
+/** Long-lived cashier device credential; never an ADMIN credential. */
+export function deviceToken(req: Request): string | null {
+  const token = String(req.get('x-device-token') || '').trim();
+  return token.length > 0 ? token : null;
+}
+
 function resolveSession(req: Request): AuthContext | null {
   // Upstream middleware may already have resolved the session (tests, internal
   // mounts). Clients cannot set `req.auth` directly.
   if (req.auth) return req.auth;
 
   const token = bearerToken(req);
-  if (!token) return null;
-  const session = findSessionByToken(token);
-  if (!session) return null;
+  if (token) {
+    const session = findSessionByToken(token);
+    if (session) {
+      req.auth = {
+        session_id: session.id,
+        cashier_id: session.cashier_id,
+        cashier_name: session.cashier_name,
+        role: session.role
+      };
+      return req.auth;
+    }
+  }
 
-  req.auth = {
-    session_id: session.id,
-    cashier_id: session.cashier_id,
-    cashier_name: session.cashier_name,
-    role: session.role
-  };
-  return req.auth;
+  const device = deviceToken(req);
+  if (device) {
+    const deviceAuth = findDeviceToken(device);
+    if (deviceAuth) {
+      req.auth = deviceAuth;
+      return req.auth;
+    }
+  }
+  return null;
 }
 
 /**

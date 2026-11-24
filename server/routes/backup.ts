@@ -5,7 +5,7 @@ import { getDb } from '../db/index.js';
 import { requireUnlocked } from '../middleware/apiSecurity.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
-import { revokeAllSessions } from '../services/sessionService.js';
+import { revokeAllSessions, revokeAllDeviceTokens } from '../services/sessionService.js';
 import { checkAuthLockout, clearAuthFailure, isValidPinHash, recordAuthFailure, verifySecret } from './auth.js';
 
 export const backupRouter = Router();
@@ -102,11 +102,32 @@ backupRouter.post('/restore', async (req: Request, res: Response) => {
       return;
     }
 
+    // A restore swaps the live database. In-flight POS requests, open register
+    // sessions and their counted cash must not race the swap: require the shop
+    // to close every register first. The check is best-effort because restore
+    // is also the recovery path for a partially unreadable database.
+    try {
+      const openSessions = getDb()
+        .prepare("SELECT COUNT(*) AS count FROM register_sessions WHERE status = 'OPEN'")
+        .get() as { count?: number } | undefined;
+      if (Number(openSessions?.count || 0) > 0) {
+        res.status(409).json({
+          error: 'Fermez toutes les sessions de caisse avant de restaurer la base de données.',
+          code: 'OPEN_SESSIONS'
+        });
+        return;
+      }
+    } catch {
+      // The register_sessions table may be unreadable on a damaged database;
+      // recovery must still be possible.
+    }
+
     const result = await backupService.restoreBackup({ filename, fileData: file_data });
 
     // Sessions belong to the previous database; never carry them across a restore.
     try {
       revokeAllSessions(getDb(), 'restore');
+      revokeAllDeviceTokens(getDb(), 'restore');
     } catch (sessionErr) {
       console.error('[backups:restore] Failed to revoke sessions:', sessionErr);
     }

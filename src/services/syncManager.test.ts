@@ -211,6 +211,26 @@ describe('SyncManager & Offline Fallback', () => {
     });
   });
 
+  it('queueOfflineSale rolls the wallet back when the outbox write fails', async () => {
+    vi.spyOn(clientDb.customers, 'get').mockResolvedValue({
+      id: 'cust-rollback',
+      name: 'Client Rollback',
+      type: 'RETAIL',
+      reseller_discount_percent: 0,
+      wallet_balance: 20.000
+    } as any);
+    const updateSpy = vi.spyOn(clientDb.customers, 'update').mockResolvedValue(1 as any);
+    vi.spyOn(clientDb.pending_sync_queue, 'add').mockRejectedValue(new Error('QuotaExceededError'));
+
+    await expect(syncMgr.queueOfflineSale({
+      customer_id: 'cust-rollback',
+      wallet_paid: 15.000,
+      items: []
+    })).rejects.toThrow(/QuotaExceededError/);
+
+    expect(updateSpy).toHaveBeenLastCalledWith('cust-rollback', { wallet_balance: 20.000 });
+  });
+
   it('queueOfflineSale reuses the online idempotency key for the offline fallback', async () => {
     const addSpy = vi.spyOn(clientDb.pending_sync_queue, 'add').mockResolvedValue(1 as any);
     vi.spyOn(syncMgr, 'getPendingCount').mockResolvedValue(1);

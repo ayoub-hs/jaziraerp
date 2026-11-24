@@ -173,6 +173,48 @@ describe('Document lifecycle and legal archive', () => {
     expect(again.status).toBe(409);
   });
 
+  it('refuses to cancel legal documents in a locked fiscal period', async () => {
+    const { sale, saleItemId } = await createSale();
+    const issued = await request(app).post(`/api/sales/${sale.id}/invoice`).send({});
+    expect(issued.status).toBe(200);
+    const note = await request(app).post(`/api/sales/${sale.id}/delivery-note`).send({});
+    expect(note.status).toBe(201);
+    const refund = await request(app)
+      .post(`/api/sales/${sale.id}/refund`)
+      .send({
+        session_id: 'ses-doc',
+        items: [{ sale_item_id: saleItemId, quantity: 1 }],
+        cash_refunded: 10,
+        reason: 'Retour document'
+      });
+    expect(refund.status).toBe(201);
+    const creditNoteId = refund.body.credit_note?.id;
+    expect(creditNoteId).toBeTruthy();
+
+    const periodKey = businessDateISO().slice(0, 7);
+    getDb().prepare(
+      "INSERT INTO fiscal_periods (period_key, status, locked_at, locked_by, updated_at) VALUES (?, 'LOCKED', ?, 'test', ?)"
+    ).run(periodKey, new Date().toISOString(), new Date().toISOString());
+
+    const invoiceCancel = await request(app)
+      .post(`/api/sales/${sale.id}/invoice/cancel`)
+      .send({ reason: 'Période clôturée' });
+    expect(invoiceCancel.status).toBe(409);
+    expect(invoiceCancel.body.code).toBe('PERIOD_LOCKED');
+
+    const noteCancel = await request(app)
+      .post(`/api/sales/${sale.id}/delivery-note/cancel`)
+      .send({ reason: 'Période clôturée' });
+    expect(noteCancel.status).toBe(409);
+    expect(noteCancel.body.code).toBe('PERIOD_LOCKED');
+
+    const noteCancelAgain = await request(app)
+      .post(`/api/credit-notes/${creditNoteId}/cancel`)
+      .send({ reason: 'Période clôturée' });
+    expect(noteCancelAgain.status).toBe(409);
+    expect(noteCancelAgain.body.code).toBe('PERIOD_LOCKED');
+  });
+
   it('exports a reproducible legal archive with a payload hash', async () => {
     const { sale, saleItemId } = await createSale();
     await request(app).post(`/api/sales/${sale.id}/invoice`).send({});

@@ -7,6 +7,35 @@ import { requireAdmin } from '../middleware/adminGuard.js';
 
 export const reportsRouter = Router();
 
+// Late offline replays: a completed offline sale or register close accepted
+// into a month that was locked while the device was offline. Admin-only so the
+// owner/accountant can review the exception instead of discovering it in a
+// silent retry queue.
+reportsRouter.get('/late-offline', requireAdmin, (_req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const sales = db.prepare(`
+      SELECT id, receipt_number, date, total_ttc, cashier_name, synced_from_client_id,
+             customer_name_snapshot, created_at
+      FROM sales
+      WHERE late_offline = 1
+      ORDER BY date DESC
+      LIMIT 500
+    `).all();
+    const registerCloses = db.prepare(`
+      SELECT id, session_number, counter_name, opened_at, closed_at,
+             counted_cash, expected_cash, difference, notes
+      FROM register_sessions
+      WHERE late_close = 1
+      ORDER BY closed_at DESC
+      LIMIT 500
+    `).all();
+    res.json({ sales, register_closes: registerCloses, count: sales.length + registerCloses.length });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur lors du rapport des synchronisations tardives.' });
+  }
+});
+
 // ==========================================
 // 1. Sales by Period & Customer
 // ==========================================

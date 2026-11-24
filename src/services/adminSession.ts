@@ -10,6 +10,8 @@ export interface AdminSessionInfo {
 
 const TOKEN_KEY = 'aljazira_admin_token';
 const SESSION_KEY = 'aljazira_admin_session';
+const DEVICE_TOKEN_KEY = 'aljazira_device_token';
+const DEVICE_SESSION_KEY = 'aljazira_device_session';
 const FETCH_PATCH_FLAG = '__erpAdminAuthFetchInstalled';
 
 export const ADMIN_LOGIN_REQUIRED_EVENT = 'erp:admin-login-required';
@@ -30,6 +32,52 @@ function emit(session: AdminSessionInfo | null): void {
       // Listener errors must not break auth state.
     }
   });
+}
+
+export function getDeviceToken(): string | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    return localStorage.getItem(DEVICE_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function setDeviceToken(token: string | null): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    if (token) localStorage.setItem(DEVICE_TOKEN_KEY, token);
+    else localStorage.removeItem(DEVICE_TOKEN_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function getDeviceSession(): AdminSessionInfo | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(DEVICE_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AdminSessionInfo;
+    if (!parsed || parsed.role !== 'CASHIER' || !parsed.cashier_id) return null;
+    if (parsed.expires_at && new Date(parsed.expires_at).getTime() <= Date.now()) {
+      localStorage.removeItem(DEVICE_SESSION_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function setDeviceSession(session: AdminSessionInfo | null): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    if (session) localStorage.setItem(DEVICE_SESSION_KEY, JSON.stringify(session));
+    else localStorage.removeItem(DEVICE_SESSION_KEY);
+  } catch {
+    // Ignore storage errors.
+  }
 }
 
 export function getAdminToken(): string | null {
@@ -69,7 +117,10 @@ export function isAdminAuthenticated(): boolean {
 /** A session tied to a real cashier profile, usable for POS attribution. */
 export function getCashierSession(): AdminSessionInfo | null {
   const session = getAdminSession();
-  return session && session.cashier_id ? session : null;
+  if (session && session.cashier_id) return session;
+  // After the short bearer expires, a device token still authenticates the
+  // cashier to the API; keep the local identity so the POS does not block.
+  return getDeviceSession();
 }
 
 export function subscribeAdminSession(callback: Listener): () => void {
@@ -106,6 +157,8 @@ export function adoptSetupSession(
     expires_at?: string;
   }
 ): void {
+  setDeviceToken(null);
+  setDeviceSession(null);
   saveAdminSession(token, {
     session_id: session.session_id,
     role: session.role === 'CASHIER' ? 'CASHIER' : 'ADMIN',
@@ -150,6 +203,12 @@ async function requestSession(body: Record<string, unknown>): Promise<AdminSessi
     expires_at: data.expires_at
   };
 
+  setDeviceToken(data.device_token ? String(data.device_token) : null);
+  if (data.device_token && data.session.cashier_id) {
+    setDeviceSession({ ...session, role: 'CASHIER', expires_at: data.device_expires_at || session.expires_at });
+  } else {
+    setDeviceSession(null);
+  }
   saveAdminSession(String(data.token), session);
   return session;
 }
@@ -162,24 +221,32 @@ export async function loginWithCashierPin(
   pin: string,
   cashierId?: string
 ): Promise<AdminSessionInfo> {
+  const { getDeviceId } = await import('./deviceIdentity.js');
   return requestSession({
     pin,
+    device_id: getDeviceId(),
     ...(cashierId ? { cashier_id: cashierId } : {})
   });
 }
 
 export async function logoutAdmin(): Promise<void> {
   const token = getAdminToken();
-  if (token) {
+  const device = getDeviceToken();
+  if (token || device) {
     try {
       await fetch('/api/auth/session', {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` }
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(device ? { 'X-Device-Token': device } : {})
+        }
       });
     } catch {
       // Local logout must still succeed when offline.
     }
   }
+  setDeviceToken(null);
+  setDeviceSession(null);
   clearAdminSession();
 }
 
@@ -199,7 +266,8 @@ export function installAdminAuthFetch(): void {
   const originalFetch = window.fetch.bind(window);
   window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const token = getAdminToken();
-    if (!token) return originalFetch(input, init);
+    const device = getDeviceToken();
+    if (!token && !device) return originalFetch(input, init);
 
     const url = typeof input === 'string'
       ? input
@@ -214,8 +282,11 @@ export function installAdminAuthFetch(): void {
     const headers = new Headers(
       init?.headers || (input instanceof Request ? input.headers : undefined)
     );
-    if (!headers.has('Authorization')) {
+    if (token && !headers.has('Authorization')) {
       headers.set('Authorization', `Bearer ${token}`);
+    }
+    if (device && !headers.has('X-Device-Token')) {
+      headers.set('X-Device-Token', device);
     }
 
     return originalFetch(input, { ...init, headers });

@@ -531,12 +531,20 @@ registerRouter.get('/sessions/:id/report-x', (req: Request, res: Response) => {
   try {
     const reportX = calculateSessionReportX(db, req.params.id);
     if (reportX.status === 'OPEN') {
-      // Interim X: keep the non-cash tender breakdown, but hide the cash
-      // components and expected drawer so the blind count cannot be bypassed.
+      // Interim X: keep the non-cash tender breakdown, but hide every cash
+      // component and the expected drawer so the blind count cannot be
+      // bypassed. `payments.cash_paid` and `cashiers[].cash_paid` are the
+      // aggregated cash-sales total; omitting them is not enough because the
+      // report also exposes the per-mode and per-cashier breakdown.
       reportX.cash_breakdown = redactExpectedCash(
         reportX.cash_breakdown as any,
         reportX.status
       ) as any;
+      delete (reportX.payments as any).cash_paid;
+      reportX.cashiers = reportX.cashiers.map((cashier) => {
+        const { cash_paid: _cashPaid, ...rest } = cashier as any;
+        return rest;
+      });
       reportX.movements = [];
       reportX.blind = true;
     }

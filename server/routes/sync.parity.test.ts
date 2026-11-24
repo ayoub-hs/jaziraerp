@@ -71,6 +71,130 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     expect(paper.drawer_name).toBe('Client Test');
   });
 
+  it('accepts a completed offline sale and close into a locked month with audit', async () => {
+    seed();
+    const sessionId = await openSession();
+    const periodKey = businessDateISO().slice(0, 7);
+    getDb().prepare(
+      "INSERT INTO fiscal_periods (period_key, status, locked_at, locked_by, updated_at) VALUES (?, 'LOCKED', ?, 'test', ?)"
+    ).run(periodKey, now(), now());
+
+    const saleRes = await flush(saleOp('off-late', {
+      session_id: sessionId,
+      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      cash_paid: 10,
+      cash_tendered: 10
+    }));
+    expect(saleRes.status).toBe(200);
+    expect(saleRes.body.failed).toHaveLength(0);
+    expect(saleRes.body.reconciled).toHaveLength(1);
+
+    const sale: any = getDb().prepare("SELECT id, late_offline FROM sales WHERE synced_from_client_id = 'off-late'").get();
+    expect(sale.late_offline).toBe(1);
+    const lateAudit: any = getDb().prepare("SELECT COUNT(*) AS c FROM audit_log WHERE action = 'SALE_SYNCED_LATE' AND entity_id = ?").get(sale.id);
+    expect(lateAudit.c).toBe(1);
+
+    const closeRes = await flush({
+      temp_client_id: 'close-late',
+      action_type: 'REGISTER_CLOSE',
+      payload: { temp_client_id: 'close-late', session_id: sessionId, counted_cash: 10, date: now() }
+    });
+    expect(closeRes.status).toBe(200);
+    expect(closeRes.body.failed).toHaveLength(0);
+    const closed: any = getDb().prepare("SELECT status, late_close FROM register_sessions WHERE id = ?").get(sessionId);
+    expect(closed.status).toBe('CLOSED');
+    expect(closed.late_close).toBe(1);
+    const closeAudit: any = getDb().prepare("SELECT COUNT(*) AS c FROM audit_log WHERE action = 'REGISTER_SESSION_CLOSED_LATE' AND entity_id = ?").get(sessionId);
+    expect(closeAudit.c).toBe(1);
+
+    const report = await request(app).get('/api/reports/late-offline');
+    expect(report.status).toBe(200);
+    expect(report.body.sales).toHaveLength(1);
+    expect(report.body.register_closes).toHaveLength(1);
+  });
+
+  it('accepts the tender and credit policy the device enforced offline, with audit', async () => {
+    seed({ creditLimit: 5 });
+    const sessionId = await openSession();
+    getDb().prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('enabled_payment_methods', ?)")
+      .run(JSON.stringify(['CASH']));
+
+    const creditRes = await flush(saleOp('off-credit-policy', {
+      session_id: sessionId,
+      customer_id: 'c',
+      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      cash_paid: 0,
+      credit_amount: 10
+    }));
+    expect(creditRes.status).toBe(200);
+    expect(creditRes.body.failed).toHaveLength(0);
+    expect(creditRes.body.reconciled).toHaveLength(1);
+    const creditAudit: any = getDb().prepare("SELECT COUNT(*) AS c FROM audit_log WHERE action = 'SYNC_CREDIT_LIMIT_ACCEPTED'").get();
+    expect(creditAudit.c).toBe(1);
+
+    const cardRes = await flush(saleOp('off-card-policy', {
+      session_id: sessionId,
+      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      cash_paid: 0,
+      card_paid: 10,
+      card_reference: 'CARD-OFF-1'
+    }));
+    expect(cardRes.status).toBe(200);
+    expect(cardRes.body.failed).toHaveLength(0);
+    expect(cardRes.body.reconciled).toHaveLength(1);
+    const cardAudit: any = getDb().prepare("SELECT COUNT(*) AS c FROM audit_log WHERE action = 'SYNC_DISABLED_TENDER_ACCEPTED'").get();
+    expect(cardAudit.c).toBeGreaterThan(0);
+  });
+
+  it('freezes offline shop/customer/product snapshots supplied by the device', async () => {
+    seed();
+    const sessionId = await openSession();
+    const res = await flush(saleOp('off-snapshot', {
+      session_id: sessionId,
+      customer_id: 'c',
+      items: [{
+        product_id: 'p',
+        quantity: 1,
+        unit_price: 10,
+        product_name_snapshot: 'Produit Figé',
+        size_label_snapshot: '1L',
+        pack_label_snapshot: 'Pack 6',
+        barcode_snapshot: '619000000071'
+      }],
+      cash_paid: 10,
+      cash_tendered: 10,
+      customer_snapshot: { name: 'Client Figé', tax_id: 'MF-FIGE', address: 'Rue Figée', phone: '123' },
+      shop_snapshot: { shop_name: 'Boutique Figée', shop_address: 'Avenue Figée' }
+    }));
+    expect(res.body.failed).toHaveLength(0);
+    const sale: any = getDb().prepare("SELECT * FROM sales WHERE synced_from_client_id = 'off-snapshot'").get();
+    expect(sale.customer_name_snapshot).toBe('Client Figé');
+    expect(sale.customer_tax_id_snapshot).toBe('MF-FIGE');
+    expect(sale.shop_name_snapshot).toBe('Boutique Figée');
+    expect(sale.snapshot_source).toBe('SYNC_SNAPSHOT');
+    const item: any = getDb().prepare("SELECT * FROM sale_items WHERE sale_id = ?").get(sale.id);
+    expect(item.product_name_snapshot).toBe('Produit Figé');
+    expect(item.size_label_snapshot).toBe('1L');
+    expect(item.pack_label_snapshot).toBe('Pack 6');
+  });
+
+  it('voids a review item only with an ADMIN session and audits it', async () => {
+    const res = await request(app).post('/api/sync/review/void').send({
+      temp_client_id: 'temp-review-1',
+      action_type: 'SALE',
+      reason: 'Vente annulée par le gérant'
+    });
+    expect(res.status).toBe(200);
+    const audit: any = getDb().prepare("SELECT action, entity_id FROM audit_log WHERE action = 'SYNC_REVIEW_VOIDED'").get();
+    expect(audit.entity_id).toBe('temp-review-1');
+
+    const anonymous = await unauthenticatedRequest(app).post('/api/sync/review/void').send({
+      temp_client_id: 'temp-review-2',
+      reason: 'Non autorisé'
+    });
+    expect(anonymous.status).toBe(401);
+  });
+
   it('Y-01 syncs an offline traite sale', async () => {
     seed();
     const sessionId = await openSession();
@@ -90,7 +214,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     expect(paper.sale_id).toBeTruthy();
   });
 
-  it('Y-02 enforces the credit limit offline', async () => {
+  it('Y-02 accepts an over-limit completed offline sale with an audit trail', async () => {
     seed({ creditLimit: 100 });
     const sessionId = await openSession();
     const res = await flush(saleOp('off-over-limit', {
@@ -100,11 +224,12 @@ describe('Offline sync parity hardening (Phase 6)', () => {
       cash_paid: 0,
       credit_amount: 150
     }));
-    expect(res.body.reconciled).toHaveLength(0);
-    expect(res.body.failed).toHaveLength(1);
-    expect(res.body.failed[0].reason).toContain('Plafond de crédit');
+    expect(res.body.reconciled).toHaveLength(1);
+    expect(res.body.failed).toHaveLength(0);
     const tickets: any = getDb().prepare('SELECT COUNT(*) c FROM customer_debt_tickets').get();
-    expect(tickets.c).toBe(0);
+    expect(tickets.c).toBe(1);
+    const audit: any = getDb().prepare("SELECT COUNT(*) c FROM audit_log WHERE action = 'SYNC_CREDIT_LIMIT_ACCEPTED'").get();
+    expect(audit.c).toBe(1);
   });
 
   it('Y-03 keeps the cashier attribution from the queued payload', async () => {

@@ -776,6 +776,108 @@ purchasesRouter.get('/:id/returns', (req: Request, res: Response) => {
   }
 });
 
+// POST /api/purchases/:id/void - cancel a purchase by issuing a full supplier
+// return, then mark the purchase void. Never deletes the original row.
+purchasesRouter.post('/:id/void', (req: Request, res: Response) => {
+  const db = getDb();
+  const reason = String(req.body?.reason || '').trim();
+  if (reason.length < 3) {
+    res.status(400).json({ error: 'Le motif d’annulation est obligatoire (3 caractères minimum).' });
+    return;
+  }
+
+  const purchase: any = db.prepare('SELECT * FROM purchases WHERE id = ?').get(req.params.id);
+  if (!purchase) {
+    res.status(404).json({ error: 'Achat introuvable.' });
+    return;
+  }
+  if (purchase.voided_at) {
+    res.status(409).json({ error: 'Cet achat est déjà annulé.', code: 'ALREADY_VOIDED' });
+    return;
+  }
+  const priorReturns: any = db.prepare('SELECT COUNT(*) AS count FROM purchase_returns WHERE purchase_id = ?').get(purchase.id);
+  if (Number(priorReturns?.count || 0) > 0) {
+    res.status(409).json({
+      error: 'Cet achat a déjà des retours ; utilisez le retour fournisseur pour le solde restant.',
+      code: 'PURCHASE_HAS_RETURNS'
+    });
+    return;
+  }
+
+  // An issued cheque/traite is a live bank instrument. A void cannot cancel it
+  // safely, so require the operator to settle/cancel the paper first.
+  const openPaper: any = db.prepare(`
+    SELECT COUNT(*) AS count FROM commercial_paper
+    WHERE purchase_id = ? AND status != 'ANNULE'
+  `).get(purchase.id);
+  if (Number(openPaper?.count || 0) > 0) {
+    res.status(409).json({
+      error: 'Un effet émis (chèque/traite) est encore ouvert : annulez-le ou attendez son encaissement avant d’annuler l’achat.',
+      code: 'ISSUED_PAPER_OPEN'
+    });
+    return;
+  }
+
+  const items = db.prepare('SELECT id, quantity FROM purchase_items WHERE purchase_id = ?').all(purchase.id) as Array<{ id: string; quantity: number }>;
+  if (items.length === 0) {
+    res.status(409).json({ error: 'Aucune ligne d’achat à annuler.' });
+    return;
+  }
+
+  const now = new Date().toISOString();
+  try {
+    ensurePeriodOpen(db, now);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
+
+  const idem = beginIdempotentRequest(db, req, res, 'PURCHASE_VOID', req.params.id);
+  if (idem.kind === 'REPLAYED') return;
+  const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;
+
+  try {
+    const result = createPurchaseReturn(db, {
+      purchaseId: purchase.id,
+      date: now,
+      reason: `[ANNULATION] ${reason}`,
+      notes: req.body?.notes ?? null,
+      items: items.map((item) => ({ purchase_item_id: item.id, quantity: Number(item.quantity) })),
+      requestId,
+      shop: getShopSettingsFromDb(db)
+    });
+
+    db.prepare(`
+      UPDATE purchases
+      SET voided_at = ?, voided_by = ?, void_reason = ?
+      WHERE id = ? AND voided_at IS NULL
+    `).run(now, req.auth?.cashier_name || 'Administrateur', reason, purchase.id);
+
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'PURCHASE_VOIDED',
+      entity_type: 'PURCHASE',
+      entity_id: purchase.id,
+      before: purchase,
+      after: { voided_at: now, void_reason: reason },
+      metadata: { return_id: result.return.id, return_number: result.return.return_number }
+    });
+
+    res.status(201).json({
+      ...result,
+      purchase: db.prepare('SELECT * FROM purchases WHERE id = ?').get(purchase.id)
+    });
+  } catch (err) {
+    if (err instanceof PurchaseReturnError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    res.status(400).json({ error: sanitizeErrorMessage(err, 'Échec de l’annulation de l’achat') });
+  }
+});
+
 // POST /api/purchases/:id/returns - return goods and issue AVF credit note
 purchasesRouter.post('/:id/returns', (req: Request, res: Response) => {
   let date: string;
@@ -1044,6 +1146,21 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
   if (payment_status !== 'PAID' && payment_status !== 'CREDIT') {
     res.status(400).json({ error: 'payment_status must be PAID or CREDIT' });
     return;
+  }
+
+  if (supplier_invoice_number && String(supplier_invoice_number).trim()) {
+    const duplicate = db.prepare(`
+      SELECT purchase_number FROM purchases
+      WHERE supplier_id = ? AND supplier_invoice_number = ?
+      LIMIT 1
+    `).get(supplier_id, String(supplier_invoice_number).trim()) as { purchase_number?: string } | undefined;
+    if (duplicate) {
+      res.status(409).json({
+        error: `Facture fournisseur déjà enregistrée pour cet achat (${duplicate.purchase_number}).`,
+        code: 'SUPPLIER_INVOICE_DUPLICATE'
+      });
+      return;
+    }
   }
 
   let createdTicket: any = null;

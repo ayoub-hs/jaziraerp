@@ -37,7 +37,17 @@ if (Capacitor.isNativePlatform()) {
 initBackButton();
 
 // Best-effort request for persistent storage quota (never claimed as a durability guarantee)
-if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+if (navigator.storage?.persist) {
+  navigator.storage.persist()
+    .then(async (granted) => {
+      const persisted = navigator.storage.persisted ? await navigator.storage.persisted() : granted;
+      if (!granted && !persisted) {
+        console.warn('[storage] Persistent storage was denied; the browser may evict the offline queue.');
+        window.dispatchEvent(new CustomEvent('erp:storage-persist-denied'));
+      }
+    })
+    .catch(() => {});
+}
 
 // Capacitor native: bundled UI talks to the shop server via stored absolute
 // URL, and Web Bluetooth calls route to the native BLE stack via the shim.

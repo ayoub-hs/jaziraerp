@@ -1,12 +1,14 @@
 import { Router, Request, Response } from 'express';
 import { getDb } from '../db/index.js';
 import { normalizeFilterDay } from '../utils/businessDate.js';
-import { requireAdmin } from '../middleware/adminGuard.js';
+import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 
 export const creditNotesRouter = Router();
-// An avoir is an issued legal document; reading it is an admin action.
-creditNotesRouter.use(requireAdmin);
+// An avoir is an issued legal document. ADMIN can read/cancel any; the
+// cashier who created the refund may read and print that one avoir.
+creditNotesRouter.use(requireSession);
 
 function parseBreakdown(raw: unknown): any[] {
   if (typeof raw !== 'string' || raw.trim() === '') return [];
@@ -19,7 +21,7 @@ function parseBreakdown(raw: unknown): any[] {
 }
 
 // GET /api/credit-notes - list legal credit notes (avoirs)
-creditNotesRouter.get('/', (req: Request, res: Response) => {
+creditNotesRouter.get('/', requireAdmin, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const { from, to, sale_id, search } = req.query;
@@ -55,7 +57,7 @@ creditNotesRouter.get('/', (req: Request, res: Response) => {
 });
 
 // POST /api/credit-notes/:id/cancel - void an issued avoir without deleting it
-creditNotesRouter.post('/:id/cancel', (req: Request, res: Response) => {
+creditNotesRouter.post('/:id/cancel', requireAdmin, (req: Request, res: Response) => {
   try {
     const db = getDb();
     const reason = String(req.body?.reason || '').trim();
@@ -72,6 +74,16 @@ creditNotesRouter.post('/:id/cancel', (req: Request, res: Response) => {
     if (note.status === 'CANCELLED') {
       res.status(409).json({ error: 'Cet avoir est déjà annulé.' });
       return;
+    }
+
+    try {
+      ensurePeriodOpen(db, note.date || note.created_at);
+    } catch (err) {
+      if (err instanceof FiscalPeriodError) {
+        res.status(err.status).json({ error: err.message, code: err.code });
+        return;
+      }
+      throw err;
     }
 
     const now = new Date().toISOString();
@@ -108,7 +120,8 @@ creditNotesRouter.get('/:id', (req: Request, res: Response) => {
   try {
     const db = getDb();
     const note: any = db.prepare(`
-      SELECT cn.*, r.refund_number, r.cash_refunded, r.wallet_refunded, r.credit_reduced
+      SELECT cn.*, r.refund_number, r.cash_refunded, r.wallet_refunded, r.credit_reduced,
+             r.created_by_cashier_id, r.created_by_name
       FROM credit_notes cn
       LEFT JOIN refunds r ON r.id = cn.refund_id
       WHERE cn.id = ?
@@ -116,6 +129,10 @@ creditNotesRouter.get('/:id', (req: Request, res: Response) => {
 
     if (!note) {
       res.status(404).json({ error: 'Avoir introuvable.' });
+      return;
+    }
+    if (req.auth?.role !== 'ADMIN' && note.created_by_cashier_id !== req.auth?.cashier_id) {
+      res.status(403).json({ error: 'Cet avoir appartient à un autre caissier.' });
       return;
     }
 

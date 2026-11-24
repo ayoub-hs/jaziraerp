@@ -10,6 +10,28 @@ import { requireSession } from '../middleware/adminGuard.js';
 export const hardwareRouter = Router();
 
 /**
+ * Optional hard boundary for the shop PC. When HARDWARE_LOCAL_ONLY=1, drawer
+ * and printer actions are accepted only from a loopback socket, even if a
+ * valid remote cashier session exists.
+ */
+function requireLocalHardware(req: Request, res: Response, next: () => void): void {
+  if (process.env.HARDWARE_LOCAL_ONLY !== '1') {
+    next();
+    return;
+  }
+  const address = req.socket?.remoteAddress || req.ip || '';
+  const normalized = String(address).replace(/^::ffff:/, '');
+  if (normalized === '127.0.0.1' || normalized === '::1' || normalized === 'localhost') {
+    next();
+    return;
+  }
+  res.status(403).json({
+    error: 'Le matériel de caisse est limité à la machine locale (HARDWARE_LOCAL_ONLY=1).',
+    code: 'HARDWARE_LOCAL_ONLY'
+  });
+}
+
+/**
  * Find candidate USB serial ports on Linux
  */
 export function findSerialPort(): string | null {
@@ -103,7 +125,7 @@ hardwareRouter.get('/drawer/status', (req: Request, res: Response) => {
  * POST /api/hardware/drawer/kick
  * Fires the hardware pulse to pop open the USB serial cash drawer
  */
-hardwareRouter.post('/drawer/kick', requireSession, (req: Request, res: Response) => {
+hardwareRouter.post('/drawer/kick', requireLocalHardware, requireSession, (req: Request, res: Response) => {
   const requestedPort = req.body?.port;
   const result = kickSerialDrawer(requestedPort);
 
@@ -552,7 +574,7 @@ hardwareRouter.get('/printer/status', (req: Request, res: Response) => {
  * POST /api/hardware/printer/print
  * Prints an ESC/POS receipt directly via libusb / Linux USB printer device
  */
-hardwareRouter.post('/printer/print', requireSession, (req: Request, res: Response) => {
+hardwareRouter.post('/printer/print', requireLocalHardware, requireSession, (req: Request, res: Response) => {
   const { sale, rawBytes, sale_id } = req.body || {};
 
   // Raw ESC/POS bytes let any caller drive the printer (and, with the right

@@ -121,6 +121,57 @@ describe('Purchase returns and supplier credit notes', () => {
     expect(detailProduct).toMatchObject({ returned_quantity: 2, returnable_quantity: 8 });
   });
 
+  it('voids a purchase with a full return, stock reversal and audit', async () => {
+    const purchase = await createPurchase();
+    const material = findItem(purchase, 'RAW_MATERIAL');
+    const product = findItem(purchase, 'RESALE_PRODUCT');
+
+    const voided = await request(app)
+      .post(`/api/purchases/${purchase.id}/void`)
+      .send({ reason: 'Mauvais fournisseur' });
+    expect(voided.status).toBe(201);
+    expect(voided.body.purchase.voided_at).toBeTruthy();
+    expect(voided.body.purchase.void_reason).toBe('Mauvais fournisseur');
+    expect(voided.body.return.return_number).toMatch(/^AVF-/);
+
+    const materialAfter: any = getDb().prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get(material.material_id);
+    const productAfter: any = getDb().prepare('SELECT stock_quantity FROM products WHERE id = ?').get(product.product_id);
+    expect(materialAfter.stock_quantity).toBe(100);
+    expect(productAfter.stock_quantity).toBe(10);
+
+    const ticket: any = getDb().prepare('SELECT remaining_amount FROM supplier_debt_tickets WHERE purchase_id = ?').get(purchase.id);
+    expect(ticket.remaining_amount).toBe(0);
+
+    const audit: any = getDb().prepare("SELECT COUNT(*) AS c FROM audit_log WHERE action = 'PURCHASE_VOIDED' AND entity_id = ?").get(purchase.id);
+    expect(audit.c).toBe(1);
+
+    const again = await request(app).post(`/api/purchases/${purchase.id}/void`).send({ reason: 'Doublon' });
+    expect(again.status).toBe(409);
+    expect(again.body.code).toBe('ALREADY_VOIDED');
+
+    const returnAgain = await request(app)
+      .post(`/api/purchases/${purchase.id}/returns`)
+      .send({ date: businessDateISO(), reason: 'Doublon', items: [{ purchase_item_id: material.id, quantity: 1 }] });
+    expect(returnAgain.status).toBe(409);
+    expect(returnAgain.body.code).toBe('PURCHASE_VOIDED');
+  });
+
+  it('rejects a duplicate supplier invoice number', async () => {
+    const today = businessDateISO();
+    const payload = {
+      supplier_id: 'sup-ret',
+      date: today,
+      payment_status: 'CREDIT',
+      supplier_invoice_number: 'INV-DUP-1',
+      items: [{ item_type: 'RAW_MATERIAL', material_id: 'mat-ret', quantity: 1, unit_cost: 5 }]
+    };
+    const first = await request(app).post('/api/purchases').send(payload);
+    expect(first.status).toBe(201);
+    const second = await request(app).post('/api/purchases').send(payload);
+    expect(second.status).toBe(409);
+    expect(second.body.code).toBe('SUPPLIER_INVOICE_DUPLICATE');
+  });
+
   it('lands exactly on the purchase totals after returning everything', async () => {
     const purchase = await createPurchase();
     const material = findItem(purchase, 'RAW_MATERIAL');

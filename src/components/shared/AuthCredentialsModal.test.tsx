@@ -32,7 +32,7 @@ describe('AuthCredentialsModal - Visual Contrast & Setup Inputs', () => {
     }
 
     // Password inputs
-    const passwordInput = screen.getByPlaceholderText('Au moins 4 caractères');
+    const passwordInput = screen.getByPlaceholderText('Au moins 8 caractères');
     expect(passwordInput.className).toContain('text-on-surface');
     expect(passwordInput.className).toContain('bg-surface-container-lowest');
 

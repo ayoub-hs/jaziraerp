@@ -23,6 +23,8 @@ export interface RegisterCloseInput {
   /** Close timestamp; defaults to now. Offline close sends its local time. */
   date?: string;
   actor?: AuditActor;
+  /** SYNC only: accept a close whose month was locked while offline. */
+  allowLateClose?: boolean;
 }
 
 export interface RegisterCloseResult {
@@ -74,14 +76,19 @@ export function closeRegisterSession(db: any, input: RegisterCloseInput): Regist
   const closeIso = closeDate.toISOString();
   const notes = input.notes ? String(input.notes) : '';
 
+  let lateClosePeriod: string | null = null;
   try {
     ensurePeriodOpen(db, session.opened_at);
     ensurePeriodOpen(db, closeIso);
   } catch (err) {
     if (err instanceof FiscalPeriodError) {
-      throw new RegisterCloseError(err.status, err.message, err.code);
+      if (!input.allowLateClose) {
+        throw new RegisterCloseError(err.status, err.message, err.code);
+      }
+      lateClosePeriod = err.periodKey;
+    } else {
+      throw err;
     }
-    throw err;
   }
 
   let cashAudit: any = null;
@@ -98,6 +105,7 @@ export function closeRegisterSession(db: any, input: RegisterCloseInput): Regist
           counted_cash = ?,
           expected_cash = ?,
           difference = ?,
+          late_close = ?,
           status = 'CLOSED',
           notes = CASE WHEN ? != '' THEN ? ELSE notes END
       WHERE id = ? AND status = 'OPEN'
@@ -106,6 +114,7 @@ export function closeRegisterSession(db: any, input: RegisterCloseInput): Regist
       counted,
       cashAudit.expected_cash,
       difference,
+      lateClosePeriod ? 1 : 0,
       notes,
       notes,
       sessionId
@@ -129,6 +138,20 @@ export function closeRegisterSession(db: any, input: RegisterCloseInput): Regist
       status: 'CLOSED'
     }
   });
+  if (lateClosePeriod) {
+    writeAudit(db, input.actor ?? { cashier_name: 'Système', role: 'SYSTEM' }, {
+      action: 'REGISTER_SESSION_CLOSED_LATE',
+      entity_type: 'REGISTER_SESSION',
+      entity_id: sessionId,
+      metadata: {
+        session_number: closedSession.session_number,
+        period: lateClosePeriod,
+        opened_at: closedSession.opened_at,
+        closed_at: closedSession.closed_at
+      }
+    });
+  }
+
   const movements = db.prepare('SELECT * FROM register_cash_movements WHERE session_id = ? ORDER BY date ASC').all(sessionId);
   const paymentsRow: any = db.prepare(`
     SELECT

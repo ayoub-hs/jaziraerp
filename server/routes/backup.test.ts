@@ -297,6 +297,19 @@ describe('Backup route guards (Phase 0 F-03/F-10)', () => {
     expect(res.body.error).toContain('incorrect');
   });
 
+  it('refuses to restore while a register session is open', async () => {
+    const opened = await request(app)
+      .post('/api/register/open')
+      .send({ counter_name: 'Countertop', opening_cash: 100 });
+    expect(opened.status).toBe(201);
+
+    const res = await request(app)
+      .post('/api/backups/restore')
+      .send({ file_data: Buffer.from('not a sqlite file').toString('base64'), master_password: 'correct-master-password' });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('OPEN_SESSIONS');
+  });
+
   it('accepts the master password and then rejects an invalid file', async () => {
     const file_data = Buffer.from('not a sqlite file').toString('base64');
     const res = await request(app)

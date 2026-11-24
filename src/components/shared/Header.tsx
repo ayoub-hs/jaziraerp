@@ -19,6 +19,7 @@ import { syncManager, type SyncState } from '../../services/syncManager.js';
 import type { PendingSyncItem } from '../../db/clientDb.js';
 import { AuthCredentialsModal } from './AuthCredentialsModal.js';
 import { authService } from '../../services/authService.js';
+import { isAdminAuthenticated } from '../../services/adminSession.js';
 import { getShopInfo, subscribeShopInfo } from '../../services/shopInfo.js';
 import { DEFAULT_SHOP_NAME, shopInitial } from '../../../shared/branding.js';
 
@@ -192,9 +193,16 @@ export const Header: React.FC<HeaderProps> = ({
   const [reviewItems, setReviewItems] = useState<PendingSyncItem[]>([]);
   const [isRetryingReview, setIsRetryingReview] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [storageWarning, setStorageWarning] = useState(false);
 
   useEffect(() => {
     authService.syncStatus().then(st => setIsAuthConfigured(st.configured));
+  }, []);
+
+  useEffect(() => {
+    const onDenied = () => setStorageWarning(true);
+    window.addEventListener('erp:storage-persist-denied', onDenied);
+    return () => window.removeEventListener('erp:storage-persist-denied', onDenied);
   }, []);
 
   useEffect(() => {
@@ -313,6 +321,12 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="bg-surface-container-low text-on-surface border-b border-surface-container-highest/60 shadow-sm select-none sticky top-0 z-30 shrink-0 pt-[var(--sat)]">
+      {storageWarning && (
+        <div role="status" className="bg-warning/15 border-b border-warning/30 text-warning text-pos-badge px-3 py-1 flex items-center justify-between gap-2">
+          <span>Stockage persistant refusé : le navigateur peut effacer la file hors-ligne. Sauvegardez régulièrement.</span>
+          <button type="button" onClick={() => setStorageWarning(false)} className="font-bold" aria-label="Fermer l’avertissement">✕</button>
+        </div>
+      )}
       {/* Phone header */}
       <div className="flex sm:hidden w-full px-3 h-14 items-center justify-between gap-2 relative">
         {workspace === 'BACKOFFICE' ? (
@@ -491,6 +505,24 @@ export const Header: React.FC<HeaderProps> = ({
                   <div className="text-error font-semibold text-xs">
                     Erreur: {item.error || 'Vérification requise'}
                   </div>
+                  {isAdminAuthenticated() && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const reason = window.prompt('Motif de l’annulation de cette opération :');
+                        if (!reason || reason.trim().length < 3) return;
+                        try {
+                          await syncManager.voidReviewItem(item.temp_client_id, reason.trim());
+                          setReviewItems(await syncManager.getReviewItems());
+                        } catch (err: any) {
+                          window.alert(err?.message || 'Échec de l’annulation.');
+                        }
+                      }}
+                      className="mt-1 min-h-[32px] px-2 py-1 rounded-lg bg-error/10 border border-error/30 text-error font-bold text-pos-badge hover:bg-error/20"
+                    >
+                      Annuler l’opération (admin)
+                    </button>
+                  )}
                 </div>
               ))}
               {reviewItems.length === 0 && (

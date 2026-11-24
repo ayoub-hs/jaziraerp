@@ -31,6 +31,44 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
     `).run();
   });
 
+  it('lets the refunding cashier read their avoir but not another cashier', async () => {
+    await request(app).post('/api/auth/setup').send({ pin: '9999', password: 'strongMasterPassword123' });
+    await request(app).post('/api/cashiers').send({ name: 'Caissier A', pin: '4321', role: 'CASHIER' });
+    await request(app).post('/api/cashiers').send({ name: 'Caissier B', pin: '8765', role: 'CASHIER' });
+    const loginA = await unauthenticatedRequest(app).post('/api/auth/session').send({ pin: '4321' });
+    const loginB = await unauthenticatedRequest(app).post('/api/auth/session').send({ pin: '8765' });
+    expect(loginA.status).toBe(200);
+    expect(loginB.status).toBe(200);
+    const tokenA = loginA.body.token as string;
+    const tokenB = loginB.body.token as string;
+
+    const saleRes = await request(app).post('/api/sales').send({
+      customer_id: 'cust-refund-test',
+      items: [{ product_id: 'prod-bleach', quantity: 2, unit_price: 2.000 }],
+      cash_paid: 4.000,
+      cash_tendered: 4.000
+    });
+    expect(saleRes.status).toBe(201);
+    const item: any = getDb().prepare('SELECT id FROM sale_items WHERE sale_id = ?').get(saleRes.body.id);
+
+    const refund = await unauthenticatedRequest(app)
+      .post(`/api/sales/${saleRes.body.id}/refund`)
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({ items: [{ sale_item_id: item.id, quantity: 1 }], cash_refunded: 2.000, reason: 'Retour A' });
+    expect(refund.status).toBe(201);
+    const noteId = refund.body.credit_note.id;
+
+    const own = await unauthenticatedRequest(app)
+      .get(`/api/credit-notes/${noteId}`)
+      .set('Authorization', `Bearer ${tokenA}`);
+    expect(own.status).toBe(200);
+
+    const other = await unauthenticatedRequest(app)
+      .get(`/api/credit-notes/${noteId}`)
+      .set('Authorization', `Bearer ${tokenB}`);
+    expect(other.status).toBe(403);
+  });
+
   it('processes partial refund on a single line item, restores stock, and sets status to PARTIALLY_REFUNDED', async () => {
     // 1. Create a sale: 5x Bleach @ 2.000 = 10 DT, 2x Degreaser @ 15.000 = 30 DT. Total 40 DT cash
     const saleRes = await request(app)

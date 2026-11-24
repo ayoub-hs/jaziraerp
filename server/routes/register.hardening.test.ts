@@ -50,12 +50,24 @@ describe('Register cash hardening (Phase 3)', () => {
     expect(detail.body.movements).toEqual([]);
     expect(detail.body.sales.every((sale: any) => sale.cash_paid === undefined)).toBe(true);
 
+    // The interim X is available to the cashier before the count. It must not
+    // expose cash sales, per-tender cash or per-cashier cash totals.
+    const sale = await request(app).post('/api/sales').send({
+      session_id: sessionId,
+      items: [{ is_quick_add: 1, quick_add_name: 'Article test', quantity: 1, unit_price: 100 }],
+      cash_paid: 100,
+      cash_tendered: 100
+    });
+    expect(sale.status).toBe(201);
+
     // Interim X stays available but hides every cash component (any role).
     const blindX = await request(app).get(`/api/register/sessions/${sessionId}/report-x`);
     expect(blindX.status).toBe(200);
     expect(blindX.body.blind).toBe(true);
     expect(blindX.body.cash_breakdown.expected_cash).toBeUndefined();
     expect(blindX.body.cash_breakdown.cash_sales).toBeUndefined();
+    expect(blindX.body.payments.cash_paid).toBeUndefined();
+    expect(blindX.body.cashiers.every((c: any) => c.cash_paid === undefined)).toBe(true);
     expect(blindX.body.movements).toEqual([]);
 
     const reportX = await request(app).get(`/api/register/sessions/${sessionId}/report-x`);

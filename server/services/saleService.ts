@@ -166,6 +166,11 @@ export interface CreateSaleItemInput {
   discount_amount?: number | string;
   loan_container?: boolean;
   container_type_id?: string | null;
+  /** Frozen identity captured by the POS before an offline sale. */
+  product_name_snapshot?: string | null;
+  size_label_snapshot?: string | null;
+  pack_label_snapshot?: string | null;
+  barcode_snapshot?: string | null;
 }
 
 export interface SaleTaxSnapshotLine {
@@ -225,6 +230,23 @@ export interface CreateSaleInput {
   device_id?: string | null;
   /** Client-reserved receipt number (offline or online per-device sequence). */
   receipt_number?: string | null;
+  /** Document identities frozen at offline checkout. */
+  customer_snapshot?: {
+    name?: string | null;
+    tax_id?: string | null;
+    address?: string | null;
+    phone?: string | null;
+  } | null;
+  shop_snapshot?: {
+    shop_name?: string | null;
+    shop_subtitle?: string | null;
+    shop_address?: string | null;
+    shop_phone?: string | null;
+    shop_tax_id?: string | null;
+    receipt_legal_mentions?: string | null;
+    invoice_legal_mentions?: string | null;
+    delivery_note_legal_mentions?: string | null;
+  } | null;
 }
 
 export interface CreateSaleOptions {
@@ -235,6 +257,10 @@ export interface CreateSaleOptions {
   mode?: 'ONLINE' | 'SYNC';
   allowMissingSession?: boolean;
   allowClosedSession?: boolean;
+  /** SYNC only: a completed offline sale may post into a locked month. */
+  allowLateOffline?: boolean;
+  /** SYNC only: accept the tender/credit policy the device enforced offline. */
+  allowOfflinePolicy?: boolean;
   shopName?: string;
   paperNoteSuffix?: string;
   /** Role of the authenticated actor, for approval rules and audit. */
@@ -493,13 +519,22 @@ export function createSale(
     throw new SaleError(400, { error: `La date de vente (${date}) est dans le futur.` });
   }
 
+  let lateOfflinePeriod: string | null = null;
   try {
     ensurePeriodOpen(db, date);
   } catch (err) {
     if (err instanceof FiscalPeriodError) {
-      throw new SaleError(err.status, { error: err.message, code: err.code });
+      // A sale that was already completed offline is a fact. If the month was
+      // closed while the device was offline, accept it as a marked late replay
+      // with an audit entry instead of leaving it in retry limbo forever.
+      if (syncMode && options.allowLateOffline) {
+        lateOfflinePeriod = err.periodKey;
+      } else {
+        throw new SaleError(err.status, { error: err.message, code: err.code });
+      }
+    } else {
+      throw err;
     }
-    throw err;
   }
 
   // Validate Customer if provided
@@ -634,10 +669,18 @@ export function createSale(
       product_id: item.product_id || null,
       is_quick_add: item.is_quick_add ? 1 : 0,
       quick_add_name: item.is_quick_add ? String(resolvedQuickAddName).trim() : null,
-      product_name_snapshot: item.is_quick_add ? String(resolvedQuickAddName).trim() : productBaseName,
-      size_label_snapshot: productSizeLabel,
-      pack_label_snapshot: packLabel,
-      barcode_snapshot: barcodeSnapshot,
+      product_name_snapshot: syncMode && item.product_name_snapshot
+        ? String(item.product_name_snapshot)
+        : (item.is_quick_add ? String(resolvedQuickAddName).trim() : productBaseName),
+      size_label_snapshot: syncMode && item.size_label_snapshot !== undefined
+        ? item.size_label_snapshot
+        : productSizeLabel,
+      pack_label_snapshot: syncMode && item.pack_label_snapshot !== undefined
+        ? item.pack_label_snapshot
+        : packLabel,
+      barcode_snapshot: syncMode && item.barcode_snapshot !== undefined
+        ? item.barcode_snapshot
+        : barcodeSnapshot,
       pack_size_id: item.pack_size_id || null,
       pack_multiplier: packMultiplier,
       quantity: qty,
@@ -735,7 +778,34 @@ export function createSale(
     CREDIT: creditAmount
   });
   if (disabledTender) {
-    throw new SaleError(400, { error: disabledTender, code: 'PAYMENT_METHOD_DISABLED' });
+    if (syncMode && options.allowOfflinePolicy) {
+      writeAudit(
+        db,
+        {
+          session_id: options.actorSessionId ?? session?.id ?? null,
+          cashier_id: options.actorCashierId ?? null,
+          cashier_name: options.actorName || 'SYNC',
+          role: options.actorRole || 'CASHIER'
+        },
+        {
+          action: 'SYNC_DISABLED_TENDER_ACCEPTED',
+          entity_type: 'SALE',
+          entity_id: input.synced_from_client_id || null,
+          metadata: {
+            reason: disabledTender,
+            cash: cashAmount,
+            card: cardAmount,
+            cheque: checkAmount,
+            traite: traiteAmount,
+            transfer: transferAmount,
+            wallet: walletAmount,
+            credit: creditAmount
+          }
+        }
+      );
+    } else {
+      throw new SaleError(400, { error: disabledTender, code: 'PAYMENT_METHOD_DISABLED' });
+    }
   }
 
   // 3. STRICT WALLET VALIDATION (Per User Instruction)
@@ -774,9 +844,33 @@ export function createSale(
     const exposure = round3((Number(openDebt?.debt) || 0) + creditAmount);
     const limit = Number(customer.credit_limit);
     if (Number.isFinite(limit) && exposure > limit) {
-      throw new SaleError(400, {
-        error: `Plafond de crédit dépassé pour ${customer.name}: encours ${exposure.toFixed(3)} DT, plafond ${limit.toFixed(3)} DT.`
-      });
+      if (syncMode && options.allowOfflinePolicy) {
+        writeAudit(
+          db,
+          {
+            session_id: options.actorSessionId ?? session?.id ?? null,
+            cashier_id: options.actorCashierId ?? null,
+            cashier_name: options.actorName || 'SYNC',
+            role: options.actorRole || 'CASHIER'
+          },
+          {
+            action: 'SYNC_CREDIT_LIMIT_ACCEPTED',
+            entity_type: 'SALE',
+            entity_id: input.synced_from_client_id || null,
+            metadata: {
+              customer_id,
+              customer_name: customer.name,
+              exposure,
+              limit,
+              credit_amount: creditAmount
+            }
+          }
+        );
+      } else {
+        throw new SaleError(400, {
+          error: `Plafond de crédit dépassé pour ${customer.name}: encours ${exposure.toFixed(3)} DT, plafond ${limit.toFixed(3)} DT.`
+        });
+      }
     }
   }
 
@@ -936,6 +1030,30 @@ export function createSale(
     }
 
     // B. Insert sale record
+    const effectiveShopSnapshot = syncMode && input.shop_snapshot
+      ? {
+          shop_name: input.shop_snapshot.shop_name ?? shopSnapshot.shop_name,
+          shop_subtitle: input.shop_snapshot.shop_subtitle ?? shopSnapshot.shop_subtitle,
+          shop_address: input.shop_snapshot.shop_address ?? shopSnapshot.shop_address,
+          shop_phone: input.shop_snapshot.shop_phone ?? shopSnapshot.shop_phone,
+          shop_tax_id: input.shop_snapshot.shop_tax_id ?? shopSnapshot.shop_tax_id,
+          receipt_legal_mentions: input.shop_snapshot.receipt_legal_mentions ?? shopSnapshot.receipt_legal_mentions,
+          invoice_legal_mentions: input.shop_snapshot.invoice_legal_mentions ?? shopSnapshot.invoice_legal_mentions,
+          delivery_note_legal_mentions: input.shop_snapshot.delivery_note_legal_mentions ?? shopSnapshot.delivery_note_legal_mentions
+        }
+      : shopSnapshot;
+    const effectiveCustomerSnapshot = syncMode && input.customer_snapshot
+      ? input.customer_snapshot
+      : {
+          name: customer?.name ?? null,
+          tax_id: customer?.matricule_fiscal ?? null,
+          address: customer?.address ?? null,
+          phone: customer?.phone ?? null
+        };
+    const snapshotSource = syncMode
+      ? (input.shop_snapshot || input.customer_snapshot ? 'SYNC_SNAPSHOT' : 'SYNC')
+      : 'SALE';
+
     db.prepare(`
       INSERT INTO sales (
         id, receipt_number, session_id, date, customer_id,
@@ -946,12 +1064,12 @@ export function createSale(
         traite_number, traite_bank, traite_due_date,
         transfer_reference, transfer_bank, transfer_status,
         cashier_id, cashier_name,
-        status, synced_from_client_id, tax_breakdown_json,
+        status, synced_from_client_id, tax_breakdown_json, late_offline,
         customer_name_snapshot, customer_tax_id_snapshot, customer_address_snapshot, customer_phone_snapshot,
         shop_name_snapshot, shop_subtitle_snapshot, shop_address_snapshot, shop_phone_snapshot, shop_tax_id_snapshot,
         receipt_legal_mentions_snapshot, invoice_legal_mentions_snapshot, delivery_note_legal_mentions_snapshot,
         snapshot_source, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       saleId,
       receiptNumber,
@@ -984,19 +1102,20 @@ export function createSale(
       resolvedCashierName,
       synced_from_client_id,
       taxSummary.tax_breakdown_json,
-      customer?.name ?? null,
-      customer?.matricule_fiscal ?? null,
-      customer?.address ?? null,
-      customer?.phone ?? null,
-      shopSnapshot.shop_name,
-      shopSnapshot.shop_subtitle,
-      shopSnapshot.shop_address,
-      shopSnapshot.shop_phone,
-      shopSnapshot.shop_tax_id,
-      shopSnapshot.receipt_legal_mentions,
-      shopSnapshot.invoice_legal_mentions,
-      shopSnapshot.delivery_note_legal_mentions,
-      syncMode ? 'SYNC' : 'SALE',
+      lateOfflinePeriod ? 1 : 0,
+      effectiveCustomerSnapshot.name ?? null,
+      effectiveCustomerSnapshot.tax_id ?? null,
+      effectiveCustomerSnapshot.address ?? null,
+      effectiveCustomerSnapshot.phone ?? null,
+      effectiveShopSnapshot.shop_name,
+      effectiveShopSnapshot.shop_subtitle,
+      effectiveShopSnapshot.shop_address,
+      effectiveShopSnapshot.shop_phone,
+      effectiveShopSnapshot.shop_tax_id,
+      effectiveShopSnapshot.receipt_legal_mentions,
+      effectiveShopSnapshot.invoice_legal_mentions,
+      effectiveShopSnapshot.delivery_note_legal_mentions,
+      snapshotSource,
       now
     );
 
@@ -1297,8 +1416,34 @@ export function createSale(
       );
     }
 
-    // H. Late offline sale: keep the audit trail explicit and reconcile the
-    // closed session without losing the adjustment.
+    // H. A completed offline sale that lands in a month closed in the
+    // meantime is accepted once, marked on the row and audited. Online sales
+    // and manual backdating still fail the period guard above.
+    if (lateOfflinePeriod) {
+      writeAudit(
+        db,
+        {
+          session_id: options.actorSessionId ?? session?.id ?? null,
+          cashier_id: options.actorCashierId ?? resolvedCashierId,
+          cashier_name: options.actorName || resolvedCashierName || 'SYNC',
+          role: options.actorRole || 'CASHIER'
+        },
+        {
+          action: 'SALE_SYNCED_LATE',
+          entity_type: 'SALE',
+          entity_id: saleId,
+          metadata: {
+            receipt_number: receiptNumber,
+            period: lateOfflinePeriod,
+            sale_date: date
+          }
+        }
+      );
+    }
+
+    // I. Late offline sale into a session that is already closed: keep the
+    // audit trail explicit and reconcile the closed session without losing the
+    // adjustment.
     if (session && session.status === 'CLOSED') {
       db.prepare(`
         INSERT INTO register_session_adjustments

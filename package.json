@@ -14,6 +14,7 @@
     "seed:realistic": "tsx scripts/seed.ts",
     "ops:preflight": "tsx scripts/ops-preflight.ts",
     "ops:restore-drill": "tsx scripts/ops-restore-drill.ts",
+    "ops:backfill-snapshots": "tsx scripts/backfill-document-snapshots.ts",
     "test:e2e": "playwright test",
     "test:cypress": "cypress run",
     "test:invariants": "NODE_ENV=test tsx tests/invariants.ts"

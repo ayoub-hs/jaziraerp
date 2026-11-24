@@ -18,7 +18,7 @@ import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 import { RefundModal } from '../shared/RefundModal.js';
 import { CreditNotePrintModal } from '../shared/CreditNotePrintModal.js';
 import { DocumentCancelModal } from '../shared/DocumentCancelModal.js';
-import { isAdminAuthenticated } from '../../services/adminSession.js';
+import { getCashierSession, isAdminAuthenticated } from '../../services/adminSession.js';
 import { DateInput } from '../shared/DateInput.js';
 
 interface SalesHistoryTabProps {
@@ -529,7 +529,10 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                             <div className="text-pos-badge text-error mt-1">
                               Raison : {rf.reason || 'Retour article'} • Espèces: {formatMoney(rf.cash_refunded)} • Crédit réduit: {formatMoney(rf.credit_reduced)}
                             </div>
-                            {rf.credit_note_id && isAdminAuthenticated() && (
+                            {rf.credit_note_id && (
+                              isAdminAuthenticated()
+                              || Boolean(rf.created_by_cashier_id && rf.created_by_cashier_id === getCashierSession()?.cashier_id)
+                            ) && (
                               <button
                                 type="button"
                                 onClick={() => setCreditNoteId(rf.credit_note_id)}

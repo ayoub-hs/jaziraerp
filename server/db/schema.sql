@@ -355,6 +355,9 @@ CREATE TABLE IF NOT EXISTS purchases (
     tax_breakdown_json TEXT,
     payment_status TEXT NOT NULL CHECK (payment_status IN ('PAID', 'CREDIT')),
     payment_method TEXT NOT NULL DEFAULT 'ESPECES',
+    voided_at TEXT,
+    voided_by TEXT,
+    void_reason TEXT,
     check_paid REAL NOT NULL DEFAULT 0,
     traite_paid REAL NOT NULL DEFAULT 0,
     transfer_paid REAL NOT NULL DEFAULT 0,
@@ -556,6 +559,7 @@ CREATE TABLE IF NOT EXISTS register_sessions (
     counted_cash REAL,
     expected_cash REAL,
     difference REAL,
+    late_close INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL CHECK (status IN ('OPEN', 'CLOSED')),
     notes TEXT
 );
@@ -626,6 +630,7 @@ CREATE TABLE IF NOT EXISTS sales (
     status TEXT NOT NULL CHECK (status IN ('COMPLETED', 'PARTIALLY_REFUNDED', 'FULLY_REFUNDED')),
     synced_from_client_id TEXT,
     tax_breakdown_json TEXT,
+    late_offline INTEGER NOT NULL DEFAULT 0,
     customer_name_snapshot TEXT,
     customer_tax_id_snapshot TEXT,
     customer_address_snapshot TEXT,
@@ -690,6 +695,8 @@ CREATE TABLE IF NOT EXISTS refunds (
     tax_breakdown_json TEXT,
     reason TEXT,
     session_id TEXT REFERENCES register_sessions(id),
+    created_by_cashier_id TEXT,
+    created_by_name TEXT,
     created_at TEXT NOT NULL
 );
 
@@ -1087,6 +1094,23 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
 
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_token ON auth_sessions(token_hash);
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_expiry ON auth_sessions(expires_at);
+
+-- Long-lived, revocable device credential for a cashier POS that may be
+-- offline for weeks. It can act as a CASHIER session for sales/sync/register
+-- but can never satisfy requireAdmin.
+CREATE TABLE IF NOT EXISTS device_tokens (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT UNIQUE NOT NULL,
+    cashier_id TEXT NOT NULL REFERENCES cashiers(id),
+    device_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_device_tokens_hash ON device_tokens(token_hash);
+CREATE INDEX IF NOT EXISTS idx_device_tokens_cashier ON device_tokens(cashier_id, device_id);
 
 CREATE TABLE IF NOT EXISTS audit_log (
     id TEXT PRIMARY KEY,
