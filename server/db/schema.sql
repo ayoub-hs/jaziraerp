@@ -1284,3 +1284,73 @@ CREATE TABLE IF NOT EXISTS sku_price_history (
 );
 
 CREATE INDEX IF NOT EXISTS idx_sku_price_history_sku ON sku_price_history(sku_id, changed_at);
+
+-- ============================================================
+-- Stock ledger (inventory-v2)
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS stock_locations (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL DEFAULT 'STORE' CHECK (type IN ('STORE', 'WAREHOUSE', 'SHELF', 'PRODUCTION')),
+    parent_id TEXT REFERENCES stock_locations(id) ON DELETE SET NULL,
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL
+);
+
+INSERT OR IGNORE INTO stock_locations (id, name, type, parent_id, active, created_at)
+VALUES ('loc-main', 'Magasin', 'STORE', NULL, 1, '2026-01-01T00:00:00.000Z');
+
+CREATE TABLE IF NOT EXISTS lots (
+    id TEXT PRIMARY KEY,
+    sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE CASCADE,
+    lot_code TEXT NOT NULL,
+    is_default_lot INTEGER NOT NULL DEFAULT 0 CHECK (is_default_lot IN (0, 1)),
+    expiry_date TEXT,
+    status TEXT NOT NULL DEFAULT 'AVAILABLE' CHECK (status IN ('AVAILABLE', 'QUARANTINE', 'EXPIRED', 'CONSUMED')),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (sku_id, lot_code)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_lots_one_default
+    ON lots(sku_id) WHERE is_default_lot = 1;
+
+CREATE INDEX IF NOT EXISTS idx_lots_sku_expiry ON lots(sku_id, expiry_date);
+
+CREATE TABLE IF NOT EXISTS stock_moves (
+    id TEXT PRIMARY KEY,
+    sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE RESTRICT,
+    location_id TEXT NOT NULL REFERENCES stock_locations(id) ON DELETE RESTRICT,
+    lot_id TEXT NOT NULL REFERENCES lots(id) ON DELETE RESTRICT,
+    qty_base REAL NOT NULL CHECK (qty_base <> 0),
+    unit_cost REAL NOT NULL DEFAULT 0 CHECK (unit_cost >= 0),
+    total_cost REAL NOT NULL DEFAULT 0,
+    move_type TEXT NOT NULL,
+    source_type TEXT,
+    source_id TEXT,
+    source_line_id TEXT,
+    sku_uom_id TEXT REFERENCES sku_uoms(id) ON DELETE RESTRICT,
+    qty_entered REAL,
+    uom_factor REAL CHECK (uom_factor IS NULL OR uom_factor > 0),
+    idempotency_key TEXT UNIQUE,
+    reversal_of_id TEXT REFERENCES stock_moves(id) ON DELETE SET NULL,
+    created_by TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_stock_moves_sku ON stock_moves(sku_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_stock_moves_source ON stock_moves(source_type, source_id);
+CREATE INDEX IF NOT EXISTS idx_stock_moves_lot ON stock_moves(lot_id);
+
+CREATE TABLE IF NOT EXISTS stock_levels (
+    sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE CASCADE,
+    location_id TEXT NOT NULL REFERENCES stock_locations(id) ON DELETE CASCADE,
+    lot_id TEXT NOT NULL REFERENCES lots(id) ON DELETE CASCADE,
+    qty REAL NOT NULL DEFAULT 0,
+    value REAL NOT NULL DEFAULT 0,
+    last_move_id TEXT REFERENCES stock_moves(id) ON DELETE SET NULL,
+    PRIMARY KEY (sku_id, location_id, lot_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_stock_levels_sku ON stock_levels(sku_id);
