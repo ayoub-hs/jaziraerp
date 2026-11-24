@@ -49,8 +49,9 @@ tests pass.
 | `265b4a2` | Offline close queues counted cash, marks the local session closed, and syncs a shared close service; the server produces the official Z/tax summary after sync. Duplicate close replays safely. | Sync parity 14 pass; register + SessionModal tests 16 pass |
 | `0f6aa43` | Every register close, including an offline sync replay, writes a hash-chained `REGISTER_SESSION_CLOSED` audit entry with the actor | Sync parity + register tests 32 pass |
 
-**Still open in Gate 2:** permanent offline receipt numbering and the sync review
-resolution UI.
+| `2667746` | Receipt numbers are reserved per device (`REC-<DEVICE>-YYYYMMDD-NNNN`) from an IndexedDB counter and reused by online/offline sales; the server keeps a unique client number. | Device receipt tests 8 pass; sync receipt parity 15 pass |
+
+**Still open in Gate 2:** the sync review resolution UI.
 
 ### Gate 3 — legal/tax reporting (partial)
 
@@ -74,9 +75,10 @@ marker) and the accountant's legal wording review.
 | `f21904f` | A cash refund above the cash actually tendered on the sale requires an ADMIN session; a cashier can still refund a cash sale and can refund non-cash sales to wallet/credit. The refusal writes nothing. | Refunds 44 pass; targeted 92 pass |
 | `4442bf8` | Inventory adjustments are reversed, never deleted: a linked negative entry is appended, the original keeps `reversed_at`/`reversed_by`/`reversal_reason`, stock moves once, and double reversal is rejected. | Inventory reversal + fiscal lock + delete guards 23 pass; build green |
 
-**Still open in Gate 4:** bounced cheque/traite receivable, price/discount
-approvals, purchase void/cancel (purchases are currently immutable but have no
-void endpoint).
+| `2667746` | Cheque/traite is a customer debt ticket from the sale until `ENCAISSE`; cash-flow counts it at clearance, a bounce leaves the debt open. Optional POS price/discount approval (`pos_price_approval_enabled`, default off) requires ADMIN and audits the actor. | Cheque receivable 4 pass; approval 3 pass; full suite 208 files / 1,419 tests; E2E 14/14 |
+
+**Still open in Gate 4:** purchase void/cancel (purchases are currently immutable
+but have no void endpoint).
 
 ### Gate 5 — release engineering (started)
 
@@ -92,7 +94,7 @@ user manual/import, support bundle and the actual first CI run.
 | Check | Result |
 |---|---|
 | `npx tsc -b` | exit 0 |
-| `npx vitest run` | **205 files / 1,407 tests passed**, exit 0 |
+| `npx vitest run` | **208 files / 1,419 tests passed**, exit 0 |
 | `npx playwright test` | **14/14 passed** (latest run) |
 | `npm run test:invariants` | **5/5 seeds passed**, 0 failures (latest run) |
 | `npm run build` | exit 0 (Vite bundle-size warning only) |
@@ -100,12 +102,9 @@ user manual/import, support bundle and the actual first CI run.
 
 ## Still open
 
-- Offline receipt numbering remains provisional (`REC-OFFLINE`) until the
-  permanent range policy is chosen.
 - Historical pre-snapshot rows need a marked backfill before legal reliance on
   their reprints.
-- Bounced instruments, price/discount approvals and purchase void (rest of
-  Gate 4); bounced-instrument accounting needs an owner/accountant decision.
+- Purchase void/cancel (rest of Gate 4).
 - Installer/appliance, Android release signing, user manual, import, and the CI
   workflow's first GitHub run; no release artifact exists yet.
 - Legal/compliance sign-off; the legal register is still unsigned.

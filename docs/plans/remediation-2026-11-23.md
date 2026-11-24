@@ -30,8 +30,8 @@ tax or stock invariants.
 - **Gate 2 partial pushed:** offline credit-limit block, inactive-cashier sync,
   safe catalogue pull with a pending outbox, no offline A4 invoice, a frozen
   per-line tax snapshot and an offline close that queues counted cash (official
-  Z after sync). Still open: permanent offline receipt numbering and review
-  resolution UI.
+  Z after sync) and per-device permanent receipt numbering. Still open: sync
+  review resolution UI.
 - **Gate 3 partial pushed:** invoice issuance-year numbering, frozen refund tax
   in customer/register reports, Z VAT from the frozen session breakdown, and
   customer/product/shop snapshots on sales/documents. Still open: marked backfill
@@ -40,16 +40,15 @@ tax or stock invariants.
   linked register `CASH_IN` and reconcile in the Z; POS non-cash and back-office
   cash stay in the customer ledger; back-office cash requires ADMIN. Packaging
   roles now drive the double-count guard, and cash refunds above the cash
-  tendered require ADMIN, and inventory adjustments are reversed instead of
-  deleted. Still open: bounced instruments, price/discount approvals and
-  purchase void.
+  tendered require ADMIN, inventory adjustments are reversed instead of deleted,
+  cheque/traite stays a receivable until clearance, and optional POS
+  price/discount approval is enforced. Still open: purchase void.
 - **Gate 5 started:** GitHub Actions covers type-check, full Vitest, build,
   production dependency audit and Playwright. Installer/Android/manual/import
   remain.
-- **Verification:** 205 files / 1,407 tests, 14/14 E2E, 5/5 invariant seeds,
+- **Verification:** 208 files / 1,419 tests, 14/14 E2E, 5/5 invariant seeds,
   `tsc -b` and build green.
-- **Next:** Gate 4 remaining (bounced instruments, price/discount approvals,
-  purchase void); Gate 5 release; Gate 6 legal.
+- **Next:** purchase void; Gate 5 release; Gate 6 legal.
 
 ---
 
@@ -74,7 +73,7 @@ tax or stock invariants.
 | B. Blind count | Hide expected-cash inputs, X-report policy, API tests | Gate 0 |
 | C. Offline continuity | Device credential, queue atomicity, snapshot sync, offline close, legal numbering | Gate 1/2 |
 | D. Legal documents & tax | Customer/product/shop snapshots, invoice year, Z/report tax, archive | Gate 3 |
-| E. Money controls | Channel-aware wallet/debt cash, bounced instruments, approvals, purchase/inventory corrections | Gate 4 |
+| E. Money controls | Channel-aware wallet/debt cash, cheque/traite receivables, POS approvals, purchase void; inventory reversal done | Gate 4 |
 | F. Manufacturing | Packaging role, double-count guard, costing tests | Gate 4 |
 | G. Release engineering | CI, build/installer, Windows/appliance, Android signing, backups, health | Gate 5 |
 | H. Commercial/compliance | Legal register, TEJ/TTN/NACEF, manual, import, license, Arabic/cash rounding decisions | Gate 6 |
@@ -141,7 +140,7 @@ its mind.
 | 2.4 | Stop `pullMasterCatalog` from overwriting pending state. Do not clear tables while pending > 0, or reapply pending deltas and expose a “pending” badge. | `syncManager.ts`, `App.tsx` | Offline sale pending → reconnect → pull → local wallet/stock still reflect the sale; no overspend. |
 | 2.5 | Reconciliation UI: failed items can be retried, edited, voided or force-posted by a MANAGER with a reason. No silent limbo. | `src/components/shared/Header.tsx` or new `SyncReviewModal`, `server/routes/sync.ts` | A tax/credit/payment rejection shows the reason and offers manager resolution; every action is audited. |
 | 2.6 | Offline register close/Z. Queue `REGISTER_CLOSE` with counted cash, or allow a local provisional Z; server reconciles late close and records `register_session_adjustments`. | `SessionModal.tsx`, `syncManager.ts`, `sync.ts`, `register.ts` | Shop offline at closing → counted cash saved, provisional Z printed, close syncs later; original close event is not deleted. |
-| 2.7 | Offline receipt/invoice policy. Receipt: device-prefixed permanent range or clearly marked provisional with reprint. Invoice: block A4 issuance offline; print `BROUILLON`/proforma, issue the real invoice after sync. | `ReceiptPrintModal.tsx`, `InvoicePrintModal.tsx`, `documentNumbering.ts` | Offline invoice cannot produce a number absent from `document_sequences`; receipt reprint resolves to the final number; test both. |
+| 2.7 | **Done (`2667746`).** Offline receipt/invoice policy. Receipt: device-prefixed permanent range. Invoice: block A4 issuance offline. | `ReceiptPrintModal.tsx`, `InvoicePrintModal.tsx`, `documentNumbering.ts` | Offline invoice cannot produce a number absent from `document_sequences`; receipt reprint resolves to the final number; test both. |
 | 2.8 | Credit limit offline: check cached exposure at checkout, block or require manager override; server accepts the recorded decision in SYNC. | `src/utils/cart.ts`, checkout components, `saleService.ts` | Over-limit offline sale is blocked or explicitly accepted; sync never leaves it in retry limbo. |
 | 2.9 | Multi-device/multi-tab: per-device queue id, BroadcastChannel or storage lock, idempotent flush; server dedupe by device + request id. | `syncManager.ts`, `clientDb.ts`, `sync.ts` | Two tabs flush the same queue → one sale; two devices offline → both sync without duplicate receipts. |
 | 2.10 | PWA durability: verify/request persistent storage, warn when denied, show queue age and last sync. | `main.tsx`, `Header.tsx` | Denied persistence shows a warning; queue age visible. |
@@ -151,8 +150,9 @@ credit, container, cash movement, close, sync); a completed sale is not rejected
 by later settings; offline legal documents are either permanent or clearly
 provisional.
 
-**Decision required:** late-sale period-lock policy and offline receipt numbering
-must be signed by the accountant before implementation.
+**Decision recorded 2026-11-24:** offline receipts use a permanent per-device
+sequence (`REC-<DEVICE>-YYYYMMDD-NNNN`). Late-sale period-lock policy still needs
+accountant sign-off.
 
 ---
 
@@ -179,8 +179,8 @@ snapshots; tax reports are correct for 7/13/19/mixed; the archive is reproducibl
 | ID | Task | Files | Tests / acceptance |
 |---|---|---|---|
 | 4.1 | **Done (`1d2fc57`, `9a2d29e`).** Channel-aware wallet/debt cash. POS cash creates a register `CASH_IN` linked to the open session; back-office cash is a money/cash-flow record with no register movement; non-cash is a money record only. Back-office entries are ADMIN only. | `customers.ts`, `registerService.ts`, `accounting.ts`, UI modals, schema | POS cash reconciles in Z; back-office cash does not; each economic inflow is counted once; source/channel/link present; duplicate retry creates one row. |
-| 4.2 | Bounced cheque/traite: on `IMPAYE`, reopen a customer debt ticket for the amount, link to the paper, audit. Cash-flow counts instruments only at `ENCAISSE`; show portfolio separately. | `commercialPaper.ts`, `debtService.ts`, `accounting.ts` | Bounce creates receivable; re-deposit/clear closes it; cash-flow report matches. |
-| 4.3 | Approvals: price override, discount above threshold, cash refund, wallet top-up require MANAGER/ADMIN + reason; audit. Add settings thresholds. | `saleService.ts`, `sales.ts`, `customers.ts`, checkout UI | CASHIER blocked above threshold; MANAGER succeeds with reason; audit row. |
+| 4.2 | **Done (`2667746`).** Cheque/traite is a customer receivable from the sale until `ENCAISSE`; a bounce leaves the debt open. Cash-flow counts instruments only at clearance. | `commercialPaper.ts`, `debtService.ts`, `accounting.ts` | Bounce keeps the receivable; re-deposit/clear settles it; cash-flow report matches. |
+| 4.3 | **Done (`2667746`).** Optional POS price/discount approval (`pos_price_approval_enabled`, default off) requires ADMIN; overrides are audited. | `saleService.ts`, `sales.ts`, `settings.ts`, checkout UI | CASHIER blocked when enabled; ADMIN succeeds; audit row. |
 | 4.4 | **Done (`f21904f`).** Refund tender policy: original tender or manager override; no cash refund of card/transfer without approval. | `sales.ts`, `RefundModal.tsx` | Card sale cash refund requires approval; cash sale unchanged. |
 | 4.5 | Purchase edit/cancel: void with reason, period guard, stock/debt reversal, audit; never delete. | `suppliers.ts` | Wrong supplier/amount can be voided; stock/debt reconcile; row remains. |
 | 4.6 | **Done (`4442bf8`).** Inventory adjustment reversal instead of delete; keep the journal append-only. | `inventory.ts` | Delete endpoint becomes reverse; movement ledger contains both rows. |

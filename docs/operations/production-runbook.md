@@ -13,11 +13,12 @@ run before go-live. It does **not** replace the accountant/lawyer sign-off in
 > session, and the blind-count API is redacted. Cashier devices now keep a
 > 7-day session so they can survive offline use.
 >
-> **Still open:** permanent offline receipt numbering, bounced instruments,
-> approvals, installer/release-signed Android, user manual/import, and legal
-> sign-off. Read authorization, offline close (Z after sync), immutable
-> invoice/BL snapshots, invoice-year numbering, frozen Z/report VAT and
-> channel-aware wallet/debt cash are fixed. Full evidence:
+> **Still open:** purchase void/cancel, installer/release-signed Android, user
+> manual/import, and legal sign-off. Read authorization, offline close (Z after
+> sync), per-device receipt numbering, cheque/traite receivables until
+> clearance, optional price/discount approval, immutable invoice/BL snapshots,
+> invoice-year numbering, frozen Z/report VAT and channel-aware wallet/debt cash
+> are fixed. Full evidence:
 > `docs/audit-2026-11-23/00_SUMMARY.md`; progress:
 > `docs/audit-2026-11-23/10_FIX_LOG.md`.
 >
@@ -274,8 +275,9 @@ only mounted for the interactive desktop user.
   original journal row.
 - **Offline:** checkout works while the browser has cached data and the cashier
   session is valid (7 days). An offline close queues the counted cash and marks
-  the local session closed; the official Z is produced after sync. Offline
-  receipts are provisional (`REC-OFFLINE-…`); do not issue an A4 invoice offline.
+  the local session closed; the official Z is produced after sync. Receipts use
+  the permanent per-device sequence (`REC-<DEVICE>-YYYYMMDD-NNNN`); do not issue
+  an A4 invoice offline.
 - **Blind count:** the API redacts the expected cash and its components from
   open-session payloads; the interim X report is marked `blind`. Treat it as a
   separation-of-duties control, not a barrier against direct database access.
@@ -434,14 +436,14 @@ lands and a verification test is added.
 | Authorization | **Writes** require a session; catalog/stock/purchasing/accounting/manufacturing/commercial-paper writes and reads require ADMIN. Customer/sale/register/container/catalogue reads require a session; product and packaging costs are hidden from cashiers. Full customer statements are ADMIN | Cashier still reads operational customers and sales; do not treat cost fields as available in POS code |
 | Blind count | Fixed: open-session cash components and movements are redacted; interim X is `blind` | Do not expose raw JSON as a trusted audit |
 | Offline | Cashier session 7 days; credit limit blocked at queue, inactive cashier syncs, pending pulls are safe, offline A4 invoice is blocked. Offline close queues counted cash; official Z after sync | Do not print a Z before sync; the provisional close screen confirms the queued count |
-| Offline documents | Receipts print `REC-OFFLINE-…`; invoices print `FAC-OFFLINE-…` | Do not issue A4 invoices offline; reprint after sync |
+| Offline documents | Receipts use the device sequence `REC-<DEVICE>-…`; A4 invoices are blocked offline | Do not issue A4 invoices offline; reprint after sync |
 | Sync | A completed offline sale keeps its frozen tax breakdown but is re-checked against current payment-method settings and business rules | Resolve in the review queue; no edit/void/force action exists |
 | Legal documents | New sales freeze customer/product/shop identity; legacy sales without snapshots fall back to current data | Treat legacy reprints as reconstructed until reissued |
 | Credits | Cashier can create a refund/avoir but legal credit-note reads are ADMIN-only. A cash refund above the cash tendered (card/cheque/wallet sale) requires ADMIN | Refund non-cash sales to wallet/credit, or call an ADMIN for cash |
 | Drawer | POS cash debt payments/wallet top-ups insert a linked register `CASH_IN` and count in the Z; back-office cash and POS non-cash only write the customer ledger | POS cash requires an OPEN session; back-office cash requires ADMIN; never add back-office cash to the drawer manually |
-| Instruments | A bounced cheque/traite does not reopen a receivable | Manual customer debt entry; treat cash-flow as engagements |
+| Instruments | Cheque/traite is a customer debt ticket until `ENCAISSE`; a bounce leaves the debt open. Cash-flow counts the instrument at `clearance_date` | Deposit/clear the paper when the bank confirms; a bounce needs follow-up, not a new manual debt |
 | Packaging | Explicit `packaging_role` drives the double-count guard; startup backfills English/French category synonyms and the material form can set it | Set the role when the category is custom; a legacy row with no role still falls back to its category |
-| Approvals | No manager approval for price overrides, discounts, cash refunds, wallet top-ups | Owner-operated only; review the override report |
+| Approvals | Optional POS price/discount approval (`pos_price_approval_enabled`, default off). Cash refunds above the cash tendered require ADMIN | Enable the setting for multi-staff shops; review `SALE_PRICE_OVERRIDE` audit entries |
 | Backups | Off-machine copy is optional; restore can run with open sessions | Configure USB/NAS, enable Z copy; close sessions before restore |
 | CI/release | No CI; server runs via `tsx`; Android is debug-signed | Run the manual gate; do not distribute the debug APK |
 | Legal | Legal register unsigned; TEJ/TTN/certification open | Pilot only; no official filing/compliance claim |

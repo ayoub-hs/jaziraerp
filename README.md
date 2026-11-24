@@ -26,14 +26,15 @@ reporting, TEJ and online-ordering modules.
 >    session, and an offline close queues the counted cash; the official Z is
 >    produced after sync.
 >
-> **Still open before a general sale:** permanent offline receipt numbering, CI
-> installer/release signing, user manual/import, and legal sign-off. Offline
-> credit limits, inactive-cashier sync, catalogue pulls with pending state, A4
-> invoices for unsynced sales, offline close (Z after sync), per-line tax
-> snapshots, invoice-year numbering, frozen Z/report VAT, immutable
-> sale/customer/shop snapshots, channel-aware wallet/debt cash and read
-> authorization for customer/sale/cost data are fixed. A CI workflow is added;
-> its first GitHub run is pending.
+> **Still open before a general sale:** CI installer/release signing, user
+> manual/import, purchase void and legal sign-off. Offline credit limits,
+> inactive-cashier sync, catalogue pulls with pending state, A4 invoices for
+> unsynced sales, offline close (Z after sync), per-device permanent receipt
+> numbering, per-line tax snapshots, invoice-year numbering, frozen Z/report
+> VAT, immutable sale/customer/shop snapshots, cheque/traite receivables until
+> clearance, channel-aware wallet/debt cash, optional price/discount approval
+> and read authorization for customer/sale/cost data are fixed. A CI workflow
+> is added; its first GitHub run is pending.
 >
 > Full evidence, impact and fixes: [`docs/audit-2026-11-23/00_SUMMARY.md`](docs/audit-2026-11-23/00_SUMMARY.md).
 >
@@ -222,13 +223,14 @@ clears its caches.
 
 Important current limitations:
 
-- The local session expires after **12 hours**. If the server is unreachable for
-  longer, the POS blocks the cashier until they can log in again.
-- The register **cannot be closed** while offline; the Z report requires the
-  server.
-- Offline receipts print `REC-OFFLINE-…` and are not the final ledger number.
-  Do **not** print an A4 invoice for an offline/temporary sale; wait for sync and
-  issue the real invoice.
+- Cashier sessions last **7 days**; ADMIN/master sessions last **12 hours**. If
+  the server is unreachable for longer, the POS blocks the cashier until they
+  can log in again.
+- An offline close queues the counted cash; the official Z report is produced
+  after sync.
+- Receipts use a permanent per-device sequence (`REC-<DEVICE>-YYYYMMDD-NNNN`)
+  shared by online and offline sales. Do **not** print an A4 invoice for an
+  offline/temporary sale; wait for sync and issue the real invoice.
 - `localhost` and a `*.ts.net` URL are separate browser origins with separate
   IndexedDB databases and offline queues. A sale queued on one origin does not
   appear on the other until each origin syncs.
