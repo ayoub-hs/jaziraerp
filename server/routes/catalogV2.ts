@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from 'express';
 import { getDb } from '../db/index.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { CatalogV2SaleError, createCatalogV2Sale } from '../services/catalogV2SaleService.js';
 import {
   CatalogV2Error,
   applyBulkPrices,
@@ -50,6 +51,28 @@ catalogV2Router.get('/skus/:id', (req: Request, res: Response) => {
   try {
     res.json(getSku(getDb(), req.params.id));
   } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/sales', (req: Request, res: Response) => {
+  try {
+    const sale = createCatalogV2Sale(getDb(), {
+      ...req.body,
+      cashier_name: req.auth?.cashier_name
+    });
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'CATALOG_V2_SALE_CREATED',
+      entity_type: 'SALE',
+      entity_id: sale.id,
+      metadata: { receipt_number: sale.receipt_number, sku_id: sale.sku_id, qty_base: sale.qty_base }
+    });
+    res.status(sale.duplicate ? 200 : 201).json(sale);
+  } catch (err) {
+    if (err instanceof CatalogV2SaleError) {
+      res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
+      return;
+    }
     fail(res, err);
   }
 });

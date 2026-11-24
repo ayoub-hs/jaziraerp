@@ -210,8 +210,17 @@ export function getDefaultTaxProfileId(
  */
 export function resolveSaleTaxProfile(
   db: DatabaseType = getDb(),
-  productId?: string | null
+  productId?: string | null,
+  taxProfileId?: string | null
 ): EffectiveTaxProfile {
+  if (taxProfileId) {
+    const override: any = db.prepare(
+      'SELECT * FROM tax_profiles WHERE id = ? AND applies_to = ? AND active = 1'
+    ).get(taxProfileId, 'SALE');
+    if (override) {
+      return { profile: attachComponents(db, override), source: 'PRODUCT' };
+    }
+  }
   if (productId) {
     const row: any = db.prepare(`
       SELECT tp.*
@@ -363,7 +372,7 @@ export function computeSaleTax(
   for (let index = 0; index < items.length; index++) {
     const item = items[index];
     const discountedTotal = round3(totals[index] - discounts[index]);
-    const resolved = resolveSaleTaxProfile(db, item.product_id || null);
+    const resolved = resolveSaleTaxProfile(db, item.product_id || null, item.tax_profile_id || null);
     const { components, profileCode } = saleComponentsForProfile(resolved.profile, date);
     const line = computeLineTax(discountedTotal, components, date);
 

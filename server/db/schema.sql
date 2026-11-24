@@ -657,15 +657,21 @@ CREATE TABLE IF NOT EXISTS sale_items (
     id TEXT PRIMARY KEY,
     sale_id TEXT NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
     product_id TEXT REFERENCES products(id),
+    sku_id TEXT REFERENCES skus(id),
+    uom_id TEXT REFERENCES sku_uoms(id),
     is_quick_add INTEGER NOT NULL DEFAULT 0,
     quick_add_name TEXT,
     product_name_snapshot TEXT,
     size_label_snapshot TEXT,
     pack_label_snapshot TEXT,
     barcode_snapshot TEXT,
+    sku_code_snapshot TEXT,
+    variant_label_snapshot TEXT,
     pack_size_id TEXT REFERENCES product_pack_sizes(id),
     pack_multiplier INTEGER NOT NULL DEFAULT 1,
     quantity REAL NOT NULL,
+    qty_entered REAL,
+    qty_base REAL,
     quantity_refunded REAL NOT NULL DEFAULT 0,
     base_stock_deducted REAL NOT NULL,
     unit_price REAL NOT NULL,
@@ -678,7 +684,7 @@ CREATE TABLE IF NOT EXISTS sale_items (
     net_total REAL,
     tax_total REAL NOT NULL DEFAULT 0,
     tax_breakdown_json TEXT,
-    CHECK (is_quick_add = 1 OR product_id IS NOT NULL)
+    CHECK (is_quick_add = 1 OR product_id IS NOT NULL OR sku_id IS NOT NULL)
 );
 
 CREATE TABLE IF NOT EXISTS refunds (
@@ -804,6 +810,7 @@ CREATE INDEX IF NOT EXISTS idx_sales_date ON sales(date);
 CREATE INDEX IF NOT EXISTS idx_sales_customer ON sales(customer_id);
 CREATE INDEX IF NOT EXISTS idx_sales_session ON sales(session_id);
 CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id);
+CREATE INDEX IF NOT EXISTS idx_sale_items_sku ON sale_items(sku_id);
 CREATE INDEX IF NOT EXISTS idx_purchases_supplier ON purchases(supplier_id);
 CREATE INDEX IF NOT EXISTS idx_purchases_date ON purchases(date);
 CREATE INDEX IF NOT EXISTS idx_batches_product ON production_batches(target_product_id);
