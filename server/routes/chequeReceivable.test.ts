@@ -113,6 +113,28 @@ describe('cheque/traite receivable until clearance', () => {
     expect(after).toMatchObject({ remaining_amount: 30, status: 'UNPAID' });
   });
 
+  it('credits the wallet when a cleared cheque was already paid in cash', async () => {
+    const sale = await request(app).post('/api/sales').send(saleBody({ check_number: 'CHQ-DOUBLE-1' }));
+    expect(sale.status).toBe(201);
+
+    const payment = await request(app)
+      .post('/api/customers/cust-chq/payments')
+      .send({ amount: 30, payment_method: 'CASH', notes: 'Client paie la dette avant encaissement' });
+    expect(payment.status).toBe(200);
+
+    const db = getDb();
+    const paper: any = db.prepare('SELECT id FROM commercial_paper WHERE sale_id = ?').get(sale.body.id);
+    const cleared = await clearPaper(paper.id);
+    expect(cleared.status).toBe(200);
+
+    const customer: any = db.prepare('SELECT wallet_balance FROM customers WHERE id = ?').get('cust-chq');
+    expect(customer.wallet_balance).toBe(30);
+    const instrumentPayment: any = db.prepare(
+      "SELECT amount, channel FROM customer_payments WHERE channel = 'INSTRUMENT'"
+    ).get();
+    expect(instrumentPayment).toMatchObject({ amount: 30, channel: 'INSTRUMENT' });
+  });
+
   it('requires a customer for a cheque or traite tender', async () => {
     const cheque = await request(app).post('/api/sales').send(saleBody({ customer_id: null }));
     expect(cheque.status).toBe(400);

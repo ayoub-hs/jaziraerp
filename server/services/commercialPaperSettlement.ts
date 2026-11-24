@@ -33,7 +33,9 @@ export function settleClearedCustomerPaper(
       ORDER BY created_at ASC LIMIT 1
     `).get(paper.sale_id);
   }
-  if (!ticket || !['UNPAID', 'PARTIALLY_PAID'].includes(ticket.status)) return null;
+  // A ticket already paid in cash still needs the instrument recorded; the
+  // allocation then becomes wallet credit (the customer paid twice).
+  if (!ticket) return null;
 
   const customerId = paper.customer_id || ticket.customer_id;
   if (!customerId) return null;
