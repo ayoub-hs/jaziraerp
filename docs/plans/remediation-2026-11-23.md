@@ -46,7 +46,7 @@ tax or stock invariants.
 - **Gate 5 started:** GitHub Actions covers type-check, full Vitest, build,
   production dependency audit and Playwright. Installer/Android/manual/import
   remain.
-- **Verification:** 208 files / 1,419 tests, 14/14 E2E, 5/5 invariant seeds,
+- **Verification:** 208 files / 1,420 tests, 14/14 E2E, 5/5 invariant seeds,
   `tsc -b` and build green.
 - **Next:** purchase void; Gate 5 release; Gate 6 legal.
 
@@ -438,11 +438,9 @@ does not compress.
 2. **Manager role:** add `MANAGER` now (recommended) vs ADMIN/CASHIER only.
 3. **Late offline sale in a locked period:** `LATE_OFFLINE` exception (recommended)
    vs require the owner to reopen the month.
-4. **Offline receipt numbering:** device-prefixed permanent numbers vs
-   provisional ticket + final reprint. Accountant must decide.
+4. **Offline receipt numbering:** **resolved 2026-11-24** — permanent per-device prefix (`REC-<DEVICE>-YYYYMMDD-NNNN`) shared by online/offline sales.
 5. **Wallet/debt cash:** **resolved 2026-11-23** — POS cash → register `CASH_IN`; back-office cash → money records only; non-cash → money records only.
-6. **Refund tender:** original tender or manager approval (recommended) vs any
-   tender.
+6. **Refund tender:** **resolved** — cash refunds above the cash tendered require ADMIN; non-cash refunds can go to wallet/credit.
 7. **Windows:** appliance first (recommended) vs native Windows support.
 8. **Multi-tenancy:** defer (recommended); no `business_id`.
 9. **Lot/expiry and Arabic:** defer unless a target segment requires them.
