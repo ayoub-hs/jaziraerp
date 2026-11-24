@@ -341,7 +341,16 @@ export function getSku(db: any, id: string): Row {
     WHERE sov.sku_id = ?
     ORDER BY po.position ASC, ov.position ASC
   `).all(id);
-  return { ...sku, uoms, barcodes, option_values: options };
+  const stock: any = db.prepare('SELECT COALESCE(SUM(qty), 0) AS qty FROM stock_levels WHERE sku_id = ?').get(id);
+  const stockQuantity = round3(Number(stock?.qty) || 0);
+  return {
+    ...sku,
+    stock_quantity: stockQuantity,
+    is_low_stock: Number(sku.track_stock) === 1 && stockQuantity <= Number(sku.min_stock || 0) ? 1 : 0,
+    uoms,
+    barcodes,
+    option_values: options
+  };
 }
 
 export function getProductModel(db: any, id: string): Row {
