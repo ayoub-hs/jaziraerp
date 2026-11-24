@@ -1,0 +1,117 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
+
+const simplePayload = {
+  name: 'Savon test',
+  category_id: 'cat-detergents',
+  item_type: 'SIMPLE',
+  stock_role: 'GOODS',
+  skus: [{
+    code: 'SKU-SAVON-1',
+    name: 'Savon test 1pc',
+    base_uom: 'pc',
+    retail_price: 2.5,
+    wholesale_price: 2,
+    barcodes: [{ barcode: '619000000001', type: 'EAN', is_primary: true }]
+  }]
+};
+
+describe('catalogue v2 — product model and SKU', () => {
+  beforeEach(() => resetTestDb());
+
+  it('creates a simple product with one SKU, UoM and barcode', async () => {
+    const res = await request(app).post('/api/catalog-v2/products').send(simplePayload);
+    expect(res.status).toBe(201);
+    expect(res.body.item_type).toBe('SIMPLE');
+    expect(res.body.skus).toHaveLength(1);
+    expect(res.body.skus[0].code).toBe('SKU-SAVON-1');
+    expect(res.body.skus[0].uoms).toHaveLength(1);
+    expect(res.body.skus[0].uoms[0]).toMatchObject({ uom: 'pc', factor_to_base: 1 });
+    expect(res.body.skus[0].barcodes[0]).toMatchObject({ barcode: '619000000001', is_primary: 1 });
+  });
+
+  it('creates a variable product with only the requested option combinations', async () => {
+    const res = await request(app).post('/api/catalog-v2/products').send({
+      name: 'Lessive test',
+      item_type: 'VARIABLE',
+      stock_role: 'GOODS',
+      options: [{
+        code: 'SIZE',
+        name: 'Format',
+        values: [
+          { code: '1L', value: '1 L' },
+          { code: '5L', value: '5 L' }
+        ]
+      }],
+      skus: [
+        { code: 'SKU-LES-1L', base_uom: 'L', retail_price: 5, option_values: { SIZE: '1L' } },
+        { code: 'SKU-LES-5L', base_uom: 'L', retail_price: 20, option_values: { SIZE: '5L' } }
+      ]
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.skus).toHaveLength(2);
+    expect(res.body.skus.map((s: any) => s.variant_label).sort()).toEqual(['1 L', '5 L']);
+    expect(res.body.skus[0].option_values[0].option_code).toBe('SIZE');
+  });
+
+  it('rejects a SKU with a missing or unknown option value', async () => {
+    const missing = await request(app).post('/api/catalog-v2/products').send({
+      name: 'Bad variable',
+      item_type: 'VARIABLE',
+      options: [{ code: 'SIZE', name: 'Format', values: [{ code: '1L', value: '1 L' }] }],
+      skus: [{ code: 'SKU-BAD-1', base_uom: 'L', retail_price: 1 }]
+    });
+    expect(missing.status).toBe(400);
+    expect(missing.body.error).toMatch(/chaque option/i);
+
+    const unknown = await request(app).post('/api/catalog-v2/products').send({
+      name: 'Bad option',
+      item_type: 'VARIABLE',
+      options: [{ code: 'SIZE', name: 'Format', values: [{ code: '1L', value: '1 L' }] }],
+      skus: [{ code: 'SKU-BAD-2', base_uom: 'L', retail_price: 1, option_values: { SIZE: '9L' } }]
+    });
+    expect(unknown.status).toBe(400);
+  });
+
+  it('duplicates a product with new SKU codes and barcodes, inactive', async () => {
+    const created = await request(app).post('/api/catalog-v2/products').send(simplePayload);
+    const duplicate = await request(app).post(`/api/catalog-v2/products/${created.body.id}/duplicate`).send({ name: 'Savon copie' });
+    expect(duplicate.status).toBe(201);
+    expect(duplicate.body.id).not.toBe(created.body.id);
+    expect(duplicate.body.active).toBe(0);
+    expect(duplicate.body.skus[0].code).not.toBe(created.body.skus[0].code);
+    expect(duplicate.body.skus[0].barcodes[0].barcode).not.toBe(created.body.skus[0].barcodes[0].barcode);
+  });
+
+  it('duplicates a SKU inside the same product', async () => {
+    const created = await request(app).post('/api/catalog-v2/products').send(simplePayload);
+    const duplicate = await request(app).post(`/api/catalog-v2/skus/${created.body.skus[0].id}/duplicate`).send({});
+    expect(duplicate.status).toBe(201);
+    expect(duplicate.body.product_model_id).toBe(created.body.id);
+    expect(duplicate.body.code).not.toBe(created.body.skus[0].code);
+  });
+
+  it('previews and applies a bulk price update with history', async () => {
+    const created = await request(app).post('/api/catalog-v2/products').send(simplePayload);
+    const skuId = created.body.skus[0].id;
+    const preview = await request(app).post('/api/catalog-v2/bulk-price/preview').send({
+      sku_ids: [skuId],
+      retail_price: 3.25
+    });
+    expect(preview.status).toBe(200);
+    expect(preview.body.count).toBe(1);
+    expect(preview.body.rows[0].retail_price).toBe(2.5);
+
+    const applied = await request(app).post('/api/catalog-v2/bulk-price/apply').send({
+      sku_ids: [skuId],
+      retail_price: 3.25,
+      reason: 'Test'
+    });
+    expect(applied.status).toBe(200);
+    expect(applied.body.count).toBe(1);
+    const sku: any = getDb().prepare('SELECT retail_price FROM skus WHERE id = ?').get(skuId);
+    expect(sku.retail_price).toBe(3.25);
+    const history: any = getDb().prepare('SELECT COUNT(*) AS c FROM sku_price_history WHERE sku_id = ? AND batch_id = ?').get(skuId, applied.body.batch_id);
+    expect(history.c).toBe(1);
+  });
+});

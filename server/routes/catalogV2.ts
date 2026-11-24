@@ -1,0 +1,123 @@
+import { Router, type Request, type Response } from 'express';
+import { getDb } from '../db/index.js';
+import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import {
+  CatalogV2Error,
+  applyBulkPrices,
+  createProductModel,
+  duplicateProductModel,
+  duplicateSku,
+  getProductModel,
+  getSku,
+  listProductModels,
+  previewBulkPrices
+} from '../services/catalogV2Service.js';
+
+export const catalogV2Router = Router();
+catalogV2Router.use(requireSession);
+
+function fail(res: Response, err: any): void {
+  if (err instanceof CatalogV2Error) {
+    res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
+    return;
+  }
+  res.status(400).json({ error: err?.message || 'Erreur catalogue.' });
+}
+
+catalogV2Router.get('/products', (req: Request, res: Response) => {
+  try {
+    res.json(listProductModels(getDb(), {
+      search: req.query.search ? String(req.query.search) : undefined,
+      active: req.query.active ? String(req.query.active) : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : undefined,
+      offset: req.query.offset ? Number(req.query.offset) : undefined
+    }));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.get('/products/:id', (req: Request, res: Response) => {
+  try {
+    res.json(getProductModel(getDb(), req.params.id));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.get('/skus/:id', (req: Request, res: Response) => {
+  try {
+    res.json(getSku(getDb(), req.params.id));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/products', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const created = createProductModel(getDb(), req.body);
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'CATALOG_PRODUCT_CREATED',
+      entity_type: 'PRODUCT_MODEL',
+      entity_id: created.id,
+      after: created
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/products/:id/duplicate', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const created = duplicateProductModel(getDb(), req.params.id, req.body || {});
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'CATALOG_PRODUCT_DUPLICATED',
+      entity_type: 'PRODUCT_MODEL',
+      entity_id: created.id,
+      metadata: { source_id: req.params.id }
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/skus/:id/duplicate', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const created = duplicateSku(getDb(), req.params.id, req.body || {});
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'CATALOG_SKU_DUPLICATED',
+      entity_type: 'SKU',
+      entity_id: created.id,
+      metadata: { source_id: req.params.id }
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/bulk-price/preview', requireAdmin, (req: Request, res: Response) => {
+  try {
+    res.json(previewBulkPrices(getDb(), req.body || {}));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/bulk-price/apply', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const result = applyBulkPrices(getDb(), req.body || {}, req.auth?.cashier_name || 'Administrateur');
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'CATALOG_BULK_PRICE_UPDATED',
+      entity_type: 'SKU_PRICE_BATCH',
+      entity_id: result.batch_id,
+      metadata: result
+    });
+    res.json(result);
+  } catch (err) {
+    fail(res, err);
+  }
+});

@@ -1132,3 +1132,155 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE INDEX IF NOT EXISTS idx_audit_log_at ON audit_log(at);
 CREATE INDEX IF NOT EXISTS idx_audit_log_entity ON audit_log(entity_type, entity_id);
 CREATE INDEX IF NOT EXISTS idx_audit_log_action_at ON audit_log(action, at);
+
+-- ============================================================
+-- Catalogue v2: product model → sellable/stockable SKU
+-- Kept alongside the legacy catalogue during the inventory-v2 branch.
+-- The legacy product_families/products/product_pack_sizes tables are
+-- removed before merge; new code uses only these tables.
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS product_models (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    category_id TEXT REFERENCES categories(id) ON DELETE SET NULL,
+    brand TEXT,
+    item_type TEXT NOT NULL DEFAULT 'SIMPLE'
+        CHECK (item_type IN ('SIMPLE', 'VARIABLE', 'SERVICE', 'BUNDLE')),
+    stock_role TEXT
+        CHECK (stock_role IS NULL OR stock_role IN ('GOODS', 'RAW_MATERIAL', 'SEMI_FINISHED', 'FINISHED')),
+    bundle_mode TEXT
+        CHECK (bundle_mode IS NULL OR bundle_mode IN ('VIRTUAL', 'ASSEMBLED')),
+    default_sale_tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
+    default_purchase_tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
+    attributes_json TEXT,
+    image_url TEXT,
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS skus (
+    id TEXT PRIMARY KEY,
+    product_model_id TEXT NOT NULL REFERENCES product_models(id) ON DELETE RESTRICT,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    variant_label TEXT,
+    variant_key TEXT NOT NULL DEFAULT 'DEFAULT',
+    base_uom TEXT NOT NULL DEFAULT 'pc',
+    quantity_precision INTEGER NOT NULL DEFAULT 0 CHECK (quantity_precision BETWEEN 0 AND 6),
+    tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
+    purchase_tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
+    track_stock INTEGER NOT NULL DEFAULT 1 CHECK (track_stock IN (0, 1)),
+    track_lots INTEGER NOT NULL DEFAULT 0 CHECK (track_lots IN (0, 1)),
+    min_stock REAL NOT NULL DEFAULT 0 CHECK (min_stock >= 0),
+    retail_price REAL NOT NULL DEFAULT 0 CHECK (retail_price >= 0),
+    wholesale_price REAL NOT NULL DEFAULT 0 CHECK (wholesale_price >= 0),
+    cost_reference REAL NOT NULL DEFAULT 0 CHECK (cost_reference >= 0),
+    image_url TEXT,
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (product_model_id, variant_key),
+    UNIQUE (id, product_model_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_skus_model ON skus(product_model_id);
+CREATE INDEX IF NOT EXISTS idx_skus_code ON skus(code);
+CREATE INDEX IF NOT EXISTS idx_skus_active ON skus(active);
+
+CREATE TABLE IF NOT EXISTS product_options (
+    id TEXT PRIMARY KEY,
+    product_model_id TEXT NOT NULL REFERENCES product_models(id) ON DELETE CASCADE,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (product_model_id, code),
+    UNIQUE (id, product_model_id)
+);
+
+CREATE TABLE IF NOT EXISTS option_values (
+    id TEXT PRIMARY KEY,
+    option_id TEXT NOT NULL REFERENCES product_options(id) ON DELETE CASCADE,
+    code TEXT NOT NULL,
+    value TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (option_id, code),
+    UNIQUE (id, option_id)
+);
+
+CREATE TABLE IF NOT EXISTS sku_option_values (
+    sku_id TEXT NOT NULL,
+    product_model_id TEXT NOT NULL,
+    option_id TEXT NOT NULL,
+    value_id TEXT NOT NULL,
+    PRIMARY KEY (sku_id, option_id),
+    FOREIGN KEY (sku_id, product_model_id) REFERENCES skus(id, product_model_id) ON DELETE CASCADE,
+    FOREIGN KEY (option_id, product_model_id) REFERENCES product_options(id, product_model_id) ON DELETE CASCADE,
+    FOREIGN KEY (value_id, option_id) REFERENCES option_values(id, option_id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS sku_uoms (
+    id TEXT PRIMARY KEY,
+    sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE CASCADE,
+    uom TEXT NOT NULL,
+    factor_to_base REAL NOT NULL CHECK (factor_to_base > 0),
+    use_for_purchase INTEGER NOT NULL DEFAULT 0 CHECK (use_for_purchase IN (0, 1)),
+    use_for_sale INTEGER NOT NULL DEFAULT 1 CHECK (use_for_sale IN (0, 1)),
+    retail_price_override REAL CHECK (retail_price_override IS NULL OR retail_price_override >= 0),
+    wholesale_price_override REAL CHECK (wholesale_price_override IS NULL OR wholesale_price_override >= 0),
+    created_at TEXT NOT NULL,
+    UNIQUE (sku_id, uom),
+    UNIQUE (id, sku_id)
+);
+
+CREATE TABLE IF NOT EXISTS barcodes (
+    id TEXT PRIMARY KEY,
+    sku_id TEXT NOT NULL,
+    sku_uom_id TEXT NOT NULL,
+    barcode TEXT NOT NULL UNIQUE,
+    barcode_type TEXT NOT NULL DEFAULT 'EAN' CHECK (barcode_type IN ('EAN', 'ISBN', 'INTERNAL', 'SUPPLIER', 'SCALE')),
+    is_primary INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0, 1)),
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (sku_uom_id, sku_id) REFERENCES sku_uoms(id, sku_id) ON DELETE CASCADE
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_barcodes_one_primary
+    ON barcodes(sku_id) WHERE is_primary = 1;
+
+CREATE TABLE IF NOT EXISTS product_identifiers (
+    id TEXT PRIMARY KEY,
+    product_model_id TEXT NOT NULL REFERENCES product_models(id) ON DELETE CASCADE,
+    sku_id TEXT REFERENCES skus(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    value TEXT NOT NULL,
+    is_primary INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0, 1)),
+    created_at TEXT NOT NULL,
+    UNIQUE (type, value)
+);
+
+CREATE INDEX IF NOT EXISTS idx_product_identifiers_product ON product_identifiers(product_model_id);
+CREATE INDEX IF NOT EXISTS idx_product_identifiers_sku ON product_identifiers(sku_id);
+
+CREATE TABLE IF NOT EXISTS price_update_batches (
+    id TEXT PRIMARY KEY,
+    reason TEXT,
+    actor TEXT,
+    created_at TEXT NOT NULL,
+    reverted_at TEXT,
+    reverted_by TEXT
+);
+
+CREATE TABLE IF NOT EXISTS sku_price_history (
+    id TEXT PRIMARY KEY,
+    sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE CASCADE,
+    field TEXT NOT NULL CHECK (field IN ('RETAIL', 'WHOLESALE', 'COST')),
+    old_value REAL,
+    new_value REAL NOT NULL,
+    batch_id TEXT REFERENCES price_update_batches(id) ON DELETE SET NULL,
+    reason TEXT,
+    changed_by TEXT,
+    changed_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_sku_price_history_sku ON sku_price_history(sku_id, changed_at);
