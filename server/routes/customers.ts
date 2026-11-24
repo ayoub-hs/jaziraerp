@@ -283,9 +283,21 @@ const handleCustomerPayment = (req: Request, res: Response) => {
     res.status(400).json({ error: 'channel doit être POS ou BACKOFFICE.' });
     return;
   }
+  const normalizedPaymentMethod = String(payment_method || 'Cash')
+    .trim()
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (normalizedPaymentMethod === 'CHEQUE' || normalizedPaymentMethod === 'TRAITE') {
+    res.status(400).json({
+      error: 'Un règlement par chèque ou traite doit passer par un effet de commerce, puis être marqué ENCAISSÉ. Il reste une créance client jusqu’à l’encaissement.',
+      code: 'INSTRUMENT_REQUIRES_PAPER'
+    });
+    return;
+  }
   if (
     channel === 'BACKOFFICE' &&
-    String(payment_method || 'Cash').trim().toUpperCase() === 'CASH' &&
+    normalizedPaymentMethod === 'CASH' &&
     req.auth?.role !== 'ADMIN'
   ) {
     res.status(403).json({

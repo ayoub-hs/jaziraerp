@@ -78,7 +78,7 @@ describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
     });
     expect(sale.status).toBe(201);
 
-    await request(app).post('/api/customers/c/payments').send({ amount: 50, payment_method: 'Cheque' });
+    await request(app).post('/api/customers/c/payments').send({ amount: 50, payment_method: 'Cash' });
 
     const purchase = await request(app).post('/api/purchases').send({
       supplier_id: 's', payment_method: 'CHEQUE', check_number: 'CHQ-SUP-H1', check_bank: 'BIAT',

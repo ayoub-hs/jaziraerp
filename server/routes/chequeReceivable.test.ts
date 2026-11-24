@@ -135,6 +135,49 @@ describe('cheque/traite receivable until clearance', () => {
     expect(instrumentPayment).toMatchObject({ amount: 30, channel: 'INSTRUMENT' });
   });
 
+  it('settles a manual customer paper only at clearance and rejects immediate cheque payments', async () => {
+    const sale = await request(app).post('/api/sales').send({
+      session_id: 'ses-chq',
+      customer_id: 'cust-chq',
+      items: [{ product_id: 'prod-chq', quantity: 1, unit_price: 10 }],
+      credit_amount: 10
+    });
+    expect(sale.status).toBe(201);
+
+    const paper = await request(app).post('/api/commercial-paper').send({
+      paper_number: 'CHQ-MANUAL-1',
+      type: 'CHEQUE',
+      direction: 'RECEIVED',
+      bank_name: 'BIAT',
+      amount: 10,
+      drawer_name: 'Client Chèque',
+      customer_id: 'cust-chq'
+    });
+    expect(paper.status).toBe(201);
+
+    const db = getDb();
+    const ticket: any = db.prepare(
+      'SELECT id, remaining_amount, status FROM customer_debt_tickets WHERE sale_id = ?'
+    ).get(sale.body.id);
+    expect(ticket).toMatchObject({ remaining_amount: 10, status: 'UNPAID' });
+
+    const immediate = await request(app)
+      .post('/api/customers/cust-chq/payments')
+      .send({ amount: 10, payment_method: 'Chèque' });
+    expect(immediate.status).toBe(400);
+    expect(immediate.body.code).toBe('INSTRUMENT_REQUIRES_PAPER');
+    expect((db.prepare('SELECT remaining_amount FROM customer_debt_tickets WHERE id = ?').get(ticket.id) as any).remaining_amount).toBe(10);
+
+    const cleared = await clearPaper(paper.body.id);
+    expect(cleared.status).toBe(200);
+    const after: any = db.prepare('SELECT remaining_amount, status FROM customer_debt_tickets WHERE id = ?').get(ticket.id);
+    expect(after).toMatchObject({ remaining_amount: 0, status: 'PAID' });
+    const instrumentPayment: any = db.prepare(
+      "SELECT amount, channel, payment_method FROM customer_payments WHERE customer_id = 'cust-chq' AND channel = 'INSTRUMENT'"
+    ).get();
+    expect(instrumentPayment).toMatchObject({ amount: 10, channel: 'INSTRUMENT', payment_method: 'CHEQUE' });
+  });
+
   it('requires a customer for a cheque or traite tender', async () => {
     const cheque = await request(app).post('/api/sales').send(saleBody({ customer_id: null }));
     expect(cheque.status).toBe(400);

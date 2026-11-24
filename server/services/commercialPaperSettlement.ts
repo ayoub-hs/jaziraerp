@@ -34,10 +34,10 @@ export function settleClearedCustomerPaper(
     `).get(paper.sale_id);
   }
   // A ticket already paid in cash still needs the instrument recorded; the
-  // allocation then becomes wallet credit (the customer paid twice).
-  if (!ticket) return null;
-
-  const customerId = paper.customer_id || ticket.customer_id;
+  // allocation then becomes wallet credit (the customer paid twice). A manual
+  // customer paper has no sale/ticket link, so it allocates FIFO by customer.
+  const customerId = paper.customer_id || ticket?.customer_id;
+  if (!customerId) return null;
   if (!customerId) return null;
 
   const date = paper.clearance_date
@@ -49,7 +49,7 @@ export function settleClearedCustomerPaper(
     amount: paper.amount,
     paymentMethod: paper.type === 'CHEQUE' ? 'CHEQUE' : 'TRAITE',
     channel: 'INSTRUMENT',
-    preferredTicketId: ticket.id,
+    preferredTicketId: ticket?.id ?? null,
     notes: `Encaissement ${paper.type} ${paper.paper_number}`,
     date
   });
