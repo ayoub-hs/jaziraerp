@@ -787,8 +787,11 @@ export function createSale(
   const saleId = crypto.randomUUID();
   const deviceId = normalizeDeviceId(input.device_id);
   const requestedReceipt = input.receipt_number ? String(input.receipt_number).trim().toUpperCase() : '';
-  const requestedReceiptValid = requestedReceipt !== ''
-    && new RegExp(`^REC-${deviceId ? `${deviceId}-` : ''}\\d{8}-\\d{4,6}$`).test(requestedReceipt)
+  const receiptPattern = new RegExp(`^REC-${deviceId ? `${deviceId}-` : ''}(\\d{8})-(\\d{4,6})$`);
+  const receiptMatch = receiptPattern.exec(requestedReceipt);
+  const receiptDay = businessDateKey(new Date(date));
+  const requestedReceiptValid = Boolean(receiptMatch)
+    && receiptMatch![1] === receiptDay
     && !db.prepare('SELECT 1 FROM sales WHERE receipt_number = ?').get(requestedReceipt);
   let receiptNumber = requestedReceiptValid
     ? requestedReceipt
