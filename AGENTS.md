@@ -1,44 +1,75 @@
 # Agent Guidelines & Engineering Standards
 
-> ## Current production status — 2026-11-23 audit
+> ## Current production status — hardening pass 2026-11-24
 >
 > **The repo is not production-ready for LAN/tablet/multi-staff use and must not
 > be described as legally compliant or certified.** Read
 > `docs/audit-2026-11-23/00_SUMMARY.md` before changing auth, sales, stock,
 > offline sync, printing, fiscal or document code.
 >
-> Known deviations from the invariants below (all reproduced in the audit):
+> Fixed in the 2026-11-23 audit remediation (see
+> `docs/audit-2026-11-23/10_FIX_LOG.md`):
 >
-> - ~~A fresh database seeds cashier PINs `0000`/`1234`.~~ Fixed in `bc86ebd`.
->   `POST /api/auth/change` also no longer accepts the register PIN to reset the
->   master password (`915aba6`).
-> - Most business **writes** and `/api/hardware` require a bearer session;
->   catalog/stock/purchasing/accounting writes require ADMIN. Management reads
->   (suppliers, purchases, accounting, backup paths, cashier audit,
->   manufacturing, commercial paper) are ADMIN. Customer, sale, register,
->   container and catalogue reads require a session; product costs are hidden
->   from cashiers (`15f1773`).
-> - The blind-count API redacts `cash_sales`, `cash_refunds`, `cash_in`,
->   `cash_out`, open-session movements and open-sale cash fields; the interim X
->   report shows `blind: true` (`6b7c92c`, `daa16ae`).
-> - Cashier bearer sessions are 7 days to survive offline use; ADMIN/master
->   sessions remain 12h. Offline credit sales are blocked above the cached
->   credit limit, an inactive cashier can still sync a completed sale, A4
->   invoices are blocked for unsynced sales, and an offline close queues the
->   counted cash; the official Z is produced after sync. Receipts use a
->   per-device sequence shared online/offline. Cheque/traite is a customer debt
->   until `ENCAISSE`, and optional POS price/discount approval is enforced. There
->   is no dedicated device-bound token yet.
-> - Offline sync uses a frozen per-line tax snapshot from checkout, so a
->   completed sale survives a later tax-rate/profile change. Payment-method
->   settings are still re-evaluated server-side.
-> - Invoice/BL/receipt reprints now use customer, product and shop snapshots
->   frozen on the sale. Legacy sales without snapshots fall back to current data.
->   Invoice numbers use the issuance year; Z VAT, sales-by-customer and
->   sales-by-register use frozen tax breakdowns.
-> - CI exists but its first GitHub run is pending; no compiled server artifact
->   (`npm start` uses `tsx`), no release-signed Android build, no installer, no
->   user manual and no product/customer import.
+> - No seeded cashier PINs; first-run setup creates the ADMIN from the chosen
+>   PIN. Master changes require an ADMIN session plus the current master
+>   (`915aba6`), the master password is at least 8 characters with common-value
+>   rejection, ADMIN sessions idle out after 15 minutes
+>   (`ADMIN_IDLE_TIMEOUT_MINUTES`), and expired sessions are cleaned at startup
+>   and hourly.
+> - Every business write and hardware action requires a session; catalog,
+>   stock, purchasing, accounting and management reads require ADMIN. Cashier
+>   device tokens (`device_tokens`, 90-day sliding, revocable, cashier-only) are
+>   accepted with `X-Device-Token`; they can never satisfy `requireAdmin` and
+>   are revoked on restore and PIN rotation. The short cashier bearer remains
+>   7 days.
+> - The blind count is enforced on **every** open-session payload, including the
+>   interim X report: `cash_sales`, `cash_refunds`, `cash_in`, `cash_out`,
+>   `payments.cash_paid`, `cashiers[].cash_paid`, open-session movements and
+>   open-sale cash fields are redacted. Only closed sessions reveal expected
+>   cash and variance.
+> - Offline sync is atomic (wallet/stock/outbox in one IndexedDB transaction),
+>   freezes tax **and** shop/customer/product identity at checkout, accepts the
+>   tender/credit policy the device enforced offline with an audit entry, and
+>   accepts a completed sale or close dated in a month locked while offline as a
+>   marked `SALE_SYNCED_LATE` / `REGISTER_SESSION_CLOSED_LATE` replay. ADMIN can
+>   void a review item with a reason. `GET /api/reports/late-offline` lists the
+>   exceptions.
+> - Offline receipt numbering is per device; A4 invoices are blocked for
+>   unsynced sales; an offline close queues counted cash and the official Z is
+>   produced after sync.
+> - Invoice/BL/receipt reprints use customer/product/shop snapshots frozen on the
+>   sale (including the offline payload). Invoice numbers use the issuance year;
+>   Z VAT, sales-by-customer and sales-by-register use frozen tax breakdowns.
+>   Invoice/BL/avoir cancellation is blocked in a locked fiscal period. The
+>   refunding cashier can read/print their own avoir; ADMIN can read any.
+> - Cheque/traite remains a customer debt until `ENCAISSE`; POS price/discount
+>   approval is optional; a manual cheque/traite debt repayment requires a
+>   RECEIVED commercial paper.
+> - Purchase void is a full supplier return (`AVF`) plus `purchases.voided_at`,
+>   audit and period guard; the row and return are never deleted. Supplier
+>   invoice numbers are unique per supplier. Historical document snapshots can
+>   be filled with `npm run ops:backfill-snapshots` (dry-run by default, marks
+>   `BACKFILL_CURRENT`).
+> - Restore is blocked while a register session is open (`409 OPEN_SESSIONS`);
+>   `/api/health/ready` performs a real write probe + `quick_check`; a support
+>   bundle is available at `GET /api/support/bundle`; the theme bootstrap is an
+>   external `/theme-boot.js` (CSP-safe); the PWA shell cache is versioned; zoom
+>   is no longer disabled.
+>
+> Still not production-ready for LAN/tablet/multi-staff use:
+>
+> - There is no `MANAGER` role yet: the database and session model remain
+>   `ADMIN | CASHIER`. This is a product decision plus a permission-matrix
+>   migration.
+> - The late-offline policy still needs the accountant's written sign-off; it is
+>   implemented and audited but not legally validated.
+> - Cash rounding, pagination/bundle splitting, broad accessibility cleanup
+>   (dialog roles/focus traps/sub-12px), off-machine-backup-by-default and
+>   per-counter locking remain open.
+> - No installer/appliance, Windows decision, release-signed Android build,
+>   compiled server artifact, user manual, import, LICENSE/EULA or first GitHub
+>   CI run. The legal register is unsigned; do not claim compliance.
+
 >
 > **The invariants below are targets.** Where they conflict with this section or
 > the audit, this section and the audit are the current truth until the relevant
@@ -123,7 +154,7 @@ At the end, if you found a non-obvious project fact (a command, gotcha, or conve
 - Cheque/traite sales are receivables, not cash: the sale creates one `customer_debt_tickets` row for `credit + cheque + traite` and links each `commercial_paper.debt_ticket_id`. `ENCAISSE` settles the ticket through a `customer_payments` row with `channel='INSTRUMENT'`; `IMPAYE`/`ANNULE` leave the debt open. Cash-flow counts instruments at `clearance_date`, not at sale. A manual customer debt repayment cannot use `payment_method` CHEQUE/TRAITE (`INSTRUMENT_REQUIRES_PAPER`); create a RECEIVED paper linked to the customer, and its clearance allocates FIFO to that customer's open debt (or wallet if none).
 - Receipt numbers are per device: the POS reserves `REC-<DEVICE>-YYYYMMDD-NNNN` from IndexedDB (`receipt_counter`) before every sale and sends `device_id`/`receipt_number`; the server keeps the client number if the date/prefix match and it is unique, otherwise it issues a fresh one. Offline reprints use the queued payload number, not `REC-OFFLINE`.
 - POS price/discount approval is `pos_price_approval_enabled` (default `0`). When `1`, a CASHIER sale with any line override or positive discount is rejected `APPROVAL_REQUIRED`; an ADMIN sale is allowed and audited. The client caches the setting and enforces it before queueing, but SYNC replays a completed offline sale rather than rejecting it.
-- POS tender policy lives in `shared/paymentMethods.ts` and the `enabled_payment_methods` setting. Cash is always enabled and cannot be toggled off. Missing/empty settings preserve the all-tenders default; invalid values fail closed to cash. The settings UI, checkout, inline POS, order conversion, online sales and `/api/sync/flush` all share the policy; refunds of historical tenders stay available.
+- POS tender policy lives in `shared/paymentMethods.ts` and the `enabled_payment_methods` setting. Cash is always enabled and cannot be toggled off. Missing/empty settings preserve the all-tenders default; invalid values fail closed to cash. The settings UI, checkout, inline POS, order conversion and online sales share the policy. `/api/sync/flush` accepts the policy the device enforced at checkout and records `SYNC_DISABLED_TENDER_ACCEPTED`; refunds of historical tenders stay available.
 - Wallet/debt cash is channel-scoped: `channel=POS` + `CASH` inserts a linked register `CASH_IN` (unique `source_type`/`source_id`) and counts in the Z; `BACKOFFICE` cash or POS non-cash only writes the customer ledger. POS cash requires an OPEN session, back-office cash requires ADMIN, and duplicate retries must create one movement. See `server/routes/walletCashChannel.test.ts`.
 - Admin writes (settings, cashiers, backups) require a bearer session with role `ADMIN` from `POST /api/auth/session`; sessions live in `auth_sessions`, audit entries in `audit_log`. `tests/testApp.ts` seeds an admin session and `request(app)` injects it — use `unauthenticatedRequest(app)` to assert 401/403. Sensitive reads follow the same rule: customer/sale/register/container/catalogue reads need a session, product and packaging costs are stripped for non-admin, and manufacturing/commercial-paper reads are ADMIN. `REQUIRE_AUTH=0` bypasses `requireSession`, not `requireAdmin`.
 - Phase B legal values are gated by `docs/compliance/tn-2026-legal-register.md`; no rate, threshold, base or TEJ operation code is verified until its sign-off row is complete. The legacy TEJ XML is not schema-valid — the pinned September 2026 XSD set is in `docs/compliance/tej-2026-09/`. That archive has a malformed duplicate `</xs:enumeration>` in `TEJISOPaysDevises.xsd`; tests patch a temporary validation copy, never the pinned file.
@@ -135,11 +166,11 @@ At the end, if you found a non-obvious project fact (a command, gotcha, or conve
 - A refund may pay back any tender in cash only up to the cash actually tendered on the sale (`sale.cash_paid` minus prior cash refunds); beyond that the request needs an ADMIN session and returns `ADMIN_REQUIRED`. Cashiers can still refund cash sales and route non-cash refunds to wallet/credit.
 - Every refund atomically inserts a `credit_notes` avoir (`AV-YYYYMMDD-XXXX`) with shop/customer snapshots, original receipt reference and the refund tax breakdown. Never renumber or delete an issued avoir; print it via `CreditNotePrintModal`.
 - Invoices are numbered on demand with an atomic annual `FAC-YYYY-0001` sequence (`document_sequences`); never renumber/reuse. Opening the A4 preview does **not** issue a number — only printing does. A receipt/ticket is not an invoice. Legal mentions are admin settings (`receipt/invoice/delivery_note_legal_mentions`) and must stay blank until the register is signed.
-- Legal documents are never deleted or renumbered. Invoice/BL/avoir cancellation is admin-only, requires a reason, sets `CANCELLED` plus actor/timestamp, writes an audit entry and prints an “ANNULÉ” banner. Cancelling an avoir does not reverse the refund; cancelling a BL does not reissue one. Invoice rectification goes through the refund/avoir path. `GET /api/exports/legal-archive` produces the reproducible accountant bundle (manifest + SHA-256); retention years/note are settings only, with no automatic deletion.
+- Legal documents are never deleted or renumbered. Invoice/BL/avoir cancellation is admin-only, requires a reason, is blocked when the document date falls in a locked fiscal period, sets `CANCELLED` plus actor/timestamp, writes an audit entry and prints an “ANNULÉ” banner. Cancelling an avoir does not reverse the refund; cancelling a BL does not reissue one. Invoice rectification goes through the refund/avoir path. `GET /api/exports/legal-archive` produces the reproducible accountant bundle (manifest + SHA-256); retention years/note are settings only, with no automatic deletion.
 - Delivery notes keep `BL-YYYYMMDD-XXXX` but use the atomic `document_sequences`; the sequence is seeded from existing BLs on first allocation for a day.
 - Inventory adjustment DELETE is a reversal, not a deletion: it appends a linked `[ANNULATION]` row (`reversal_of_id`, opposite `quantity_delta`), sets `reversed_at`/`reversed_by`/`reversal_reason` on the original, and rejects a second reversal or reversing a reversal. Keep the journal append-only.
-- Fiscal locks live in `fiscal_periods` (`YYYY-MM`), where a missing row means OPEN. Any new sale, refund, purchase, expense, withholding certificate, customer/supplier payment, wallet top-up, inventory adjustment, commercial-paper event, production batch, container transaction or register cash movement must call `ensurePeriodOpen(db, date)`; closing a year locks 12 months from `fiscal_year_start_month`. The full write-path table is `docs/operations/fiscal-lock-matrix.md`. VAT/withholding reports are DRAFT and admin-only.
-- Legal document reads are admin-only: `/api/withholding`, `/api/credit-notes` and every `/api/reports/*` route require an ADMIN bearer session (cashier sessions get 403), and the matching backoffice tabs/buttons are hidden for non-admins. Aging and purchase-return reports are management views, not statutory returns.
+- Fiscal locks live in `fiscal_periods` (`YYYY-MM`), where a missing row means OPEN. Any new sale, refund, purchase, expense, withholding certificate, customer/supplier payment, wallet top-up, inventory adjustment, commercial-paper event, production batch, container transaction or register cash movement must call `ensurePeriodOpen(db, date)`; closing a year locks 12 months from `fiscal_year_start_month`. The only exception is a completed offline replay via `/api/sync/flush`, which is marked `late_offline`/`late_close` and audited. The full write-path table is `docs/operations/fiscal-lock-matrix.md`. VAT/withholding reports are DRAFT and admin-only.
+- Legal document reads are ADMIN-only except a scoped avoir read: `/api/withholding` and every `/api/reports/*` route require an ADMIN session, `/api/credit-notes` lists/cancels as ADMIN, and `GET /api/credit-notes/:id` also allows the cashier who created the linked refund. Aging and purchase-return reports are management views, not statutory returns.
 - TEJ files are immutable snapshots in `tej_declarations` (SHA-256 + stored XML). A certificate carries a pending `tej_action` (`ADD`/`MODIFY`/`CANCEL`); only marking the declaration `FILED` clears it. Never regenerate a filed period without expecting a rectificative (`ActeDepot=1`). The TEJ UI can edit a certificate’s TEJ fields and cancel it; an edited-then-cancelled filed certificate must still queue `CANCEL` (check the linked declaration, not only `tej_status`). The portal rejects friendly names with “Nom de fichier invalide”: downloads must be named `[MF]-[YYYY]-[MM]-[code acte].xml` (e.g. `1819647Q-2026-11-0.xml`).
 - TEJ RS7 **acquisitions of goods/equipment/services ≥ 1,000 DT TTC** are bound to the operation code: `RS7_000001 = 1.5%`, `RS7_000002 = 1%`, `RS7_000003 = 0.5%`, `RS7_000006 = 0%` (checked directly in the TEJ certificate form). The UI auto-fills the rate when an RS7 code is selected and the server rejects a code/rate mismatch at export; other RS families/rates remain open. The DB CHECK and API accept `0 / 0.5 / 1 / 1.5 / 5 / 10 / 15`.
 - A withholding certificate reference can be supplied explicitly (real portal/supplier reference such as `39665`) and must be unique; otherwise `CRS-YYYY-XXXX` is generated. The accountant convention is to reuse the invoice number; the UI suggests it when the invoice reference is entered. TEJ beneficiary category is encoded in the **full 13-character MF**: category `M` = PM, `C`/`P` = PP; `N`/`E` need confirmation, and the core 8-character MF has no category. SODEMAP's `1168830/P/A/M/000` is PM, and its PM XML was accepted by TEJ. The certificate form auto-fills and normalizes the MF to the 8-character TEJ identifier.
@@ -149,3 +180,10 @@ At the end, if you found a non-obvious project fact (a command, gotcha, or conve
 - `BACKUP_DIR` is honored by `BackupService` (else `cwd/backups`). `/api/health` is liveness; `/api/health/ready` adds DB writability, backup age and disk checks without exposing host paths. Deploy templates live in `deploy/`.
 - `npm run test:e2e` starts a dedicated seeded DB on port 3002 and Vite on 5176, so Playwright never touches the live service. `e2e/global-setup.ts` authenticates as the dev `cashier-admin` PIN `0000`.
 - Pre-production greenfield rule: do **not** add legacy compatibility shims for pre-B3 sales or old TEJ XML. A sale without a frozen breakdown is not refundable/printable as compliant; a dev database can be reset before production.
+- `device_tokens` is the long-lived cashier credential: `POST /api/auth/session` returns `device_token` when a `device_id` is supplied for a CASHIER; send it as `X-Device-Token`. It is 90-day sliding, revoked on PIN rotation/restore, and rejected by `requireAdmin`. `getCashierSession()` keeps the local identity after the short bearer expires so the POS does not block.
+- Offline sync accepts a late sale/close in a locked month only through the SYNC path (`allowLateOffline`/`allowLateClose`); rows are marked `sales.late_offline`/`register_sessions.late_close` and audited. `GET /api/reports/late-offline` lists them. Online backdating still returns `409 PERIOD_LOCKED`.
+- The outbox is one IndexedDB transaction; do not move wallet/stock writes back outside it. The test/SSR fallback restores the wallet manually.
+- `POST /api/purchases/:id/void` is a full `AVF` supplier return plus `purchases.voided_at`; it refuses purchases that already have a return. Never delete the purchase or the return.
+- `npm run ops:backfill-snapshots` is dry-run by default; `--apply` marks rows `snapshot_source = 'BACKFILL_CURRENT'`. Production writes require `ALLOW_PRODUCTION_BACKFILL=1`.
+- `/api/support/bundle` is ADMIN-only and must contain build/counts/integrity/audit head only, never paths, tokens or customer data. `/api/health/ready` now performs `PRAGMA quick_check` plus a no-op write probe.
+- Restore returns `409 OPEN_SESSIONS` while any register session is open; close every register first. Device tokens and bearer sessions are both revoked after restore.

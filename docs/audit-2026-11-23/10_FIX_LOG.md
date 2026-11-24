@@ -1,13 +1,13 @@
 # Fix log — 2026-11-23 audit
 
 Tracks the remediation of `docs/audit-2026-11-23/00_SUMMARY.md`. Every entry is
-on `master` and pushed.
+on `master`; the 2026-11-24 hardening commit `6b1529e` is local until pushed.
 
 ## Gate 0 — stop-ship
 
 | Commit | Change | Verification |
 |---|---|---|
-| `bc25456` | Docs: production audit, exact runbook/README limits, remediation plan | `git diff --check` |
+| `cb25456` | Docs: production audit, exact runbook/README limits, remediation plan | `git diff --check` |
 | `bc86ebd` | Removed all seeded cashiers (`schema.sql` and `getDb`), setup creates the first ADMIN from the chosen PIN, upgrade migration disables only default `0000`/`1234` rows, dev/E2E seeds explicit test profiles | Auth/cashier/DB tests 34 pass; fresh-install probe `0000`/`1234` → 401, chosen PIN → 200 |
 | `915aba6` | `POST /api/auth/change`: master change requires ADMIN session + current master; PIN cannot set master | New auth test: PIN-only 401, admin+PIN 401, admin+master 200 |
 | `8b3f3f6` | `POST /api/hardware/drawer/kick` and `/printer/print` require a session | Hardware tests 15 pass; unauth 401 |
@@ -50,8 +50,9 @@ tests pass.
 | `0f6aa43` | Every register close, including an offline sync replay, writes a hash-chained `REGISTER_SESSION_CLOSED` audit entry with the actor | Sync parity + register tests 32 pass |
 
 | `2667746` | Receipt numbers are reserved per device (`REC-<DEVICE>-YYYYMMDD-NNNN`) from an IndexedDB counter and reused by online/offline sales; the server keeps a unique client number. | Device receipt tests 8 pass; sync receipt parity 15 pass |
+| `c04cb52` | The client receipt date must match the sale day, so a device clock/date mismatch cannot mint a misleading permanent number. | Receipt parity tests pass |
 
-**Still open in Gate 2:** the sync review resolution UI.
+**Gate 2 review:** the review modal lists failures, retries them and lets an ADMIN void an item with a reason (`SYNC_REVIEW_VOIDED`). Editing a failed payload or force-posting it is still not implemented.
 
 ### Gate 3 — legal/tax reporting (partial)
 
@@ -62,8 +63,9 @@ tests pass.
 | `f31f7be` | Z close returns and prints VAT from the frozen session sales/refund breakdown; hardcoded 19% removed | Register + SessionModal 16 pass |
 | `84420cc` | Sales freeze customer, product and shop identity/legal mentions; receipt, invoice, BL and legal archive prefer snapshots. Legacy rows fall back to current data | Document lifecycle 6 pass; sales 42 pass; build green |
 
-**Still open in Gate 3:** backfilling historical rows (with a `BACKFILL_CURRENT`
-marker) and the accountant's legal wording review.
+**Gate 3 review:** `npm run ops:backfill-snapshots` fills historical rows with a
+`BACKFILL_CURRENT` marker (dry-run by default); the accountant's legal wording
+review remains open.
 
 ### Gate 4 — money controls (partial)
 
@@ -78,9 +80,10 @@ marker) and the accountant's legal wording review.
 | `2667746` | Cheque/traite is a customer debt ticket from the sale until `ENCAISSE`; cash-flow counts it at clearance, a bounce leaves the debt open. Optional POS price/discount approval (`pos_price_approval_enabled`, default off) requires ADMIN and audits the actor. | Cheque receivable 6 pass; approval 3 pass; full suite 208 files / 1,421 tests; E2E 14/14 |
 
 | `c34100a` | A manual customer debt repayment with `payment_method` CHEQUE/TRAITE is rejected (`INSTRUMENT_REQUIRES_PAPER`); a RECEIVED commercial paper linked to the customer settles FIFO debt only at `ENCAISSE`, or becomes wallet credit if the debt was already paid. | Cheque receivable + instruments tests 12 pass; full suite 208 files / 1,421 tests; E2E 14/14 |
+| `a4aaf29` | Clearing a RECEIVED paper records the cleared instrument even when the linked debt was already settled; the settlement is not lost. | Cheque receivable tests pass |
 
-**Still open in Gate 4:** purchase void/cancel (purchases are currently immutable
-but have no void endpoint).
+**Gate 4 review:** purchase void is implemented as a full supplier return plus
+`purchases.voided_at`; free-form purchase editing is still not supported.
 
 ### Gate 5 — release engineering (started)
 
@@ -89,26 +92,38 @@ but have no void endpoint).
 | `9f94871` | GitHub Actions: `npm ci`, `tsc -b`, full Vitest, build, production dependency audit, Playwright with report artifact. | YAML validated; GitHub run pending |
 
 **Still open:** installer/appliance, release-signed Android, Windows decision,
-user manual/import, support bundle and the actual first CI run.
+user manual/import and the actual first CI run.
 
-## Final verification — 2026-11-23
+## Gate 6 — 2026-11-24 hardening pass
+
+| Commit | Change | Verification |
+|---|---|---|
+| `6b1529e` | Blind X report redacts `payments.cash_paid` and `cashiers[].cash_paid`; UI hides the cash row. Master password minimum is 8 with common-value rejection; ADMIN idle timeout and hourly session cleanup. Restore refuses open register sessions (`409 OPEN_SESSIONS`). Device tokens (`device_tokens`, 90-day sliding, revocable, cashier-only) are issued at cashier login and accepted via `X-Device-Token`; the local cashier identity survives bearer expiry. | Auth/session/register tests pass; full suite 211 files / 1,438 tests |
+| `6b1529e` | Offline outbox is one IndexedDB transaction (wallet/stock/queue); test/SSR fallback restores the wallet. Shop/customer/product snapshots are frozen in the queued payload. SYNC accepts the tender/credit policy enforced at checkout (`SYNC_DISABLED_TENDER_ACCEPTED`, `SYNC_CREDIT_LIMIT_ACCEPTED`) and late sale/close in a locked month (`SALE_SYNCED_LATE`, `REGISTER_SESSION_CLOSED_LATE`, `sales.late_offline`, `register_sessions.late_close`). `GET /api/reports/late-offline` lists exceptions; ADMIN can void a review item (`SYNC_REVIEW_VOIDED`). | Sync parity + outbox tests pass; full suite 211 files / 1,438 tests |
+| `6b1529e` | Invoice/BL/avoir cancellation is period-guarded. The refunding cashier can read/print their own avoir (`GET /api/credit-notes/:id`); ADMIN can read any. Purchase void is a full AVF return plus `purchases.voided_at` and audit, refusing purchases that already have returns or an open issued paper. Supplier invoice numbers are unique per supplier. `npm run ops:backfill-snapshots` fills legacy snapshots with `BACKFILL_CURRENT`. | Document/purchase/refund/backfill tests pass; full suite 211 files / 1,438 tests |
+| `6b1529e` | Restore body limit 500 MB; health readiness does `quick_check` + a no-op write; graceful SIGTERM/SIGINT; support bundle; CSP-safe `/theme-boot.js`; versioned PWA cache + persist warning; zoom re-enabled; `HARDWARE_LOCAL_ONLY`; multi-tab flush lock. | Readiness/support/hardware/syncManager tests pass; build exit 0 (main 564.20 kB / 162.76 gzip warning) |
+
+## Final verification — 2026-11-24
 
 | Check | Result |
 |---|---|
 | `npx tsc -b` | exit 0 |
-| `npx vitest run` | **208 files / 1,421 tests passed**, exit 0 |
+| `npx vitest run` | **211 files / 1,438 tests passed**, exit 0 |
 | `npx playwright test` | **14/14 passed** (latest run) |
 | `npm run test:invariants` | **5/5 seeds passed**, 0 failures (latest run) |
-| `npm run build` | exit 0 (Vite bundle-size warning only) |
+| `npm run build` | exit 0 (main 564.20 kB / 162.76 kB gzip warning) |
 | CI workflow | added; first GitHub run pending |
 
 ## Still open
 
-- Historical pre-snapshot rows need a marked backfill before legal reliance on
-  their reprints.
-- Purchase void/cancel (rest of Gate 4).
-- Installer/appliance, Android release signing, user manual, import, and the CI
-  workflow's first GitHub run; no release artifact exists yet.
+- A real `MANAGER` role (database/session model remain `ADMIN | CASHIER`).
+- Accountant sign-off for the late-offline policy; it is implemented and
+  audited but not legally validated.
+- Cash rounding, pagination/bundle splitting, broad accessibility cleanup,
+  off-machine backup by default and per-counter locking.
+- Installer/appliance, Windows decision, Android release signing, compiled
+  server artifact, user manual, import, LICENSE/EULA and the CI workflow's first
+  GitHub run; no release artifact exists yet.
 - Legal/compliance sign-off; the legal register is still unsigned.
 
 ## Regression commands

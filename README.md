@@ -10,31 +10,40 @@ reporting, TEJ and online-ordering modules.
 > **This repository is not production-ready for a LAN/tablet/multi-staff shop,
 > and it must not be presented as a legally compliant or certified till.**
 >
-> The 2026-11-23 audit found five stop-ship issues. Gate 0 is now fixed:
+> The 2026-11-23 audit found five stop-ship issues. They are now fixed, and the
+> 2026-11-24 hardening pass closed the remaining P1 money/offline/document gaps:
 >
 > 1. ~~A fresh database seeds cashier PINs `0000`/`1234`.~~ Removed; setup
 >    creates the first ADMIN from the chosen PIN.
 > 2. ~~The 4-digit register PIN can reset the ADMIN master password.~~ Master
->    changes now require an ADMIN session and the current master.
+>    changes require an ADMIN session and the current master; the master is at
+>    least 8 characters and ADMIN sessions idle out after 15 minutes.
 > 3. ~~Core money APIs and the cash-drawer/printer endpoints are
->    unauthenticated.~~ All business writes and hardware now require a session;
->    catalog/stock/purchasing/accounting writes require ADMIN.
-> 4. ~~The blind cash count API returns the expected-cash inputs.~~ Cash
->    components and open-session movements are redacted; the interim X report is
->    marked blind.
+>    unauthenticated.~~ All business writes and hardware require a session;
+>    catalog/stock/purchasing/accounting writes require ADMIN. Cashier device
+>    tokens are long-lived, revocable and cashier-only.
+> 4. ~~The blind cash count API returns the expected-cash inputs.~~ Every
+>    open-session payload, including the interim X report, redacts cash sales,
+>    refunds, movements, per-tender cash and per-cashier cash.
 > 5. ~~A register cannot be closed offline.~~ A cashier device keeps a 7-day
->    session, and an offline close queues the counted cash; the official Z is
->    produced after sync.
+>    session plus a 90-day device token; an offline close queues the counted
+>    cash and the official Z is produced after sync.
 >
-> **Still open before a general sale:** CI installer/release signing, user
-> manual/import, purchase void and legal sign-off. Offline credit limits,
-> inactive-cashier sync, catalogue pulls with pending state, A4 invoices for
-> unsynced sales, offline close (Z after sync), per-device permanent receipt
-> numbering, per-line tax snapshots, invoice-year numbering, frozen Z/report
-> VAT, immutable sale/customer/shop snapshots, cheque/traite receivables until
-> clearance, channel-aware wallet/debt cash, optional price/discount approval
-> and read authorization for customer/sale/cost data are fixed. A CI workflow
-> is added; its first GitHub run is pending.
+> Also fixed: atomic offline outbox, shop/customer/product snapshots at offline
+> checkout, late offline sale/close with audit and `GET /api/reports/late-offline`,
+> ADMIN review-item void, purchase void via a full `AVF` return, unique supplier
+> invoice numbers, cancellation period guards, cashier-scoped avoir printing,
+> restore blocked with open sessions, real readiness write probe, support bundle,
+> CSP-safe theme bootstrap, versioned PWA cache, supplier/customer credit limits,
+> cheque/traite receivables, channel-aware wallet/debt cash, packaging role
+> guard, inventory reversal and the `ops:backfill-snapshots` command.
+>
+> **Still open before a general sale:** a `MANAGER` role, accountant sign-off for
+> the late-offline policy, cash rounding, pagination/bundle splitting, broad
+> accessibility cleanup, off-machine backup by default, installer/Windows,
+> release-signed Android, user manual/import, LICENSE, the first GitHub CI run
+> and legal sign-off. The product must not be presented as compliant or
+> certified.
 >
 > Full evidence, impact and fixes: [`docs/audit-2026-11-23/00_SUMMARY.md`](docs/audit-2026-11-23/00_SUMMARY.md).
 >

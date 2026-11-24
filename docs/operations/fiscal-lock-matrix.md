@@ -7,17 +7,24 @@ numbering. Closing a fiscal year locks its 12 months according to
 
 Every write below calls `ensurePeriodOpen(db, date)` **before** inserting the
 dated row. Offline sync paths return the error in the per-operation `failed`
-list instead of failing the whole flush.
+list instead of failing the whole flush. The only exception is a completed
+offline SYNC sale/close, which is accepted once as a marked late replay and
+surfaced in `GET /api/reports/late-offline`.
 
 ## Guarded writes
 
 | Write path | Date used | Behavior |
 | --- | --- | --- |
 | `POST /api/sales` | sale date | Rejects with `409 PERIOD_LOCKED`. |
-| `POST /api/sync/flush` → `SALE` | payload date | Per-operation failure. |
+| `POST /api/sync/flush` → `SALE` | payload date | A completed offline sale in a locked month is accepted as `late_offline` with `SALE_SYNCED_LATE`; online/manual backdating still fails. |
 | `POST /api/sales/:id/refund` | refund date | Rejects; no avoir is created. |
 | `POST /api/purchases` | purchase date | Rejects; no stock/debt changes. |
 | `POST /api/purchases/:id/returns` | return date | Rejects; no AVF or stock reversal. |
+| `POST /api/purchases/:id/void` | current date | Rejects; no full AVF/stock/debt reversal. |
+| `POST /api/sales/:id/invoice/cancel` | invoice issuance date | Rejects; invoice stays issued. |
+| `POST /api/sales/:id/delivery-note/cancel` | BL creation date | Rejects; BL stays issued. |
+| `POST /api/credit-notes/:id/cancel` | avoir date | Rejects; avoir stays issued. |
+| `POST /api/sync/flush` → `REGISTER_CLOSE` | session open/close date | A close landed in a locked month is accepted as `late_close` with `REGISTER_SESSION_CLOSED_LATE`; online close still rejects. |
 | `POST /api/accounting/expenses` | expense date | Rejects; no drawer movement. |
 | `DELETE /api/accounting/expenses/:id` | expense date | Rejects deletion. |
 | `POST /api/withholding` | operation date | Rejects a new certificate. |

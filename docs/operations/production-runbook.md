@@ -5,20 +5,21 @@ runbook covers deployment, backup/restore, updates, rollback and the checks to
 run before go-live. It does **not** replace the accountant/lawyer sign-off in
 `docs/compliance/tn-2026-legal-register.md`.
 
-> ## Current status — 2026-11-23 audit
+> ## Current status — hardening pass 2026-11-24
 >
 > **Do not call an install production-ready or legally compliant yet.**
-> Gate 0 is fixed: fresh installs no longer seed `0000`/`1234`, master changes
-> require ADMIN + current master, business writes and hardware require a
-> session, and the blind-count API is redacted. Cashier devices now keep a
-> 7-day session so they can survive offline use.
+> The five audit stop-ship issues are fixed, plus the 2026-11-24 hardening
+> pass: atomic offline outbox, frozen shop/customer/product snapshots, late
+> offline sale/close with audit, ADMIN review-item void, device tokens,
+> purchase void via a full `AVF` return, cancellation period guards,
+> cashier-scoped avoir printing, restore blocked with open sessions, real
+> readiness write probe, support bundle, CSP-safe theme bootstrap, versioned
+> PWA cache and unique supplier invoices.
 >
-> **Still open:** purchase void/cancel, installer/release-signed Android, user
-> manual/import, and legal sign-off. Read authorization, offline close (Z after
-> sync), per-device receipt numbering, cheque/traite receivables until
-> clearance, optional price/discount approval, immutable invoice/BL snapshots,
-> invoice-year numbering, frozen Z/report VAT and channel-aware wallet/debt cash
-> are fixed. Full evidence:
+> **Still open:** `MANAGER` role, accountant sign-off for the late-offline
+> policy, cash rounding, pagination/bundle splitting, broad accessibility,
+> off-machine backup by default, installer/Windows, release-signed Android,
+> user manual/import, LICENSE and the first GitHub CI run. Full evidence:
 > `docs/audit-2026-11-23/00_SUMMARY.md`; progress:
 > `docs/audit-2026-11-23/10_FIX_LOG.md`.
 >
@@ -323,11 +324,13 @@ Rollback:
 ## 7. Monitoring and logs
 
 - Health: `GET /api/health` every minute from the host or a tailnet monitor.
-  `GET /api/health/ready` adds DB reachability, directory write access, backup
-  age and disk checks; `503` means DB/disk critical. It does **not** perform a
-  database write or `PRAGMA quick_check`, so a read-only or partially corrupt
-  database can still report `db: ok`; run `npm run ops:preflight` for a real
-  integrity check.
+  `GET /api/health/ready` runs `PRAGMA quick_check`, a no-op write probe,
+  directory write access, backup age and disk checks; `503` means DB/disk
+  critical. Use `GET /api/support/bundle` (ADMIN) for a build/counts/integrity/
+  audit-head snapshot without paths or secrets.
+- Historical document snapshots: `npm run ops:backfill-snapshots` is a dry run;
+  `npm run ops:backfill-snapshots -- --apply` writes `BACKFILL_CURRENT` on legacy
+  rows. Production writes require `ALLOW_PRODUCTION_BACKFILL=1`.
 - Disk: alert at 20% free; SQLite needs room for WAL, backups and the
   pre-restore snapshot.
 - Backup age: the newest file in `backups/` must be < 24h old; the startup check
@@ -386,11 +389,13 @@ these are true.
 - [ ] Every business **write** and the hardware endpoints require an
       authenticated session; catalog/stock/purchasing/accounting writes require
       ADMIN. Read authorization is implemented (Gate 1b).
-- [ ] The blind-count API no longer returns the cash components for an OPEN
-      session.
-- [ ] A cashier can sell after a multi-day offline period (7-day session) and a
-      register can be closed offline (or the limitation is accepted in writing
-      for the pilot).
+- [ ] The blind-count API no longer returns cash components for an OPEN
+      session, including `payments.cash_paid` and `cashiers[].cash_paid` in the
+      interim X report.
+- [ ] A cashier can sell after a multi-day offline period (7-day bearer plus a
+      90-day device token), and a register can be closed offline.
+- [ ] An ADMIN can void a stuck review item with a reason, and the late-offline
+      report is reviewed before the accountant signs the policy.
 
 ### 9.2 Legal and accounting
 
@@ -409,8 +414,8 @@ these are true.
 ### 9.3 Operations
 
 - [ ] `npm run ops:preflight` passes on a copy of the production DB.
-- [ ] Full restore drill passed on a staging copy, with all register sessions
-      closed.
+- [ ] Full restore drill passed on a staging copy; restore refuses while a
+      register session is open.
 - [ ] Golden ticket, facture, BL, avoir and TEJ files are archived.
 - [ ] `npm ci`, `npx tsc -b`, `npm test`, `npm run test:e2e` and `npm run build`
       are green on the exact release tree.
@@ -434,18 +439,18 @@ lands and a verification test is added.
 | Bootstrap | Fixed in Gate 0: no seeded cashiers; setup creates the first ADMIN | Existing installs: verify `0000`/`1234` return 401 |
 | Auth | Fixed in Gate 0: master change requires ADMIN + current master | Keep loopback until the release is signed off |
 | Authorization | **Writes** require a session; catalog/stock/purchasing/accounting/manufacturing/commercial-paper writes and reads require ADMIN. Customer/sale/register/container/catalogue reads require a session; product and packaging costs are hidden from cashiers. Full customer statements are ADMIN | Cashier still reads operational customers and sales; do not treat cost fields as available in POS code |
-| Blind count | Fixed: open-session cash components and movements are redacted; interim X is `blind` | Do not expose raw JSON as a trusted audit |
-| Offline | Cashier session 7 days; credit limit blocked at queue, inactive cashier syncs, pending pulls are safe, offline A4 invoice is blocked. Offline close queues counted cash; official Z after sync | Do not print a Z before sync; the provisional close screen confirms the queued count |
+| Blind count | Fixed: open-session cash components, `payments.cash_paid`, `cashiers[].cash_paid` and movements are redacted; interim X is `blind` | Do not expose raw JSON as a trusted audit |
+| Offline | Cashier bearer 7 days plus a 90-day revocable device token; credit limit blocked at queue; inactive cashier syncs; atomic outbox; frozen snapshots; offline A4 invoice blocked; offline close queues counted cash; late sale/close accepted with audit. Official Z after sync | Review `GET /api/reports/late-offline`; do not print a Z before sync |
 | Offline documents | Receipts use the device sequence `REC-<DEVICE>-…`; A4 invoices are blocked offline | Do not issue A4 invoices offline; reprint after sync |
-| Sync | A completed offline sale keeps its frozen tax breakdown but is re-checked against current payment-method settings and business rules | Resolve in the review queue; no edit/void/force action exists |
+| Sync | A completed offline sale keeps its frozen tax and identity snapshots; the tender/credit policy enforced at checkout is accepted with an audit entry. ADMIN can void a review item; late sale/close is marked and reported | Retry, or ADMIN-void with a reason; review the late-offline report |
 | Legal documents | New sales freeze customer/product/shop identity; legacy sales without snapshots fall back to current data | Treat legacy reprints as reconstructed until reissued |
-| Credits | Cashier can create a refund/avoir but legal credit-note reads are ADMIN-only. A cash refund above the cash tendered (card/cheque/wallet sale) requires ADMIN | Refund non-cash sales to wallet/credit, or call an ADMIN for cash |
+| Credits | A cashier can read/print the avoir they created; ADMIN can read any. A cash refund above the cash tendered (card/cheque/wallet sale) requires ADMIN | Refund non-cash sales to wallet/credit, or call an ADMIN for cash |
 | Drawer | POS cash debt payments/wallet top-ups insert a linked register `CASH_IN` and count in the Z; back-office cash and POS non-cash only write the customer ledger | POS cash requires an OPEN session; back-office cash requires ADMIN; never add back-office cash to the drawer manually |
 | Instruments | Cheque/traite is a customer debt ticket until `ENCAISSE`; a bounce leaves the debt open. Cash-flow counts the instrument at `clearance_date`. A debt repayment by cheque must be a RECEIVED paper, not a customer payment method | Deposit/clear the paper when the bank confirms; a bounce needs follow-up, not a new manual debt |
 | Packaging | Explicit `packaging_role` drives the double-count guard; startup backfills English/French category synonyms and the material form can set it | Set the role when the category is custom; a legacy row with no role still falls back to its category |
 | Approvals | Optional POS price/discount approval (`pos_price_approval_enabled`, default off). Cash refunds above the cash tendered require ADMIN | Enable the setting for multi-staff shops; review `SALE_PRICE_OVERRIDE` audit entries |
-| Backups | Off-machine copy is optional; restore can run with open sessions | Configure USB/NAS, enable Z copy; close sessions before restore |
-| CI/release | No CI; server runs via `tsx`; Android is debug-signed | Run the manual gate; do not distribute the debug APK |
+| Backups | Off-machine copy is optional; restore is refused while a register session is open (`409 OPEN_SESSIONS`) | Configure USB/NAS, enable Z copy; close every session before restore |
+| CI/release | CI exists but its first GitHub run is pending; server runs via `tsx`; Android is debug-signed; no installer/manual/import | Run the manual gate; do not distribute the debug APK |
 | Legal | Legal register unsigned; TEJ/TTN/certification open | Pilot only; no official filing/compliance claim |
 
 The audit also lists the exact code locations and remediation tests. Do not

@@ -5,6 +5,15 @@
 **Method:** full read of the core paths, targeted probes on throwaway databases, full test suite, type-check, build, invariant harness, restore drill, Playwright E2E, production dependency audit.  
 **No production data or source files were modified.** Uncommitted `PaymentsSettingsPanel` / `Backoffice` / `adminSession` work was not touched. Probes used `/tmp/opencode/*.sqlite`.
 
+> **Status update — 2026-11-24:** this document is the original audit snapshot.
+> The stop-ship items and the 2026-11-24 hardening pass are implemented and
+> tested; see `docs/audit-2026-11-23/10_FIX_LOG.md` and `AGENTS.md` for the
+> current truth. Remaining work is the `MANAGER` role decision, accountant
+> sign-off for the late-offline policy, cash rounding, pagination/bundle and
+> accessibility cleanup, off-machine backup by default, installer/Windows/
+> Android release/manual/import/LICENSE and the first CI run. The legal register
+> is still unsigned; do not claim compliance.
+
 ---
 
 ## 1. Verdict

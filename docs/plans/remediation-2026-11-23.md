@@ -14,41 +14,44 @@ tax or stock invariants.
 - Legal/certification work (NACEF, TTN, TEJ, invoice mentions) runs in parallel
   and is not assumed to be solved by code.
 
-## Progress — 2026-11-23
+## Progress — 2026-11-24 hardening pass
 
-- **Gate 0 complete and pushed:** no seeded cashiers, ADMIN+master change,
-  hardware session, blind-count redaction, upgraded-install migration.
-  Full suite 200/1,375 and E2E 14/14 green.
-- **Gate 1 foundation pushed:** app-wide write gate, ADMIN guards for
-  catalog/stock/purchasing/accounting, 7-day cashier session, session-bound sale
-  attribution, public order creation preserved. See
-  `docs/audit-2026-11-23/10_FIX_LOG.md`.
-- **Gate 1b pushed:** management reads (suppliers, purchases, accounting,
-  backup storage, cashier audit, manufacturing, commercial paper) require ADMIN.
-  Customer/sale/register/container/catalogue reads require a session; product
-  and packaging costs are hidden from cashiers.
-- **Gate 2 partial pushed:** offline credit-limit block, inactive-cashier sync,
-  safe catalogue pull with a pending outbox, no offline A4 invoice, a frozen
-  per-line tax snapshot and an offline close that queues counted cash (official
-  Z after sync) and per-device permanent receipt numbering. Still open: sync
-  review resolution UI.
-- **Gate 3 partial pushed:** invoice issuance-year numbering, frozen refund tax
-  in customer/register reports, Z VAT from the frozen session breakdown, and
-  customer/product/shop snapshots on sales/documents. Still open: marked backfill
-  of historical pre-snapshot rows and accountant wording review.
-- **Gate 4 partial pushed:** POS cash debt payments/wallet top-ups create a
-  linked register `CASH_IN` and reconcile in the Z; POS non-cash and back-office
-  cash stay in the customer ledger; back-office cash requires ADMIN. Packaging
-  roles now drive the double-count guard, and cash refunds above the cash
-  tendered require ADMIN, inventory adjustments are reversed instead of deleted,
-  cheque/traite stays a receivable until clearance, and optional POS
-  price/discount approval is enforced. Still open: purchase void.
-- **Gate 5 started:** GitHub Actions covers type-check, full Vitest, build,
-  production dependency audit and Playwright. Installer/Android/manual/import
-  remain.
-- **Verification:** 208 files / 1,421 tests, 14/14 E2E, 5/5 invariant seeds,
-  `tsc -b` and build green.
-- **Next:** purchase void; Gate 5 release; Gate 6 legal.
+- **Gate 0 complete:** no seeded cashiers, ADMIN+master change, hardware
+  session, upgraded-install migration. The interim X report now redacts
+  `payments.cash_paid` and `cashiers[].cash_paid` too; the blind-count invariant
+  is enforced on every open-session payload.
+- **Gate 1 complete for the pilot:** app-wide write gate, ADMIN management
+  reads, 7-day cashier bearer, 90-day revocable cashier-only device tokens,
+  ADMIN idle timeout and hourly session cleanup, session-bound attribution and
+  `HARDWARE_LOCAL_ONLY`. The `MANAGER` role remains a product decision.
+- **Gate 2 complete for the pilot (72-hour field test still recommended):** atomic outbox, frozen tax + shop/customer/
+  product snapshots, cart/credit decision acceptance at sync with audit, late
+  offline sale/close in a locked month with `SALE_SYNCED_LATE` /
+  `REGISTER_SESSION_CLOSED_LATE` and `GET /api/reports/late-offline`, offline A4
+  block, offline close/Z after sync, per-device receipts, catalogue-pull guard.
+  The review modal retries and lets an ADMIN void an item; free-form edit and
+  force-post are not implemented. The late-offline policy still needs the
+  accountant's written sign-off.
+- **Gate 3 complete for the pilot:** issuance-year invoices, frozen Z/report
+  VAT, refund/customer/report tax, customer/product/shop snapshots (including
+  offline payloads), period-guarded invoice/BL/avoir cancellation, scoped avoir
+  printing for the refunding cashier, reproducible legal archive and the
+  `ops:backfill-snapshots` marked backfill. Accountant legal wording remains
+  open.
+- **Gate 4 complete for the pilot:** channel-aware wallet/debt cash, packaging
+  role guard, cash-refund cap, inventory reversal, cheque/traite receivables,
+  optional POS price/discount approval, purchase void via a full `AVF` return,
+  and unique supplier invoice numbers. Free-form purchase editing remains out.
+- **Gate 5 started:** CI covers type-check, full Vitest, build, production
+  dependency audit and Playwright; support bundle, health write probe, restore
+  open-session guard, CSP-safe theme bootstrap and versioned PWA cache exist.
+  Installer/Windows/Android release/manual/import/LICENSE and the first GitHub
+  run remain.
+- **Gate 6 external:** legal register/TEJ/TTN/NACEF and the late-offline policy
+  still need accountant/lawyer sign-off.
+- **Verification:** 211 files / 1,438 tests, 14/14 E2E, 5/5 invariant seeds,
+  `tsc -b` and build green. Code commit: `6b1529e`.
+- **Next:** `MANAGER` role decision, accountant sign-off, then Gate 5 release.
 
 ---
 
@@ -79,6 +82,10 @@ tax or stock invariants.
 | H. Commercial/compliance | Legal register, TEJ/TTN/NACEF, manual, import, license, Arabic/cash rounding decisions | Gate 6 |
 
 ---
+
+> **Status note (2026-11-24):** the progress block above and
+> `docs/audit-2026-11-23/10_FIX_LOG.md` are the current status. The task table
+> below is the original plan; completed rows were not all re-marked.
 
 ## 3. Phase gates
 
@@ -434,10 +441,11 @@ does not compress.
 
 ## 10. Decisions needed before starting
 
-1. **Auth model:** users + device tokens (recommended) vs long-lived bearer only.
+1. **Auth model:** resolved 2026-11-24 — 7-day cashier bearer plus a 90-day revocable cashier-only device token; ADMIN/master remains 12h with a 15-minute idle cutoff.
 2. **Manager role:** add `MANAGER` now (recommended) vs ADMIN/CASHIER only.
-3. **Late offline sale in a locked period:** `LATE_OFFLINE` exception (recommended)
-   vs require the owner to reopen the month.
+3. **Late offline sale in a locked period:** implemented 2026-11-24 as a marked
+   `SALE_SYNCED_LATE`/`late_offline` exception with an audit entry and
+   `GET /api/reports/late-offline`; accountant sign-off is still required.
 4. **Offline receipt numbering:** **resolved 2026-11-24** — permanent per-device prefix (`REC-<DEVICE>-YYYYMMDD-NNNN`) shared by online/offline sales.
 5. **Wallet/debt cash:** **resolved 2026-11-23** — POS cash → register `CASH_IN`; back-office cash → money records only; non-cash → money records only.
 6. **Refund tender:** **resolved** — cash refunds above the cash tendered require ADMIN; non-cash refunds can go to wallet/credit.
