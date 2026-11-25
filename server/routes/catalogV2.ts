@@ -5,6 +5,7 @@ import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { CatalogV2SaleError, createCatalogV2Sale } from '../services/catalogV2SaleService.js';
 import { CatalogV2PurchaseError, createCatalogV2Purchase } from '../services/catalogV2PurchaseService.js';
 import { getSkuStock, recordStockMove, rebuildStockLevels, StockError } from '../services/stockLedgerService.js';
+import { createBom, getBom, produce, ProductionV2Error } from '../services/productionV2Service.js';
 import { getCatalogChanges, recordCatalogChange } from '../services/catalogChangeService.js';
 import {
   CatalogV2Error,
@@ -106,7 +107,7 @@ catalogV2Router.post('/stock/move', requireAdmin, (req: Request, res: Response) 
       sourceType: req.body?.source_type ? String(req.body.source_type) : 'MANUAL',
       sourceId: req.body?.source_id ? String(req.body.source_id) : null,
       idempotencyKey: req.body?.idempotency_key ? String(req.body.idempotency_key) : null,
-      actor: req.auth?.cashier_name || null
+      actor: req.auth?.cashier_name || undefined
     });
     writeAudit(getDb(), actorFromContext(req.auth), {
       action: 'STOCK_MOVE_CREATED',
@@ -154,6 +155,60 @@ catalogV2Router.post('/bundles/:bundleSkuId/items', requireAdmin, (req: Request,
     });
     res.status(201).json(item);
   } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/boms', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const bom = createBom(getDb(), req.body || {});
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'BOM_CREATED',
+      entity_type: 'BOM',
+      entity_id: bom.id,
+      metadata: { output_sku_id: bom.output_sku_id, version: bom.version }
+    });
+    res.status(201).json(bom);
+  } catch (err) {
+    if (err instanceof ProductionV2Error) {
+      res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
+      return;
+    }
+    fail(res, err);
+  }
+});
+
+catalogV2Router.get('/boms/:id', (req: Request, res: Response) => {
+  try {
+    res.json(getBom(getDb(), req.params.id));
+  } catch (err) {
+    if (err instanceof ProductionV2Error) {
+      res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
+      return;
+    }
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/production', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const order = produce(getDb(), {
+      bom_id: String(req.body?.bom_id || ''),
+      qty_planned: Number(req.body?.qty_planned),
+      actor: req.auth?.cashier_name || undefined
+    });
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'PRODUCTION_ORDER_COMPLETED',
+      entity_type: 'PRODUCTION_ORDER',
+      entity_id: order.id,
+      metadata: { output_sku_id: order.output_sku_id, qty_produced: order.qty_produced }
+    });
+    res.status(201).json(order);
+  } catch (err) {
+    if (err instanceof ProductionV2Error) {
+      res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
+      return;
+    }
     fail(res, err);
   }
 });
