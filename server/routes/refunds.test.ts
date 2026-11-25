@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, unauthenticatedRequest, getDb } from '../../tests/testApp.js';
 import { calculateSessionExpectedCash } from '../services/registerService.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration Tests', () => {
   beforeEach(() => {
@@ -12,18 +13,27 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       VALUES ('cust-refund-test', 'Ali Ben Amor', 'WHOLESALE', 0, '2026-09-07', '2026-09-07')
     `).run();
 
-    // Seed products
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-ref', 'Cleaning Chemicals', 'Detergents', 'MANUFACTURED', '2026-09-07', '2026-09-07')
-    `).run();
-
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, created_at, updated_at)
-      VALUES
-        ('prod-bleach', 'fam-ref', 'Javel Bleach 1L', '1L', '619000333001', 50, 2.000, 1.500, '2026-09-07', '2026-09-07'),
-        ('prod-degreaser', 'fam-ref', 'Heavy Degreaser 5L', '5L', '619000333005', 30, 15.000, 12.000, '2026-09-07', '2026-09-07')
-    `).run();
+    // Seed products in the v2 product → SKU model.
+    seedSku(db, {
+      skuId: 'prod-bleach',
+      productName: 'Javel Bleach',
+      variantLabel: '1L',
+      retailPrice: 2.000,
+      wholesalePrice: 1.500,
+      stockQty: 50,
+      stockCost: 1.000,
+      barcodes: [{ barcode: '619000333001', isPrimary: true }]
+    });
+    seedSku(db, {
+      skuId: 'prod-degreaser',
+      productName: 'Heavy Degreaser',
+      variantLabel: '5L',
+      retailPrice: 15.000,
+      wholesalePrice: 12.000,
+      stockQty: 30,
+      stockCost: 8.000,
+      barcodes: [{ barcode: '619000333005', isPrimary: true }]
+    });
 
     db.prepare(`
       INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, status)
@@ -44,7 +54,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
 
     const saleRes = await request(app).post('/api/sales').send({
       customer_id: 'cust-refund-test',
-      items: [{ product_id: 'prod-bleach', quantity: 2, unit_price: 2.000 }],
+      items: [{ sku_id: 'prod-bleach', quantity: 2, unit_price: 2.000 }],
       cash_paid: 4.000,
       cash_tendered: 4.000
     });
@@ -76,8 +86,8 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       .send({
         customer_id: 'cust-refund-test',
         items: [
-          { product_id: 'prod-bleach', quantity: 5, unit_price: 2.000 },
-          { product_id: 'prod-degreaser', quantity: 2, unit_price: 15.000 }
+          { sku_id: 'prod-bleach', quantity: 5, unit_price: 2.000 },
+          { sku_id: 'prod-degreaser', quantity: 2, unit_price: 15.000 }
         ],
         cash_paid: 40.000,
         cash_tendered: 40.000
@@ -87,12 +97,11 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
     const saleId = saleRes.body.id;
 
     const db = getDb();
-    const bleachItem: any = db.prepare('SELECT id FROM sale_items WHERE sale_id = ? AND product_id = ?').get(saleId, 'prod-bleach');
+    const bleachItem: any = db.prepare('SELECT id FROM sale_items WHERE sale_id = ? AND sku_id = ?').get(saleId, 'prod-bleach');
     expect(bleachItem).toBeDefined();
 
     // Stock dropped from 50 to 45
-    let bleach: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-bleach');
-    expect(bleach.stock_quantity).toBe(45);
+    expect(skuStock(db, 'prod-bleach')).toBe(45);
 
     // 2. Refund 2 of the 5 Bleach bottles in cash (2 * 2.000 = 4.000 DT)
     const refundRes = await request(app)
@@ -132,8 +141,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
     expect(noteList.body.some((note: any) => note.id === creditNote.id)).toBe(true);
 
     // 3. Verify stock restored in DB (45 + 2 = 47)
-    bleach = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-bleach');
-    expect(bleach.stock_quantity).toBe(47);
+    expect(skuStock(db, 'prod-bleach')).toBe(47);
 
     // 4. Verify sale_items quantity_refunded = 2
     const updatedSaleItem: any = db.prepare('SELECT quantity_refunded FROM sale_items WHERE id = ?').get(bleachItem.id);
@@ -158,7 +166,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       .post('/api/sales')
       .send({
         customer_id: 'cust-refund-test',
-        items: [{ product_id: 'prod-bleach', quantity: 15, unit_price: 2.000 }],
+        items: [{ sku_id: 'prod-bleach', quantity: 15, unit_price: 2.000 }],
         credit_amount: 30.000,
         cash_paid: 0
       });
@@ -202,7 +210,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       .post('/api/sales')
       .send({
         customer_id: 'cust-refund-test',
-        items: [{ product_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
+        items: [{ sku_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
         cash_paid: 20.000,
         cash_tendered: 20.000
       });
@@ -241,8 +249,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
     expect(finalSale.status).toBe('FULLY_REFUNDED');
 
     // Stock fully restored (50 - 10 + 4 + 6 = 50)
-    const bleach: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-bleach');
-    expect(bleach.stock_quantity).toBe(50);
+    expect(skuStock(db, 'prod-bleach')).toBe(50);
   });
 
   it('supports wallet credit payout on refund and credits customer wallet balance', async () => {
@@ -251,7 +258,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       .post('/api/sales')
       .send({
         customer_id: 'cust-refund-test',
-        items: [{ product_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
+        items: [{ sku_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
         cash_paid: 20.000,
         cash_tendered: 20.000
       });
@@ -349,7 +356,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       .post('/api/sales')
       .send({
         customer_id: 'cust-refund-test',
-        items: [{ product_id: 'prod-bleach', quantity: 2, unit_price: 2.000 }],
+        items: [{ sku_id: 'prod-bleach', quantity: 2, unit_price: 2.000 }],
         cash_paid: 4.000,
         cash_tendered: 4.000
       });
@@ -402,7 +409,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       .send({
         customer_id: 'cust-refund-test',
         session_id: 'ses-refund-test',
-        items: [{ product_id: 'prod-degreaser', quantity: 2, unit_price: 20.000 }],
+        items: [{ sku_id: 'prod-degreaser', quantity: 2, unit_price: 20.000 }],
         cash_paid: 40.000,
         cash_tendered: 40.000
       });
@@ -472,7 +479,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       .post('/api/sales')
       .send({
         customer_id: 'cust-refund-test',
-        items: [{ product_id: 'prod-degreaser', quantity: 2, unit_price: 15.000 }],
+        items: [{ sku_id: 'prod-degreaser', quantity: 2, unit_price: 15.000 }],
         cash_paid: 10.000,
         cash_tendered: 10.000,
         credit_amount: 20.000
@@ -514,7 +521,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
           total_discount: 5.000,
           cash_paid: 15.000,
           cash_tendered: 15.000
@@ -548,8 +555,8 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .send({
           customer_id: 'cust-refund-test',
           items: [
-            { product_id: 'prod-bleach', quantity: 5, unit_price: 2.000 },
-            { product_id: 'prod-degreaser', quantity: 1, unit_price: 10.000 }
+            { sku_id: 'prod-bleach', quantity: 5, unit_price: 2.000 },
+            { sku_id: 'prod-degreaser', quantity: 1, unit_price: 10.000 }
           ],
           total_discount: 5.000,
           cash_paid: 15.000,
@@ -597,7 +604,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-reseller-ref',
-          items: [{ product_id: 'prod-degreaser', quantity: 2, unit_price: 10.000 }],
+          items: [{ sku_id: 'prod-degreaser', quantity: 2, unit_price: 10.000 }],
           total_discount: 5.000,
           credit_amount: 15.000
         });
@@ -632,7 +639,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 5, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 5, unit_price: 2.000 }],
           cash_paid: 10.000,
           cash_tendered: 10.000
         });
@@ -667,7 +674,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
           credit_amount: 20.000
         });
 
@@ -741,8 +748,8 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           session_id: 'ses-refund-test',
           customer_id: 'cust-refund-test',
           items: [
-            { product_id: 'prod-bleach', quantity: 3, unit_price: 2.000 },
-            { product_id: 'prod-degreaser', quantity: 1, unit_price: 15.000 }
+            { sku_id: 'prod-bleach', quantity: 3, unit_price: 2.000 },
+            { sku_id: 'prod-degreaser', quantity: 1, unit_price: 15.000 }
           ],
           cash_paid: 21.000,
           cash_tendered: 21.000
@@ -753,8 +760,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       const itemId = saleRes.body.items[0].id;
 
       // Initial state before refund attempt
-      const prodBefore: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-bleach');
-      const stockBefore = prodBefore.stock_quantity;
+      const stockBefore = skuStock(db, 'prod-bleach');
       const sesBefore: any = db.prepare('SELECT expected_cash FROM register_sessions WHERE id = ?').get('ses-refund-test');
       const cashBefore = sesBefore.expected_cash;
 
@@ -773,8 +779,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       expect(dupRefRes.status).toBe(400);
 
       // Verify stock, quantity_refunded and cash remain unchanged
-      const prodAfter: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-bleach');
-      expect(prodAfter.stock_quantity).toBe(stockBefore);
+      expect(skuStock(db, 'prod-bleach')).toBe(stockBefore);
 
       const itemAfter: any = db.prepare('SELECT quantity_refunded FROM sale_items WHERE id = ?').get(itemId);
       expect(itemAfter.quantity_refunded).toBe(0);
@@ -797,7 +802,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .send({
           session_id: 'ses-refund-test',
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 3, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 3, unit_price: 2.000 }],
           cash_paid: 6.000,
           cash_tendered: 6.000
         });
@@ -811,7 +816,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .send({
           session_id: 'ses-refund-test',
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-degreaser', quantity: 1, unit_price: 15.000 }],
+          items: [{ sku_id: 'prod-degreaser', quantity: 1, unit_price: 15.000 }],
           cash_paid: 15.000,
           cash_tendered: 15.000
         });
@@ -941,7 +946,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
           credit_amount: 20.000,
           cash_paid: 0
         });
@@ -967,7 +972,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 15, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 15, unit_price: 2.000 }],
           credit_amount: 30.000,
           cash_paid: 0
         });
@@ -999,7 +1004,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 20, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 20, unit_price: 2.000 }],
           cash_paid: 10.000,
           cash_tendered: 10.000,
           credit_amount: 30.000
@@ -1027,7 +1032,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 20, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 20, unit_price: 2.000 }],
           credit_amount: 40.000,
           cash_paid: 0
         });
@@ -1091,7 +1096,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 25, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 25, unit_price: 2.000 }],
           credit_amount: 50.000,
           cash_paid: 0
         });
@@ -1119,7 +1124,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 25, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 25, unit_price: 2.000 }],
           cash_paid: 20.000,
           cash_tendered: 20.000,
           credit_amount: 30.000
@@ -1156,7 +1161,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 25, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 25, unit_price: 2.000 }],
           credit_amount: 50.000,
           cash_paid: 0
         });
@@ -1189,8 +1194,8 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .send({
           customer_id: 'cust-refund-test',
           items: [
-            { product_id: 'prod-bleach', quantity: 30, unit_price: 2.000 },
-            { product_id: 'prod-degreaser', quantity: 2, unit_price: 15.000 }
+            { sku_id: 'prod-bleach', quantity: 30, unit_price: 2.000 },
+            { sku_id: 'prod-degreaser', quantity: 2, unit_price: 15.000 }
           ],
           cash_paid: 30.000,
           cash_tendered: 30.000,
@@ -1199,7 +1204,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       expect(saleRes.status).toBe(201);
       const saleId = saleRes.body.id;
       const db = getDb();
-      const bleachItem: any = db.prepare('SELECT id FROM sale_items WHERE sale_id = ? AND product_id = ?').get(saleId, 'prod-bleach');
+      const bleachItem: any = db.prepare('SELECT id FROM sale_items WHERE sale_id = ? AND sku_id = ?').get(saleId, 'prod-bleach');
 
       // Customer returns ONLY bleach (60.000 DT). Degreaser (30.000 DT) is retained!
       // isFullRefund is FALSE (only 1 of 2 items returned, 30 DT goods retained).
@@ -1229,7 +1234,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 25, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 25, unit_price: 2.000 }],
           cash_paid: 20.000,
           cash_tendered: 20.000,
           credit_amount: 30.000
@@ -1272,7 +1277,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: null,
-          items: [{ product_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
           cash_paid: 20.000,
           cash_tendered: 20.000
         });
@@ -1286,7 +1291,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
           cash_paid: 20.000,
           cash_tendered: 20.000
         });
@@ -1301,7 +1306,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: 'cust-refund-test',
-          items: [{ product_id: 'prod-bleach', quantity: 25, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 25, unit_price: 2.000 }],
           credit_amount: 50.000,
           cash_paid: 0
         });
@@ -1357,7 +1362,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
         .post('/api/sales')
         .send({
           customer_id: null,
-          items: [{ product_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
+          items: [{ sku_id: 'prod-bleach', quantity: 10, unit_price: 2.000 }],
           cash_paid: 20.000,
           cash_tendered: 20.000
         });
@@ -1383,7 +1388,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
     const makeSale = (over: any = {}) =>
       request(app).post('/api/sales').send({
         session_id: 'ses-refund-test',
-        items: [{ product_id: 'prod-bleach', quantity: 2, unit_price: 2 }],
+        items: [{ sku_id: 'prod-bleach', quantity: 2, unit_price: 2 }],
         cash_paid: 4,
         ...over
       });

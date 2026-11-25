@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 /**
  * Phase 1 hardening (docs/audit-2026-11-15/10_SALES.md):
@@ -17,14 +18,16 @@ function seedFixtures(opts: { creditLimit?: number | null } = {}) {
     INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, expected_cash, status)
     VALUES ('ses-h', 'SES-H', 'Countertop', ?, 0, 0, 'OPEN')
   `).run(SESSION_OPENED_AT);
-  db.prepare(`
-    INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-    VALUES ('fam-h', 'Famille', 'Test', 'RESALE', ?, ?)
-  `).run(now, now);
-  db.prepare(`
-    INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, is_service, created_at, updated_at)
-    VALUES ('prod-h', 'fam-h', 'Produit', 'Piece', '619000000099', 1000, 10.000, 8.000, 0, ?, ?)
-  `).run(now, now);
+  seedSku(db, {
+    skuId: 'prod-h',
+    productName: 'Produit',
+    variantLabel: 'Piece',
+    retailPrice: 10.000,
+    wholesalePrice: 8.000,
+    stockQty: 1000,
+    stockCost: 5.000,
+    barcodes: [{ barcode: '619000000099', isPrimary: true }]
+  });
   db.prepare(`
     INSERT INTO customers (id, name, type, wallet_balance, credit_limit, created_at, updated_at)
     VALUES ('cust-h', 'Client', 'RETAIL', 0, ?, ?, ?)
@@ -38,7 +41,7 @@ function seedFixtures(opts: { creditLimit?: number | null } = {}) {
 
 const saleBody = (over: any = {}) => ({
   session_id: 'ses-h',
-  items: [{ product_id: 'prod-h', quantity: 1, unit_price: 10 }],
+  items: [{ sku_id: 'prod-h', quantity: 1, unit_price: 10 }],
   cash_paid: 10,
   ...over
 });
@@ -53,7 +56,7 @@ describe('Sales hardening (Phase 1)', () => {
 
     const res = await request(app).post('/api/sales').send({
       session_id: 'ses-h',
-      items: [{ product_id: 'prod-h', quantity: 2, unit_price: 0.001 }],
+      items: [{ sku_id: 'prod-h', quantity: 2, unit_price: 0.001 }],
       cash_paid: 0.002
     });
     expect(res.status).toBe(201);
@@ -81,7 +84,7 @@ describe('Sales hardening (Phase 1)', () => {
     // 2 units sold 10.000 below catalog each → delta 20.000
     await request(app).post('/api/sales').send({
       session_id: 'ses-h',
-      items: [{ product_id: 'prod-h', quantity: 2, unit_price: 0.001 }],
+      items: [{ sku_id: 'prod-h', quantity: 2, unit_price: 0.001 }],
       cash_paid: 0.002
     });
     await request(app).post('/api/sales').send(saleBody());
@@ -154,7 +157,7 @@ describe('Sales hardening (Phase 1)', () => {
     const creditSale = (qty: number) => request(app).post('/api/sales').send({
       session_id: 'ses-h',
       customer_id: 'cust-h',
-      items: [{ product_id: 'prod-h', quantity: qty, unit_price: 10 }],
+      items: [{ sku_id: 'prod-h', quantity: qty, unit_price: 10 }],
       cash_paid: 0,
       credit_amount: qty * 10
     });
@@ -214,7 +217,7 @@ describe('Sales hardening (Phase 1)', () => {
 
     const hugeQty = await request(app).post('/api/sales').send({
       session_id: 'ses-h',
-      items: [{ product_id: 'prod-h', quantity: 2_000_000, unit_price: 1 }],
+      items: [{ sku_id: 'prod-h', quantity: 2_000_000, unit_price: 1 }],
       cash_paid: 2_000_000
     });
     expect(hugeQty.status).toBe(400);
@@ -222,7 +225,7 @@ describe('Sales hardening (Phase 1)', () => {
 
     const hugeLine = await request(app).post('/api/sales').send({
       session_id: 'ses-h',
-      items: [{ product_id: 'prod-h', quantity: 1, unit_price: 2_000_000 }],
+      items: [{ sku_id: 'prod-h', quantity: 1, unit_price: 2_000_000 }],
       cash_paid: 2_000_000
     });
     expect(hugeLine.status).toBe(400);

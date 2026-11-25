@@ -8,14 +8,20 @@ import {
   unauthenticatedRequest
 } from '../../tests/testApp.js';
 import { businessDateISO } from '../utils/businessDate.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 function seedSaleFixture(): { saleId: string; saleItemId: string } {
   const db = getDb();
   const now = new Date().toISOString();
-  db.prepare(`
-    INSERT INTO products (id, name, stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price, active, created_at, updated_at)
-    VALUES ('prod-doc', 'Produit Document', 100, 1, 5, 10, 8, 1, ?, ?)
-  `).run(now, now);
+  seedSku(db, {
+    skuId: 'prod-doc',
+    productName: 'Produit Document',
+    retailPrice: 10,
+    wholesalePrice: 8,
+    costReference: 5,
+    stockQty: 100,
+    stockCost: 5
+  });
   db.prepare(`
     INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, expected_cash, status)
     VALUES ('ses-doc', 'SES-DOC', 'Countertop', ?, 0, 0, 'OPEN')
@@ -26,7 +32,7 @@ function seedSaleFixture(): { saleId: string; saleItemId: string } {
 async function createSale(): Promise<{ sale: any; saleItemId: string }> {
   const saleRes = await request(app).post('/api/sales').send({
     session_id: 'ses-doc',
-    items: [{ product_id: 'prod-doc', quantity: 2, unit_price: 10 }],
+    items: [{ sku_id: 'prod-doc', quantity: 2, unit_price: 10 }],
     cash_paid: 20,
     cash_tendered: 20
   });
@@ -57,7 +63,7 @@ describe('Document lifecycle and legal archive', () => {
     const saleRes = await request(app).post('/api/sales').send({
       session_id: 'ses-doc',
       customer_id: customer.body.id,
-      items: [{ product_id: 'prod-doc', quantity: 2, unit_price: 10 }],
+      items: [{ sku_id: 'prod-doc', quantity: 2, unit_price: 10 }],
       cash_paid: 20,
       cash_tendered: 20
     });

@@ -1,3 +1,4 @@
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
 import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
@@ -17,15 +18,16 @@ describe('Delivery Fee Non-Refundable Guard — Real HTTP Integration Tests', ()
     `).run();
 
     // Seed product
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-fee', 'Cleaning', 'Detergents', 'MANUFACTURED', '2026-10-22', '2026-10-22')
-    `).run();
-
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, created_at, updated_at)
-      VALUES ('prod-soap', 'fam-fee', 'Savon Liquide 1L', '1L', '619000444001', 50, 5.000, 4.000, '2026-10-22', '2026-10-22')
-    `).run();
+    seedSku(db, {
+      skuId: 'prod-soap',
+      productName: 'Savon Liquide',
+      variantLabel: '1L',
+      retailPrice: 5.000,
+      wholesalePrice: 4.000,
+      stockQty: 50,
+      stockCost: 2.000,
+      barcodes: [{ barcode: '619000444001', isPrimary: true }]
+    });
 
     db.prepare(`
       INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, status)
@@ -38,7 +40,7 @@ describe('Delivery Fee Non-Refundable Guard — Real HTTP Integration Tests', ()
       .send({
         customer_id: 'cust-fee-test',
         items: [
-          { product_id: 'prod-soap', quantity: 2, unit_price: 5.000 },
+          { sku_id: 'prod-soap', quantity: 2, unit_price: 5.000 },
           { is_quick_add: true, quick_add_name: DELIVERY_FEE_LINE_NAME, quantity: 1, unit_price: 7.000 }
         ],
         cash_paid: 17.000,
@@ -48,7 +50,7 @@ describe('Delivery Fee Non-Refundable Guard — Real HTTP Integration Tests', ()
     expect(saleRes.status).toBe(201);
     saleId = saleRes.body.id;
 
-    const prodRow: any = db.prepare('SELECT id FROM sale_items WHERE sale_id = ? AND product_id = ?').get(saleId, 'prod-soap');
+    const prodRow: any = db.prepare('SELECT id FROM sale_items WHERE sale_id = ? AND sku_id = ?').get(saleId, 'prod-soap');
     const feeRow: any = db.prepare('SELECT id FROM sale_items WHERE sale_id = ? AND quick_add_name = ?').get(saleId, DELIVERY_FEE_LINE_NAME);
 
     expect(prodRow).toBeDefined();
@@ -104,8 +106,7 @@ describe('Delivery Fee Non-Refundable Guard — Real HTTP Integration Tests', ()
 
     // Verify product stock was not restored and sale is still COMPLETED
     const db = getDb();
-    const prod: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-soap');
-    expect(prod.stock_quantity).toBe(48); // 50 - 2
+    expect(skuStock(db, 'prod-soap')).toBe(48); // 50 - 2
 
     const sale: any = db.prepare('SELECT status FROM sales WHERE id = ?').get(saleId);
     expect(sale.status).toBe('COMPLETED');
@@ -124,7 +125,6 @@ describe('Delivery Fee Non-Refundable Guard — Real HTTP Integration Tests', ()
     expect(res.body.sale_status).toBe('PARTIALLY_REFUNDED');
 
     const db = getDb();
-    const prod: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-soap');
-    expect(prod.stock_quantity).toBe(49); // 48 + 1
+    expect(skuStock(db, 'prod-soap')).toBe(49); // 48 + 1
   });
 });

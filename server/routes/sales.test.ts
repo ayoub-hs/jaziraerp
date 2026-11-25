@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb, unauthenticatedRequest } from '../../tests/testApp.js';
 import { round3 } from '../utils/money.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
   function seedSevenPercentProfile() {
@@ -25,11 +26,11 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       VALUES ('tax-profile-sale-7-test', 'tax-comp-tva-7-test', 10)
     `).run();
     db.prepare(`
-      UPDATE products SET tax_profile_id = 'tax-profile-sale-7-test', retail_price = 1.070, wholesale_price = 1.070
+      UPDATE skus SET tax_profile_id = 'tax-profile-sale-7-test', retail_price = 1.070, wholesale_price = 1.070
       WHERE id = 'prod-clean-1l'
     `).run();
     db.prepare(`
-      UPDATE products SET retail_price = 1.190, wholesale_price = 1.190
+      UPDATE skus SET retail_price = 1.190, wholesale_price = 1.190
       WHERE id = 'prod-vaisselle-bulk'
     `).run();
   }
@@ -46,23 +47,18 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         ('cust-reseller', 'Pro Reseller SARL', 'RESELLER', 10, 0, '2026-09-07', '2026-09-07')
     `).run();
 
-    // Seed catalog items
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-cleaners', 'Surface Cleaners', 'Detergents', 'MANUFACTURED', '2026-09-07', '2026-09-07')
-    `).run();
-
-    // SKU 1: Floor Cleaner 1L (Retail 3.000 DT, Wholesale 2.500 DT)
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, created_at, updated_at)
-      VALUES ('prod-clean-1l', 'fam-cleaners', 'Floor Cleaner 1L', '1L', '619000123456', 100, 3.000, 2.500, '2026-09-07', '2026-09-07')
-    `).run();
-
-    // Pack multiplier for Floor Cleaner 1L: Box of 12 pcs
-    db.prepare(`
-      INSERT INTO product_pack_sizes (id, product_id, pack_label, multiplier, price_override, barcode)
-      VALUES ('pack-12-clean', 'prod-clean-1l', 'Box of 12', 12, 33.000, '619000123412')
-    `).run();
+    // Seed catalog items in the v2 product → SKU model.
+    seedSku(db, {
+      skuId: 'prod-clean-1l',
+      productName: 'Floor Cleaner',
+      variantLabel: '1L',
+      retailPrice: 3.000,
+      wholesalePrice: 2.500,
+      stockQty: 100,
+      stockCost: 1.000,
+      barcodes: [{ barcode: '619000123456', isPrimary: true }],
+      uoms: [{ id: 'pack-12-clean', uom: 'Box of 12', factorToBase: 12, retailOverride: 33.000 }]
+    });
 
     // Open register session
     db.prepare(`
@@ -79,13 +75,19 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
     `).run();
 
     db.prepare(`
-      UPDATE products SET container_type_id = 'ct-bidon-1l' WHERE id = 'prod-clean-1l'
+      UPDATE skus SET container_type_id = 'ct-bidon-1l' WHERE id = 'prod-clean-1l'
     `).run();
 
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, container_type_id, created_at, updated_at)
-      VALUES ('prod-vaisselle-bulk', 'fam-cleaners', 'Liquide Vaisselle Vrac', NULL, '619000999888', 500, 1.800, 1.400, 'ct-bidon-10l', '2026-09-07', '2026-09-07')
-    `).run();
+    seedSku(db, {
+      skuId: 'prod-vaisselle-bulk',
+      productName: 'Liquide Vaisselle Vrac',
+      retailPrice: 1.800,
+      wholesalePrice: 1.400,
+      stockQty: 500,
+      stockCost: 0.900,
+      containerTypeId: 'ct-bidon-10l',
+      barcodes: [{ barcode: '619000999888', isPrimary: true }]
+    });
   });
 
   it('calculates reseller price automatically using negotiated discount off wholesale and completes sale', async () => {
@@ -99,19 +101,18 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         customer_id: 'cust-reseller',
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: qty, unit_price: unitPrice }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: qty, unit_price: unitPrice }],
         cash_paid: totalTTC,
         cash_tendered: totalTTC
       });
 
-    expect(res.status).toBe(201);
+    if (res.status !== 201) expect(res.status).toBe(201);
     expect(res.body.total_ttc).toBe(4.500);
     expect(res.body.receipt_number).toBeDefined();
 
     // Product stock decremented from 100 to 98
     const db = getDb();
-    const product: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-clean-1l');
-    expect(product.stock_quantity).toBe(98);
+    expect(skuStock(db, 'prod-clean-1l')).toBe(98);
   });
 
   it('rejects wallet payment when requested amount exceeds available balance without going negative', async () => {
@@ -120,7 +121,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         customer_id: 'cust-wallet',
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 10, unit_price: 3.000 }], // 30.000 DT
+        items: [{ sku_id: 'prod-clean-1l', quantity: 10, unit_price: 3.000 }], // 30.000 DT
         wallet_paid: 25.000, // Exceeds wallet_balance of 20.000 DT
         cash_paid: 5.000
       });
@@ -133,8 +134,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
     const customer: any = db.prepare('SELECT wallet_balance FROM customers WHERE id = ?').get('cust-wallet');
     expect(customer.wallet_balance).toBe(20.000);
 
-    const product: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-clean-1l');
-    expect(product.stock_quantity).toBe(100);
+    expect(skuStock(db, 'prod-clean-1l')).toBe(100);
   });
 
   it('accepts wallet payment when within balance and deducts store credit cleanly', async () => {
@@ -143,7 +143,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         customer_id: 'cust-wallet',
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 5, unit_price: 3.000 }], // 15.000 DT
+        items: [{ sku_id: 'prod-clean-1l', quantity: 5, unit_price: 3.000 }], // 15.000 DT
         wallet_paid: 15.000,
         cash_paid: 0
       });
@@ -170,7 +170,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         customer_id: 'cust-retail',
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
         cash_paid: 3.000,
         cash_tendered: 5.000
       });
@@ -183,7 +183,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         customer_id: 'cust-wallet',
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
         wallet_paid: 3.000,
         cash_paid: 0
       });
@@ -196,7 +196,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         customer_id: 'cust-reseller',
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 2.500 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 2.500 }],
         credit_amount: 2.500,
         cash_paid: 0
       });
@@ -216,7 +216,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         customer_id: 'cust-retail',
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 10, unit_price: 3.0 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 10, unit_price: 3.0 }],
         cash_paid: 30.0,
         cash_tendered: 50.0,
         wallet_paid: 0,
@@ -239,7 +239,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         customer_id: 'cust-retail',
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: saleTotal }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: saleTotal }],
         cash_paid: saleTotal,
         cash_tendered: cashTendered
       });
@@ -260,7 +260,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         customer_id: 'cust-wallet',
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 20, unit_price: 3.000 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 20, unit_price: 3.000 }],
         cash_paid: cashPaid,
         wallet_paid: walletPaid,
         credit_amount: creditAmount,
@@ -306,8 +306,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
 
     // Floor cleaner stock remains untouched at 100
     const db = getDb();
-    const product: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-clean-1l');
-    expect(product.stock_quantity).toBe(100);
+    expect(skuStock(db, 'prod-clean-1l')).toBe(100);
 
     // Sale item has is_quick_add = 1 and base_stock_deducted = 0
     const item: any = db.prepare('SELECT * FROM sale_items WHERE sale_id = ?').get(res.body.id);
@@ -324,8 +323,8 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         session_id: 'ses-01',
         items: [
           {
-            product_id: 'prod-clean-1l',
-            pack_size_id: 'pack-12-clean',
+            sku_id: 'prod-clean-1l',
+            uom_id: 'pack-12-clean',
             quantity: 2,
             unit_price: 33.000
           }
@@ -338,8 +337,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
     expect(res.body.change_given).toBe(4.000);
 
     const db = getDb();
-    const updatedStock: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-clean-1l');
-    expect(updatedStock.stock_quantity).toBe(76); // 100 - 24 = 76
+    expect(skuStock(db, 'prod-clean-1l')).toBe(76); // 100 - 24 = 76
   });
 
   it('automatically loans container when loan_container is true and decrements shop stock and tracks customer loan', async () => {
@@ -350,7 +348,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         session_id: 'ses-01',
         items: [
           {
-            product_id: 'prod-clean-1l',
+            sku_id: 'prod-clean-1l',
             quantity: 3,
             unit_price: 3.000,
             loan_container: true
@@ -392,7 +390,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         session_id: 'ses-01',
         items: [
           {
-            product_id: 'prod-vaisselle-bulk',
+            sku_id: 'prod-vaisselle-bulk',
             quantity: 10, // 10 Liters
             unit_price: 1.800,
             loan_container: true
@@ -433,7 +431,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         session_id: 'ses-01',
         items: [
           {
-            product_id: 'prod-vaisselle-bulk',
+            sku_id: 'prod-vaisselle-bulk',
             quantity: 15,
             unit_price: 1.800,
             loan_container: true
@@ -463,7 +461,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         session_id: 'ses-01',
         items: [
           {
-            product_id: 'prod-vaisselle-bulk',
+            sku_id: 'prod-vaisselle-bulk',
             quantity: 5,
             unit_price: 1.800,
             loan_container: true
@@ -499,7 +497,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         total_discount: 0.500,
         items: [
           {
-            product_id: 'prod-clean-1l',
+            sku_id: 'prod-clean-1l',
             quantity: 2,
             unit_price: 3.000,
             discount_amount: 1.000
@@ -530,7 +528,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         customer_id: 'cust-retail',
         register_session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
         cash_paid: 3.000,
         cash_tendered: 3.000
       });
@@ -549,7 +547,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         customer_id: 'cust-retail',
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 2, unit_price: 3.000 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 2, unit_price: 3.000 }],
         cash_paid: 6.000,
         cash_tendered: 10.000
       });
@@ -627,7 +625,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         session_id: 'ses-01',
         items: [
           {
-            product_id: 'prod-clean-1l',
+            sku_id: 'prod-clean-1l',
             quantity: 1,
             unit_price: 3.500
           }
@@ -654,7 +652,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         session_id: 'ses-01',
         items: [
           {
-            product_id: 'prod-clean-1l',
+            sku_id: 'prod-clean-1l',
             quantity: 2,
             unit_price: 3.000
           }
@@ -688,9 +686,9 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
 
     db.prepare(`
       INSERT INTO sale_items (
-        id, sale_id, product_id, is_quick_add, pack_multiplier, quantity,
+        id, sale_id, sku_id, sku_code_snapshot, is_quick_add, pack_multiplier, quantity,
         quantity_refunded, base_stock_deducted, unit_price, catalog_unit_price, discount_amount, line_total
-      ) VALUES (?, ?, 'prod-clean-1l', 0, 1, 1, 0, 1, 4.000, NULL, 0, 4.000)
+      ) VALUES (?, ?, 'prod-clean-1l', 'prod-clean-1l', 0, 1, 1, 0, 1, 4.000, NULL, 0, 4.000)
     `).run(legacyItemId, legacySaleId);
 
     const detailRes = await request(app).get(`/api/sales/${legacySaleId}`);
@@ -700,19 +698,19 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
     expect(item.overridden).toBe(false);
   });
 
-  it('rejects mismatched pack_size_id that belongs to another product', async () => {
+  it('rejects mismatched uom_id that belongs to another product', async () => {
     const res = await request(app)
       .post('/api/sales')
       .send({
         customer_id: 'cust-retail',
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-vaisselle-bulk', pack_size_id: 'pack-12-clean', quantity: 1, unit_price: 1.8 }],
+        items: [{ sku_id: 'prod-vaisselle-bulk', uom_id: 'pack-12-clean', quantity: 1, unit_price: 1.8 }],
         cash_paid: 1.8,
         cash_tendered: 1.8
       });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/does not belong/i);
+    expect(res.body.error).toMatch(/UoM introuvable/i);
   });
 
   it('rejects non-finite and negative payment amounts', async () => {
@@ -720,7 +718,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .post('/api/sales')
       .send({
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.0 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.0 }],
         cash_paid: 'not-a-number',
         cash_tendered: 3.0
       });
@@ -732,7 +730,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         customer_id: 'cust-wallet',
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.0 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.0 }],
         cash_paid: 4.0,
         wallet_paid: -1.0,
         cash_tendered: 4.0
@@ -746,7 +744,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .post('/api/sales')
       .send({
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 10, unit_price: 3.0 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 10, unit_price: 3.0 }],
         cash_paid: 5.0,
         cash_tendered: 5.0
       });
@@ -757,7 +755,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .post('/api/sales')
       .send({
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 10, unit_price: 3.0 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 10, unit_price: 3.0 }],
         cash_paid: 30.0,
         cash_tendered: 20.0
       });
@@ -770,7 +768,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .post('/api/sales')
       .send({
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.0 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.0 }],
         cash_paid: 3.0,
         cash_tendered: 10.0,
         change_given: 999
@@ -784,7 +782,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .post('/api/sales')
       .send({
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.0 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.0 }],
         total_discount: 10.0,
         cash_paid: 0,
         cash_tendered: 0
@@ -805,7 +803,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       request(app).post('/api/sales').send({
         session_id: 'ses-business-day',
         date,
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.0 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.0 }],
         cash_paid: 3.0,
         cash_tendered: 3.0
       });
@@ -878,7 +876,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
     const resNanQty = await request(app)
       .post('/api/sales')
       .send({
-        items: [{ product_id: 'prod-clean-1l', quantity: 'not-a-number', unit_price: 3.000 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 'not-a-number', unit_price: 3.000 }],
         cash_paid: 3.000
       });
     expect(resNanQty.status).toBe(400);
@@ -888,7 +886,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
     const resNanPrice = await request(app)
       .post('/api/sales')
       .send({
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 'invalid' }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 'invalid' }],
         cash_paid: 3.000
       });
     expect(resNanPrice.status).toBe(400);
@@ -898,7 +896,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
     const resNegPrice = await request(app)
       .post('/api/sales')
       .send({
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: -5.000 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: -5.000 }],
         cash_paid: 3.000
       });
     expect(resNegPrice.status).toBe(400);
@@ -908,7 +906,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
     const resNegDiscount = await request(app)
       .post('/api/sales')
       .send({
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000, discount_amount: -2.000 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000, discount_amount: -2.000 }],
         cash_paid: 3.000
       });
     expect(resNegDiscount.status).toBe(400);
@@ -936,7 +934,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .set('Authorization', `Bearer ${login.body.token}`)
       .send({
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
         cash_paid: 3.000,
         cash_tendered: 3.000,
         cashier_id: 'ignored-client-cashier'
@@ -955,7 +953,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .post('/api/sales')
       .send({
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
         cash_paid: 3.000,
         cash_tendered: 3.000
       });
@@ -987,13 +985,13 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       INSERT INTO tax_profile_components (profile_id, component_id, sort_order)
       VALUES ('tax-profile-fodec-sale-test', 'tax-comp-fodec-sale-test', 10)
     `).run();
-    db.prepare("UPDATE products SET tax_profile_id = 'tax-profile-fodec-sale-test' WHERE id = 'prod-clean-1l'").run();
+    db.prepare("UPDATE skus SET tax_profile_id = 'tax-profile-fodec-sale-test' WHERE id = 'prod-clean-1l'").run();
 
     const res = await request(app)
       .post('/api/sales')
       .send({
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
         cash_paid: 3.000,
         cash_tendered: 3.000
       });
@@ -1012,8 +1010,8 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         session_id: 'ses-01',
         items: [
-          { product_id: 'prod-clean-1l', quantity: 1, unit_price: 1.070 },
-          { product_id: 'prod-vaisselle-bulk', quantity: 1, unit_price: 1.190 }
+          { sku_id: 'prod-clean-1l', quantity: 1, unit_price: 1.070 },
+          { sku_id: 'prod-vaisselle-bulk', quantity: 1, unit_price: 1.190 }
         ],
         cash_paid: 2.260,
         cash_tendered: 2.260
@@ -1053,8 +1051,8 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         session_id: 'ses-01',
         items: [
-          { product_id: 'prod-clean-1l', quantity: 1, unit_price: 1.070 },
-          { product_id: 'prod-vaisselle-bulk', quantity: 1, unit_price: 1.190 }
+          { sku_id: 'prod-clean-1l', quantity: 1, unit_price: 1.070 },
+          { sku_id: 'prod-vaisselle-bulk', quantity: 1, unit_price: 1.190 }
         ],
         total_discount: 0.100,
         cash_paid: 2.160,
@@ -1085,8 +1083,8 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .send({
         session_id: 'ses-01',
         items: [
-          { product_id: 'prod-clean-1l', quantity: 1, unit_price: 1.070 },
-          { product_id: 'prod-vaisselle-bulk', quantity: 1, unit_price: 1.190 }
+          { sku_id: 'prod-clean-1l', quantity: 1, unit_price: 1.070 },
+          { sku_id: 'prod-vaisselle-bulk', quantity: 1, unit_price: 1.190 }
         ],
         cash_paid: 2.260,
         cash_tendered: 2.260
@@ -1125,7 +1123,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .post('/api/sales')
       .send({
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
         cash_paid: 3.000,
         cash_tendered: 3.000
       });
@@ -1144,7 +1142,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .post('/api/sales')
       .send({
         session_id: 'ses-01',
-        items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
         cash_paid: 3.000,
         cash_tendered: 3.000
       });

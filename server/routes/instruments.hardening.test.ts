@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 import { businessDateISO } from '../utils/businessDate.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 /**
  * Phase 8 hardening (docs/audit-2026-11-15/80_INSTRUMENTS_REPORTS.md):
@@ -11,9 +13,16 @@ import { businessDateISO } from '../utils/businessDate.js';
 function seed() {
   const db = getDb();
   const t = new Date().toISOString();
-  db.prepare(`INSERT INTO product_families (id,name,category,type,created_at,updated_at) VALUES ('f','F','C','RESALE',?,?)`).run(t, t);
-  db.prepare(`INSERT INTO products (id,family_id,name,size_label,barcode,stock_quantity,retail_price,wholesale_price,is_service,created_at,updated_at)
-    VALUES ('p','f','Produit','Piece','619000000121',1000,10,8,0,?,?)`).run(t, t);
+  seedSku(db, {
+    skuId: 'p',
+    productName: 'Produit',
+    variantLabel: 'Piece',
+    retailPrice: 10,
+    wholesalePrice: 8,
+    stockQty: 1000,
+    stockCost: 5,
+    barcodes: [{ barcode: '619000000121', isPrimary: true }]
+  });
   db.prepare(`INSERT INTO customers (id,name,type,wallet_balance,created_at,updated_at) VALUES ('c','Client','RETAIL',0,?,?)`).run(t, t);
   db.prepare(`INSERT INTO suppliers (id,name,created_at,updated_at) VALUES ('s','Fournisseur',?,?)`).run(t, t);
   return db;
@@ -69,7 +78,7 @@ describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
     const sale = await request(app).post('/api/sales').send({
       session_id: session.body.id,
       customer_id: 'c',
-      items: [{ product_id: 'p', quantity: 10, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 10, unit_price: 10 }],
       cash_paid: 20, cash_tendered: 20,
       check_paid: 30, check_number: 'CHQ-P8-H1', check_bank: 'BIAT',
       card_paid: 10,
@@ -82,7 +91,7 @@ describe('Instruments, TEJ and cash-flow hardening (Phase 8)', () => {
 
     const purchase = await request(app).post('/api/purchases').send({
       supplier_id: 's', payment_method: 'CHEQUE', check_number: 'CHQ-SUP-H1', check_bank: 'BIAT',
-      items: [{ item_type: 'RESALE_PRODUCT', product_id: 'p', quantity: 4, unit_cost: 10 }]
+      items: [{ item_type: 'RESALE_PRODUCT', sku_id: 'p', quantity: 4, unit_cost: 10 }]
     });
     expect(purchase.status).toBe(201);
 

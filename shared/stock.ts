@@ -12,7 +12,8 @@ export function isStockPolicy(value: unknown): value is StockPolicy {
 }
 
 export interface NegativeStockItem {
-  product_id: string;
+  product_id?: string | null;
+  sku_id?: string | null;
   name: string;
   /** Base units deducted by this sale line. */
   quantity: number;

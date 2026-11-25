@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 import { businessDateISO } from '../utils/businessDate.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 function seed() {
   const db = getDb();
@@ -9,14 +11,16 @@ function seed() {
     INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, status)
     VALUES ('ses-chq', 'SES-CHQ', 'Countertop', ?, 0, 'OPEN')
   `).run(now);
-  db.prepare(`
-    INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-    VALUES ('fam-chq', 'Famille', 'Test', 'RESALE', ?, ?)
-  `).run(now, now);
-  db.prepare(`
-    INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, created_at, updated_at)
-    VALUES ('prod-chq', 'fam-chq', 'Produit', 'Piece', '619000009001', 100, 10, 10, ?, ?)
-  `).run(now, now);
+  seedSku(db, {
+    skuId: 'prod-chq',
+    productName: 'Produit',
+    variantLabel: 'Piece',
+    retailPrice: 10,
+    wholesalePrice: 10,
+    stockQty: 100,
+    stockCost: 5,
+    barcodes: [{ barcode: '619000009001', isPrimary: true }]
+  });
   db.prepare(`
     INSERT INTO customers (id, name, type, wallet_balance, created_at, updated_at)
     VALUES ('cust-chq', 'Client Chèque', 'RETAIL', 0, ?, ?)
@@ -28,7 +32,7 @@ function saleBody(overrides: Record<string, unknown> = {}) {
   return {
     session_id: 'ses-chq',
     customer_id: 'cust-chq',
-    items: [{ product_id: 'prod-chq', quantity: 5, unit_price: 10 }],
+    items: [{ sku_id: 'prod-chq', quantity: 5, unit_price: 10 }],
     cash_paid: 20,
     cash_tendered: 20,
     check_paid: 30,
@@ -139,7 +143,7 @@ describe('cheque/traite receivable until clearance', () => {
     const sale = await request(app).post('/api/sales').send({
       session_id: 'ses-chq',
       customer_id: 'cust-chq',
-      items: [{ product_id: 'prod-chq', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'prod-chq', quantity: 1, unit_price: 10 }],
       credit_amount: 10
     });
     expect(sale.status).toBe(201);
@@ -186,7 +190,7 @@ describe('cheque/traite receivable until clearance', () => {
     const traite = await request(app).post('/api/sales').send({
       session_id: 'ses-chq',
       customer_id: null,
-      items: [{ product_id: 'prod-chq', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'prod-chq', quantity: 1, unit_price: 10 }],
       cash_paid: 0,
       traite_paid: 10,
       traite_number: 'TRT-NOCUST-1',
@@ -202,7 +206,7 @@ describe('cheque/traite receivable until clearance', () => {
     const payload = {
       session_id: 'ses-chq',
       customer_id: null,
-      items: [{ product_id: 'prod-chq', quantity: 5, unit_price: 10 }],
+      items: [{ sku_id: 'prod-chq', quantity: 5, unit_price: 10 }],
       cash_paid: 50,
       cash_tendered: 50,
       device_id: 'AB12CD',

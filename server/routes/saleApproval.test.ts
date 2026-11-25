@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, unauthenticatedRequest, resetTestDb, getDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 function seed() {
   const db = getDb();
@@ -8,14 +9,16 @@ function seed() {
     INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, status)
     VALUES ('ses-appr', 'SES-APPR', 'Countertop', ?, 0, 'OPEN')
   `).run(now);
-  db.prepare(`
-    INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-    VALUES ('fam-appr', 'Famille', 'Test', 'RESALE', ?, ?)
-  `).run(now, now);
-  db.prepare(`
-    INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, created_at, updated_at)
-    VALUES ('prod-appr', 'fam-appr', 'Produit', 'Piece', '619000009002', 100, 10, 10, ?, ?)
-  `).run(now, now);
+  seedSku(db, {
+    skuId: 'prod-appr',
+    productName: 'Produit',
+    variantLabel: 'Piece',
+    retailPrice: 10,
+    wholesalePrice: 10,
+    stockQty: 100,
+    stockCost: 5,
+    barcodes: [{ barcode: '619000009002', isPrimary: true }]
+  });
 }
 
 async function cashierToken(): Promise<string> {
@@ -31,7 +34,7 @@ async function cashierToken(): Promise<string> {
 function saleBody(unitPrice: number) {
   return {
     session_id: 'ses-appr',
-    items: [{ product_id: 'prod-appr', quantity: 1, unit_price: unitPrice }],
+    items: [{ sku_id: 'prod-appr', quantity: 1, unit_price: unitPrice }],
     cash_paid: unitPrice,
     cash_tendered: unitPrice
   };
@@ -97,7 +100,7 @@ describe('POS price and discount approval setting', () => {
       .set('Authorization', `Bearer ${token}`)
       .send({
         session_id: 'ses-appr',
-        items: [{ product_id: 'prod-appr', quantity: 1, unit_price: 10, discount_amount: 2 }],
+        items: [{ sku_id: 'prod-appr', quantity: 1, unit_price: 10, discount_amount: 2 }],
         cash_paid: 8,
         cash_tendered: 8
       });

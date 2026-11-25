@@ -193,7 +193,11 @@ function createSku(
     : (input.track_stock === false || input.track_stock === 0 ? 0 : 1);
   const trackLots = trackStock && (input.track_lots === true || input.track_lots === 1) ? 1 : 0;
   const isSellable = input.is_sellable === false || input.is_sellable === 0 ? 0 : 1;
-  const stockPolicy = input.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE';
+  const requestedPolicy = input.stock_policy ? String(input.stock_policy).toUpperCase() : '';
+  if (requestedPolicy && requestedPolicy !== 'ALLOW_NEGATIVE' && requestedPolicy !== 'BLOCK') {
+    throw new CatalogV2Error(400, 'stock_policy doit être ALLOW_NEGATIVE ou BLOCK.', 'INVALID_STOCK_POLICY');
+  }
+  const stockPolicy = requestedPolicy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE';
   const baseUom = text(input.base_uom) || 'pc';
   const quantityPrecision = Number.isInteger(Number(input.quantity_precision))
     ? Math.max(0, Math.min(6, Number(input.quantity_precision)))
@@ -686,4 +690,62 @@ export function addBundleItem(db: any, bundleSkuId: string, componentSkuId: stri
     DO UPDATE SET qty_base = excluded.qty_base
   `).run(bundle.id, component.id, qty);
   return { bundle_sku_id: bundle.id, component_sku_id: component.id, qty_base: qty };
+}
+
+export function updateSku(db: any, id: string, input: any = {}): Row {
+  const sku: any = db.prepare('SELECT * FROM skus WHERE id = ?').get(id);
+  if (!sku) throw new CatalogV2Error(404, 'SKU introuvable.');
+  const now = new Date().toISOString();
+  const nonNegativeOrCurrent = (value: any, current: any, label: string) => {
+    if (value === undefined || value === null) return Number(current) || 0;
+    return nonNegative(value, label);
+  };
+  const requestedPolicy = input.stock_policy !== undefined && input.stock_policy !== null
+    ? String(input.stock_policy).toUpperCase()
+    : String(sku.stock_policy);
+  if (requestedPolicy !== 'ALLOW_NEGATIVE' && requestedPolicy !== 'BLOCK') {
+    throw new CatalogV2Error(400, 'stock_policy doit être ALLOW_NEGATIVE ou BLOCK.', 'INVALID_STOCK_POLICY');
+  }
+  const code = input.code !== undefined && input.code !== null ? text(input.code) : String(sku.code);
+  if (!code) throw new CatalogV2Error(400, 'Le code SKU est obligatoire.');
+  try {
+    db.prepare(`
+      UPDATE skus SET
+        code = ?, name = ?, variant_label = ?, base_uom = ?, quantity_precision = ?,
+        tax_profile_id = ?, purchase_tax_profile_id = ?, container_type_id = ?,
+        track_stock = ?, is_sellable = ?, stock_policy = ?, track_lots = ?,
+        min_stock = ?, retail_price = ?, wholesale_price = ?, cost_reference = ?,
+        image_url = ?, active = ?, updated_at = ?
+      WHERE id = ?
+    `).run(
+      code,
+      input.name !== undefined && input.name !== null ? text(input.name) || sku.name : sku.name,
+      input.variant_label !== undefined ? (input.variant_label === null ? null : text(input.variant_label) || null) : sku.variant_label,
+      input.base_uom !== undefined && input.base_uom !== null ? text(input.base_uom) || sku.base_uom : sku.base_uom,
+      input.quantity_precision !== undefined
+        ? Math.max(0, Math.min(6, Number(input.quantity_precision) || 0))
+        : sku.quantity_precision,
+      input.tax_profile_id !== undefined ? input.tax_profile_id : sku.tax_profile_id,
+      input.purchase_tax_profile_id !== undefined ? input.purchase_tax_profile_id : sku.purchase_tax_profile_id,
+      input.container_type_id !== undefined ? input.container_type_id : sku.container_type_id,
+      input.track_stock !== undefined ? (input.track_stock === false || input.track_stock === 0 ? 0 : 1) : sku.track_stock,
+      input.is_sellable !== undefined ? (input.is_sellable === false || input.is_sellable === 0 ? 0 : 1) : sku.is_sellable,
+      requestedPolicy,
+      input.track_lots !== undefined ? (input.track_lots === true || input.track_lots === 1 ? 1 : 0) : sku.track_lots,
+      nonNegativeOrCurrent(input.min_stock, sku.min_stock, 'min_stock'),
+      nonNegativeOrCurrent(input.retail_price, sku.retail_price, 'retail_price'),
+      nonNegativeOrCurrent(input.wholesale_price, sku.wholesale_price, 'wholesale_price'),
+      nonNegativeOrCurrent(input.cost_reference, sku.cost_reference, 'cost_reference'),
+      input.image_url !== undefined ? input.image_url : sku.image_url,
+      input.active !== undefined ? (input.active ? 1 : 0) : sku.active,
+      now,
+      id
+    );
+  } catch (err: any) {
+    if (String(err?.message || '').includes('UNIQUE constraint failed: skus.code')) {
+      throw new CatalogV2Error(409, `Le code SKU ${code} existe déjà.`, 'SKU_CODE_EXISTS');
+    }
+    throw err;
+  }
+  return getSku(db, id);
 }

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
 import { buildTejDeclarationBatch } from '../services/tejDeclarationService.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,10 +21,15 @@ function fixtureJson(name: string): any {
 function seedSaleFixtures(): void {
   const db = getDb();
   const now = new Date().toISOString();
-  db.prepare(`
-    INSERT INTO products (id, name, stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price, active, created_at, updated_at)
-    VALUES ('prod-golden', 'Produit Golden', 100, 0, 5, 10, 8, 1, ?, ?)
-  `).run(now, now);
+  seedSku(db, {
+    skuId: 'prod-golden',
+    productName: 'Produit Golden',
+    retailPrice: 10,
+    wholesalePrice: 8,
+    costReference: 5,
+    stockQty: 100,
+    stockCost: 5
+  });
   db.prepare(`
     INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, expected_cash, status)
     VALUES ('ses-golden', 'SES-GOLDEN', 'Countertop', '2026-01-01T00:00:00.000Z', 0, 0, 'OPEN')
@@ -68,7 +74,7 @@ async function createSale(): Promise<any> {
   const res = await request(app).post('/api/sales').send({
     session_id: 'ses-golden',
     date: DAY,
-    items: [{ product_id: 'prod-golden', quantity: 1, unit_price: 10 }],
+    items: [{ sku_id: 'prod-golden', quantity: 1, unit_price: 10 }],
     cash_paid: 10,
     cash_tendered: 10
   });

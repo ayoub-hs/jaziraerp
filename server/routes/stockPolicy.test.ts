@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, unauthenticatedRequest, resetTestDb, getDb } from '../../tests/testApp.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 const NOW = () => new Date().toISOString();
 
@@ -23,29 +24,25 @@ function seedProduct(opts: {
   const db = getDb();
   const now = NOW();
   const id = opts.id || 'prod-stock';
-  db.prepare(`
-    INSERT INTO products (
-      id, name, size_label, stock_quantity, low_stock_threshold, cost_reference,
-      retail_price, wholesale_price, is_service, stock_policy, active, created_at, updated_at
-    ) VALUES (?, ?, 'Pièce', ?, 5, 1, ?, ?, ?, ?, 1, ?, ?)
-  `).run(
-    id,
-    `Produit ${id}`,
-    opts.stock ?? 2,
-    opts.price ?? 10,
-    opts.price ?? 10,
-    opts.isService ?? 0,
-    opts.policy || 'ALLOW_NEGATIVE',
-    now,
-    now
-  );
+  seedSku(db, {
+    skuId: id,
+    productName: `Produit ${id}`,
+    variantLabel: 'Pièce',
+    retailPrice: opts.price ?? 10,
+    wholesalePrice: opts.price ?? 10,
+    costReference: 1,
+    stockQty: opts.stock ?? 2,
+    stockCost: 1,
+    stockPolicy: opts.policy || 'ALLOW_NEGATIVE',
+    itemType: opts.isService ? 'SERVICE' : 'SIMPLE'
+  });
   return id;
 }
 
 async function sell(productId: string, quantity: number, sessionId: string) {
   return request(app).post('/api/sales').send({
     session_id: sessionId,
-    items: [{ product_id: productId, quantity, unit_price: 10 }],
+    items: [{ sku_id: productId, quantity, unit_price: 10 }],
     cash_paid: quantity * 10
   });
 }
@@ -63,14 +60,13 @@ describe('Stock policy (negative stock default, per-SKU BLOCK)', () => {
     expect(res.status).toBe(201);
     expect(res.body.negative_stock_items).toHaveLength(1);
     expect(res.body.negative_stock_items[0]).toMatchObject({
-      product_id: 'prod-stock',
+      sku_id: 'prod-stock',
       quantity: 3,
       stock_before: 2,
       stock_after: -1
     });
 
-    const product: any = getDb().prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-stock');
-    expect(product.stock_quantity).toBe(-1);
+    expect(skuStock(getDb(), 'prod-stock')).toBe(-1);
 
     const audit: any = getDb()
       .prepare("SELECT metadata_json FROM audit_log WHERE action = 'STOCK_WENT_NEGATIVE'")
@@ -89,8 +85,7 @@ describe('Stock policy (negative stock default, per-SKU BLOCK)', () => {
     expect(res.body.available).toBe(2);
     expect(res.body.requested).toBe(3);
 
-    const product: any = getDb().prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-stock');
-    expect(product.stock_quantity).toBe(2);
+    expect(skuStock(getDb(), 'prod-stock')).toBe(2);
     expect((getDb().prepare('SELECT COUNT(*) as c FROM sales').get() as any).c).toBe(0);
   });
 
@@ -102,8 +97,7 @@ describe('Stock policy (negative stock default, per-SKU BLOCK)', () => {
     expect(res.status).toBe(201);
     expect(res.body.negative_stock_items).toHaveLength(0);
 
-    const product: any = getDb().prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-stock');
-    expect(product.stock_quantity).toBe(0);
+    expect(skuStock(getDb(), 'prod-stock')).toBe(0);
   });
 
   it('blocks the whole sale when two lines of the same BLOCK SKU exceed stock together', async () => {
@@ -113,16 +107,15 @@ describe('Stock policy (negative stock default, per-SKU BLOCK)', () => {
     const res = await request(app).post('/api/sales').send({
       session_id: sessionId,
       items: [
-        { product_id: 'prod-stock', quantity: 2, unit_price: 10 },
-        { product_id: 'prod-stock', quantity: 2, unit_price: 10 }
+        { sku_id: 'prod-stock', quantity: 2, unit_price: 10 },
+        { sku_id: 'prod-stock', quantity: 2, unit_price: 10 }
       ],
       cash_paid: 40
     });
 
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('STOCK_BLOCKED');
-    const product: any = getDb().prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-stock');
-    expect(product.stock_quantity).toBe(3);
+    expect(skuStock(getDb(), 'prod-stock')).toBe(3);
     expect((getDb().prepare('SELECT COUNT(*) as c FROM sales').get() as any).c).toBe(0);
   });
 
@@ -154,7 +147,7 @@ describe('Stock policy (negative stock default, per-SKU BLOCK)', () => {
         payload: {
           session_id: sessionId,
           date: NOW(),
-          items: [{ product_id: 'prod-stock', quantity: 2, unit_price: 10 }],
+          items: [{ sku_id: 'prod-stock', quantity: 2, unit_price: 10 }],
           cash_paid: 20
         }
       }]
@@ -166,8 +159,7 @@ describe('Stock policy (negative stock default, per-SKU BLOCK)', () => {
     expect(res.body.reconciled[0].negative_stock_items).toHaveLength(1);
     expect(res.body.reconciled[0].negative_stock_items[0].stock_after).toBe(-1);
 
-    const product: any = getDb().prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-stock');
-    expect(product.stock_quantity).toBe(-1);
+    expect(skuStock(getDb(), 'prod-stock')).toBe(-1);
   });
 
   it('exposes the negative quantities in the admin discrepancy report only', async () => {
@@ -198,29 +190,25 @@ describe('Stock policy (negative stock default, per-SKU BLOCK)', () => {
     expect(unauth.status).toBe(401);
   });
 
-  it('validates and persists stock_policy through the product API', async () => {
-    const create = await request(app).post('/api/products').send({
+  it('validates and persists stock_policy through the v2 catalogue API', async () => {
+    const create = await request(app).post('/api/catalog-v2/products').send({
       name: 'Bloc à bloquer',
-      category: 'Divers',
-      type: 'RESALE',
-      stock_quantity: 5,
-      retail_price: 10,
-      wholesale_price: 8,
-      stock_policy: 'BLOCK'
+      item_type: 'SIMPLE',
+      skus: [{ code: 'SKU-BLOCK-API', base_uom: 'pc', retail_price: 10, wholesale_price: 8, stock_policy: 'BLOCK' }]
     });
     expect(create.status).toBe(201);
-    expect(create.body.stock_policy).toBe('BLOCK');
+    expect(create.body.skus[0].stock_policy).toBe('BLOCK');
 
-    const invalid = await request(app).post('/api/products').send({
+    const invalid = await request(app).post('/api/catalog-v2/products').send({
       name: 'Politique invalide',
-      category: 'Divers',
-      type: 'RESALE',
-      stock_policy: 'NOPE'
+      item_type: 'SIMPLE',
+      skus: [{ code: 'SKU-NOPE-API', stock_policy: 'NOPE' }]
     });
     expect(invalid.status).toBe(400);
 
+    const skuId = create.body.skus[0].id;
     const update = await request(app)
-      .put(`/api/products/${create.body.id}`)
+      .put(`/api/catalog-v2/skus/${skuId}`)
       .send({ stock_policy: 'ALLOW_NEGATIVE' });
     expect(update.status).toBe(200);
     expect(update.body.stock_policy).toBe('ALLOW_NEGATIVE');

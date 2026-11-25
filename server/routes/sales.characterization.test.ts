@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
 import { round3 } from '../utils/money.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
   beforeEach(() => {
@@ -16,13 +17,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         ('cust-wholesale', 'Wholesale Pro', 'WHOLESALE', 0, 0, '2026-10-01', '2026-10-01')
     `).run();
 
-    // 2. Seed families
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-cleaners', 'Surface Cleaners', 'Detergents', 'MANUFACTURED', '2026-10-01', '2026-10-01')
-    `).run();
-
-    // 3. Seed container types
+    // 2. Seed container types
     db.prepare(`
       INSERT INTO container_types (id, name, capacity_liters, stock_quantity, created_at)
       VALUES
@@ -30,22 +25,33 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         ('ct-bidon-10l', 'Bidon 10L Consigné', 10.0, 20, '2026-10-01')
     `).run();
 
-    // 4. Seed products
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, container_type_id, created_at, updated_at)
-      VALUES
-        ('prod-clean-1l', 'fam-cleaners', 'Floor Cleaner 1L', '1L', '619000123456', 100, 3.000, 2.500, 'ct-bidon-1l', '2026-10-01', '2026-10-01'),
-        ('prod-bulk-vaisselle', 'fam-cleaners', 'Liquide Vaisselle Vrac', NULL, '619000999888', 200, 1.800, 1.400, 'ct-bidon-10l', '2026-10-01', '2026-10-01')
-    `).run();
-
-    // 5. Seed pack sizes
-    db.prepare(`
-      INSERT INTO product_pack_sizes (id, product_id, pack_label, multiplier, price_override, barcode)
-      VALUES
-        ('pack-12-clean', 'prod-clean-1l', 'Box of 12', 12, 33.000, '619000123412'),
-        ('pack-6-clean', 'prod-clean-1l', 'Box of 6', 6, NULL, '619000123406'),
-        ('pack-other', 'prod-bulk-vaisselle', 'Drum of 5', 5, NULL, '619000999005')
-    `).run();
+    // 4. Seed SKUs
+    seedSku(db, {
+      skuId: 'prod-clean-1l',
+      productName: 'Floor Cleaner',
+      variantLabel: '1L',
+      retailPrice: 3.000,
+      wholesalePrice: 2.500,
+      stockQty: 100,
+      stockCost: 1.000,
+      containerTypeId: 'ct-bidon-1l',
+      barcodes: [{ barcode: '619000123456', isPrimary: true }],
+      uoms: [
+        { id: 'pack-12-clean', uom: 'Box of 12', factorToBase: 12, retailOverride: 33.000 },
+        { id: 'pack-6-clean', uom: 'Box of 6', factorToBase: 6 }
+      ]
+    });
+    seedSku(db, {
+      skuId: 'prod-bulk-vaisselle',
+      productName: 'Liquide Vaisselle Vrac',
+      retailPrice: 1.800,
+      wholesalePrice: 1.400,
+      stockQty: 200,
+      stockCost: 0.900,
+      containerTypeId: 'ct-bidon-10l',
+      barcodes: [{ barcode: '619000999888', isPrimary: true }],
+      uoms: [{ id: 'pack-other', uom: 'Drum of 5', factorToBase: 5 }]
+    });
 
     // 6. Seed register sessions
     db.prepare(`
@@ -65,7 +71,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           customer_id: 'cust-retail',
           items: [
             {
-              product_id: 'prod-clean-1l',
+              sku_id: 'prod-clean-1l',
               quantity: 2,
               unit_price: 3.000
             }
@@ -99,7 +105,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
       expect(Array.isArray(b.items)).toBe(true);
       expect(b.items).toHaveLength(1);
       const item = b.items[0];
-      expect(item.product_id).toBe('prod-clean-1l');
+      expect(item.sku_id).toBe('prod-clean-1l');
       expect(item.quantity).toBe(2);
       expect(item.unit_price).toBe(3.000);
       expect(item.catalog_unit_price).toBe(3.000);
@@ -119,8 +125,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
 
       // Verify database state
       const db = getDb();
-      const productRow: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-clean-1l');
-      expect(productRow.stock_quantity).toBe(98); // 100 - 2
+      expect(skuStock(db, 'prod-clean-1l')).toBe(98); // 100 - 2
 
       const saleRow: any = db.prepare('SELECT * FROM sales WHERE id = ?').get(b.id);
       expect(saleRow).toBeDefined();
@@ -132,7 +137,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
 
       const saleItemRow: any = db.prepare('SELECT * FROM sale_items WHERE sale_id = ?').get(b.id);
       expect(saleItemRow).toBeDefined();
-      expect(saleItemRow.product_id).toBe('prod-clean-1l');
+      expect(saleItemRow.sku_id).toBe('prod-clean-1l');
       expect(saleItemRow.quantity).toBe(2);
       expect(saleItemRow.base_stock_deducted).toBe(2);
       expect(saleItemRow.line_total).toBe(6.000);
@@ -146,7 +151,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .send({
           session_id: 'ses-open',
           customer_id: 'cust-retail',
-          items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
           cash_paid: 3.000,
           cash_tendered: 10.000
         });
@@ -172,7 +177,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .send({
           session_id: 'ses-open',
           customer_id: 'cust-wallet',
-          items: [{ product_id: 'prod-clean-1l', quantity: 5, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 5, unit_price: 3.000 }],
           cash_paid: 5.000,
           cash_tendered: 5.000,
           wallet_paid: 10.000
@@ -202,7 +207,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .send({
           session_id: 'ses-open',
           customer_id: 'cust-wallet',
-          items: [{ product_id: 'prod-clean-1l', quantity: 2, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 2, unit_price: 3.000 }],
           cash_paid: 0,
           wallet_paid: 6.000
         });
@@ -220,7 +225,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .send({
           session_id: 'ses-open',
           customer_id: 'cust-wallet',
-          items: [{ product_id: 'prod-clean-1l', quantity: 25, unit_price: 3.000 }], // 75.000 DT
+          items: [{ sku_id: 'prod-clean-1l', quantity: 25, unit_price: 3.000 }], // 75.000 DT
           wallet_paid: 60.000, // Available: 50.000 DT
           cash_paid: 15.000,
           cash_tendered: 15.000
@@ -233,8 +238,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
       const db = getDb();
       const cust: any = db.prepare('SELECT wallet_balance FROM customers WHERE id = ?').get('cust-wallet');
       expect(cust.wallet_balance).toBe(50.000);
-      const prod: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-clean-1l');
-      expect(prod.stock_quantity).toBe(100);
+      expect(skuStock(db, 'prod-clean-1l')).toBe(100);
     });
 
     it('rejects wallet payment when no customer is selected', async () => {
@@ -242,7 +246,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .post('/api/sales')
         .send({
           session_id: 'ses-open',
-          items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
           wallet_paid: 3.000,
           cash_paid: 0
         });
@@ -259,7 +263,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .send({
           session_id: 'ses-open',
           customer_id: 'cust-retail',
-          items: [{ product_id: 'prod-clean-1l', quantity: 4, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 4, unit_price: 3.000 }],
           credit_amount: 12.000,
           cash_paid: 0
         });
@@ -290,7 +294,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .post('/api/sales')
         .send({
           session_id: 'ses-open',
-          items: [{ product_id: 'prod-clean-1l', quantity: 2, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 2, unit_price: 3.000 }],
           credit_amount: 6.000,
           cash_paid: 0
         });
@@ -309,8 +313,8 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           session_id: 'ses-open',
           items: [
             {
-              product_id: 'prod-clean-1l',
-              pack_size_id: 'pack-12-clean',
+              sku_id: 'prod-clean-1l',
+              uom_id: 'pack-12-clean',
               quantity: 2,
               unit_price: 33.000
             }
@@ -323,16 +327,15 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
       expect(res.body.change_given).toBe(4.000);
 
       const item = res.body.items[0];
-      expect(item.pack_size_id).toBe('pack-12-clean');
+      expect(item.uom_id).toBe('pack-12-clean');
       expect(item.pack_multiplier).toBe(12);
       expect(item.base_stock_deducted).toBe(24);
 
       const db = getDb();
-      const prodRow: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-clean-1l');
-      expect(prodRow.stock_quantity).toBe(76); // 100 - 24
+      expect(skuStock(db, 'prod-clean-1l')).toBe(76); // 100 - 24
 
       const itemRow: any = db.prepare('SELECT * FROM sale_items WHERE sale_id = ?').get(res.body.id);
-      expect(itemRow.pack_size_id).toBe('pack-12-clean');
+      expect(itemRow.uom_id).toBe('pack-12-clean');
       expect(itemRow.pack_multiplier).toBe(12);
       expect(itemRow.base_stock_deducted).toBe(24);
     });
@@ -344,8 +347,8 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           session_id: 'ses-open',
           items: [
             {
-              product_id: 'prod-clean-1l',
-              pack_size_id: 'pack-other', // belongs to prod-bulk-vaisselle
+              sku_id: 'prod-clean-1l',
+              uom_id: 'pack-other', // belongs to prod-bulk-vaisselle
               quantity: 1,
               unit_price: 15.000
             }
@@ -355,7 +358,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         });
 
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('Pack size pack-other does not belong to product prod-clean-1l');
+      expect(res.body.error).toBe('UoM introuvable pour ce SKU: pack-other');
     });
 
     it('rejects non-existent pack size', async () => {
@@ -365,8 +368,8 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           session_id: 'ses-open',
           items: [
             {
-              product_id: 'prod-clean-1l',
-              pack_size_id: 'pack-ghost',
+              sku_id: 'prod-clean-1l',
+              uom_id: 'pack-ghost',
               quantity: 1,
               unit_price: 15.000
             }
@@ -376,7 +379,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         });
 
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('Pack size not found: pack-ghost');
+      expect(res.body.error).toBe('UoM introuvable pour ce SKU: pack-ghost');
     });
   });
 
@@ -389,7 +392,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           customer_id: 'cust-retail',
           items: [
             {
-              product_id: 'prod-clean-1l',
+              sku_id: 'prod-clean-1l',
               quantity: 3,
               unit_price: 3.000,
               loan_container: true
@@ -429,7 +432,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           session_id: 'ses-open',
           items: [
             {
-              product_id: 'prod-clean-1l',
+              sku_id: 'prod-clean-1l',
               quantity: 1,
               unit_price: 3.000,
               loan_container: true
@@ -467,18 +470,17 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
       expect(item.is_quick_add).toBe(1);
       expect(item.quick_add_name).toBe('Custom Service Cleaning');
       expect(item.base_stock_deducted).toBe(0);
-      expect(item.product_id).toBeNull();
+      expect(item.sku_id).toBeNull();
 
       const db = getDb();
       // No products stock changed
-      const prodRow: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-clean-1l');
-      expect(prodRow.stock_quantity).toBe(100);
+      expect(skuStock(db, 'prod-clean-1l')).toBe(100);
 
       const saleItemRow: any = db.prepare('SELECT * FROM sale_items WHERE sale_id = ?').get(res.body.id);
       expect(saleItemRow.is_quick_add).toBe(1);
       expect(saleItemRow.quick_add_name).toBe('Custom Service Cleaning');
       expect(saleItemRow.base_stock_deducted).toBe(0);
-      expect(saleItemRow.product_id).toBeNull();
+      expect(saleItemRow.sku_id).toBeNull();
     });
 
     it('rejects quick-add item with missing or whitespace-only name', async () => {
@@ -511,7 +513,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .send({
           session_id: 'ses-open',
           customer_id: 'cust-retail',
-          items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 2.500 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 2.500 }],
           cash_paid: 2.500,
           cash_tendered: 2.500
         });
@@ -530,7 +532,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .send({
           session_id: 'ses-open',
           customer_id: 'cust-reseller',
-          items: [{ product_id: 'prod-clean-1l', quantity: 2, unit_price: 2.250 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 2, unit_price: 2.250 }],
           cash_paid: 4.500,
           cash_tendered: 4.500
         });
@@ -549,7 +551,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .post('/api/sales')
         .send({
           register_session_id: 'ses-open',
-          items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
           cash_paid: 3.000,
           cash_tendered: 3.000
         });
@@ -562,7 +564,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
       const res = await request(app)
         .post('/api/sales')
         .send({
-          items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
           cash_paid: 3.000,
           cash_tendered: 3.000
         });
@@ -576,7 +578,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .post('/api/sales')
         .send({
           session_id: 'ses-ghost',
-          items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
           cash_paid: 3.000,
           cash_tendered: 3.000
         });
@@ -590,7 +592,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .post('/api/sales')
         .send({
           session_id: 'ses-closed',
-          items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
           cash_paid: 3.000,
           cash_tendered: 3.000
         });
@@ -606,7 +608,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
       const res = await request(app)
         .post('/api/sales')
         .send({
-          items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
           cash_paid: 3.000,
           cash_tendered: 3.000
         });
@@ -623,7 +625,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .send({
           session_id: 'ses-open',
           customer_id: 'cust-ghost',
-          items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
           cash_paid: 3.000,
           cash_tendered: 3.000
         });
@@ -660,7 +662,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .post('/api/sales')
         .send({
           session_id: 'ses-open',
-          items: [{ product_id: 'prod-clean-1l', quantity: 0, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 0, unit_price: 3.000 }],
           cash_paid: 0
         });
       expect(resZero.status).toBe(400);
@@ -670,7 +672,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .post('/api/sales')
         .send({
           session_id: 'ses-open',
-          items: [{ product_id: 'prod-clean-1l', quantity: -2, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: -2, unit_price: 3.000 }],
           cash_paid: 0
         });
       expect(resNeg.status).toBe(400);
@@ -682,7 +684,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .post('/api/sales')
         .send({
           session_id: 'ses-open',
-          items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: -1.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: -1.000 }],
           cash_paid: 0
         });
       expect(res.status).toBe(400);
@@ -694,7 +696,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .post('/api/sales')
         .send({
           session_id: 'ses-open',
-          items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000, discount_amount: -0.500 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000, discount_amount: -0.500 }],
           cash_paid: 3.000,
           cash_tendered: 3.000
         });
@@ -707,14 +709,14 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .post('/api/sales')
         .send({
           session_id: 'ses-open',
-          items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000, discount_amount: 5.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000, discount_amount: 5.000 }],
           cash_paid: 0
         });
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('Line total cannot be negative');
     });
 
-    it('rejects catalog item missing product_id', async () => {
+    it('rejects catalog item missing sku_id', async () => {
       const res = await request(app)
         .post('/api/sales')
         .send({
@@ -724,20 +726,20 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           cash_tendered: 3.000
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('product_id is required for catalog items');
+      expect(res.body.error).toBe('sku_id is required for catalog items');
     });
 
-    it('rejects catalog item with non-existent product_id', async () => {
+    it('rejects catalog item with non-existent sku_id', async () => {
       const res = await request(app)
         .post('/api/sales')
         .send({
           session_id: 'ses-open',
-          items: [{ product_id: 'prod-ghost', quantity: 1, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-ghost', quantity: 1, unit_price: 3.000 }],
           cash_paid: 3.000,
           cash_tendered: 3.000
         });
       expect(res.status).toBe(404);
-      expect(res.body.error).toBe('Product not found: prod-ghost');
+      expect(res.body.error).toBe('SKU not found: prod-ghost');
     });
 
     it('rejects payment breakdown mismatch with total_ttc', async () => {
@@ -745,7 +747,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .post('/api/sales')
         .send({
           session_id: 'ses-open',
-          items: [{ product_id: 'prod-clean-1l', quantity: 2, unit_price: 3.000 }], // total 6.000
+          items: [{ sku_id: 'prod-clean-1l', quantity: 2, unit_price: 3.000 }], // total 6.000
           cash_paid: 4.000, // missing 2.000
           cash_tendered: 4.000
         });
@@ -758,7 +760,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         .post('/api/sales')
         .send({
           session_id: 'ses-open',
-          items: [{ product_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+          items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
           cash_paid: 3.000,
           cash_tendered: 2.000 // less than cash_paid
         });

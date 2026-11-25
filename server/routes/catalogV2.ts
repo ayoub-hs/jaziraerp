@@ -11,6 +11,7 @@ import {
   CatalogV2Error,
   applyBulkPrices,
   createProductModel,
+  updateSku,
   duplicateProductModel,
   duplicateSku,
   getProductModel,
@@ -333,6 +334,25 @@ catalogV2Router.post('/products/:id/duplicate', requireAdmin, (req: Request, res
     });
     res.status(201).json(created);
   } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.put('/skus/:id', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const sku = updateSku(getDb(), req.params.id, req.body);
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'CATALOG_V2_SKU_UPDATED',
+      entity_type: 'SKU',
+      entity_id: req.params.id,
+      metadata: { code: sku.code, stock_policy: sku.stock_policy }
+    });
+    res.json(sku);
+  } catch (err) {
+    if (err instanceof CatalogV2Error) {
+      res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
+      return;
+    }
     fail(res, err);
   }
 });

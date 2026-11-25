@@ -11,6 +11,8 @@ import { validateSalePayment } from '../utils/payments.js';
 import { disabledPaymentMethodError } from './paymentSettingsService.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { completeRequest } from './idempotencyService.js';
+import { getSkuStock, recordStockMove } from './stockLedgerService.js';
+import { resolvePrice } from '../../shared/pricing.js';
 import { writeAudit } from './auditLog.js';
 import type { NegativeStockItem, StockPolicy } from '../../shared/stock.js';
 
@@ -154,12 +156,12 @@ export function computeExpectedCatalogPrice(
 }
 
 export interface CreateSaleItemInput {
-  product_id?: string | null;
+  sku_id?: string | null;
+  uom_id?: string | null;
   is_quick_add?: boolean;
   quick_add_name?: string | null;
   name?: string;
   description?: string;
-  pack_size_id?: string | null;
   pack_multiplier?: number | string | null;
   quantity: number | string;
   unit_price: number | string;
@@ -608,6 +610,8 @@ export function createSale(
     let productSizeLabel: string | null = null;
     let packLabel: string | null = null;
     let barcodeSnapshot: string | null = null;
+    let sku: any = null;
+    let uom: any = null;
 
     const resolvedQuickAddName = item.quick_add_name || item.description || item.name;
     if (item.is_quick_add) {
@@ -616,42 +620,68 @@ export function createSale(
       }
       baseStockDeducted = 0; // Quick add does not deduct inventory
     } else {
-      if (!item.product_id) {
-        throw new SaleError(400, { error: 'product_id is required for catalog items' });
+      if (!item.sku_id) {
+        throw new SaleError(400, { error: 'sku_id is required for catalog items' });
       }
-      const product: any = db.prepare('SELECT * FROM products WHERE id = ?').get(item.product_id);
-      if (!product) {
-        throw new SaleError(404, { error: `Product not found: ${item.product_id}` });
+      sku = db.prepare(`
+        SELECT s.*, pm.name as product_name, pm.item_type, pm.stock_role
+        FROM skus s JOIN products pm ON pm.id = s.product_id
+        WHERE s.id = ?
+      `).get(item.sku_id);
+      if (!sku) {
+        throw new SaleError(404, { error: `SKU not found: ${item.sku_id}` });
       }
-      productName = product.size_label ? `${product.name} (${product.size_label})` : String(product.name);
-      productBaseName = String(product.name);
-      productSizeLabel = product.size_label ? String(product.size_label) : null;
-      barcodeSnapshot = product.barcode ? String(product.barcode) : null;
-      stockPolicy = product.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE';
+      if (sku.is_sellable !== 1) {
+        throw new SaleError(400, { error: `Article non vendable: ${sku.code}`, code: 'SKU_NOT_SELLABLE' });
+      }
 
-      if (product.is_service === 1) {
-        baseStockDeducted = 0; // Services (photocopies, printing, binding) do not consume physical stock
-      } else if (item.pack_size_id) {
-        const packSize: any = db.prepare('SELECT * FROM product_pack_sizes WHERE id = ?').get(item.pack_size_id);
-        if (!packSize) {
-          throw new SaleError(400, { error: `Pack size not found: ${item.pack_size_id}` });
+      const baseUomRow: any = db.prepare(`
+        SELECT * FROM sku_uoms WHERE sku_id = ? ORDER BY factor_to_base ASC LIMIT 1
+      `).get(sku.id);
+      uom = baseUomRow || null;
+      if (item.uom_id) {
+        uom = db.prepare('SELECT * FROM sku_uoms WHERE id = ? AND sku_id = ?').get(item.uom_id, sku.id);
+        if (!uom) {
+          throw new SaleError(400, { error: `UoM introuvable pour ce SKU: ${item.uom_id}` });
         }
-        if (packSize.product_id !== item.product_id) {
-          throw new SaleError(400, { error: `Pack size ${item.pack_size_id} does not belong to product ${item.product_id}` });
-        }
-        packMultiplier = packSize.multiplier;
-        packLabel = packSize.pack_label ? String(packSize.pack_label) : null;
-        barcodeSnapshot = packSize.barcode ? String(packSize.barcode) : barcodeSnapshot;
-        baseStockDeducted = qty * packMultiplier;
-      } else if (item.pack_multiplier !== undefined && item.pack_multiplier !== null && item.pack_multiplier !== '') {
+      }
+      if (uom && uom.use_for_sale !== 1) {
+        throw new SaleError(400, { error: `UoM non vendable: ${uom.uom}` });
+      }
+
+      packMultiplier = uom ? Number(uom.factor_to_base) || 1 : 1;
+      packLabel = packMultiplier !== 1 ? String(uom.uom) : null;
+      if (item.pack_multiplier !== undefined && item.pack_multiplier !== null && item.pack_multiplier !== '') {
         const pm = Number(item.pack_multiplier);
         if (!Number.isFinite(pm) || pm < 1) {
           throw new SaleError(400, { error: 'pack_multiplier must be a finite number >= 1' });
         }
         packMultiplier = pm;
-        baseStockDeducted = qty * packMultiplier;
+        packLabel = pm !== 1 ? String(pm) : null;
       }
-      catalogUnitPrice = computeExpectedCatalogPrice(db, product, customer, item.pack_size_id, packMultiplier);
+      productBaseName = String(sku.product_name);
+      productSizeLabel = sku.variant_label ? String(sku.variant_label) : null;
+      productName = productSizeLabel ? `${productBaseName} (${productSizeLabel})` : productBaseName;
+      const barcodeRow: any = db.prepare(`
+        SELECT barcode FROM barcodes WHERE sku_id = ?
+        ORDER BY is_primary DESC, created_at ASC LIMIT 1
+      `).get(sku.id);
+      barcodeSnapshot = barcodeRow?.barcode ? String(barcodeRow.barcode) : null;
+      stockPolicy = sku.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE';
+
+      if (sku.track_stock !== 1 || sku.item_type === 'SERVICE') {
+        baseStockDeducted = 0;
+      } else {
+        baseStockDeducted = round3(qty * packMultiplier);
+      }
+
+      const resolvedPrice = resolvePrice({
+        sku,
+        uom: uom || null,
+        customerType: customer?.type || 'RETAIL',
+        resellerDiscountPercent: customer?.reseller_discount_percent
+      });
+      catalogUnitPrice = resolvedPrice.unitPrice;
     }
 
     const loanContainer = Boolean(item.loan_container);
@@ -666,7 +696,13 @@ export function createSale(
     computedSubtotal = addMoney(computedSubtotal, lineTotal);
     processedItems.push({
       id: crypto.randomUUID(),
-      product_id: item.product_id || null,
+      product_id: null,
+      sku_id: item.sku_id || null,
+      uom_id: uom?.id || null,
+      sku_code_snapshot: sku?.code || null,
+      variant_label_snapshot: sku?.variant_label || null,
+      tax_profile_id: sku?.tax_profile_id || null,
+      container_type_id: sku?.container_type_id || item.container_type_id || null,
       is_quick_add: item.is_quick_add ? 1 : 0,
       quick_add_name: item.is_quick_add ? String(resolvedQuickAddName).trim() : null,
       product_name_snapshot: syncMode && item.product_name_snapshot
@@ -681,7 +717,6 @@ export function createSale(
       barcode_snapshot: syncMode && item.barcode_snapshot !== undefined
         ? item.barcode_snapshot
         : barcodeSnapshot,
-      pack_size_id: item.pack_size_id || null,
       pack_multiplier: packMultiplier,
       quantity: qty,
       quantity_refunded: 0,
@@ -977,50 +1012,47 @@ export function createSale(
     negativeStockItems.length = 0;
     containerLoansCreated.length = 0;
 
-    // A. Deduct stock for catalog items. The guarded statement is the policy
-    // gate: a BLOCK SKU can never be taken negative by an online sale, and the
-    // check + update are one atomic statement (no read-then-write race).
-    const deductUnconditional = db.prepare(`
-      UPDATE products
-      SET stock_quantity = stock_quantity - ?,
-          updated_at = ?
-      WHERE id = ?
-      RETURNING stock_quantity
-    `);
-    const deductIfAvailable = db.prepare(`
-      UPDATE products
-      SET stock_quantity = stock_quantity - ?,
-          updated_at = ?
-      WHERE id = ? AND stock_quantity >= ?
-      RETURNING stock_quantity
-    `);
-
+    // A. Deduct stock through the append-only SKU ledger. The policy gate is
+    // checked before the move: a BLOCK SKU can never be taken negative by an
+    // online sale.
     for (const item of processedItems) {
-      if (item.base_stock_deducted > 0 && item.product_id) {
-        const blocked = !syncMode && item.stock_policy === 'BLOCK';
-        const row: any = blocked
-          ? deductIfAvailable.get(item.base_stock_deducted, now, item.product_id, item.base_stock_deducted)
-          : deductUnconditional.get(item.base_stock_deducted, now, item.product_id);
-
-        if (!row) {
-          const current: any = db.prepare('SELECT name, size_label, stock_quantity FROM products WHERE id = ?')
-            .get(item.product_id);
-          const available = round3(Number(current?.stock_quantity) || 0);
-          const label = current?.size_label ? `${current.name} (${current.size_label})` : (current?.name || item.product_id);
+      if (item.base_stock_deducted > 0 && item.sku_id) {
+        const skuRow: any = db.prepare('SELECT * FROM skus WHERE id = ?').get(item.sku_id);
+        if (!skuRow || skuRow.track_stock !== 1) continue;
+        const available = getSkuStock(db, item.sku_id);
+        if (!syncMode && item.stock_policy === 'BLOCK' && available < item.base_stock_deducted) {
+          const current: any = db.prepare(`
+            SELECT s.code, s.variant_label, p.name
+            FROM skus s JOIN products p ON p.id = s.product_id WHERE s.id = ?
+          `).get(item.sku_id);
+          const label = current?.variant_label ? `${current.name} (${current.variant_label})` : (current?.name || item.sku_id);
           throw new SaleError(409, {
             error: `Stock insuffisant pour ${label} : ${available.toFixed(3)} disponible(s), ${Number(item.base_stock_deducted).toFixed(3)} demandé(s). Cet article est configuré en « bloquer si stock insuffisant ».`,
             code: 'STOCK_BLOCKED',
-            product_id: item.product_id,
+            sku_id: item.sku_id,
             available,
             requested: round3(Number(item.base_stock_deducted))
           });
         }
 
-        const stockAfter = round3(Number(row.stock_quantity) || 0);
+        recordStockMove(db, {
+          skuId: item.sku_id,
+          qtyBase: -item.base_stock_deducted,
+          moveType: 'SALE',
+          sourceType: 'SALE',
+          sourceId: saleId,
+          sourceLineId: item.id,
+          skuUomId: item.uom_id,
+          qtyEntered: item.uom_id ? -item.quantity : null,
+          idempotencyKey: `${saleId}:${item.id}`
+        });
+
+        const stockAfter = getSkuStock(db, item.sku_id);
         if (stockAfter < 0) {
           negativeStockItems.push({
             product_id: item.product_id,
-            name: item.product_name || String(item.product_id),
+            sku_id: item.sku_id,
+            name: item.product_name || String(item.sku_id),
             quantity: round3(Number(item.base_stock_deducted)),
             stock_before: round3(stockAfter + Number(item.base_stock_deducted)),
             stock_after: stockAfter
@@ -1199,13 +1231,14 @@ export function createSale(
     // C. Insert sale items
     const insertSaleItem = db.prepare(`
       INSERT INTO sale_items (
-        id, sale_id, product_id, is_quick_add, quick_add_name,
+        id, sale_id, product_id, sku_id, uom_id, is_quick_add, quick_add_name,
         product_name_snapshot, size_label_snapshot, pack_label_snapshot, barcode_snapshot,
-        pack_size_id, pack_multiplier, quantity, quantity_refunded,
+        sku_code_snapshot, variant_label_snapshot,
+        pack_multiplier, quantity, quantity_refunded,
         base_stock_deducted, unit_price, catalog_unit_price, overridden,
         discount_amount, line_total,
         tax_profile_id, discount_allocated, net_total, tax_total, tax_breakdown_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
@@ -1213,13 +1246,16 @@ export function createSale(
         item.id,
         saleId,
         item.product_id,
+        item.sku_id,
+        item.uom_id,
         item.is_quick_add,
         item.quick_add_name,
         item.product_name_snapshot,
         item.size_label_snapshot,
         item.pack_label_snapshot,
         item.barcode_snapshot,
-        item.pack_size_id,
+        item.sku_code_snapshot,
+        item.variant_label_snapshot,
         item.pack_multiplier,
         item.quantity,
         0,
@@ -1308,23 +1344,17 @@ export function createSale(
 
     // F. Container loans for items with loan_container = true
     for (const item of processedItems) {
-      if (item.loan_container && item.product_id && customer_id) {
-        const prod: any = db.prepare(`
-          SELECT p.container_type_id, p.size_label, p.name, ct.capacity_liters 
-          FROM products p 
-          LEFT JOIN container_types ct ON p.container_type_id = ct.id 
-          WHERE p.id = ?
-        `).get(item.product_id);
-        const containerTypeId = item.container_type_id || (prod && prod.container_type_id);
+      if (item.loan_container && item.sku_id && customer_id) {
+        const containerTypeId = item.container_type_id;
         if (containerTypeId) {
           const ct: any = db.prepare('SELECT capacity_liters FROM container_types WHERE id = ?').get(containerTypeId);
-          const capacityLiters = ct?.capacity_liters ?? prod?.capacity_liters ?? null;
+          const capacityLiters = ct?.capacity_liters ?? null;
           const cQty = calculateContainersNeeded(
             item.quantity,
             item.pack_multiplier,
-            prod?.size_label,
+            item.size_label_snapshot,
             capacityLiters,
-            prod?.name || item.quick_add_name
+            item.product_name_snapshot || item.quick_add_name
           );
           if (cQty > 0) {
             const txId = crypto.randomUUID();
@@ -1382,7 +1412,7 @@ export function createSale(
             approved: priceApproved,
             global_discount: globalDiscount,
             items: overrideItems.map(item => ({
-              product_id: item.product_id,
+              sku_id: item.sku_id,
               unit_price: item.unit_price,
               catalog_unit_price: item.catalog_unit_price,
               discount_amount: item.discount_amount
