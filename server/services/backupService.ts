@@ -64,8 +64,9 @@ export class BackupService {
    */
   public static readonly REQUIRED_RESTORE_COLUMNS: Record<string, string[]> = {
     settings: ['key', 'value'],
-    product_families: ['id', 'name'],
-    products: ['id', 'name', 'stock_quantity', 'retail_price'],
+    products: ['id', 'name', 'item_type'],
+    skus: ['id', 'product_id', 'code', 'retail_price'],
+    stock_levels: ['sku_id', 'location_id', 'lot_id', 'qty'],
     customers: ['id', 'name'],
     register_sessions: ['id', 'status'],
     sales: ['id', 'total_ttc'],
@@ -244,8 +245,9 @@ export class BackupService {
    */
   public static readonly CORE_RESTORE_TABLES = [
     'settings',
-    'product_families',
     'products',
+    'skus',
+    'stock_levels',
     'customers',
     'register_sessions',
     'sales',

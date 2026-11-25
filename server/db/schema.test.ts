@@ -33,10 +33,24 @@ describe('SQLite Database Schema & Integrity', () => {
       'material_price_history',
       'formulations',
       'formulation_items',
-      'product_families',
       'products',
-      'product_pack_sizes',
-      'product_packaging_items',
+      'skus',
+      'product_options',
+      'option_values',
+      'sku_option_values',
+      'sku_uoms',
+      'barcodes',
+      'product_identifiers',
+      'price_update_batches',
+      'sku_price_history',
+      'stock_locations',
+      'lots',
+      'stock_moves',
+      'stock_levels',
+      'bundle_items',
+      'boms',
+      'bom_lines',
+      'production_orders',
       'production_batches',
       'production_batch_materials_consumed',
       'customers',
@@ -71,11 +85,11 @@ describe('SQLite Database Schema & Integrity', () => {
   });
 
   it('enforces foreign key constraints', () => {
-    // Attempting to insert a product with non-existent family_id must fail
+    // Attempting to insert a SKU with a non-existent product must fail
     expect(() => {
       db.prepare(`
-        INSERT INTO products (id, family_id, name, size_label, barcode, created_at, updated_at)
-        VALUES ('p1', 'non-existent-family', 'Test Product', '1L', '123456', '2026-09-07', '2026-09-07')
+        INSERT INTO skus (id, product_id, code, name, created_at, updated_at)
+        VALUES ('s1', 'non-existent-product', 'SKU-1', 'Test SKU', '2026-09-07', '2026-09-07')
       `).run();
     }).toThrow();
   });

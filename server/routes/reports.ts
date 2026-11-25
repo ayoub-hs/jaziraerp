@@ -432,22 +432,25 @@ reportsRouter.get('/inventory-valuation', requireAdmin, (req: Request, res: Resp
 
     if (type === 'ALL' || type === 'PRODUCTS') {
       products = db.prepare(`
-        SELECT 
-          p.id,
-          p.name,
-          COALESCE(pf.name, p.name) as family_name,
-          COALESCE(pf.category, p.category, 'General') as category,
-          p.size_label,
-          p.barcode,
-          p.stock_quantity,
-          ROUND(p.cost_reference, 3) as unit_cost,
-          ROUND(p.stock_quantity * p.cost_reference, 3) as line_cost_valuation,
-          ROUND(p.retail_price, 3) as retail_price,
-          ROUND(p.stock_quantity * p.retail_price, 3) as line_retail_valuation
-        FROM products p
-        LEFT JOIN product_families pf ON p.family_id = pf.id
-        WHERE p.active = 1 AND (p.family_id IS NULL OR pf.active = 1)
-        ORDER BY category ASC, p.name ASC
+        SELECT
+          sk.id,
+          sk.name,
+          p.name as family_name,
+          COALESCE(c.name, 'General') as category,
+          sk.variant_label as size_label,
+          (SELECT barcode FROM barcodes b WHERE b.sku_id = sk.id ORDER BY b.is_primary DESC LIMIT 1) as barcode,
+          ROUND(COALESCE(SUM(sl.qty), 0), 3) as stock_quantity,
+          ROUND(CASE WHEN COALESCE(SUM(sl.qty), 0) > 0 THEN SUM(sl.value) / SUM(sl.qty) ELSE sk.cost_reference END, 3) as unit_cost,
+          ROUND(COALESCE(SUM(sl.value), 0), 3) as line_cost_valuation,
+          ROUND(sk.retail_price, 3) as retail_price,
+          ROUND(COALESCE(SUM(sl.qty), 0) * sk.retail_price, 3) as line_retail_valuation
+        FROM skus sk
+        JOIN products p ON p.id = sk.product_id
+        LEFT JOIN categories c ON c.id = p.category_id
+        LEFT JOIN stock_levels sl ON sl.sku_id = sk.id
+        WHERE sk.active = 1 AND p.active = 1 AND sk.track_stock = 1
+        GROUP BY sk.id
+        ORDER BY category ASC, sk.name ASC
       `).all();
     }
 
@@ -518,22 +521,26 @@ reportsRouter.get('/negative-stock', requireAdmin, (req: Request, res: Response)
 
     const products: any[] = db.prepare(`
       SELECT
-        p.id,
-        p.name,
-        p.size_label,
-        p.barcode,
-        p.stock_quantity,
-        p.low_stock_threshold,
-        p.stock_policy,
-        p.active,
-        COALESCE(pf.name, p.name) as family_name,
-        COALESCE(pf.category, p.category, 'General') as category,
-        ROUND(p.cost_reference, 3) as unit_cost,
-        ROUND(p.stock_quantity * p.cost_reference, 3) as stock_cost_value
-      FROM products p
-      LEFT JOIN product_families pf ON p.family_id = pf.id
-      WHERE p.stock_quantity < 0
-      ORDER BY p.stock_quantity ASC, p.name ASC
+        sk.id,
+        sk.name,
+        sk.variant_label as size_label,
+        (SELECT barcode FROM barcodes b WHERE b.sku_id = sk.id ORDER BY b.is_primary DESC LIMIT 1) as barcode,
+        ROUND(COALESCE(SUM(sl.qty), 0), 3) as stock_quantity,
+        sk.min_stock as low_stock_threshold,
+        sk.stock_policy,
+        sk.active,
+        p.name as family_name,
+        COALESCE(c.name, 'General') as category,
+        ROUND(sk.cost_reference, 3) as unit_cost,
+        ROUND(COALESCE(SUM(sl.value), 0), 3) as stock_cost_value
+      FROM skus sk
+      JOIN products p ON p.id = sk.product_id
+      LEFT JOIN categories c ON c.id = p.category_id
+      LEFT JOIN stock_levels sl ON sl.sku_id = sk.id
+      WHERE sk.active = 1 AND sk.track_stock = 1
+      GROUP BY sk.id
+      HAVING COALESCE(SUM(sl.qty), 0) < 0
+      ORDER BY stock_quantity ASC
     `).all();
 
     const materials: any[] = db.prepare(`

@@ -444,14 +444,19 @@ accountingRouter.get('/stock-valuation', (req: Request, res: Response) => {
 
   // 2. Finished Goods (Products) valuation
   const products: any[] = db.prepare(`
-    SELECT p.id, p.name, p.size_label,
-      COALESCE(pf.category, p.category, 'General') as category,
-      p.stock_quantity, p.cost_reference,
-      ROUND(p.stock_quantity * p.cost_reference, 3) as line_valuation
-    FROM products p
-    LEFT JOIN product_families pf ON p.family_id = pf.id
-    WHERE p.stock_quantity > 0 AND p.active = 1
-    ORDER BY category ASC, p.name ASC
+    SELECT sk.id, sk.name, sk.variant_label as size_label,
+      COALESCE(c.name, 'General') as category,
+      ROUND(COALESCE(SUM(sl.qty), 0), 3) as stock_quantity,
+      ROUND(CASE WHEN COALESCE(SUM(sl.qty), 0) > 0 THEN SUM(sl.value) / SUM(sl.qty) ELSE sk.cost_reference END, 3) as cost_reference,
+      ROUND(COALESCE(SUM(sl.value), 0), 3) as line_valuation
+    FROM skus sk
+    JOIN products p ON p.id = sk.product_id
+    LEFT JOIN categories c ON c.id = p.category_id
+    LEFT JOIN stock_levels sl ON sl.sku_id = sk.id
+    WHERE sk.active = 1 AND p.active = 1 AND sk.track_stock = 1
+    GROUP BY sk.id
+    HAVING COALESCE(SUM(sl.qty), 0) > 0
+    ORDER BY category ASC, sk.name ASC
   `).all();
 
   let finishedGoodsTotal = 0;

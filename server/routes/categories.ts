@@ -14,12 +14,12 @@ categoriesRouter.get('/', (req: Request, res: Response) => {
   // 1. Fetch categories table entries
   const definedCategories: any[] = db.prepare('SELECT * FROM categories ORDER BY name ASC').all();
 
-  // 2. Fetch distinct categories from product_families
+  // 2. Fetch product counts by category
   const prodCatRows: any[] = db.prepare(`
-    SELECT category, COUNT(*) as count 
-    FROM product_families 
-    WHERE active = 1 
-    GROUP BY category
+    SELECT c.name as category, COUNT(p.id) as count
+    FROM categories c
+    JOIN products p ON p.category_id = c.id AND p.active = 1
+    GROUP BY c.id
   `).all();
   const prodCatMap = new Map<string, number>();
   for (const r of prodCatRows) {

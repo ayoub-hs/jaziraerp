@@ -181,7 +181,8 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin }) => {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Catalogue v2</div>
-          <h1 className="font-headline text-2xl font-bold text-on-surface">Produits → SKU</h1>
+          <h1 className="font-headline text-2xl font-bold text-on-surface">Inventaire &amp; Catalogue</h1>
+          <div className="text-sm font-semibold text-primary">Produits → SKU</div>
           <p className="text-xs text-on-surface-variant mt-1">
             Un article simple a un SKU. Un article variable a des options et seulement les combinaisons vendues.
           </p>

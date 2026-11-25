@@ -119,8 +119,16 @@ Still legacy:
 
 ## Full-suite gate
 
-At the current destructive gate: **63 failed files / 508 failed tests; 155 passed files / 970 passed tests**.
+At the destructive gate: **63 failed files / 508 failed tests; 155 passed files / 970 passed tests**.
 No tests were skipped, disabled or deleted. The v2-specific suites are green.
+
+Follow-up migration work in progress:
+- schema test expects v2 tables.
+- backup restore required tables/columns moved to products/skus/stock_levels.
+- categories route now counts products by category_id.
+- inventory valuation and negative-stock reports read skus + stock_levels.
+- accounting stock valuation reads skus + stock_levels.
+
 
 
 
