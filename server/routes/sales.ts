@@ -18,16 +18,14 @@ import {
   SaleError,
   createSale,
   generateReceiptNumber,
-  generateTicketNumber,
-  computeExpectedCatalogPrice
+  generateTicketNumber
 } from '../services/saleService.js';
 
 export {
   SaleError,
   createSale,
   generateReceiptNumber,
-  generateTicketNumber,
-  computeExpectedCatalogPrice
+  generateTicketNumber
 } from '../services/saleService.js';
 export type { CreateSaleInput, CreateSaleItemInput, CreateSaleResult } from '../services/saleService.js';
 

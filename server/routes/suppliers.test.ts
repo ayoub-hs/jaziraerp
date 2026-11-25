@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { allocateSupplierPayment } from '../services/debtService.js';
-import { recordMaterialPriceHistory } from './materials.js';
+import { recordMaterialPriceHistory } from '../services/materialPriceHistory.js';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
 import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 import { recordStockMove } from '../services/stockLedgerService.js';

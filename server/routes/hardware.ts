@@ -604,10 +604,14 @@ hardwareRouter.post('/printer/print', requireLocalHardware, requireSession, (req
         `).get(sale_id, sale_id);
         if (dbSale) {
           const dbItems = db.prepare(`
-            SELECT si.*, p.name as catalog_product_name, p.size_label, pps.pack_label
+            SELECT si.*,
+              COALESCE(si.product_name_snapshot, p.name, sk.name) as catalog_product_name,
+              COALESCE(si.variant_label_snapshot, si.size_label_snapshot, sk.variant_label) as size_label,
+              COALESCE(si.pack_label_snapshot, u.uom) as pack_label
             FROM sale_items si
             LEFT JOIN products p ON si.product_id = p.id
-            LEFT JOIN product_pack_sizes pps ON si.pack_size_id = pps.id
+            LEFT JOIN skus sk ON sk.id = si.sku_id
+            LEFT JOIN sku_uoms u ON u.id = si.uom_id
             WHERE si.sale_id = ?
           `).all(dbSale.id);
           saleData = {

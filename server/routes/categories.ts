@@ -106,7 +106,7 @@ categoriesRouter.post('/', (req: Request, res: Response) => {
   res.status(201).json(created);
 });
 
-// PUT /api/categories/rename - rename category and cascade across product_families and raw_materials
+// PUT /api/categories/rename - rename a category and cascade the raw-material text category
 categoriesRouter.put('/rename', (req: Request, res: Response) => {
   const { old_name, new_name, scope = 'ALL' } = req.body;
   if (!old_name || !old_name.trim() || !new_name || !new_name.trim()) {

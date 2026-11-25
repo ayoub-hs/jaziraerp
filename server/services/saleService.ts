@@ -117,44 +117,6 @@ export function generateTicketNumber(db: any): string {
   return `${prefix}${seq}`;
 }
 
-export function computeExpectedCatalogPrice(
-  db: any,
-  product: any,
-  customer: any,
-  packSizeId?: string | null,
-  packMultiplier?: number | null
-): number | null {
-  if (!product) return null;
-
-  let basePrice = Number(product.retail_price) || 0;
-  if (customer) {
-    if (customer.type === 'WHOLESALE') {
-      basePrice = Number(product.wholesale_price) || 0;
-    } else if (customer.type === 'RESELLER') {
-      const discount = Math.max(0, Math.min(100, Number(customer.reseller_discount_percent) || 0));
-      basePrice = (Number(product.wholesale_price) || 0) * ((100 - discount) / 100);
-    }
-  }
-
-  let finalPrice = basePrice;
-  if (packSizeId) {
-    const packSize: any = db.prepare('SELECT * FROM product_pack_sizes WHERE id = ?').get(packSizeId);
-    if (packSize) {
-      if (packSize.price_override !== null && packSize.price_override !== undefined && (!customer || customer.type === 'RETAIL')) {
-        finalPrice = Number(packSize.price_override);
-      } else {
-        finalPrice = basePrice * (Number(packSize.multiplier) || 1);
-      }
-    } else if (packMultiplier && packMultiplier > 1) {
-      finalPrice = basePrice * packMultiplier;
-    }
-  } else if (packMultiplier && packMultiplier > 1) {
-    finalPrice = basePrice * packMultiplier;
-  }
-
-  return round3(finalPrice);
-}
-
 export interface CreateSaleItemInput {
   sku_id?: string | null;
   uom_id?: string | null;

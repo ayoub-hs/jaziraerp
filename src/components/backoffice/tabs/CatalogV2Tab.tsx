@@ -31,6 +31,7 @@ interface ProductModel {
 
 interface CatalogV2TabProps {
   isAdmin: boolean;
+  mode?: 'CATALOG' | 'MATERIALS';
 }
 
 function parseOptions(text: string): Array<{ code: string; name: string; values: Array<{ code: string; value: string }> }> {
@@ -56,7 +57,7 @@ function combinations(options: ReturnType<typeof parseOptions>): Array<Record<st
   return rows;
 }
 
-export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin }) => {
+export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CATALOG' }) => {
   const [products, setProducts] = useState<ProductModel[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +66,8 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin }) => {
   const [form, setForm] = useState({
     name: '',
     item_type: 'SIMPLE',
+    stock_role: mode === 'MATERIALS' ? 'RAW_MATERIAL' : 'GOODS',
+    is_sellable: mode !== 'MATERIALS',
     bundle_mode: 'VIRTUAL',
     retail_price: '5.000',
     wholesale_price: '4.000',
@@ -112,6 +115,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin }) => {
       retail_price: Number(form.retail_price) || 0,
       wholesale_price: Number(form.wholesale_price) || 0,
       cost_reference: Number(form.cost_reference) || 0,
+      is_sellable: form.is_sellable,
       ...(form.barcode.trim() && combos.length === 1 ? {
         barcodes: [{ barcode: form.barcode.trim(), type: 'EAN', is_primary: true }]
       } : {}),
@@ -123,6 +127,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin }) => {
       body: JSON.stringify({
         name,
         item_type: form.item_type,
+        stock_role: form.stock_role,
         bundle_mode: form.item_type === 'BUNDLE' ? form.bundle_mode : null,
         options: form.item_type === 'VARIABLE' ? options : undefined,
         skus
@@ -166,7 +171,10 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin }) => {
     await fetchProducts();
   };
 
-  const filtered = products.filter(product =>
+  const modeProducts = products.filter(product =>
+    mode === 'MATERIALS' ? product.stock_role === 'RAW_MATERIAL' : product.stock_role !== 'RAW_MATERIAL'
+  );
+  const filtered = modeProducts.filter(product =>
     !search.trim()
     || product.name.toLowerCase().includes(search.toLowerCase())
     || product.skus.some(sku =>
@@ -180,8 +188,8 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin }) => {
     <div className="space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Catalogue v2</div>
-          <h1 className="font-headline text-2xl font-bold text-on-surface">Inventaire &amp; Catalogue</h1>
+          <div className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">{mode === 'MATERIALS' ? 'Stock matières' : 'Catalogue v2'}</div>
+          <h1 className="font-headline text-2xl font-bold text-on-surface">{mode === 'MATERIALS' ? 'Matières premières & emballages' : 'Inventaire & Catalogue'}</h1>
           <div className="text-sm font-semibold text-primary">Produits → SKU</div>
           <p className="text-xs text-on-surface-variant mt-1">
             Un article simple a un SKU. Un article variable a des options et seulement les combinaisons vendues.
@@ -335,6 +343,23 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin }) => {
                 <input value={form.base_uom} onChange={e => setForm({ ...form, base_uom: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60" />
               </label>
             </div>
+            {form.item_type === 'SIMPLE' && (
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className="font-bold text-on-surface">Rôle stock</span>
+                  <select value={form.stock_role} onChange={e => setForm({ ...form, stock_role: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60">
+                    <option value="GOODS">Marchandise</option>
+                    <option value="RAW_MATERIAL">Matière première</option>
+                    <option value="SEMI_FINISHED">Semi-fini</option>
+                    <option value="FINISHED">Produit fini</option>
+                  </select>
+                </label>
+                <label className="flex items-center gap-2 mt-6 font-bold text-on-surface">
+                  <input type="checkbox" checked={form.is_sellable} onChange={e => setForm({ ...form, is_sellable: e.target.checked })} />
+                  Vendable au comptoir
+                </label>
+              </div>
+            )}
             {form.item_type === 'VARIABLE' && (
               <label className="block space-y-1">
                 <span className="font-bold text-on-surface">Options</span>

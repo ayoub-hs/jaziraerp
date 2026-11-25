@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { calculateFormulationCost, calculateBatchRequirements } from '../services/costingService.js';
-import { recordMaterialPriceHistory } from './materials.js';
+import { recordMaterialPriceHistory } from '../services/materialPriceHistory.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

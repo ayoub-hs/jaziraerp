@@ -35,11 +35,8 @@ import {
   type BackofficeTab
 } from '../../utils/backofficeRoute.js';
 
-const CatalogTab = React.lazy(() =>
+const CatalogV2Tab = React.lazy(() =>
   import('./tabs/CatalogV2Tab.js').then(module => ({ default: module.CatalogV2Tab }))
-);
-const MaterialsTab = React.lazy(() =>
-  import('./tabs/MaterialsTab.js').then(module => ({ default: module.MaterialsTab }))
 );
 const ProductionTab = React.lazy(() =>
   import('./tabs/ProductionTab.js').then(module => ({ default: module.ProductionTab }))
@@ -342,24 +339,12 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
         {/* 1. CATALOG TAB */}
         {activeTab === 'CATALOG' && (
-          <CatalogTab isAdmin={isAdmin} />
+          <CatalogV2Tab isAdmin={isAdmin} />
         )}
 
         {/* 2. MATERIALS TAB */}
         {activeTab === 'MATERIALS' && (
-          <MaterialsTab
-            materials={materials}
-            suppliers={suppliers}
-            inventoryAdjustments={inventoryAdjustments}
-            stockMovements={stockMovements}
-            onRefreshData={onRefreshData}
-            onRefresh={loadBackofficeData}
-            onOpenCategories={() => setIsCategoriesModalOpen(true)}
-            onOpenInventoryAdjustment={type => {
-              setInventoryAdjDefaultType(type);
-              setIsInventoryAdjustmentOpen(true);
-            }}
-          />
+          <CatalogV2Tab isAdmin={isAdmin} mode="MATERIALS" />
         )}
 
         {/* 3. PRODUCTION WIZARD TAB */}
