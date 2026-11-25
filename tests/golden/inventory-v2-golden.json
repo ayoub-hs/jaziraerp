@@ -1,0 +1,664 @@
+{
+  "generated_from": "legacy app before inventory-v2 swap",
+  "scenarios": {
+    "sale19": {
+      "total_ttc": 20,
+      "subtotal_ht": 16.807,
+      "tva_amount": 3.193,
+      "tax_breakdown": [
+        {
+          "component_id": "tax-component-tva-19",
+          "code": "TVA_19",
+          "label": "TVA 19% (à vérifier)",
+          "kind": "VAT",
+          "rate": 19,
+          "amount": 3.193,
+          "base": 16.807
+        }
+      ],
+      "items": [
+        {
+          "quantity": 2,
+          "line_total": 20,
+          "tax_total": 3.193,
+          "net_total": 20
+        }
+      ],
+      "stock": 98
+    },
+    "sale13": {
+      "total_ttc": 20,
+      "subtotal_ht": 17.699,
+      "tva_amount": 2.301,
+      "tax_breakdown": [
+        {
+          "component_id": "golden-vat-13",
+          "code": "GOLDEN_VAT_13",
+          "label": "TVA 13% golden",
+          "kind": "VAT",
+          "rate": 13,
+          "amount": 2.301,
+          "base": 17.699
+        }
+      ]
+    },
+    "mixed": {
+      "total_ttc": 20,
+      "subtotal_ht": 17.253,
+      "tva_amount": 2.747,
+      "tax_breakdown": [
+        {
+          "component_id": "tax-component-tva-19",
+          "code": "TVA_19",
+          "label": "TVA 19% (à vérifier)",
+          "kind": "VAT",
+          "rate": 19,
+          "amount": 1.597,
+          "base": 8.403
+        },
+        {
+          "component_id": "golden-vat-13",
+          "code": "GOLDEN_VAT_13",
+          "label": "TVA 13% golden",
+          "kind": "VAT",
+          "rate": 13,
+          "amount": 1.15,
+          "base": 8.85
+        }
+      ]
+    },
+    "line_discount": {
+      "total_ttc": 8,
+      "tax_breakdown": [
+        {
+          "component_id": "tax-component-tva-19",
+          "code": "TVA_19",
+          "label": "TVA 19% (à vérifier)",
+          "kind": "VAT",
+          "rate": 19,
+          "amount": 1.277,
+          "base": 6.723
+        }
+      ],
+      "items": [
+        {
+          "line_total": 8,
+          "discount_amount": 2,
+          "tax_total": 1.277
+        }
+      ]
+    },
+    "global_discount": {
+      "total_ttc": 18,
+      "total_discount": 2,
+      "tax_breakdown": [
+        {
+          "component_id": "tax-component-tva-19",
+          "code": "TVA_19",
+          "label": "TVA 19% (à vérifier)",
+          "kind": "VAT",
+          "rate": 19,
+          "amount": 2.874,
+          "base": 15.126
+        }
+      ]
+    },
+    "partial_refund": {
+      "refund_status": 201,
+      "refund": {
+        "total_refunded": 10,
+        "refunded_ht": 8.403,
+        "refunded_tva": 1.597,
+        "tax_breakdown": [
+          {
+            "component_id": "tax-component-tva-19",
+            "code": "TVA_19",
+            "label": "TVA 19% (à vérifier)",
+            "kind": "VAT",
+            "rate": 19,
+            "amount": 1.597,
+            "base": 8.403
+          }
+        ],
+        "cash_refunded": 10,
+        "wallet_refunded": 0,
+        "credit_reduced": 0,
+        "refund_method": "CASH",
+        "sale_status": "PARTIALLY_REFUNDED",
+        "target_ticket_updated": null,
+        "credit_note": {
+          "original_document_ref": "REC-20261125-0006",
+          "subtotal_ht": 8.403,
+          "tva_amount": 1.597,
+          "total_ttc": 10,
+          "tax_breakdown": [
+            {
+              "component_id": "tax-component-tva-19",
+              "code": "TVA_19",
+              "label": "TVA 19% (à vérifier)",
+              "kind": "VAT",
+              "rate": 19,
+              "amount": 1.597,
+              "base": 8.403
+            }
+          ]
+        },
+        "items": [
+          {
+            "sale_item_id": "422b83f4-a6f7-4652-8741-96b76b60c387",
+            "quantity_refunded": 1,
+            "amount_refunded": 10,
+            "stock_restored": 1
+          }
+        ]
+      },
+      "sale_status": "PARTIALLY_REFUNDED",
+      "refunded_ht": 8.403,
+      "refunded_tva": 1.597,
+      "credit_note": {
+        "original_document_ref": "REC-20261125-0006",
+        "subtotal_ht": 8.403,
+        "tva_amount": 1.597,
+        "total_ttc": 10,
+        "tax_breakdown": [
+          {
+            "component_id": "tax-component-tva-19",
+            "code": "TVA_19",
+            "label": "TVA 19% (à vérifier)",
+            "kind": "VAT",
+            "rate": 19,
+            "amount": 1.597,
+            "base": 8.403
+          }
+        ]
+      }
+    },
+    "full_refund": {
+      "refund_status": 201,
+      "refund": {
+        "total_refunded": 10,
+        "refunded_ht": 8.403,
+        "refunded_tva": 1.597,
+        "tax_breakdown": [
+          {
+            "component_id": "tax-component-tva-19",
+            "code": "TVA_19",
+            "label": "TVA 19% (à vérifier)",
+            "kind": "VAT",
+            "rate": 19,
+            "amount": 1.597,
+            "base": 8.403
+          }
+        ],
+        "cash_refunded": 10,
+        "wallet_refunded": 0,
+        "credit_reduced": 0,
+        "refund_method": "CASH",
+        "sale_status": "FULLY_REFUNDED",
+        "target_ticket_updated": null,
+        "credit_note": {
+          "original_document_ref": "REC-20261125-0007",
+          "subtotal_ht": 8.403,
+          "tva_amount": 1.597,
+          "total_ttc": 10,
+          "tax_breakdown": [
+            {
+              "component_id": "tax-component-tva-19",
+              "code": "TVA_19",
+              "label": "TVA 19% (à vérifier)",
+              "kind": "VAT",
+              "rate": 19,
+              "amount": 1.597,
+              "base": 8.403
+            }
+          ]
+        },
+        "items": [
+          {
+            "sale_item_id": "a87de2c5-bd52-4f92-bf43-352224cea0ed",
+            "quantity_refunded": 1,
+            "amount_refunded": 10,
+            "stock_restored": 1
+          }
+        ]
+      },
+      "sale_status": "FULLY_REFUNDED"
+    },
+    "service_sale": {
+      "total_ttc": 10,
+      "stock": 0
+    },
+    "vat_return": {
+      "kind": "VAT_RETURN",
+      "status": "DRAFT",
+      "period": {
+        "from": "2026-03-15",
+        "to": "2026-03-15"
+      },
+      "sales": {
+        "ht": 107.221,
+        "vat": 18.779,
+        "ttc": 126
+      },
+      "refunds": {
+        "ht": 16.806,
+        "vat": 3.194,
+        "ttc": 20
+      },
+      "net_sales": {
+        "ht": 90.415,
+        "vat": 15.585,
+        "ttc": 106
+      },
+      "purchases": {
+        "ht": 0,
+        "tax": 0,
+        "recoverable_vat": 0,
+        "non_recoverable_tax": 0,
+        "returns": {
+          "ht": 0,
+          "tax": 0,
+          "ttc": 0,
+          "recoverable_vat": 0,
+          "non_recoverable_tax": 0
+        }
+      },
+      "vat_due": 15.585,
+      "rates": [
+        {
+          "rate": 19,
+          "output_base": 63.866,
+          "output_vat": 12.134,
+          "input_base": 0,
+          "input_vat": 0,
+          "net_output_vat": 12.134
+        },
+        {
+          "rate": 13,
+          "output_base": 26.549,
+          "output_vat": 3.451,
+          "input_base": 0,
+          "input_vat": 0,
+          "net_output_vat": 3.451
+        }
+      ],
+      "legal_note": "Brouillon de travail. Le taux, la base, la déductibilité et la période doivent être validés par l’expert-comptable avant dépôt."
+    },
+    "sales_by_customer": {
+      "start_date": "2026-03-15",
+      "end_date": "2026-03-15",
+      "customer_sales": [
+        {
+          "customer_name": "Walk-in Customer",
+          "customer_phone": null,
+          "sale_count": 8,
+          "gross_ht": 107.221,
+          "refunded_ht": 16.806,
+          "net_ht": 90.415,
+          "total_ht": 90.415,
+          "gross_tva": 18.779,
+          "refunded_tva": 3.194,
+          "net_tva": 15.585,
+          "total_tva": 15.585,
+          "gross_ttc": 126,
+          "refunded_amount": 20,
+          "net_ttc": 106,
+          "total_ttc": 106,
+          "gross_cash": 126,
+          "cash_refunded": 20,
+          "cash_paid": 106,
+          "gross_wallet": 0,
+          "wallet_refunded": 0,
+          "wallet_paid": 0,
+          "gross_credit": 0,
+          "credit_reduced": 0,
+          "credit_amount": 0
+        }
+      ],
+      "summary": {
+        "total_sales_count": 8,
+        "total_gross_ht": 107.221,
+        "total_refunded_ht": 16.806,
+        "total_net_ht": 90.415,
+        "total_ht": 90.415,
+        "total_gross_tva": 18.779,
+        "total_refunded_tva": 3.194,
+        "total_net_tva": 15.585,
+        "total_tva": 15.585,
+        "total_gross_ttc": 126,
+        "total_refunded": 20,
+        "total_net_ttc": 106,
+        "total_ttc": 106,
+        "total_cash": 106,
+        "total_wallet": 0,
+        "total_credit": 0
+      }
+    },
+    "sales_by_register": {
+      "start_date": "2026-03-15",
+      "end_date": "2026-03-15",
+      "register_sales": [
+        {
+          "counter_name": "Golden",
+          "session_count": 1,
+          "sale_count": 8,
+          "gross_ht": 107.221,
+          "refunded_ht": 16.806,
+          "net_ht": 90.415,
+          "total_ht": 90.415,
+          "gross_tva": 18.779,
+          "refunded_tva": 3.194,
+          "net_tva": 15.585,
+          "total_tva": 15.585,
+          "gross_ttc": 126,
+          "refunded_amount": 20,
+          "net_ttc": 106,
+          "total_ttc": 106,
+          "gross_cash": 126,
+          "cash_refunded": 20,
+          "cash_paid": 106,
+          "gross_wallet": 0,
+          "wallet_refunded": 0,
+          "wallet_paid": 0,
+          "gross_credit": 0,
+          "credit_reduced": 0,
+          "credit_amount": 0
+        }
+      ],
+      "summary": {
+        "total_sales_count": 8,
+        "total_gross_ht": 107.221,
+        "total_refunded_ht": 16.806,
+        "total_net_ht": 90.415,
+        "total_ht": 90.415,
+        "total_gross_tva": 18.779,
+        "total_refunded_tva": 3.194,
+        "total_net_tva": 15.585,
+        "total_tva": 15.585,
+        "total_gross_ttc": 126,
+        "total_refunded": 20,
+        "total_net_ttc": 106,
+        "total_ttc": 106,
+        "total_cash": 106,
+        "total_wallet": 0,
+        "total_credit": 0,
+        "price_override_count": 0,
+        "price_override_delta": 0
+      }
+    },
+    "z_report": {
+      "session_number": "GOLDEN-SES",
+      "counter_name": "Golden",
+      "opened_at": "2026-03-01T00:00:00.000Z",
+      "opening_cash": 0,
+      "closed_at": "2026-11-25T09:15:20.735Z",
+      "counted_cash": 0,
+      "expected_cash": 106,
+      "difference": -106,
+      "late_close": 0,
+      "status": "CLOSED",
+      "notes": null,
+      "movements": [],
+      "audit_breakdown": {
+        "opening_cash": 0,
+        "cash_sales": 126,
+        "cash_refunds": 20,
+        "net_sales_cash": 106,
+        "cash_in": 0,
+        "cash_out": 0,
+        "expected_cash": 106
+      },
+      "tax_summary": {
+        "subtotal_ht": 90.415,
+        "tva_amount": 15.585,
+        "total_ttc": 106,
+        "rates": [
+          {
+            "rate": 13,
+            "base": 26.549,
+            "amount": 3.451
+          },
+          {
+            "rate": 19,
+            "base": 63.866,
+            "amount": 12.134
+          }
+        ]
+      },
+      "external_backup": {
+        "status": "DISABLED"
+      },
+      "payments": {
+        "total_sales_ttc": 126,
+        "cash_paid": 126,
+        "check_paid": 0,
+        "traite_paid": 0,
+        "transfer_paid": 0,
+        "card_paid": 0,
+        "wallet_paid": 0,
+        "credit_amount": 0,
+        "sales_count": 8
+      }
+    },
+    "cheque_sale": {
+      "subtotal_ht": 8.403,
+      "tva_rate": 0.19,
+      "tva_amount": 1.597,
+      "total_ttc": 10,
+      "tax_breakdown": [
+        {
+          "component_id": "tax-component-tva-19",
+          "code": "TVA_19",
+          "label": "TVA 19% (à vérifier)",
+          "kind": "VAT",
+          "rate": 19,
+          "amount": 1.597,
+          "base": 8.403
+        }
+      ],
+      "cash_paid": 0,
+      "check_paid": 10,
+      "card_paid": 0,
+      "wallet_paid": 0,
+      "credit_amount": 0,
+      "traite_paid": 0,
+      "transfer_paid": 0,
+      "change_given": 0,
+      "check_number": "GOLD-CHQ-1",
+      "check_bank": "BIAT",
+      "card_reference": null,
+      "traite_number": null,
+      "traite_bank": null,
+      "traite_due_date": null,
+      "transfer_reference": null,
+      "transfer_bank": null,
+      "transfer_status": "EN_ATTENTE",
+      "cashier_id": null,
+      "cashier_name": null,
+      "open_cash_drawer": false,
+      "should_kick_drawer": false,
+      "debt_ticket": {
+        "total_amount": 10,
+        "remaining_amount": 10,
+        "status": "UNPAID"
+      },
+      "container_loans": [],
+      "negative_stock_items": [],
+      "items": [
+        {
+          "product_id": "golden-prod-19",
+          "is_quick_add": 0,
+          "quick_add_name": null,
+          "product_name_snapshot": "Golden 19%",
+          "size_label_snapshot": null,
+          "pack_label_snapshot": null,
+          "barcode_snapshot": null,
+          "pack_size_id": null,
+          "pack_multiplier": 1,
+          "quantity": 1,
+          "quantity_refunded": 0,
+          "base_stock_deducted": 1,
+          "unit_price": 10,
+          "catalog_unit_price": 10,
+          "overridden": false,
+          "discount_amount": 0,
+          "line_total": 10,
+          "loan_container": false,
+          "product_name": "Golden 19%",
+          "stock_policy": "ALLOW_NEGATIVE",
+          "tax_profile_id": "tax-profile-sale-standard",
+          "tax_profile_code": "SALE_STANDARD",
+          "discount_allocated": 0,
+          "net_total": 10,
+          "tax_total": 1.597,
+          "tax_breakdown_json": "[{\"component_id\":\"tax-component-tva-19\",\"code\":\"TVA_19\",\"label\":\"TVA 19% (à vérifier)\",\"kind\":\"VAT\",\"rate\":19,\"amount\":1.597}]"
+        }
+      ],
+      "sale": {
+        "subtotal_ht": 8.403,
+        "tva_rate": 0.19,
+        "tva_amount": 1.597,
+        "total_ttc": 10,
+        "tax_breakdown": [
+          {
+            "component_id": "tax-component-tva-19",
+            "code": "TVA_19",
+            "label": "TVA 19% (à vérifier)",
+            "kind": "VAT",
+            "rate": 19,
+            "amount": 1.597,
+            "base": 8.403
+          }
+        ],
+        "cash_paid": 0,
+        "check_paid": 10,
+        "card_paid": 0,
+        "wallet_paid": 0,
+        "credit_amount": 0,
+        "traite_paid": 0,
+        "transfer_paid": 0,
+        "change_given": 0,
+        "check_number": "GOLD-CHQ-1",
+        "check_bank": "BIAT",
+        "card_reference": null,
+        "traite_number": null,
+        "traite_bank": null,
+        "traite_due_date": null,
+        "transfer_reference": null,
+        "transfer_bank": null,
+        "transfer_status": "EN_ATTENTE",
+        "cashier_id": null,
+        "cashier_name": null,
+        "open_cash_drawer": false,
+        "should_kick_drawer": false,
+        "debt_ticket": {
+          "total_amount": 10,
+          "remaining_amount": 10,
+          "status": "UNPAID"
+        },
+        "container_loans": [],
+        "items": [
+          {
+            "product_id": "golden-prod-19",
+            "is_quick_add": 0,
+            "quick_add_name": null,
+            "product_name_snapshot": "Golden 19%",
+            "size_label_snapshot": null,
+            "pack_label_snapshot": null,
+            "barcode_snapshot": null,
+            "pack_size_id": null,
+            "pack_multiplier": 1,
+            "quantity": 1,
+            "quantity_refunded": 0,
+            "base_stock_deducted": 1,
+            "unit_price": 10,
+            "catalog_unit_price": 10,
+            "overridden": false,
+            "discount_amount": 0,
+            "line_total": 10,
+            "loan_container": false,
+            "product_name": "Golden 19%",
+            "stock_policy": "ALLOW_NEGATIVE",
+            "tax_profile_id": "tax-profile-sale-standard",
+            "tax_profile_code": "SALE_STANDARD",
+            "discount_allocated": 0,
+            "net_total": 10,
+            "tax_total": 1.597,
+            "tax_breakdown_json": "[{\"component_id\":\"tax-component-tva-19\",\"code\":\"TVA_19\",\"label\":\"TVA 19% (à vérifier)\",\"kind\":\"VAT\",\"rate\":19,\"amount\":1.597}]"
+          }
+        ]
+      }
+    },
+    "purchase": {
+      "total_amount": 50,
+      "subtotal_ht": 50,
+      "tax_amount": 0,
+      "debt_ticket": {
+        "total_amount": 50,
+        "remaining_amount": 50,
+        "status": "UNPAID"
+      },
+      "stock": 20
+    },
+    "purchase_return": {
+      "return": {
+        "return_number": "AVF-20260315-0001",
+        "reason": "Golden return",
+        "supplier_name": "Golden supplier",
+        "supplier_tax_id": null,
+        "supplier_address": null,
+        "shop_name": "Mon Entreprise",
+        "shop_address": null,
+        "shop_phone": null,
+        "shop_tax_id": null,
+        "purchase_date": "2026-03-15T00:00:00.000Z",
+        "subtotal_ht": 10,
+        "tva_amount": 0,
+        "other_tax_amount": 0,
+        "tax_amount": 0,
+        "recoverable_tax_amount": 0,
+        "non_recoverable_tax_amount": 0,
+        "total_ttc": 10,
+        "tax_profile_id": null,
+        "tax_breakdown_json": null,
+        "debt_reduced": 10,
+        "credit_added": 0,
+        "notes": null
+      },
+      "items": [
+        {
+          "return_id": "016d051a-2c58-4e82-9af2-8edca33a4c35",
+          "purchase_item_id": "3aee5193-f75a-4362-96fb-b0e812fd30c7",
+          "item_type": "RAW_MATERIAL",
+          "material_id": "golden-material",
+          "product_id": null,
+          "item_name": "Golden material",
+          "quantity_returned": 2,
+          "unit_cost": 5,
+          "subtotal_ht": 10,
+          "tva_amount": 0,
+          "other_tax_amount": 0,
+          "tax_total": 0,
+          "non_recoverable_tax_total": 0,
+          "line_total_ttc": 10,
+          "tax_breakdown_json": "[]"
+        }
+      ],
+      "supplier_credit_balance": 0
+    },
+    "offline_replay": {
+      "success": true,
+      "processed_count": 1,
+      "reconciled": [
+        {
+          "temp_client_id": "golden-offline-1",
+          "action_type": "SALE",
+          "server_id": "b051b596-c436-4346-b97c-984ce97d3fe1",
+          "negative_stock_items": [],
+          "status": "SYNCED"
+        }
+      ],
+      "failed": []
+    }
+  }
+}
