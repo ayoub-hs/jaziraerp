@@ -1,125 +1,83 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
+import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
-describe('Delete Guards & 409 Conflict Responses (Item 22)', () => {
+describe('Delete guards on v2 catalogue references', () => {
   beforeEach(() => {
-    const db = resetTestDb();
-    const now = new Date().toISOString();
-
-    // Seed test product family
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-test', 'Family Test', 'Cleaners', 'MANUFACTURED', ?, ?)
-    `).run(now, now);
-
-    // Seed product
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, created_at, updated_at)
-      VALUES ('prod-test', 'fam-test', 'Product Test', '1L', '123456789012', 10, 5.0, 4.0, ?, ?)
-    `).run(now, now);
-
-    // Seed formulation
-    db.prepare(`
-      INSERT INTO formulations (id, name, base_yield_quantity, base_yield_unit, created_at, updated_at)
-      VALUES ('form-test', 'Formulation Test', 100, 'L', ?, ?)
-    `).run(now, now);
-
-    // Seed raw material
-    db.prepare(`
-      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
-      VALUES ('mat-test', 'Material Test', 'Chemicals', 'KG', 100, 2.5, ?, ?)
-    `).run(now, now);
+    resetTestDb();
   });
 
-  it('rejects formulation deletion with 409 when referenced in production batches', async () => {
-    const db = getDb();
-    const now = new Date().toISOString();
+  it('rejects category deletion when a product references it', async () => {
+    const category = await request(app).post('/api/categories').send({ name: 'Guarded Category' });
+    expect(category.status).toBe(201);
+    seedSku(getDb(), {
+      skuId: 'sku-cat-guard',
+      productName: 'Guarded Product',
+      stockQty: 1,
+      stockCost: 1,
+      categoryId: category.body.id
+    });
 
-    db.prepare(`
-      INSERT INTO production_batches (id, batch_number, date, formulation_id, target_product_id, units_produced, total_batch_cost, cost_per_unit, created_at)
-      VALUES ('batch-1', 'BATCH-001', '2026-09-01', 'form-test', 'prod-test', 50, 100, 2, ?)
-    `).run(now);
-
-    const res = await request(app).delete('/api/formulations/form-test');
-    expect(res.status).toBe(409);
-    expect(res.body.error).toContain('production batches');
+    const res = await request(app).delete('/api/categories/Guarded%20Category');
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/Cannot delete category/i);
   });
 
-  it('rejects pack size deletion with 409 when referenced in sale items', async () => {
-    const db = getDb();
-    const now = new Date().toISOString();
-
-    db.prepare(`
-      INSERT INTO product_pack_sizes (id, product_id, pack_label, multiplier, barcode)
-      VALUES ('pack-test', 'prod-test', 'Box of 6', 6, '999999999999')
+  it('rejects category deletion when a raw material references it', async () => {
+    getDb().prepare(`
+      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, active, created_at, updated_at)
+      VALUES ('mat-cat-guard', 'Guarded Material', 'Guard Material', 'kg', 1, 2, 1, '2026-01-01', '2026-01-01')
     `).run();
-
-    db.prepare(`
-      INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, expected_cash, status)
-      VALUES ('ses-test', 'S-01', 'Countertop', ?, 100, 100, 'OPEN')
-    `).run(now);
-
-    db.prepare(`
-      INSERT INTO sales (id, receipt_number, session_id, date, subtotal_ht, tva_rate, tva_amount, total_ttc, total_discount, cash_paid, wallet_paid, credit_amount, change_given, status, created_at)
-      VALUES ('sale-test', 'REC-001', 'ses-test', ?, 20, 0.19, 3.8, 23.8, 0, 23.8, 0, 0, 0, 'COMPLETED', ?)
-    `).run(now, now);
-
-    db.prepare(`
-      INSERT INTO sale_items (id, sale_id, product_id, is_quick_add, pack_size_id, pack_multiplier, quantity, quantity_refunded, base_stock_deducted, unit_price, line_total)
-      VALUES ('si-test', 'sale-test', 'prod-test', 0, 'pack-test', 6, 1, 0, 6, 23.8, 23.8)
-    `).run();
-
-    const res = await request(app).delete('/api/products/pack-sizes/pack-test');
-    expect(res.status).toBe(409);
-    expect(res.body.error).toContain('sales history');
+    const res = await request(app).delete('/api/categories/Guard%20Material');
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/Cannot delete category/i);
   });
 
-  it('rejects raw material deletion with 409 when referenced in inventory adjustments', async () => {
-    const db = getDb();
-    const now = new Date().toISOString();
-
-    db.prepare(`
-      INSERT INTO inventory_adjustments (id, date, item_type, material_id, quantity_delta, reason, created_at)
-      VALUES ('adj-mat-1', '2026-09-01', 'RAW_MATERIAL', 'mat-test', -5, 'Spillage', ?)
-    `).run(now);
-
-    const res = await request(app).delete('/api/materials/mat-test');
-    expect(res.status).toBe(409);
-    expect(res.body.error).toContain('Cannot delete raw material');
+  it('allows deleting an unused category', async () => {
+    await request(app).post('/api/categories').send({ name: 'Empty Category' });
+    const res = await request(app).delete('/api/categories/Empty%20Category');
+    expect(res.status).toBe(200);
   });
 
-  it('rejects product deletion with 409 when referenced in inventory adjustments', async () => {
-    const db = getDb();
-    const now = new Date().toISOString();
+  it('rejects deleting a tax profile assigned to a SKU', async () => {
+    const component = await request(app).post('/api/tax/components').send({
+      code: 'TVA_GUARD', label: 'TVA guard', kind: 'VAT', calc_type: 'PERCENT', rate: 19, applies_to: 'SALE'
+    });
+    expect(component.status).toBe(201);
+    const profile = await request(app).post('/api/tax/profiles').send({
+      code: 'SALE_GUARD', label: 'Sale guard', applies_to: 'SALE', component_ids: [component.body.id]
+    });
+    expect(profile.status).toBe(201);
 
-    db.prepare(`
-      INSERT INTO inventory_adjustments (id, date, item_type, product_id, quantity_delta, reason, created_at)
-      VALUES ('adj-prod-1', '2026-09-01', 'PRODUCT', 'prod-test', -2, 'Damaged bottle', ?)
-    `).run(now);
+    seedSku(getDb(), {
+      skuId: 'sku-tax-guard',
+      productName: 'Tax Guard',
+      stockQty: 1,
+      stockCost: 1
+    });
+    const assign = await request(app)
+      .put('/api/tax/skus/sku-tax-guard')
+      .send({ tax_profile_id: profile.body.id });
+    expect(assign.status).toBe(200);
 
-    const res = await request(app).delete('/api/products/prod-test');
+    const res = await request(app).delete(`/api/tax/profiles/${profile.body.id}`);
     expect(res.status).toBe(409);
-    expect(res.body.error).toContain('Cannot delete product');
+    expect(res.body.error).toMatch(/assigné/i);
   });
 
-  it('allows unreferenced formulations, pack sizes, materials, and products to be deleted', async () => {
-    const db = getDb();
+  it('allows deleting a tax profile after clearing it from the SKU', async () => {
+    const component = await request(app).post('/api/tax/components').send({
+      code: 'TVA_FREE', label: 'TVA free', kind: 'VAT', calc_type: 'PERCENT', rate: 7, applies_to: 'SALE'
+    });
+    const profile = await request(app).post('/api/tax/profiles').send({
+      code: 'SALE_FREE', label: 'Sale free', applies_to: 'SALE', component_ids: [component.body.id]
+    });
+    seedSku(getDb(), { skuId: 'sku-tax-free', productName: 'Tax Free', stockQty: 1, stockCost: 1 });
+    await request(app).put('/api/tax/skus/sku-tax-free').send({ tax_profile_id: profile.body.id });
+    const clear = await request(app).put('/api/tax/skus/sku-tax-free').send({ tax_profile_id: null });
+    expect(clear.status).toBe(200);
 
-    db.prepare(`
-      INSERT INTO product_pack_sizes (id, product_id, pack_label, multiplier, barcode)
-      VALUES ('pack-unused', 'prod-test', 'Pack of 2', 2, '888888888888')
-    `).run();
-
-    const delPack = await request(app).delete('/api/products/pack-sizes/pack-unused');
-    expect(delPack.status).toBe(200);
-
-    const delProd = await request(app).delete('/api/products/prod-test');
-    expect(delProd.status).toBe(200);
-
-    const delMat = await request(app).delete('/api/materials/mat-test');
-    expect(delMat.status).toBe(200);
-
-    const delForm = await request(app).delete('/api/formulations/form-test');
-    expect(delForm.status).toBe(200);
+    const res = await request(app).delete(`/api/tax/profiles/${profile.body.id}`);
+    expect(res.status).toBe(200);
   });
 });

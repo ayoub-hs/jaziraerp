@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 import {
   app,
   getDb,
@@ -28,10 +29,15 @@ function seedLockFixtures(today: string): string {
   const db = getDb();
   const now = new Date().toISOString();
 
-  db.prepare(`
-    INSERT INTO products (id, name, stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price, active, created_at, updated_at)
-    VALUES ('prod-lock', 'Produit Verrou', 10, 1, 5, 10, 8, 1, ?, ?)
-  `).run(now, now);
+  seedSku(db, {
+    skuId: 'prod-lock',
+    productName: 'Produit Verrou',
+    retailPrice: 10,
+    wholesalePrice: 8,
+    costReference: 5,
+    stockQty: 10,
+    stockCost: 5
+  });
 
   db.prepare(`
     INSERT INTO customers (id, name, type, wallet_balance, active, created_at, updated_at)
@@ -172,7 +178,7 @@ describe('Fiscal lock matrix', () => {
     expect(deleteExpense.body.code).toBe('PERIOD_LOCKED');
 
     const db = getDb();
-    expect((db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-lock') as any).stock_quantity).toBe(10);
+    expect(skuStock(db, 'prod-lock')).toBe(10);
     expect((db.prepare('SELECT COUNT(*) as c FROM inventory_adjustments').get() as any).c).toBe(0);
     expect((db.prepare('SELECT status FROM commercial_paper WHERE id = ?').get('paper-lock') as any).status).toBe('EN_PORTEFEUILLE');
     expect((db.prepare('SELECT COUNT(*) as c FROM register_cash_movements').get() as any).c).toBe(0);

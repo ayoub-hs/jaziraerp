@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
   let db: any;
@@ -25,14 +26,15 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
 
     // Create a product
     productId = 'prod_sec_1';
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam_sec', 'Livres & Papeterie', 'Papeterie', 'RESALE', '2026-10-22', '2026-10-22')
-    `).run();
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, retail_price, wholesale_price, cost_reference, stock_quantity, active, created_at, updated_at)
-      VALUES (?, 'fam_sec', 'Cahier 96p', 2.500, 2.000, 1.500, 50, 1, '2026-10-22', '2026-10-22')
-    `).run(productId);
+    seedSku(db, {
+      skuId: productId,
+      productName: 'Cahier 96p',
+      retailPrice: 2.5,
+      wholesalePrice: 2,
+      costReference: 1.5,
+      stockQty: 50,
+      stockCost: 1.5
+    });
   });
 
   describe('1. Business Logic: Numeric & Price Tampering', () => {
@@ -41,7 +43,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
         .post('/api/sales')
         .send({
           session_id: sessionId,
-          items: [{ product_id: productId, quantity: -2, unit_price: 2.500 }],
+          items: [{ sku_id: productId, quantity: -2, unit_price: 2.500 }],
           cash_paid: 2.500,
           cash_tendered: 2.500
         });
@@ -54,7 +56,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
         .post('/api/sales')
         .send({
           session_id: sessionId,
-          items: [{ product_id: productId, quantity: 0, unit_price: 2.500 }],
+          items: [{ sku_id: productId, quantity: 0, unit_price: 2.500 }],
           cash_paid: 0,
           cash_tendered: 0
         });
@@ -66,7 +68,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
         .post('/api/sales')
         .send({
           session_id: sessionId,
-          items: [{ product_id: productId, quantity: 2, unit_price: -5.000 }],
+          items: [{ sku_id: productId, quantity: 2, unit_price: -5.000 }],
           cash_paid: 0,
           cash_tendered: 0
         });
@@ -79,7 +81,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
         .post('/api/sales')
         .send({
           session_id: sessionId,
-          items: [{ product_id: productId, quantity: 2, unit_price: 2.500, discount_amount: 10.000 }],
+          items: [{ sku_id: productId, quantity: 2, unit_price: 2.500, discount_amount: 10.000 }],
           cash_paid: 0,
           cash_tendered: 0
         });
@@ -92,7 +94,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
         .post('/api/sales')
         .send({
           session_id: sessionId,
-          items: [{ product_id: productId, quantity: 2, unit_price: 2.500 }],
+          items: [{ sku_id: productId, quantity: 2, unit_price: 2.500 }],
           total_discount: 20.000,
           cash_paid: 0,
           cash_tendered: 0
@@ -109,7 +111,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
         .send({
           session_id: sessionId,
           customer_id: customerId,
-          items: [{ product_id: productId, quantity: 4, unit_price: 2.500 }],
+          items: [{ sku_id: productId, quantity: 4, unit_price: 2.500 }],
           cash_paid: 0,
           cash_tendered: 10.000,
           credit_amount: 10.000
@@ -124,7 +126,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
         .send({
           session_id: sessionId,
           customer_id: null,
-          items: [{ product_id: productId, quantity: 2, unit_price: 2.500 }],
+          items: [{ sku_id: productId, quantity: 2, unit_price: 2.500 }],
           cash_paid: 0,
           cash_tendered: 0,
           credit_amount: 5.000
@@ -139,7 +141,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
         .send({
           session_id: sessionId,
           customer_id: null,
-          items: [{ product_id: productId, quantity: 2, unit_price: 2.500 }],
+          items: [{ sku_id: productId, quantity: 2, unit_price: 2.500 }],
           cash_paid: 0,
           cash_tendered: 0,
           wallet_paid: 5.000
@@ -154,7 +156,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
         .send({
           session_id: sessionId,
           customer_id: customerId,
-          items: [{ product_id: productId, quantity: 20, unit_price: 2.500 }],
+          items: [{ sku_id: productId, quantity: 20, unit_price: 2.500 }],
           wallet_paid: 50.000,
           cash_paid: 0,
           cash_tendered: 0
@@ -174,7 +176,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
         .post('/api/sales')
         .send({
           session_id: sessionId,
-          items: [{ product_id: productId, quantity: 1, unit_price: 2.500 }],
+          items: [{ sku_id: productId, quantity: 1, unit_price: 2.500 }],
           cash_paid: 2.500,
           cash_tendered: 2.500
         });
@@ -187,7 +189,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
         .post('/api/sales')
         .send({
           session_id: sessionId,
-          items: [{ product_id: productId, quantity: 2, unit_price: 2.500 }],
+          items: [{ sku_id: productId, quantity: 2, unit_price: 2.500 }],
           cash_paid: 5.000,
           cash_tendered: 5.000
         });
@@ -239,7 +241,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
           delivery_zone_id: 'zone_sec',
           delivery_address: 'Route de Tunis km 2',
           payment_preference: 'CASH_ON_DELIVERY',
-          items: [{ product_id: productId, quantity: 2 }]
+          items: [{ sku_id: productId, quantity: 2 }]
         });
       expect(ordRes.status).toBe(201);
       const orderId = ordRes.body.id;

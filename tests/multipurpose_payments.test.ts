@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb } from './testApp.js';
+import { seedSku } from './fixtures/catalogV2.js';
 
 describe('Multi-Purpose ERP & Commercial Paper Integration Tests', () => {
   beforeEach(() => {
@@ -13,16 +14,17 @@ describe('Multi-Purpose ERP & Commercial Paper Integration Tests', () => {
         ('cust-b2b', 'Librairie Al Manar SARL', 'RESELLER', 10, 0, '2026-09-07', '2026-09-07')
     `).run();
 
-    // Seed product
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-books', 'Fournitures Scolaires', 'Papeterie', 'RESALE', '2026-09-07', '2026-09-07')
-    `).run();
-
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, created_at, updated_at)
-      VALUES ('prod-cahier', 'fam-books', 'Cahier de dessin 48p', '48p', '619123456789', 50, 2.500, 2.000, '2026-09-07', '2026-09-07')
-    `).run();
+    // Seed product SKU
+    seedSku(db, {
+      skuId: 'prod-cahier',
+      productName: 'Cahier de dessin 48p',
+      variantLabel: '48p',
+      retailPrice: 2.5,
+      wholesalePrice: 2,
+      stockQty: 50,
+      stockCost: 1.5,
+      barcodes: [{ barcode: '619123456789', isPrimary: true }]
+    });
 
     // Seed supplier
     db.prepare(`
@@ -41,7 +43,7 @@ describe('Multi-Purpose ERP & Commercial Paper Integration Tests', () => {
     const res = await request(app)
       .post('/api/sales')
       .send({
-        items: [{ product_id: 'prod-cahier', quantity: 10, unit_price: 2.500 }],
+        items: [{ sku_id: 'prod-cahier', quantity: 10, unit_price: 2.500 }],
         traite_paid: 25.000,
         traite_bank: 'BIAT',
         traite_due_date: '2026-12-31'
@@ -56,7 +58,7 @@ describe('Multi-Purpose ERP & Commercial Paper Integration Tests', () => {
       .post('/api/sales')
       .send({
         customer_id: 'cust-b2b',
-        items: [{ product_id: 'prod-cahier', quantity: 10, unit_price: 2.500 }],
+        items: [{ sku_id: 'prod-cahier', quantity: 10, unit_price: 2.500 }],
         traite_paid: 25.000,
         traite_number: 'TRT-98765',
         traite_bank: 'BIAT',
@@ -85,7 +87,7 @@ describe('Multi-Purpose ERP & Commercial Paper Integration Tests', () => {
       .post('/api/sales')
       .send({
         customer_id: 'cust-b2b',
-        items: [{ product_id: 'prod-cahier', quantity: 4, unit_price: 2.500 }],
+        items: [{ sku_id: 'prod-cahier', quantity: 4, unit_price: 2.500 }],
         transfer_paid: 10.000,
         transfer_reference: 'VIR-2026-001',
         transfer_bank: 'STB'
@@ -103,7 +105,7 @@ describe('Multi-Purpose ERP & Commercial Paper Integration Tests', () => {
       .post('/api/sales')
       .send({
         session_id: 'ses-multi-01',
-        items: [{ product_id: 'prod-cahier', quantity: 4, unit_price: 2.500 }],
+        items: [{ sku_id: 'prod-cahier', quantity: 4, unit_price: 2.500 }],
         cash_paid: 10.000
       });
 
@@ -113,7 +115,7 @@ describe('Multi-Purpose ERP & Commercial Paper Integration Tests', () => {
       .send({
         session_id: 'ses-multi-01',
         customer_id: 'cust-b2b',
-        items: [{ product_id: 'prod-cahier', quantity: 10, unit_price: 2.500 }],
+        items: [{ sku_id: 'prod-cahier', quantity: 10, unit_price: 2.500 }],
         traite_paid: 25.000,
         traite_bank: 'UIB',
         traite_due_date: '2026-11-30'
@@ -125,7 +127,7 @@ describe('Multi-Purpose ERP & Commercial Paper Integration Tests', () => {
       .send({
         session_id: 'ses-multi-01',
         customer_id: 'cust-b2b',
-        items: [{ product_id: 'prod-cahier', quantity: 6, unit_price: 2.500 }],
+        items: [{ sku_id: 'prod-cahier', quantity: 6, unit_price: 2.500 }],
         transfer_paid: 15.000,
         transfer_reference: 'VIR-99',
         transfer_bank: 'Attijari'
@@ -160,7 +162,7 @@ describe('Multi-Purpose ERP & Commercial Paper Integration Tests', () => {
         transfer_reference: 'VIR-FOURN-01',
         items: [
           {
-            product_id: 'prod-cahier',
+            sku_id: 'prod-cahier',
             quantity: 150,
             unit_cost: 2.000
           }

@@ -234,6 +234,7 @@ export function getDb(customPath?: string): DatabaseType {
     // The table may not exist during a partial upgrade; the next boot retries.
   }
   ensureColumn('sales', 'tax_breakdown_json', 'TEXT');
+  ensureColumn('inventory_adjustments', 'sku_id', 'TEXT REFERENCES skus(id) ON DELETE SET NULL');
   ensureColumn('skus', 'container_type_id', 'TEXT REFERENCES container_types(id) ON DELETE SET NULL');
   ensureColumn('sale_items', 'sku_id', 'TEXT');
   ensureColumn('sale_items', 'uom_id', 'TEXT');

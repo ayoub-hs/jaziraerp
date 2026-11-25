@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
 import { businessDateKey } from '../utils/businessDate.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 describe('Delivery Notes (Bon de Livraison) API (Batch 2 Item B3)', () => {
   let saleId1: string;
@@ -16,16 +17,15 @@ describe('Delivery Notes (Bon de Livraison) API (Batch 2 Item B3)', () => {
       VALUES ('cust-bl-1', 'Entreprise Trabelsi', 'WHOLESALE', '2026-10-10', '2026-10-10')
     `).run();
 
-    // Seed product family & product
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-bl-1', 'Javel Bleach', 'Detergents', 'MANUFACTURED', '2026-10-10', '2026-10-10')
-    `).run();
-
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price, active, created_at, updated_at)
-      VALUES ('prod-bl-1', 'fam-bl-1', 'Javel 5L', 100, 10, 2.000, 4.000, 3.500, 1, '2026-10-10', '2026-10-10')
-    `).run();
+    seedSku(db, {
+      skuId: 'prod-bl-1',
+      productName: 'Javel 5L',
+      retailPrice: 4,
+      wholesalePrice: 3.5,
+      costReference: 2,
+      stockQty: 100,
+      stockCost: 2
+    });
 
     // Open register session
     await request(app).post('/api/register/open').send({
@@ -36,7 +36,7 @@ describe('Delivery Notes (Bon de Livraison) API (Batch 2 Item B3)', () => {
     // Create 2 sales
     const res1 = await request(app).post('/api/sales').send({
       customer_id: 'cust-bl-1',
-      items: [{ product_id: 'prod-bl-1', quantity: 5, unit_price: 3.500 }],
+      items: [{ sku_id: 'prod-bl-1', quantity: 5, unit_price: 3.500 }],
       cash_paid: 17.500
     });
     expect(res1.status).toBe(201);
@@ -44,7 +44,7 @@ describe('Delivery Notes (Bon de Livraison) API (Batch 2 Item B3)', () => {
 
     const res2 = await request(app).post('/api/sales').send({
       customer_id: 'cust-bl-1',
-      items: [{ product_id: 'prod-bl-1', quantity: 10, unit_price: 3.500 }],
+      items: [{ sku_id: 'prod-bl-1', quantity: 10, unit_price: 3.500 }],
       cash_paid: 35.000
     });
     expect(res2.status).toBe(201);
@@ -105,7 +105,7 @@ describe('Delivery Notes (Bon de Livraison) API (Batch 2 Item B3)', () => {
     const today = businessDateKey();
     const sale3 = await request(app).post('/api/sales').send({
       customer_id: 'cust-bl-1',
-      items: [{ product_id: 'prod-bl-1', quantity: 1, unit_price: 3.500 }],
+      items: [{ sku_id: 'prod-bl-1', quantity: 1, unit_price: 3.500 }],
       cash_paid: 3.500
     });
     expect(sale3.status).toBe(201);
@@ -123,7 +123,7 @@ describe('Delivery Notes (Bon de Livraison) API (Batch 2 Item B3)', () => {
   it('computes next sequence from highest existing sequence (not COUNT(*)+1) even after middle sale deletion', async () => {    // Create sale 3
     const resSale3 = await request(app).post('/api/sales').send({
       customer_id: 'cust-bl-1',
-      items: [{ product_id: 'prod-bl-1', quantity: 1, unit_price: 3.500 }],
+      items: [{ sku_id: 'prod-bl-1', quantity: 1, unit_price: 3.500 }],
       cash_paid: 3.500
     });
     const saleId3 = resSale3.body.id;
@@ -149,7 +149,7 @@ describe('Delivery Notes (Bon de Livraison) API (Batch 2 Item B3)', () => {
     // Create a 4th sale
     const resSale4 = await request(app).post('/api/sales').send({
       customer_id: 'cust-bl-1',
-      items: [{ product_id: 'prod-bl-1', quantity: 2, unit_price: 3.500 }],
+      items: [{ sku_id: 'prod-bl-1', quantity: 2, unit_price: 3.500 }],
       cash_paid: 7.000
     });
     const saleId4 = resSale4.body.id;

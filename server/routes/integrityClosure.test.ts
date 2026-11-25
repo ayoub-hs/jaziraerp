@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
 import { businessDateISO } from '../utils/businessDate.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 function seedCoreFixtures(): void {
   const db = getDb();
@@ -25,10 +26,15 @@ function seedCoreFixtures(): void {
     VALUES ('ticket-sup-integrity', 'STKT-INT-1', 'sup-integrity', ?, 100, 100, 'UNPAID', ?, ?)
   `).run(today, now, now);
 
-  db.prepare(`
-    INSERT INTO products (id, name, stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price, active, created_at, updated_at)
-    VALUES ('prod-integrity', 'Produit Intégrité', 50, 0, 5, 10, 8, 1, ?, ?)
-  `).run(now, now);
+  seedSku(db, {
+    skuId: 'prod-integrity',
+    productName: 'Produit Intégrité',
+    retailPrice: 10,
+    wholesalePrice: 8,
+    costReference: 5,
+    stockQty: 50,
+    stockCost: 5
+  });
 
   db.prepare(`
     INSERT INTO container_types (id, name, capacity_liters, stock_quantity, created_at)
@@ -117,7 +123,7 @@ describe('Integrity closure: dated writes and audit coverage', () => {
           temp_client_id: 'sync-stock-lock',
           action_type: 'PRICE_STOCK_EDIT',
           payload: {
-            product_id: 'prod-integrity',
+            sku_id: 'prod-integrity',
             stock_delta: 1,
             date: today
           }
@@ -168,8 +174,8 @@ describe('Integrity closure: dated writes and audit coverage', () => {
     expect(deleted.status).toBe(200);
 
     const productUpdate = await request(app)
-      .put('/api/products/prod-integrity')
-      .send({ stock_quantity: 48 });
+      .put('/api/catalog-v2/skus/prod-integrity')
+      .send({ retail_price: 11 });
     expect(productUpdate.status).toBe(200);
 
     expect(auditCount('CUSTOMER_PAYMENT_RECORDED')).toBe(1);
@@ -177,7 +183,7 @@ describe('Integrity closure: dated writes and audit coverage', () => {
     expect(auditCount('INVENTORY_ADJUSTMENT_CREATED')).toBe(1);
     expect(auditCount('EXPENSE_CREATED')).toBe(1);
     expect(auditCount('EXPENSE_DELETED')).toBe(1);
-    expect(auditCount('PRODUCT_UPDATED')).toBe(1);
+    expect(auditCount('CATALOG_V2_SKU_UPDATED')).toBe(1);
   });
 
   it('writes audit entries for register and commercial-paper lifecycle actions', async () => {

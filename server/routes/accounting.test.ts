@@ -1,25 +1,28 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 describe('Inventory Adjustments & Accounting Ledger Module — Real HTTP Integration Tests', () => {
   beforeEach(() => {
     const db = resetTestDb();
 
-    // Seed raw material and product
+    // Seed raw material and product SKU
     db.prepare(`
       INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
       VALUES ('mat-labsa-acc', 'Sulfonic Acid LABSA', 'surfactant', 'kg', 100, 5.000, '2026-09-07', '2026-09-07')
     `).run();
 
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-acc', 'Detergent Family', 'Detergents', 'MANUFACTURED', '2026-09-07', '2026-09-07')
-    `).run();
-
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, cost_reference, retail_price, wholesale_price, created_at, updated_at)
-      VALUES ('prod-acc-1l', 'fam-acc', 'Lavender Floor Cleaner 1L', '1L', '619000777111', 50, 1.800, 3.000, 2.500, '2026-09-07', '2026-09-07')
-    `).run();
+    seedSku(db, {
+      skuId: 'prod-acc-1l',
+      productName: 'Lavender Floor Cleaner 1L',
+      variantLabel: '1L',
+      retailPrice: 3.0,
+      wholesalePrice: 2.5,
+      costReference: 1.8,
+      stockQty: 50,
+      stockCost: 1.8,
+      barcodes: [{ barcode: '619000777111', isPrimary: true }]
+    });
 
     // Seed open register session
     db.prepare(`
@@ -72,8 +75,7 @@ describe('Inventory Adjustments & Accounting Ledger Module — Real HTTP Integra
     expect(adjustRes.body.new_stock).toBe(48);
 
     const db = getDb();
-    const prod: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-acc-1l');
-    expect(prod.stock_quantity).toBe(48);
+    expect(skuStock(db, 'prod-acc-1l')).toBe(48);
 
     const listRes = await request(app).get('/api/inventory/adjustments?item_type=PRODUCT');
     expect(listRes.status).toBe(200);

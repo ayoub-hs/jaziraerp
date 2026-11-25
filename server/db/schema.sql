@@ -724,6 +724,7 @@ CREATE TABLE IF NOT EXISTS inventory_adjustments (
     item_type TEXT NOT NULL CHECK (item_type IN ('RAW_MATERIAL', 'PRODUCT')),
     material_id TEXT REFERENCES raw_materials(id),
     product_id TEXT REFERENCES products(id),
+    sku_id TEXT REFERENCES skus(id),
     quantity_delta REAL NOT NULL,
     reason TEXT NOT NULL,
     reversal_of_id TEXT REFERENCES inventory_adjustments(id),
@@ -731,7 +732,7 @@ CREATE TABLE IF NOT EXISTS inventory_adjustments (
     reversed_by TEXT,
     reversal_reason TEXT,
     created_at TEXT NOT NULL,
-    CHECK ((item_type = 'RAW_MATERIAL' AND material_id IS NOT NULL) OR (item_type = 'PRODUCT' AND product_id IS NOT NULL))
+    CHECK ((item_type = 'RAW_MATERIAL' AND material_id IS NOT NULL) OR (item_type = 'PRODUCT' AND (product_id IS NOT NULL OR sku_id IS NOT NULL)))
 );
 
 -- 12. Accounting & Cashflow Ledger

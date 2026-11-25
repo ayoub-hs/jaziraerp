@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
 import { backfillDocumentSnapshots } from './documentSnapshotBackfill.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 describe('document snapshot backfill', () => {
   beforeEach(() => {
@@ -12,10 +13,16 @@ describe('document snapshot backfill', () => {
       INSERT INTO customers (id, name, matricule_fiscal, address, phone, type, wallet_balance, created_at, updated_at)
       VALUES ('cust-backfill', 'Client Backfill', 'MF-BACK', 'Rue Backfill', '123', 'RETAIL', 0, ?, ?)
     `).run(now, now);
-    db.prepare(`
-      INSERT INTO products (id, name, size_label, barcode, stock_quantity, cost_reference, retail_price, wholesale_price, active, created_at, updated_at)
-      VALUES ('prod-backfill', 'Produit Backfill', '1L', '619000999001', 10, 5, 10, 8, 1, ?, ?)
-    `).run(now, now);
+    seedSku(db, {
+      skuId: 'prod-backfill',
+      productName: 'Produit Backfill',
+      variantLabel: '1L',
+      stockQty: 10,
+      stockCost: 5,
+      retailPrice: 10,
+      wholesalePrice: 8,
+      barcodes: [{ barcode: '619000999001', isPrimary: true }]
+    });
     db.prepare(`
       INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, status)
       VALUES ('ses-backfill', 'SES-BACK', 'Countertop', ?, 0, 'OPEN')
@@ -26,7 +33,7 @@ describe('document snapshot backfill', () => {
     const saleRes = await request(app).post('/api/sales').send({
       session_id: 'ses-backfill',
       customer_id: 'cust-backfill',
-      items: [{ product_id: 'prod-backfill', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'prod-backfill', quantity: 1, unit_price: 10 }],
       cash_paid: 10,
       cash_tendered: 10
     });

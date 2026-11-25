@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { recordStockMove } from '../server/services/stockLedgerService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -166,34 +167,7 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
       `).run(fi.id, fi.form, fi.mat, fi.qty);
     }
 
-    // 7. Product Families
-    const families = [
-      { id: 'fam-javel', name: 'Eau de Javel', cat: 'cat-detergents', type: 'MANUFACTURED', form: 'form-2' },
-      { id: 'fam-vaisselle', name: 'Liquide Vaisselle Super Dégraissant', cat: 'cat-detergents', type: 'MANUFACTURED', form: 'form-1' },
-      { id: 'fam-sol', name: 'Nettoyant Sols Parfumé Longue Durée', cat: 'cat-detergents', type: 'MANUFACTURED', form: 'form-3' },
-      { id: 'fam-lessive', name: 'Lessive Liquide Concentrée Textile', cat: 'cat-detergents', type: 'MANUFACTURED', form: null },
-      { id: 'fam-savon', name: 'Savon Liquide Douceur Mains', cat: 'cat-hygiene', type: 'MANUFACTURED', form: null },
-      { id: 'fam-gel-hydro', name: 'Gel Hydroalcoolique Désinfectant', cat: 'cat-hygiene', type: 'MANUFACTURED', form: null },
-      { id: 'fam-auto', name: 'Shampoing Auto Haute Mousse Lustrant', cat: 'cat-auto', type: 'MANUFACTURED', form: null },
-      { id: 'fam-vitres', name: 'Nettoyant Vitres Anti-Traces Brillance', cat: 'cat-detergents', type: 'MANUFACTURED', form: null },
-      { id: 'fam-wc', name: 'Gel Détartrant Surpuissant WC Action Choc', cat: 'cat-detergents', type: 'MANUFACTURED', form: null },
-      { id: 'fam-degraissant', name: 'Dégraissant Universel Cuisine Multi-Surfaces', cat: 'cat-detergents', type: 'MANUFACTURED', form: null },
-      { id: 'fam-resale', name: 'Articles & Accessoires de Nettoyage', cat: 'cat-resale-goods', type: 'RESALE', form: null },
-      { id: 'fam-stationery', name: 'Papeterie & Fournitures Scolaires', cat: 'cat-stationery', type: 'RESALE', form: null },
-    ];
-    for (const f of families) {
-      db.prepare(`
-        INSERT INTO product_families (id, name, category, type, formulation_id, active, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, 1, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-          name = excluded.name,
-          category = excluded.category,
-          type = excluded.type,
-          formulation_id = excluded.formulation_id,
-          active = 1,
-          updated_at = excluded.updated_at
-      `).run(f.id, f.name, f.cat, f.type, f.form, now, now);
-    }
+    // 7. Product models are created together with their SKUs below.
 
     // 8. Products (44 items)
     const products = [
@@ -243,27 +217,79 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
       { id: 'prod-44', fam: 'fam-stationery', name: 'Rame Papier A4 80g Extra Blanc 500 Feuilles', size: '500f', bar: '619100000044', stock: 80, low: 15, cost: 8.500, retail: 14.500, wholesale: 12.800, ct: null },
     ];
 
+    const familyById = new Map<string, { cat: string; type: string }>([
+      ['fam-javel', { cat: 'cat-detergents', type: 'MANUFACTURED' }],
+      ['fam-vaisselle', { cat: 'cat-detergents', type: 'MANUFACTURED' }],
+      ['fam-sol', { cat: 'cat-detergents', type: 'MANUFACTURED' }],
+      ['fam-lessive', { cat: 'cat-detergents', type: 'MANUFACTURED' }],
+      ['fam-savon', { cat: 'cat-hygiene', type: 'MANUFACTURED' }],
+      ['fam-gel-hydro', { cat: 'cat-hygiene', type: 'MANUFACTURED' }],
+      ['fam-auto', { cat: 'cat-auto', type: 'MANUFACTURED' }],
+      ['fam-vitres', { cat: 'cat-detergents', type: 'MANUFACTURED' }],
+      ['fam-wc', { cat: 'cat-detergents', type: 'MANUFACTURED' }],
+      ['fam-degraissant', { cat: 'cat-detergents', type: 'MANUFACTURED' }],
+      ['fam-resale', { cat: 'cat-resale-goods', type: 'RESALE' }],
+      ['fam-stationery', { cat: 'cat-stationery', type: 'RESALE' }]
+    ]);
+
     for (const p of products) {
+      const family = familyById.get(p.fam) || { cat: 'cat-detergents', type: 'RESALE' };
+      const itemType = 'SIMPLE';
+      const stockRole = family.type === 'MANUFACTURED' ? 'FINISHED' : 'GOODS';
       db.prepare(`
-        INSERT INTO products (
-          id, family_id, name, size_label, barcode, stock_quantity,
-          low_stock_threshold, cost_reference, retail_price, wholesale_price,
-          container_type_id, active, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        INSERT INTO products (id, name, category_id, item_type, stock_role, active, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, 1, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
-          family_id = excluded.family_id,
           name = excluded.name,
-          size_label = excluded.size_label,
-          barcode = excluded.barcode,
-          stock_quantity = excluded.stock_quantity,
-          low_stock_threshold = excluded.low_stock_threshold,
-          cost_reference = excluded.cost_reference,
-          retail_price = excluded.retail_price,
-          wholesale_price = excluded.wholesale_price,
-          container_type_id = excluded.container_type_id,
+          category_id = excluded.category_id,
+          item_type = excluded.item_type,
+          stock_role = excluded.stock_role,
           active = 1,
           updated_at = excluded.updated_at
-      `).run(p.id, p.fam, p.name, p.size, p.bar, p.stock, p.low, p.cost, p.retail, p.wholesale, p.ct, now, now);
+      `).run(p.id, p.name, family.cat, itemType, stockRole, now, now);
+
+      db.prepare(`
+        INSERT INTO skus (
+          id, product_id, code, name, variant_label, variant_key, base_uom,
+          quantity_precision, container_type_id, track_stock, is_sellable,
+          stock_policy, track_lots, min_stock, retail_price, wholesale_price,
+          cost_reference, active, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, 'default', 'pc', 0, ?, 1, 1, 'ALLOW_NEGATIVE', 0, ?, ?, ?, ?, 1, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          name = excluded.name,
+          variant_label = excluded.variant_label,
+          container_type_id = excluded.container_type_id,
+          min_stock = excluded.min_stock,
+          retail_price = excluded.retail_price,
+          wholesale_price = excluded.wholesale_price,
+          cost_reference = excluded.cost_reference,
+          active = 1,
+          updated_at = excluded.updated_at
+      `).run(p.id, p.id, p.bar || `SKU-${p.id}`, p.name, p.size, p.ct, p.low, p.retail, p.wholesale, p.cost, now, now);
+
+      db.prepare(`
+        INSERT INTO sku_uoms (id, sku_id, uom, factor_to_base, use_for_purchase, use_for_sale, retail_price_override, wholesale_price_override, created_at)
+        VALUES (?, ?, 'pc', 1, 0, 1, NULL, NULL, ?)
+        ON CONFLICT(id) DO UPDATE SET factor_to_base = 1
+      `).run(`uom-base-${p.id}`, p.id, now);
+
+      if (p.bar) {
+        db.prepare(`
+          INSERT INTO barcodes (id, sku_id, sku_uom_id, barcode, barcode_type, is_primary, created_at)
+          VALUES (?, ?, ?, ?, 'EAN', 1, ?)
+          ON CONFLICT(barcode) DO NOTHING
+        `).run(`bc-${p.id}`, p.id, `uom-base-${p.id}`, p.bar, now);
+      }
+
+      if (p.stock > 0) {
+        recordStockMove(db, {
+          skuId: p.id,
+          qtyBase: p.stock,
+          unitCost: p.cost,
+          moveType: 'OPENING',
+          idempotencyKey: `seed:opening:${p.id}`
+        });
+      }
     }
 
     // 9. Pack Sizes
@@ -275,15 +301,21 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
     ];
     for (const ps of packSizes) {
       db.prepare(`
-        INSERT INTO product_pack_sizes (id, product_id, pack_label, multiplier, price_override, barcode)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO sku_uoms (id, sku_id, uom, factor_to_base, use_for_purchase, use_for_sale, retail_price_override, wholesale_price_override, created_at)
+        VALUES (?, ?, ?, ?, 0, 1, ?, NULL, ?)
         ON CONFLICT(id) DO UPDATE SET
-          product_id = excluded.product_id,
-          pack_label = excluded.pack_label,
-          multiplier = excluded.multiplier,
-          price_override = excluded.price_override,
-          barcode = excluded.barcode
-      `).run(ps.id, ps.prod, ps.label, ps.mult, ps.price, ps.bar);
+          sku_id = excluded.sku_id,
+          uom = excluded.uom,
+          factor_to_base = excluded.factor_to_base,
+          retail_price_override = excluded.retail_price_override
+      `).run(ps.id, ps.prod, ps.label, ps.mult, ps.price, now);
+      if (ps.bar) {
+        db.prepare(`
+          INSERT INTO barcodes (id, sku_id, sku_uom_id, barcode, barcode_type, is_primary, created_at)
+          VALUES (?, ?, ?, ?, 'INTERNAL', 0, ?)
+          ON CONFLICT(barcode) DO NOTHING
+        `).run(`bc-${ps.id}`, ps.prod, ps.id, ps.bar, now);
+      }
     }
 
     // 10. Customers
@@ -427,7 +459,7 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
     `).run(now, now);
 
     db.prepare(`
-      INSERT INTO client_order_items (id, order_id, product_id, pack_size_id, container_type_id, ordered_quantity, pack_multiplier, unit_price_ttc, catalog_unit_price_snapshot, line_total_ttc, notes)
+      INSERT INTO client_order_items (id, order_id, sku_id, uom_id, container_type_id, ordered_quantity, pack_multiplier, unit_price_ttc, catalog_unit_price_snapshot, line_total_ttc, notes)
       VALUES
         ('oi-seed-001-1', 'ord-seed-001', 'prod-02', NULL, 'ct-1', 10, 1, 4.900, 4.900, 49.000, NULL),
         ('oi-seed-001-2', 'ord-seed-001', 'prod-07', NULL, 'ct-1', 5, 1, 8.200, 8.200, 41.000, NULL)
@@ -456,7 +488,7 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
     `).run(now, now);
 
     db.prepare(`
-      INSERT INTO client_order_items (id, order_id, product_id, pack_size_id, container_type_id, ordered_quantity, pack_multiplier, unit_price_ttc, catalog_unit_price_snapshot, line_total_ttc, notes)
+      INSERT INTO client_order_items (id, order_id, sku_id, uom_id, container_type_id, ordered_quantity, pack_multiplier, unit_price_ttc, catalog_unit_price_snapshot, line_total_ttc, notes)
       VALUES
         ('oi-seed-002-1', 'ord-seed-002', 'prod-01', 'pack-1-12', NULL, 2, 12, 26.000, 26.000, 52.000, '2 cartons de 12'),
         ('oi-seed-002-2', 'ord-seed-002', 'prod-05', 'pack-5-12', NULL, 1, 12, 35.000, 35.000, 35.000, '1 carton de 12')
@@ -485,7 +517,7 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
     `).run(now, now);
 
     db.prepare(`
-      INSERT INTO client_order_items (id, order_id, product_id, pack_size_id, container_type_id, ordered_quantity, pack_multiplier, unit_price_ttc, catalog_unit_price_snapshot, line_total_ttc, notes)
+      INSERT INTO client_order_items (id, order_id, sku_id, uom_id, container_type_id, ordered_quantity, pack_multiplier, unit_price_ttc, catalog_unit_price_snapshot, line_total_ttc, notes)
       VALUES
         ('oi-seed-003-1', 'ord-seed-003', 'prod-03', NULL, 'ct-2', 2, 1, 19.000, 19.000, 38.000, NULL),
         ('oi-seed-003-2', 'ord-seed-003', 'prod-08', NULL, 'ct-2', 1, 1, 29.500, 29.500, 29.500, NULL),
@@ -515,7 +547,7 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
     `).run(now, now);
 
     db.prepare(`
-      INSERT INTO client_order_items (id, order_id, product_id, pack_size_id, container_type_id, ordered_quantity, pack_multiplier, unit_price_ttc, catalog_unit_price_snapshot, line_total_ttc, notes)
+      INSERT INTO client_order_items (id, order_id, sku_id, uom_id, container_type_id, ordered_quantity, pack_multiplier, unit_price_ttc, catalog_unit_price_snapshot, line_total_ttc, notes)
       VALUES
         ('oi-seed-004-1', 'ord-seed-004', 'prod-05', NULL, NULL, 3, 1, 3.100, 3.100, 9.300, NULL),
         ('oi-seed-004-2', 'ord-seed-004', 'prod-09', NULL, NULL, 2, 1, 2.900, 2.900, 5.800, NULL),
@@ -540,7 +572,7 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
 
       db.prepare(`
         INSERT INTO sale_items (
-          id, sale_id, product_id, is_quick_add, quick_add_name, pack_size_id,
+          id, sale_id, sku_id, is_quick_add, quick_add_name, uom_id,
           pack_multiplier, quantity, quantity_refunded, base_stock_deducted,
           unit_price, catalog_unit_price, discount_amount, line_total
         ) VALUES 

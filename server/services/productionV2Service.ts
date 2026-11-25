@@ -3,6 +3,7 @@ import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { getSku } from './catalogV2Service.js';
 import { getSkuStock, recordStockMove } from './stockLedgerService.js';
+import { ensurePeriodOpen } from './fiscalPeriodService.js';
 
 export class ProductionV2Error extends Error {
   status: number;
@@ -76,7 +77,9 @@ export function getBom(db: any = getDb(), id: string) {
   return { ...bom, lines };
 }
 
-export function produce(db: any = getDb(), input: { bom_id: string; qty_planned: number; actor?: string }) {
+export function produce(db: any = getDb(), input: { bom_id: string; qty_planned: number; actor?: string; date?: string }) {
+  const date = input.date || new Date().toISOString();
+  ensurePeriodOpen(db, date);
   const bom: any = getBom(db, String(input.bom_id || ''));
   const planned = Number(input.qty_planned);
   if (!Number.isFinite(planned) || planned <= 0) throw new ProductionV2Error(400, 'Quantité à produire invalide.');

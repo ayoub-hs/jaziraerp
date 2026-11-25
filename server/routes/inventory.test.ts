@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01/02)', () => {
   beforeEach(() => {
@@ -11,15 +12,15 @@ describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01
       VALUES ('rm-salt', 'Industrial Salt', 'Chemicals', 'KG', 50.0, 1.200, 10.0, '2026-01-01', '2026-01-01')
     `).run();
 
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-soap', 'Soaps', 'Detergents', 'MANUFACTURED', '2026-01-01', '2026-01-01')
-    `).run();
-
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, stock_quantity, retail_price, wholesale_price, created_at, updated_at)
-      VALUES ('prod-soap-bar', 'fam-soap', 'Liquid Soap 500ml', '500ml', 25, 2.500, 2.000, '2026-01-01', '2026-01-01')
-    `).run();
+    seedSku(db, {
+      skuId: 'prod-soap-bar',
+      productName: 'Liquid Soap 500ml',
+      variantLabel: '500ml',
+      retailPrice: 2.5,
+      wholesalePrice: 2,
+      stockQty: 25,
+      stockCost: 1
+    });
   });
 
   describe('INV-01: Number.isFinite check on quantity_delta', () => {
@@ -83,7 +84,7 @@ describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01
         .post('/api/inventory/adjust')
         .send({
           item_type: 'PRODUCT',
-          product_id: 'prod-soap-bar',
+          sku_id: 'prod-soap-bar',
           quantity_delta: -2,
           reason: 'Broken bottle past midnight',
           date: tunisTimestamp

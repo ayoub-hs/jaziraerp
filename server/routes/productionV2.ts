@@ -2,10 +2,15 @@ import { Router, type Request, type Response } from 'express';
 import { getDb } from '../db/index.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { createBom, getBom, produce, ProductionV2Error } from '../services/productionV2Service.js';
+import { FiscalPeriodError } from '../services/fiscalPeriodService.js';
 
 export const productionV2Router = Router();
 
 function fail(res: Response, err: any): void {
+  if (err instanceof FiscalPeriodError) {
+    res.status(err.status).json({ error: err.message, code: err.code });
+    return;
+  }
   if (err instanceof ProductionV2Error) {
     res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
     return;
@@ -66,6 +71,47 @@ productionV2Router.get('/batches', (req: Request, res: Response) => {
   }
 });
 
+productionV2Router.post('/cost-preview', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const bom = getBom(db, String(req.body?.bom_id || ''));
+    const planned = Number(req.body?.qty_planned);
+    if (!Number.isFinite(planned) || planned <= 0) {
+      res.status(400).json({ error: 'Quantité à produire invalide.' });
+      return;
+    }
+    const batches = planned / Number(bom.output_qty);
+    let total = 0;
+    const lines = bom.lines.map((line: any) => {
+      const qty = Number(line.qty_base) * batches * (1 + Number(line.loss_pct || 0) / 100);
+      const level: any = db.prepare(
+        'SELECT COALESCE(SUM(qty), 0) AS qty, COALESCE(SUM(value), 0) AS value FROM stock_levels WHERE sku_id = ?'
+      ).get(line.component_sku_id);
+      const available = Number(level?.qty) || 0;
+      const unitCost = available > 0 ? (Number(level?.value) || 0) / available : 0;
+      const lineCost = Math.round(qty * unitCost * 1000) / 1000;
+      total = Math.round((total + lineCost) * 1000) / 1000;
+      return {
+        component_sku_id: line.component_sku_id,
+        code: line.code,
+        qty: Math.round(qty * 1000) / 1000,
+        unit_cost: Math.round(unitCost * 1000) / 1000,
+        line_cost: lineCost
+      };
+    });
+    res.json({
+      bom_id: bom.id,
+      output_sku_id: bom.output_sku_id,
+      qty_planned: planned,
+      input_cost: total,
+      unit_cost: Math.round((total / planned) * 1000) / 1000,
+      lines
+    });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
 productionV2Router.get('/batches/:id', (req: Request, res: Response) => {
   try {
     const db = getDb();
@@ -99,7 +145,8 @@ productionV2Router.post('/batches', (req: Request, res: Response) => {
     const order = produce(getDb(), {
       bom_id: req.body?.bom_id,
       qty_planned: req.body?.qty_planned,
-      actor: req.auth?.cashier_name
+      actor: req.auth?.cashier_name,
+      date: req.body?.date
     });
     writeAudit(getDb(), actorFromContext(req.auth), {
       action: 'PRODUCTION_ORDER_COMPLETED',

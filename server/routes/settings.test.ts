@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { app, request, resetTestDb, getDb, unauthenticatedRequest } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 import { cleanupOldSettings } from '../db/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -342,15 +343,16 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       VALUES ('ses-set-1', 'SES-SET-1', 'Countertop', '2026-10-04 08:00:00', 100.000, 100.000, 'OPEN')
     `).run();
 
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-s1', 'Fam 1', 'Cleaners', 'MANUFACTURED', '2026-10-04', '2026-10-04')
-    `).run();
-
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, created_at, updated_at)
-      VALUES ('prod-s1', 'fam-s1', 'Savon Main', '500ml', '6199990001', 50, 4.000, 3.500, '2026-10-04', '2026-10-04')
-    `).run();
+    seedSku(db, {
+      skuId: 'prod-s1',
+      productName: 'Savon Main',
+      variantLabel: '500ml',
+      retailPrice: 4,
+      wholesalePrice: 3.5,
+      stockQty: 50,
+      stockCost: 2,
+      barcodes: [{ barcode: '6199990001', isPrimary: true }]
+    });
 
     // Create sale
     const saleRes = await request(app)
@@ -358,7 +360,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       .send({
         session_id: 'ses-set-1',
         items: [
-          { product_id: 'prod-s1', quantity: 1, unit_price: 4.000 }
+          { sku_id: 'prod-s1', quantity: 1, unit_price: 4.000 }
         ],
         cash_paid: 4.000
       });

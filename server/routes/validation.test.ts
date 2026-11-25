@@ -15,58 +15,40 @@ describe('Numeric validation and error handling (F9)', () => {
 
   beforeEach(async () => {
     resetTestDb();
-    const fam = await request(app).post('/api/products/families').send({
-      name: 'Validation Family',
-      category: 'Detergents',
-      type: 'MANUFACTURED'
-    });
-    const form = await request(app).post('/api/formulations').send({
-      name: 'Validation Recipe',
-      base_yield_quantity: 100,
-      base_yield_unit: 'L',
-      items: []
-    });
-    await request(app).put(`/api/products/families/${fam.body.id}`).send({
-      formulation_id: form.body.id
-    });
-    const prod = await request(app).post('/api/products').send({
-      family_id: fam.body.id,
+    const product = await request(app).post('/api/catalog-v2/products').send({
       name: 'Validation Dish Soap 1L',
-      size_volume: 1,
-      retail_price: 10,
-      wholesale_price: 8,
-      stock_quantity: 50
+      item_type: 'SIMPLE',
+      stock_role: 'FINISHED',
+      skus: [{ code: 'SKU-VALIDATION', base_uom: 'L', retail_price: 10, wholesale_price: 8, cost_reference: 5 }]
     });
-    const cust = await request(app).post('/api/customers').send({
-      name: 'Validation Customer',
-      type: 'RETAIL'
-    });
-    const sup = await request(app).post('/api/suppliers').send({
-      name: 'Validation Supplier'
-    });
-    const mat = await request(app).post('/api/materials').send({
+    expect(product.status).toBe(201);
+    const material = await request(app).post('/api/catalog-v2/products').send({
       name: 'Validation Material',
-      category: 'Chemical',
-      unit: 'kg',
-      latest_purchase_cost: 5
+      item_type: 'SIMPLE',
+      stock_role: 'RAW_MATERIAL',
+      skus: [{ code: 'SKU-VAL-MAT', base_uom: 'kg', is_sellable: false, cost_reference: 5, retail_price: 0 }]
     });
+    expect(material.status).toBe(201);
+    const bom = await request(app).post('/api/production/boms').send({
+      output_sku_id: product.body.skus[0].id,
+      output_qty: 1,
+      lines: [{ component_sku_id: material.body.skus[0].id, qty_base: 1 }]
+    });
+    expect(bom.status).toBe(201);
+    const cust = await request(app).post('/api/customers').send({ name: 'Validation Customer', type: 'RETAIL' });
+    const sup = await request(app).post('/api/suppliers').send({ name: 'Validation Supplier' });
     const ctype = await request(app).post('/api/containers/types').send({
-      name: 'Validation Bidon 5L',
-      capacity_liters: 5,
-      stock_quantity: 20
+      name: 'Validation Bidon 5L', capacity_liters: 5, stock_quantity: 20
     });
-    const sess = await request(app).post('/api/register/open').send({
-      counter_name: 'Validation Counter',
-      opening_cash: 100
-    });
+    const sess = await request(app).post('/api/register/open').send({ counter_name: 'Validation Counter', opening_cash: 100 });
 
     seed = {
-      familyId: fam.body.id,
-      formulationId: form.body.id,
-      productId: prod.body.id,
+      familyId: product.body.id,
+      formulationId: bom.body.id,
+      productId: product.body.skus[0].id,
       customerId: cust.body.id,
       supplierId: sup.body.id,
-      materialId: mat.body.id,
+      materialId: material.body.skus[0].id,
       containerTypeId: ctype.body.id,
       sessionId: sess.body.id
     };
@@ -78,8 +60,8 @@ describe('Numeric validation and error handling (F9)', () => {
       supplier_id: seed.supplierId,
       items: [
         {
-          item_type: 'RAW_MATERIAL',
-          material_id: seed.materialId,
+          item_type: 'RESALE_PRODUCT',
+          sku_id: seed.materialId,
           quantity: 'abc',
           unit_cost: 10
         }
@@ -93,13 +75,12 @@ describe('Numeric validation and error handling (F9)', () => {
   // Row 2: Production units_produced: "abc"
   it('rejects production batch with units_produced "abc" with 400 and French message', async () => {
     const res = await request(app).post('/api/production/batches').send({
-      formulation_id: seed.formulationId,
-      target_product_id: seed.productId,
-      units_produced: 'abc'
+      bom_id: seed.formulationId,
+      qty_planned: 'abc'
     });
     expect(res.status).toBe(400);
     expect(res.body.error).not.toMatch(/NOT NULL|constraint failed|SQLITE/i);
-    expect(res.body.error).toMatch(/unités|valide|positif/i);
+    expect(res.body.error).toMatch(/quantité|valide|positif/i);
   });
 
   // Row 3: Cash movement amount: "abc"
@@ -149,39 +130,37 @@ describe('Numeric validation and error handling (F9)', () => {
 
   // Row 7: Product retail_price: "abc"
   it('rejects product creation with non-numeric retail_price "abc" with 400', async () => {
-    const res = await request(app).post('/api/products').send({
-      family_id: seed.familyId,
+    const res = await request(app).post('/api/catalog-v2/products').send({
       name: 'Invalid Price Product',
-      retail_price: 'abc',
-      wholesale_price: 5
+      item_type: 'SIMPLE',
+      skus: [{ code: 'SKU-INVALID-PRICE', retail_price: 'abc', wholesale_price: 5 }]
     });
     expect(res.status).toBe(400);
     expect(res.body.error).not.toMatch(/NOT NULL|constraint failed|SQLITE/i);
-    expect(res.body.error).toMatch(/prix|valide|positif/i);
+    expect(res.body.error).toMatch(/retail_price|prix|valide|positif/i);
   });
 
   // Row 8: Product retail_price: -5, wholesale_price: -2
   it('rejects product with negative retail or wholesale price with 400', async () => {
-    const res = await request(app).post('/api/products').send({
-      family_id: seed.familyId,
+    const res = await request(app).post('/api/catalog-v2/products').send({
       name: 'Negative Price Product',
-      retail_price: -5,
-      wholesale_price: -2
+      item_type: 'SIMPLE',
+      skus: [{ code: 'SKU-NEG-PRICE', retail_price: -5, wholesale_price: -2 }]
     });
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/prix.*positif|positif ou nul/i);
+    expect(res.body.error).toMatch(/retail_price.*positif|prix.*positif|positif/i);
   });
 
   // Row 9: Material latest_purchase_cost: -5
   it('rejects raw material with negative latest_purchase_cost with 400', async () => {
-    const res = await request(app).post('/api/materials').send({
+    const res = await request(app).post('/api/catalog-v2/products').send({
       name: 'Negative Cost Material',
-      category: 'Chemical',
-      unit: 'kg',
-      latest_purchase_cost: -5
+      item_type: 'SIMPLE',
+      stock_role: 'RAW_MATERIAL',
+      skus: [{ code: 'SKU-NEG-COST', base_uom: 'kg', cost_reference: -5, retail_price: 0 }]
     });
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/coût.*positif|positif ou nul/i);
+    expect(res.body.error).toMatch(/cost_reference.*positif|coût.*positif|positif/i);
   });
 
   // Row 10: Register open opening_cash: -50

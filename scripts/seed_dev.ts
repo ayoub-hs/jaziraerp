@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { getInstallSalt, hashSecret } from '../server/routes/auth.js';
 import { hashPin } from '../server/services/cashierPin.js';
+import { recordStockMove } from '../server/services/stockLedgerService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -97,31 +98,7 @@ export function seedDevDatabase(targetDbPath?: string) {
     `).run(ct.id, ct.name, ct.capacity, ct.stock, now);
   }
 
-  // Product Families
-  const families = [
-    { id: 'fam-javel', name: 'Eau de Javel', cat: 'cat-detergents', type: 'MANUFACTURED' },
-    { id: 'fam-vaisselle', name: 'Liquide Vaisselle Super Dégraissant', cat: 'cat-detergents', type: 'MANUFACTURED' },
-    { id: 'fam-sol', name: 'Nettoyant Sols Parfumé Longue Durée', cat: 'cat-detergents', type: 'MANUFACTURED' },
-    { id: 'fam-lessive', name: 'Lessive Liquide Concentrée Textile', cat: 'cat-detergents', type: 'MANUFACTURED' },
-    { id: 'fam-savon', name: 'Savon Liquide Douceur Mains', cat: 'cat-hygiene', type: 'MANUFACTURED' },
-    { id: 'fam-gel-hydro', name: 'Gel Hydroalcoolique Désinfectant', cat: 'cat-hygiene', type: 'MANUFACTURED' },
-    { id: 'fam-auto', name: 'Shampoing Auto Haute Mousse Lustrant', cat: 'cat-auto', type: 'MANUFACTURED' },
-    { id: 'fam-vitres', name: 'Nettoyant Vitres Anti-Traces Brillance', cat: 'cat-detergents', type: 'MANUFACTURED' },
-    { id: 'fam-wc', name: 'Gel Détartrant Surpuissant WC Action Choc', cat: 'cat-detergents', type: 'MANUFACTURED' },
-    { id: 'fam-degraissant', name: 'Dégraissant Universel Cuisine Multi-Surfaces', cat: 'cat-detergents', type: 'MANUFACTURED' },
-  ];
-  for (const f of families) {
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, active, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 1, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        name = excluded.name,
-        category = excluded.category,
-        type = excluded.type,
-        active = excluded.active,
-        updated_at = excluded.updated_at
-    `).run(f.id, f.name, f.cat, f.type, now, now);
-  }
+  // Product models are created with their SKUs below.
 
   // 40 Realistic Products
   const productList = [
@@ -167,40 +144,95 @@ export function seedDevDatabase(targetDbPath?: string) {
     { id: 'prod-40', fam: 'fam-auto', name: 'Dégoudronnant Rapide Sécurité Carrosserie Spray 500ml', size: '500ml', bar: '619100000040', stock: 0, low: 10, cost: 3.400, retail: 7.000, wholesale: 5.900, ct: null },
   ];
 
+  const categoryByFamily: Record<string, string> = {
+    'fam-javel': 'cat-detergents',
+    'fam-vaisselle': 'cat-detergents',
+    'fam-sol': 'cat-detergents',
+    'fam-lessive': 'cat-detergents',
+    'fam-savon': 'cat-hygiene',
+    'fam-gel-hydro': 'cat-hygiene',
+    'fam-auto': 'cat-auto',
+    'fam-vitres': 'cat-detergents',
+    'fam-wc': 'cat-detergents',
+    'fam-degraissant': 'cat-detergents'
+  };
   for (const p of productList) {
     db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price, container_type_id, active, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      INSERT INTO products (id, name, category_id, item_type, stock_role, active, created_at, updated_at)
+      VALUES (?, ?, ?, 'SIMPLE', 'FINISHED', 1, ?, ?)
       ON CONFLICT(id) DO UPDATE SET
-        family_id = excluded.family_id,
         name = excluded.name,
-        size_label = excluded.size_label,
-        barcode = excluded.barcode,
-        stock_quantity = excluded.stock_quantity,
-        low_stock_threshold = excluded.low_stock_threshold,
-        cost_reference = excluded.cost_reference,
-        retail_price = excluded.retail_price,
-        wholesale_price = excluded.wholesale_price,
-        container_type_id = excluded.container_type_id,
+        category_id = excluded.category_id,
         active = 1,
         updated_at = excluded.updated_at
-    `).run(p.id, p.fam, p.name, p.size, p.bar, p.stock, p.low, p.cost, p.retail, p.wholesale, p.ct, now, now);
+    `).run(p.id, p.name, categoryByFamily[p.fam] || 'cat-detergents', now, now);
+
+    db.prepare(`
+      INSERT INTO skus (
+        id, product_id, code, name, variant_label, variant_key, base_uom,
+        quantity_precision, container_type_id, track_stock, is_sellable,
+        stock_policy, track_lots, min_stock, retail_price, wholesale_price,
+        cost_reference, active, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, 'default', 'pc', 0, ?, 1, 1, 'ALLOW_NEGATIVE', 0, ?, ?, ?, ?, 1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        name = excluded.name,
+        variant_label = excluded.variant_label,
+        container_type_id = excluded.container_type_id,
+        min_stock = excluded.min_stock,
+        retail_price = excluded.retail_price,
+        wholesale_price = excluded.wholesale_price,
+        cost_reference = excluded.cost_reference,
+        active = 1,
+        updated_at = excluded.updated_at
+    `).run(p.id, p.id, p.bar || `SKU-${p.id}`, p.name, p.size, p.ct, p.low, p.retail, p.wholesale, p.cost, now, now);
+
+    db.prepare(`
+      INSERT INTO sku_uoms (id, sku_id, uom, factor_to_base, use_for_purchase, use_for_sale, retail_price_override, wholesale_price_override, created_at)
+      VALUES (?, ?, 'pc', 1, 0, 1, NULL, NULL, ?)
+      ON CONFLICT(id) DO UPDATE SET factor_to_base = 1
+    `).run(`uom-base-${p.id}`, p.id, now);
+
+    if (p.bar) {
+      db.prepare(`
+        INSERT INTO barcodes (id, sku_id, sku_uom_id, barcode, barcode_type, is_primary, created_at)
+        VALUES (?, ?, ?, ?, 'EAN', 1, ?)
+        ON CONFLICT(barcode) DO NOTHING
+      `).run(`bc-${p.id}`, p.id, `uom-base-${p.id}`, p.bar, now);
+    }
+
+    if (p.stock > 0) {
+      recordStockMove(db, {
+        skuId: p.id,
+        qtyBase: p.stock,
+        unitCost: p.cost,
+        moveType: 'OPENING',
+        idempotencyKey: `seed-dev:opening:${p.id}`
+      });
+    }
   }
 
-  // Pack sizes
-  db.prepare(`
-    INSERT INTO product_pack_sizes (id, product_id, pack_label, multiplier, price_override, barcode)
-    VALUES 
-      ('pack-1-6', 'prod-01', 'Carton de 6 bouteilles', 6, 13.500, '619100000001-6'),
-      ('pack-1-12', 'prod-01', 'Carton de 12 bouteilles', 12, 26.000, '619100000001-12'),
-      ('pack-5-12', 'prod-05', 'Carton de 12 bidons 1L', 12, 35.000, '619100000005-12')
-    ON CONFLICT(id) DO UPDATE SET
-      product_id = excluded.product_id,
-      pack_label = excluded.pack_label,
-      multiplier = excluded.multiplier,
-      price_override = excluded.price_override,
-      barcode = excluded.barcode
-  `).run();
+  // Pack UoMs
+  const packs = [
+    { id: 'pack-1-6', sku: 'prod-01', label: 'Carton de 6 bouteilles', mult: 6, price: 13.5, bar: '619100000001-6' },
+    { id: 'pack-1-12', sku: 'prod-01', label: 'Carton de 12 bouteilles', mult: 12, price: 26.0, bar: '619100000001-12' },
+    { id: 'pack-5-12', sku: 'prod-05', label: 'Carton de 12 bidons 1L', mult: 12, price: 35.0, bar: '619100000005-12' }
+  ];
+  for (const ps of packs) {
+    db.prepare(`
+      INSERT INTO sku_uoms (id, sku_id, uom, factor_to_base, use_for_purchase, use_for_sale, retail_price_override, wholesale_price_override, created_at)
+      VALUES (?, ?, ?, ?, 0, 1, ?, NULL, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        sku_id = excluded.sku_id,
+        uom = excluded.uom,
+        factor_to_base = excluded.factor_to_base,
+        retail_price_override = excluded.retail_price_override
+    `).run(ps.id, ps.sku, ps.label, ps.mult, ps.price, now);
+    db.prepare(`
+      INSERT INTO barcodes (id, sku_id, sku_uom_id, barcode, barcode_type, is_primary, created_at)
+      VALUES (?, ?, ?, ?, 'INTERNAL', 0, ?)
+      ON CONFLICT(barcode) DO NOTHING
+    `).run(`bc-${ps.id}`, ps.sku, ps.id, ps.bar, now);
+  }
 
   // Customers
   const customersList = [
@@ -389,7 +421,7 @@ export function seedDevDatabase(targetDbPath?: string) {
 
   // Sale items
   db.prepare(`
-    INSERT INTO sale_items (id, sale_id, product_id, is_quick_add, quick_add_name, pack_size_id, pack_multiplier, quantity, quantity_refunded, base_stock_deducted, unit_price, catalog_unit_price, discount_amount, line_total)
+    INSERT INTO sale_items (id, sale_id, sku_id, is_quick_add, quick_add_name, uom_id, pack_multiplier, quantity, quantity_refunded, base_stock_deducted, unit_price, catalog_unit_price, discount_amount, line_total)
     VALUES 
       ('si-1', 'sale-1', 'prod-01', 0, NULL, NULL, 1, 5, 0, 5, 2.400, 2.400, 0, 12.000),
       ('si-2', 'sale-1', 'prod-02', 0, NULL, NULL, 1, 10, 0, 10, 5.800, 5.800, 0, 58.000),
@@ -398,7 +430,7 @@ export function seedDevDatabase(targetDbPath?: string) {
       ('si-5', 'sale-4', 'prod-09', 0, NULL, NULL, 1, 10, 0, 10, 2.900, 2.900, 0, 29.000)
     ON CONFLICT(id) DO UPDATE SET
       sale_id = excluded.sale_id,
-      product_id = excluded.product_id,
+      sku_id = excluded.sku_id,
       quantity = excluded.quantity,
       unit_price = excluded.unit_price,
       line_total = excluded.line_total

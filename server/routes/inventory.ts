@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb } from '../db/index.js';
+import { getSkuStock, recordStockMove } from '../services/stockLedgerService.js';
 import { round3 } from '../utils/money.js';
 import { tunisDayRangeUTC, isFilterDay, businessDateISO } from '../utils/businessDate.js';
 import { requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
@@ -60,85 +61,54 @@ inventoryRouter.get('/movements', (req: Request, res: Response) => {
 
   const query = `
     SELECT * FROM (
-      SELECT ia.id, ia.date, 'ADJUSTMENT' AS source, ia.item_type,
-             COALESCE(ia.material_id, ia.product_id) AS item_id,
-             COALESCE(rm.name, p.name) AS item_name,
-             ia.quantity_delta AS quantity_delta,
-             ia.reason AS reference,
-             COALESCE(rm.unit, p.size_label) AS unit
+      SELECT sm.id, sm.created_at AS date,
+             CASE sm.move_type
+               WHEN 'SALE' THEN 'SALE'
+               WHEN 'REFUND' THEN 'REFUND'
+               WHEN 'PURCHASE' THEN 'PURCHASE'
+               WHEN 'PURCHASE_RETURN' THEN 'PURCHASE_RETURN'
+               WHEN 'PRODUCTION_CONSUME' THEN 'PRODUCTION_CONSUMPTION'
+               WHEN 'PRODUCTION_OUTPUT' THEN 'PRODUCTION_OUTPUT'
+               ELSE 'ADJUSTMENT'
+             END AS source,
+             'PRODUCT' AS item_type,
+             sm.sku_id AS item_id,
+             sk.name AS item_name,
+             sm.qty_base AS quantity_delta,
+             COALESCE(s.receipt_number, r.refund_number, pur.purchase_number, pr.return_number, sm.move_type) AS reference,
+             sk.base_uom AS unit
+      FROM stock_moves sm
+      JOIN skus sk ON sk.id = sm.sku_id
+      LEFT JOIN sales s ON sm.move_type = 'SALE' AND s.id = sm.source_id
+      LEFT JOIN refunds r ON sm.move_type = 'REFUND' AND r.id = sm.source_id
+      LEFT JOIN purchases pur ON sm.move_type = 'PURCHASE' AND pur.id = sm.source_id
+      LEFT JOIN purchase_returns pr ON sm.move_type = 'PURCHASE_RETURN' AND pr.id = sm.source_id
+
+      UNION ALL
+
+      SELECT ia.id, ia.date, 'ADJUSTMENT', 'RAW_MATERIAL', ia.material_id,
+             rm.name, ia.quantity_delta, ia.reason, rm.unit
       FROM inventory_adjustments ia
       LEFT JOIN raw_materials rm ON ia.material_id = rm.id
-      LEFT JOIN products p ON ia.product_id = p.id
+      WHERE ia.material_id IS NOT NULL
 
       UNION ALL
 
-      SELECT pi.id, pur.date, 'PURCHASE',
-             CASE WHEN pi.item_type = 'RESALE_PRODUCT' THEN 'PRODUCT' ELSE pi.item_type END,
-             COALESCE(pi.material_id, pi.product_id),
-             COALESCE(rm2.name, p2.name),
-             pi.quantity,
-             pur.purchase_number,
-             COALESCE(rm2.unit, p2.size_label)
+      SELECT pi.id, pur2.date, 'PURCHASE', 'RAW_MATERIAL', pi.material_id,
+             rm2.name, pi.quantity, pur2.purchase_number, rm2.unit
       FROM purchase_items pi
-      JOIN purchases pur ON pur.id = pi.purchase_id
+      JOIN purchases pur2 ON pur2.id = pi.purchase_id
       LEFT JOIN raw_materials rm2 ON pi.material_id = rm2.id
-      LEFT JOIN products p2 ON pi.product_id = p2.id
+      WHERE pi.material_id IS NOT NULL
 
       UNION ALL
 
-      SELECT pbmc.id, pb.date, 'PRODUCTION_CONSUMPTION', 'RAW_MATERIAL',
-             pbmc.material_id, rm3.name,
-             -pbmc.quantity_consumed,
-             pb.batch_number, rm3.unit
-      FROM production_batch_materials_consumed pbmc
-      JOIN production_batches pb ON pb.id = pbmc.batch_id
-      LEFT JOIN raw_materials rm3 ON rm3.id = pbmc.material_id
-
-      UNION ALL
-
-      SELECT pb.id || '-OUT', pb.date, 'PRODUCTION_OUTPUT', 'PRODUCT',
-             pb.target_product_id, p3.name,
-             pb.units_produced,
-             pb.batch_number, p3.size_label
-      FROM production_batches pb
-      LEFT JOIN products p3 ON p3.id = pb.target_product_id
-
-      UNION ALL
-
-      SELECT si.id, s.date, 'SALE', 'PRODUCT',
-             si.product_id, p4.name,
-             -si.base_stock_deducted,
-             s.receipt_number, p4.size_label
-      FROM sale_items si
-      JOIN sales s ON s.id = si.sale_id
-      LEFT JOIN products p4 ON p4.id = si.product_id
-      WHERE si.base_stock_deducted > 0
-
-      UNION ALL
-
-      SELECT ri.id, r.date, 'REFUND', 'PRODUCT',
-             si2.product_id, p5.name,
-             ri.quantity_refunded * COALESCE(si2.pack_multiplier, 1),
-             r.refund_number, p5.size_label
-      FROM refund_items ri
-      JOIN refunds r ON r.id = ri.refund_id
-      JOIN sale_items si2 ON si2.id = ri.sale_item_id
-      LEFT JOIN products p5 ON p5.id = si2.product_id
-      WHERE si2.base_stock_deducted > 0
-
-      UNION ALL
-
-      SELECT pri.id, pr.date, 'PURCHASE_RETURN',
-             CASE WHEN pri.item_type = 'RESALE_PRODUCT' THEN 'PRODUCT' ELSE pri.item_type END,
-             COALESCE(pri.material_id, pri.product_id),
-             COALESCE(rm6.name, p6.name),
-             -pri.quantity_returned,
-             pr.return_number,
-             COALESCE(rm6.unit, p6.size_label)
+      SELECT pri.id, pr2.date, 'PURCHASE_RETURN', 'RAW_MATERIAL', pri.material_id,
+             rm3.name, -pri.quantity_returned, pr2.return_number, rm3.unit
       FROM purchase_return_items pri
-      JOIN purchase_returns pr ON pr.id = pri.return_id
-      LEFT JOIN raw_materials rm6 ON pri.material_id = rm6.id
-      LEFT JOIN products p6 ON pri.product_id = p6.id
+      JOIN purchase_returns pr2 ON pr2.id = pri.return_id
+      LEFT JOIN raw_materials rm3 ON pri.material_id = rm3.id
+      WHERE pri.material_id IS NOT NULL
     ) mov
     ${where}
     ORDER BY mov.date DESC
@@ -160,13 +130,14 @@ inventoryRouter.get('/adjustments', (req: Request, res: Response) => {
 
   let query = `
     SELECT ia.*,
-      COALESCE(rm.name, p.name) as item_name,
-      COALESCE(rm.category, pf.category) as category,
-      COALESCE(rm.unit, p.size_label) as unit_or_size
+      COALESCE(rm.name, sk.name, p.name) as item_name,
+      COALESCE(rm.category, c.name) as category,
+      COALESCE(rm.unit, sk.base_uom) as unit_or_size
     FROM inventory_adjustments ia
     LEFT JOIN raw_materials rm ON ia.material_id = rm.id
-    LEFT JOIN products p ON ia.product_id = p.id
-    LEFT JOIN product_families pf ON p.family_id = pf.id
+    LEFT JOIN skus sk ON ia.sku_id = sk.id
+    LEFT JOIN products p ON p.id = sk.product_id
+    LEFT JOIN categories c ON c.id = p.category_id
     WHERE 1=1
   `;
   const params: any[] = [];
@@ -206,7 +177,7 @@ const handleAdjust = (req: Request, res: Response) => {
     date = new Date().toISOString()
   } = req.body;
 
-  const itemId = item_id || material_id || product_id;
+  const itemId = item_id || material_id || product_id || req.body.sku_id;
 
   if (!item_type || !itemId || quantity_delta === undefined || !reason) {
     res.status(400).json({ error: 'item_type, item_id (or material_id/product_id), quantity_delta, and reason are required' });
@@ -274,25 +245,26 @@ const handleAdjust = (req: Request, res: Response) => {
       const refreshed: any = db.prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get(itemId);
       updatedStock = refreshed.stock_quantity;
     } else {
-      const product: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(itemId);
-      if (!product) {
+      const sku: any = db.prepare('SELECT id FROM skus WHERE id = ?').get(itemId);
+      if (!sku) {
         throw new Error(`Product SKU not found: ${itemId}`);
       }
 
-      db.prepare(`
-        UPDATE products
-        SET stock_quantity = stock_quantity + ?,
-            updated_at = ?
-        WHERE id = ?
-      `).run(delta, now, itemId);
+      recordStockMove(db, {
+        skuId: itemId,
+        qtyBase: delta,
+        moveType: 'ADJUSTMENT',
+        sourceType: 'INVENTORY_ADJUSTMENT',
+        sourceId: adjustmentId,
+        idempotencyKey: `adjustment:${adjustmentId}`
+      });
 
       db.prepare(`
-        INSERT INTO inventory_adjustments (id, date, item_type, material_id, product_id, quantity_delta, reason, created_at)
-        VALUES (?, ?, 'PRODUCT', NULL, ?, ?, ?, ?)
+        INSERT INTO inventory_adjustments (id, date, item_type, material_id, product_id, sku_id, quantity_delta, reason, created_at)
+        VALUES (?, ?, 'PRODUCT', NULL, NULL, ?, ?, ?, ?)
       `).run(adjustmentId, validDate, itemId, delta, reason.trim(), now);
 
-      const refreshed: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(itemId);
-      updatedStock = refreshed.stock_quantity;
+      updatedStock = getSkuStock(db, itemId);
     }
   });
 
@@ -380,26 +352,29 @@ inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
             updated_at = ?
         WHERE id = ?
       `).run(reversalDelta, now, adj.material_id);
-    } else if (adj.item_type === 'PRODUCT' && adj.product_id) {
-      db.prepare(`
-        UPDATE products
-        SET stock_quantity = stock_quantity + ?,
-            updated_at = ?
-        WHERE id = ?
-      `).run(reversalDelta, now, adj.product_id);
+    } else if (adj.item_type === 'PRODUCT' && (adj.sku_id || adj.product_id)) {
+      recordStockMove(db, {
+        skuId: adj.sku_id || adj.product_id,
+        qtyBase: reversalDelta,
+        moveType: 'ADJUSTMENT_REVERSAL',
+        sourceType: 'INVENTORY_ADJUSTMENT',
+        sourceId: reversalId,
+        idempotencyKey: `adjustment-reversal:${reversalId}`
+      });
     }
 
     db.prepare(`
       INSERT INTO inventory_adjustments (
-        id, date, item_type, material_id, product_id, quantity_delta, reason,
+        id, date, item_type, material_id, product_id, sku_id, quantity_delta, reason,
         reversal_of_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       reversalId,
       reversalDate,
       adj.item_type,
       adj.material_id,
       adj.product_id,
+      adj.sku_id,
       reversalDelta,
       `[ANNULATION] ${reason}`,
       adj.id,

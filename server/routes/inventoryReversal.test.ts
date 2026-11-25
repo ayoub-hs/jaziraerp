@@ -1,17 +1,18 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 async function createProduct(stock: number): Promise<string> {
-  const res = await request(app).post('/api/products').send({
-    name: 'Produit Journal',
-    category: 'Divers',
-    type: 'RESALE',
-    stock_quantity: stock,
-    retail_price: 10,
-    wholesale_price: 8
+  const id = `sku-journal-${stock}-${Math.random().toString(36).slice(2, 6)}`;
+  seedSku(getDb(), {
+    skuId: id,
+    productName: 'Produit Journal',
+    retailPrice: 10,
+    wholesalePrice: 8,
+    stockQty: stock,
+    stockCost: 5
   });
-  expect(res.status).toBe(201);
-  return res.body.id as string;
+  return id;
 }
 
 describe('inventory adjustment reversal journal', () => {
@@ -36,8 +37,7 @@ describe('inventory adjustment reversal journal', () => {
     expect(reversal.status).toBe(200);
     expect(reversal.body.reversal_id).toBeTruthy();
 
-    const product: any = getDb().prepare('SELECT stock_quantity FROM products WHERE id = ?').get(productId);
-    expect(product.stock_quantity).toBe(10);
+    expect(skuStock(getDb(), productId)).toBe(10);
 
     const original: any = getDb()
       .prepare('SELECT quantity_delta, reason, reversed_at, reversed_by, reversal_reason FROM inventory_adjustments WHERE id = ?')
@@ -86,7 +86,6 @@ describe('inventory adjustment reversal journal', () => {
     expect(reverseReverse.status).toBe(400);
     expect(reverseReverse.body.error).toMatch(/annulation ne peut pas/i);
 
-    const product: any = getDb().prepare('SELECT stock_quantity FROM products WHERE id = ?').get(productId);
-    expect(product.stock_quantity).toBe(5);
+    expect(skuStock(getDb(), productId)).toBe(5);
   });
 });

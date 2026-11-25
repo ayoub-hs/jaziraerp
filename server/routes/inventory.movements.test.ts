@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 /**
  * Phase 5 hardening (docs/audit-2026-11-15/50_STOCK.md):
@@ -7,18 +8,23 @@ import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
  */
 
 async function seedCatalog() {
-  const fam = await request(app).post('/api/products/families').send({ name: 'Fam', category: 'C', type: 'RESALE' });
-  const prod = await request(app).post('/api/products').send({
-    family_id: fam.body.id, name: 'P', stock_quantity: 100, retail_price: 10, wholesale_price: 8
+  seedSku(getDb(), {
+    skuId: 'sku-inv-product',
+    productName: 'P',
+    retailPrice: 10,
+    wholesalePrice: 8,
+    stockQty: 100,
+    stockCost: 5
   });
-  const mat = await request(app).post('/api/materials').send({
-    name: 'M', category: 'surfactant', unit: 'kg', stock_quantity: 50, latest_purchase_cost: 5
-  });
+  getDb().prepare(`
+    INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
+    VALUES ('mat-inv-product', 'M', 'surfactant', 'kg', 50, 5, '2026-01-01', '2026-01-01')
+  `).run();
   const sup = await request(app).post('/api/suppliers').send({ name: 'S' });
   const session = await request(app).post('/api/register/open').send({ counter_name: 'Countertop', opening_cash: 0 });
   return {
-    productId: prod.body.id as string,
-    materialId: mat.body.id as string,
+    productId: 'sku-inv-product',
+    materialId: 'mat-inv-product',
     supplierId: sup.body.id as string,
     sessionId: session.body.id as string
   };
@@ -34,7 +40,7 @@ describe('Stock movement ledger and bounds (Phase 5)', () => {
 
     const sale = await request(app).post('/api/sales').send({
       session_id: sessionId,
-      items: [{ product_id: productId, quantity: 3, unit_price: 10 }],
+      items: [{ sku_id: productId, quantity: 3, unit_price: 10 }],
       cash_paid: 30,
       cash_tendered: 30
     });
@@ -50,7 +56,7 @@ describe('Stock movement ledger and bounds (Phase 5)', () => {
       supplier_id: supplierId,
       payment_method: 'CASH',
       items: [
-        { item_type: 'RESALE_PRODUCT', product_id: productId, quantity: 10, unit_cost: 6 },
+        { item_type: 'RESALE_PRODUCT', sku_id: productId, quantity: 10, unit_cost: 6 },
         { item_type: 'RAW_MATERIAL', material_id: materialId, quantity: 20, unit_cost: 5 }
       ]
     });
@@ -86,7 +92,7 @@ describe('Stock movement ledger and bounds (Phase 5)', () => {
     await request(app).post('/api/purchases').send({
       supplier_id: supplierId,
       payment_method: 'CASH',
-      items: [{ item_type: 'RESALE_PRODUCT', product_id: productId, quantity: 5, unit_cost: 6 }]
+      items: [{ item_type: 'RESALE_PRODUCT', sku_id: productId, quantity: 5, unit_cost: 6 }]
     });
 
     const byItem = await request(app).get(`/api/inventory/movements?item_id=${productId}&item_type=PRODUCT`);
@@ -120,7 +126,7 @@ describe('Stock movement ledger and bounds (Phase 5)', () => {
       supplier_id: supplierId,
       date: '2099-01-01T00:00:00.000Z',
       payment_method: 'CASH',
-      items: [{ item_type: 'RESALE_PRODUCT', product_id: productId, quantity: 1, unit_cost: 1 }]
+      items: [{ item_type: 'RESALE_PRODUCT', sku_id: productId, quantity: 1, unit_cost: 1 }]
     });
     expect(futurePurchase.status).toBe(400);
     expect(futurePurchase.body.error).toContain('futur');
@@ -133,8 +139,7 @@ describe('Stock movement ledger and bounds (Phase 5)', () => {
     });
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('trop élevé');
-    const stock: any = getDb().prepare('SELECT stock_quantity FROM products WHERE id = ?').get(productId);
-    expect(stock.stock_quantity).toBe(100);
+    expect(skuStock(getDb(), productId)).toBe(100);
   });
 
   it('K-02/K-03 reject a future-dated or oversized synced stock edit', async () => {
@@ -144,7 +149,7 @@ describe('Stock movement ledger and bounds (Phase 5)', () => {
       operations: [{
         temp_client_id: 'edit-future',
         action_type: 'PRICE_STOCK_EDIT',
-        payload: { product_id: productId, stock_delta: 5, date: '2099-03-03T00:00:00.000Z' }
+        payload: { sku_id: productId, stock_delta: 5, date: '2099-03-03T00:00:00.000Z' }
       }]
     });
     expect(future.status).toBe(200);
@@ -155,14 +160,13 @@ describe('Stock movement ledger and bounds (Phase 5)', () => {
       operations: [{
         temp_client_id: 'edit-huge',
         action_type: 'PRICE_STOCK_EDIT',
-        payload: { product_id: productId, stock_delta: -2_000_000 }
+        payload: { sku_id: productId, stock_delta: -2_000_000 }
       }]
     });
     expect(huge.status).toBe(200);
     expect(huge.body.failed).toHaveLength(1);
     expect(huge.body.failed[0].reason).toContain('limit');
 
-    const stock: any = getDb().prepare('SELECT stock_quantity FROM products WHERE id = ?').get(productId);
-    expect(stock.stock_quantity).toBe(100);
+    expect(skuStock(getDb(), productId)).toBe(100);
   });
 });
