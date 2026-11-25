@@ -102,6 +102,7 @@ Changed:
 - Backoffice `CATALOG` now renders the v2 catalogue; separate `CATALOG_V2` tab removed.
 - Legacy `/api/products` and `/api/materials` mounts removed.
 - New screens remain lazy-loaded.
+- v2 POS can open a register session and links to the v2 catalogue.
 
 Still legacy:
 - Other backoffice tabs (materials, production, suppliers, accounting, orders, reports UI) still consume legacy product/family props/routes.
