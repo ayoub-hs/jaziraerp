@@ -134,12 +134,20 @@ What moved to v2 for this gate:
 - Raw-material products, seed scripts, stock valuation, accounting and reports read the v2 stock ledger.
 - Legacy product/family/pack-size tests were rewritten against the the v2 API; none were skipped.
 
+## Post-green cleanup completed
+
+- `CATALOG` and `MATERIALS` both render `CatalogV2Tab`; `MATERIALS` filters `stock_role = 'RAW_MATERIAL'`.
+- `PRODUCTION` renders `ProductionV2Tab` (BOM create/list, production launch, history).
+- Back-office data loading uses `/api/catalog-v2/products`, and maps raw-material SKUs into the legacy-shaped material pickers still used by suppliers/orders.
+- Orders UI now submits `sku_id` order lines.
+- Dead route files `server/routes/products.ts`, `materials.ts`, `production.ts` were deleted; `recordMaterialPriceHistory` moved to a service.
+- Legacy product/family/pack-size migration code was removed from `server/db/index.ts`; hardware receipt loading reads SKU/UoM snapshots.
+
 ## Remaining migration debt (tracked, not part of the green gate)
 
-- Backoffice `CATALOG` still renders the legacy `CatalogTab`; `CatalogV2Tab` exists and is tested but must replace it.
-- `MATERIALS`, `PRODUCTION`, `ORDERS`, `ACCOUNTING` and `REPORTS` backoffice tabs still consume legacy product/family props.
-- `raw_materials` (and its formulations/packaging tables) still exist for the manufacturing UI; the v2 path is SKU + BOM with `stock_role = 'RAW_MATERIAL'`.
-- Dead route files `server/routes/products.ts`, `materials.ts`, `production.ts` are unmounted and should be deleted after their helpers move.
+- `raw_materials`, `formulations`, `formulation_items`, `material_price_history` and the legacy production-batch tables still exist for the manufacturing material/recipe screens; the v2 path is SKU + BOM with `stock_role = 'RAW_MATERIAL'`.
+- `ORDERS`, `SUPPLIERS`, `ACCOUNTING` and `REPORTS` back-office tabs still consume legacy-shaped props (fed from v2 data) and should be rewritten as native SKU views.
+- Dead legacy components (`CatalogTab`, `MaterialsTab`, `ProductionTab`, `CreateProductModal`, `BatchCostBackfillModal`) remain in the tree with their tests; they are no longer mounted.
 - No release installer/manual; this is an application migration gate, not a production-readiness claim.
 
 
