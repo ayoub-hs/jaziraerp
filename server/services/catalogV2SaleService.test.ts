@@ -145,3 +145,45 @@ describe('catalogue v2 bundle stock semantics', () => {
     expect(getSkuStock(getDb(), component.skus[0].id)).toBe(10);
   });
 });
+
+describe('catalogue v2 multi-item cart', () => {
+  beforeEach(() => resetTestDb());
+
+  it('sells multiple SKUs in one sale and deducts each stock', async () => {
+    const first = await createProduct({ name: 'Article A' }, { code: 'SKU-MULTI-A', retail_price: 3 });
+    const second = await createProduct({ name: 'Article B' }, { code: 'SKU-MULTI-B', retail_price: 4 });
+    recordStockMove(getDb(), { skuId: first.skus[0].id, qtyBase: 10, unitCost: 1, moveType: 'OPENING' });
+    recordStockMove(getDb(), { skuId: second.skus[0].id, qtyBase: 10, unitCost: 1, moveType: 'OPENING' });
+
+    const sale = await request(app).post('/api/catalog-v2/sales').send({
+      items: [
+        { sku_id: first.skus[0].id, quantity: 2 },
+        { sku_id: second.skus[0].id, quantity: 1 }
+      ],
+      cash_paid: 10
+    });
+    expect(sale.status).toBe(201);
+    expect(sale.body.items).toHaveLength(2);
+    expect(sale.body.total_ttc).toBe(10);
+    expect(getSkuStock(getDb(), first.skus[0].id)).toBe(8);
+    expect(getSkuStock(getDb(), second.skus[0].id)).toBe(9);
+  });
+
+  it('creates a customer debt ticket for a credit sale', async () => {
+    const now = new Date().toISOString();
+    getDb().prepare(`
+      INSERT INTO customers (id, name, type, wallet_balance, created_at, updated_at)
+      VALUES ('cust-v2-credit', 'Client crédit v2', 'RETAIL', 0, ?, ?)
+    `).run(now, now);
+    const product = await createProduct({}, { code: 'SKU-CREDIT-V2', retail_price: 5 });
+    recordStockMove(getDb(), { skuId: product.skus[0].id, qtyBase: 10, unitCost: 1, moveType: 'OPENING' });
+    const sale = await request(app).post('/api/catalog-v2/sales').send({
+      items: [{ sku_id: product.skus[0].id, quantity: 2 }],
+      customer_id: 'cust-v2-credit',
+      credit_amount: 10
+    });
+    expect(sale.status).toBe(201);
+    const ticket: any = getDb().prepare('SELECT remaining_amount FROM customer_debt_tickets WHERE sale_id = ?').get(sale.body.id);
+    expect(ticket.remaining_amount).toBe(10);
+  });
+});

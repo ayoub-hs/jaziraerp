@@ -5,7 +5,7 @@ import { businessDateKey } from '../utils/businessDate.js';
 import { round3 } from '../utils/money.js';
 import { computeSaleTax } from './taxService.js';
 import { getSku } from './catalogV2Service.js';
-import { recordStockMove, StockError } from './stockLedgerService.js';
+import { recordStockMove } from './stockLedgerService.js';
 
 export class CatalogV2SaleError extends Error {
   status: number;
@@ -26,82 +26,158 @@ function receiptNumber(db: any, date: string): string {
   throw new CatalogV2SaleError(500, 'Impossible de générer un numéro de ticket.');
 }
 
-export interface CatalogV2SaleInput {
+function ticketNumber(db: any, date: string): string {
+  const day = String(date).slice(0, 10).replace(/-/g, '');
+  for (let i = 0; i < 20; i += 1) {
+    const value = `TKT-V2-${day}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    if (!db.prepare('SELECT id FROM customer_debt_tickets WHERE ticket_number = ?').get(value)) return value;
+  }
+  throw new CatalogV2SaleError(500, 'Impossible de générer un numéro de dette.');
+}
+
+export interface CatalogV2SaleItemInput {
   sku_id: string;
   uom_id?: string | null;
   quantity: number;
+}
+
+export interface CatalogV2SaleInput {
+  /** Single-item shorthand, kept for the first vertical-slice API/tests. */
+  sku_id?: string;
+  uom_id?: string | null;
+  quantity?: number;
+  items?: CatalogV2SaleItemInput[];
   date?: string;
+  customer_id?: string | null;
+  session_id?: string | null;
   cash_paid?: number;
+  card_paid?: number;
+  credit_amount?: number;
+  total_discount?: number;
   customer_type?: 'RETAIL' | 'WHOLESALE' | 'RESELLER';
   reseller_discount_percent?: number;
   client_request_id?: string;
   cashier_name?: string;
 }
 
+interface SaleLine {
+  sku: any;
+  uom: any;
+  quantity: number;
+  factor: number;
+  qtyBase: number;
+  unitPrice: number;
+  lineTotal: number;
+  priceSource: string;
+  taxLine: any;
+}
+
 /**
- * Minimal SKU-based sale used by the inventory-v2 vertical slice. It is not a
- * replacement for the full POS sale service yet; it proves pricing, tax
- * snapshotting, sale-line SKU references and the stock ledger in one path.
+ * Multi-item SKU sale for the inventory-v2 POS slice. Supports cash, card and
+ * customer credit; other tenders remain on the legacy sale path until the full
+ * migration.
  */
 export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput) {
-  const sku = getSku(db, input.sku_id);
-  const quantity = Number(input.quantity);
-  if (!Number.isFinite(quantity) || quantity <= 0) {
-    throw new CatalogV2SaleError(400, 'quantity doit être strictement positive.');
-  }
-  const uoms = Array.isArray(sku.uoms) ? sku.uoms : [];
-  const uom = input.uom_id
-    ? uoms.find((row: any) => row.id === input.uom_id)
-    : uoms.find((row: any) => row.uom === sku.base_uom) || uoms[0];
-  if (!uom) throw new CatalogV2SaleError(400, 'UoM de vente introuvable.');
-  if (Number(uom.use_for_sale) !== 1) throw new CatalogV2SaleError(400, 'Cette UoM n’est pas vendable.');
-  const factor = Number(uom.factor_to_base) || 1;
-  const qtyBase = round3(quantity * factor);
-  const date = input.date || new Date().toISOString();
-  const price = resolvePrice({
-    sku: { retail_price: Number(sku.retail_price), wholesale_price: Number(sku.wholesale_price) },
-    uom: {
-      factor_to_base: factor,
-      retail_price_override: uom.retail_price_override,
-      wholesale_price_override: uom.wholesale_price_override
-    },
-    customerType: input.customer_type || 'RETAIL',
-    resellerDiscountPercent: input.reseller_discount_percent || 0
-  });
-  const lineTotal = round3(price.unitPrice * quantity);
-  const tax = computeSaleTax(
-    db,
-    [{ id: crypto.randomUUID(), product_id: null, tax_profile_id: sku.tax_profile_id, line_total: lineTotal }],
-    0,
-    date
-  );
-  const taxLine = tax.lines[0];
-  const saleId = crypto.randomUUID();
-  const itemId = crypto.randomUUID();
-  const receipt = receiptNumber(db, date);
-  const cashPaid = input.cash_paid === undefined ? tax.total_ttc : Number(input.cash_paid);
-  if (!Number.isFinite(cashPaid) || cashPaid < 0) {
-    throw new CatalogV2SaleError(400, 'cash_paid invalide.');
-  }
+  const rawItems = Array.isArray(input.items) && input.items.length > 0
+    ? input.items
+    : input.sku_id
+      ? [{ sku_id: input.sku_id, uom_id: input.uom_id, quantity: input.quantity ?? 1 }]
+      : [];
+  if (rawItems.length === 0) throw new CatalogV2SaleError(400, 'Au moins un article est requis.');
   if (input.client_request_id) {
     const existing: any = db.prepare('SELECT id FROM sales WHERE synced_from_client_id = ?').get(input.client_request_id);
-    if (existing) return { id: existing.id, duplicate: true };
+    if (existing) return { id: existing.id, sale_id: existing.id, duplicate: true };
   }
+
+  const date = input.date || new Date().toISOString();
+  const prepared = rawItems.map(item => {
+    const sku = getSku(db, String(item.sku_id || ''));
+    const quantity = Number(item.quantity);
+    if (!Number.isFinite(quantity) || quantity <= 0) {
+      throw new CatalogV2SaleError(400, 'Chaque quantité doit être strictement positive.');
+    }
+    const uoms = Array.isArray(sku.uoms) ? sku.uoms : [];
+    const uom = item.uom_id
+      ? uoms.find((row: any) => row.id === item.uom_id)
+      : uoms.find((row: any) => row.uom === sku.base_uom) || uoms[0];
+    if (!uom) throw new CatalogV2SaleError(400, 'UoM de vente introuvable.');
+    if (Number(uom.use_for_sale) !== 1) throw new CatalogV2SaleError(400, 'Cette UoM n’est pas vendable.');
+    const factor = Number(uom.factor_to_base) || 1;
+    const qtyBase = round3(quantity * factor);
+    const price = resolvePrice({
+      sku: { retail_price: Number(sku.retail_price), wholesale_price: Number(sku.wholesale_price) },
+      uom: {
+        factor_to_base: factor,
+        retail_price_override: uom.retail_price_override,
+        wholesale_price_override: uom.wholesale_price_override
+      },
+      customerType: input.customer_type || 'RETAIL',
+      resellerDiscountPercent: input.reseller_discount_percent || 0
+    });
+    return { sku, uom, quantity, factor, qtyBase, price, lineTotal: round3(price.unitPrice * quantity) };
+  });
+
+  const globalDiscount = Math.max(0, round3(Number(input.total_discount) || 0));
+  const tax = computeSaleTax(
+    db,
+    prepared.map((line, index) => ({
+      id: `v2-line-${index + 1}`,
+      product_id: null,
+      tax_profile_id: line.sku.tax_profile_id,
+      line_total: line.lineTotal
+    })),
+    globalDiscount,
+    date
+  );
+
+  const lines: SaleLine[] = prepared.map((line, index) => ({
+    ...line,
+    unitPrice: line.price.unitPrice,
+    priceSource: line.price.source,
+    taxLine: tax.lines[index]
+  }));
+
+  const cash = round3(Number(input.cash_paid) || 0);
+  const card = round3(Number(input.card_paid) || 0);
+  const credit = round3(Number(input.credit_amount) || 0);
+  if (cash < 0 || card < 0 || credit < 0) {
+    throw new CatalogV2SaleError(400, 'Les montants de règlement doivent être positifs.');
+  }
+  const tendered = round3(cash + card + credit);
+  if (tendered + 0.001 < tax.total_ttc) {
+    throw new CatalogV2SaleError(400, `Règlement insuffisant : ${tendered.toFixed(3)} DT pour ${tax.total_ttc.toFixed(3)} DT.`, 'INSUFFICIENT_TENDER');
+  }
+  if (credit > 0 && !input.customer_id) {
+    throw new CatalogV2SaleError(400, 'Une vente à crédit exige un client.', 'CUSTOMER_REQUIRED');
+  }
+  if (input.customer_id) {
+    const customer = db.prepare('SELECT id FROM customers WHERE id = ?').get(input.customer_id);
+    if (!customer) throw new CatalogV2SaleError(404, 'Client introuvable.');
+  }
+
+  const saleId = crypto.randomUUID();
+  const receipt = receiptNumber(db, date);
+  const change = round3(Math.max(0, tendered - tax.total_ttc));
+  const appliedCash = round3(Math.max(0, Math.min(cash, tax.total_ttc)));
+  const now = new Date().toISOString();
 
   const tx = db.transaction(() => {
     db.prepare(`
       INSERT INTO sales (
         id, receipt_number, session_id, date, customer_id,
         subtotal_ht, tva_rate, tva_amount, total_ttc, total_discount,
-        cash_paid, status, synced_from_client_id, tax_breakdown_json, created_at
-      ) VALUES (?, ?, NULL, ?, NULL, ?, ?, ?, ?, 0, ?, 'COMPLETED', ?, ?, ?)
+        cash_paid, card_paid, credit_amount, change_given,
+        cashier_name, status, synced_from_client_id, tax_breakdown_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?)
     `).run(
-      saleId, receipt, date,
-      tax.subtotal_ht, tax.tva_rate, tax.tva_amount, tax.total_ttc,
-      cashPaid, input.client_request_id || null, tax.tax_breakdown_json,
-      new Date().toISOString()
+      saleId, receipt, input.session_id || null, date, input.customer_id || null,
+      tax.subtotal_ht, tax.tva_rate, tax.tva_amount, tax.total_ttc, globalDiscount,
+      appliedCash, card, credit, change,
+      input.cashier_name || 'Caisse v2', input.client_request_id || null,
+      tax.tax_breakdown_json, now
     );
-    db.prepare(`
+
+    const insertItem = db.prepare(`
       INSERT INTO sale_items (
         id, sale_id, product_id, sku_id, uom_id, is_quick_add,
         product_name_snapshot, size_label_snapshot, pack_label_snapshot, barcode_snapshot,
@@ -110,69 +186,98 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
         unit_price, catalog_unit_price, overridden, discount_amount,
         line_total, tax_profile_id, discount_allocated, net_total, tax_total, tax_breakdown_json
       ) VALUES (?, ?, NULL, ?, ?, 0, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?)
-    `).run(
-      itemId, saleId, sku.id, uom.id,
-      sku.product_name, sku.variant_label || sku.name,
-      (sku.barcodes || [])[0]?.barcode || null,
-      sku.code, sku.variant_label,
-      factor, quantity, quantity, qtyBase, qtyBase,
-      price.unitPrice, price.unitPrice,
-      lineTotal, taxLine.tax_profile_id, taxLine.discount_allocated,
-      taxLine.net_total, taxLine.tax_total, taxLine.tax_breakdown_json
-    );
-    if (sku.item_type === 'BUNDLE' && sku.bundle_mode === 'VIRTUAL') {
-      const components: any[] = db.prepare(`
-        SELECT bi.component_sku_id, bi.qty_base, s.track_stock, s.cost_reference
-        FROM bundle_items bi JOIN skus s ON s.id = bi.component_sku_id
-        WHERE bi.bundle_sku_id = ?
-      `).all(sku.id);
-      if (components.length === 0) {
-        throw new CatalogV2SaleError(400, 'Ce bundle virtuel n’a aucun composant.', 'BUNDLE_EMPTY');
-      }
-      for (const component of components) {
-        if (Number(component.track_stock) !== 1) continue;
+    `);
+
+    for (const line of lines) {
+      const itemId = crypto.randomUUID();
+      insertItem.run(
+        itemId, saleId, line.sku.id, line.uom.id,
+        line.sku.product_name, line.sku.variant_label || line.sku.name,
+        (line.sku.barcodes || [])[0]?.barcode || null,
+        line.sku.code, line.sku.variant_label,
+        line.factor, line.quantity, line.quantity, line.qtyBase, line.qtyBase,
+        line.unitPrice, line.unitPrice,
+        line.lineTotal, line.taxLine.tax_profile_id, line.taxLine.discount_allocated,
+        line.taxLine.net_total, line.taxLine.tax_total, line.taxLine.tax_breakdown_json
+      );
+
+      if (line.sku.item_type === 'BUNDLE' && line.sku.bundle_mode === 'VIRTUAL') {
+        const components: any[] = db.prepare(`
+          SELECT bi.component_sku_id, bi.qty_base, s.track_stock, s.cost_reference
+          FROM bundle_items bi JOIN skus s ON s.id = bi.component_sku_id
+          WHERE bi.bundle_sku_id = ?
+        `).all(line.sku.id);
+        if (components.length === 0) {
+          throw new CatalogV2SaleError(400, 'Ce bundle virtuel n’a aucun composant.', 'BUNDLE_EMPTY');
+        }
+        for (const component of components) {
+          if (Number(component.track_stock) !== 1) continue;
+          recordStockMove(db, {
+            skuId: component.component_sku_id,
+            qtyBase: -round3(line.qtyBase * Number(component.qty_base)),
+            unitCost: Number(component.cost_reference) || 0,
+            moveType: 'SALE_BUNDLE_COMPONENT',
+            sourceType: 'SALE',
+            sourceId: saleId,
+            sourceLineId: itemId,
+            idempotencyKey: `catalog-v2-sale:${saleId}:${component.component_sku_id}`,
+            actor: input.cashier_name || null
+          });
+        }
+      } else if (Number(line.sku.track_stock) === 1) {
         recordStockMove(db, {
-          skuId: component.component_sku_id,
-          qtyBase: -round3(qtyBase * Number(component.qty_base)),
-          unitCost: Number(component.cost_reference) || 0,
-          moveType: 'SALE_BUNDLE_COMPONENT',
+          skuId: line.sku.id,
+          qtyBase: -line.qtyBase,
+          unitCost: Number(line.sku.cost_reference) || 0,
+          moveType: 'SALE',
           sourceType: 'SALE',
           sourceId: saleId,
           sourceLineId: itemId,
-          idempotencyKey: `catalog-v2-sale:${saleId}:${component.component_sku_id}`,
+          skuUomId: line.uom.id,
+          qtyEntered: -line.quantity,
+          idempotencyKey: `catalog-v2-sale:${saleId}:${itemId}`,
           actor: input.cashier_name || null
         });
       }
-    } else if (Number(sku.track_stock) === 1) {
-      recordStockMove(db, {
-        skuId: sku.id,
-        qtyBase: -qtyBase,
-        unitCost: Number(sku.cost_reference) || 0,
-        moveType: 'SALE',
-        sourceType: 'SALE',
-        sourceId: saleId,
-        sourceLineId: itemId,
-        skuUomId: uom.id,
-        qtyEntered: -quantity,
-        idempotencyKey: `catalog-v2-sale:${saleId}`,
-        actor: input.cashier_name || null
-      });
+    }
+
+    if (credit > 0 && input.customer_id) {
+      db.prepare(`
+        INSERT INTO customer_debt_tickets (
+          id, ticket_number, customer_id, sale_id, date,
+          total_amount, remaining_amount, status, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'UNPAID', ?, ?)
+      `).run(
+        crypto.randomUUID(), ticketNumber(db, date), input.customer_id, saleId, date,
+        credit, credit, now, now
+      );
     }
   });
   tx();
 
+  const first = lines[0];
   return {
     id: saleId,
     sale_id: saleId,
     receipt_number: receipt,
-    sku_id: sku.id,
-    quantity,
-    qty_base: qtyBase,
-    unit_price: price.unitPrice,
-    price_source: price.source,
+    sku_id: first.sku.id,
+    quantity: first.quantity,
+    qty_base: first.qtyBase,
+    unit_price: first.unitPrice,
+    price_source: first.priceSource,
     total_ttc: tax.total_ttc,
-    stock_move: Number(sku.track_stock) === 1 ? { qty_base: -qtyBase } : null,
-    bundle_virtual: sku.item_type === 'BUNDLE' && sku.bundle_mode === 'VIRTUAL',
+    change_given: change,
+    credit_amount: credit,
+    items: lines.map(line => ({
+      sku_id: line.sku.id,
+      sku_code: line.sku.code,
+      quantity: line.quantity,
+      qty_base: line.qtyBase,
+      unit_price: line.unitPrice,
+      line_total: line.lineTotal
+    })),
+    stock_move: first.sku.track_stock === 1 ? { qty_base: -first.qtyBase } : null,
+    bundle_virtual: first.sku.item_type === 'BUNDLE' && first.sku.bundle_mode === 'VIRTUAL',
     duplicate: false
   };
 }
