@@ -4,6 +4,7 @@ import {
   DEFAULT_LOCATION_ID,
   ensureDefaultLot,
   getSkuStock,
+  getStockChanges,
   rebuildStockLevels,
   recordStockMove
 } from './stockLedgerService.js';
@@ -132,5 +133,20 @@ describe('stock ledger weighted average', () => {
     const level: any = getDb().prepare('SELECT qty, value FROM stock_levels WHERE sku_id = ?').get(sku.id);
     expect(level.qty).toBe(15);
     expect(level.value).toBe(45);
+  });
+});
+
+
+describe('absolute stock change feed', () => {
+  beforeEach(() => resetTestDb());
+
+  it('returns absolute balance rows, not deltas', async () => {
+    const sku = await createSimpleSku();
+    recordStockMove(getDb(), { skuId: sku.id, qtyBase: 10, unitCost: 2, moveType: 'OPENING' });
+    recordStockMove(getDb(), { skuId: sku.id, qtyBase: -3, moveType: 'SALE' });
+    const feed = getStockChanges(getDb(), 0);
+    expect(feed.full_resync).toBe(false);
+    expect(feed.changes).toHaveLength(2);
+    expect(feed.changes[1]).toMatchObject({ sku_id: sku.id, qty: 7 });
   });
 });

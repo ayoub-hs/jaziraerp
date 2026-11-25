@@ -1358,3 +1358,17 @@ CREATE TABLE IF NOT EXISTS production_orders (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+-- Absolute stock balance changes for offline sync. Rows are pruned; a client
+-- behind the oldest retained rev must request a full stock snapshot.
+CREATE TABLE IF NOT EXISTS stock_changes (
+    rev INTEGER PRIMARY KEY AUTOINCREMENT,
+    sku_id TEXT NOT NULL,
+    location_id TEXT NOT NULL,
+    lot_id TEXT NOT NULL,
+    qty REAL NOT NULL,
+    value REAL NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_stock_changes_sku ON stock_changes(sku_id);

@@ -4,7 +4,7 @@ import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { CatalogV2SaleError, createCatalogV2Sale } from '../services/catalogV2SaleService.js';
 import { CatalogV2PurchaseError, createCatalogV2Purchase } from '../services/catalogV2PurchaseService.js';
-import { getSkuStock, recordStockMove, rebuildStockLevels, StockError } from '../services/stockLedgerService.js';
+import { getSkuStock, getStockChanges, recordStockMove, rebuildStockLevels, StockError } from '../services/stockLedgerService.js';
 import { createBom, getBom, produce, ProductionV2Error } from '../services/productionV2Service.js';
 import { getCatalogChanges, recordCatalogChange } from '../services/catalogChangeService.js';
 import {
@@ -39,6 +39,14 @@ catalogV2Router.get('/bootstrap', (req: Request, res: Response) => {
       rev: Number(rev?.rev || 0),
       products: listProductModels(db, { active: '1', limit: 10000 })
     });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.get('/stock/changes', (req: Request, res: Response) => {
+  try {
+    res.json(getStockChanges(getDb(), Number(req.query.since) || 0));
   } catch (err) {
     fail(res, err);
   }

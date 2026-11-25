@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
+import { pruneCatalogChanges } from '../services/catalogChangeService.js';
 
 const simplePayload = {
   name: 'Savon test',
@@ -157,5 +158,19 @@ describe('catalogue v2 — product model and SKU', () => {
     expect(sku.retail_price).toBe(3.25);
     const history: any = getDb().prepare('SELECT COUNT(*) AS c FROM sku_price_history WHERE sku_id = ? AND batch_id = ?').get(skuId, applied.body.batch_id);
     expect(history.c).toBe(1);
+  });
+});
+
+
+describe('catalogue change feed pruning', () => {
+  it('asks for a full resync when the client is behind the retained rev', async () => {
+    resetTestDb();
+    const created = await request(app).post('/api/catalog-v2/products').send(simplePayload);
+    expect(created.status).toBe(201);
+    await request(app).post(`/api/catalog-v2/products/${created.body.id}/duplicate`).send({ name: 'Copie feed' });
+    pruneCatalogChanges(getDb(), 1);
+    const res = await request(app).get('/api/catalog-v2/changes?since=0');
+    expect(res.status).toBe(200);
+    expect(res.body.full_resync).toBe(true);
   });
 });

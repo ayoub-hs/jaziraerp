@@ -104,6 +104,37 @@ function applyLevel(db: any, move: any): void {
   );
 }
 
+function recordStockChange(db: any, skuId: string, locationId: string, lotId: string): void {
+  const level: any = db.prepare(`
+    SELECT qty, value FROM stock_levels WHERE sku_id = ? AND location_id = ? AND lot_id = ?
+  `).get(skuId, locationId, lotId);
+  db.prepare(`
+    INSERT INTO stock_changes (sku_id, location_id, lot_id, qty, value, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(skuId, locationId, lotId, Number(level?.qty) || 0, Number(level?.value) || 0, new Date().toISOString());
+  // Keep the change feed bounded. Clients older than the retained floor must
+  // request a full snapshot; the API exposes that flag.
+  db.prepare(`
+    DELETE FROM stock_changes
+    WHERE rev <= (SELECT COALESCE(MAX(rev), 0) - 10000 FROM stock_changes)
+  `).run();
+}
+
+export function getStockChanges(db: any = getDb(), since = 0) {
+  const bounds: any = db.prepare('SELECT COALESCE(MIN(rev), 0) AS min_rev, COALESCE(MAX(rev), 0) AS max_rev FROM stock_changes').get();
+  const minRev = Number(bounds?.min_rev) || 0;
+  const maxRev = Number(bounds?.max_rev) || 0;
+  const requested = Math.max(0, Number(since) || 0);
+  if (minRev > 0 && requested < minRev - 1) {
+    return { full_resync: true, rev: maxRev, changes: [] as any[] };
+  }
+  const changes = db.prepare(`
+    SELECT rev, sku_id, location_id, lot_id, qty, value, created_at
+    FROM stock_changes WHERE rev > ? ORDER BY rev ASC
+  `).all(requested);
+  return { full_resync: false, rev: maxRev, changes };
+}
+
 /**
  * Append-only stock movement. The caller must pass a positive qtyBase for an
  * inbound move and a negative qtyBase for an outbound move. No stock row is
@@ -198,6 +229,7 @@ export function recordStockMove(db: any = getDb(), input: StockMoveInput): Stock
       throw err;
     }
     applyLevel(db, { id, sku_id: sku.id, location_id: locationId, lot_id: lotId, qty_base: qtyBase, unit_cost: effectiveUnitCost });
+    recordStockChange(db, sku.id, locationId, lotId);
   });
   tx();
   const saved: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base FROM stock_moves WHERE id = ?').get(id);
