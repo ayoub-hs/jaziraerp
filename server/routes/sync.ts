@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3, addMoney } from '../utils/money.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { listProductModels } from '../services/catalogV2Service.js';
 import { createSale, SaleError } from '../services/saleService.js';
 import { closeRegisterSession, RegisterCloseError } from '../services/registerCloseService.js';
 import { businessDateKey } from '../utils/businessDate.js';
@@ -38,36 +39,7 @@ function generateTicketNumber(db: any): string {
 syncRouter.get('/pull', (req: Request, res: Response) => {
   const db = getDb();
 
-  const products: any[] = db.prepare(`
-    SELECT p.*,
-      COALESCE(pf.name, p.name) as family_name,
-      COALESCE(pf.category, p.category, 'General') as category,
-      COALESCE(pf.type, p.type, 'RESALE') as product_type,
-      CASE WHEN p.stock_quantity <= p.low_stock_threshold THEN 1 ELSE 0 END as is_low_stock
-    FROM products p
-    LEFT JOIN product_families pf ON p.family_id = pf.id
-    WHERE p.active = 1 AND (p.family_id IS NULL OR pf.active = 1)
-    ORDER BY COALESCE(pf.name, p.name) ASC, p.name ASC
-  `).all();
-
-  const allPackSizes: any[] = db.prepare(`
-    SELECT * FROM product_pack_sizes ORDER BY multiplier ASC
-  `).all();
-
-  const packSizesByProduct = new Map<string, any[]>();
-  for (const ps of allPackSizes) {
-    let list = packSizesByProduct.get(ps.product_id);
-    if (!list) {
-      list = [];
-      packSizesByProduct.set(ps.product_id, list);
-    }
-    list.push(ps);
-  }
-
-  const enrichedProducts = products.map((prod) => ({
-    ...prod,
-    pack_sizes: packSizesByProduct.get(prod.id) || []
-  }));
+  const products: any[] = listProductModels(db, { active: 'all', limit: 10000 });
 
   const customers: any[] = db.prepare('SELECT * FROM customers ORDER BY name ASC').all();
   const enrichedCustomers = customers.map((c) => {
@@ -92,14 +64,12 @@ syncRouter.get('/pull', (req: Request, res: Response) => {
   `).all();
 
   const openSessions = db.prepare("SELECT * FROM register_sessions WHERE status = 'OPEN'").all();
-  const families = db.prepare("SELECT * FROM product_families WHERE active = 1 ORDER BY name ASC").all();
 
   res.json({
-    products: enrichedProducts,
+    products,
     customers: enrichedCustomers,
     container_types: containerTypes,
     open_sessions: openSessions,
-    families: families,
     server_time: new Date().toISOString()
   });
 });

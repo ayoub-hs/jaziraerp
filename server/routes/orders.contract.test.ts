@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 /**
  * Phase 7 remediation (docs/audit-2026-11-15/70_ORDERS.md):
@@ -10,10 +11,17 @@ import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
 async function seed() {
   const db = getDb();
   const t = new Date().toISOString();
-  db.prepare(`INSERT INTO product_families (id,name,category,type,created_at,updated_at) VALUES ('f','F','C','RESALE',?,?)`).run(t, t);
-  db.prepare(`INSERT INTO products (id,family_id,name,size_label,barcode,stock_quantity,retail_price,wholesale_price,is_service,created_at,updated_at)
-    VALUES ('p','f','Produit','Piece','619000000101',100,10,8,0,?,?)`).run(t, t);
-  db.prepare(`INSERT INTO product_pack_sizes (id,product_id,pack_label,multiplier,price_override) VALUES ('pack2','p','Pack x2',2,18)`).run();
+  seedSku(db, {
+    skuId: 'p',
+    productName: 'Produit',
+    variantLabel: 'Piece',
+    retailPrice: 10,
+    wholesalePrice: 8,
+    stockQty: 100,
+    stockCost: 5,
+    barcodes: [{ barcode: '619000000101', isPrimary: true }],
+    uoms: [{ id: 'pack2', uom: 'Pack x2', factorToBase: 2, retailOverride: 18 }]
+  });
   db.prepare(`INSERT INTO customers (id,name,phone,type,wallet_balance,created_at,updated_at)
     VALUES ('c','Client Existant','20123456','RETAIL',0,?,?)`).run(t, t);
   const zone = await request(app).post('/api/delivery-zones').send({ name: 'Z', min_order_amount: 0, delivery_fee: 5 });
@@ -28,7 +36,7 @@ function uiPayload(zoneId: string, over: any = {}) {
     delivery_address: 'Rue 1',
     expected_delivery_date: '2026-11-20',
     payment_preference: 'CASH_ON_DELIVERY',
-    items: [{ product_id: 'p', quantity: 2 }],
+    items: [{ sku_id: 'p', quantity: 2 }],
     containers_requested: [{ container_type_id: 'x', quantity: 2 }],
     ...over
   };
@@ -73,7 +81,7 @@ describe('Orders contract and delivery flags (Phase 7)', () => {
     const { zoneId } = await seed();
     const created = await request(app).post('/api/orders').send(uiPayload(zoneId, {
       customer_id: 'c',
-      items: [{ product_id: 'p', pack_size_id: 'pack2', quantity: 1 }]
+      items: [{ sku_id: 'p', uom_id: 'pack2', quantity: 1 }]
     }));
     expect(created.status).toBe(201);
 

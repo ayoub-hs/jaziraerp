@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
 import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4)', () => {
   let customerId: string;
@@ -21,21 +22,40 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
       VALUES (?, 'Ali Zargouni', '98123456', 'WHOLESALE', 20.000, 50.000, '2026-10-22', '2026-10-22')
     `).run(customerId);
 
-    // 2. Seed products
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-conv', 'Nettoyage', 'Detergents', 'MANUFACTURED', '2026-10-22', '2026-10-22')
-    `).run();
-
+    // 2. Seed SKUs
     prodBleachId = 'prod-conv-bleach';
     prodSoapId = 'prod-conv-soap';
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, created_at, updated_at)
-      VALUES
-        (?, 'fam-conv', 'Eau de Javel 5L', '5L', '619000777001', 100, 4.000, 3.000, '2026-10-22', '2026-10-22'),
-        (?, 'fam-conv', 'Savon Liquide 5L', '5L', '619000777002', 80, 12.000, 10.000, '2026-10-22', '2026-10-22'),
-        (?, 'fam-conv', 'Balai Industriel', 'Piece', '619000777003', 50, 15.000, 12.000, '2026-10-22', '2026-10-22')
-    `).run(prodBleachId, prodSoapId, prodPieceId = 'prod-conv-piece');
+    prodPieceId = 'prod-conv-piece';
+    seedSku(db, {
+      skuId: prodBleachId,
+      productName: 'Eau de Javel',
+      variantLabel: '5L',
+      retailPrice: 4.000,
+      wholesalePrice: 3.000,
+      stockQty: 100,
+      stockCost: 2.000,
+      barcodes: [{ barcode: '619000777001', isPrimary: true }]
+    });
+    seedSku(db, {
+      skuId: prodSoapId,
+      productName: 'Savon Liquide',
+      variantLabel: '5L',
+      retailPrice: 12.000,
+      wholesalePrice: 10.000,
+      stockQty: 80,
+      stockCost: 6.000,
+      barcodes: [{ barcode: '619000777002', isPrimary: true }]
+    });
+    seedSku(db, {
+      skuId: prodPieceId,
+      productName: 'Balai Industriel',
+      variantLabel: 'Piece',
+      retailPrice: 15.000,
+      wholesalePrice: 12.000,
+      stockQty: 50,
+      stockCost: 8.000,
+      barcodes: [{ barcode: '619000777003', isPrimary: true }]
+    });
 
     // 3. Seed delivery zone (fee 5 DT, min 20 DT)
     zoneId = 'zone-conv-midoun';
@@ -72,8 +92,8 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
         delivery_zone_id: zoneId,
         payment_preference: 'CASH_ON_DELIVERY',
         items: itemsOverride || [
-          { product_id: prodBleachId, quantity: 4 }, // 4 * 3 DT = 12 DT
-          { product_id: prodSoapId, quantity: 2 }    // 2 * 10 DT = 20 DT -> subtotal = 32 DT + 5 DT fee = 37 DT
+          { sku_id: prodBleachId, quantity: 4 }, // 4 * 3 DT = 12 DT
+          { sku_id: prodSoapId, quantity: 2 }    // 2 * 10 DT = 20 DT -> subtotal = 32 DT + 5 DT fee = 37 DT
         ]
       });
     expect(res.status).toBe(201);
@@ -207,14 +227,14 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
     const order = await createOrder('CONFIRMED');
     const db = getDb();
 
-    const initialStockBleach: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(prodBleachId);
-    const initialStockSoap: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(prodSoapId);
+    const initialStockBleach = skuStock(db, prodBleachId);
+    const initialStockSoap = skuStock(db, prodSoapId);
 
     // Bleach: ordered 4, delivered 0 (omitted from sale)
     // Soap: ordered 2, delivered 2 (included in sale)
     // Total should be: 2 * 10 DT = 20 DT + 5 DT fee = 25 DT
-    const bleachItem = order.items.find((i: any) => i.product_id === prodBleachId);
-    const soapItem = order.items.find((i: any) => i.product_id === prodSoapId);
+    const bleachItem = order.items.find((i: any) => i.sku_id === prodBleachId);
+    const soapItem = order.items.find((i: any) => i.sku_id === prodSoapId);
 
     const res = await request(app)
       .post(`/api/orders/${order.id}/convert`)
@@ -232,18 +252,16 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
 
     // Verify sale items: only Soap + Delivery fee (Bleach is omitted)
     const saleItems = res.body.sale.items;
-    const saleBleach = saleItems.find((i: any) => i.product_id === prodBleachId);
+    const saleBleach = saleItems.find((i: any) => i.sku_id === prodBleachId);
     expect(saleBleach).toBeUndefined();
 
-    const saleSoap = saleItems.find((i: any) => i.product_id === prodSoapId);
+    const saleSoap = saleItems.find((i: any) => i.sku_id === prodSoapId);
     expect(saleSoap).toBeDefined();
     expect(saleSoap.quantity).toBe(2);
 
     // Verify stock changes: Bleach stock NOT touched, Soap stock decreased by 2
-    const currentStockBleach: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(prodBleachId);
-    const currentStockSoap: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(prodSoapId);
-    expect(currentStockBleach.stock_quantity).toBe(initialStockBleach.stock_quantity);
-    expect(currentStockSoap.stock_quantity).toBe(initialStockSoap.stock_quantity - 2);
+    expect(skuStock(db, prodBleachId)).toBe(initialStockBleach);
+    expect(skuStock(db, prodSoapId)).toBe(initialStockSoap - 2);
 
     // Verify client_order_items delivered_quantity updated in DB
     const itemBleachDb: any = db.prepare('SELECT delivered_quantity FROM client_order_items WHERE id = ?').get(bleachItem.id);
@@ -350,8 +368,8 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
       VALUES ('loan-fail-test', ?, ?, 5)
     `).run(customerId, containerTypeId);
 
-    const stockBleachBefore: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(prodBleachId);
-    const stockSoapBefore: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(prodSoapId);
+    const stockBleachBefore = skuStock(db, prodBleachId);
+    const stockSoapBefore = skuStock(db, prodSoapId);
 
     const failKey = 'req-conv-failure-rollback';
 
@@ -390,10 +408,10 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
     expect(ticketCount.cnt).toBe(0);
 
     // 6. Stock was rolled back
-    const stockBleachAfter: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(prodBleachId);
-    const stockSoapAfter: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(prodSoapId);
-    expect(stockBleachAfter.stock_quantity).toBe(stockBleachBefore.stock_quantity);
-    expect(stockSoapAfter.stock_quantity).toBe(stockSoapBefore.stock_quantity);
+    const stockBleachAfter = skuStock(db, prodBleachId);
+    const stockSoapAfter = skuStock(db, prodSoapId);
+    expect(stockBleachAfter).toBe(stockBleachBefore);
+    expect(stockSoapAfter).toBe(stockSoapBefore);
 
     // 7. Idempotency claim was released
     const claimRow: any = db.prepare('SELECT * FROM processed_requests WHERE request_id = ?').get(failKey);
@@ -468,11 +486,11 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
   it('rejects over-delivery even if cash matches: order stays CONFIRMED, stock unchanged, claim released, retry with same key succeeds', async () => {
     const db = getDb();
     const order = await createOrder('CONFIRMED');
-    const bleachItem = order.items.find((i: any) => i.product_id === prodBleachId);
-    const soapItem = order.items.find((i: any) => i.product_id === prodSoapId);
+    const bleachItem = order.items.find((i: any) => i.sku_id === prodBleachId);
+    const soapItem = order.items.find((i: any) => i.sku_id === prodSoapId);
 
-    const stockBleachBefore: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(prodBleachId);
-    const stockSoapBefore: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(prodSoapId);
+    const stockBleachBefore = skuStock(db, prodBleachId);
+    const stockSoapBefore = skuStock(db, prodSoapId);
 
     const overKey = 'req-conv-overdelivery-key';
     // Bleach ordered: 4. Try to deliver: 5. Soap delivered: 2.
@@ -496,10 +514,10 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
     expect(orderAfter.status).toBe('CONFIRMED');
     expect(orderAfter.sale_id).toBeNull();
 
-    const stockBleachAfter: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(prodBleachId);
-    const stockSoapAfter: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(prodSoapId);
-    expect(stockBleachAfter.stock_quantity).toBe(stockBleachBefore.stock_quantity);
-    expect(stockSoapAfter.stock_quantity).toBe(stockSoapBefore.stock_quantity);
+    const stockBleachAfter = skuStock(db, prodBleachId);
+    const stockSoapAfter = skuStock(db, prodSoapId);
+    expect(stockBleachAfter).toBe(stockBleachBefore);
+    expect(stockSoapAfter).toBe(stockSoapBefore);
 
     // Claim is released from processed_requests
     const claimRow: any = db.prepare('SELECT * FROM processed_requests WHERE request_id = ?').get(overKey);
@@ -541,7 +559,7 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
   // Requirement 2: Duplicate item ID in delivered_items
   it('rejects duplicate order_item_id in delivered_items with 400', async () => {
     const order = await createOrder('CONFIRMED');
-    const bleachItem = order.items.find((i: any) => i.product_id === prodBleachId);
+    const bleachItem = order.items.find((i: any) => i.sku_id === prodBleachId);
 
     const res = await request(app)
       .post(`/api/orders/${order.id}/convert`)
@@ -561,7 +579,7 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
   // Requirement 3: Delivered quantity validation rules (0.0001, fractions on piece products, 0 allowed)
   it('validates delivered_quantity: rejects 0.0001 with 400, rejects fractions on piece products, allows 0', async () => {
     const order = await createOrder('CONFIRMED');
-    const bleachItem = order.items.find((i: any) => i.product_id === prodBleachId);
+    const bleachItem = order.items.find((i: any) => i.sku_id === prodBleachId);
 
     // 1. Rejects 0.0001 (more than 3 decimals)
     const resDecimals = await request(app)
@@ -579,10 +597,10 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
 
     // 2. Order with a piece product rejects fractional delivered quantity
     const orderPiece = await createOrder('CONFIRMED', [
-      { product_id: prodPieceId, quantity: 2 },
-      { product_id: prodSoapId, quantity: 2 }
+      { sku_id: prodPieceId, quantity: 2 },
+      { sku_id: prodSoapId, quantity: 2 }
     ]);
-    const pieceItem = orderPiece.items.find((i: any) => i.product_id === prodPieceId);
+    const pieceItem = orderPiece.items.find((i: any) => i.sku_id === prodPieceId);
 
     const resFraction = await request(app)
       .post(`/api/orders/${orderPiece.id}/convert`)

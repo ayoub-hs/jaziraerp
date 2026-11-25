@@ -2,9 +2,9 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { app, request, resetTestDb, unauthenticatedRequest } from '../../tests/testApp.js';
 
 const WRITE_PROBES: Array<{ method: 'post' | 'put' | 'delete'; path: string }> = [
-  { method: 'post', path: '/api/products' },
-  { method: 'put', path: '/api/products/unknown' },
-  { method: 'delete', path: '/api/products/unknown' },
+  { method: 'post', path: '/api/catalog-v2/products' },
+  { method: 'put', path: '/api/catalog-v2/skus/unknown' },
+  { method: 'delete', path: '/api/catalog-v2/skus/unknown' },
   { method: 'post', path: '/api/inventory/adjust' },
   { method: 'post', path: '/api/customers' },
   { method: 'put', path: '/api/customers/unknown' },
@@ -18,7 +18,7 @@ const WRITE_PROBES: Array<{ method: 'post' | 'put' | 'delete'; path: string }> =
   { method: 'post', path: '/api/sync/flush' },
   { method: 'post', path: '/api/commercial-paper' },
   { method: 'post', path: '/api/bundles' },
-  { method: 'post', path: '/api/materials' },
+  { method: 'post', path: '/api/catalog-v2/stock/move' },
   { method: 'post', path: '/api/hardware/drawer/kick' },
   { method: 'post', path: '/api/hardware/printer/print' },
   { method: 'post', path: '/api/auth/lock' }
@@ -64,7 +64,7 @@ describe('API write session gate', () => {
   });
 
   it('lets an authenticated session reach the route validation', async () => {
-    const res = await request(app).post('/api/products').send({});
+    const res = await request(app).post('/api/catalog-v2/products').send({});
     expect(res.status).toBe(400);
     expect(res.body.code).not.toBe('AUTH_REQUIRED');
   });
@@ -86,7 +86,7 @@ describe('API write session gate', () => {
     const token = login.body.token as string;
 
     for (const [method, path] of [
-      ['post', '/api/products'],
+      ['post', '/api/catalog-v2/products'],
       ['post', '/api/inventory/adjust'],
       ['post', '/api/suppliers'],
       ['post', '/api/purchases'],
@@ -139,7 +139,7 @@ describe('API write session gate', () => {
 
   it('allows the explicit loopback-only escape hatch', async () => {
     process.env.REQUIRE_AUTH = '0';
-    const res = await unauthenticatedRequest(app).post('/api/products').send({});
+    const res = await unauthenticatedRequest(app).post('/api/catalog-v2/sales').send({});
     expect(res.status).toBe(400);
     expect(res.body.code).not.toBe('AUTH_REQUIRED');
   });

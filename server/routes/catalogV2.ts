@@ -5,7 +5,6 @@ import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { CatalogV2SaleError, createCatalogV2Sale } from '../services/catalogV2SaleService.js';
 import { CatalogV2PurchaseError, createCatalogV2Purchase } from '../services/catalogV2PurchaseService.js';
 import { getSkuStock, getStockChanges, recordStockMove, rebuildStockLevels, StockError } from '../services/stockLedgerService.js';
-import { createBom, getBom, produce, ProductionV2Error } from '../services/productionV2Service.js';
 import { getCatalogChanges, recordCatalogChange } from '../services/catalogChangeService.js';
 import {
   CatalogV2Error,
@@ -22,6 +21,19 @@ import {
 } from '../services/catalogV2Service.js';
 
 export const catalogV2Router = Router();
+
+/** Costs are management data: admin-only even on an otherwise readable catalogue. */
+function stripCostsForNonAdmin(payload: any, auth: any): any {
+  if (auth?.role === 'ADMIN') return payload;
+  if (Array.isArray(payload)) return payload.map(item => stripCostsForNonAdmin(item, auth));
+  if (!payload || typeof payload !== 'object') return payload;
+  const clone: any = { ...payload };
+  delete clone.cost_reference;
+  delete clone.purchase_cost;
+  delete clone.latest_purchase_cost;
+  if (Array.isArray(clone.skus)) clone.skus = clone.skus.map((sku: any) => stripCostsForNonAdmin(sku, auth));
+  return clone;
+}
 catalogV2Router.use(requireSession);
 
 function fail(res: Response, err: any): void {
@@ -38,7 +50,7 @@ catalogV2Router.get('/bootstrap', (req: Request, res: Response) => {
     const rev: any = db.prepare('SELECT COALESCE(MAX(rev), 0) AS rev FROM catalog_changes').get();
     res.json({
       rev: Number(rev?.rev || 0),
-      products: listProductModels(db, { active: '1', limit: 10000 })
+      products: stripCostsForNonAdmin(listProductModels(db, { active: '1', limit: 10000 }), req.auth)
     });
   } catch (err) {
     fail(res, err);
@@ -63,12 +75,12 @@ catalogV2Router.get('/changes', (req: Request, res: Response) => {
 
 catalogV2Router.get('/products', (req: Request, res: Response) => {
   try {
-    res.json(listProductModels(getDb(), {
+    res.json(stripCostsForNonAdmin(listProductModels(getDb(), {
       search: req.query.search ? String(req.query.search) : undefined,
       active: req.query.active ? String(req.query.active) : undefined,
       limit: req.query.limit ? Number(req.query.limit) : undefined,
       offset: req.query.offset ? Number(req.query.offset) : undefined
-    }));
+    }), req.auth));
   } catch (err) {
     fail(res, err);
   }
@@ -76,7 +88,7 @@ catalogV2Router.get('/products', (req: Request, res: Response) => {
 
 catalogV2Router.get('/products/:id', (req: Request, res: Response) => {
   try {
-    res.json(getProductModel(getDb(), req.params.id));
+    res.json(stripCostsForNonAdmin(getProductModel(getDb(), req.params.id), req.auth));
   } catch (err) {
     fail(res, err);
   }
@@ -84,7 +96,7 @@ catalogV2Router.get('/products/:id', (req: Request, res: Response) => {
 
 catalogV2Router.get('/skus/:id', (req: Request, res: Response) => {
   try {
-    res.json(getSku(getDb(), req.params.id));
+    res.json(stripCostsForNonAdmin(getSku(getDb(), req.params.id), req.auth));
   } catch (err) {
     fail(res, err);
   }
@@ -164,60 +176,6 @@ catalogV2Router.post('/bundles/:bundleSkuId/items', requireAdmin, (req: Request,
     });
     res.status(201).json(item);
   } catch (err) {
-    fail(res, err);
-  }
-});
-
-catalogV2Router.post('/boms', requireAdmin, (req: Request, res: Response) => {
-  try {
-    const bom = createBom(getDb(), req.body || {});
-    writeAudit(getDb(), actorFromContext(req.auth), {
-      action: 'BOM_CREATED',
-      entity_type: 'BOM',
-      entity_id: bom.id,
-      metadata: { output_sku_id: bom.output_sku_id, version: bom.version }
-    });
-    res.status(201).json(bom);
-  } catch (err) {
-    if (err instanceof ProductionV2Error) {
-      res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
-      return;
-    }
-    fail(res, err);
-  }
-});
-
-catalogV2Router.get('/boms/:id', (req: Request, res: Response) => {
-  try {
-    res.json(getBom(getDb(), req.params.id));
-  } catch (err) {
-    if (err instanceof ProductionV2Error) {
-      res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
-      return;
-    }
-    fail(res, err);
-  }
-});
-
-catalogV2Router.post('/production', requireAdmin, (req: Request, res: Response) => {
-  try {
-    const order = produce(getDb(), {
-      bom_id: String(req.body?.bom_id || ''),
-      qty_planned: Number(req.body?.qty_planned),
-      actor: req.auth?.cashier_name || undefined
-    });
-    writeAudit(getDb(), actorFromContext(req.auth), {
-      action: 'PRODUCTION_ORDER_COMPLETED',
-      entity_type: 'PRODUCTION_ORDER',
-      entity_id: order.id,
-      metadata: { output_sku_id: order.output_sku_id, qty_produced: order.qty_produced }
-    });
-    res.status(201).json(order);
-  } catch (err) {
-    if (err instanceof ProductionV2Error) {
-      res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
-      return;
-    }
     fail(res, err);
   }
 });

@@ -31,7 +31,7 @@ describe('API security guards (Phase 0)', () => {
     expect(write.body.locked).toBe(true);
     expect(write.body.error).toContain('verrouillée');
 
-    const read = await request(app).get('/api/products');
+    const read = await request(app).get('/api/catalog-v2/products');
     expect(read.status).toBe(200);
   });
 

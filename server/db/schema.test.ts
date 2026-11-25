@@ -297,53 +297,57 @@ describe('SQLite Database Schema & Integrity', () => {
       }).toThrow(/CHECK constraint failed/);
     });
 
-    it('enforces products non-negative prices, cost reference, and threshold', () => {
+    it('enforces SKU non-negative prices, cost reference, and threshold', () => {
       db.prepare(`
-        INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-        VALUES ('fam-chk', 'Family', 'cat', 'MANUFACTURED', '2026-09-07', '2026-09-07')
+        INSERT INTO products (id, name, created_at, updated_at)
+        VALUES ('pr-chk', 'Product', '2026-09-07', '2026-09-07')
       `).run();
 
       expect(() => {
         db.prepare(`
-          INSERT INTO products (id, family_id, name, retail_price, created_at, updated_at)
-          VALUES ('pr-neg-ret', 'fam-chk', 'P1', -5, '2026-09-07', '2026-09-07')
+          INSERT INTO skus (id, product_id, code, name, retail_price, created_at, updated_at)
+          VALUES ('pr-neg-ret', 'pr-chk', 'SKU-NEG-RET', 'P1', -5, '2026-09-07', '2026-09-07')
         `).run();
       }).toThrow(/CHECK constraint failed/);
 
       expect(() => {
         db.prepare(`
-          INSERT INTO products (id, family_id, name, wholesale_price, created_at, updated_at)
-          VALUES ('pr-neg-who', 'fam-chk', 'P2', -5, '2026-09-07', '2026-09-07')
+          INSERT INTO skus (id, product_id, code, name, wholesale_price, created_at, updated_at)
+          VALUES ('pr-neg-who', 'pr-chk', 'SKU-NEG-WHO', 'P2', -5, '2026-09-07', '2026-09-07')
         `).run();
       }).toThrow(/CHECK constraint failed/);
 
       expect(() => {
         db.prepare(`
-          INSERT INTO products (id, family_id, name, cost_reference, created_at, updated_at)
-          VALUES ('pr-neg-cost', 'fam-chk', 'P3', -5, '2026-09-07', '2026-09-07')
+          INSERT INTO skus (id, product_id, code, name, cost_reference, created_at, updated_at)
+          VALUES ('pr-neg-cost', 'pr-chk', 'SKU-NEG-COST', 'P3', -5, '2026-09-07', '2026-09-07')
         `).run();
       }).toThrow(/CHECK constraint failed/);
 
       expect(() => {
         db.prepare(`
-          INSERT INTO products (id, family_id, name, low_stock_threshold, created_at, updated_at)
-          VALUES ('pr-neg-thresh', 'fam-chk', 'P4', -1, '2026-09-07', '2026-09-07')
+          INSERT INTO skus (id, product_id, code, name, min_stock, created_at, updated_at)
+          VALUES ('pr-neg-thresh', 'pr-chk', 'SKU-NEG-MIN', 'P4', -1, '2026-09-07', '2026-09-07')
         `).run();
       }).toThrow(/CHECK constraint failed/);
     });
 
-    it('defaults stock policy to ALLOW_NEGATIVE and rejects unknown policies', () => {
-      const inserted: any = db.prepare(`
+    it('defaults SKU stock policy to ALLOW_NEGATIVE and rejects unknown policies', () => {
+      db.prepare(`
         INSERT INTO products (id, name, created_at, updated_at)
-        VALUES ('pr-policy-default', 'Default policy', '2026-09-07', '2026-09-07')
+        VALUES ('pr-policy', 'Default policy', '2026-09-07', '2026-09-07')
+      `).run();
+      const inserted: any = db.prepare(`
+        INSERT INTO skus (id, product_id, code, name, created_at, updated_at)
+        VALUES ('sku-policy-default', 'pr-policy', 'SKU-POLICY-DEFAULT', 'Default policy', '2026-09-07', '2026-09-07')
         RETURNING stock_policy
       `).get();
       expect(inserted.stock_policy).toBe('ALLOW_NEGATIVE');
 
       expect(() => {
         db.prepare(`
-          INSERT INTO products (id, name, stock_policy, created_at, updated_at)
-          VALUES ('pr-policy-bad', 'Bad policy', 'NOPE', '2026-09-07', '2026-09-07')
+          INSERT INTO skus (id, product_id, code, name, stock_policy, created_at, updated_at)
+          VALUES ('sku-policy-bad', 'pr-policy', 'SKU-POLICY-BAD', 'Bad policy', 'WHATEVER', '2026-09-07', '2026-09-07')
         `).run();
       }).toThrow(/CHECK constraint failed/);
     });
@@ -431,95 +435,81 @@ describe('SQLite Database Schema & Integrity', () => {
       }).toThrow(/CHECK constraint failed/);
     });
 
-    it('enforces production_batches units_produced > 0, total_batch_cost >= 0, cost_per_unit >= 0', () => {
+    it('enforces production_orders qty_planned > 0 and a valid status', () => {
       db.prepare(`
-        INSERT INTO formulations (id, name, base_yield_quantity, base_yield_unit, created_at, updated_at)
-        VALUES ('form-pb', 'Recipe', 10, 'L', '2026-09-07', '2026-09-07')
+        INSERT INTO products (id, name, created_at, updated_at)
+        VALUES ('pr-pb', 'Product', '2026-09-07', '2026-09-07')
       `).run();
       db.prepare(`
-        INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-        VALUES ('fam-pb', 'Family', 'cat', 'MANUFACTURED', '2026-09-07', '2026-09-07')
+        INSERT INTO skus (id, product_id, code, name, created_at, updated_at)
+        VALUES ('sku-pb', 'pr-pb', 'SKU-PB', 'Product', '2026-09-07', '2026-09-07')
       `).run();
       db.prepare(`
-        INSERT INTO products (id, family_id, name, created_at, updated_at)
-        VALUES ('pr-pb', 'fam-pb', 'Product', '2026-09-07', '2026-09-07')
+        INSERT INTO boms (id, output_sku_id, output_qty, version, active, created_at, updated_at)
+        VALUES ('bom-pb', 'sku-pb', 10, 1, 1, '2026-09-07', '2026-09-07')
       `).run();
 
       expect(() => {
         db.prepare(`
-          INSERT INTO production_batches (id, batch_number, date, formulation_id, target_product_id, units_produced, total_batch_cost, cost_per_unit, created_at)
-          VALUES ('pb-zero', 'BAT-0', '2026-09-07', 'form-pb', 'pr-pb', 0, 100, 10, '2026-09-07')
+          INSERT INTO production_orders (id, bom_id, output_sku_id, qty_planned, created_at, updated_at)
+          VALUES ('po-zero', 'bom-pb', 'sku-pb', 0, '2026-09-07', '2026-09-07')
         `).run();
       }).toThrow(/CHECK constraint failed/);
 
       expect(() => {
         db.prepare(`
-          INSERT INTO production_batches (id, batch_number, date, formulation_id, target_product_id, units_produced, total_batch_cost, cost_per_unit, created_at)
-          VALUES ('pb-neg-cost', 'BAT-NEG', '2026-09-07', 'form-pb', 'pr-pb', 10, -1, -0.1, '2026-09-07')
+          INSERT INTO production_orders (id, bom_id, output_sku_id, qty_planned, status, created_at, updated_at)
+          VALUES ('po-bad-status', 'bom-pb', 'sku-pb', 1, 'WHATEVER', '2026-09-07', '2026-09-07')
         `).run();
       }).toThrow(/CHECK constraint failed/);
     });
 
-    it('supports size_volume on products, batch_volume on production_batches, and product_packaging_items table', () => {
-      // 1. Table product_packaging_items exists in core tables
+    it('supports SKU variant labels, BOM lines and production orders', () => {
       const tables = db
         .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
         .all()
         .map((row: any) => row.name);
-      expect(tables).toContain('product_packaging_items');
-
-      // 2. products has size_volume
-      const prodCols: any[] = db.prepare('PRAGMA table_info(products)').all();
-      expect(prodCols.some(c => c.name === 'size_volume')).toBe(true);
-
-      // 3. production_batches has batch_volume
-      const batchCols: any[] = db.prepare('PRAGMA table_info(production_batches)').all();
-      expect(batchCols.some(c => c.name === 'batch_volume')).toBe(true);
-
-      // 4. product_packaging_items enforces foreign keys, UNIQUE(product_id, material_id), and quantity_per_unit > 0
-      db.prepare(`
-        INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-        VALUES ('fam-pkg-test', 'Pkg Family', 'cat', 'MANUFACTURED', '2026-09-07', '2026-09-07')
-      `).run();
-      db.prepare(`
-        INSERT INTO products (id, family_id, name, size_label, size_volume, created_at, updated_at)
-        VALUES ('prod-pkg-test', 'fam-pkg-test', 'Product 1.5L', '1.5L', 1.5, '2026-09-07', '2026-09-07')
-      `).run();
-      db.prepare(`
-        INSERT INTO raw_materials (id, name, category, unit, created_at, updated_at)
-        VALUES ('mat-bot-15', '1.5L Bottle', 'bottle', 'pcs', '2026-09-07', '2026-09-07')
-      `).run();
+      expect(tables).toContain('boms');
+      expect(tables).toContain('bom_lines');
+      expect(tables).toContain('production_orders');
 
       db.prepare(`
-        INSERT INTO product_packaging_items (id, product_id, material_id, quantity_per_unit)
-        VALUES ('ppi-1', 'prod-pkg-test', 'mat-bot-15', 1.0)
+        INSERT INTO products (id, name, created_at, updated_at)
+        VALUES ('prod-pkg-test', 'Product 1.5L', '2026-09-07', '2026-09-07')
+      `).run();
+      db.prepare(`
+        INSERT INTO skus (id, product_id, code, name, variant_label, base_uom, created_at, updated_at)
+        VALUES ('sku-pkg-test', 'prod-pkg-test', 'SKU-15L', 'Product 1.5L', '1.5L', 'L', '2026-09-07', '2026-09-07')
+      `).run();
+      const sku: any = db.prepare('SELECT variant_label, base_uom FROM skus WHERE id = ?').get('sku-pkg-test');
+      expect(sku.variant_label).toBe('1.5L');
+      expect(sku.base_uom).toBe('L');
+
+      db.prepare(`
+        INSERT INTO boms (id, output_sku_id, output_qty, version, active, created_at, updated_at)
+        VALUES ('bom-pkg', 'sku-pkg-test', 1, 1, 1, '2026-09-07', '2026-09-07')
+      `).run();
+      db.prepare(`
+        INSERT INTO bom_lines (id, bom_id, component_sku_id, qty_base, loss_pct)
+        VALUES ('bom-line-1', 'bom-pkg', 'sku-pkg-test', 1.0, 0)
       `).run();
 
-      const ppi: any = db.prepare('SELECT * FROM product_packaging_items WHERE id = ?').get('ppi-1');
-      expect(ppi.product_id).toBe('prod-pkg-test');
-      expect(ppi.material_id).toBe('mat-bot-15');
-      expect(ppi.quantity_per_unit).toBe(1.0);
+      const line: any = db.prepare('SELECT * FROM bom_lines WHERE id = ?').get('bom-line-1');
+      expect(line.qty_base).toBe(1.0);
 
-      // Duplicate (product_id, material_id) fails UNIQUE constraint
       expect(() => {
         db.prepare(`
-          INSERT INTO product_packaging_items (id, product_id, material_id, quantity_per_unit)
-          VALUES ('ppi-dup', 'prod-pkg-test', 'mat-bot-15', 2.0)
+          INSERT INTO bom_lines (id, bom_id, component_sku_id, qty_base, loss_pct)
+          VALUES ('bom-line-2', 'bom-pkg', 'sku-pkg-test', 2.0, 0)
         `).run();
       }).toThrow(/UNIQUE constraint failed/);
 
-      // quantity_per_unit <= 0 fails CHECK constraint
-      db.prepare(`
-        INSERT INTO raw_materials (id, name, category, unit, created_at, updated_at)
-        VALUES ('mat-cap-test', 'Cap Test', 'cap', 'pcs', '2026-09-07', '2026-09-07')
-      `).run();
       expect(() => {
         db.prepare(`
-          INSERT INTO product_packaging_items (id, product_id, material_id, quantity_per_unit)
-          VALUES ('ppi-zero', 'prod-pkg-test', 'mat-cap-test', 0)
+          INSERT INTO bom_lines (id, bom_id, component_sku_id, qty_base, loss_pct)
+          VALUES ('bom-line-zero', 'bom-pkg', 'sku-pkg-test', 0, 0)
         `).run();
       }).toThrow(/CHECK constraint failed/);
     });
   });
 });
-

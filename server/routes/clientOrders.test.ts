@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Phase 1a Step 3)', () => {
   let customerId: string;
@@ -19,22 +20,40 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
       VALUES (?, 'Mounir Ben Salah', '98123456', 'WHOLESALE', 0, '2026-10-22', '2026-10-22')
     `).run(customerId);
 
-    // Seed product family & products
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-ord', 'Nettoyage', 'Detergents', 'MANUFACTURED', '2026-10-22', '2026-10-22')
-    `).run();
-
+    // Seed SKUs
     prodBleachId = 'prod-ord-bleach';
     prodSoapId = 'prod-ord-soap';
     prodPieceId = 'prod-ord-piece';
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, created_at, updated_at)
-      VALUES
-        (?, 'fam-ord', 'Eau de Javel 5L', '5L', '619000555001', 100, 4.000, 3.200, '2026-10-22', '2026-10-22'),
-        (?, 'fam-ord', 'Savon Mains 5L', '5L', '619000555002', 80, 12.000, 10.000, '2026-10-22', '2026-10-22'),
-        (?, 'fam-ord', 'Balai Industriel', 'Piece', '619000555003', 50, 15.000, 12.000, '2026-10-22', '2026-10-22')
-    `).run(prodBleachId, prodSoapId, prodPieceId);
+    seedSku(db, {
+      skuId: prodBleachId,
+      productName: 'Eau de Javel',
+      variantLabel: '5L',
+      retailPrice: 4.000,
+      wholesalePrice: 3.200,
+      stockQty: 100,
+      stockCost: 2.000,
+      barcodes: [{ barcode: '619000555001', isPrimary: true }]
+    });
+    seedSku(db, {
+      skuId: prodSoapId,
+      productName: 'Savon Mains',
+      variantLabel: '5L',
+      retailPrice: 12.000,
+      wholesalePrice: 10.000,
+      stockQty: 80,
+      stockCost: 6.000,
+      barcodes: [{ barcode: '619000555002', isPrimary: true }]
+    });
+    seedSku(db, {
+      skuId: prodPieceId,
+      productName: 'Balai Industriel',
+      variantLabel: 'Piece',
+      retailPrice: 15.000,
+      wholesalePrice: 12.000,
+      stockQty: 50,
+      stockCost: 8.000,
+      barcodes: [{ barcode: '619000555003', isPrimary: true }]
+    });
 
     // Seed delivery zones
     zoneId = 'zone-djerba';
@@ -146,8 +165,8 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
           payment_preference: 'CASH_ON_DELIVERY',
           items: [
             // Tampered prices and totals in request body
-            { product_id: prodBleachId, quantity: 10, unit_price: 1.000, line_total: 10.000 },
-            { product_id: prodSoapId, quantity: 1, unit_price: 2.000, line_total: 2.000 }
+            { sku_id: prodBleachId, quantity: 10, unit_price: 1.000, line_total: 10.000 },
+            { sku_id: prodSoapId, quantity: 1, unit_price: 2.000, line_total: 2.000 }
           ],
           subtotal_ttc: 12.000,
           total_ttc: 12.000
@@ -178,7 +197,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
           delivery_address: 'Midoun',
           delivery_zone_id: zoneId,
           payment_preference: 'CASH_ON_DELIVERY',
-          items: [{ product_id: prodBleachId, quantity: 2 }]
+          items: [{ sku_id: prodBleachId, quantity: 2 }]
         });
 
       expect(res.status).toBe(400);
@@ -196,7 +215,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
           delivery_address: 'Zone Fermée',
           delivery_zone_id: inactiveZoneId,
           payment_preference: 'CASH_ON_DELIVERY',
-          items: [{ product_id: prodSoapId, quantity: 6 }]
+          items: [{ sku_id: prodSoapId, quantity: 6 }]
         });
 
       expect(res.status).toBe(400);
@@ -214,7 +233,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
           delivery_address: 'Midoun',
           delivery_zone_id: zoneId,
           payment_preference: 'CASH_ON_DELIVERY',
-          items: [{ product_id: prodSoapId, quantity: 4 }]
+          items: [{ sku_id: prodSoapId, quantity: 4 }]
         });
 
       expect(res.status).toBe(400);
@@ -231,7 +250,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
           delivery_address: 'Midoun',
           delivery_zone_id: zoneId,
           payment_preference: 'CASH_ON_DELIVERY',
-          items: [{ product_id: prodSoapId, quantity: 4 }]
+          items: [{ sku_id: prodSoapId, quantity: 4 }]
         });
 
       expect(res.status).toBe(400);
@@ -247,7 +266,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
         delivery_address: 'Route Touristique',
         delivery_zone_id: zoneId,
         payment_preference: 'CASH_ON_DELIVERY',
-        items: [{ product_id: prodSoapId, quantity: 4 }]
+        items: [{ sku_id: prodSoapId, quantity: 4 }]
       };
 
       const res1 = await request(app).post('/api/orders').send(payload);
@@ -274,7 +293,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
         delivery_address: 'Route Touristique',
         delivery_zone_id: zoneId,
         payment_preference: 'CASH_ON_DELIVERY',
-        items: [{ product_id: prodSoapId, quantity: 4 }]
+        items: [{ sku_id: prodSoapId, quantity: 4 }]
       };
 
       const res1 = await request(app).post('/api/orders').send(payload1);
@@ -300,7 +319,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
         customer_phone: '98123456',
         delivery_address: 'Midoun',
         delivery_zone_id: zoneId,
-        items: [{ product_id: prodSoapId, quantity: 'abc' }]
+        items: [{ sku_id: prodSoapId, quantity: 'abc' }]
       });
       expect(resNaN.status).toBe(400);
       expect(resNaN.body.error).toMatch(/quantité|décimal valide/i);
@@ -313,7 +332,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
         customer_phone: '98123456',
         delivery_address: 'Midoun',
         delivery_zone_id: zoneId,
-        items: [{ product_id: prodSoapId, quantity: 0 }]
+        items: [{ sku_id: prodSoapId, quantity: 0 }]
       });
       expect(resZero.status).toBe(400);
       expect(resZero.body.error).toMatch(/quantité.*positif/i);
@@ -326,7 +345,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
         customer_phone: '98123456',
         delivery_address: 'Midoun',
         delivery_zone_id: zoneId,
-        items: [{ product_id: prodSoapId, quantity: -5 }]
+        items: [{ sku_id: prodSoapId, quantity: -5 }]
       });
       expect(resNeg.status).toBe(400);
       expect(resNeg.body.error).toMatch(/quantité.*positif/i);
@@ -339,7 +358,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
         customer_phone: '98123456',
         delivery_address: 'Midoun',
         delivery_zone_id: zoneId,
-        items: [{ product_id: prodSoapId, quantity: 99999999 }]
+        items: [{ sku_id: prodSoapId, quantity: 99999999 }]
       });
       expect(resHuge.status).toBe(400);
       expect(resHuge.body.error).toMatch(/dépasser/i);
@@ -352,7 +371,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
         customer_phone: '98123456',
         delivery_address: 'Midoun',
         delivery_zone_id: zoneId,
-        items: [{ product_id: prodPieceId, quantity: 2.5 }]
+        items: [{ sku_id: prodPieceId, quantity: 2.5 }]
       });
       expect(resPiece.status).toBe(400);
       expect(resPiece.body.error).toMatch(/fractionnaire/i);
@@ -371,7 +390,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
         delivery_address: 'Midoun',
         delivery_zone_id: zoneId,
         payment_preference: 'CASH_ON_DELIVERY',
-        items: [{ product_id: prodSoapId, quantity: 0 }]
+        items: [{ sku_id: prodSoapId, quantity: 0 }]
       });
       expect(failRes.status).toBe(400);
 
@@ -389,7 +408,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
         delivery_address: 'Midoun',
         delivery_zone_id: zoneId,
         payment_preference: 'CASH_ON_DELIVERY',
-        items: [{ product_id: prodSoapId, quantity: 4 }]
+        items: [{ sku_id: prodSoapId, quantity: 4 }]
       });
       expect(okRes.status).toBe(201);
       expect(okRes.body.status).toBe('NEW');
@@ -410,7 +429,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
         customer_phone: '98123456',
         delivery_address: 'Midoun',
         delivery_zone_id: zoneId,
-        items: [{ product_id: prodSoapId, quantity: 4, container_type_id: 'ctype-non-existent' }]
+        items: [{ sku_id: prodSoapId, quantity: 4, container_type_id: 'ctype-non-existent' }]
       });
       expect(badCreate.status).toBe(400);
       expect(badCreate.body.error).toMatch(/contenant.*introuvable/i);
@@ -423,7 +442,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
         customer_phone: '98123456',
         delivery_address: 'Midoun',
         delivery_zone_id: zoneId,
-        items: [{ product_id: prodSoapId, quantity: 4, container_type_id: 'ctype-ord-bidon' }]
+        items: [{ sku_id: prodSoapId, quantity: 4, container_type_id: 'ctype-ord-bidon' }]
       });
       expect(goodCreate.status).toBe(201);
       expect(goodCreate.body.items[0].container_type_id).toBe('ctype-ord-bidon');
@@ -431,7 +450,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
 
       // 3. Rejects unknown container_type_id on edit
       const badEdit = await request(app).put(`/api/orders/${orderId}`).send({
-        items: [{ product_id: prodSoapId, quantity: 4, container_type_id: 'ctype-ghost' }]
+        items: [{ sku_id: prodSoapId, quantity: 4, container_type_id: 'ctype-ghost' }]
       });
       expect(badEdit.status).toBe(400);
       expect(badEdit.body.error).toMatch(/contenant.*introuvable/i);
@@ -460,7 +479,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
             delivery_address: 'Midoun',
             delivery_zone_id: zoneId,
             payment_preference: 'CASH_ON_DELIVERY',
-            items: [{ product_id: prodSoapId, quantity: 4 }]
+            items: [{ sku_id: prodSoapId, quantity: 4 }]
           });
 
         expect(res.status).toBe(500);
@@ -488,7 +507,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
           delivery_address: 'Midoun',
           delivery_zone_id: zoneId,
           payment_preference: 'CASH_ON_DELIVERY',
-          items: [{ product_id: prodSoapId, quantity: 4 }]
+          items: [{ sku_id: prodSoapId, quantity: 4 }]
         });
       expect(res.status).toBe(201);
       orderId = res.body.id;
@@ -543,7 +562,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
         customer_phone: '98123456',
         delivery_address: 'Midoun',
         delivery_zone_id: zoneId,
-        items: [{ product_id: prodSoapId, quantity: 4 }]
+        items: [{ sku_id: prodSoapId, quantity: 4 }]
       });
       const o2Id = o2Res.body.id;
 
@@ -581,7 +600,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
       const res = await request(app)
         .put(`/api/orders/${orderId}`)
         .send({
-          items: [{ product_id: prodSoapId, quantity: 5 }]
+          items: [{ sku_id: prodSoapId, quantity: 5 }]
         });
 
       expect(res.status).toBe(200);
@@ -618,7 +637,7 @@ describe('Delivery Zones & Client Orders API — Real HTTP Integration Tests (Ph
       const res = await request(app)
         .put(`/api/orders/${orderId}`)
         .send({
-          items: [{ product_id: prodSoapId, quantity: 10 }]
+          items: [{ sku_id: prodSoapId, quantity: 10 }]
         });
 
       expect(res.status).toBe(409);

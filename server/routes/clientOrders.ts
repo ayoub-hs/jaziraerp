@@ -163,12 +163,14 @@ clientOrdersRouter.get('/', requireSession, (req: Request, res: Response) => {
         SELECT
           i.*,
           p.name as product_name,
-          p.size_label as product_size_label,
-          ps.pack_label as pack_size_name,
+          s.variant_label as product_size_label,
+          s.code as sku_code,
+          u.uom as pack_size_name,
           ct.name as container_type_name
         FROM client_order_items i
-        JOIN products p ON i.product_id = p.id
-        LEFT JOIN product_pack_sizes ps ON i.pack_size_id = ps.id
+        JOIN skus s ON i.sku_id = s.id
+        JOIN products p ON p.id = s.product_id
+        LEFT JOIN sku_uoms u ON i.uom_id = u.id
         LEFT JOIN container_types ct ON i.container_type_id = ct.id
         WHERE i.order_id IN (${placeholders})
         ORDER BY i.rowid ASC
@@ -222,13 +224,15 @@ clientOrdersRouter.get('/:id', requireSession, (req: Request, res: Response) => 
       SELECT
         i.*,
         p.name as product_name,
-        p.size_label as product_size_label,
-        p.barcode as product_barcode,
-        ps.pack_label as pack_size_name,
+        s.variant_label as product_size_label,
+        s.code as sku_code,
+        (SELECT barcode FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC LIMIT 1) as product_barcode,
+        u.uom as pack_size_name,
         ct.name as container_type_name
       FROM client_order_items i
-      JOIN products p ON i.product_id = p.id
-      LEFT JOIN product_pack_sizes ps ON i.pack_size_id = ps.id
+      JOIN skus s ON i.sku_id = s.id
+      JOIN products p ON p.id = s.product_id
+      LEFT JOIN sku_uoms u ON i.uom_id = u.id
       LEFT JOIN container_types ct ON i.container_type_id = ct.id
       WHERE i.order_id = ?
       ORDER BY i.rowid ASC
@@ -563,7 +567,7 @@ clientOrdersRouter.put('/:id', requireSession, (req: Request, res: Response) => 
         db.prepare('DELETE FROM client_order_items WHERE order_id = ?').run(order.id);
         const insertItemStmt = db.prepare(`
           INSERT INTO client_order_items (
-            id, order_id, product_id, pack_size_id, container_type_id,
+            id, order_id, sku_id, uom_id, container_type_id,
             ordered_quantity, delivered_quantity, pack_multiplier, unit_price_ttc,
             catalog_unit_price_snapshot, line_total_ttc, notes
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -571,7 +575,7 @@ clientOrdersRouter.put('/:id', requireSession, (req: Request, res: Response) => 
 
         for (const item of preparedItems) {
           insertItemStmt.run(
-            item.id, order.id, item.product_id, item.pack_size_id, item.container_type_id,
+            item.id, order.id, item.sku_id, item.uom_id, item.container_type_id,
             item.ordered_quantity, item.delivered_quantity, item.pack_multiplier, item.unit_price_ttc,
             item.catalog_unit_price_snapshot, item.line_total_ttc, item.notes
           );
@@ -747,9 +751,12 @@ clientOrdersRouter.post('/:id/convert', requireSession, (req: Request, res: Resp
 
     const productMap = new Map<string, any>();
     for (const item of orderItems) {
-      if (!productMap.has(item.product_id)) {
-        const prod = db.prepare('SELECT id, name, size_label FROM products WHERE id = ?').get(item.product_id);
-        productMap.set(item.product_id, prod);
+      if (!productMap.has(item.sku_id)) {
+        const prod = db.prepare(`
+          SELECT s.id, s.code, s.variant_label, s.base_uom, p.name
+          FROM skus s JOIN products p ON p.id = s.product_id WHERE s.id = ?
+        `).get(item.sku_id);
+        productMap.set(item.sku_id, prod);
       }
     }
 
@@ -784,7 +791,8 @@ clientOrdersRouter.post('/:id/convert', requireSession, (req: Request, res: Resp
         seenIds.add(itemId);
 
         const orderItem = orderItemMap.get(itemId)!;
-        const product = productMap.get(orderItem.product_id) || { name: 'Produit', size_label: null };
+        const product = productMap.get(orderItem.sku_id) || { name: 'Produit', variant_label: null, base_uom: null };
+        const quantityLabel = { name: product.name, size_label: product.variant_label || product.base_uom };
 
         const rawQty = di.delivered_quantity;
         if (rawQty === undefined || rawQty === null || rawQty === '') {
@@ -798,7 +806,7 @@ clientOrdersRouter.post('/:id/convert', requireSession, (req: Request, res: Resp
           dQty = 0;
         } else {
           try {
-            dQty = validateOrderQuantity(rawQty, product, `quantité livrée pour le produit "${product.name}"`);
+            dQty = validateOrderQuantity(rawQty, quantityLabel, `quantité livrée pour le produit "${product.name}"`);
           } catch (valErr: any) {
             res.status(400).json({ error: valErr.message });
             return;
@@ -837,8 +845,8 @@ clientOrdersRouter.post('/:id/convert', requireSession, (req: Request, res: Resp
       if (deliveredQty > 0) {
         deliveredLines += 1;
         saleItems.push({
-          product_id: orderItem.product_id,
-          pack_size_id: orderItem.pack_size_id,
+          sku_id: orderItem.sku_id,
+          uom_id: orderItem.uom_id,
           quantity: deliveredQty,
           unit_price: round3(Number(orderItem.unit_price_ttc)),
           discount_amount: 0

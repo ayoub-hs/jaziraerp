@@ -177,7 +177,7 @@ export const MODULE_PRESETS: Readonly<Record<BusinessPreset, readonly ERPModule[
  */
 export const MODULE_GATES: Readonly<Partial<Record<ERPModule, ModuleGateDefinition>>> = {
   manufacturing: {
-    paths: ['/api/materials', '/api/formulations', '/api/production', '/api/containers'],
+    paths: ['/api/formulations', '/api/production', '/api/containers'],
     methods: 'WRITES'
   },
   commercial_paper: {

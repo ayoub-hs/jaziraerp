@@ -14,7 +14,7 @@ cashiers and the `/api/reports/*` read surfaces.
 
 | Module | Server routes | Gate |
 |---|---|---|
-| `manufacturing` | `/api/materials`, `/api/formulations`, `/api/production`, `/api/containers` | writes only; historical reads stay available |
+| `manufacturing` | `/api/formulations`, `/api/production`, `/api/containers` | writes only; historical reads stay available |
 | `commercial_paper` | `/api/commercial-paper` | writes only; portfolio reads stay available |
 | `management_reporting` | `/api/accounting` | writes only; cash-flow/valuation reads stay available |
 | `tej_withholding` | `/api/withholding` | writes only; compliance-locked when `withholding_agent=1` |

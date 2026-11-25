@@ -19,7 +19,7 @@ describe('module guards', () => {
     setModules([]);
 
     const cases = [
-      { write: '/api/materials', read: '/api/materials' },
+      { write: '/api/formulations', read: '/api/formulations' },
       { write: '/api/formulations', read: '/api/formulations' },
       { write: '/api/production/batches', read: '/api/production/batches' }
     ];
@@ -39,7 +39,7 @@ describe('module guards', () => {
 
   it('allows manufacturing writes when enabled', async () => {
     setModules(['manufacturing']);
-    const res = await request(app).post('/api/materials').send({});
+    const res = await request(app).post('/api/formulations').send({});
     expect(res.status).not.toBe(403);
   });
 
@@ -80,13 +80,13 @@ describe('module guards', () => {
 
   it('fails closed to core-only when the setting is missing or invalid', async () => {
     setModules(null);
-    expect((await request(app).post('/api/materials').send({})).status).toBe(403);
+    expect((await request(app).post('/api/formulations').send({})).status).toBe(403);
 
     setModules([]);
     getDb()
       .prepare("UPDATE settings SET value = 'not-json' WHERE key = 'enabled_modules'")
       .run();
-    expect((await request(app).post('/api/materials').send({})).status).toBe(403);
+    expect((await request(app).post('/api/formulations').send({})).status).toBe(403);
   });
 
   it('gates the TEJ snapshot export as a write, not as a GET read', async () => {

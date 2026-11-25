@@ -147,7 +147,7 @@ describe('bearer sessions, admin role and audit', () => {
 
     getDb().prepare("UPDATE auth_sessions SET last_seen_at = ? WHERE role = 'CASHIER'").run(stale);
     const cashierAfterIdle = await unauthenticatedRequest(app)
-      .get('/api/products')
+      .get('/api/catalog-v2/products')
       .set('Authorization', `Bearer ${cashierToken}`);
     expect(cashierAfterIdle.status).toBe(200);
   });
@@ -167,7 +167,7 @@ describe('bearer sessions, admin role and audit', () => {
     const device = login.body.device_token as string;
 
     const read = await unauthenticatedRequest(app)
-      .get('/api/products')
+      .get('/api/catalog-v2/products')
       .set('X-Device-Token', device);
     expect(read.status).toBe(200);
 
@@ -183,7 +183,7 @@ describe('bearer sessions, admin role and audit', () => {
     expect(logout.status).toBe(200);
 
     const after = await unauthenticatedRequest(app)
-      .get('/api/products')
+      .get('/api/catalog-v2/products')
       .set('X-Device-Token', device);
     expect(after.status).toBe(401);
   });

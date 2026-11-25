@@ -15,7 +15,6 @@ describe('core-only route matrix', () => {
 
   it('keeps every WRITES-module read available and blocks its writes', async () => {
     const writes = [
-      '/api/materials',
       '/api/formulations',
       '/api/production/batches',
       '/api/containers/types',
@@ -32,7 +31,6 @@ describe('core-only route matrix', () => {
     }
 
     const reads = [
-      '/api/materials',
       '/api/formulations',
       '/api/production/batches',
       '/api/containers',

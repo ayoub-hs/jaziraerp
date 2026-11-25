@@ -833,7 +833,8 @@ CREATE TABLE IF NOT EXISTS client_orders (
 CREATE TABLE IF NOT EXISTS client_order_items (
     id TEXT PRIMARY KEY,
     order_id TEXT NOT NULL REFERENCES client_orders(id) ON DELETE CASCADE,
-    product_id TEXT NOT NULL REFERENCES products(id),
+    sku_id TEXT NOT NULL REFERENCES skus(id),
+    uom_id TEXT REFERENCES sku_uoms(id),
     container_type_id TEXT REFERENCES container_types(id),
     ordered_quantity REAL NOT NULL CHECK (ordered_quantity > 0),
     delivered_quantity REAL CHECK (delivered_quantity IS NULL OR delivered_quantity >= 0),

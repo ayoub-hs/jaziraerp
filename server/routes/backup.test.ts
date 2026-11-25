@@ -217,8 +217,10 @@ describe('Step 15: Backup Service & Snapshot Verification', () => {
     await expect(service.restoreBackup({ fileData })).rejects.toThrow(/missing required column/i);
 
     // Live schema untouched
-    const cols = (getDb().prepare('PRAGMA table_info(products)').all() as any[]).map(c => c.name);
-    expect(cols).toContain('barcode');
+    const productCols = (getDb().prepare('PRAGMA table_info(products)').all() as any[]).map(c => c.name);
+    expect(productCols).toContain('item_type');
+    const skuCols = (getDb().prepare('PRAGMA table_info(skus)').all() as any[]).map(c => c.name);
+    expect(skuCols).toContain('code');
     resetTestDb();
   });
 

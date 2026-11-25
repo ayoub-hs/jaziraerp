@@ -5,7 +5,7 @@ import { businessDateKey, normalizeFilterDay } from '../utils/businessDate.js';
 import { normalizePhone } from '../utils/phone.js';
 import { ValidationError, validateOrderQuantity } from '../utils/validation.js';
 import { completeRequest } from './idempotencyService.js';
-import { computeExpectedCatalogPrice } from './saleService.js';
+import { resolvePrice } from '../../shared/pricing.js';
 
 export class OrderError extends Error {
   public status: number;
@@ -38,31 +38,39 @@ export function prepareOrderItems(db: any, rawItems: any[], customer: any) {
   let subtotal = 0;
 
   for (const item of rawItems) {
-    if (!item.product_id) {
-      throw new ValidationError("L'identifiant du produit est obligatoire pour chaque article.");
+    if (!item.sku_id) {
+      throw new ValidationError("L'identifiant du SKU est obligatoire pour chaque article.");
     }
 
-    const product: any = db.prepare('SELECT * FROM products WHERE id = ?').get(item.product_id);
-    if (!product) {
-      throw new ValidationError(`Produit introuvable: ${item.product_id}`);
+    const sku: any = db.prepare(`
+      SELECT s.*, pm.name as product_name
+      FROM skus s JOIN products pm ON pm.id = s.product_id
+      WHERE s.id = ?
+    `).get(item.sku_id);
+    if (!sku) {
+      throw new ValidationError(`SKU introuvable: ${item.sku_id}`);
+    }
+    if (sku.active !== 1 || sku.is_sellable !== 1) {
+      throw new ValidationError(`SKU non vendable: ${sku.code}`);
     }
 
     const qty = validateOrderQuantity(
       item.quantity ?? item.ordered_quantity,
-      product,
-      `quantité pour le produit "${product.name}"`
+      { name: sku.product_name, size_label: sku.variant_label || sku.base_uom },
+      `quantité pour le produit "${sku.product_name}"`
     );
 
-    let packMultiplier = 1;
-    let packSizeId: string | null = null;
-    if (item.pack_size_id) {
-      const ps: any = db.prepare('SELECT * FROM product_pack_sizes WHERE id = ? AND product_id = ?').get(item.pack_size_id, product.id);
-      if (!ps) {
-        throw new ValidationError(`Conditionnement introuvable pour le produit: ${product.name}`);
+    let uom: any = db.prepare('SELECT * FROM sku_uoms WHERE sku_id = ? ORDER BY factor_to_base ASC LIMIT 1').get(sku.id) || null;
+    if (item.uom_id) {
+      uom = db.prepare('SELECT * FROM sku_uoms WHERE id = ? AND sku_id = ?').get(item.uom_id, sku.id);
+      if (!uom) {
+        throw new ValidationError(`Conditionnement introuvable pour le produit: ${sku.product_name}`);
       }
-      packSizeId = ps.id;
-      packMultiplier = Number(ps.multiplier) || 1;
     }
+    if (uom && uom.use_for_sale !== 1) {
+      throw new ValidationError(`Conditionnement non vendable: ${uom.uom}`);
+    }
+    const packMultiplier = uom ? Number(uom.factor_to_base) || 1 : 1;
 
     let containerTypeId: string | null = null;
     if (item.container_type_id) {
@@ -73,15 +81,20 @@ export function prepareOrderItems(db: any, rawItems: any[], customer: any) {
       containerTypeId = ct.id;
     }
 
-    const catalogPrice = computeExpectedCatalogPrice(db, product, customer, packSizeId, packMultiplier);
-    const unitPriceTtc = catalogPrice ?? Number(product.retail_price);
+    const resolved = resolvePrice({
+      sku,
+      uom: uom || null,
+      customerType: customer?.type || 'RETAIL',
+      resellerDiscountPercent: customer?.reseller_discount_percent
+    });
+    const unitPriceTtc = resolved.unitPrice;
     const lineTotalTtc = round3(unitPriceTtc * qty);
     subtotal = addMoney(subtotal, lineTotalTtc);
 
     itemsToInsert.push({
       id: `item-${crypto.randomUUID()}`,
-      product_id: product.id,
-      pack_size_id: packSizeId,
+      sku_id: sku.id,
+      uom_id: uom?.id || null,
       container_type_id: containerTypeId,
       ordered_quantity: qty,
       delivered_quantity: null,
@@ -261,7 +274,7 @@ export function createClientOrder(db: any, input: CreateClientOrderInput): any {
 
     const insertItemStmt = db.prepare(`
       INSERT INTO client_order_items (
-        id, order_id, product_id, pack_size_id, container_type_id,
+        id, order_id, sku_id, uom_id, container_type_id,
         ordered_quantity, delivered_quantity, pack_multiplier, unit_price_ttc,
         catalog_unit_price_snapshot, line_total_ttc, notes
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -269,7 +282,7 @@ export function createClientOrder(db: any, input: CreateClientOrderInput): any {
 
     for (const item of preparedItems) {
       insertItemStmt.run(
-        item.id, orderId, item.product_id, item.pack_size_id, item.container_type_id,
+        item.id, orderId, item.sku_id, item.uom_id, item.container_type_id,
         item.ordered_quantity, item.delivered_quantity, item.pack_multiplier, item.unit_price_ttc,
         item.catalog_unit_price_snapshot, item.line_total_ttc, item.notes
       );

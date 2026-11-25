@@ -17,14 +17,10 @@ async function cashierToken(): Promise<string> {
 }
 
 async function createProduct(): Promise<string> {
-  const res = await request(app).post('/api/products').send({
+  const res = await request(app).post('/api/catalog-v2/products').send({
     name: 'Produit Lecture',
-    category: 'Divers',
-    type: 'RESALE',
-    stock_quantity: 5,
-    cost_reference: 4.5,
-    retail_price: 10,
-    wholesale_price: 8
+    item_type: 'SIMPLE',
+    skus: [{ code: 'SKU-LECTURE', retail_price: 10, wholesale_price: 8, cost_reference: 4.5 }]
   });
   expect(res.status).toBe(201);
   return res.body.id as string;
@@ -37,7 +33,7 @@ describe('read authorization for customer, sale and cost data', () => {
 
   it('rejects anonymous reads of products, customers, sales and refunds', async () => {
     for (const path of [
-      '/api/products',
+      '/api/catalog-v2/products',
       '/api/customers',
       '/api/sales',
       '/api/refunds/any',
@@ -55,25 +51,25 @@ describe('read authorization for customer, sale and cost data', () => {
     const token = await cashierToken();
 
     const list = await unauthenticatedRequest(app)
-      .get('/api/products')
+      .get('/api/catalog-v2/products')
       .set('Authorization', `Bearer ${token}`);
     expect(list.status).toBe(200);
     const listed = list.body.find((row: any) => row.id === productId);
     expect(listed).toBeTruthy();
-    expect(listed.cost_reference).toBeUndefined();
+    expect(listed.skus?.some((sku: any) => sku.cost_reference !== undefined)).toBe(false);
 
     const detail = await unauthenticatedRequest(app)
-      .get(`/api/products/${productId}`)
+      .get(`/api/catalog-v2/products/${productId}`)
       .set('Authorization', `Bearer ${token}`);
     expect(detail.status).toBe(200);
-    expect(detail.body.cost_reference).toBeUndefined();
+    expect(detail.body.skus.every((sku: any) => sku.cost_reference === undefined)).toBe(true);
 
-    const adminDetail = await request(app).get(`/api/products/${productId}`);
+    const adminDetail = await request(app).get(`/api/catalog-v2/products/${productId}`);
     expect(adminDetail.status).toBe(200);
-    expect(adminDetail.body.cost_reference).toBe(4.5);
+    expect(adminDetail.body.skus[0].cost_reference).toBe(4.5);
 
     const costPreview = await unauthenticatedRequest(app)
-      .get('/api/products/cost-preview')
+      .get('/api/reports/inventory-valuation')
       .set('Authorization', `Bearer ${token}`);
     expect(costPreview.status).toBe(403);
   });
@@ -81,7 +77,7 @@ describe('read authorization for customer, sale and cost data', () => {
   it('keeps manufacturing and commercial-paper reads admin-only', async () => {
     const token = await cashierToken();
 
-    for (const path of ['/api/materials', '/api/formulations', '/api/production/batches', '/api/commercial-paper']) {
+    for (const path of ['/api/formulations', '/api/production/batches', '/api/commercial-paper']) {
       const cashier = await unauthenticatedRequest(app)
         .get(path)
         .set('Authorization', `Bearer ${token}`);

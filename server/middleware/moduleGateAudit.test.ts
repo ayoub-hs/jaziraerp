@@ -53,9 +53,8 @@ describe('module model invariants', () => {
   it('never mounts an optional router without its guard', () => {
     const source = fs.readFileSync(path.join(__dirname, '../index.ts'), 'utf8');
     const optionalRouters: Record<string, ERPModule> = {
-      materialsRouter: 'manufacturing',
       formulationsRouter: 'manufacturing',
-      productionRouter: 'manufacturing',
+      productionV2Router: 'manufacturing',
       containersRouter: 'manufacturing',
       commercialPaperRouter: 'commercial_paper',
       accountingRouter: 'management_reporting',

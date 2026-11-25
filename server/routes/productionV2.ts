@@ -1,0 +1,85 @@
+import { Router, type Request, type Response } from 'express';
+import { getDb } from '../db/index.js';
+import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { createBom, getBom, produce, ProductionV2Error } from '../services/productionV2Service.js';
+
+export const productionV2Router = Router();
+
+function fail(res: Response, err: any): void {
+  if (err instanceof ProductionV2Error) {
+    res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
+    return;
+  }
+  res.status(500).json({ error: err?.message || 'Erreur de production.' });
+}
+
+productionV2Router.get('/boms', (req: Request, res: Response) => {
+  try {
+    const rows = getDb().prepare(`
+      SELECT b.*, s.code as output_sku_code, s.name as output_sku_name, s.variant_label as output_variant_label
+      FROM boms b JOIN skus s ON s.id = b.output_sku_id
+      ORDER BY b.created_at DESC
+    `).all();
+    res.json(rows);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+productionV2Router.get('/boms/:id', (req: Request, res: Response) => {
+  try {
+    res.json(getBom(getDb(), req.params.id));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+productionV2Router.post('/boms', (req: Request, res: Response) => {
+  try {
+    const bom = createBom(getDb(), req.body);
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'PRODUCTION_BOM_CREATED',
+      entity_type: 'BOM',
+      entity_id: bom.id,
+      metadata: { output_sku_id: bom.output_sku_id, version: bom.version }
+    });
+    res.status(201).json(bom);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+productionV2Router.get('/batches', (req: Request, res: Response) => {
+  try {
+    const rows = getDb().prepare(`
+      SELECT po.*, b.version as bom_version, s.code as output_sku_code,
+             s.name as output_sku_name, s.variant_label as output_variant_label
+      FROM production_orders po
+      JOIN boms b ON b.id = po.bom_id
+      JOIN skus s ON s.id = po.output_sku_id
+      ORDER BY po.created_at DESC
+    `).all();
+    res.json(rows);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+productionV2Router.post('/batches', (req: Request, res: Response) => {
+  try {
+    const order = produce(getDb(), {
+      bom_id: req.body?.bom_id,
+      qty_planned: req.body?.qty_planned,
+      actor: req.auth?.cashier_name
+    });
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'PRODUCTION_ORDER_COMPLETED',
+      entity_type: 'PRODUCTION_ORDER',
+      entity_id: order.id,
+      metadata: { output_sku_id: order.output_sku_id, qty_produced: order.qty_produced }
+    });
+    res.status(201).json(order);
+  } catch (err) {
+    fail(res, err);
+  }
+});

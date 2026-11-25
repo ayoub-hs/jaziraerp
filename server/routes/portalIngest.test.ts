@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, unauthenticatedRequest, resetTestDb, getDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 const NOW = () => new Date().toISOString();
 
@@ -14,14 +15,16 @@ function seedZone(minOrderAmount = 0, deliveryFee = 2): string {
 
 function seedProduct(opts: { id?: string; retail?: number; wholesale?: number } = {}): string {
   const db = getDb();
-  const now = NOW();
   const id = opts.id || 'prod-portal';
-  db.prepare(`
-    INSERT INTO products (
-      id, name, size_label, stock_quantity, low_stock_threshold, cost_reference,
-      retail_price, wholesale_price, active, created_at, updated_at
-    ) VALUES (?, ?, 'Pièce', 50, 5, 1, ?, ?, 1, ?, ?)
-  `).run(id, `Produit ${id}`, opts.retail ?? 10, opts.wholesale ?? 8, now, now);
+  seedSku(db, {
+    skuId: id,
+    productName: `Produit ${id}`,
+    variantLabel: 'Pièce',
+    retailPrice: opts.retail ?? 10,
+    wholesalePrice: opts.wholesale ?? 8,
+    stockQty: 50,
+    stockCost: 1
+  });
   return id;
 }
 
@@ -39,7 +42,7 @@ function orderBody(overrides: Record<string, unknown> = {}) {
     customer_phone: '98 123 456',
     delivery_address: 'El May, Djerba',
     delivery_zone_id: 'zone-1',
-    items: [{ product_id: 'prod-portal', quantity: 2 }],
+    items: [{ sku_id: 'prod-portal', quantity: 2 }],
     payment_preference: 'CASH_ON_DELIVERY',
     ...overrides
   };
@@ -89,7 +92,7 @@ describe('Portal order ingest (separate node boundary)', () => {
     expect(res.body.total_ttc).toBe(22);
     expect(res.body.items).toHaveLength(1);
     expect(res.body.items[0]).toMatchObject({
-      product_id: 'prod-portal',
+      sku_id: 'prod-portal',
       ordered_quantity: 2,
       unit_price_ttc: 10,
       line_total_ttc: 20
@@ -118,7 +121,7 @@ describe('Portal order ingest (separate node boundary)', () => {
   it('rejects a reused request id with a different payload', async () => {
     const token = await issueToken();
     await ingest(token, orderBody());
-    const conflict = await ingest(token, orderBody({ items: [{ product_id: 'prod-portal', quantity: 3 }] }));
+    const conflict = await ingest(token, orderBody({ items: [{ sku_id: 'prod-portal', quantity: 3 }] }));
 
     expect(conflict.status).toBe(409);
     expect((getDb().prepare('SELECT COUNT(*) as c FROM client_orders').get() as any).c).toBe(1);
@@ -160,7 +163,7 @@ describe('Portal order ingest (separate node boundary)', () => {
     expect(belowMin.status).toBe(400);
     expect(belowMin.body.error).toMatch(/minimum/i);
 
-    const credit = await ingest(token, orderBody({ items: [{ product_id: 'prod-portal', quantity: 20 }], payment_preference: 'CREDIT_ACCOUNT' }));
+    const credit = await ingest(token, orderBody({ items: [{ sku_id: 'prod-portal', quantity: 20 }], payment_preference: 'CREDIT_ACCOUNT' }));
     expect(credit.status).toBe(400);
     expect(credit.body.error).toMatch(/crédit/i);
   });
