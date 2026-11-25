@@ -1119,6 +1119,7 @@ CREATE TABLE IF NOT EXISTS skus (
     quantity_precision INTEGER NOT NULL DEFAULT 0 CHECK (quantity_precision BETWEEN 0 AND 6),
     tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
     purchase_tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
+    container_type_id TEXT REFERENCES container_types(id) ON DELETE SET NULL,
     track_stock INTEGER NOT NULL DEFAULT 1 CHECK (track_stock IN (0, 1)),
     is_sellable INTEGER NOT NULL DEFAULT 1 CHECK (is_sellable IN (0, 1)),
     stock_policy TEXT NOT NULL DEFAULT 'ALLOW_NEGATIVE' CHECK (stock_policy IN ('ALLOW_NEGATIVE', 'BLOCK')),

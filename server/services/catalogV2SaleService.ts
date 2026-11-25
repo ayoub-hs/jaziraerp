@@ -3,6 +3,7 @@ import { getDb } from '../db/index.js';
 import { resolvePrice } from '../../shared/pricing.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
+import { calculateContainersNeeded } from '../utils/container.js';
 import { round3 } from '../utils/money.js';
 import { computeSaleTax } from './taxService.js';
 import { getSku } from './catalogV2Service.js';
@@ -45,6 +46,9 @@ export interface CatalogV2SaleItemInput {
   uom_id?: string | null;
   quantity: number;
   discount_amount?: number;
+  unit_price?: number;
+  loan_container?: boolean;
+  container_type_id?: string | null;
 }
 
 export interface CatalogV2SaleInput {
@@ -75,6 +79,7 @@ export interface CatalogV2SaleInput {
   reseller_discount_percent?: number;
   client_request_id?: string;
   cashier_name?: string;
+  actor_role?: 'ADMIN' | 'CASHIER';
 }
 
 interface SaleLine {
@@ -85,6 +90,9 @@ interface SaleLine {
   qtyBase: number;
   unitPrice: number;
   discount: number;
+  overridden: boolean;
+  loanContainer: boolean;
+  containerTypeId: string | null;
   lineTotal: number;
   priceSource: string;
   taxLine: any;
@@ -144,7 +152,26 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
       resellerDiscountPercent: input.reseller_discount_percent || 0
     });
     const discount = Math.max(0, round3(Number(item.discount_amount) || 0));
-    return { sku, uom, quantity, factor, qtyBase, price, discount, lineTotal: round3(Math.max(0, price.unitPrice * quantity - discount)) };
+    const overridePrice = item.unit_price !== undefined && item.unit_price !== null
+      ? round3(Number(item.unit_price))
+      : price.unitPrice;
+    if (!Number.isFinite(overridePrice) || overridePrice < 0) {
+      throw new CatalogV2SaleError(400, 'Prix unitaire invalide.');
+    }
+    return {
+      sku,
+      uom,
+      quantity,
+      factor,
+      qtyBase,
+      price,
+      discount,
+      unitPrice: overridePrice,
+      overridden: Math.abs(overridePrice - price.unitPrice) > 0.0005,
+      loanContainer: Boolean(item.loan_container),
+      containerTypeId: item.container_type_id || null,
+      lineTotal: round3(Math.max(0, overridePrice * quantity - discount))
+    };
   });
 
   const globalDiscount = Math.max(0, round3(Number(input.total_discount) || 0));
@@ -164,9 +191,19 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
     ...line,
     unitPrice: line.price.unitPrice,
     discount: line.discount,
+    overridden: line.overridden,
+    loanContainer: line.loanContainer,
+    containerTypeId: line.containerTypeId,
     priceSource: line.price.source,
     taxLine: tax.lines[index]
   }));
+
+  const approvalRow: any = db.prepare("SELECT value FROM settings WHERE key = 'pos_price_approval_enabled'").get();
+  const approvalEnabled = approvalRow?.value === '1';
+  const hasOverride = lines.some(line => line.overridden || line.discount > 0) || globalDiscount > 0;
+  if (approvalEnabled && hasOverride && input.actor_role !== 'ADMIN') {
+    throw new CatalogV2SaleError(403, 'Un remise ou une modification de prix requiert l’approbation d’un administrateur.', 'APPROVAL_REQUIRED');
+  }
 
   const cash = round3(Number(input.cash_paid) || 0);
   const card = round3(Number(input.card_paid) || 0);
@@ -235,7 +272,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
         quantity, qty_entered, qty_base, base_stock_deducted,
         unit_price, catalog_unit_price, overridden, discount_amount,
         line_total, tax_profile_id, discount_allocated, net_total, tax_total, tax_breakdown_json
-      ) VALUES (?, ?, NULL, ?, ?, 0, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, NULL, ?, ?, 0, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const line of lines) {
@@ -247,9 +284,37 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
         line.sku.code, line.sku.variant_label,
         line.factor, line.quantity, line.quantity, line.qtyBase, line.qtyBase,
         line.unitPrice, line.unitPrice,
-        line.discount, line.lineTotal, line.taxLine.tax_profile_id, line.taxLine.discount_allocated,
+        line.overridden ? 1 : 0, line.discount, line.lineTotal, line.taxLine.tax_profile_id, line.taxLine.discount_allocated,
         line.taxLine.net_total, line.taxLine.tax_total, line.taxLine.tax_breakdown_json
       );
+
+      if (line.loanContainer) {
+        if (!input.customer_id) throw new CatalogV2SaleError(400, 'Un prêt de consigne exige un client.', 'CUSTOMER_REQUIRED');
+        const containerTypeId = line.containerTypeId || line.sku.container_type_id;
+        if (containerTypeId) {
+          const ct: any = db.prepare('SELECT capacity_liters FROM container_types WHERE id = ?').get(containerTypeId);
+          const cQty = calculateContainersNeeded(
+            line.quantity,
+            line.factor,
+            line.sku.variant_label || line.sku.base_uom,
+            ct?.capacity_liters ?? null,
+            line.sku.name
+          );
+          if (cQty > 0) {
+            db.prepare(`
+              INSERT INTO container_transactions (id, date, customer_id, container_type_id, action, quantity, notes, created_at)
+              VALUES (?, ?, ?, ?, 'GIVE', ?, ?, ?)
+            `).run(crypto.randomUUID(), date, input.customer_id, containerTypeId, cQty, `Prêt vente ${receipt}`, now);
+            db.prepare('UPDATE container_types SET stock_quantity = stock_quantity - ? WHERE id = ?').run(cQty, containerTypeId);
+            db.prepare(`
+              INSERT INTO customer_container_loans (id, customer_id, container_type_id, quantity_owed)
+              VALUES (?, ?, ?, ?)
+              ON CONFLICT(customer_id, container_type_id)
+              DO UPDATE SET quantity_owed = quantity_owed + excluded.quantity_owed
+            `).run(crypto.randomUUID(), input.customer_id, containerTypeId, cQty);
+          }
+        }
+      }
 
       if (line.sku.item_type === 'BUNDLE' && line.sku.bundle_mode === 'VIRTUAL') {
         const components: any[] = db.prepare(`

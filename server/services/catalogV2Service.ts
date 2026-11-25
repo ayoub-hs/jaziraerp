@@ -122,6 +122,7 @@ interface CreateSkuInput {
   quantity_precision?: number;
   tax_profile_id?: string | null;
   purchase_tax_profile_id?: string | null;
+  container_type_id?: string | null;
   track_stock?: boolean | number;
   track_lots?: boolean | number;
   is_sellable?: boolean | number;
@@ -215,11 +216,11 @@ function createSku(
   db.prepare(`
     INSERT INTO skus (
       id, product_id, code, name, variant_label, variant_key,
-      base_uom, quantity_precision, tax_profile_id, purchase_tax_profile_id,
+      base_uom, quantity_precision, tax_profile_id, purchase_tax_profile_id, container_type_id,
       track_stock, track_lots, is_sellable, stock_policy, min_stock,
       retail_price, wholesale_price, cost_reference,
       active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     skuId,
     model.id,
@@ -231,6 +232,7 @@ function createSku(
     quantityPrecision,
     taxProfile,
     purchaseTaxProfile,
+    input.container_type_id || null,
     trackStock,
     trackLots,
     isSellable,
@@ -510,13 +512,13 @@ export function duplicateProductModel(db: any, id: string, input: any = {}): Row
       db.prepare(`
         INSERT INTO skus (
           id, product_id, code, name, variant_label, variant_key,
-          base_uom, quantity_precision, tax_profile_id, purchase_tax_profile_id,
+          base_uom, quantity_precision, tax_profile_id, purchase_tax_profile_id, container_type_id,
           track_stock, track_lots, is_sellable, stock_policy, min_stock, retail_price, wholesale_price,
           cost_reference, image_url, active, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
       `).run(
         newSkuId, newId, newCode, sku.name, sku.variant_label, sku.variant_key,
-        sku.base_uom, sku.quantity_precision, sku.tax_profile_id, sku.purchase_tax_profile_id,
+        sku.base_uom, sku.quantity_precision, sku.tax_profile_id, sku.purchase_tax_profile_id, sku.container_type_id,
         sku.track_stock, sku.track_lots, sku.is_sellable, sku.stock_policy, sku.min_stock, sku.retail_price, sku.wholesale_price,
         sku.cost_reference, sku.image_url, now, now
       );
@@ -567,14 +569,14 @@ export function duplicateSku(db: any, id: string, input: any = {}): Row {
     db.prepare(`
       INSERT INTO skus (
         id, product_id, code, name, variant_label, variant_key,
-        base_uom, quantity_precision, tax_profile_id, purchase_tax_profile_id,
+        base_uom, quantity_precision, tax_profile_id, purchase_tax_profile_id, container_type_id,
         track_stock, track_lots, is_sellable, stock_policy, min_stock, retail_price, wholesale_price,
         cost_reference, image_url, active, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
     `).run(
       newId, source.product_id, newCode, text(input.name) || `${source.name} (copie)`,
       variantLabel, variantKey, source.base_uom, source.quantity_precision,
-      source.tax_profile_id, source.purchase_tax_profile_id, source.track_stock, source.track_lots,
+      source.tax_profile_id, source.purchase_tax_profile_id, source.container_type_id, source.track_stock, source.track_lots,
       source.is_sellable, source.stock_policy, source.min_stock, source.retail_price, source.wholesale_price, source.cost_reference,
       source.image_url, now, now
     );
