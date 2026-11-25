@@ -5,6 +5,7 @@ import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3, addMoney } from '../utils/money.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { listProductModels } from '../services/catalogV2Service.js';
+import { getSkuStock, recordStockMove } from '../services/stockLedgerService.js';
 import { createSale, SaleError } from '../services/saleService.js';
 import { closeRegisterSession, RegisterCloseError } from '../services/registerCloseService.js';
 import { businessDateKey } from '../utils/businessDate.js';
@@ -606,24 +607,26 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             reconciled.push({
               temp_client_id: clientId,
               action_type: 'PRICE_STOCK_EDIT',
-              product_id: payload?.product_id,
+              sku_id: payload?.sku_id,
               status: 'SYNCED'
             });
             return;
           }
         }
 
-        const { product_id, retail_price, wholesale_price, stock_quantity, stock_delta } = payload || {};
-        if (!product_id) {
-          failed.push({ temp_client_id, action_type, reason: 'product_id is required' });
+        const { sku_id, retail_price, wholesale_price, stock_quantity, stock_delta } = payload || {};
+        if (!sku_id) {
+          failed.push({ temp_client_id, action_type, reason: 'sku_id is required' });
           return;
         }
 
-        const currentProd: any = db.prepare('SELECT stock_quantity, retail_price, wholesale_price FROM products WHERE id = ?').get(product_id);
-        if (!currentProd) {
-          failed.push({ temp_client_id, action_type, reason: `Product not found: ${product_id}` });
+        const currentSku: any = db.prepare('SELECT retail_price, wholesale_price FROM skus WHERE id = ?').get(sku_id);
+        if (!currentSku) {
+          failed.push({ temp_client_id, action_type, reason: `SKU not found: ${sku_id}` });
           return;
         }
+        const currentQty = getSkuStock(db, sku_id);
+        const currentProd = { ...currentSku, stock_quantity: currentQty };
 
         // Optimistic price check: the queued edit carries the price the operator
         // saw. If the server has moved on, reject so nobody silently undoes a
@@ -713,25 +716,22 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           }
 
           db.prepare(`
-            UPDATE products
+            UPDATE skus
             SET retail_price = COALESCE(?, retail_price),
                 wholesale_price = COALESCE(?, wholesale_price),
-                stock_quantity = stock_quantity + ?,
                 updated_at = ?
             WHERE id = ?
-          `).run(
-            parsedRetail,
-            parsedWholesale,
-            delta,
-            now,
-            product_id
-          );
+          `).run(parsedRetail, parsedWholesale, now, sku_id);
 
           if (delta !== 0) {
-            db.prepare(`
-              INSERT INTO inventory_adjustments (id, date, item_type, material_id, product_id, quantity_delta, reason, created_at)
-              VALUES (?, ?, 'PRODUCT', NULL, ?, ?, 'SYNC_PRICE_STOCK_EDIT', ?)
-            `).run(crypto.randomUUID(), movementDate, product_id, delta, now);
+            recordStockMove(db, {
+              skuId: sku_id,
+              qtyBase: delta,
+              moveType: 'SYNC_EDIT',
+              sourceType: 'SYNC',
+              sourceId: clientId || null,
+              idempotencyKey: clientId ? `sync-price-stock:${clientId}` : null
+            });
           }
         } else if (stock_quantity !== undefined) {
           // Legacy absolute payload for items already queued
@@ -753,40 +753,32 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           }
 
           db.prepare(`
-            UPDATE products
+            UPDATE skus
             SET retail_price = COALESCE(?, retail_price),
                 wholesale_price = COALESCE(?, wholesale_price),
-                stock_quantity = ?,
                 updated_at = ?
             WHERE id = ?
-          `).run(
-            parsedRetail,
-            parsedWholesale,
-            parsedStock,
-            now,
-            product_id
-          );
+          `).run(parsedRetail, parsedWholesale, now, sku_id);
 
           if (delta !== 0) {
-            db.prepare(`
-              INSERT INTO inventory_adjustments (id, date, item_type, material_id, product_id, quantity_delta, reason, created_at)
-              VALUES (?, ?, 'PRODUCT', NULL, ?, ?, 'SYNC_PRICE_STOCK_EDIT', ?)
-            `).run(crypto.randomUUID(), movementDate, product_id, delta, now);
+            recordStockMove(db, {
+              skuId: sku_id,
+              qtyBase: delta,
+              moveType: 'SYNC_EDIT',
+              sourceType: 'SYNC',
+              sourceId: clientId || null,
+              idempotencyKey: clientId ? `sync-price-stock:${clientId}` : null
+            });
           }
         } else {
           // Price-only edit: no stock change and no inventory adjustments row
           db.prepare(`
-            UPDATE products
+            UPDATE skus
             SET retail_price = COALESCE(?, retail_price),
                 wholesale_price = COALESCE(?, wholesale_price),
                 updated_at = ?
             WHERE id = ?
-          `).run(
-            parsedRetail,
-            parsedWholesale,
-            now,
-            product_id
-          );
+          `).run(parsedRetail, parsedWholesale, now, sku_id);
         }
 
         if (clientId) {
@@ -796,7 +788,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         reconciled.push({
           temp_client_id,
           action_type: 'PRICE_STOCK_EDIT',
-          product_id,
+          sku_id,
           status: 'SYNCED'
         });
       }

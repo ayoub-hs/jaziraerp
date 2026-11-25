@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, getDb, resetTestDb } from '../../tests/testApp.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 interface Seed {
   familyId: string;
@@ -11,30 +12,29 @@ interface Seed {
 }
 
 async function seed(): Promise<Seed> {
-  const fam = await request(app).post('/api/products/families').send({
-    name: 'Idem Family', category: 'Detergents', type: 'MANUFACTURED'
-  });
-  const prod = await request(app).post('/api/products').send({
-    family_id: fam.body.id,
-    name: 'Idem Product',
-    barcode: 'IDEM-001',
-    stock_quantity: 100,
-    retail_price: 10,
-    wholesale_price: 8
+  seedSku(getDb(), {
+    skuId: 'sku-idem-product',
+    productName: 'Idem Product',
+    retailPrice: 10,
+    wholesalePrice: 8,
+    stockQty: 100,
+    stockCost: 5,
+    barcodes: [{ barcode: 'IDEM-001', isPrimary: true }]
   });
   const cust = await request(app).post('/api/customers').send({ name: 'Idem Customer', type: 'RETAIL' });
   const sess = await request(app).post('/api/register/open').send({ counter_name: 'Idem Counter', opening_cash: 100 });
   const sup = await request(app).post('/api/suppliers').send({ name: 'Idem Supplier' });
-  const mat = await request(app).post('/api/materials').send({
-    name: 'Idem Material', category: 'Surfactant', unit: 'kg', stock_quantity: 10
-  });
+  getDb().prepare(`
+    INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
+    VALUES ('mat-idem', 'Idem Material', 'Surfactant', 'kg', 10, 0, ?, ?)
+  `).run(new Date().toISOString(), new Date().toISOString());
   return {
-    familyId: fam.body.id,
-    productId: prod.body.id,
+    familyId: '',
+    productId: 'sku-idem-product',
     customerId: cust.body.id,
     sessionId: sess.body.id,
     supplierId: sup.body.id,
-    materialId: mat.body.id
+    materialId: 'mat-idem'
   };
 }
 
@@ -42,7 +42,7 @@ function saleBody(s: Seed, key: string, overrides: Record<string, unknown> = {})
   return {
     session_id: s.sessionId,
     customer_id: s.customerId,
-    items: [{ product_id: s.productId, quantity: 1, unit_price: 10 }],
+    items: [{ sku_id: s.productId, quantity: 1, unit_price: 10 }],
     cash_paid: 10,
     cash_tendered: 10,
     client_request_id: key,
@@ -68,8 +68,7 @@ describe('Online financial request idempotency', () => {
 
     const db = getDb();
     expect((db.prepare('SELECT COUNT(*) AS c FROM sales').get() as any).c).toBe(1);
-    const prod: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(s.productId);
-    expect(prod.stock_quantity).toBe(99);
+    expect(skuStock(db, s.productId)).toBe(99);
     const row: any = db.prepare('SELECT status, action_type FROM processed_requests WHERE request_id = ?').get('idem-sale-0001');
     expect(row).toMatchObject({ status: 'COMPLETED', action_type: 'SALE' });
 
@@ -97,7 +96,7 @@ describe('Online financial request idempotency', () => {
     const s = await seed();
     const sale = await request(app).post('/api/sales').send({
       session_id: s.sessionId,
-      items: [{ product_id: s.productId, quantity: 2, unit_price: 10 }],
+      items: [{ sku_id: s.productId, quantity: 2, unit_price: 10 }],
       cash_paid: 20,
       cash_tendered: 20
     });
@@ -129,7 +128,7 @@ describe('Online financial request idempotency', () => {
     const sale = await request(app).post('/api/sales').send({
       session_id: s.sessionId,
       customer_id: s.customerId,
-      items: [{ product_id: s.productId, quantity: 2, unit_price: 10 }],
+      items: [{ sku_id: s.productId, quantity: 2, unit_price: 10 }],
       credit_amount: 20
     });
     expect(sale.status).toBe(201);
@@ -215,7 +214,7 @@ describe('Online financial request idempotency', () => {
           client_request_id: 'idem-cross-sale-0001',
           session_id: s.sessionId,
           customer_id: s.customerId,
-          items: [{ product_id: s.productId, quantity: 1, unit_price: 10 }],
+          items: [{ sku_id: s.productId, quantity: 1, unit_price: 10 }],
           cash_paid: 10,
           cash_tendered: 10
         }
@@ -280,7 +279,7 @@ describe('Online financial request idempotency', () => {
     await request(app).post('/api/sales').send({
       session_id: s.sessionId,
       customer_id: s.customerId,
-      items: [{ product_id: s.productId, quantity: 2, unit_price: 10 }],
+      items: [{ sku_id: s.productId, quantity: 2, unit_price: 10 }],
       credit_amount: 20
     });
 
@@ -311,7 +310,7 @@ describe('Online financial request idempotency', () => {
     const s = await seed();
     const sale = await request(app).post('/api/sales').send({
       session_id: s.sessionId,
-      items: [{ product_id: s.productId, quantity: 2, unit_price: 10 }],
+      items: [{ sku_id: s.productId, quantity: 2, unit_price: 10 }],
       cash_paid: 20,
       cash_tendered: 20
     });

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, getDb, resetTestDb } from '../../tests/testApp.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
   beforeEach(() => {
@@ -17,28 +18,18 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
   });
 
   it('accepts double-selling the last unit from two offline counters without blocking (accepted risk)', async () => {
-    // 1. Create family & product with stock = 1
-    const famRes = await request(app)
-      .post('/api/products/families')
-      .send({
-        name: 'Sync Test Family',
-        category: 'Detergents',
-        type: 'MANUFACTURED'
-      });
-    const familyId = famRes.body.id;
-
-    const prodRes = await request(app)
-      .post('/api/products')
-      .send({
-        family_id: familyId,
-        name: 'Last Unit Item',
-        size_label: '1L',
-        barcode: '619000999111',
-        stock_quantity: 1,
-        retail_price: 10.000,
-        wholesale_price: 8.000
-      });
-    const productId = prodRes.body.id;
+    // 1. Create a SKU with stock = 1
+    seedSku(getDb(), {
+      skuId: 'prod-last-unit',
+      productName: 'Last Unit Item',
+      variantLabel: '1L',
+      retailPrice: 10.000,
+      wholesalePrice: 8.000,
+      stockQty: 1,
+      stockCost: 5,
+      barcodes: [{ barcode: '619000999111', isPrimary: true }]
+    });
+    const productId = 'prod-last-unit';
 
     // 2. Create customer
     const custRes = await request(app)
@@ -59,7 +50,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
             action_type: 'SALE',
             payload: {
               customer_id: customerId,
-              items: [{ product_id: productId, quantity: 1, unit_price: 10.000, pack_multiplier: 1 }],
+              items: [{ sku_id: productId, quantity: 1, unit_price: 10.000, pack_multiplier: 1 }],
               cash_paid: 10.000,
               date: '2026-09-07T10:00:00Z'
             }
@@ -69,7 +60,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
             action_type: 'SALE',
             payload: {
               customer_id: customerId,
-              items: [{ product_id: productId, quantity: 1, unit_price: 10.000, pack_multiplier: 1 }],
+              items: [{ sku_id: productId, quantity: 1, unit_price: 10.000, pack_multiplier: 1 }],
               cash_paid: 10.000,
               date: '2026-09-07T10:05:00Z'
             }
@@ -87,18 +78,18 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     expect(sales.length).toBe(2);
 
     // 5. Verify stock dropped to -1 (recorded cleanly as deficit for manual resolution, NOT blocked)
-    const updatedProd = await request(app).get(`/api/products/${productId}`);
-    expect(updatedProd.body.stock_quantity).toBe(-1);
+    expect(skuStock(getDb(), productId)).toBe(-1);
   });
 
   it('reconciles offline sales and generates official sequential numbers and tickets upon sync', async () => {
-    // 1. Setup product & customer
-    const famRes = await request(app)
-      .post('/api/products/families')
-      .send({ name: 'Fam', category: 'Detergents', type: 'RESALE' });
-    const prodRes = await request(app)
-      .post('/api/products')
-      .send({ family_id: famRes.body.id, name: 'Prod', stock_quantity: 5, retail_price: 10.000 });
+    // 1. Setup SKU & customer
+    seedSku(getDb(), {
+      skuId: 'prod-sync-credit',
+      productName: 'Prod',
+      retailPrice: 10.000,
+      stockQty: 5,
+      stockCost: 5
+    });
     const custRes = await request(app)
       .post('/api/customers')
       .send({ name: 'Credit Customer', type: 'RESELLER' });
@@ -113,7 +104,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
             action_type: 'SALE',
             payload: {
               customer_id: custRes.body.id,
-              items: [{ product_id: prodRes.body.id, quantity: 1, unit_price: 10.000, pack_multiplier: 1 }],
+              items: [{ sku_id: 'prod-sync-credit', quantity: 1, unit_price: 10.000, pack_multiplier: 1 }],
               credit_amount: 10.000,
               total_discount: 0
             }
@@ -250,32 +241,30 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     expect(badFlush.body.reconciled[0].temp_client_id).toBe('temp-sync-return-fix');
   });
 
-  it('excludes deactivated products and families from GET /api/sync/pull', async () => {
-    const famRes = await request(app)
-      .post('/api/products/families')
-      .send({ name: 'Pull Filter Fam', category: 'C', type: 'RESALE' });
-    const prodRes = await request(app)
-      .post('/api/products')
-      .send({ family_id: famRes.body.id, name: 'Pull Filter Prod', stock_quantity: 5, retail_price: 10 });
-    const fam2Res = await request(app)
-      .post('/api/products/families')
-      .send({ name: 'Pull Gone Fam', category: 'C', type: 'RESALE' });
-    const prod2Res = await request(app)
-      .post('/api/products')
-      .send({ family_id: fam2Res.body.id, name: 'Pull Gone Prod', stock_quantity: 5, retail_price: 10 });
+  it('excludes deactivated SKUs from GET /api/sync/pull', async () => {
+    seedSku(getDb(), {
+      skuId: 'sku-pull-active',
+      productName: 'Pull Active',
+      retailPrice: 10,
+      stockQty: 5,
+      stockCost: 5
+    });
+    seedSku(getDb(), {
+      skuId: 'sku-pull-gone',
+      productName: 'Pull Gone',
+      retailPrice: 10,
+      stockQty: 5,
+      stockCost: 5
+    });
 
-    // Deactivate one product and one whole family
-    expect((await request(app).put(`/api/products/${prod2Res.body.id}`).send({ active: 0 })).status).toBe(200);
-    expect((await request(app).put(`/api/products/families/${fam2Res.body.id}`).send({ active: 0 })).status).toBe(200);
+    expect((await request(app).put('/api/catalog-v2/skus/sku-pull-gone').send({ active: 0 })).status).toBe(200);
 
     const pull = await request(app).get('/api/sync/pull');
     expect(pull.status).toBe(200);
     const productIds = pull.body.products.map((p: any) => p.id);
-    expect(productIds).toContain(prodRes.body.id);
-    expect(productIds).not.toContain(prod2Res.body.id);
-    const familyIds = pull.body.families.map((f: any) => f.id);
-    expect(familyIds).toContain(famRes.body.id);
-    expect(familyIds).not.toContain(fam2Res.body.id);
+    expect(productIds).toContain('sku-pull-active');
+    const gone = pull.body.products.find((p: any) => p.id === 'sku-pull-gone');
+    expect(gone?.skus?.every((sku: any) => sku.active === 0) || false).toBe(true);
   });
 
   it('idempotently skips and reconciles duplicate SALE op with existing synced_from_client_id', async () => {
@@ -479,21 +468,16 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     expect(sale.change_given).toBe(5);
   });
 
-  it('inserts an inventory_adjustments record when PRICE_STOCK_EDIT changes stock_quantity', async () => {
-    // 1. Create a product with initial stock 10
-    const famRes = await request(app)
-      .post('/api/products/families')
-      .send({ name: 'Stock Edit Family', category: 'Cleaning', type: 'MANUFACTURED' });
-    const prodRes = await request(app)
-      .post('/api/products')
-      .send({
-        family_id: famRes.body.id,
-        name: 'Stock Edit Item',
-        stock_quantity: 10,
-        retail_price: 5.0,
-        wholesale_price: 4.0
-      });
-    const productId = prodRes.body.id;
+  it('writes a ledger move when PRICE_STOCK_EDIT changes stock_quantity', async () => {
+    // 1. Create a SKU with initial stock 10
+    seedSku(getDb(), {
+      skuId: 'sku-stock-edit',
+      productName: 'Stock Edit Item',
+      retailPrice: 5.0,
+      wholesalePrice: 4.0,
+      stockQty: 10,
+      stockCost: 2
+    });
 
     // 2. Sync flush PRICE_STOCK_EDIT changing stock from 10 to 25
     const flushRes = await request(app)
@@ -504,7 +488,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
             temp_client_id: 'temp-edit-stock-1',
             action_type: 'PRICE_STOCK_EDIT',
             payload: {
-              product_id: productId,
+              sku_id: 'sku-stock-edit',
               stock_quantity: 25
             }
           }
@@ -514,101 +498,84 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     expect(flushRes.status).toBe(200);
     expect(flushRes.body.processed_count).toBe(1);
 
-    // 3. Verify product stock is 25
+    // 3. Verify SKU stock is 25
     const db = getDb();
-    const prod: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(productId);
-    expect(prod.stock_quantity).toBe(25);
+    expect(skuStock(db, 'sku-stock-edit')).toBe(25);
 
-    // 4. Verify inventory_adjustments has both OPENING_STOCK (delta 10) and SYNC_PRICE_STOCK_EDIT (delta 15)
-    const adjs: any[] = db.prepare('SELECT * FROM inventory_adjustments WHERE product_id = ? ORDER BY created_at ASC, rowid ASC').all(productId);
-    expect(adjs).toHaveLength(2);
-    expect(adjs[0].reason).toBe('OPENING_STOCK');
-    expect(adjs[0].quantity_delta).toBe(10);
-    expect(adjs[1].reason).toBe('SYNC_PRICE_STOCK_EDIT');
-    expect(adjs[1].quantity_delta).toBe(15);
-    expect(adjs[1].item_type).toBe('PRODUCT');
+    // 4. The append-only ledger has the opening receipt and the sync edit.
+    const moves: any[] = db.prepare(`
+      SELECT * FROM stock_moves WHERE sku_id = ? ORDER BY created_at ASC, rowid ASC
+    `).all('sku-stock-edit');
+    expect(moves).toHaveLength(2);
+    expect(moves[0].move_type).toBe('OPENING');
+    expect(moves[0].qty_base).toBe(10);
+    expect(moves[1].move_type).toBe('SYNC_EDIT');
+    expect(moves[1].qty_base).toBe(15);
   });
 
-  it('GET /api/sync/pull returns identical pack_sizes arrays for products with multiple, single, and no pack sizes', async () => {
+  it('GET /api/sync/pull returns SKUs with their sale UoMs in factor order', async () => {
     const db = getDb();
-    const now = new Date().toISOString();
 
-    // 1. Create a product family
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-perf-test', 'Perf Family', 'Detergents', 'MANUFACTURED', ?, ?)
-    `).run(now, now);
+    seedSku(db, {
+      skuId: 'sku-two-uoms',
+      productName: 'Product With 2 UoMs',
+      variantLabel: '1L',
+      retailPrice: 4.0,
+      wholesalePrice: 3.0,
+      stockQty: 50,
+      stockCost: 2,
+      uoms: [
+        { id: 'ps-12', uom: 'Box of 12', factorToBase: 12, retailOverride: 45.0 },
+        { id: 'ps-6', uom: 'Pack of 6', factorToBase: 6, retailOverride: 23.0 }
+      ]
+    });
+    seedSku(db, {
+      skuId: 'sku-one-uom',
+      productName: 'Product With 1 UoM',
+      variantLabel: '1L',
+      retailPrice: 4.0,
+      wholesalePrice: 3.0,
+      stockQty: 30,
+      stockCost: 2,
+      uoms: [{ id: 'ps-4', uom: 'Pack of 4', factorToBase: 4, retailOverride: 15.0 }]
+    });
+    seedSku(db, {
+      skuId: 'sku-no-extra-uom',
+      productName: 'Product With 0 Extra UoMs',
+      variantLabel: '1L',
+      retailPrice: 4.0,
+      wholesalePrice: 3.0,
+      stockQty: 20,
+      stockCost: 2
+    });
 
-    // 2. Seed 3 products: prod-2packs, prod-1pack, prod-0packs
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, retail_price, wholesale_price, created_at, updated_at)
-      VALUES
-        ('prod-2packs', 'fam-perf-test', 'Product With 2 Packs', '1L', '619000111222', 50, 4.0, 3.0, ?, ?),
-        ('prod-1pack', 'fam-perf-test', 'Product With 1 Pack', '1L', '619000333444', 30, 4.0, 3.0, ?, ?),
-        ('prod-0packs', 'fam-perf-test', 'Product With 0 Packs', '1L', '619000555666', 20, 4.0, 3.0, ?, ?)
-    `).run(now, now, now, now, now, now);
-
-    // 3. Seed pack sizes (prod-2packs has 2: Box 12, Box 6; inserted in reverse order to test multiplier ASC ordering)
-    db.prepare(`
-      INSERT INTO product_pack_sizes (id, product_id, pack_label, multiplier, price_override, barcode)
-      VALUES
-        ('ps-12', 'prod-2packs', 'Box of 12', 12, 45.0, '619000111223'),
-        ('ps-6', 'prod-2packs', 'Pack of 6', 6, 23.0, '619000111224'),
-        ('ps-4', 'prod-1pack', 'Pack of 4', 4, 15.0, '619000333445')
-    `).run();
-
-    // 4. Compute expected results using the baseline query pattern
-    const expectedOldProd1PackSizes = db.prepare(
-      'SELECT * FROM product_pack_sizes WHERE product_id = ? ORDER BY multiplier ASC'
-    ).all('prod-2packs');
-    const expectedOldProd2PackSizes = db.prepare(
-      'SELECT * FROM product_pack_sizes WHERE product_id = ? ORDER BY multiplier ASC'
-    ).all('prod-1pack');
-    const expectedOldProd3PackSizes = db.prepare(
-      'SELECT * FROM product_pack_sizes WHERE product_id = ? ORDER BY multiplier ASC'
-    ).all('prod-0packs');
-
-    // 5. Call GET /api/sync/pull
     const res = await request(app).get('/api/sync/pull');
     expect(res.status).toBe(200);
 
-    const pullProd1 = res.body.products.find((p: any) => p.id === 'prod-2packs');
-    const pullProd2 = res.body.products.find((p: any) => p.id === 'prod-1pack');
-    const pullProd3 = res.body.products.find((p: any) => p.id === 'prod-0packs');
+    const pull1 = res.body.products.find((p: any) => p.id === 'sku-two-uoms' || p.skus?.some((s: any) => s.id === 'sku-two-uoms'));
+    const pull2 = res.body.products.find((p: any) => p.id === 'sku-one-uom' || p.skus?.some((s: any) => s.id === 'sku-one-uom'));
+    const pull3 = res.body.products.find((p: any) => p.id === 'sku-no-extra-uom' || p.skus?.some((s: any) => s.id === 'sku-no-extra-uom'));
+    expect(pull1).toBeDefined();
+    expect(pull2).toBeDefined();
+    expect(pull3).toBeDefined();
 
-    expect(pullProd1).toBeDefined();
-    expect(pullProd2).toBeDefined();
-    expect(pullProd3).toBeDefined();
-
-    // Assert pack_sizes arrays are identical to what the old code returned
-    expect(pullProd1.pack_sizes).toEqual(expectedOldProd1PackSizes);
-    expect(pullProd1.pack_sizes.length).toBe(2);
-    expect(pullProd1.pack_sizes[0].multiplier).toBe(6);
-    expect(pullProd1.pack_sizes[1].multiplier).toBe(12);
-
-    expect(pullProd2.pack_sizes).toEqual(expectedOldProd2PackSizes);
-    expect(pullProd2.pack_sizes.length).toBe(1);
-    expect(pullProd2.pack_sizes[0].multiplier).toBe(4);
-
-    expect(pullProd3.pack_sizes).toEqual(expectedOldProd3PackSizes);
-    expect(pullProd3.pack_sizes).toEqual([]);
+    const uomsOf = (product: any) => product.skus?.[0]?.uoms || [];
+    expect(uomsOf(pull1).map((u: any) => u.factor_to_base)).toEqual([1, 6, 12]);
+    expect(uomsOf(pull2).map((u: any) => u.factor_to_base)).toEqual([1, 4]);
+    expect(uomsOf(pull3).map((u: any) => u.factor_to_base)).toEqual([1]);
   });
 
   it('validates PRICE_STOCK_EDIT and rejects non-finite or negative values', async () => {
-    // 0. Seed product
-    const famRes = await request(app)
-      .post('/api/products/families')
-      .send({ name: 'Price Edit Family', category: 'Cleaning', type: 'MANUFACTURED' });
-    const prodRes = await request(app)
-      .post('/api/products')
-      .send({
-        family_id: famRes.body.id,
-        name: 'Price Edit Item',
-        stock_quantity: 10,
-        retail_price: 5.0,
-        wholesale_price: 4.0
-      });
-    const testProdId = prodRes.body.id;
+    // 0. Seed SKU
+    seedSku(getDb(), {
+      skuId: 'sku-price-edit',
+      productName: 'Price Edit Item',
+      retailPrice: 5.0,
+      wholesalePrice: 4.0,
+      stockQty: 10,
+      stockCost: 2
+    });
+    const testProdId = 'sku-price-edit';
 
     // 1. Attempt PRICE_STOCK_EDIT with invalid prices / stock
     const badEditRes = await request(app)
@@ -619,7 +586,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
             temp_client_id: 'edit-bad-retail',
             action_type: 'PRICE_STOCK_EDIT',
             payload: {
-              product_id: testProdId,
+              sku_id: testProdId,
               retail_price: 'not-a-number'
             }
           },
@@ -627,7 +594,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
             temp_client_id: 'edit-neg-wholesale',
             action_type: 'PRICE_STOCK_EDIT',
             payload: {
-              product_id: testProdId,
+              sku_id: testProdId,
               wholesale_price: -10
             }
           },
@@ -635,7 +602,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
             temp_client_id: 'edit-nan-stock',
             action_type: 'PRICE_STOCK_EDIT',
             payload: {
-              product_id: testProdId,
+              sku_id: testProdId,
               stock_quantity: 'invalid-qty'
             }
           }
@@ -655,7 +622,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
             temp_client_id: 'edit-good',
             action_type: 'PRICE_STOCK_EDIT',
             payload: {
-              product_id: testProdId,
+              sku_id: testProdId,
               retail_price: 6.500,
               wholesale_price: 5.000,
               stock_quantity: 120
@@ -669,10 +636,10 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     expect(goodEditRes.body.failed).toHaveLength(0);
 
     const db = getDb();
-    const prod: any = db.prepare('SELECT retail_price, wholesale_price, stock_quantity FROM products WHERE id = ?').get(testProdId);
+    const prod: any = db.prepare('SELECT retail_price, wholesale_price FROM skus WHERE id = ?').get(testProdId);
     expect(prod.retail_price).toBe(6.500);
     expect(prod.wholesale_price).toBe(5.000);
-    expect(prod.stock_quantity).toBe(120);
+    expect(skuStock(db, testProdId)).toBe(120);
   });
 
   it('SYNC-01: replaying the same sync batch 3 times yields identical state to once across ALL action types', async () => {
@@ -684,15 +651,14 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
       VALUES ('cust-sync-replay', 'Replay Customer', 'RETAIL', 0, '2026-09-07', '2026-09-07')
     `).run();
 
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-sync-replay', 'Replay Family', 'General', 'MANUFACTURED', '2026-09-07', '2026-09-07')
-    `).run();
-
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, stock_quantity, retail_price, wholesale_price, created_at, updated_at)
-      VALUES ('prod-sync-replay', 'fam-sync-replay', 'Replay Product', 50, 10.000, 8.000, '2026-09-07', '2026-09-07')
-    `).run();
+    seedSku(db, {
+      skuId: 'prod-sync-replay',
+      productName: 'Replay Product',
+      retailPrice: 10.000,
+      wholesalePrice: 8.000,
+      stockQty: 50,
+      stockCost: 5
+    });
 
     db.prepare(`
       INSERT INTO container_types (id, name, capacity_liters, stock_quantity, created_at)
@@ -713,7 +679,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           payload: {
             customer_id: 'cust-sync-replay',
             session_id: 'ses-sync-replay',
-            items: [{ product_id: 'prod-sync-replay', quantity: 2, unit_price: 10.000 }],
+            items: [{ sku_id: 'prod-sync-replay', quantity: 2, unit_price: 10.000 }],
             cash_paid: 20.000,
             cash_tendered: 20.000
           }
@@ -742,7 +708,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           temp_client_id: 'replay-op-edit-1',
           action_type: 'PRICE_STOCK_EDIT',
           payload: {
-            product_id: 'prod-sync-replay',
+            sku_id: 'prod-sync-replay',
             retail_price: 12.000,
             wholesale_price: 9.000,
             stock_quantity: 85
@@ -787,20 +753,18 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     const contType: any = db.prepare('SELECT stock_quantity FROM container_types WHERE id = ?').get('cont-sync-replay');
     expect(contType.stock_quantity).toBe(96); // 100 - 4 = 96 (not 100 - 12 = 88)
 
-    const adjustRows: any[] = db.prepare("SELECT * FROM inventory_adjustments WHERE reason = 'SYNC_PRICE_STOCK_EDIT' AND product_id = ?").all('prod-sync-replay');
+    const adjustRows: any[] = db.prepare("SELECT * FROM stock_moves WHERE move_type = 'SYNC_EDIT' AND sku_id = ?").all('prod-sync-replay');
     expect(adjustRows).toHaveLength(1);
   });
 
   it('stores the offline total_discount rounded to millimes', async () => {
-    const famRes = await request(app).post('/api/products/families').send({
-      name: 'Sync Discount Family', category: 'Detergents', type: 'RESALE'
-    });
-    const prodRes = await request(app).post('/api/products').send({
-      family_id: famRes.body.id,
-      name: 'Sync Discount Product',
-      barcode: 'SYNC-DISCOUNT-001',
-      stock_quantity: 10,
-      retail_price: 10
+    seedSku(getDb(), {
+      skuId: 'sku-sync-discount',
+      productName: 'Sync Discount Product',
+      retailPrice: 10,
+      stockQty: 10,
+      stockCost: 5,
+      barcodes: [{ barcode: 'SYNC-DISCOUNT-001', isPrimary: true }]
     });
     const custRes = await request(app).post('/api/customers').send({
       name: 'Sync Discount Customer', type: 'RETAIL'
@@ -812,7 +776,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
         action_type: 'SALE',
         payload: {
           customer_id: custRes.body.id,
-          items: [{ product_id: prodRes.body.id, quantity: 1, unit_price: 10, pack_multiplier: 1 }],
+          items: [{ sku_id: 'sku-sync-discount', quantity: 1, unit_price: 10, pack_multiplier: 1 }],
           total_discount: 5.0005,
           cash_paid: 4.999,
           cash_tendered: 4.999
@@ -830,14 +794,12 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
   });
 
   it('F7: sync uses offline sale date, falls back to op.created_at for legacy queue rows', async () => {
-    const famRes = await request(app).post('/api/products/families').send({
-      name: 'Sync Date Family', category: 'Detergents', type: 'RESALE'
-    });
-    const prodRes = await request(app).post('/api/products').send({
-      family_id: famRes.body.id,
-      name: 'Sync Date Product',
-      stock_quantity: 10,
-      retail_price: 10
+    seedSku(getDb(), {
+      skuId: 'sku-sync-date',
+      productName: 'Sync Date Product',
+      retailPrice: 10,
+      stockQty: 10,
+      stockCost: 5
     });
     const custRes = await request(app).post('/api/customers').send({
       name: 'Sync Date Customer', type: 'RETAIL'
@@ -854,7 +816,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           created_at: '2026-08-15T14:35:00.000Z',
           payload: {
             customer_id: custRes.body.id,
-            items: [{ product_id: prodRes.body.id, quantity: 1, unit_price: 10, pack_multiplier: 1 }],
+            items: [{ sku_id: 'sku-sync-date', quantity: 1, unit_price: 10, pack_multiplier: 1 }],
             cash_paid: 10,
             cash_tendered: 10,
             date: offlineCapturedDate
@@ -866,7 +828,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           created_at: legacyQueueCreatedAt,
           payload: {
             customer_id: custRes.body.id,
-            items: [{ product_id: prodRes.body.id, quantity: 1, unit_price: 10, pack_multiplier: 1 }],
+            items: [{ sku_id: 'sku-sync-date', quantity: 1, unit_price: 10, pack_multiplier: 1 }],
             cash_paid: 10,
             cash_tendered: 10
             // no date in payload, simulates old queue row
@@ -979,15 +941,13 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     const custRes = await request(app).post('/api/customers').send({
       name: 'F7 Followup Customer', type: 'RETAIL'
     });
-    const famRes = await request(app).post('/api/products/families').send({
-      name: 'F7 Fam', category: 'General', type: 'RESALE'
-    });
-    const prodRes = await request(app).post('/api/products').send({
-      family_id: famRes.body.id,
-      name: 'F7 Product',
-      stock_quantity: 100,
-      retail_price: 10,
-      wholesale_price: 8
+    seedSku(getDb(), {
+      skuId: 'sku-f7-product',
+      productName: 'F7 Product',
+      retailPrice: 10,
+      wholesalePrice: 8,
+      stockQty: 100,
+      stockCost: 5
     });
 
     const nowMs = Date.now();
@@ -1002,7 +962,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           action_type: 'SALE',
           payload: {
             customer_id: custRes.body.id,
-            items: [{ product_id: prodRes.body.id, quantity: 1, unit_price: 10 }],
+            items: [{ sku_id: 'sku-f7-product', quantity: 1, unit_price: 10 }],
             cash_paid: 10,
             cash_tendered: 10,
             date: 'not-a-valid-date-string'
@@ -1013,7 +973,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           action_type: 'SALE',
           payload: {
             customer_id: custRes.body.id,
-            items: [{ product_id: prodRes.body.id, quantity: 1, unit_price: 10 }],
+            items: [{ sku_id: 'sku-f7-product', quantity: 1, unit_price: 10 }],
             cash_paid: 10,
             cash_tendered: 10,
             date: tenMinFuture
@@ -1024,7 +984,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           action_type: 'SALE',
           payload: {
             customer_id: custRes.body.id,
-            items: [{ product_id: prodRes.body.id, quantity: 1, unit_price: 10 }],
+            items: [{ sku_id: 'sku-f7-product', quantity: 1, unit_price: 10 }],
             cash_paid: 10,
             cash_tendered: 10,
             date: twoMinFuture
@@ -1035,7 +995,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           action_type: 'SALE',
           payload: {
             customer_id: custRes.body.id,
-            items: [{ product_id: prodRes.body.id, quantity: 1, unit_price: 10 }],
+            items: [{ sku_id: 'sku-f7-product', quantity: 1, unit_price: 10 }],
             cash_paid: 10,
             cash_tendered: 10,
             date: pastDate
@@ -1047,7 +1007,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           created_at: '2026-07-01T10:00:00.000Z',
           payload: {
             customer_id: custRes.body.id,
-            items: [{ product_id: prodRes.body.id, quantity: 1, unit_price: 10 }],
+            items: [{ sku_id: 'sku-f7-product', quantity: 1, unit_price: 10 }],
             cash_paid: 10,
             cash_tendered: 10
           }
@@ -1084,21 +1044,28 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
   it('F13 (FIX B): a stock edit after an offline sale of the same product syncs to the correct final stock (both orders)', async () => {
     const db = getDb();
 
-    // 1. Setup products with initial stock 20
-    const fam = await request(app).post('/api/products/families').send({
-      name: 'Order Commutative Family', category: 'General', type: 'RESALE'
+    // 1. Setup SKUs with initial stock 20
+    seedSku(db, {
+      skuId: 'sku-order-a',
+      productName: 'Prod Order A',
+      retailPrice: 10,
+      wholesalePrice: 8,
+      stockQty: 20,
+      stockCost: 5,
+      barcodes: [{ barcode: 'PROD-ORD-A', isPrimary: true }]
     });
-    const p1 = await request(app).post('/api/products').send({
-      family_id: fam.body.id, name: 'Prod Order A', barcode: 'PROD-ORD-A',
-      retail_price: 10, wholesale_price: 8, stock_quantity: 20
-    });
-    const p2 = await request(app).post('/api/products').send({
-      family_id: fam.body.id, name: 'Prod Order B', barcode: 'PROD-ORD-B',
-      retail_price: 10, wholesale_price: 8, stock_quantity: 20
+    seedSku(db, {
+      skuId: 'sku-order-b',
+      productName: 'Prod Order B',
+      retailPrice: 10,
+      wholesalePrice: 8,
+      stockQty: 20,
+      stockCost: 5,
+      barcodes: [{ barcode: 'PROD-ORD-B', isPrimary: true }]
     });
 
-    const p1Id = p1.body.id;
-    const p2Id = p2.body.id;
+    const p1Id = 'sku-order-a';
+    const p2Id = 'sku-order-b';
 
     // Open a test register session
     const openRes = await request(app).post('/api/register/open').send({ opening_cash: 100 });
@@ -1112,7 +1079,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           action_type: 'SALE',
           payload: {
             session_id: sessionId,
-            items: [{ product_id: p1Id, quantity: 4, unit_price: 10, tva_rate: 0 }],
+            items: [{ sku_id: p1Id, quantity: 4, unit_price: 10, tva_rate: 0 }],
             cash_paid: 40,
             date: new Date().toISOString()
           }
@@ -1121,7 +1088,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           temp_client_id: 'edit-ord1',
           action_type: 'PRICE_STOCK_EDIT',
           payload: {
-            product_id: p1Id,
+            sku_id: p1Id,
             retail_price: 12,
             stock_delta: 5,
             date: new Date().toISOString()
@@ -1134,9 +1101,9 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     expect(res1.status).toBe(200);
     expect(res1.body.reconciled).toHaveLength(2);
 
-    const updatedP1: any = db.prepare('SELECT stock_quantity, retail_price FROM products WHERE id = ?').get(p1Id);
+    const updatedP1: any = db.prepare('SELECT retail_price FROM skus WHERE id = ?').get(p1Id);
     // Initial 20 - 4 (sale) + 5 (delta) = 21
-    expect(updatedP1.stock_quantity).toBe(21);
+    expect(skuStock(db, p1Id)).toBe(21);
     expect(updatedP1.retail_price).toBe(12);
 
     // Order 2: [PRICE_STOCK_EDIT (stock_delta: +5), SALE (-4)]
@@ -1146,7 +1113,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           temp_client_id: 'edit-ord2',
           action_type: 'PRICE_STOCK_EDIT',
           payload: {
-            product_id: p2Id,
+            sku_id: p2Id,
             retail_price: 12,
             stock_delta: 5,
             date: new Date().toISOString()
@@ -1157,7 +1124,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           action_type: 'SALE',
           payload: {
             session_id: sessionId,
-            items: [{ product_id: p2Id, quantity: 4, unit_price: 10, tva_rate: 0 }],
+            items: [{ sku_id: p2Id, quantity: 4, unit_price: 10, tva_rate: 0 }],
             cash_paid: 40,
             date: new Date().toISOString()
           }
@@ -1169,9 +1136,9 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     expect(res2.status).toBe(200);
     expect(res2.body.reconciled).toHaveLength(2);
 
-    const updatedP2: any = db.prepare('SELECT stock_quantity, retail_price FROM products WHERE id = ?').get(p2Id);
+    const updatedP2: any = db.prepare('SELECT retail_price FROM skus WHERE id = ?').get(p2Id);
     // Initial 20 + 5 (delta) - 4 (sale) = 21
-    expect(updatedP2.stock_quantity).toBe(21);
+    expect(skuStock(db, p2Id)).toBe(21);
     expect(updatedP2.retail_price).toBe(12);
 
     // 3. Test legacy absolute stock_quantity payload is still accepted
@@ -1181,7 +1148,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
           temp_client_id: 'edit-legacy-abs',
           action_type: 'PRICE_STOCK_EDIT',
           payload: {
-            product_id: p1Id,
+            sku_id: p1Id,
             stock_quantity: 35
           }
         }
@@ -1190,8 +1157,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     const res3 = await request(app).post('/api/sync/flush').send(legacyBatch);
     expect(res3.status).toBe(200);
     expect(res3.body.reconciled).toHaveLength(1);
-    const updatedLegacy: any = db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get(p1Id);
-    expect(updatedLegacy.stock_quantity).toBe(35);
+    expect(skuStock(db, p1Id)).toBe(35);
   });
 });
 

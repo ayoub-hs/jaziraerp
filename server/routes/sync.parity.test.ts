@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb, unauthenticatedRequest } from '../../tests/testApp.js';
 import { businessDateISO } from '../utils/businessDate.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 /**
  * Phase 6 hardening (docs/audit-2026-11-15/60_SYNC.md):
@@ -14,9 +15,16 @@ const now = () => new Date().toISOString();
 function seed(opts: { creditLimit?: number | null } = {}) {
   const db = getDb();
   const t = now();
-  db.prepare(`INSERT INTO product_families (id,name,category,type,created_at,updated_at) VALUES ('f','F','C','RESALE',?,?)`).run(t, t);
-  db.prepare(`INSERT INTO products (id,family_id,name,size_label,barcode,stock_quantity,retail_price,wholesale_price,is_service,created_at,updated_at)
-    VALUES ('p','f','P','Piece','619000000071',100,10,8,0,?,?)`).run(t, t);
+  seedSku(db, {
+    skuId: 'p',
+    productName: 'P',
+    variantLabel: 'Piece',
+    retailPrice: 10,
+    wholesalePrice: 8,
+    stockQty: 100,
+    stockCost: 5,
+    barcodes: [{ barcode: '619000000071', isPrimary: true }]
+  });
   db.prepare(`INSERT INTO customers (id,name,type,wallet_balance,credit_limit,created_at,updated_at)
     VALUES ('c','Client Test','RETAIL',0,?,?,?)`).run(opts.creditLimit === undefined ? null : opts.creditLimit, t, t);
   db.prepare(`INSERT INTO cashiers (id,name,pin,role,active,created_at) VALUES ('cash1','Ahmed','0000','CASHIER',1,?)`).run(t);
@@ -49,7 +57,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     const res = await flush(saleOp('off-cheque', {
       session_id: sessionId,
       customer_id: 'c',
-      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 0,
       check_paid: 10,
       check_number: 'CHQ-OFF-1',
@@ -81,7 +89,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
 
     const saleRes = await flush(saleOp('off-late', {
       session_id: sessionId,
-      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 10,
       cash_tendered: 10
     }));
@@ -122,7 +130,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     const creditRes = await flush(saleOp('off-credit-policy', {
       session_id: sessionId,
       customer_id: 'c',
-      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 0,
       credit_amount: 10
     }));
@@ -134,7 +142,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
 
     const cardRes = await flush(saleOp('off-card-policy', {
       session_id: sessionId,
-      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 0,
       card_paid: 10,
       card_reference: 'CARD-OFF-1'
@@ -153,7 +161,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
       session_id: sessionId,
       customer_id: 'c',
       items: [{
-        product_id: 'p',
+        sku_id: 'p',
         quantity: 1,
         unit_price: 10,
         product_name_snapshot: 'Produit Figé',
@@ -201,7 +209,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     const res = await flush(saleOp('off-traite', {
       session_id: sessionId,
       customer_id: 'c',
-      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 0,
       traite_paid: 10,
       traite_number: 'TRT-OFF-1',
@@ -220,7 +228,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     const res = await flush(saleOp('off-over-limit', {
       session_id: sessionId,
       customer_id: 'c',
-      items: [{ product_id: 'p', quantity: 15, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 15, unit_price: 10 }],
       cash_paid: 0,
       credit_amount: 150
     }));
@@ -239,7 +247,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
       session_id: sessionId,
       cashier_id: 'cash1',
       cashier_name: 'Nom Usurpé',
-      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 10
     }));
     const sale: any = getDb().prepare("SELECT cashier_id, cashier_name FROM sales WHERE synced_from_client_id = 'off-cashier'").get();
@@ -254,7 +262,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     const res = await flush(saleOp('off-inactive-cashier', {
       session_id: sessionId,
       cashier_id: 'cash1',
-      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 10
     }));
     expect(res.body.reconciled).toHaveLength(1);
@@ -269,7 +277,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     const sessionId = await openSession();
     const res = await flush(saleOp('off-tax-snapshot', {
       session_id: sessionId,
-      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 10,
       tax_snapshot: {
         subtotal_ht: 8.700,
@@ -350,7 +358,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
 
     const res = await flush(saleOp('off-late', {
       session_id: sessionId,
-      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 10
     }));
     expect(res.body.failed).toHaveLength(0);
@@ -406,24 +414,24 @@ describe('Offline sync parity hardening (Phase 6)', () => {
   it('Y-06 rejects a stale offline price edit', async () => {
     seed();
     const db = getDb();
-    db.prepare("UPDATE products SET retail_price = 12 WHERE id='p'").run();
+    db.prepare("UPDATE skus SET retail_price = 12 WHERE id='p'").run();
 
     const stale = await flush({
       temp_client_id: 'price-stale',
       action_type: 'PRICE_STOCK_EDIT',
-      payload: { product_id: 'p', retail_price: 10, base_retail_price: 10, stock_delta: 1, date: now() }
+      payload: { sku_id: 'p', retail_price: 10, base_retail_price: 10, stock_delta: 1, date: now() }
     });
     expect(stale.body.failed).toHaveLength(1);
     expect(stale.body.failed[0].reason).toContain('Édition obsolète');
-    expect((db.prepare("SELECT retail_price FROM products WHERE id='p'").get() as any).retail_price).toBe(12);
+    expect((db.prepare("SELECT retail_price FROM skus WHERE id='p'").get() as any).retail_price).toBe(12);
 
     const fresh = await flush({
       temp_client_id: 'price-fresh',
       action_type: 'PRICE_STOCK_EDIT',
-      payload: { product_id: 'p', retail_price: 11, base_retail_price: 12, stock_delta: 0, date: now() }
+      payload: { sku_id: 'p', retail_price: 11, base_retail_price: 12, stock_delta: 0, date: now() }
     });
     expect(fresh.body.failed).toHaveLength(0);
-    expect((db.prepare("SELECT retail_price FROM products WHERE id='p'").get() as any).retail_price).toBe(11);
+    expect((db.prepare("SELECT retail_price FROM skus WHERE id='p'").get() as any).retail_price).toBe(11);
   });
 
   it('rejects offline price/stock edits from a cashier session', async () => {
@@ -444,13 +452,13 @@ describe('Offline sync parity hardening (Phase 6)', () => {
         operations: [{
           temp_client_id: 'price-cashier',
           action_type: 'PRICE_STOCK_EDIT',
-          payload: { product_id: 'p', retail_price: 1, base_retail_price: 10, stock_delta: 0, date: now() }
+          payload: { sku_id: 'p', retail_price: 1, base_retail_price: 10, stock_delta: 0, date: now() }
         }]
       });
     expect(res.status).toBe(200);
     expect(res.body.failed).toHaveLength(1);
     expect(res.body.failed[0].reason).toContain('réservée à l’administrateur');
-    expect((getDb().prepare("SELECT retail_price FROM products WHERE id='p'").get() as any).retail_price).toBe(10);
+    expect((getDb().prepare("SELECT retail_price FROM skus WHERE id='p'").get() as any).retail_price).toBe(10);
   });
 
   it('Y-07 rejects future movement and container dates', async () => {
@@ -479,16 +487,16 @@ describe('Offline sync parity hardening (Phase 6)', () => {
 
     const huge = await flush(saleOp('off-huge', {
       session_id: sessionId,
-      items: [{ product_id: 'p', quantity: 2_000_000, unit_price: 0 }],
+      items: [{ sku_id: 'p', quantity: 2_000_000, unit_price: 0 }],
       cash_paid: 0
     }));
     expect(huge.body.failed).toHaveLength(1);
-    expect((getDb().prepare("SELECT stock_quantity FROM products WHERE id='p'").get() as any).stock_quantity).toBe(100);
+    expect(skuStock(getDb(), 'p')).toBe(100);
 
     await request(app).post('/api/sales').send({
       session_id: sessionId,
       customer_id: 'c',
-      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 0,
       check_paid: 10,
       check_number: 'CHQ-DUP-1',
@@ -497,7 +505,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     const dup = await flush(saleOp('off-dup', {
       session_id: sessionId,
       customer_id: 'c',
-      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 0,
       check_paid: 10,
       check_number: 'CHQ-DUP-1',
@@ -516,7 +524,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     const res = await flush(saleOp('off-device-receipt', {
       session_id: sessionId,
       customer_id: 'c',
-      items: [{ product_id: 'p', quantity: 1, unit_price: 10 }],
+      items: [{ sku_id: 'p', quantity: 1, unit_price: 10 }],
       cash_paid: 0,
       check_paid: 10,
       check_number: 'CHQ-DEV-1',
@@ -538,7 +546,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
   it('golden matrix: the same cart has identical totals, tax and stock online and offline', async () => {
     seed();
     const sessionId = await openSession();
-    const cart = [{ product_id: 'p', quantity: 2, unit_price: 10 }];
+    const cart = [{ sku_id: 'p', quantity: 2, unit_price: 10 }];
 
     const online = await request(app).post('/api/sales').send({
       session_id: sessionId,
@@ -562,6 +570,6 @@ describe('Offline sync parity hardening (Phase 6)', () => {
     expect(offlineRow.subtotal_ht).toBe(onlineRow.subtotal_ht);
     expect(offlineRow.tva_amount).toBe(onlineRow.tva_amount);
     expect(offlineRow.tax_breakdown_json).toBe(onlineRow.tax_breakdown_json);
-    expect((getDb().prepare("SELECT stock_quantity FROM products WHERE id='p'").get() as any).stock_quantity).toBe(96);
+    expect(skuStock(getDb(), 'p')).toBe(96);
   });
 });
