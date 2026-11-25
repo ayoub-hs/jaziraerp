@@ -107,6 +107,15 @@ Still legacy:
 - Other backoffice tabs (materials, production, suppliers, accounting, orders, reports UI) still consume legacy product/family props/routes.
 - Their tests are part of the red count below.
 
+## Gate 7 — absolute stock sync and pruned change tables (complete)
+
+- Added `stock_changes` absolute-balance rows (`sku_id`, location, lot, qty, value).
+- Every ledger move appends the resulting absolute balance.
+- Stock change feed prunes old rows and returns `full_resync: true` when a client is behind the retained floor.
+- Catalogue change feed now has the same pruned-floor/full-resync behaviour.
+- Tests cover absolute balance rows and catalogue full-resync.
+- Weighted-average costing and negative-stock flag remain green.
+
 ## Full-suite gate
 
 At the current destructive gate: **63 failed files / 508 failed tests; 155 passed files / 970 passed tests**.
