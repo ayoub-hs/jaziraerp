@@ -75,6 +75,8 @@ export const PosV2: React.FC = () => {
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [receipt, setReceipt] = useState<any | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionLabel, setSessionLabel] = useState<string | null>(null);
+  const [isOpeningSession, setIsOpeningSession] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -84,7 +86,9 @@ export const PosV2: React.FC = () => {
     ]).then(([catalog, active]) => {
       if (!alive) return;
       setProducts(Array.isArray(catalog?.products) ? catalog.products : []);
-      setSessionId(active?.id || active?.active_session?.id || null);
+      const activeSession = active?.active_session || active;
+      setSessionId(activeSession?.id || null);
+      setSessionLabel(activeSession?.session_number || null);
     }).catch(err => {
       if (alive) setError(err.message || 'Catalogue indisponible.');
     });
@@ -128,6 +132,26 @@ export const PosV2: React.FC = () => {
     setCart(prev => prev
       .map(line => line.sku.id === skuId ? { ...line, qty: Math.max(0, line.qty + delta) } : line)
       .filter(line => line.qty > 0));
+  };
+
+  const openSession = async () => {
+    setError(null);
+    setIsOpeningSession(true);
+    try {
+      const res = await fetch('/api/register/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ counter_name: 'Caisse v2', opening_cash: 0 })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Impossible d’ouvrir la session.');
+      setSessionId(data.id);
+      setSessionLabel(data.session_number || null);
+    } catch (err: any) {
+      setError(err.message || 'Impossible d’ouvrir la session.');
+    } finally {
+      setIsOpeningSession(false);
+    }
   };
 
   const checkout = async () => {
@@ -183,7 +207,19 @@ export const PosV2: React.FC = () => {
               className="pl-9 pr-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 text-xs w-64"
             />
           </div>
-          <a href="/backoffice/catalog-v2" className="text-xs font-bold text-primary hover:underline">Catalogue v2</a>
+          {sessionId ? (
+            <span className="text-[11px] font-mono text-on-surface-variant">Session {sessionLabel || sessionId.slice(-6)}</span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void openSession()}
+              disabled={isOpeningSession}
+              className="text-xs font-bold px-3 py-2 rounded-xl bg-secondary text-on-secondary disabled:opacity-50"
+            >
+              {isOpeningSession ? 'Ouverture...' : 'Ouvrir la caisse'}
+            </button>
+          )}
+          <a href="/backoffice/catalog" className="text-xs font-bold text-primary hover:underline">Catalogue</a>
         </div>
       </header>
 
