@@ -8,6 +8,7 @@ import {
   History,
   Landmark,
   Layers,
+  Boxes,
   Package,
   Receipt,
   Settings,

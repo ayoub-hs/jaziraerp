@@ -1,0 +1,376 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, Boxes, Copy, Package, PauseCircle, Plus, RefreshCw, Search } from 'lucide-react';
+import { formatMoney } from '../../../utils/formatters.js';
+
+interface Sku {
+  id: string;
+  code: string;
+  name: string;
+  variant_label?: string | null;
+  base_uom: string;
+  track_stock: number;
+  stock_quantity?: number;
+  retail_price: number;
+  wholesale_price: number;
+  cost_reference: number;
+  active: number;
+  uoms?: Array<{ id: string; uom: string; factor_to_base: number; retail_price_override?: number | null }>;
+  barcodes?: Array<{ barcode: string; is_primary: number }>;
+}
+
+interface ProductModel {
+  id: string;
+  name: string;
+  item_type: string;
+  stock_role?: string | null;
+  bundle_mode?: string | null;
+  category_id?: string | null;
+  active: number;
+  skus: Sku[];
+}
+
+interface CatalogV2TabProps {
+  isAdmin: boolean;
+}
+
+function parseOptions(text: string): Array<{ code: string; name: string; values: Array<{ code: string; value: string }> }> {
+  return text.split(';').map(part => part.trim()).filter(Boolean).map(part => {
+    const [name, valuesRaw] = part.split(':');
+    const values = String(valuesRaw || '').split(',').map(value => value.trim()).filter(Boolean);
+    return {
+      code: name.trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_'),
+      name: name.trim(),
+      values: values.map(value => ({
+        code: value.toUpperCase().replace(/[^A-Z0-9]+/g, '_'),
+        value
+      }))
+    };
+  });
+}
+
+function combinations(options: ReturnType<typeof parseOptions>): Array<Record<string, string>> {
+  let rows: Array<Record<string, string>> = [{}];
+  for (const option of options) {
+    rows = rows.flatMap(row => option.values.map(value => ({ ...row, [option.code]: value.code })));
+  }
+  return rows;
+}
+
+export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin }) => {
+  const [products, setProducts] = useState<ProductModel[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [isOpen, setIsOpen] = useState(false);
+  const [form, setForm] = useState({
+    name: '',
+    item_type: 'SIMPLE',
+    bundle_mode: 'VIRTUAL',
+    retail_price: '5.000',
+    wholesale_price: '4.000',
+    cost_reference: '0.000',
+    base_uom: 'pc',
+    barcode: '',
+    options: 'Taille:1L,5L'
+  });
+
+  const fetchProducts = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/catalog-v2/products?active=all&limit=10000');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Échec du chargement du catalogue v2');
+      setProducts(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setError(err.message || 'Échec du chargement');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetchProducts();
+  }, [fetchProducts]);
+
+  const handleCreate = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    const name = form.name.trim();
+    if (!name) {
+      setError('Le nom du produit est obligatoire.');
+      return;
+    }
+    const options = form.item_type === 'VARIABLE' ? parseOptions(form.options) : [];
+    if (form.item_type === 'VARIABLE' && (options.length === 0 || options.some(option => option.values.length === 0))) {
+      setError('Format des options invalide. Exemple : Taille:1L,5L;Couleur:Bleu,Rouge');
+      return;
+    }
+    const combos = form.item_type === 'VARIABLE' ? combinations(options) : [{}];
+    const skus = combos.map(combo => ({
+      base_uom: form.base_uom.trim() || 'pc',
+      retail_price: Number(form.retail_price) || 0,
+      wholesale_price: Number(form.wholesale_price) || 0,
+      cost_reference: Number(form.cost_reference) || 0,
+      ...(form.barcode.trim() && combos.length === 1 ? {
+        barcodes: [{ barcode: form.barcode.trim(), type: 'EAN', is_primary: true }]
+      } : {}),
+      ...(form.item_type === 'VARIABLE' ? { option_values: combo } : {})
+    }));
+    const res = await fetch('/api/catalog-v2/products', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name,
+        item_type: form.item_type,
+        bundle_mode: form.item_type === 'BUNDLE' ? form.bundle_mode : null,
+        options: form.item_type === 'VARIABLE' ? options : undefined,
+        skus
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(data.error || 'Échec de la création');
+      return;
+    }
+    setIsOpen(false);
+    await fetchProducts();
+  };
+
+  const duplicateProduct = async (product: ProductModel) => {
+    const res = await fetch(`/api/catalog-v2/products/${product.id}/duplicate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: `${product.name} (copie)` })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(data.error || 'Échec de la duplication');
+      return;
+    }
+    await fetchProducts();
+  };
+
+  const deactivateProduct = async (product: ProductModel) => {
+    if (!window.confirm(`Désactiver « ${product.name} » ?`)) return;
+    const res = await fetch(`/api/catalog-v2/products/${product.id}/deactivate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(data.error || 'Échec de la désactivation');
+      return;
+    }
+    await fetchProducts();
+  };
+
+  const filtered = products.filter(product =>
+    !search.trim()
+    || product.name.toLowerCase().includes(search.toLowerCase())
+    || product.skus.some(sku =>
+      sku.code.toLowerCase().includes(search.toLowerCase())
+      || (sku.barcodes || []).some(barcode => barcode.barcode.toLowerCase().includes(search.toLowerCase()))
+      || (sku.variant_label || '').toLowerCase().includes(search.toLowerCase())
+    )
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">Catalogue v2</div>
+          <h1 className="font-headline text-2xl font-bold text-on-surface">Produits → SKU</h1>
+          <p className="text-xs text-on-surface-variant mt-1">
+            Un article simple a un SKU. Un article variable a des options et seulement les combinaisons vendues.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+            <input
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              placeholder="Produit, SKU, code-barres..."
+              className="pl-9 pr-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 text-xs text-on-surface w-64"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => void fetchProducts()}
+            className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 text-on-surface text-xs font-semibold inline-flex items-center gap-1.5"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            Actualiser
+          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setIsOpen(true)}
+              className="min-h-[40px] px-4 rounded-xl bg-primary-container text-on-primary-container text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              Nouveau produit
+            </button>
+          )}
+        </div>
+      </div>
+
+      {error && (
+        <div className="p-3 rounded-xl bg-error-container/20 border border-error/30 text-error text-xs flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4" />
+          {error}
+        </div>
+      )}
+
+      <div className="rounded-xl bg-surface-container border border-surface-container-highest/60 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs min-w-[900px]">
+            <thead className="bg-surface-container-high text-on-surface-variant uppercase tracking-wider text-[11px]">
+              <tr>
+                <th className="p-3">Produit</th>
+                <th className="p-3">Type</th>
+                <th className="p-3">SKU</th>
+                <th className="p-3">Variante</th>
+                <th className="p-3">UoM</th>
+                <th className="p-3 text-right">Stock</th>
+                <th className="p-3 text-right">Détail</th>
+                <th className="p-3 text-right">Gros</th>
+                <th className="p-3">Codes-barres</th>
+                {isAdmin && <th className="p-3 text-right">Actions</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-surface-container-highest/40">
+              {filtered.flatMap(product => product.skus.map((sku, index) => (
+                <tr key={sku.id} className={product.active === 0 ? 'opacity-60' : ''}>
+                  <td className="p-3 font-bold text-on-surface">
+                    {index === 0 ? (
+                      <div className="flex items-center gap-2">
+                        <Package className="w-4 h-4 text-primary" />
+                        <span>{product.name}</span>
+                        {product.active === 0 && <span className="text-[10px] uppercase text-on-surface-variant">Inactif</span>}
+                      </div>
+                    ) : <span className="text-on-surface-variant">↳</span>}
+                  </td>
+                  <td className="p-3 text-on-surface-variant">{product.item_type}{product.bundle_mode ? ` / ${product.bundle_mode}` : ''}</td>
+                  <td className="p-3 font-mono text-on-surface">{sku.code}</td>
+                  <td className="p-3 text-on-surface-variant">{sku.variant_label || '—'}</td>
+                  <td className="p-3 text-on-surface-variant">{sku.base_uom}</td>
+                  <td className="p-3 text-right font-mono">{sku.track_stock ? (sku.stock_quantity ?? 0) : 'Service'}</td>
+                  <td className="p-3 text-right font-mono font-bold text-primary">{formatMoney(sku.retail_price)}</td>
+                  <td className="p-3 text-right font-mono text-secondary">{formatMoney(sku.wholesale_price)}</td>
+                  <td className="p-3 font-mono text-[11px] text-on-surface-variant">
+                    {(sku.barcodes || []).map(barcode => barcode.barcode).join(', ') || '—'}
+                  </td>
+                  {isAdmin && (
+                    <td className="p-3 text-right whitespace-nowrap space-x-1">
+                      {index === 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void duplicateProduct(product)}
+                          className="p-1.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface"
+                          title="Dupliquer le produit"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {index === 0 && product.active === 1 && (
+                        <button
+                          type="button"
+                          onClick={() => void deactivateProduct(product)}
+                          className="p-1.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-error"
+                          title="Désactiver"
+                        >
+                          <PauseCircle className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              )))}
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={isAdmin ? 10 : 9} className="p-10 text-center text-on-surface-variant">
+                    <Boxes className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    Aucun produit v2.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {isOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form onSubmit={handleCreate} className="w-full max-w-lg rounded-2xl bg-surface-container border border-surface-container-highest/60 p-5 space-y-4 text-xs">
+            <div className="flex items-center justify-between">
+              <h2 className="font-headline text-lg font-bold text-on-surface">Nouveau produit v2</h2>
+              <button type="button" onClick={() => setIsOpen(false)} className="text-on-surface-variant">✕</button>
+            </div>
+            <label className="block space-y-1">
+              <span className="font-bold text-on-surface">Nom</span>
+              <input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60" />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block space-y-1">
+                <span className="font-bold text-on-surface">Type</span>
+                <select value={form.item_type} onChange={e => setForm({ ...form, item_type: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60">
+                  <option value="SIMPLE">Simple</option>
+                  <option value="VARIABLE">Variable</option>
+                  <option value="SERVICE">Service</option>
+                  <option value="BUNDLE">Bundle</option>
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="font-bold text-on-surface">UoM de base</span>
+                <input value={form.base_uom} onChange={e => setForm({ ...form, base_uom: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60" />
+              </label>
+            </div>
+            {form.item_type === 'VARIABLE' && (
+              <label className="block space-y-1">
+                <span className="font-bold text-on-surface">Options</span>
+                <input value={form.options} onChange={e => setForm({ ...form, options: e.target.value })} placeholder="Taille:1L,5L;Couleur:Bleu,Rouge" className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60" />
+                <span className="text-on-surface-variant">Format : Nom:valeur1,valeur2;Nom2:valeur1,valeur2</span>
+              </label>
+            )}
+            {form.item_type === 'BUNDLE' && (
+              <label className="block space-y-1">
+                <span className="font-bold text-on-surface">Mode bundle</span>
+                <select value={form.bundle_mode} onChange={e => setForm({ ...form, bundle_mode: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60">
+                  <option value="VIRTUAL">Virtuel</option>
+                  <option value="ASSEMBLED">Assemblé</option>
+                </select>
+              </label>
+            )}
+            <div className="grid grid-cols-3 gap-3">
+              <label className="block space-y-1">
+                <span className="font-bold text-on-surface">Prix détail</span>
+                <input value={form.retail_price} onChange={e => setForm({ ...form, retail_price: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60" />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-bold text-on-surface">Prix gros</span>
+                <input value={form.wholesale_price} onChange={e => setForm({ ...form, wholesale_price: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60" />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-bold text-on-surface">Coût</span>
+                <input value={form.cost_reference} onChange={e => setForm({ ...form, cost_reference: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60" />
+              </label>
+            </div>
+            {form.item_type !== 'VARIABLE' && (
+              <label className="block space-y-1">
+                <span className="font-bold text-on-surface">Code-barres (optionnel)</span>
+                <input value={form.barcode} onChange={e => setForm({ ...form, barcode: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60" />
+              </label>
+            )}
+            <div className="flex justify-end gap-2 pt-2 border-t border-surface-container-highest/60">
+              <button type="button" onClick={() => setIsOpen(false)} className="px-4 py-2 rounded-xl bg-surface-container-high text-on-surface font-bold">Annuler</button>
+              <button type="submit" className="px-4 py-2 rounded-xl bg-primary-container text-on-primary-container font-bold">Créer</button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};

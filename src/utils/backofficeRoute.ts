@@ -2,6 +2,7 @@ export const BACKOFFICE_TABS = [
   'SALES',
   'ORDERS',
   'CATALOG',
+  'CATALOG_V2',
   'MATERIALS',
   'PRODUCTION',
   'CUSTOMERS',

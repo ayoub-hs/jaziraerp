@@ -38,6 +38,9 @@ import {
 const CatalogTab = React.lazy(() =>
   import('./tabs/CatalogTab.js').then(module => ({ default: module.CatalogTab }))
 );
+const CatalogV2Tab = React.lazy(() =>
+  import('./tabs/CatalogV2Tab.js').then(module => ({ default: module.CatalogV2Tab }))
+);
 const MaterialsTab = React.lazy(() =>
   import('./tabs/MaterialsTab.js').then(module => ({ default: module.MaterialsTab }))
 );
@@ -356,6 +359,11 @@ export const Backoffice: React.FC<BackofficeProps> = ({
               setIsInventoryAdjustmentOpen(true);
             }}
           />
+        )}
+
+        {/* 1b. CATALOG V2 TAB */}
+        {activeTab === 'CATALOG_V2' && (
+          <CatalogV2Tab isAdmin={isAdmin} />
         )}
 
         {/* 2. MATERIALS TAB */}
