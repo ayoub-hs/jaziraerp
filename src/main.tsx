@@ -1,6 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
+const PosV2 = React.lazy(() => import('./components/pos-v2/PosV2.js').then(module => ({ default: module.PosV2 })));
 import { AppErrorBoundary } from './components/shared/AppErrorBoundary.js';
 import './index.css';
 import { initPwa } from './pwa';
@@ -69,7 +70,11 @@ if (isNativeApp()) {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <AppErrorBoundary>
-      <App />
+      {window.location.pathname === '/pos-v2' ? (
+        <React.Suspense fallback={<div className="p-8 text-sm text-on-surface-variant">Chargement de la caisse v2…</div>}>
+          <PosV2 />
+        </React.Suspense>
+      ) : <App />}
     </AppErrorBoundary>
   </React.StrictMode>,
 );
