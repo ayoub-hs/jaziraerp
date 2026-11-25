@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { resolvePrice } from '../../shared/pricing.js';
 import { businessDateKey } from '../utils/businessDate.js';
+import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { round3 } from '../utils/money.js';
 import { computeSaleTax } from './taxService.js';
 import { getSku } from './catalogV2Service.js';
@@ -57,7 +58,18 @@ export interface CatalogV2SaleInput {
   session_id?: string | null;
   cash_paid?: number;
   card_paid?: number;
+  wallet_paid?: number;
+  check_paid?: number;
+  traite_paid?: number;
+  transfer_paid?: number;
   credit_amount?: number;
+  check_number?: string | null;
+  check_bank?: string | null;
+  traite_number?: string | null;
+  traite_bank?: string | null;
+  traite_due_date?: string | null;
+  transfer_reference?: string | null;
+  transfer_bank?: string | null;
   total_discount?: number;
   customer_type?: 'RETAIL' | 'WHOLESALE' | 'RESELLER';
   reseller_discount_percent?: number;
@@ -158,20 +170,29 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
 
   const cash = round3(Number(input.cash_paid) || 0);
   const card = round3(Number(input.card_paid) || 0);
+  const wallet = round3(Number(input.wallet_paid) || 0);
+  const check = round3(Number(input.check_paid) || 0);
+  const traite = round3(Number(input.traite_paid) || 0);
+  const transfer = round3(Number(input.transfer_paid) || 0);
   const credit = round3(Number(input.credit_amount) || 0);
-  if (cash < 0 || card < 0 || credit < 0) {
+  const receivable = round3(check + traite + credit);
+  if ([cash, card, wallet, check, traite, transfer, credit].some(value => value < 0)) {
     throw new CatalogV2SaleError(400, 'Les montants de règlement doivent être positifs.');
   }
-  const tendered = round3(cash + card + credit);
+  const tendered = round3(cash + card + wallet + check + traite + transfer + credit);
   if (tendered + 0.001 < tax.total_ttc) {
     throw new CatalogV2SaleError(400, `Règlement insuffisant : ${tendered.toFixed(3)} DT pour ${tax.total_ttc.toFixed(3)} DT.`, 'INSUFFICIENT_TENDER');
   }
-  if (credit > 0 && !input.customer_id) {
-    throw new CatalogV2SaleError(400, 'Une vente à crédit exige un client.', 'CUSTOMER_REQUIRED');
+  if ((receivable > 0 || wallet > 0) && !input.customer_id) {
+    throw new CatalogV2SaleError(400, 'Un règlement à crédit, chèque, traite ou portefeuille exige un client.', 'CUSTOMER_REQUIRED');
   }
+  let customer: any = null;
   if (input.customer_id) {
-    const customer = db.prepare('SELECT id FROM customers WHERE id = ?').get(input.customer_id);
+    customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(input.customer_id);
     if (!customer) throw new CatalogV2SaleError(404, 'Client introuvable.');
+    if (wallet > round3(Number(customer.wallet_balance) || 0)) {
+      throw new CatalogV2SaleError(400, 'Solde portefeuille insuffisant.', 'INSUFFICIENT_WALLET');
+    }
   }
 
   const saleId = crypto.randomUUID();
@@ -186,13 +207,22 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
       INSERT INTO sales (
         id, receipt_number, session_id, date, customer_id,
         subtotal_ht, tva_rate, tva_amount, total_ttc, total_discount,
-        cash_paid, card_paid, credit_amount, change_given,
+        cash_paid, card_paid, wallet_paid, check_paid, traite_paid, transfer_paid, credit_amount, change_given,
+        check_number, check_bank, traite_number, traite_bank, traite_due_date,
+        transfer_reference, transfer_bank,
         cashier_name, status, synced_from_client_id, tax_breakdown_json, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?)
     `).run(
       saleId, receipt, input.session_id || null, date, input.customer_id || null,
       tax.subtotal_ht, tax.tva_rate, tax.tva_amount, tax.total_ttc, globalDiscount,
-      appliedCash, card, credit, change,
+      appliedCash, card, wallet, check, traite, transfer, credit, change,
+      input.check_number ? String(input.check_number).trim() : null,
+      input.check_bank ? String(input.check_bank).trim() : null,
+      input.traite_number ? String(input.traite_number).trim() : null,
+      input.traite_bank ? String(input.traite_bank).trim() : null,
+      input.traite_due_date ? String(input.traite_due_date).trim() : null,
+      input.transfer_reference ? String(input.transfer_reference).trim() : null,
+      input.transfer_bank ? String(input.transfer_bank).trim() : null,
       input.cashier_name || 'Caisse v2', input.client_request_id || null,
       tax.tax_breakdown_json, now
     );
@@ -280,17 +310,45 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
       }
     });
 
-    if (credit > 0 && input.customer_id) {
+    if (wallet > 0 && input.customer_id) {
+      db.prepare(`
+        UPDATE customers SET wallet_balance = wallet_balance - ?, updated_at = ? WHERE id = ?
+      `).run(wallet, now, input.customer_id);
+      db.prepare(`
+        INSERT INTO customer_wallet_transactions (id, customer_id, date, type, amount, reference_id, notes, created_at)
+        VALUES (?, ?, ?, 'SALE_PAYMENT', ?, ?, 'Paiement vente v2', ?)
+      `).run(crypto.randomUUID(), input.customer_id, date, -wallet, saleId, now);
+    }
+
+    let ticketId: string | null = null;
+    if (receivable > 0 && input.customer_id) {
+      ticketId = crypto.randomUUID();
       db.prepare(`
         INSERT INTO customer_debt_tickets (
           id, ticket_number, customer_id, sale_id, date,
           total_amount, remaining_amount, status, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, 'UNPAID', ?, ?)
-      `).run(
-        crypto.randomUUID(), ticketNumber(db, date), input.customer_id, saleId, date,
-        credit, credit, now, now
-      );
+      `).run(ticketId, ticketNumber(db, date), input.customer_id, saleId, date, receivable, receivable, now, now);
     }
+
+    const createPaper = (type: 'CHEQUE' | 'TRAITE', amount: number, number: string | null, bank: string | null, dueDate: string | null) => {
+      if (amount <= 0) return;
+      const paperNumber = number || `${type === 'CHEQUE' ? 'CHQ' : 'TR'}-${receipt}`;
+      db.prepare(`
+        INSERT INTO commercial_paper (
+          id, paper_number, type, direction, bank_name, agency,
+          amount, amount_words, drawer_name, payee_name, issue_date, due_date,
+          status, sale_id, customer_id, debt_ticket_id, notes, created_at, updated_at
+        ) VALUES (?, ?, ?, 'RECEIVED', ?, NULL, ?, ?, ?, 'Caisse v2', ?, ?, 'EN_PORTEFEUILLE', ?, ?, ?, ?, ?, ?)
+      `).run(
+        crypto.randomUUID(), paperNumber, type, bank || 'BIAT', amount,
+        amountToFrenchWordsTND(amount), customer?.name || 'Client v2',
+        date, dueDate || date, saleId, input.customer_id, ticketId,
+        `Vente v2 ${receipt}`, now, now
+      );
+    };
+    createPaper('CHEQUE', check, input.check_number || null, input.check_bank || null, null);
+    createPaper('TRAITE', traite, input.traite_number || null, input.traite_bank || null, input.traite_due_date || null);
   });
   tx();
 
@@ -309,6 +367,10 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
     tva_amount: tax.tva_amount,
     tax_breakdown: tax.tax_breakdown,
     change_given: change,
+    wallet_paid: wallet,
+    check_paid: check,
+    traite_paid: traite,
+    transfer_paid: transfer,
     credit_amount: credit,
     items: lines.map(line => ({
       sku_id: line.sku.id,

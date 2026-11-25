@@ -214,3 +214,37 @@ describe('catalogue v2 sale policy flags', () => {
     expect(sale.body.code).toBe('SKU_NOT_SELLABLE');
   });
 });
+
+describe('catalogue v2 tenders', () => {
+  beforeEach(() => resetTestDb());
+
+  it('deducts wallet and records a cheque receivable', async () => {
+    const now = new Date().toISOString();
+    getDb().prepare(`
+      INSERT INTO customers (id, name, type, wallet_balance, created_at, updated_at)
+      VALUES ('cust-v2-tender', 'Client tender', 'RETAIL', 50, ?, ?)
+    `).run(now, now);
+    const product = await createProduct({}, { code: 'SKU-TENDER-1', retail_price: 10 });
+    recordStockMove(getDb(), { skuId: product.skus[0].id, qtyBase: 10, unitCost: 5, moveType: 'OPENING' });
+
+    const sale = await request(app).post('/api/catalog-v2/sales').send({
+      items: [{ sku_id: product.skus[0].id, quantity: 3 }],
+      customer_id: 'cust-v2-tender',
+      wallet_paid: 10,
+      check_paid: 20,
+      check_number: 'CHQ-V2-1',
+      check_bank: 'BIAT'
+    });
+    expect(sale.status).toBe(201);
+    expect(sale.body.wallet_paid).toBe(10);
+    expect(sale.body.check_paid).toBe(20);
+    const customer: any = getDb().prepare('SELECT wallet_balance FROM customers WHERE id = ?').get('cust-v2-tender');
+    expect(customer.wallet_balance).toBe(40);
+    const ticket: any = getDb().prepare('SELECT remaining_amount FROM customer_debt_tickets WHERE sale_id = ?').get(sale.body.id);
+    expect(ticket.remaining_amount).toBe(20);
+    const paper: any = getDb().prepare('SELECT type, amount, debt_ticket_id FROM commercial_paper WHERE sale_id = ?').get(sale.body.id);
+    expect(paper.type).toBe('CHEQUE');
+    expect(paper.amount).toBe(20);
+    expect(paper.debt_ticket_id).toBeTruthy();
+  });
+});
