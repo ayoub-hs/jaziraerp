@@ -124,6 +124,8 @@ interface CreateSkuInput {
   purchase_tax_profile_id?: string | null;
   track_stock?: boolean | number;
   track_lots?: boolean | number;
+  is_sellable?: boolean | number;
+  stock_policy?: 'ALLOW_NEGATIVE' | 'BLOCK';
   min_stock?: number;
   retail_price?: number;
   wholesale_price?: number;
@@ -180,7 +182,7 @@ function createSku(
     || null;
   const derivedKey = selectedCodes.length > 0
     ? selectedCodes.map(item => `${item.option}=${item.value}`).join('|')
-    : 'DEFAULT';
+    : 'default';
   const variantKey = text(input.variant_key) || derivedKey;
   if (!variantKey) throw new CatalogV2Error(400, 'variant_key est obligatoire.');
 
@@ -189,6 +191,8 @@ function createSku(
     ? 0
     : (input.track_stock === false || input.track_stock === 0 ? 0 : 1);
   const trackLots = trackStock && (input.track_lots === true || input.track_lots === 1) ? 1 : 0;
+  const isSellable = input.is_sellable === false || input.is_sellable === 0 ? 0 : 1;
+  const stockPolicy = input.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE';
   const baseUom = text(input.base_uom) || 'pc';
   const quantityPrecision = Number.isInteger(Number(input.quantity_precision))
     ? Math.max(0, Math.min(6, Number(input.quantity_precision)))
@@ -210,12 +214,12 @@ function createSku(
 
   db.prepare(`
     INSERT INTO skus (
-      id, product_model_id, code, name, variant_label, variant_key,
+      id, product_id, code, name, variant_label, variant_key,
       base_uom, quantity_precision, tax_profile_id, purchase_tax_profile_id,
-      track_stock, track_lots, min_stock,
+      track_stock, track_lots, is_sellable, stock_policy, min_stock,
       retail_price, wholesale_price, cost_reference,
       active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     skuId,
     model.id,
@@ -229,6 +233,8 @@ function createSku(
     purchaseTaxProfile,
     trackStock,
     trackLots,
+    isSellable,
+    stockPolicy,
     minStock,
     retail,
     wholesale,
@@ -242,7 +248,7 @@ function createSku(
     const option = optionMap.get(item.option)!;
     const value = option.values.find(v => v.code === item.value)!;
     db.prepare(`
-      INSERT INTO sku_option_values (sku_id, product_model_id, option_id, value_id)
+      INSERT INTO sku_option_values (sku_id, product_id, option_id, value_id)
       VALUES (?, ?, ?, ?)
     `).run(skuId, model.id, option.id, value.id);
   }
@@ -326,7 +332,7 @@ function createSku(
 export function getSku(db: any, id: string): Row {
   const sku: any = db.prepare(`
     SELECT s.*, pm.name as product_name, pm.item_type, pm.stock_role, pm.bundle_mode
-    FROM skus s JOIN product_models pm ON pm.id = s.product_model_id
+    FROM skus s JOIN products pm ON pm.id = s.product_id
     WHERE s.id = ?
   `).get(id);
   if (!sku) throw new CatalogV2Error(404, 'SKU introuvable.');
@@ -356,14 +362,14 @@ export function getSku(db: any, id: string): Row {
 export function getProductModel(db: any, id: string): Row {
   const model: any = db.prepare(`
     SELECT pm.*, c.name as category_name
-    FROM product_models pm
+    FROM products pm
     LEFT JOIN categories c ON c.id = pm.category_id
     WHERE pm.id = ?
   `).get(id);
   if (!model) throw new CatalogV2Error(404, 'Produit introuvable.');
-  const skus = db.prepare('SELECT id FROM skus WHERE product_model_id = ? ORDER BY variant_label ASC, code ASC').all(id)
+  const skus = db.prepare('SELECT id FROM skus WHERE product_id = ? ORDER BY variant_label ASC, code ASC').all(id)
     .map((row: any) => getSku(db, row.id));
-  const options = db.prepare('SELECT * FROM product_options WHERE product_model_id = ? ORDER BY position ASC, code ASC').all(id)
+  const options = db.prepare('SELECT * FROM product_options WHERE product_id = ? ORDER BY position ASC, code ASC').all(id)
     .map((option: any) => ({
       ...option,
       values: db.prepare('SELECT * FROM option_values WHERE option_id = ? ORDER BY position ASC, code ASC').all(option.id)
@@ -375,7 +381,7 @@ export function listProductModels(db: any, filters: { search?: string; active?: 
   const where: string[] = [];
   const params: any[] = [];
   if (filters.search) {
-    where.push('(LOWER(pm.name) LIKE LOWER(?) OR EXISTS (SELECT 1 FROM skus s WHERE s.product_model_id = pm.id AND (LOWER(s.code) LIKE LOWER(?) OR LOWER(s.variant_label) LIKE LOWER(?))))');
+    where.push('(LOWER(pm.name) LIKE LOWER(?) OR EXISTS (SELECT 1 FROM skus s WHERE s.product_id = pm.id AND (LOWER(s.code) LIKE LOWER(?) OR LOWER(s.variant_label) LIKE LOWER(?))))');
     const term = `%${filters.search}%`;
     params.push(term, term, term);
   }
@@ -385,7 +391,7 @@ export function listProductModels(db: any, filters: { search?: string; active?: 
   const limit = Math.max(1, Math.min(10000, Number(filters.limit) || 100));
   const offset = Math.max(0, Number(filters.offset) || 0);
   const rows = db.prepare(`
-    SELECT pm.id FROM product_models pm
+    SELECT pm.id FROM products pm
     ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
     ORDER BY pm.name ASC
     LIMIT ? OFFSET ?
@@ -438,7 +444,7 @@ export function createProductModel(db: any, input: any): Row {
 
   const tx = db.transaction(() => {
     db.prepare(`
-      INSERT INTO product_models (
+      INSERT INTO products (
         id, name, category_id, brand, item_type, stock_role, bundle_mode,
         default_sale_tax_profile_id, default_purchase_tax_profile_id,
         attributes_json, image_url, active, created_at, updated_at
@@ -449,7 +455,7 @@ export function createProductModel(db: any, input: any): Row {
       model.attributes_json, model.image_url, model.active, model.created_at, model.updated_at
     );
     for (const option of options) {
-      db.prepare('INSERT INTO product_options (id, product_model_id, code, name, position) VALUES (?, ?, ?, ?, ?)')
+      db.prepare('INSERT INTO product_options (id, product_id, code, name, position) VALUES (?, ?, ?, ?, ?)')
         .run(option.id, model.id, option.code, option.name, option.position);
       for (const value of option.values) {
         db.prepare('INSERT INTO option_values (id, option_id, code, value, position) VALUES (?, ?, ?, ?, ?)')
@@ -476,7 +482,7 @@ export function duplicateProductModel(db: any, id: string, input: any = {}): Row
   const valueIdMap = new Map<string, string>();
   const tx = db.transaction(() => {
     db.prepare(`
-      INSERT INTO product_models (
+      INSERT INTO products (
         id, name, category_id, brand, item_type, stock_role, bundle_mode,
         default_sale_tax_profile_id, default_purchase_tax_profile_id,
         attributes_json, image_url, active, created_at, updated_at
@@ -489,7 +495,7 @@ export function duplicateProductModel(db: any, id: string, input: any = {}): Row
     for (const option of source.options) {
       const newOptionId = crypto.randomUUID();
       optionIdMap.set(option.id, newOptionId);
-      db.prepare('INSERT INTO product_options (id, product_model_id, code, name, position) VALUES (?, ?, ?, ?, ?)')
+      db.prepare('INSERT INTO product_options (id, product_id, code, name, position) VALUES (?, ?, ?, ?, ?)')
         .run(newOptionId, newId, option.code, option.name, option.position);
       for (const value of option.values) {
         const newValueId = crypto.randomUUID();
@@ -503,22 +509,22 @@ export function duplicateProductModel(db: any, id: string, input: any = {}): Row
       const newCode = skuCode(db);
       db.prepare(`
         INSERT INTO skus (
-          id, product_model_id, code, name, variant_label, variant_key,
+          id, product_id, code, name, variant_label, variant_key,
           base_uom, quantity_precision, tax_profile_id, purchase_tax_profile_id,
-          track_stock, track_lots, min_stock, retail_price, wholesale_price,
+          track_stock, track_lots, is_sellable, stock_policy, min_stock, retail_price, wholesale_price,
           cost_reference, image_url, active, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
       `).run(
         newSkuId, newId, newCode, sku.name, sku.variant_label, sku.variant_key,
         sku.base_uom, sku.quantity_precision, sku.tax_profile_id, sku.purchase_tax_profile_id,
-        sku.track_stock, sku.track_lots, sku.min_stock, sku.retail_price, sku.wholesale_price,
+        sku.track_stock, sku.track_lots, sku.is_sellable, sku.stock_policy, sku.min_stock, sku.retail_price, sku.wholesale_price,
         sku.cost_reference, sku.image_url, now, now
       );
       for (const optionValue of sku.option_values || []) {
         const optionId = optionIdMap.get(optionValue.option_id);
         const valueId = valueIdMap.get(optionValue.value_id);
         if (optionId && valueId) {
-          db.prepare('INSERT INTO sku_option_values (sku_id, product_model_id, option_id, value_id) VALUES (?, ?, ?, ?)')
+          db.prepare('INSERT INTO sku_option_values (sku_id, product_id, option_id, value_id) VALUES (?, ?, ?, ?)')
             .run(newSkuId, newId, optionId, valueId);
         }
       }
@@ -560,21 +566,21 @@ export function duplicateSku(db: any, id: string, input: any = {}): Row {
   const tx = db.transaction(() => {
     db.prepare(`
       INSERT INTO skus (
-        id, product_model_id, code, name, variant_label, variant_key,
+        id, product_id, code, name, variant_label, variant_key,
         base_uom, quantity_precision, tax_profile_id, purchase_tax_profile_id,
-        track_stock, track_lots, min_stock, retail_price, wholesale_price,
+        track_stock, track_lots, is_sellable, stock_policy, min_stock, retail_price, wholesale_price,
         cost_reference, image_url, active, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
     `).run(
-      newId, source.product_model_id, newCode, text(input.name) || `${source.name} (copie)`,
+      newId, source.product_id, newCode, text(input.name) || `${source.name} (copie)`,
       variantLabel, variantKey, source.base_uom, source.quantity_precision,
       source.tax_profile_id, source.purchase_tax_profile_id, source.track_stock, source.track_lots,
-      source.min_stock, source.retail_price, source.wholesale_price, source.cost_reference,
+      source.is_sellable, source.stock_policy, source.min_stock, source.retail_price, source.wholesale_price, source.cost_reference,
       source.image_url, now, now
     );
     for (const optionValue of source.option_values || []) {
-      db.prepare('INSERT INTO sku_option_values (sku_id, product_model_id, option_id, value_id) VALUES (?, ?, ?, ?)')
-        .run(newId, source.product_model_id, optionValue.option_id, optionValue.value_id);
+      db.prepare('INSERT INTO sku_option_values (sku_id, product_id, option_id, value_id) VALUES (?, ?, ?, ?)')
+        .run(newId, source.product_id, optionValue.option_id, optionValue.value_id);
     }
     const uomMap = new Map<string, string>();
     for (const uom of source.uoms || []) {
@@ -634,9 +640,9 @@ export function applyBulkPrices(db: any, input: any, actor: string) {
     db.prepare('INSERT INTO price_update_batches (id, reason, actor, created_at) VALUES (?, ?, ?, ?)')
       .run(batchId, text(input.reason) || null, actor, now);
     for (const id of ids) {
-      const sku: any = db.prepare('SELECT id, code, retail_price, wholesale_price, product_model_id FROM skus WHERE id = ?').get(id);
+      const sku: any = db.prepare('SELECT id, code, retail_price, wholesale_price, product_id FROM skus WHERE id = ?').get(id);
       if (!sku) throw new CatalogV2Error(404, `SKU introuvable : ${id}.`);
-      modelIds.add(sku.product_model_id);
+      modelIds.add(sku.product_id);
       if (retail !== undefined && retail !== sku.retail_price) {
         db.prepare('INSERT INTO sku_price_history (id, sku_id, field, old_value, new_value, batch_id, reason, changed_by, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
           .run(crypto.randomUUID(), id, 'RETAIL', sku.retail_price, retail, batchId, text(input.reason) || null, actor, now);

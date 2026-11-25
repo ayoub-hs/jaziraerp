@@ -6,6 +6,8 @@ import { round3 } from '../utils/money.js';
 import { computeSaleTax } from './taxService.js';
 import { getSku } from './catalogV2Service.js';
 import { recordStockMove } from './stockLedgerService.js';
+import { ensurePeriodOpen, FiscalPeriodError } from './fiscalPeriodService.js';
+import { writeAudit } from './auditLog.js';
 
 export class CatalogV2SaleError extends Error {
   status: number;
@@ -19,8 +21,10 @@ export class CatalogV2SaleError extends Error {
 
 function receiptNumber(db: any, date: string): string {
   const dateKey = businessDateKey(new Date(date));
-  for (let i = 0; i < 20; i += 1) {
-    const value = `REC-V2-${dateKey}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const prefix = `REC-${dateKey}-`;
+  for (let i = 0; i < 50; i += 1) {
+    const count: any = db.prepare('SELECT COUNT(*) AS c FROM sales WHERE receipt_number LIKE ?').get(`${prefix}%`);
+    const value = `${prefix}${String(Number(count?.c || 0) + 1 + i).padStart(4, '0')}`;
     if (!db.prepare('SELECT id FROM sales WHERE receipt_number = ?').get(value)) return value;
   }
   throw new CatalogV2SaleError(500, 'Impossible de générer un numéro de ticket.');
@@ -39,6 +43,7 @@ export interface CatalogV2SaleItemInput {
   sku_id: string;
   uom_id?: string | null;
   quantity: number;
+  discount_amount?: number;
 }
 
 export interface CatalogV2SaleInput {
@@ -67,6 +72,7 @@ interface SaleLine {
   factor: number;
   qtyBase: number;
   unitPrice: number;
+  discount: number;
   lineTotal: number;
   priceSource: string;
   taxLine: any;
@@ -90,8 +96,19 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
   }
 
   const date = input.date || new Date().toISOString();
+  try {
+    ensurePeriodOpen(db, date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      throw new CatalogV2SaleError(err.status, err.message, err.code);
+    }
+    throw err;
+  }
   const prepared = rawItems.map(item => {
     const sku = getSku(db, String(item.sku_id || ''));
+    if (Number(sku.is_sellable) === 0) {
+      throw new CatalogV2SaleError(400, 'Ce SKU n’est pas vendable.', 'SKU_NOT_SELLABLE');
+    }
     const quantity = Number(item.quantity);
     if (!Number.isFinite(quantity) || quantity <= 0) {
       throw new CatalogV2SaleError(400, 'Chaque quantité doit être strictement positive.');
@@ -114,7 +131,8 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
       customerType: input.customer_type || 'RETAIL',
       resellerDiscountPercent: input.reseller_discount_percent || 0
     });
-    return { sku, uom, quantity, factor, qtyBase, price, lineTotal: round3(price.unitPrice * quantity) };
+    const discount = Math.max(0, round3(Number(item.discount_amount) || 0));
+    return { sku, uom, quantity, factor, qtyBase, price, discount, lineTotal: round3(Math.max(0, price.unitPrice * quantity - discount)) };
   });
 
   const globalDiscount = Math.max(0, round3(Number(input.total_discount) || 0));
@@ -133,6 +151,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
   const lines: SaleLine[] = prepared.map((line, index) => ({
     ...line,
     unitPrice: line.price.unitPrice,
+    discount: line.discount,
     priceSource: line.price.source,
     taxLine: tax.lines[index]
   }));
@@ -161,6 +180,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
   const appliedCash = round3(Math.max(0, Math.min(cash, tax.total_ttc)));
   const now = new Date().toISOString();
 
+  const negativeStock: string[] = [];
   const tx = db.transaction(() => {
     db.prepare(`
       INSERT INTO sales (
@@ -185,7 +205,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
         quantity, qty_entered, qty_base, base_stock_deducted,
         unit_price, catalog_unit_price, overridden, discount_amount,
         line_total, tax_profile_id, discount_allocated, net_total, tax_total, tax_breakdown_json
-      ) VALUES (?, ?, NULL, ?, ?, 0, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, NULL, ?, ?, 0, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const line of lines) {
@@ -197,7 +217,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
         line.sku.code, line.sku.variant_label,
         line.factor, line.quantity, line.quantity, line.qtyBase, line.qtyBase,
         line.unitPrice, line.unitPrice,
-        line.lineTotal, line.taxLine.tax_profile_id, line.taxLine.discount_allocated,
+        line.discount, line.lineTotal, line.taxLine.tax_profile_id, line.taxLine.discount_allocated,
         line.taxLine.net_total, line.taxLine.tax_total, line.taxLine.tax_breakdown_json
       );
 
@@ -225,6 +245,8 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
           });
         }
       } else if (Number(line.sku.track_stock) === 1) {
+        const before: any = db.prepare('SELECT COALESCE(SUM(qty), 0) AS qty FROM stock_levels WHERE sku_id = ?').get(line.sku.id);
+        if (round3(Number(before?.qty) || 0) - line.qtyBase < 0) negativeStock.push(line.sku.code);
         recordStockMove(db, {
           skuId: line.sku.id,
           qtyBase: -line.qtyBase,
@@ -240,6 +262,23 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
         });
       }
     }
+
+    writeAudit(db, {
+      cashier_name: input.cashier_name || 'Caisse v2',
+      role: 'CASHIER',
+      cashier_id: null,
+      session_id: input.session_id || null
+    } as any, {
+      action: 'SALE_CREATED',
+      entity_type: 'SALE',
+      entity_id: saleId,
+      metadata: {
+        receipt_number: receipt,
+        total_ttc: tax.total_ttc,
+        item_count: lines.length,
+        items: lines.map(line => ({ sku_id: line.sku.id, qty_base: line.qtyBase }))
+      }
+    });
 
     if (credit > 0 && input.customer_id) {
       db.prepare(`
@@ -266,6 +305,9 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
     unit_price: first.unitPrice,
     price_source: first.priceSource,
     total_ttc: tax.total_ttc,
+    subtotal_ht: tax.subtotal_ht,
+    tva_amount: tax.tva_amount,
+    tax_breakdown: tax.tax_breakdown,
     change_given: change,
     credit_amount: credit,
     items: lines.map(line => ({
@@ -278,6 +320,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
     })),
     stock_move: first.sku.track_stock === 1 ? { qty_base: -first.qtyBase } : null,
     bundle_virtual: first.sku.item_type === 'BUNDLE' && first.sku.bundle_mode === 'VIRTUAL',
+    negative_stock_items: negativeStock,
     duplicate: false
   };
 }

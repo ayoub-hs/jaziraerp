@@ -157,6 +157,17 @@ export function recordStockMove(db: any = getDb(), input: StockMoveInput): Stock
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
   const tx = db.transaction(() => {
+    const current: any = db.prepare(`
+      SELECT qty, value FROM stock_levels
+      WHERE sku_id = ? AND location_id = ? AND lot_id = ?
+    `).get(sku.id, locationId, lotId);
+    const currentQty = Number(current?.qty) || 0;
+    const currentValue = Number(current?.value) || 0;
+    // Weighted-average costing: inbound uses the receipt cost; outbound uses
+    // the current average. Negative stock is allowed and flagged by callers.
+    const effectiveUnitCost = qtyBase < 0
+      ? (currentQty > 0 ? round3(currentValue / currentQty) : unitCost)
+      : unitCost;
     try {
       db.prepare(`
         INSERT INTO stock_moves (
@@ -166,7 +177,7 @@ export function recordStockMove(db: any = getDb(), input: StockMoveInput): Stock
           created_by, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
-        id, sku.id, locationId, lotId, qtyBase, unitCost, round3(qtyBase * unitCost),
+        id, sku.id, locationId, lotId, qtyBase, effectiveUnitCost, round3(qtyBase * effectiveUnitCost),
         String(input.moveType || 'ADJUSTMENT'),
         input.sourceType ?? null,
         input.sourceId ?? null,
@@ -186,7 +197,7 @@ export function recordStockMove(db: any = getDb(), input: StockMoveInput): Stock
       }
       throw err;
     }
-    applyLevel(db, { id, sku_id: sku.id, location_id: locationId, lot_id: lotId, qty_base: qtyBase, unit_cost: unitCost });
+    applyLevel(db, { id, sku_id: sku.id, location_id: locationId, lot_id: lotId, qty_base: qtyBase, unit_cost: effectiveUnitCost });
   });
   tx();
   const saved: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base FROM stock_moves WHERE id = ?').get(id);

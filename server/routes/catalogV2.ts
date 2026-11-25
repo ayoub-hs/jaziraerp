@@ -217,12 +217,12 @@ catalogV2Router.post('/products', requireAdmin, (req: Request, res: Response) =>
 catalogV2Router.post('/products/:id/deactivate', requireAdmin, (req: Request, res: Response) => {
   try {
     const db = getDb();
-    const model: any = db.prepare('SELECT id, name FROM product_models WHERE id = ?').get(req.params.id);
+    const model: any = db.prepare('SELECT id, name FROM products WHERE id = ?').get(req.params.id);
     if (!model) {
       res.status(404).json({ error: 'Produit introuvable.' });
       return;
     }
-    db.prepare('UPDATE product_models SET active = 0, updated_at = ? WHERE id = ?')
+    db.prepare('UPDATE products SET active = 0, updated_at = ? WHERE id = ?')
       .run(new Date().toISOString(), model.id);
     recordCatalogChange(db, 'PRODUCT_MODEL', model.id, 'DELETE', { id: model.id, name: model.name });
     writeAudit(db, actorFromContext(req.auth), {
@@ -239,12 +239,12 @@ catalogV2Router.post('/products/:id/deactivate', requireAdmin, (req: Request, re
 catalogV2Router.post('/products/:id/activate', requireAdmin, (req: Request, res: Response) => {
   try {
     const db = getDb();
-    const model: any = db.prepare('SELECT id FROM product_models WHERE id = ?').get(req.params.id);
+    const model: any = db.prepare('SELECT id FROM products WHERE id = ?').get(req.params.id);
     if (!model) {
       res.status(404).json({ error: 'Produit introuvable.' });
       return;
     }
-    db.prepare('UPDATE product_models SET active = 1, updated_at = ? WHERE id = ?')
+    db.prepare('UPDATE products SET active = 1, updated_at = ? WHERE id = ?')
       .run(new Date().toISOString(), model.id);
     const product = getProductModel(db, model.id);
     recordCatalogChange(db, 'PRODUCT_MODEL', model.id, 'UPSERT', product);

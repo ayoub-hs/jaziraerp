@@ -187,3 +187,30 @@ describe('catalogue v2 multi-item cart', () => {
     expect(ticket.remaining_amount).toBe(10);
   });
 });
+
+describe('catalogue v2 sale policy flags', () => {
+  beforeEach(() => resetTestDb());
+
+  it('allows negative stock and returns the flagged SKU code', async () => {
+    const product = await createProduct({}, { code: 'SKU-NEGATIVE-1', retail_price: 2 });
+    const sale = await request(app).post('/api/catalog-v2/sales').send({
+      sku_id: product.skus[0].id,
+      quantity: 1,
+      cash_paid: 2
+    });
+    expect(sale.status).toBe(201);
+    expect(sale.body.negative_stock_items).toContain('SKU-NEGATIVE-1');
+    expect(getSkuStock(getDb(), product.skus[0].id)).toBe(-1);
+  });
+
+  it('rejects a non-sellable raw-material SKU', async () => {
+    const product = await createProduct({}, { code: 'SKU-RAW-1', retail_price: 2, is_sellable: false });
+    const sale = await request(app).post('/api/catalog-v2/sales').send({
+      sku_id: product.skus[0].id,
+      quantity: 1,
+      cash_paid: 2
+    });
+    expect(sale.status).toBe(400);
+    expect(sale.body.code).toBe('SKU_NOT_SELLABLE');
+  });
+});

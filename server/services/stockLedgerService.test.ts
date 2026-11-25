@@ -117,3 +117,20 @@ describe('stock ledger', () => {
     expect(() => ensureDefaultLot(db, sku.id)).toThrow(/lot réel/i);
   });
 });
+
+describe('stock ledger weighted average', () => {
+  beforeEach(() => resetTestDb());
+
+  it('uses weighted-average cost for outbound moves', async () => {
+    const sku = await createSimpleSku();
+    recordStockMove(getDb(), { skuId: sku.id, qtyBase: 10, unitCost: 2, moveType: 'OPENING' });
+    recordStockMove(getDb(), { skuId: sku.id, qtyBase: 10, unitCost: 4, moveType: 'PURCHASE' });
+    const out = recordStockMove(getDb(), { skuId: sku.id, qtyBase: -5, unitCost: 999, moveType: 'SALE' });
+    const move: any = getDb().prepare('SELECT unit_cost, total_cost FROM stock_moves WHERE id = ?').get(out.id);
+    expect(move.unit_cost).toBe(3);
+    expect(move.total_cost).toBe(-15);
+    const level: any = getDb().prepare('SELECT qty, value FROM stock_levels WHERE sku_id = ?').get(sku.id);
+    expect(level.qty).toBe(15);
+    expect(level.value).toBe(45);
+  });
+});

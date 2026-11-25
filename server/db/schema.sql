@@ -164,67 +164,6 @@ VALUES
     ('cat-office', 'Bureautique', 'PRODUCT', '2026-01-01T00:00:00.000Z'),
     ('cat-services', 'Services Copie/Impression', 'PRODUCT', '2026-01-01T00:00:00.000Z');
 
--- 4. Product Families & SKUs (Liquid/Weight sizes)
-CREATE TABLE IF NOT EXISTS product_families (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    category TEXT NOT NULL, -- Detergents, Air Fresheners, Resale, etc.
-    type TEXT NOT NULL CHECK (type IN ('MANUFACTURED', 'RESALE')),
-    formulation_id TEXT REFERENCES formulations(id),
-    image_url TEXT,
-    active INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS products (
-    id TEXT PRIMARY KEY,
-    family_id TEXT REFERENCES product_families(id) ON DELETE SET NULL,
-    name TEXT NOT NULL, -- e.g. "Dish Soap Lemon 1L"
-    size_label TEXT,    -- e.g. "1L", "5L", "Piece"
-    size_volume REAL,   -- numeric volume in formulation base unit (e.g. 1.5, 2.0, 1.0)
-    barcode TEXT UNIQUE, -- Code-128
-    isbn TEXT,          -- ISBN-13 barcode for books
-    author TEXT,        -- Book author
-    publisher TEXT,     -- Book publisher
-    is_service INTEGER NOT NULL DEFAULT 0, -- 1 for services (photocopies, binding) exempt from stock deduction
-    stock_quantity REAL NOT NULL DEFAULT 0,
-    low_stock_threshold REAL NOT NULL DEFAULT 5 CHECK (low_stock_threshold >= 0),
-    stock_policy TEXT NOT NULL DEFAULT 'ALLOW_NEGATIVE' CHECK (stock_policy IN ('ALLOW_NEGATIVE', 'BLOCK')),
-    cost_reference REAL NOT NULL DEFAULT 0 CHECK (cost_reference >= 0), -- auto-suggested, read-only (in TND)
-    retail_price REAL NOT NULL DEFAULT 0 CHECK (retail_price >= 0),   -- in TND (3 decimals)
-    wholesale_price REAL NOT NULL DEFAULT 0 CHECK (wholesale_price >= 0), -- in TND (3 decimals)
-    container_type_id TEXT REFERENCES container_types(id),
-    category TEXT,
-    type TEXT NOT NULL DEFAULT 'RESALE',
-    tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
-    purchase_tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
-    image_url TEXT,
-    active INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-
--- Pack Size Multipliers
-CREATE TABLE IF NOT EXISTS product_pack_sizes (
-    id TEXT PRIMARY KEY,
-    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    pack_label TEXT NOT NULL, -- e.g. "Box of 12", "Pack of 6"
-    multiplier INTEGER NOT NULL, -- e.g. 12
-    price_override REAL,         -- optional custom price in TND
-    barcode TEXT UNIQUE          -- Code-128
-);
-
--- Product Packaging Items (Packaging BOM per SKU)
-CREATE TABLE IF NOT EXISTS product_packaging_items (
-    id TEXT PRIMARY KEY,
-    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    material_id TEXT NOT NULL REFERENCES raw_materials(id) ON DELETE RESTRICT,
-    quantity_per_unit REAL NOT NULL CHECK (quantity_per_unit > 0),
-    UNIQUE (product_id, material_id)
-);
-CREATE INDEX IF NOT EXISTS idx_product_packaging_items_prod ON product_packaging_items(product_id);
-
 -- 5. Production Batches
 CREATE TABLE IF NOT EXISTS production_batches (
     id TEXT PRIMARY KEY,
@@ -675,7 +614,6 @@ CREATE TABLE IF NOT EXISTS sale_items (
     barcode_snapshot TEXT,
     sku_code_snapshot TEXT,
     variant_label_snapshot TEXT,
-    pack_size_id TEXT REFERENCES product_pack_sizes(id),
     pack_multiplier INTEGER NOT NULL DEFAULT 1,
     quantity REAL NOT NULL,
     qty_entered REAL,
@@ -807,9 +745,6 @@ CREATE TABLE IF NOT EXISTS general_expenses (
 );
 
 -- Indices for performance & fast lookups
-CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode);
-CREATE INDEX IF NOT EXISTS idx_products_family ON products(family_id);
-CREATE INDEX IF NOT EXISTS idx_pack_sizes_barcode ON product_pack_sizes(barcode);
 CREATE INDEX IF NOT EXISTS idx_customer_debt_customer ON customer_debt_tickets(customer_id, status);
 CREATE INDEX IF NOT EXISTS idx_customer_debt_sale ON customer_debt_tickets(sale_id);
 CREATE INDEX IF NOT EXISTS idx_supplier_debt_supplier ON supplier_debt_tickets(supplier_id, status);
@@ -897,7 +832,6 @@ CREATE TABLE IF NOT EXISTS client_order_items (
     id TEXT PRIMARY KEY,
     order_id TEXT NOT NULL REFERENCES client_orders(id) ON DELETE CASCADE,
     product_id TEXT NOT NULL REFERENCES products(id),
-    pack_size_id TEXT REFERENCES product_pack_sizes(id),
     container_type_id TEXT REFERENCES container_types(id),
     ordered_quantity REAL NOT NULL CHECK (ordered_quantity > 0),
     delivered_quantity REAL CHECK (delivered_quantity IS NULL OR delivered_quantity >= 0),
@@ -930,7 +864,6 @@ CREATE TABLE IF NOT EXISTS product_bundle_items (
 );
 
 CREATE INDEX IF NOT EXISTS idx_bundle_items_bundle ON product_bundle_items(bundle_id);
-CREATE INDEX IF NOT EXISTS idx_products_isbn ON products(isbn);
 
 -- 17. Cashiers & Pos Operators
 CREATE TABLE IF NOT EXISTS cashiers (
@@ -1150,11 +1083,10 @@ CREATE INDEX IF NOT EXISTS idx_audit_log_action_at ON audit_log(action, at);
 -- ============================================================
 -- Catalogue v2: product model → sellable/stockable SKU
 -- Kept alongside the legacy catalogue during the inventory-v2 branch.
--- The legacy product_families/products/product_pack_sizes tables are
--- removed before merge; new code uses only these tables.
+-- Product is a grouping; skus are the sellable/stockable units.
 -- ============================================================
 
-CREATE TABLE IF NOT EXISTS product_models (
+CREATE TABLE IF NOT EXISTS products (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     category_id TEXT REFERENCES categories(id) ON DELETE SET NULL,
@@ -1176,16 +1108,18 @@ CREATE TABLE IF NOT EXISTS product_models (
 
 CREATE TABLE IF NOT EXISTS skus (
     id TEXT PRIMARY KEY,
-    product_model_id TEXT NOT NULL REFERENCES product_models(id) ON DELETE RESTRICT,
+    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
     code TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
     variant_label TEXT,
-    variant_key TEXT NOT NULL DEFAULT 'DEFAULT',
+    variant_key TEXT NOT NULL DEFAULT 'default',
     base_uom TEXT NOT NULL DEFAULT 'pc',
     quantity_precision INTEGER NOT NULL DEFAULT 0 CHECK (quantity_precision BETWEEN 0 AND 6),
     tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
     purchase_tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
     track_stock INTEGER NOT NULL DEFAULT 1 CHECK (track_stock IN (0, 1)),
+    is_sellable INTEGER NOT NULL DEFAULT 1 CHECK (is_sellable IN (0, 1)),
+    stock_policy TEXT NOT NULL DEFAULT 'ALLOW_NEGATIVE' CHECK (stock_policy IN ('ALLOW_NEGATIVE', 'BLOCK')),
     track_lots INTEGER NOT NULL DEFAULT 0 CHECK (track_lots IN (0, 1)),
     min_stock REAL NOT NULL DEFAULT 0 CHECK (min_stock >= 0),
     retail_price REAL NOT NULL DEFAULT 0 CHECK (retail_price >= 0),
@@ -1195,22 +1129,22 @@ CREATE TABLE IF NOT EXISTS skus (
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    UNIQUE (product_model_id, variant_key),
-    UNIQUE (id, product_model_id)
+    UNIQUE (product_id, variant_key),
+    UNIQUE (id, product_id)
 );
 
-CREATE INDEX IF NOT EXISTS idx_skus_model ON skus(product_model_id);
+CREATE INDEX IF NOT EXISTS idx_skus_model ON skus(product_id);
 CREATE INDEX IF NOT EXISTS idx_skus_code ON skus(code);
 CREATE INDEX IF NOT EXISTS idx_skus_active ON skus(active);
 
 CREATE TABLE IF NOT EXISTS product_options (
     id TEXT PRIMARY KEY,
-    product_model_id TEXT NOT NULL REFERENCES product_models(id) ON DELETE CASCADE,
+    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
     code TEXT NOT NULL,
     name TEXT NOT NULL,
     position INTEGER NOT NULL DEFAULT 0,
-    UNIQUE (product_model_id, code),
-    UNIQUE (id, product_model_id)
+    UNIQUE (product_id, code),
+    UNIQUE (id, product_id)
 );
 
 CREATE TABLE IF NOT EXISTS option_values (
@@ -1225,12 +1159,12 @@ CREATE TABLE IF NOT EXISTS option_values (
 
 CREATE TABLE IF NOT EXISTS sku_option_values (
     sku_id TEXT NOT NULL,
-    product_model_id TEXT NOT NULL,
+    product_id TEXT NOT NULL,
     option_id TEXT NOT NULL,
     value_id TEXT NOT NULL,
     PRIMARY KEY (sku_id, option_id),
-    FOREIGN KEY (sku_id, product_model_id) REFERENCES skus(id, product_model_id) ON DELETE CASCADE,
-    FOREIGN KEY (option_id, product_model_id) REFERENCES product_options(id, product_model_id) ON DELETE CASCADE,
+    FOREIGN KEY (sku_id, product_id) REFERENCES skus(id, product_id) ON DELETE CASCADE,
+    FOREIGN KEY (option_id, product_id) REFERENCES product_options(id, product_id) ON DELETE CASCADE,
     FOREIGN KEY (value_id, option_id) REFERENCES option_values(id, option_id) ON DELETE CASCADE
 );
 
@@ -1264,7 +1198,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_barcodes_one_primary
 
 CREATE TABLE IF NOT EXISTS product_identifiers (
     id TEXT PRIMARY KEY,
-    product_model_id TEXT NOT NULL REFERENCES product_models(id) ON DELETE CASCADE,
+    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
     sku_id TEXT REFERENCES skus(id) ON DELETE CASCADE,
     type TEXT NOT NULL,
     value TEXT NOT NULL,
@@ -1273,7 +1207,7 @@ CREATE TABLE IF NOT EXISTS product_identifiers (
     UNIQUE (type, value)
 );
 
-CREATE INDEX IF NOT EXISTS idx_product_identifiers_product ON product_identifiers(product_model_id);
+CREATE INDEX IF NOT EXISTS idx_product_identifiers_product ON product_identifiers(product_id);
 CREATE INDEX IF NOT EXISTS idx_product_identifiers_sku ON product_identifiers(sku_id);
 
 CREATE TABLE IF NOT EXISTS price_update_batches (

@@ -87,7 +87,7 @@ describe('catalogue v2 — product model and SKU', () => {
     const created = await request(app).post('/api/catalog-v2/products').send(simplePayload);
     const duplicate = await request(app).post(`/api/catalog-v2/skus/${created.body.skus[0].id}/duplicate`).send({});
     expect(duplicate.status).toBe(201);
-    expect(duplicate.body.product_model_id).toBe(created.body.id);
+    expect(duplicate.body.product_id).toBe(created.body.id);
     expect(duplicate.body.code).not.toBe(created.body.skus[0].code);
   });
 
