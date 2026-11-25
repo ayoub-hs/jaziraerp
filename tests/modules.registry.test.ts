@@ -127,7 +127,6 @@ describe('shared module registry', () => {
   it('declares route gates with the right scope', () => {
     expect(MODULE_GATES.manufacturing?.methods).toBe('WRITES');
     expect(MODULE_GATES.manufacturing?.paths).toEqual([
-      '/api/materials',
       '/api/formulations',
       '/api/production',
       '/api/containers'

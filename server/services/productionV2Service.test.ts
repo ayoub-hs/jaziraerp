@@ -20,7 +20,7 @@ describe('inventory v2 production', () => {
     const output = await product('Output', 'SKU-PROD-OUT');
     recordStockMove(getDb(), { skuId: component.id, qtyBase: 10, unitCost: 2, moveType: 'OPENING' });
 
-    const bom = await request(app).post('/api/catalog-v2/boms').send({
+    const bom = await request(app).post('/api/production/boms').send({
       output_sku_id: output.id,
       output_qty: 1,
       lines: [{ component_sku_id: component.id, qty_base: 2 }]
@@ -28,7 +28,7 @@ describe('inventory v2 production', () => {
     expect(bom.status).toBe(201);
     expect(bom.body.lines).toHaveLength(1);
 
-    const order = await request(app).post('/api/catalog-v2/production').send({
+    const order = await request(app).post('/api/production/batches').send({
       bom_id: bom.body.id,
       qty_planned: 3
     });
