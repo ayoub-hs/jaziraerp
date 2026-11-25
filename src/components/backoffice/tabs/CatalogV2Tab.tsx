@@ -197,10 +197,10 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin }) => {
             />
           </div>
           <a
-            href="/pos-v2"
+            href="/"
             className="min-h-[40px] px-3 rounded-xl bg-secondary text-on-secondary text-xs font-bold inline-flex items-center gap-1.5"
           >
-            Ouvrir caisse v2
+            Ouvrir la caisse
           </a>
           <button
             type="button"

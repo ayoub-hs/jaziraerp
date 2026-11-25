@@ -70,11 +70,13 @@ if (isNativeApp()) {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <AppErrorBoundary>
-      {window.location.pathname === '/pos-v2' ? (
+      {window.location.pathname.startsWith('/backoffice') ? (
+        <App />
+      ) : (
         <React.Suspense fallback={<div className="p-8 text-sm text-on-surface-variant">Chargement de la caisse v2…</div>}>
           <PosV2 />
         </React.Suspense>
-      ) : <App />}
+      )}
     </AppErrorBoundary>
   </React.StrictMode>,
 );

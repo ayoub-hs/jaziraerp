@@ -78,7 +78,7 @@ Green:
 - Purchase return with SKU stock reversal and supplier debt reduction.
 - Purchase detail joins SKU names without legacy `products.size_label`.
 
-Red: legacy purchase tests still target `raw_materials`/family fixtures; count included in the Gate 2 full-suite run until the fixture migration.
+Red: legacy purchase tests still target `raw_materials`/family fixtures; included in the final red count below.
 
 ## Gate 4 — refunds and avoirs (complete for v2)
 
@@ -87,6 +87,30 @@ Green:
 - Full v2 refund and `FULLY_REFUNDED`.
 - SKU stock restoration through the ledger.
 - Sale detail for v2 SKU lines.
+
+## Gate 5 — production and BOM (complete for v2)
+
+Green:
+- Versioned BOM per output SKU.
+- Production order consumes components and creates output stock.
+- Weighted-average input cost flows into output cost.
+
+## Gate 6 — UI cleanup (in progress)
+
+Changed:
+- Root `/` now renders the v2 POS; `/pos-v2` is no longer a separate screen.
+- Backoffice `CATALOG` now renders the v2 catalogue; separate `CATALOG_V2` tab removed.
+- Legacy `/api/products` and `/api/materials` mounts removed.
+- New screens remain lazy-loaded.
+
+Still legacy:
+- Other backoffice tabs (materials, production, suppliers, accounting, orders, reports UI) still consume legacy product/family props/routes.
+- Their tests are part of the red count below.
+
+## Full-suite gate
+
+At the current destructive gate: **63 failed files / 508 failed tests; 155 passed files / 970 passed tests**.
+No tests were skipped, disabled or deleted. The v2-specific suites are green.
 
 
 
