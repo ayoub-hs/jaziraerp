@@ -469,11 +469,11 @@ accountingRouter.get('/stock-valuation', (req: Request, res: Response) => {
   const totalValuation = round3(rawMaterialsTotal + finishedGoodsTotal);
 
   res.json({
-    raw_materials_valuation: rawMaterialsTotal,
+    materials_valuation: rawMaterialsTotal,
     finished_goods_valuation: finishedGoodsTotal,
     total_stock_valuation: totalValuation,
     total_inventory_valuation: totalValuation,
-    raw_materials_count: materials.length,
+    materials_count: materials.length,
     products_count: products.length,
     materials,
     products

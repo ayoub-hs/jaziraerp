@@ -3,23 +3,28 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CreatePurchaseModal } from './CreatePurchaseModal.js';
-import type { Product, Supplier, TaxProfile } from '../../types/index.js';
+import type { SkuCatalogItem, Supplier, TaxProfile } from '../../types/index.js';
 
 const supplier: Supplier = {
   id: 's1',
   name: 'Fournisseur Test'
 };
 
-const product: Product = {
+const product: SkuCatalogItem = {
   id: 'p1',
-  category: 'Test',
-  name: 'Produit Test',
-  size_label: '1L',
+  product_id: 'model-p1',
+  product_name: 'Produit Test',
+  code: 'SKU-P1',
+  variant_label: '1L',
+  base_uom: 'L',
   stock_quantity: 0,
-  low_stock_threshold: 1,
+  min_stock: 1,
   cost_reference: 10.000,
   retail_price: 20.000,
   wholesale_price: 15.000,
+  is_sellable: 1,
+  track_stock: 1,
+  item_type: 'SIMPLE',
   active: 1
 };
 
@@ -132,7 +137,7 @@ describe('CreatePurchaseModal purchase tax', () => {
         onClose={vi.fn()}
         onSuccess={vi.fn()}
         suppliers={[supplier]}
-        products={[product]}
+        skus={[product]}
         initialSupplierId="s1"
       />
     );
@@ -191,7 +196,7 @@ describe('CreatePurchaseModal purchase tax', () => {
         onClose={vi.fn()}
         onSuccess={vi.fn()}
         suppliers={[supplier]}
-        products={[product]}
+        skus={[product]}
         initialSupplierId="s1"
       />
     );

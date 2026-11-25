@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { RefreshCw } from 'lucide-react';
 import type { 
-  Product, 
-  ProductFamily, 
+  SkuCatalogItem,
   Customer, 
   Supplier, 
   ContainerType, 
@@ -82,8 +81,7 @@ const BackupManager = React.lazy(() =>
 );
 
 interface BackofficeProps {
-  products: Product[];
-  families: ProductFamily[];
+  skus: SkuCatalogItem[];
   customers: Customer[];
   containerTypes: ContainerType[];
   onRefreshData: () => void;
@@ -95,8 +93,7 @@ interface BackofficeProps {
 
 
 export const Backoffice: React.FC<BackofficeProps> = ({
-  products,
-  families,
+  skus,
   customers,
   containerTypes,
   onRefreshData,
@@ -296,7 +293,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         {/* 0b. ORDERS TAB */}
         {activeTab === 'ORDERS' && canManageOrders && (
           <OrdersTab
-            products={products}
+            skus={skus}
             customers={customers}
             containerTypes={containerTypes}
             onConvertOrder={setOrderToConvert}
@@ -335,7 +332,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         {activeTab === 'SUPPLIERS' && (
           <SuppliersTab
             suppliers={suppliers}
-            products={products}
+            skus={skus}
             onRefreshData={onRefreshData}
             onRefresh={loadBackofficeData}
           />
@@ -422,7 +419,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           onRefreshData();
           loadBackofficeData();
         }}
-        products={products}
+        skus={skus}
       />
 
       {/* Central Category Management Modal */}

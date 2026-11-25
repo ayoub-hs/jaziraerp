@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { CreditCard, Edit2, FileText, Plus, Search, Trash2, Truck, Wallet, X } from 'lucide-react';
-import type { Supplier, Product, SupplierDebtTicket } from '../../../types/index.js';
+import type { Supplier, SkuCatalogItem, SupplierDebtTicket } from '../../../types/index.js';
 import { formatMoney, formatDate } from '../../../utils/formatters.js';
 import { useRequestKey } from '../../../hooks/useRequestKey.js';
 import { useConfirmDelete } from '../../../hooks/useConfirmDelete.js';
@@ -12,14 +12,14 @@ import { SupplierStatementModal } from '../SupplierStatementModal.js';
 
 interface SuppliersTabProps {
   suppliers: Supplier[];
-  products: Product[];
+  skus: SkuCatalogItem[];
   onRefreshData: () => void;
   onRefresh: () => void;
 }
 
 export const SuppliersTab: React.FC<SuppliersTabProps> = ({
   suppliers,
-  products,
+  skus,
   onRefreshData,
   onRefresh
 }) => {
@@ -496,7 +496,7 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
           void loadPurchases();
         }}
         suppliers={suppliers}
-        products={products}
+        skus={skus}
         initialSupplierId={selectedSupplier?.id}
       />
 

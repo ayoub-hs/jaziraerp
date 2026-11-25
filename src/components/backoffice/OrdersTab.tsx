@@ -26,7 +26,7 @@ import {
 import type { 
   ClientOrder, 
   ClientOrderStatus, 
-  Product, 
+  SkuCatalogItem,
   Customer, 
   DeliveryZone, 
   ContainerType 
@@ -37,7 +37,7 @@ import { DateInput } from '../shared/DateInput.js';
 import { describeApiError, readApiError } from '../../utils/apiError.js';
 
 interface OrdersTabProps {
-  products: Product[];
+  skus: SkuCatalogItem[];
   customers: Customer[];
   containerTypes: ContainerType[];
   onConvertOrder?: (order: ClientOrder) => void;
@@ -51,7 +51,7 @@ interface OrdersTabProps {
 }
 
 export const OrdersTab: React.FC<OrdersTabProps> = ({
-  products,
+  skus,
   customers,
   containerTypes,
   onConvertOrder,
@@ -217,7 +217,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
     setExpectedDeliveryDate('');
     setPaymentPreference('CASH');
     setNotes('');
-    setOrderItems(products.length > 0 ? [{ sku_id: products[0].id, quantity: 1 }] : []);
+    setOrderItems(skus.length > 0 ? [{ sku_id: skus[0].id, quantity: 1 }] : []);
     setContainersReq([]);
     setIsModalOpen(true);
     setError(null);
@@ -261,8 +261,8 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   };
 
   const handleAddItem = () => {
-    if (products.length === 0) return;
-    setOrderItems(prev => [...prev, { sku_id: products[0].id, quantity: 1 }]);
+    if (skus.length === 0) return;
+    setOrderItems(prev => [...prev, { sku_id: skus[0].id, quantity: 1 }]);
   };
 
   const handleRemoveItem = (idx: number) => {
@@ -999,7 +999,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
 
                   <div className="space-y-2">
                     {orderItems.map((item, idx) => {
-                      const prod = products.find(p => p.id === item.sku_id);
+                      const prod = skus.find(s => s.id === item.sku_id);
                       return (
                         <div key={idx} className="flex items-center gap-2 bg-surface-container-high p-2 rounded-xl border border-surface-container-highest/60">
                           <select
@@ -1007,9 +1007,9 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                             onChange={e => handleItemChange(idx, 'sku_id', e.target.value)}
                             className="flex-1 font-semibold px-2 py-2 border border-surface-container-highest/60 rounded-lg text-xs bg-surface-container text-on-surface"
                           >
-                            {products.map(p => (
+                            {skus.map(p => (
                               <option key={p.id} value={p.id}>
-                                {p.name} {p.size_label ? `(${p.size_label})` : ''} — {formatMoney(p.retail_price)}
+                                {p.product_name} {p.variant_label ? `(${p.variant_label})` : ''} — {formatMoney(p.retail_price)}
                               </option>
                             ))}
                           </select>
@@ -1024,7 +1024,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
                               className="w-20 font-bold font-mono px-2 py-2 border border-surface-container-highest/60 rounded-lg text-xs bg-surface-container text-on-surface text-center"
                             />
                             <span className="text-[11px] text-on-surface-variant font-semibold px-1">
-                              {prod?.size_label === 'Piece' ? 'pcs' : 'L'}
+                              {prod ? prod.base_uom : 'pc'}
                             </span>
                           </div>
 

@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { X, Scale, AlertCircle } from 'lucide-react';
-import type { Product } from '../../types/index.js';
+import type { SkuCatalogItem } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 
@@ -8,14 +8,14 @@ interface InventoryAdjustmentModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  products: Product[];
+  skus: SkuCatalogItem[];
 }
 
 export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
-  products
+  skus
 }) => {
   useModalScanPause(isOpen);
 
@@ -33,20 +33,20 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
 
   // Set default selected item
   React.useEffect(() => {
-    if (products.length > 0 && (!selectedItemId || !products.some(p => p.id === selectedItemId))) {
-      setSelectedItemId(products[0].id);
+    if (skus.length > 0 && (!selectedItemId || !skus.some(p => p.id === selectedItemId))) {
+      setSelectedItemId(skus[0].id);
     }
-  }, [products, selectedItemId]);
+  }, [skus, selectedItemId]);
 
   // Current item info & projected stock calculation
   const currentItemInfo = useMemo(() => {
-    const prod = products.find(p => p.id === selectedItemId);
+    const prod = skus.find(p => p.id === selectedItemId);
     return {
-      name: prod ? `${prod.name} (${prod.size_label || 'Piece'})` : '',
-      unit: prod?.size_label || 'pcs',
+      name: prod ? `${prod.product_name} (${prod.variant_label || 'Piece'})` : '',
+      unit: prod?.base_uom || 'pcs',
       currentStock: prod?.stock_quantity ?? 0
     };
-  }, [selectedItemId, products]);
+  }, [selectedItemId, skus]);
 
   const projectedStock = useMemo(() => {
     const delta = parseFloat(quantityDelta) || 0;
@@ -145,9 +145,9 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
               onChange={e => setSelectedItemId(e.target.value)}
               className="w-full font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
             >
-              {products.map(p => (
+              {skus.map(p => (
                 <option key={p.id} value={p.id} className="bg-surface-container text-on-surface">
-                  {p.name} ({p.size_label || 'Piece'}) — Stock : {p.stock_quantity}
+                  {p.product_name} ({p.variant_label || 'Piece'}) — Stock : {p.stock_quantity}
                 </option>
               ))}
             </select>

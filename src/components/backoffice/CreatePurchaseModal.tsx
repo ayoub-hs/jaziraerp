@@ -13,7 +13,7 @@ import {
   CreditCard,
   Layers
 } from 'lucide-react';
-import type { Supplier, Product, TaxProfile } from '../../types/index.js';
+import type { Supplier, SkuCatalogItem, TaxProfile } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { DateInput } from '../shared/DateInput.js';
 import { NumericInput } from '../shared/NumericInput.js';
@@ -36,7 +36,7 @@ interface CreatePurchaseModalProps {
   onClose: () => void;
   onSuccess: () => void;
   suppliers: Supplier[];
-  products: Product[];
+  skus: SkuCatalogItem[];
   initialSupplierId?: string | null;
 }
 
@@ -45,7 +45,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   onClose,
   onSuccess,
   suppliers,
-  products,
+  skus,
   initialSupplierId
 }) => {
   const [supplierId, setSupplierId] = useState('');
@@ -129,7 +129,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       setTransferBank('BIAT');
 
       // Default first row
-      const firstProduct = products.length > 0 ? products[0] : null;
+      const firstProduct = skus.length > 0 ? skus[0] : null;
       setItems([
         {
           id: Math.random().toString(),
@@ -140,7 +140,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         }
       ]);
     }
-  }, [isOpen, initialSupplierId, suppliers, products]);
+  }, [isOpen, initialSupplierId, suppliers, skus]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -206,7 +206,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       const explicit = taxProfiles.find(profile => profile.id === item.tax_profile_id);
       if (explicit) return explicit;
     }
-    const master = products.find(product => product.id === item.item_id);
+    const master = skus.find(sku => sku.id === item.item_id);
     const masterProfileId = master?.purchase_tax_profile_id;
     if (masterProfileId) {
       const masterProfile = taxProfiles.find(profile => profile.id === masterProfileId);
@@ -256,7 +256,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       other,
       total: roundMoney(subtotal + tva + other)
     };
-  }, [items, purchaseDate, taxProfileId, taxProfiles, products]);
+  }, [items, purchaseDate, taxProfileId, taxProfiles, skus]);
 
   const totalAmount = purchaseTax.total;
 
@@ -319,7 +319,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   if (!isOpen) return null;
 
   const handleAddItem = () => {
-    const firstProduct = products.length > 0 ? products[0] : null;
+    const firstProduct = skus.length > 0 ? skus[0] : null;
     setItems(prev => [
       ...prev,
       {
@@ -341,7 +341,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
     setItems(prev => prev.map(item => {
       if (item.id !== id) return item;
       let defaultCost = item.unit_cost;
-      const found = products.find(p => p.id === selectedItemId);
+      const found = skus.find(s => s.id === selectedItemId);
       if (found && (found.cost_reference || 0) > 0) {
         defaultCost = found.cost_reference || 0;
       }
@@ -707,9 +707,9 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                               className="w-full px-2 py-1.5 border border-surface-container-highest/60 rounded-lg text-xs font-medium text-on-surface bg-surface-container-high"
                             >
                               <option value="">-- Choisir un article --</option>
-                              {products.map(p => (
+                              {skus.map(p => (
                                 <option key={p.id} value={p.id}>
-                                  {p.name} {p.size_label ? `(${p.size_label})` : ''} — stock: {p.stock_quantity}
+                                  {p.product_name} {p.variant_label ? `(${p.variant_label})` : ''} — stock: {p.stock_quantity}
                                 </option>
                               ))}
                             </select>

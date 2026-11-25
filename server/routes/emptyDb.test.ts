@@ -89,7 +89,7 @@ describe('C2: Empty-Database & Full Lifecycle API Tests', () => {
       const svRes = await request(app).get('/api/accounting/stock-valuation');
       expect(svRes.status).toBe(200);
       expect(typeof svRes.body.total_inventory_valuation).toBe('number');
-      expect(typeof svRes.body.raw_materials_valuation).toBe('number');
+      expect(typeof svRes.body.materials_valuation).toBe('number');
       expect(typeof svRes.body.finished_goods_valuation).toBe('number');
       expect(svRes.body.total_inventory_valuation).toBe(0);
 

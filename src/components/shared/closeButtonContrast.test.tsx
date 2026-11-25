@@ -3,16 +3,11 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import { UpdateBanner } from './UpdateBanner.js';
-import { SessionModal } from './SessionModal.js';
 import { InvoicePrintModal } from './InvoicePrintModal.js';
 import { ReceiptPrintModal } from './ReceiptPrintModal.js';
 import { DeliveryNotePrintModal } from './DeliveryNotePrintModal.js';
-import { CheckoutModal } from './CheckoutModal.js';
 import { ConfirmDeleteModal } from '../backoffice/ConfirmDeleteModal.js';
 import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
-import { CashMovementModal } from './CashMovementModal.js';
-import { HeldCartsModal } from './HeldCartsModal.js';
-import { QuickPriceLookupModal } from './QuickPriceLookupModal.js';
 import { RefundModal } from './RefundModal.js';
 
 describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
@@ -36,21 +31,6 @@ describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
     expect(dismissBtn.className).not.toContain('sm:min-h-0');
   });
 
-  it('SessionModal close button has min-w-[44px] and min-h-[44px]', () => {
-    render(
-      <SessionModal
-        isOpen={true}
-        onClose={vi.fn()}
-        mode="OPEN"
-        activeSession={null}
-        onSessionUpdated={vi.fn()}
-      />
-    );
-
-    const closeBtn = screen.getByLabelText('Fermer');
-    expect(closeBtn.className).toContain('min-w-[44px]');
-    expect(closeBtn.className).toContain('min-h-[44px]');
-  });
 
   it('InvoicePrintModal close button has min-w-[44px] and min-h-[44px]', () => {
     render(
@@ -94,24 +74,6 @@ describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
     expect(closeBtn.className).toContain('min-h-[44px]');
   });
 
-  it('CheckoutModal close button has min-w-[44px] and min-h-[44px]', () => {
-    render(
-      <CheckoutModal
-        isOpen={true}
-        onClose={vi.fn()}
-        items={[]}
-        customer={null}
-        onCompleteSale={vi.fn()}
-        onPrintReceipt={vi.fn()}
-        onPrintInvoice={vi.fn()}
-        onPrintDeliveryNote={vi.fn()}
-      />
-    );
-
-    const closeBtn = screen.getByLabelText('Fermer');
-    expect(closeBtn.className).toContain('min-w-[44px]');
-    expect(closeBtn.className).toContain('min-h-[44px]');
-  });
 
   it('ConfirmDeleteModal close button has min-w-[44px] and min-h-[44px] and text-on-surface-variant contrast', () => {
     render(
@@ -146,58 +108,8 @@ describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
     expect(closeBtn.className).not.toContain('text-on-surface-variant/40');
   });
 
-  it('CashMovementModal close button has min-w-[44px] and min-h-[44px]', () => {
-    render(
-      <CashMovementModal
-        isOpen={true}
-        onClose={vi.fn()}
-        activeSession={{ id: 's1', opened_at: '2026-10-22', opening_cash: 100 } as any}
-        onSuccess={vi.fn()}
-      />
-    );
 
-    const closeBtn = screen.getByLabelText('Fermer');
-    expect(closeBtn.className).toContain('min-w-[44px]');
-    expect(closeBtn.className).toContain('min-h-[44px]');
-    expect(closeBtn.className).toContain('text-on-surface');
-  });
 
-  it('HeldCartsModal close button has min-w-[44px] and min-h-[44px]', () => {
-    render(
-      <HeldCartsModal
-        isOpen={true}
-        onClose={vi.fn()}
-        products={[]}
-        currentCartItems={[]}
-        currentCustomer={null}
-        currentSaleDiscount={0}
-        onResumeCart={vi.fn()}
-      />
-    );
-
-    const closeBtn = screen.getByLabelText('Fermer');
-    expect(closeBtn.className).toContain('min-w-[44px]');
-    expect(closeBtn.className).toContain('min-h-[44px]');
-    expect(closeBtn.className).toContain('text-on-surface');
-  });
-
-  it('QuickPriceLookupModal close button has min-w-[44px], min-h-[44px] and text-on-surface', () => {
-    render(
-      <QuickPriceLookupModal
-        isOpen={true}
-        onClose={vi.fn()}
-        products={[]}
-        customer={null}
-        onAddToCart={vi.fn()}
-      />
-    );
-
-    const closeBtn = screen.getByLabelText('Fermer');
-    expect(closeBtn.className).toContain('min-w-[44px]');
-    expect(closeBtn.className).toContain('min-h-[44px]');
-    expect(closeBtn.className).toContain('text-on-surface');
-    expect(closeBtn.className).not.toContain('text-on-surface-variant/40');
-  });
 
   it('RefundModal close button has min-w-[44px], min-h-[44px] and text-on-surface', () => {
     render(

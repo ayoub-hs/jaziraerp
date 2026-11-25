@@ -104,7 +104,7 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
         const generalExpenses = cf.money_out?.general_expenses || 0;
         const cashRefunds = cf.money_out?.cash_refunds || 0;
 
-        const rawStock = sv.raw_materials_valuation || 0;
+        const rawStock = sv.materials_valuation || 0;
         const finishedStock = sv.finished_goods_valuation || 0;
         const totalStock = sv.total_stock_valuation || (rawStock + finishedStock);
 

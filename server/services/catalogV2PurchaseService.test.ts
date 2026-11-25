@@ -97,7 +97,7 @@ describe('catalogue v2 purchase return', () => {
     const purchaseItem = detail.body.items[0];
 
     const returned = await request(app).post(`/api/purchases/${purchase.body.id}/returns`).send({
-      date: new Date().toISOString().slice(0, 10),
+      date: new Date().toISOString(),
       reason: 'Retour v2',
       items: [{ purchase_item_id: purchaseItem.id, quantity: 2 }]
     });

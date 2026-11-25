@@ -146,6 +146,33 @@ export interface TaxProductRow {
   family_name?: string;
 }
 
+
+export interface SkuCatalogItem {
+  id: string;
+  product_id: string;
+  product_name: string;
+  code: string;
+  variant_label?: string | null;
+  base_uom: string;
+  barcode?: string | null;
+  retail_price: number;
+  wholesale_price: number;
+  cost_reference: number;
+  stock_quantity: number;
+  min_stock: number;
+  stock_policy?: string | null;
+  is_sellable: number;
+  track_stock: number;
+  tax_profile_id?: string | null;
+  purchase_tax_profile_id?: string | null;
+  container_type_id?: string | null;
+  item_type: string;
+  stock_role?: string | null;
+  packaging_role?: string | null;
+  active: number;
+  is_low_stock?: number;
+}
+
 export interface Product {
   id: string;
   family_id?: string | null;

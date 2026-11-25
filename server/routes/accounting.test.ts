@@ -283,7 +283,7 @@ describe('Inventory Adjustments & Accounting Ledger Module — Real HTTP Integra
 
     const valRes = await request(app).get('/api/accounting/stock-valuation');
     expect(valRes.status).toBe(200);
-    expect(valRes.body.raw_materials_valuation).toBe(500.000);
+    expect(valRes.body.materials_valuation).toBe(500.000);
     expect(valRes.body.finished_goods_valuation).toBe(90.000);
     expect(valRes.body.total_stock_valuation).toBe(590.000);
   });

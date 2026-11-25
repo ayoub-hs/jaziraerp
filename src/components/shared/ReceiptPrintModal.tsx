@@ -58,7 +58,7 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
         const pending = await clientDb.pending_sync_queue.where('temp_client_id').equals(id).first();
         if (pending && pending.payload) {
           const p = pending.payload;
-          // New payloads carry totals (DesktopPos/MobileRegister include them).
+          // New payloads carry the POS-captured totals.
           // Fallback: recompute from queued items for payloads queued before
           // totals were included, so the reprint never shows 0.000 DT.
           let subtotalHT = Number(p.subtotal_ht) || 0;

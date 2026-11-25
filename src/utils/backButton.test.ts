@@ -172,22 +172,16 @@ describe('Step 4: Android Hardware Back Button Handling', () => {
     expect(handleBackButton()).toBe(false);
   });
 
-  it('MOB-01: ensures all 25 application modals register useBackButton or registerBackHandler', async () => {
+  it('MOB-01: ensures all mounted application modals register useBackButton or registerBackHandler', async () => {
     const fs = await import('fs');
     const path = await import('path');
 
     const modalFiles = [
-      'src/components/shared/SessionModal.tsx',
       'src/components/shared/RefundModal.tsx',
-      'src/components/shared/CashMovementModal.tsx',
-      'src/components/shared/QuickAddModal.tsx',
-      'src/components/shared/CameraScannerModal.tsx',
       'src/components/shared/FamilySizesModal.tsx',
       'src/components/shared/ReceiptPrintModal.tsx',
       'src/components/shared/InvoicePrintModal.tsx',
       'src/components/shared/DeliveryNotePrintModal.tsx',
-      'src/components/shared/HeldCartsModal.tsx',
-      'src/components/shared/QuickPriceLookupModal.tsx',
       'src/components/shared/AuthCredentialsModal.tsx',
       'src/components/backoffice/ContainerTransactionModal.tsx',
       'src/components/backoffice/CreateCustomerModal.tsx',

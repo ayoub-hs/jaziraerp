@@ -17,8 +17,7 @@ const supplier: Supplier = {
 function props(overrides: Record<string, unknown> = {}) {
   return {
     suppliers: [supplier],
-    products: [],
-    materials: [],
+    skus: [],
     onRefreshData: vi.fn(),
     onRefresh: vi.fn(),
     ...overrides

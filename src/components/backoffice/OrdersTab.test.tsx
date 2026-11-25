@@ -3,24 +3,29 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { OrdersTab } from './OrdersTab';
-import type { ClientOrder, Product, DeliveryZone, Customer } from '../../types';
+import type { ClientOrder, SkuCatalogItem, DeliveryZone, Customer } from '../../types';
 
 describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
 
-  const mockProducts: Product[] = [
+  const mockSkus: SkuCatalogItem[] = [
     {
       id: 'prod-1',
-      family_id: 'fam-1',
-      category: 'Detergents',
-      name: 'Eau de Javel 5L',
+      product_id: 'model-1',
+      product_name: 'Eau de Javel 5L',
+      code: 'SKU-JAVEL-5L',
+      variant_label: '5L',
+      base_uom: 'L',
       stock_quantity: 100,
-      low_stock_threshold: 10,
+      min_stock: 10,
       cost_reference: 2.0,
       retail_price: 4.0,
       wholesale_price: 3.0,
+      is_sellable: 1,
+      track_stock: 1,
+      item_type: 'SIMPLE',
       active: 1
     }
   ];
@@ -71,7 +76,7 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
         {
           id: 'item-1',
           order_id: 'order-1',
-          product_id: 'prod-1',
+          sku_id: 'prod-1',
           product_name: 'Eau de Javel 5L',
           ordered_quantity: 5,
           unit_price_ttc: 4.0,
@@ -100,7 +105,7 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
         {
           id: 'item-2',
           order_id: 'order-2',
-          product_id: 'prod-1',
+          sku_id: 'prod-1',
           product_name: 'Eau de Javel 5L',
           ordered_quantity: 10,
           unit_price_ttc: 4.0,
@@ -129,7 +134,7 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
 
     render(
       <OrdersTab
-        products={mockProducts}
+        skus={mockSkus}
         customers={mockCustomers}
         containerTypes={[]}
       />
@@ -192,7 +197,7 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
 
     render(
       <OrdersTab
-        products={mockProducts}
+        skus={mockSkus}
         customers={mockCustomers}
         containerTypes={[]}
       />
@@ -262,7 +267,7 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
 
     render(
       <OrdersTab
-        products={mockProducts}
+        skus={mockSkus}
         customers={mockCustomers}
         containerTypes={[]}
       />
@@ -324,7 +329,7 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
 
     render(
       <OrdersTab
-        products={mockProducts}
+        skus={mockSkus}
         customers={mockCustomers}
         containerTypes={[]}
       />
@@ -388,7 +393,7 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
 
     render(
       <OrdersTab
-        products={mockProducts}
+        skus={mockSkus}
         customers={mockCustomers}
         containerTypes={[]}
       />
@@ -496,7 +501,7 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
 
     render(
       <OrdersTab
-        products={mockProducts}
+        skus={mockSkus}
         customers={mockCustomers}
         containerTypes={[]}
         canManagePortalToken={true}

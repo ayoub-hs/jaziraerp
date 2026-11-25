@@ -1,6 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import App from './App';
+const BackofficeApp = React.lazy(() => import('./components/backoffice/BackofficeApp.js').then(module => ({ default: module.BackofficeApp })));
 const PosV2 = React.lazy(() => import('./components/pos-v2/PosV2.js').then(module => ({ default: module.PosV2 })));
 import { AppErrorBoundary } from './components/shared/AppErrorBoundary.js';
 import './index.css';
@@ -71,7 +71,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <AppErrorBoundary>
       {window.location.pathname.startsWith('/backoffice') ? (
-        <App />
+        <React.Suspense fallback={<div className="p-8 text-sm text-on-surface-variant">Chargement du back-office…</div>}>
+          <BackofficeApp />
+        </React.Suspense>
       ) : (
         <React.Suspense fallback={<div className="p-8 text-sm text-on-surface-variant">Chargement de la caisse v2…</div>}>
           <PosV2 />
