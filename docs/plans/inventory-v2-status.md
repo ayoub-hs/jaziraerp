@@ -119,7 +119,7 @@ Still legacy:
 
 ## Full-suite gate
 
-At the destructive gate: **63 failed files / 508 failed tests; 155 passed files / 970 passed tests**.
+At the destructive gate: **62 failed files / 499 failed tests; 156 passed files / 981 passed tests**.
 No tests were skipped, disabled or deleted. The v2-specific suites are green.
 
 Follow-up migration work in progress:
