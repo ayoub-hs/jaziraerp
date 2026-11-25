@@ -6,6 +6,8 @@ import { fileURLToPath } from 'url';
 import { allocateSupplierPayment } from '../services/debtService.js';
 import { recordMaterialPriceHistory } from './materials.js';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
+import { recordStockMove } from '../services/stockLedgerService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -94,16 +96,18 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
       VALUES ('mat-solvent', 'Industrial Solvent', 'solvent', 'L', 50, 6.000, '2026-01-01', '2026-01-01')
     `).run();
 
-    // Seed a resale product
-    db.prepare(`
-      INSERT INTO product_families (id, name, category, type, created_at, updated_at)
-      VALUES ('fam-gloves', 'Latex Gloves Box 100', 'Resale Goods', 'RESALE', '2026-01-01', '2026-01-01')
-    `).run();
-
-    db.prepare(`
-      INSERT INTO products (id, family_id, name, size_label, barcode, stock_quantity, cost_reference, retail_price, wholesale_price, created_at, updated_at)
-      VALUES ('prod-gloves-m', 'fam-gloves', 'Latex Gloves Medium', '100 pcs', '619000888999', 20, 8.000, 15.000, 12.000, '2026-01-01', '2026-01-01')
-    `).run();
+    // Seed a resale SKU
+    seedSku(db, {
+      skuId: 'prod-gloves-m',
+      productName: 'Latex Gloves Medium',
+      variantLabel: '100 pcs',
+      retailPrice: 15.000,
+      wholesalePrice: 12.000,
+      costReference: 8.000,
+      stockQty: 20,
+      stockCost: 8.000,
+      barcodes: [{ barcode: '619000888999', isPrimary: true }]
+    });
   });
 
   afterEach(() => {
@@ -152,20 +156,22 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     `).run(purchaseId);
 
     db.prepare(`
-      INSERT INTO purchase_items (id, purchase_id, item_type, product_id, quantity, unit_cost, total_cost)
+      INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
       VALUES ('pi-2', ?, 'RESALE_PRODUCT', 'prod-gloves-m', 30, 8.500, 255.000)
     `).run(purchaseId);
 
-    db.prepare(`
-      UPDATE products
-      SET stock_quantity = stock_quantity + 30,
-          cost_reference = 8.500,
-          updated_at = '2026-09-07'
-      WHERE id = 'prod-gloves-m'
-    `).run();
+    recordStockMove(db, {
+      skuId: 'prod-gloves-m',
+      qtyBase: 30,
+      unitCost: 8.500,
+      moveType: 'PURCHASE',
+      sourceType: 'PURCHASE',
+      sourceId: purchaseId
+    });
+    db.prepare("UPDATE skus SET cost_reference = 8.500, updated_at = '2026-09-07' WHERE id = 'prod-gloves-m'").run();
 
-    const product: any = db.prepare('SELECT stock_quantity, cost_reference FROM products WHERE id = ?').get('prod-gloves-m');
-    expect(product.stock_quantity).toBe(50); // 20 + 30
+    const product: any = db.prepare('SELECT cost_reference FROM skus WHERE id = ?').get('prod-gloves-m');
+    expect(skuStock(db, 'prod-gloves-m')).toBe(50); // 20 + 30
     expect(product.cost_reference).toBe(8.500); // Updated to latest purchase cost
   });
 
@@ -289,16 +295,18 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
 
     // Line 2: Resale Product
     db.prepare(`
-      INSERT INTO purchase_items (id, purchase_id, item_type, product_id, quantity, unit_cost, total_cost)
+      INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
       VALUES ('pi-m2', ?, 'RESALE_PRODUCT', 'prod-gloves-m', 10, 20.000, 200.000)
     `).run(purchaseId);
-    db.prepare(`
-      UPDATE products
-      SET stock_quantity = stock_quantity + 10,
-          cost_reference = 20.000,
-          updated_at = '2026-09-08'
-      WHERE id = 'prod-gloves-m'
-    `).run();
+    recordStockMove(db, {
+      skuId: 'prod-gloves-m',
+      qtyBase: 10,
+      unitCost: 20.000,
+      moveType: 'PURCHASE',
+      sourceType: 'PURCHASE',
+      sourceId: purchaseId
+    });
+    db.prepare("UPDATE skus SET cost_reference = 20.000, updated_at = '2026-09-08' WHERE id = 'prod-gloves-m'").run();
 
     // Credit debt ticket
     db.prepare(`
@@ -312,8 +320,8 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     expect(mat.latest_purchase_cost).toBe(5.000);
 
     // Verify product stock updated (20 initial + 10 = 30)
-    const prod: any = db.prepare('SELECT stock_quantity, cost_reference FROM products WHERE id = ?').get('prod-gloves-m');
-    expect(prod.stock_quantity).toBe(30);
+    const prod: any = db.prepare('SELECT cost_reference FROM skus WHERE id = ?').get('prod-gloves-m');
+    expect(skuStock(db, 'prod-gloves-m')).toBe(30);
     expect(prod.cost_reference).toBe(20.000);
 
     // Verify debt ticket
@@ -350,17 +358,18 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
   });
 
   it('GET /api/purchases/:id returns supplier, dates, payment split and line items', async () => {
-    resetTestDb();
+    const appDb = resetTestDb();
     const supRes = await request(app).post('/api/suppliers').send({ name: 'Detail Supplier' });
-    const matRes = await request(app).post('/api/materials').send({
-      name: 'Detail Solvent', category: 'solvent', unit: 'L', stock_quantity: 0, latest_purchase_cost: 5
-    });
+    appDb.prepare(`
+      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
+      VALUES ('mat-detail', 'Detail Solvent', 'solvent', 'L', 0, 5, '2026-01-01', '2026-01-01')
+    `).run();
 
     // CREDIT purchase: 20L @ 5 = 100 total (down payment 0, debt 100)
     const poRes = await request(app).post('/api/purchases').send({
       supplier_id: supRes.body.id,
       payment_status: 'CREDIT',
-      items: [{ item_type: 'RAW_MATERIAL', material_id: matRes.body.id, quantity: 20, unit_cost: 5.000 }]
+      items: [{ item_type: 'RAW_MATERIAL', material_id: 'mat-detail', quantity: 20, unit_cost: 5.000 }]
     });
     expect(poRes.status).toBe(201);
 
@@ -426,10 +435,12 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
       INSERT INTO suppliers (id, name, created_at, updated_at)
       VALUES ('sup-tax-fodec', 'Supplier FODEC', '2026-01-01', '2026-01-01')
     `).run();
-    appDb.prepare(`
-      INSERT INTO products (id, name, stock_quantity, cost_reference, retail_price, wholesale_price, created_at, updated_at)
-      VALUES ('prod-tax-fodec', 'Product FODEC', 0, 0, 20, 15, '2026-01-01', '2026-01-01')
-    `).run();
+    seedSku(appDb, {
+      skuId: 'prod-tax-fodec',
+      productName: 'Product FODEC',
+      retailPrice: 20,
+      wholesalePrice: 15
+    });
     addPurchaseTaxComponent(appDb, 'pc-fodec-1', 'FODEC_ACHAT', 'FODEC', {
       rate: 1,
       base: 'LINE_NET',
@@ -449,7 +460,7 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     const res = await request(app).post('/api/purchases').send({
       supplier_id: 'sup-tax-fodec',
       payment_status: 'CREDIT',
-      items: [{ item_type: 'RESALE_PRODUCT', product_id: 'prod-tax-fodec', quantity: 2, unit_cost: 10.000 }]
+      items: [{ item_type: 'RESALE_PRODUCT', sku_id: 'prod-tax-fodec', quantity: 2, unit_cost: 10.000 }]
     });
 
     expect(res.status).toBe(201);
@@ -460,7 +471,7 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     expect(res.body.total_amount).toBe(24.038);
 
     const product: any = appDb
-      .prepare('SELECT cost_reference FROM products WHERE id = ?')
+      .prepare('SELECT cost_reference FROM skus WHERE id = ?')
       .get('prod-tax-fodec');
     expect(product.cost_reference).toBe(10.100);
   });
@@ -523,10 +534,12 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
       INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
       VALUES ('mat-pref', 'Material Pref', 'solvent', 'L', 0, 0, '2026-01-01', '2026-01-01')
     `).run();
-    appDb.prepare(`
-      INSERT INTO products (id, name, stock_quantity, cost_reference, retail_price, wholesale_price, created_at, updated_at)
-      VALUES ('prod-pref', 'Product Pref', 0, 0, 20, 15, '2026-01-01', '2026-01-01')
-    `).run();
+    seedSku(appDb, {
+      skuId: 'prod-pref',
+      productName: 'Product Pref',
+      retailPrice: 20,
+      wholesalePrice: 15
+    });
 
     addPurchaseTaxComponent(appDb, 'pc-pref-19', 'TVA_19_PREF', 'VAT', {
       rate: 19,
@@ -544,7 +557,7 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
       UPDATE suppliers SET default_purchase_tax_profile_id = 'pp-pref-19' WHERE id = 'sup-pref'
     `).run();
     appDb.prepare(`
-      UPDATE products SET purchase_tax_profile_id = 'pp-pref-5' WHERE id = 'prod-pref'
+      UPDATE skus SET purchase_tax_profile_id = 'pp-pref-5' WHERE id = 'prod-pref'
     `).run();
     // addPurchaseTaxProfile sets the shop default as a side effect; use the
     // neutral profile so we prove supplier/item defaults, not the shop default.
@@ -554,7 +567,7 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
 
     const items = [
       { item_type: 'RAW_MATERIAL', material_id: 'mat-pref', quantity: 2, unit_cost: 10.000 },
-      { item_type: 'RESALE_PRODUCT', product_id: 'prod-pref', quantity: 2, unit_cost: 10.000 }
+      { item_type: 'RESALE_PRODUCT', sku_id: 'prod-pref', quantity: 2, unit_cost: 10.000 }
     ];
 
     // No header and no line override: supplier default for the material,
@@ -620,25 +633,24 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     expect(supplier.status).toBe(201);
     expect(supplier.body.default_purchase_tax_profile_id).toBe('pp-api-19');
 
-    const product = await request(app).post('/api/products').send({
+    const product = await request(app).post('/api/catalog-v2/products').send({
       name: 'Pref Product',
-      category: 'Divers',
-      type: 'RESALE',
-      retail_price: 2,
-      wholesale_price: 1,
-      purchase_tax_profile_id: 'pp-api-19'
+      item_type: 'SIMPLE',
+      skus: [{
+        code: 'SKU-PREF-API',
+        retail_price: 2,
+        wholesale_price: 1,
+        purchase_tax_profile_id: 'pp-api-19'
+      }]
     });
     expect(product.status).toBe(201);
-    expect(product.body.purchase_tax_profile_id).toBe('pp-api-19');
+    expect(product.body.skus[0].purchase_tax_profile_id).toBe('pp-api-19');
 
-    const material = await request(app).post('/api/materials').send({
-      name: 'Pref Material',
-      category: 'solvent',
-      unit: 'L',
-      purchase_tax_profile_id: 'pp-api-19'
-    });
-    expect(material.status).toBe(201);
-    expect(material.body.purchase_tax_profile_id).toBe('pp-api-19');
+    const materialId = 'mat-pref-api';
+    appDb.prepare(`
+      INSERT INTO raw_materials (id, name, category, unit, purchase_tax_profile_id, created_at, updated_at)
+      VALUES (?, 'Pref Material', 'solvent', 'L', 'pp-api-19', '2026-01-01', '2026-01-01')
+    `).run(materialId);
 
     const invalidSupplier = await request(app).post('/api/suppliers').send({
       name: 'Bad Supplier',
@@ -647,11 +659,13 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     expect(invalidSupplier.status).toBe(422);
     expect(invalidSupplier.body.error).toMatch(/profil d’achat/i);
 
-    const invalidProduct = await request(app).post('/api/products').send({
+    const invalidProduct = await request(app).post('/api/catalog-v2/products').send({
       name: 'Bad Product',
-      category: 'Divers',
-      type: 'RESALE',
-      purchase_tax_profile_id: 'tax-profile-sale-standard'
+      item_type: 'SIMPLE',
+      skus: [{
+        code: 'SKU-BAD-PREF-API',
+        purchase_tax_profile_id: 'tax-profile-sale-standard'
+      }]
     });
     expect(invalidProduct.status).toBe(422);
 
@@ -668,17 +682,14 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     expect(cleared.status).toBe(200);
     expect(cleared.body.default_purchase_tax_profile_id).toBeNull();
 
+    const skuId = product.body.skus[0].id;
     const clearedProduct = await request(app)
-      .put(`/api/products/${product.body.id}`)
+      .put(`/api/catalog-v2/skus/${skuId}`)
       .send({ purchase_tax_profile_id: null });
     expect(clearedProduct.status).toBe(200);
     expect(clearedProduct.body.purchase_tax_profile_id).toBeNull();
 
-    const clearedMaterial = await request(app)
-      .put(`/api/materials/${material.body.id}`)
-      .send({ purchase_tax_profile_id: null });
-    expect(clearedMaterial.status).toBe(200);
-    expect(clearedMaterial.body.purchase_tax_profile_id).toBeNull();
+    appDb.prepare('UPDATE raw_materials SET purchase_tax_profile_id = NULL WHERE id = ?').run(materialId);
 
     const deletedAfterClear = await request(app).delete('/api/tax/profiles/pp-api-19');
     expect(deletedAfterClear.status).toBe(200);

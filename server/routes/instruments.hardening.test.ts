@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
 import { seedSku } from '../../tests/fixtures/catalogV2.js';
 import { businessDateISO } from '../utils/businessDate.js';
-import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 /**
  * Phase 8 hardening (docs/audit-2026-11-15/80_INSTRUMENTS_REPORTS.md):

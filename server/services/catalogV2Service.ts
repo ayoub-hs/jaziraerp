@@ -144,6 +144,18 @@ interface CreateSkuInput {
   barcodes?: Array<{ barcode?: string; type?: string; is_primary?: boolean | number; uom?: string }>;
 }
 
+function validateSkuTaxProfile(db: any, profileId: any, expected: 'SALE' | 'PURCHASE') {
+  if (profileId === undefined || profileId === null || profileId === '') return null;
+  const id = String(profileId);
+  const profile: any = db.prepare('SELECT id, applies_to, active FROM tax_profiles WHERE id = ?').get(id);
+  if (!profile) throw new CatalogV2Error(404, 'Profil fiscal introuvable.');
+  if (profile.active !== 1) throw new CatalogV2Error(409, 'Ce profil fiscal est inactif.');
+  if (profile.applies_to !== expected) {
+    throw new CatalogV2Error(422, `Un profil ${expected} est requis pour ce SKU.`, 'TAX_PROFILE_SCOPE');
+  }
+  return id;
+}
+
 function createSku(
   db: any,
   model: Row,
@@ -198,6 +210,8 @@ function createSku(
     throw new CatalogV2Error(400, 'stock_policy doit être ALLOW_NEGATIVE ou BLOCK.', 'INVALID_STOCK_POLICY');
   }
   const stockPolicy = requestedPolicy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE';
+  const saleTaxProfileId = validateSkuTaxProfile(db, input.tax_profile_id, 'SALE');
+  const purchaseTaxProfileId = validateSkuTaxProfile(db, input.purchase_tax_profile_id, 'PURCHASE');
   const baseUom = text(input.base_uom) || 'pc';
   const quantityPrecision = Number.isInteger(Number(input.quantity_precision))
     ? Math.max(0, Math.min(6, Number(input.quantity_precision)))
@@ -234,8 +248,8 @@ function createSku(
     variantKey,
     baseUom,
     quantityPrecision,
-    taxProfile,
-    purchaseTaxProfile,
+    saleTaxProfileId,
+    purchaseTaxProfileId,
     input.container_type_id || null,
     trackStock,
     trackLots,
@@ -700,6 +714,12 @@ export function updateSku(db: any, id: string, input: any = {}): Row {
     if (value === undefined || value === null) return Number(current) || 0;
     return nonNegative(value, label);
   };
+  const saleTaxProfileId = input.tax_profile_id !== undefined
+    ? validateSkuTaxProfile(db, input.tax_profile_id, 'SALE')
+    : sku.tax_profile_id;
+  const purchaseTaxProfileId = input.purchase_tax_profile_id !== undefined
+    ? validateSkuTaxProfile(db, input.purchase_tax_profile_id, 'PURCHASE')
+    : sku.purchase_tax_profile_id;
   const requestedPolicy = input.stock_policy !== undefined && input.stock_policy !== null
     ? String(input.stock_policy).toUpperCase()
     : String(sku.stock_policy);
@@ -725,8 +745,8 @@ export function updateSku(db: any, id: string, input: any = {}): Row {
       input.quantity_precision !== undefined
         ? Math.max(0, Math.min(6, Number(input.quantity_precision) || 0))
         : sku.quantity_precision,
-      input.tax_profile_id !== undefined ? input.tax_profile_id : sku.tax_profile_id,
-      input.purchase_tax_profile_id !== undefined ? input.purchase_tax_profile_id : sku.purchase_tax_profile_id,
+      saleTaxProfileId,
+      purchaseTaxProfileId,
       input.container_type_id !== undefined ? input.container_type_id : sku.container_type_id,
       input.track_stock !== undefined ? (input.track_stock === false || input.track_stock === 0 ? 0 : 1) : sku.track_stock,
       input.is_sellable !== undefined ? (input.is_sellable === false || input.is_sellable === 0 ? 0 : 1) : sku.is_sellable,

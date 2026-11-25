@@ -476,10 +476,10 @@ function validateProfileComponents(
 
 function profileUsage(db = getDb(), id: string) {
   const products = db
-    .prepare('SELECT COUNT(*) as count FROM products WHERE tax_profile_id = ?')
+    .prepare('SELECT COUNT(*) as count FROM skus WHERE tax_profile_id = ?')
     .get(id) as { count: number };
   const purchaseProducts = db
-    .prepare('SELECT COUNT(*) as count FROM products WHERE purchase_tax_profile_id = ?')
+    .prepare('SELECT COUNT(*) as count FROM skus WHERE purchase_tax_profile_id = ?')
     .get(id) as { count: number };
   const purchaseMaterials = db
     .prepare('SELECT COUNT(*) as count FROM raw_materials WHERE purchase_tax_profile_id = ?')

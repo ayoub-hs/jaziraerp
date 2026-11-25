@@ -16,6 +16,7 @@ import { applySupplierCredit, SupplierCreditError } from '../services/supplierCr
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { getShopSettingsFromDb } from './settings.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
+import { recordStockMove } from '../services/stockLedgerService.js';
 
 export const suppliersRouter = Router();
 export const purchasesRouter = Router();
@@ -985,7 +986,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     rawItems.push({
       item_type: itType,
       material_id: itType === 'RAW_MATERIAL' ? req.body.item_id : null,
-      product_id: itType === 'RESALE_PRODUCT' ? req.body.item_id : null,
+      sku_id: itType === 'RESALE_PRODUCT' ? req.body.item_id : null,
       quantity: req.body.quantity,
       unit_cost: req.body.unit_cost
     });
@@ -1034,8 +1035,8 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       ? String(item.tax_profile_id).trim() || null
       : null;
     if (!itemProfileId) {
-      const itemId = itemType === 'RAW_MATERIAL' ? item.material_id : item.product_id;
-      const table = itemType === 'RAW_MATERIAL' ? 'raw_materials' : 'products';
+      const itemId = itemType === 'RAW_MATERIAL' ? item.material_id : (item.sku_id || item.product_id);
+      const table = itemType === 'RAW_MATERIAL' ? 'raw_materials' : (item.sku_id ? 'skus' : 'products');
       const defaultRow: any = itemId
         ? db.prepare(`SELECT purchase_tax_profile_id FROM ${table} WHERE id = ?`).get(itemId)
         : null;
@@ -1045,11 +1046,33 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       itemProfileId = supplier.default_purchase_tax_profile_id || null;
     }
 
+    let uomId: string | null = null;
+    let qtyBase = qty;
+    if (item.sku_id) {
+      const sku: any = db.prepare('SELECT * FROM skus WHERE id = ?').get(item.sku_id);
+      if (!sku) {
+        res.status(404).json({ error: `SKU not found: ${item.sku_id}` });
+        return;
+      }
+      if (item.uom_id) {
+        const uom: any = db.prepare('SELECT * FROM sku_uoms WHERE id = ? AND sku_id = ?').get(item.uom_id, item.sku_id);
+        if (!uom) {
+          res.status(400).json({ error: `UoM introuvable pour ce SKU: ${item.uom_id}` });
+          return;
+        }
+        uomId = uom.id;
+        qtyBase = round3(qty * Number(uom.factor_to_base || 1));
+      }
+    }
+
     totalAmount = addMoney(totalAmount, lineTotal);
     processedItems.push({
       ...item,
       item_type: itemType,
+      sku_id: item.sku_id || null,
+      uom_id: uomId,
       quantity: qty,
+      qty_base: qtyBase,
       unit_cost: unitCost,
       total_cost: lineTotal,
       line_total: lineTotal,
@@ -1215,12 +1238,13 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     // 2. Insert items and update inventory immediately (single-step stock intake)
     const insertItem = db.prepare(`
       INSERT INTO purchase_items (
-        id, purchase_id, item_type, material_id, product_id, quantity,
+        id, purchase_id, item_type, material_id, product_id, sku_id, uom_id,
+        quantity, qty_entered, qty_base,
         unit_cost, total_cost, subtotal_ht, tva_amount, other_tax_amount,
         tax_total, non_recoverable_tax_total, line_total_ttc, tax_breakdown_json,
         tax_profile_id
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
@@ -1231,7 +1255,11 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
         item.item_type,
         item.material_id || null,
         item.product_id || null,
+        item.sku_id || null,
+        item.uom_id || null,
         item.quantity,
+        item.quantity,
+        item.qty_base,
         item.unit_cost,
         item.total_cost,
         item.subtotal_ht,
@@ -1258,23 +1286,37 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
           date,
           purchaseId
         });
+      } else if (item.sku_id) {
+        // Resale good bought as a SKU: append the receipt to the stock ledger
+        // and refresh the reference cost from the landed unit cost.
+        const landedUnitCost = round3(
+          (item.unit_cost * item.quantity + item.non_recoverable_tax_total) / item.qty_base
+        );
+        recordStockMove(db, {
+          skuId: item.sku_id,
+          qtyBase: item.qty_base,
+          unitCost: landedUnitCost,
+          moveType: 'PURCHASE',
+          sourceType: 'PURCHASE',
+          sourceId: purchaseId,
+          sourceLineId: itemId,
+          skuUomId: item.uom_id,
+          qtyEntered: item.uom_id ? item.quantity : null,
+          idempotencyKey: `${purchaseId}:${itemId}`
+        });
+        db.prepare('UPDATE skus SET cost_reference = ?, updated_at = ? WHERE id = ?')
+          .run(landedUnitCost, now, item.sku_id);
       } else if (item.item_type === 'RESALE_PRODUCT') {
-        // Resale good: Add to product stock and update the landed cost.
+        // Legacy product intake remains only for non-SKU rows.
         const landedUnitCost = round3(
           item.unit_cost + item.non_recoverable_tax_total / item.quantity
         );
         db.prepare(`
           UPDATE products
-          SET stock_quantity = stock_quantity + ?,
-              cost_reference = ?,
+          SET cost_reference = ?,
               updated_at = ?
           WHERE id = ?
-        `).run(
-          item.quantity,
-          landedUnitCost,
-          now,
-          item.product_id
-        );
+        `).run(landedUnitCost, now, item.product_id);
       }
     }
 

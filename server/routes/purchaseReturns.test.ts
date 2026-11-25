@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
 import { businessDateISO } from '../utils/businessDate.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 function seedPurchaseTax(): void {
   const db = getDb();
@@ -39,10 +40,15 @@ function seedInventory(): void {
     INSERT INTO raw_materials (id, name, category, unit, stock_quantity, low_stock_threshold, latest_purchase_cost, active, created_at, updated_at)
     VALUES ('mat-ret', 'Matiere Retour', 'Test', 'kg', 100, 0, 5, 1, ?, ?)
   `).run(now, now);
-  db.prepare(`
-    INSERT INTO products (id, name, stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price, active, created_at, updated_at)
-    VALUES ('prod-ret', 'Produit Retour', 10, 0, 20, 30, 25, 1, ?, ?)
-  `).run(now, now);
+  seedSku(db, {
+    skuId: 'prod-ret',
+    productName: 'Produit Retour',
+    retailPrice: 30,
+    wholesalePrice: 25,
+    costReference: 20,
+    stockQty: 10,
+    stockCost: 20
+  });
 }
 
 async function createPurchase(options: { paymentStatus?: 'PAID' | 'CREDIT' } = {}): Promise<any> {
@@ -55,7 +61,7 @@ async function createPurchase(options: { paymentStatus?: 'PAID' | 'CREDIT' } = {
     cash_paid: options.paymentStatus === 'PAID' ? 833 : 0,
     items: [
       { item_type: 'RAW_MATERIAL', material_id: 'mat-ret', quantity: 100, unit_cost: 5 },
-      { item_type: 'RESALE_PRODUCT', product_id: 'prod-ret', quantity: 10, unit_cost: 20 }
+      { item_type: 'RESALE_PRODUCT', sku_id: 'prod-ret', quantity: 10, unit_cost: 20 }
     ]
   });
   expect(res.status).toBe(201);
@@ -105,7 +111,7 @@ describe('Purchase returns and supplier credit notes', () => {
 
     const db = getDb();
     expect((db.prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get('mat-ret') as any).stock_quantity).toBe(190);
-    expect((db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-ret') as any).stock_quantity).toBe(18);
+    expect(skuStock(db, 'prod-ret')).toBe(18);
     expect((db.prepare('SELECT remaining_amount, status FROM supplier_debt_tickets WHERE purchase_id = ?').get(purchase.id) as any))
       .toMatchObject({ remaining_amount: 725.9, status: 'PARTIALLY_PAID' });
 
@@ -135,9 +141,8 @@ describe('Purchase returns and supplier credit notes', () => {
     expect(voided.body.return.return_number).toMatch(/^AVF-/);
 
     const materialAfter: any = getDb().prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get(material.material_id);
-    const productAfter: any = getDb().prepare('SELECT stock_quantity FROM products WHERE id = ?').get(product.product_id);
     expect(materialAfter.stock_quantity).toBe(100);
-    expect(productAfter.stock_quantity).toBe(10);
+    expect(skuStock(getDb(), product.sku_id)).toBe(10);
 
     const ticket: any = getDb().prepare('SELECT remaining_amount FROM supplier_debt_tickets WHERE purchase_id = ?').get(purchase.id);
     expect(ticket.remaining_amount).toBe(0);
@@ -209,7 +214,7 @@ describe('Purchase returns and supplier credit notes', () => {
     expect((db.prepare('SELECT remaining_amount, status FROM supplier_debt_tickets WHERE purchase_id = ?').get(purchase.id) as any))
       .toMatchObject({ remaining_amount: 0, status: 'PAID' });
     expect((db.prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get('mat-ret') as any).stock_quantity).toBe(100);
-    expect((db.prepare('SELECT stock_quantity FROM products WHERE id = ?').get('prod-ret') as any).stock_quantity).toBe(10);
+    expect(skuStock(db, 'prod-ret')).toBe(10);
 
     const overReturn = await request(app)
       .post(`/api/purchases/${purchase.id}/returns`)
