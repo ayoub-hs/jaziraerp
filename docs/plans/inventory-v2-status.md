@@ -38,7 +38,7 @@ Captured from the legacy app before destructive migration:
 - Offline sync replay.
 
 Normalized fixture: `tests/golden/inventory-v2-golden.json`  
-Capture script: `scripts/capture-inventory-golden.ts`
+The legacy capture script was retired with the legacy tables; the fixture remains the historical comparison input.
 
 Not capturable from the legacy app: virtual bundle sale. The legacy sales path has no virtual-bundle support; this will be a v2-only golden scenario.
 

@@ -152,7 +152,7 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
     }
 
     // 6. Formulations
-    const formulations = [
+    const recipes = [
       { id: 'form-1', name: 'Formule Liquide Vaisselle Standard 1000L', notes: 'Recette certifiée pH neutre avec mousse abondante', yield: 1000.0, unit: 'L' },
       { id: 'form-2', name: 'Formule Eau de Javel 12° 1000L', notes: 'Formulation javel désinfectante classique', yield: 1000.0, unit: 'L' },
       { id: 'form-3', name: 'Formule Nettoyant Sols Lavande 500L', notes: 'Nettoyant neutre parfumé longue durée', yield: 500.0, unit: 'L' },
@@ -310,7 +310,7 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
     for (const p of products) {
       const formulationId = familyFormulation[p.fam];
       if (!formulationId) continue;
-      const formulation = formulations.find(f => f.id === formulationId);
+      const formulation = recipes.find(f => f.id === formulationId);
       if (!formulation) continue;
       const bomId = `bom-${p.id}`;
       db.prepare(`
