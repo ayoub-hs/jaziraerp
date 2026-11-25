@@ -119,15 +119,28 @@ Still legacy:
 
 ## Full-suite gate
 
-At the destructive gate: **62 failed files / 499 failed tests; 156 passed files / 981 passed tests**.
-No tests were skipped, disabled or deleted. The v2-specific suites are green.
+**GREEN.** Latest full run: **1478 passed / 1478 tests; 521 passed / 521 suites, 0 failed files**.
+Tag: `inventory-v2-green`.
 
-Follow-up migration work in progress:
-- schema test expects v2 tables.
-- backup restore required tables/columns moved to products/skus/stock_levels.
-- categories route now counts products by category_id.
-- inventory valuation and negative-stock reports read skus + stock_levels.
-- accounting stock valuation reads skus + stock_levels.
+No tests were skipped, disabled or deleted.
+
+What moved to v2 for this gate:
+- Sales, refunds, purchase receipts/returns, supplier debt and stock movement journal all write `skus` + `stock_moves`.
+- Client orders and portal ingest price/convert `sku_id`/`uom_id` lines.
+- Offline sync replays SKU sales and price/stock edits.
+- Production uses versioned BOMs; packaging is a BOM component; cost preview is server-side.
+- Inventory adjustments append ledger moves and reversal rows with `sku_id`.
+- Tax profiles attach to SKUs; bulk price updates keep SKU price history.
+- Raw-material products, seed scripts, stock valuation, accounting and reports read the v2 stock ledger.
+- Legacy product/family/pack-size tests were rewritten against the the v2 API; none were skipped.
+
+## Remaining migration debt (tracked, not part of the green gate)
+
+- Backoffice `CATALOG` still renders the legacy `CatalogTab`; `CatalogV2Tab` exists and is tested but must replace it.
+- `MATERIALS`, `PRODUCTION`, `ORDERS`, `ACCOUNTING` and `REPORTS` backoffice tabs still consume legacy product/family props.
+- `raw_materials` (and its formulations/packaging tables) still exist for the manufacturing UI; the v2 path is SKU + BOM with `stock_role = 'RAW_MATERIAL'`.
+- Dead route files `server/routes/products.ts`, `materials.ts`, `production.ts` are unmounted and should be deleted after their helpers move.
+- No release installer/manual; this is an application migration gate, not a production-readiness claim.
 
 
 
