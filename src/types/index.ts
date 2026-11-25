@@ -457,7 +457,9 @@ export type ClientOrderStatus =
 export interface ClientOrderItem {
   id: string;
   order_id: string;
-  product_id: string;
+  sku_id?: string;
+  uom_id?: string | null;
+  product_id?: string;
   product_name?: string;
   size_label?: string | null;
   ordered_quantity: number;

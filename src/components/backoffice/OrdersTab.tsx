@@ -94,7 +94,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState('');
   const [paymentPreference, setPaymentPreference] = useState('CASH');
   const [notes, setNotes] = useState('');
-  const [orderItems, setOrderItems] = useState<Array<{ product_id: string; quantity: number }>>([]);
+  const [orderItems, setOrderItems] = useState<Array<{ sku_id: string; quantity: number }>>([]);
   const [containersReq, setContainersReq] = useState<Array<{ container_type_id: string; quantity: number }>>([]);
 
   // Modal: Cancel
@@ -217,7 +217,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
     setExpectedDeliveryDate('');
     setPaymentPreference('CASH');
     setNotes('');
-    setOrderItems(products.length > 0 ? [{ product_id: products[0].id, quantity: 1 }] : []);
+    setOrderItems(products.length > 0 ? [{ sku_id: products[0].id, quantity: 1 }] : []);
     setContainersReq([]);
     setIsModalOpen(true);
     setError(null);
@@ -235,7 +235,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
     setExpectedDeliveryDate(order.expected_delivery_date || '');
     setPaymentPreference(order.payment_preference || 'CASH');
     setNotes(order.notes || '');
-    setOrderItems(order.items?.map(i => ({ product_id: i.product_id, quantity: i.ordered_quantity })) || []);
+    setOrderItems(order.items?.map(i => ({ sku_id: i.sku_id || i.product_id || '', quantity: i.ordered_quantity })) || []);
     
     let parsedContainers: any[] = [];
     if (order.containers_requested) {
@@ -262,14 +262,14 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
 
   const handleAddItem = () => {
     if (products.length === 0) return;
-    setOrderItems(prev => [...prev, { product_id: products[0].id, quantity: 1 }]);
+    setOrderItems(prev => [...prev, { sku_id: products[0].id, quantity: 1 }]);
   };
 
   const handleRemoveItem = (idx: number) => {
     setOrderItems(prev => prev.filter((_, i) => i !== idx));
   };
 
-  const handleItemChange = (idx: number, field: 'product_id' | 'quantity', val: any) => {
+  const handleItemChange = (idx: number, field: 'sku_id' | 'quantity', val: any) => {
     setOrderItems(prev => {
       const copy = [...prev];
       copy[idx] = { ...copy[idx], [field]: val };
@@ -315,7 +315,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
         expected_delivery_date: expectedDeliveryDate || undefined,
         payment_preference: paymentPreference,
         notes: notes.trim() || undefined,
-        items: orderItems.map(i => ({ product_id: i.product_id, quantity: Number(i.quantity) })),
+        items: orderItems.map(i => ({ sku_id: i.sku_id, quantity: Number(i.quantity) })),
         containers_requested: containersReq.filter(c => c.quantity > 0)
       };
 
@@ -999,12 +999,12 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
 
                   <div className="space-y-2">
                     {orderItems.map((item, idx) => {
-                      const prod = products.find(p => p.id === item.product_id);
+                      const prod = products.find(p => p.id === item.sku_id);
                       return (
                         <div key={idx} className="flex items-center gap-2 bg-surface-container-high p-2 rounded-xl border border-surface-container-highest/60">
                           <select
-                            value={item.product_id}
-                            onChange={e => handleItemChange(idx, 'product_id', e.target.value)}
+                            value={item.sku_id}
+                            onChange={e => handleItemChange(idx, 'sku_id', e.target.value)}
                             className="flex-1 font-semibold px-2 py-2 border border-surface-container-highest/60 rounded-lg text-xs bg-surface-container text-on-surface"
                           >
                             {products.map(p => (

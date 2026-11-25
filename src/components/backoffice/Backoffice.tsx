@@ -11,7 +11,6 @@ import type {
   RegisterSession, 
   ClientOrder
 } from '../../types/index.js';
-import { BatchCostBackfillModal } from './BatchCostBackfillModal.js';
 import { BackofficeNav } from './BackofficeNav.js';
 import { InventoryAdjustmentModal } from './InventoryAdjustmentModal.js';
 import { ManageCategoriesModal } from './ManageCategoriesModal.js';
@@ -38,8 +37,8 @@ import {
 const CatalogV2Tab = React.lazy(() =>
   import('./tabs/CatalogV2Tab.js').then(module => ({ default: module.CatalogV2Tab }))
 );
-const ProductionTab = React.lazy(() =>
-  import('./tabs/ProductionTab.js').then(module => ({ default: module.ProductionTab }))
+const ProductionV2Tab = React.lazy(() =>
+  import('./tabs/ProductionV2Tab.js').then(module => ({ default: module.ProductionV2Tab }))
 );
 const CustomersTab = React.lazy(() =>
   import('./tabs/CustomersTab.js').then(module => ({ default: module.CustomersTab }))
@@ -94,6 +93,29 @@ interface BackofficeProps {
   onPrintReceipt?: (saleId: string) => void;
   onPrintInvoice?: (saleId: string) => void;
   onPrintDeliveryNote?: (saleId: string) => void;
+}
+
+
+function mapV2Materials(models: any[]): any[] {
+  const rows: any[] = [];
+  for (const model of models) {
+    if (model.stock_role !== 'RAW_MATERIAL') continue;
+    for (const sku of model.skus || []) {
+      rows.push({
+        id: sku.id,
+        name: model.name,
+        category: model.category_name || 'Général',
+        unit: sku.base_uom,
+        stock_quantity: sku.stock_quantity ?? 0,
+        latest_purchase_cost: sku.cost_reference ?? 0,
+        low_stock_threshold: sku.min_stock ?? 0,
+        packaging_role: null,
+        active: sku.active ?? 1,
+        barcode: (sku.barcodes || []).find((b: any) => b.is_primary)?.barcode || null
+      });
+    }
+  }
+  return rows;
 }
 
 export const Backoffice: React.FC<BackofficeProps> = ({
@@ -218,7 +240,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   const [orderToConvert, setOrderToConvert] = useState<ClientOrder | null>(null);
 
   // Modals & Wizards
-  const [isBatchCostModalOpen, setIsBatchCostModalOpen] = useState(false);
 
   // History / Audit states (Section D)
   const [batchDetailId, setBatchDetailId] = useState<string | null>(null);
@@ -234,11 +255,11 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     const fetchCommon = async () => {
       try {
         const [matRes, formRes, supRes] = await Promise.all([
-          fetch('/api/materials'),
+          fetch('/api/catalog-v2/products?active=all&limit=10000'),
           fetch('/api/formulations'),
           fetch('/api/suppliers')
         ]);
-        if (matRes.ok) setMaterials(await matRes.json());
+        if (matRes.ok) setMaterials(mapV2Materials(await matRes.json()));
         if (formRes.ok) setFormulations(await formRes.json());
         if (supRes.ok) setSuppliers(await supRes.json());
       } catch (err) {
@@ -252,13 +273,13 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     try {
       if (activeTab === 'MATERIALS' || activeTab === 'PRODUCTION') {
         const [matRes, formRes, supRes, adjRes, movRes] = await Promise.all([
-          fetch('/api/materials'),
+          fetch('/api/catalog-v2/products?active=all&limit=10000'),
           fetch('/api/formulations'),
           fetch('/api/suppliers'),
           fetch('/api/inventory/adjustments'),
           fetch('/api/inventory/movements?limit=200')
         ]);
-        if (matRes.ok) setMaterials(await matRes.json());
+        if (matRes.ok) setMaterials(mapV2Materials(await matRes.json()));
         if (formRes.ok) setFormulations(await formRes.json());
         if (supRes.ok) setSuppliers(await supRes.json());
         if (adjRes.ok) setInventoryAdjustments(await adjRes.json());
@@ -267,10 +288,10 @@ export const Backoffice: React.FC<BackofficeProps> = ({
       if (activeTab === 'SUPPLIERS') {
         const [supRes, matRes] = await Promise.all([
           fetch('/api/suppliers'),
-          fetch('/api/materials')
+          fetch('/api/catalog-v2/products?active=all&limit=10000')
         ]);
         if (supRes.ok) setSuppliers(await supRes.json());
-        if (matRes.ok) setMaterials(await matRes.json());
+        if (matRes.ok) setMaterials(mapV2Materials(await matRes.json()));
       }
     } catch (err) {
       console.warn('Error loading backoffice data:', err);
@@ -347,18 +368,9 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           <CatalogV2Tab isAdmin={isAdmin} mode="MATERIALS" />
         )}
 
-        {/* 3. PRODUCTION WIZARD TAB */}
+        {/* 3. PRODUCTION TAB */}
         {activeTab === 'PRODUCTION' && (
-          <ProductionTab
-            products={products}
-            families={families}
-            formulations={formulations}
-            materials={materials}
-            onRefreshData={onRefreshData}
-            onRefresh={loadBackofficeData}
-            onOpenBatchCost={() => setIsBatchCostModalOpen(true)}
-            onOpenBatchDetail={setBatchDetailId}
-          />
+          <ProductionV2Tab isAdmin={isAdmin} />
         )}
 
         {/* 4. CUSTOMERS TAB */}
@@ -481,14 +493,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
       />
 
       {/* Batch Cost & Size Volume Backfill Modal */}
-      <BatchCostBackfillModal
-        isOpen={isBatchCostModalOpen}
-        onClose={() => setIsBatchCostModalOpen(false)}
-        onSuccess={() => {
-          onRefreshData();
-          loadBackofficeData();
-        }}
-      />
 
       <BatchDetailModal
         isOpen={Boolean(batchDetailId)}

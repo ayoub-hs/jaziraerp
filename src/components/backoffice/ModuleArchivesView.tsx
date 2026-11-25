@@ -50,15 +50,38 @@ export const ModuleArchivesView: React.FC<ModuleArchivesViewProps> = ({
     const requests: Promise<void>[] = [];
     if (showManufacturing) {
       requests.push(
-        fetch('/api/materials')
+        fetch('/api/catalog-v2/products?active=all&limit=10000')
           .then(async res => {
             if (!res.ok) throw new Error('matières premières');
-            setMaterials(await res.json());
+            const models: any[] = await res.json();
+            const rows: any[] = [];
+            for (const model of Array.isArray(models) ? models : []) {
+              if (model.stock_role !== 'RAW_MATERIAL') continue;
+              for (const sku of model.skus || []) {
+                rows.push({
+                  id: sku.id,
+                  name: model.name,
+                  category: model.category_name,
+                  unit: sku.base_uom,
+                  stock_quantity: sku.stock_quantity ?? 0,
+                  latest_purchase_cost: sku.cost_reference ?? 0
+                });
+              }
+            }
+            setMaterials(rows as any);
           }),
         fetch('/api/production/batches')
           .then(async res => {
             if (!res.ok) throw new Error('lots de production');
-            setBatches(await res.json());
+            const rows: any[] = await res.json();
+            setBatches((Array.isArray(rows) ? rows : []).map(row => ({
+              id: row.id,
+              batch_number: row.id.slice(0, 8).toUpperCase(),
+              date: row.created_at,
+              target_product_name: [row.output_sku_name, row.output_variant_label].filter(Boolean).join(' · '),
+              units_produced: row.qty_produced,
+              cost_per_unit: 0
+            })) as any);
           })
       );
     }

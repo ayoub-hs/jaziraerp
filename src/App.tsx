@@ -292,8 +292,7 @@ export default function App() {
       // 2. Fetch catalogue data with per-resource fallback. One slow/broken
       // endpoint must not discard the other fresh responses.
       const catalogue = await Promise.allSettled([
-        fetch('/api/products'),
-        fetch('/api/products/families'),
+        fetch('/api/catalog-v2/products?active=all&limit=10000'),
         fetch('/api/customers'),
         fetch('/api/containers')
       ]);
@@ -321,11 +320,68 @@ export default function App() {
         }
       };
 
+      const mapModels = (models: any[]): { products: Product[]; families: ProductFamily[] } => {
+        const families: ProductFamily[] = [];
+        const products: Product[] = [];
+        for (const model of models) {
+          const isRaw = model.stock_role === 'RAW_MATERIAL';
+          families.push({
+            id: model.id,
+            name: model.name,
+            category: model.category_name || 'Général',
+            type: isRaw ? 'RESALE' : 'MANUFACTURED',
+            active: model.active ?? 1
+          });
+          for (const sku of model.skus || []) {
+            const barcode = (sku.barcodes || []).find((b: any) => b.is_primary)?.barcode
+              || (sku.barcodes || [])[0]?.barcode
+              || null;
+            products.push({
+              id: sku.id,
+              family_id: model.id,
+              family_name: model.name,
+              category: model.category_name || 'Général',
+              type: isRaw ? 'RESALE' : 'MANUFACTURED',
+              product_type: isRaw ? 'RESALE' : 'MANUFACTURED',
+              name: model.name,
+              size_label: sku.variant_label || null,
+              tax_profile_id: sku.tax_profile_id || null,
+              purchase_tax_profile_id: sku.purchase_tax_profile_id || null,
+              barcode,
+              is_service: model.item_type === 'SERVICE' ? 1 : 0,
+              stock_quantity: sku.stock_quantity ?? 0,
+              low_stock_threshold: sku.min_stock ?? 0,
+              stock_policy: sku.stock_policy,
+              cost_reference: sku.cost_reference ?? 0,
+              retail_price: sku.retail_price ?? 0,
+              wholesale_price: sku.wholesale_price ?? 0,
+              container_type_id: sku.container_type_id || null,
+              image_url: sku.image_url || null,
+              active: sku.active ?? 1,
+              is_low_stock: sku.is_low_stock ?? 0,
+              pack_sizes: (sku.uoms || []).filter((u: any) => u.factor_to_base !== 1).map((u: any) => ({
+                id: u.id,
+                product_id: sku.id,
+                pack_label: u.uom,
+                multiplier: u.factor_to_base,
+                price_override: u.retail_price_override,
+                barcode: null
+              })),
+              packaging_items: []
+            });
+          }
+        }
+        return { products, families };
+      };
+
       await Promise.all([
-        applyResult<Product>(catalogue[0], 'articles', rows => setProducts(rows), () => clientDb.products.toArray() as any),
-        applyResult<ProductFamily>(catalogue[1], 'familles', rows => setFamilies(rows), () => clientDb.product_families.toArray() as any),
-        applyResult<Customer>(catalogue[2], 'clients', rows => setCustomers(rows), () => clientDb.customers.toArray() as any),
-        applyResult<ContainerType>(catalogue[3], 'consignes', rows => setContainerTypes(rows), () => clientDb.container_types.toArray() as any)
+        applyResult<any>(catalogue[0], 'articles', rows => {
+          const mapped = mapModels(rows);
+          setProducts(mapped.products);
+          setFamilies(mapped.families);
+        }, async () => (await clientDb.products.toArray()) as any),
+        applyResult<Customer>(catalogue[1], 'clients', rows => setCustomers(rows), () => clientDb.customers.toArray() as any),
+        applyResult<ContainerType>(catalogue[2], 'consignes', rows => setContainerTypes(rows), () => clientDb.container_types.toArray() as any)
       ]);
 
       setDataWarning(warnings.length > 0
