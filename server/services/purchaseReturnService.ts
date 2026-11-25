@@ -4,6 +4,7 @@ import { businessDateISO, businessDateKey } from '../utils/businessDate.js';
 import { round3 } from '../utils/money.js';
 import { nextDocumentNumber } from './documentNumbering.js';
 import { completeRequest } from './idempotencyService.js';
+import { recordStockMove } from './stockLedgerService.js';
 
 export class PurchaseReturnError extends Error {
   status: number;
@@ -91,6 +92,13 @@ export interface PurchaseReturnResult {
  * final return of the remaining quantity lands exactly on the original line
  * totals (no cumulative rounding drift).
  */
+function baseQuantityForLine(line: any): number {
+  const entered = Number(line.quantity_returned) || 0;
+  const original = Number(line.quantity) || 0;
+  const base = Number(line.qty_base) || 0;
+  return original > 0 && base > 0 ? round3(entered * base / original) : entered;
+}
+
 export function createPurchaseReturn(
   db: DatabaseType,
   input: CreatePurchaseReturnInput
@@ -147,10 +155,11 @@ export function createPurchaseReturn(
     }
 
     const item: any = db.prepare(`
-      SELECT pi.*, COALESCE(rm.name, pr.name) as item_name
+      SELECT pi.*, COALESCE(rm.name, pr.name, sk.name) as item_name
       FROM purchase_items pi
       LEFT JOIN raw_materials rm ON pi.material_id = rm.id
       LEFT JOIN products pr ON pi.product_id = pr.id
+      LEFT JOIN skus sk ON pi.sku_id = sk.id
       WHERE pi.id = ? AND pi.purchase_id = ?
     `).get(purchaseItemId, input.purchaseId);
     if (!item) {
@@ -224,16 +233,25 @@ export function createPurchaseReturn(
       headerComponents.set(key, aggregate);
     }
 
-    const stockRow: any = item.item_type === 'RAW_MATERIAL'
-      ? db.prepare('SELECT stock_quantity, name FROM raw_materials WHERE id = ?').get(item.material_id)
-      : db.prepare('SELECT stock_quantity, name FROM products WHERE id = ?').get(item.product_id);
+    const baseQuantity = item.sku_id
+      ? round3(quantity * (Number(item.qty_base) || Number(item.quantity) || 1) / (Number(item.quantity) || 1))
+      : quantity;
+    const stockRow: any = item.sku_id
+      ? db.prepare(`
+          SELECT COALESCE(SUM(qty), 0) AS stock_quantity, sk.name
+          FROM skus sk LEFT JOIN stock_levels sl ON sl.sku_id = sk.id
+          WHERE sk.id = ? GROUP BY sk.id
+        `).get(item.sku_id)
+      : item.item_type === 'RAW_MATERIAL'
+        ? db.prepare('SELECT stock_quantity, name FROM raw_materials WHERE id = ?').get(item.material_id)
+        : db.prepare('SELECT stock_quantity, name FROM products WHERE id = ?').get(item.product_id);
     if (!stockRow) {
       throw new PurchaseReturnError(404, `Article introuvable en stock: ${item.item_name || ''}`);
     }
-    if (Number(stockRow.stock_quantity) + 0.0005 < quantity) {
+    if (Number(stockRow.stock_quantity) + 0.0005 < baseQuantity) {
       throw new PurchaseReturnError(
         409,
-        `Stock insuffisant pour ${item.item_name || stockRow.name} : disponible ${round3(Number(stockRow.stock_quantity))}, retour demandé ${quantity}.`
+        `Stock insuffisant pour ${item.item_name || stockRow.name} : disponible ${round3(Number(stockRow.stock_quantity))}, retour demandé ${baseQuantity}.`
       );
     }
 
@@ -249,8 +267,12 @@ export function createPurchaseReturn(
       item_type: item.item_type,
       material_id: item.material_id,
       product_id: item.product_id,
+      sku_id: item.sku_id,
+      uom_id: item.uom_id,
       item_name: item.item_name || 'Article',
       quantity_returned: quantity,
+      quantity: originalQty,
+      qty_base: item.qty_base,
       unit_cost: round3(Number(item.unit_cost) || 0),
       subtotal_ht: lineSubtotal,
       tva_amount: lineTva,
@@ -344,11 +366,11 @@ export function createPurchaseReturn(
 
     const insertItem = db.prepare(`
       INSERT INTO purchase_return_items (
-        id, return_id, purchase_item_id, item_type, material_id, product_id,
+        id, return_id, purchase_item_id, item_type, material_id, product_id, sku_id, uom_id,
         item_name, quantity_returned, unit_cost, subtotal_ht, tva_amount,
         other_tax_amount, tax_total, non_recoverable_tax_total, line_total_ttc,
         tax_breakdown_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const updateMaterial = db.prepare(`
@@ -356,12 +378,6 @@ export function createPurchaseReturn(
       SET stock_quantity = stock_quantity - ?, updated_at = ?
       WHERE id = ? AND stock_quantity >= ?
     `);
-    const updateProduct = db.prepare(`
-      UPDATE products
-      SET stock_quantity = stock_quantity - ?, updated_at = ?
-      WHERE id = ? AND stock_quantity >= ?
-    `);
-
     for (const line of lines) {
       insertItem.run(
         crypto.randomUUID(),
@@ -370,6 +386,8 @@ export function createPurchaseReturn(
         line.item_type,
         line.material_id,
         line.product_id,
+        line.sku_id,
+        line.uom_id,
         line.item_name,
         line.quantity_returned,
         line.unit_cost,
@@ -382,14 +400,32 @@ export function createPurchaseReturn(
         line.tax_breakdown_json
       );
 
-      const updated = line.item_type === 'RAW_MATERIAL'
-        ? updateMaterial.run(line.quantity_returned, now, line.material_id, line.quantity_returned)
-        : updateProduct.run(line.quantity_returned, now, line.product_id, line.quantity_returned);
-      if (updated.changes !== 1) {
-        throw new PurchaseReturnError(
-          409,
-          `Stock insuffisant pour ${line.item_name} : le stock a changé pendant l’opération.`
-        );
+      if (line.sku_id) {
+        recordStockMove(db, {
+          skuId: line.sku_id,
+          qtyBase: -baseQuantityForLine(line),
+          unitCost: Number(line.unit_cost) || 0,
+          moveType: 'PURCHASE_RETURN',
+          sourceType: 'PURCHASE_RETURN',
+          sourceId: id,
+          skuUomId: line.uom_id || null,
+          qtyEntered: -Number(line.quantity_returned),
+          idempotencyKey: `purchase-return:${id}:${line.purchase_item_id}`
+        });
+      } else {
+        const updated = line.item_type === 'RAW_MATERIAL'
+          ? updateMaterial.run(line.quantity_returned, now, line.material_id, line.quantity_returned)
+          : db.prepare(`
+              UPDATE products
+              SET stock_quantity = stock_quantity - ?, updated_at = ?
+              WHERE id = ? AND stock_quantity >= ?
+            `).run(line.quantity_returned, now, line.product_id, line.quantity_returned);
+        if (Number(updated.changes) !== 1) {
+          throw new PurchaseReturnError(
+            409,
+            `Stock insuffisant pour ${line.item_name} : le stock a changé pendant l’opération.`
+          );
+        }
       }
     }
 

@@ -728,8 +728,8 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
 
   const items = db.prepare(`
     SELECT pi.*,
-      COALESCE(rm.name, pr.name) as item_name,
-      COALESCE(rm.category, pr.size_label) as item_category_or_size,
+      COALESCE(rm.name, pr.name, sk.name) as item_name,
+      COALESCE(rm.category, sk.base_uom) as item_category_or_size,
       rm.unit as material_unit,
       COALESCE((
         SELECT SUM(pri.quantity_returned)
@@ -744,6 +744,7 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
     FROM purchase_items pi
     LEFT JOIN raw_materials rm ON pi.material_id = rm.id
     LEFT JOIN products pr ON pi.product_id = pr.id
+    LEFT JOIN skus sk ON pi.sku_id = sk.id
     WHERE pi.purchase_id = ?
   `).all(req.params.id);
 

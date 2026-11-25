@@ -12,6 +12,7 @@ import { getShopSettingsFromDb } from './settings.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 import { nextDocumentNumber, nextInvoiceNumber } from '../services/documentNumbering.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { recordStockMove } from '../services/stockLedgerService.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import {
   SaleError,
@@ -318,11 +319,14 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
   sale.customer_tax_id = sale.customer_tax_id_snapshot || sale.customer_tax_id || null;
 
   const items = db.prepare(`
-    SELECT si.*, p.name as catalog_product_name, p.size_label, p.barcode as product_barcode,
-      pps.pack_label, pps.barcode as pack_barcode
+    SELECT si.*, p.name as catalog_product_name,
+      COALESCE(si.variant_label_snapshot, si.size_label_snapshot, sk.variant_label) as size_label,
+      COALESCE(si.barcode_snapshot, NULL) as product_barcode,
+      si.pack_label_snapshot as pack_label,
+      NULL as pack_barcode
     FROM sale_items si
     LEFT JOIN products p ON si.product_id = p.id
-    LEFT JOIN product_pack_sizes pps ON si.pack_size_id = pps.id
+    LEFT JOIN skus sk ON si.sku_id = sk.id
     WHERE si.sale_id = ?
   `).all(sale.id);
 
@@ -955,7 +959,7 @@ export function calculateRefundItems(
       sale_item_id: saleItem.id,
       quantity_refunded: qtyToRefund,
       amount_refunded: amountRefunded,
-      stock_to_restore: (saleItem.product_id && Number(saleItem.base_stock_deducted) > 0) ? qtyToRefund * (saleItem.pack_multiplier || 1) : 0
+      stock_to_restore: ((saleItem.product_id || saleItem.sku_id) && Number(saleItem.base_stock_deducted) > 0) ? qtyToRefund * (saleItem.pack_multiplier || 1) : 0
     });
   }
 
@@ -1491,13 +1495,6 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       WHERE id = ?
     `);
 
-    const restoreStock = db.prepare(`
-      UPDATE products
-      SET stock_quantity = stock_quantity + ?,
-          updated_at = ?
-      WHERE id = ?
-    `);
-
     for (const item of processedRefundItems) {
       insertRefundItem.run(
         crypto.randomUUID(),
@@ -1509,8 +1506,24 @@ export function processRefund(saleId: string, req: Request, res: Response) {
 
       updateSaleItem.run(item.quantity_refunded, item.sale_item.id);
 
-      if (item.stock_to_restore > 0 && item.sale_item.product_id) {
-        restoreStock.run(item.stock_to_restore, now, item.sale_item.product_id);
+      if (item.stock_to_restore > 0 && item.sale_item.sku_id) {
+        recordStockMove(db, {
+          skuId: item.sale_item.sku_id,
+          qtyBase: item.stock_to_restore,
+          unitCost: 0,
+          moveType: 'REFUND',
+          sourceType: 'REFUND',
+          sourceId: refundId,
+          sourceLineId: item.sale_item.id,
+          idempotencyKey: `refund:${refundId}:${item.sale_item.id}`
+        });
+      } else if (item.stock_to_restore > 0 && item.sale_item.product_id) {
+        db.prepare(`
+          UPDATE products
+          SET stock_quantity = stock_quantity + ?,
+              updated_at = ?
+          WHERE id = ?
+        `).run(item.stock_to_restore, now, item.sale_item.product_id);
       }
     }
 

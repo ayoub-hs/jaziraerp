@@ -52,7 +52,7 @@ No test deletions or skips.
 - `is_sellable` and `stock_policy` added to `skus`.
 - Legacy `/api/products`, `routes/materials.ts`, `/pos-v2` and the separate catalogue route are still present and intentionally red; they are removed in the UI/legacy cleanup gate.
 
-## Gate 2 — sales, stock and reports (in progress)
+## Gate 2 — sales, stock and reports (complete for v2)
 
 Green v2 gates:
 
@@ -69,6 +69,25 @@ Green v2 gates:
 - Ledger rebuild has no diff.
 
 Full suite at this gate: **60 failed files / 484 failed tests; 157 passed files / 990 passed tests**. Expected while legacy fixtures/routes still target the removed family/products schema. No tests skipped or deleted.
+
+## Gate 3 — purchases and suppliers (complete for v2)
+
+Green:
+- SKU purchase receipt with base quantity and landed cost.
+- Supplier debt ticket.
+- Purchase return with SKU stock reversal and supplier debt reduction.
+- Purchase detail joins SKU names without legacy `products.size_label`.
+
+Red: legacy purchase tests still target `raw_materials`/family fixtures; count included in the Gate 2 full-suite run until the fixture migration.
+
+## Gate 4 — refunds and avoirs (complete for v2)
+
+Green:
+- Partial v2 refund, tax reversal and avoir.
+- Full v2 refund and `FULLY_REFUNDED`.
+- SKU stock restoration through the ledger.
+- Sale detail for v2 SKU lines.
+
 
 
 ## Red-test policy

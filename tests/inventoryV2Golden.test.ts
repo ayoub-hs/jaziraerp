@@ -168,3 +168,63 @@ describe('inventory v2 reports and fiscal controls', () => {
     expect(sale.body.code).toBe('PERIOD_LOCKED');
   });
 });
+
+describe('inventory v2 refunds and avoirs', () => {
+  let sku: any;
+  beforeEach(async () => {
+    resetTestDb();
+    const db = getDb();
+    sku = await createProduct('Golden refund', 'GOLDEN-V2-REFUND', 'tax-profile-sale-standard');
+    recordStockMove(db, { skuId: sku.id, qtyBase: 100, unitCost: 5, moveType: 'OPENING' });
+    db.prepare(`
+      INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, expected_cash, status)
+      VALUES ('golden-refund-session', 'GOLDEN-REF', 'Golden', '2026-03-01T00:00:00.000Z', 0, 0, 'OPEN')
+    `).run();
+  });
+
+  it('partially refunds a v2 sale and restores SKU stock with an avoir', async () => {
+    const sale = await request(app).post('/api/catalog-v2/sales').send({
+      date: DAY,
+      session_id: 'golden-refund-session',
+      items: [{ sku_id: sku.id, quantity: 2 }],
+      cash_paid: 20
+    });
+    expect(sale.status).toBe(201);
+    const detail = await request(app).get(`/api/sales/${sale.body.id}`);
+    expect(detail.status).toBe(200);
+    const refund = await request(app).post(`/api/sales/${sale.body.id}/refund`).send({
+      session_id: 'golden-refund-session',
+      date: DAY,
+      items: [{ sale_item_id: detail.body.items[0].id, quantity: 1 }],
+      cash_refunded: 10,
+      reason: 'Golden v2 partial'
+    });
+    expect(refund.status).toBe(201);
+    expect(refund.body.refunded_ht).toBe(8.403);
+    expect(refund.body.refunded_tva).toBe(1.597);
+    expect(getSkuStock(getDb(), sku.id)).toBe(99);
+    const note: any = getDb().prepare('SELECT credit_note_number FROM credit_notes WHERE refund_id = ?').get(refund.body.id);
+    expect(note.credit_note_number).toMatch(/^AV-\d{8}-\d{4}$/);
+    expect((await request(app).get(`/api/sales/${sale.body.id}`)).body.status).toBe('PARTIALLY_REFUNDED');
+  });
+
+  it('fully refunds a v2 sale and marks it FULLY_REFUNDED', async () => {
+    const sale = await request(app).post('/api/catalog-v2/sales').send({
+      date: DAY,
+      session_id: 'golden-refund-session',
+      items: [{ sku_id: sku.id, quantity: 1 }],
+      cash_paid: 10
+    });
+    const detail = await request(app).get(`/api/sales/${sale.body.id}`);
+    const refund = await request(app).post(`/api/sales/${sale.body.id}/refund`).send({
+      session_id: 'golden-refund-session',
+      date: DAY,
+      items: [{ sale_item_id: detail.body.items[0].id, quantity: 1 }],
+      cash_refunded: 10,
+      reason: 'Golden v2 full'
+    });
+    expect(refund.status).toBe(201);
+    expect((await request(app).get(`/api/sales/${sale.body.id}`)).body.status).toBe('FULLY_REFUNDED');
+    expect(getSkuStock(getDb(), sku.id)).toBe(100);
+  });
+});

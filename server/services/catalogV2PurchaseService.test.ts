@@ -78,3 +78,35 @@ describe('catalogue v2 purchase slice', () => {
     expect(getSkuStock(getDb(), sku.id)).toBe(12);
   });
 });
+
+describe('catalogue v2 purchase return', () => {
+  beforeEach(() => {
+    resetTestDb();
+    seedSupplier();
+  });
+
+  it('returns SKU stock and reduces supplier debt', async () => {
+    const sku = await createProduct();
+    const purchase = await request(app).post('/api/catalog-v2/purchases').send({
+      supplier_id: 'sup-v2',
+      payment_status: 'CREDIT',
+      items: [{ sku_id: sku.id, quantity: 10, unit_cost: 2 }]
+    });
+    expect(purchase.status).toBe(201);
+    const detail = await request(app).get(`/api/purchases/${purchase.body.id}`);
+    const purchaseItem = detail.body.items[0];
+
+    const returned = await request(app).post(`/api/purchases/${purchase.body.id}/returns`).send({
+      date: new Date().toISOString().slice(0, 10),
+      reason: 'Retour v2',
+      items: [{ purchase_item_id: purchaseItem.id, quantity: 2 }]
+    });
+    expect(returned.status).toBe(201);
+    expect(returned.body.return.return_number).toMatch(/^AVF-/);
+    expect(getSkuStock(getDb(), sku.id)).toBe(8);
+    const ticket: any = getDb().prepare('SELECT remaining_amount FROM supplier_debt_tickets WHERE purchase_id = ?').get(purchase.body.id);
+    expect(ticket.remaining_amount).toBe(16);
+    const returnItem: any = getDb().prepare('SELECT sku_id FROM purchase_return_items WHERE return_id = ?').get(returned.body.return.id);
+    expect(returnItem.sku_id).toBe(sku.id);
+  });
+});

@@ -384,6 +384,8 @@ CREATE TABLE IF NOT EXISTS purchase_return_items (
     item_type TEXT NOT NULL CHECK (item_type IN ('RAW_MATERIAL', 'RESALE_PRODUCT')),
     material_id TEXT REFERENCES raw_materials(id),
     product_id TEXT REFERENCES products(id),
+    sku_id TEXT REFERENCES skus(id),
+    uom_id TEXT REFERENCES sku_uoms(id),
     item_name TEXT NOT NULL,
     quantity_returned REAL NOT NULL CHECK (quantity_returned > 0),
     unit_cost REAL NOT NULL CHECK (unit_cost >= 0),
