@@ -53,13 +53,42 @@ productionV2Router.get('/batches', (req: Request, res: Response) => {
   try {
     const rows = getDb().prepare(`
       SELECT po.*, b.version as bom_version, s.code as output_sku_code,
-             s.name as output_sku_name, s.variant_label as output_variant_label
+             s.name as output_sku_name, s.variant_label as output_variant_label,
+             s.base_uom as output_base_uom
       FROM production_orders po
       JOIN boms b ON b.id = po.bom_id
       JOIN skus s ON s.id = po.output_sku_id
       ORDER BY po.created_at DESC
     `).all();
     res.json(rows);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+productionV2Router.get('/batches/:id', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const order: any = db.prepare(`
+      SELECT po.*, b.version as bom_version, b.output_qty,
+             s.code as output_sku_code, s.name as output_sku_name,
+             s.variant_label as output_variant_label, s.base_uom as output_base_uom
+      FROM production_orders po
+      JOIN boms b ON b.id = po.bom_id
+      JOIN skus s ON s.id = po.output_sku_id
+      WHERE po.id = ?
+    `).get(req.params.id);
+    if (!order) {
+      res.status(404).json({ error: 'Ordre de production introuvable.' });
+      return;
+    }
+    const moves = db.prepare(`
+      SELECT sm.*, s.code, s.name, s.variant_label
+      FROM stock_moves sm JOIN skus s ON s.id = sm.sku_id
+      WHERE sm.source_type = 'PRODUCTION_ORDER' AND sm.source_id = ?
+      ORDER BY sm.created_at ASC, sm.rowid ASC
+    `).all(order.id);
+    res.json({ ...order, moves });
   } catch (err) {
     fail(res, err);
   }

@@ -78,9 +78,50 @@ catalogV2Router.get('/products', (req: Request, res: Response) => {
     res.json(stripCostsForNonAdmin(listProductModels(getDb(), {
       search: req.query.search ? String(req.query.search) : undefined,
       active: req.query.active ? String(req.query.active) : undefined,
+      low_stock: req.query.low_stock === '1' || req.query.low_stock === 'true',
       limit: req.query.limit ? Number(req.query.limit) : undefined,
       offset: req.query.offset ? Number(req.query.offset) : undefined
     }), req.auth));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.get('/lookup/:barcode', (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const rawCode = String(req.params.barcode || '');
+    const barcodeEndpoint: any = db.prepare(`
+      SELECT b.barcode, b.sku_id, b.sku_uom_id
+      FROM barcodes b WHERE b.barcode = ?
+    `).get(rawCode);
+    if (barcodeEndpoint) {
+      const sku = getSku(db, barcodeEndpoint.sku_id);
+      const uom = db.prepare('SELECT * FROM sku_uoms WHERE id = ?').get(barcodeEndpoint.sku_uom_id);
+      res.json(stripCostsForNonAdmin({
+        ...sku,
+        barcode: barcodeEndpoint.barcode,
+        matched_uom: uom || null,
+        match_type: 'SKU'
+      }, req.auth));
+      return;
+    }
+
+    const normalize = (value: string) => value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const wanted = normalize(rawCode);
+    const identifiers: any[] = db.prepare('SELECT * FROM product_identifiers ORDER BY is_primary DESC').all();
+    const identifier = identifiers.find(row => normalize(String(row.value)) === wanted);
+    if (!identifier) {
+      res.status(404).json({ error: 'Code-barres introuvable.' });
+      return;
+    }
+    const sku = getSku(db, identifier.sku_id);
+    res.json(stripCostsForNonAdmin({
+      ...sku,
+      barcode: rawCode,
+      matched_identifier: identifier,
+      match_type: 'IDENTIFIER'
+    }, req.auth));
   } catch (err) {
     fail(res, err);
   }

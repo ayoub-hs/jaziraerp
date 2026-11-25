@@ -1,314 +1,205 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { skuStock } from '../../tests/fixtures/catalogV2.js';
 
-describe('School Supply Bundles & Library Products API', () => {
+async function createCatalogue() {
+  const notebook = await request(app).post('/api/catalog-v2/products').send({
+    name: 'Cahier 24x32 96p Séyès',
+    item_type: 'SIMPLE',
+    stock_role: 'GOODS',
+    skus: [{
+      code: 'SKU-CAHIER',
+      base_uom: 'pc',
+      retail_price: 3.5,
+      wholesale_price: 2.8,
+      barcodes: [
+        { barcode: '6191234567890', is_primary: true },
+        { barcode: '9789973123456', type: 'ISBN' }
+      ],
+      identifiers: [{ type: 'ISBN', value: '9789973123456', is_primary: true }]
+    }]
+  });
+  expect(notebook.status).toBe(201);
+  const notebookSku = notebook.body.skus[0];
+  await request(app).post('/api/catalog-v2/stock/move').send({
+    sku_id: notebookSku.id, qty_base: 50, unit_cost: 1, move_type: 'OPENING'
+  });
+
+  const pen = await request(app).post('/api/catalog-v2/products').send({
+    name: 'Stylo Bille Bleu 1.0mm',
+    item_type: 'SIMPLE',
+    stock_role: 'GOODS',
+    skus: [{
+      code: 'SKU-STYLO',
+      base_uom: 'pc',
+      retail_price: 0.6,
+      wholesale_price: 0.45,
+      barcodes: [{ barcode: '6199876543210', is_primary: true }]
+    }]
+  });
+  expect(pen.status).toBe(201);
+  await request(app).post('/api/catalog-v2/stock/move').send({
+    sku_id: pen.body.skus[0].id, qty_base: 100, unit_cost: 0.3, move_type: 'OPENING'
+  });
+
+  const copy = await request(app).post('/api/catalog-v2/products').send({
+    name: 'Photocopie A4 N&B',
+    item_type: 'SERVICE',
+    skus: [{
+      code: 'SKU-PHOTOCOPY',
+      base_uom: 'pc',
+      retail_price: 0.1,
+      wholesale_price: 0.08
+    }]
+  });
+  expect(copy.status).toBe(201);
+
+  return {
+    notebook: notebookSku,
+    pen: pen.body.skus[0],
+    copy: copy.body.skus[0]
+  };
+}
+
+describe('School supply bundles on SKU components', () => {
   beforeEach(() => {
     resetTestDb();
   });
 
-  async function createTestProducts() {
-    // Create stationery family
-    const famRes = await request(app)
-      .post('/api/products/families')
-      .send({
-        name: 'Fournitures Scolaires',
-        category: 'Fournitures Scolaires',
-        type: 'RESALE'
-      });
-    const familyId = famRes.body.id;
+  it('allows searching and looking up SKUs by ISBN', async () => {
+    const { notebook } = await createCatalogue();
 
-    // Create Product 1: Cahier 24x32
-    const p1Res = await request(app)
-      .post('/api/products')
-      .send({
-        family_id: familyId,
-        name: 'Cahier 24x32 96p Séyès',
-        barcode: '6191234567890',
-        isbn: '9789973123456',
-        author: 'Éditions Atlas',
-        publisher: 'Atlas Tunisie',
-        retail_price: 3.500,
-        wholesale_price: 2.800,
-        stock_quantity: 50,
-        low_stock_threshold: 5,
-        is_service: 0
-      });
+    const lookup = await request(app).get('/api/catalog-v2/lookup/9789973123456');
+    expect(lookup.status).toBe(200);
+    expect(lookup.body.id).toBe(notebook.id);
+    expect(lookup.body.identifiers[0].value).toBe('9789973123456');
 
-    // Create Product 2: Stylos Bleus (boite de 10)
-    const p2Res = await request(app)
-      .post('/api/products')
-      .send({
-        family_id: familyId,
-        name: 'Stylo Bille Bleu 1.0mm',
-        barcode: '6199876543210',
-        retail_price: 0.600,
-        wholesale_price: 0.450,
-        stock_quantity: 100,
-        low_stock_threshold: 10,
-        is_service: 0
-      });
-
-    // Create Service Product: Photocopie A4 N&B
-    const p3Res = await request(app)
-      .post('/api/products')
-      .send({
-        family_id: familyId,
-        name: 'Photocopie A4 N&B',
-        barcode: 'SRV-PHOTOCOPY-A4',
-        retail_price: 0.100,
-        wholesale_price: 0.080,
-        stock_quantity: 0,
-        low_stock_threshold: 0,
-        is_service: 1
-      });
-
-    return {
-      familyId,
-      p1: p1Res.body,
-      p2: p2Res.body,
-      p3: p3Res.body
-    };
-  }
-
-  it('allows searching and looking up products by ISBN', async () => {
-    const { p1 } = await createTestProducts();
-
-    // Direct lookup by ISBN endpoint
-    const isbnRes = await request(app).get('/api/products/isbn/9789973123456');
-    expect(isbnRes.status).toBe(200);
-    expect(isbnRes.body.product.id).toBe(p1.id);
-    expect(isbnRes.body.product.isbn).toBe('9789973123456');
-
-    // POS barcode scanner lookup endpoint matches ISBN too
-    const scanRes = await request(app).get('/api/products/lookup/9789973123456');
-    expect(scanRes.status).toBe(200);
-    expect(scanRes.body.product.id).toBe(p1.id);
-
-    // Search query matches ISBN or Author
-    const searchRes = await request(app).get('/api/products?search=Atlas');
-    expect(searchRes.status).toBe(200);
-    expect(searchRes.body.length).toBeGreaterThanOrEqual(1);
-    expect(searchRes.body[0].id).toBe(p1.id);
+    const search = await request(app).get('/api/catalog-v2/products?search=9789973123456');
+    expect(search.status).toBe(200);
+    expect(search.body.some((p: any) => p.skus?.some((s: any) => s.id === notebook.id))).toBe(true);
   });
 
-  it('creates and lists school supply bundles with auto-calculated or custom price', async () => {
-    const { p1, p2 } = await createTestProducts();
+  it('creates and lists bundles with auto-calculated or custom price', async () => {
+    const { notebook, pen } = await createCatalogue();
 
-    // 1. Create Pack 6ème Année with explicit price
-    const res = await request(app)
-      .post('/api/bundles')
-      .send({
-        name: 'Pack Rentrée 6ème Année',
-        description: '4 cahiers + 3 stylos',
-        price: 15.000,
-        items: [
-          { product_id: p1.id, quantity: 4 }, // 4 * 3.500 = 14.000
-          { product_id: p2.id, quantity: 3 }  // 3 * 0.600 = 1.800 (sum = 15.800)
-        ]
-      });
+    const custom = await request(app).post('/api/bundles').send({
+      name: 'Pack 6ème Année',
+      description: 'Pack complet',
+      price: 3.9,
+      items: [
+        { sku_id: notebook.id, quantity: 1 },
+        { sku_id: pen.id, quantity: 1 }
+      ]
+    });
+    expect(custom.status).toBe(201);
 
-    expect(res.status).toBe(201);
-    expect(res.body.name).toBe('Pack Rentrée 6ème Année');
-    expect(res.body.price).toBe(15.000);
-    expect(res.body.items).toHaveLength(2);
+    const auto = await request(app).post('/api/bundles').send({
+      name: 'Pack Calculé',
+      items: [{ sku_id: notebook.id, quantity: 2 }]
+    });
+    expect(auto.status).toBe(201);
+    expect(auto.body.price).toBe(7);
 
-    const bundleId = res.body.id;
-
-    // 2. Fetch single bundle
-    const singleRes = await request(app).get(`/api/bundles/${bundleId}`);
-    expect(singleRes.status).toBe(200);
-    expect(singleRes.body.calculated_total).toBe(15.800);
-    expect(singleRes.body.price).toBe(15.000);
-
-    // 3. Create bundle with default (auto-calculated) price
-    const autoRes = await request(app)
-      .post('/api/bundles')
-      .send({
-        name: 'Pack Écriture Simple',
-        items: [
-          { product_id: p2.id, quantity: 5 } // 5 * 0.600 = 3.000
-        ]
-      });
-    expect(autoRes.status).toBe(201);
-    expect(autoRes.body.price).toBe(3.000);
-
-    // 4. List bundles
-    const listRes = await request(app).get('/api/bundles');
-    expect(listRes.status).toBe(200);
-    expect(listRes.body.length).toBe(2);
+    const list = await request(app).get('/api/bundles');
+    expect(list.status).toBe(200);
+    expect(list.body).toHaveLength(2);
+    const pack = list.body.find((b: any) => b.id === custom.body.id);
+    expect(pack.items).toHaveLength(2);
+    expect(pack.calculated_total).toBe(4.1);
+    expect(pack.price).toBe(3.9);
   });
 
   it('validates bundle creation input', async () => {
-    const { p1 } = await createTestProducts();
+    const { notebook } = await createCatalogue();
 
-    // Missing name
-    const r1 = await request(app).post('/api/bundles').send({
-      name: '',
-      items: [{ product_id: p1.id, quantity: 1 }]
-    });
-    expect(r1.status).toBe(400);
-
-    // Empty items
-    const r2 = await request(app).post('/api/bundles').send({
-      name: 'Pack Vide',
-      items: []
-    });
-    expect(r2.status).toBe(400);
-
-    // Non-existent product
-    const r3 = await request(app).post('/api/bundles').send({
-      name: 'Pack Invalide',
-      items: [{ product_id: 'non-existent-id', quantity: 2 }]
-    });
-    expect(r3.status).toBe(400);
-
-    // Non-positive quantity
-    const r4 = await request(app).post('/api/bundles').send({
-      name: 'Pack Negative Qty',
-      items: [{ product_id: p1.id, quantity: 0 }]
-    });
-    expect(r4.status).toBe(400);
+    expect((await request(app).post('/api/bundles').send({ items: [{ sku_id: notebook.id, quantity: 1 }] })).status).toBe(400);
+    expect((await request(app).post('/api/bundles').send({ name: 'Vide', items: [] })).status).toBe(400);
+    expect((await request(app).post('/api/bundles').send({
+      name: 'Inconnu', items: [{ sku_id: 'ghost-sku', quantity: 1 }]
+    })).status).toBe(400);
+    expect((await request(app).post('/api/bundles').send({
+      name: 'Quantité', items: [{ sku_id: notebook.id, quantity: 0 }]
+    })).status).toBe(400);
   });
 
   it('updates and deactivates a bundle', async () => {
-    const { p1, p2 } = await createTestProducts();
+    const { notebook, pen } = await createCatalogue();
+    const created = await request(app).post('/api/bundles').send({
+      name: 'Pack à modifier',
+      description: 'Ancienne description',
+      items: [{ sku_id: notebook.id, quantity: 1 }]
+    });
+    expect(created.status).toBe(201);
 
-    const createRes = await request(app)
-      .post('/api/bundles')
-      .send({
-        name: 'Pack Initial',
-        price: 10.000,
-        items: [{ product_id: p1.id, quantity: 2 }]
-      });
-    const bundleId = createRes.body.id;
+    const updated = await request(app).put(`/api/bundles/${created.body.id}`).send({
+      name: 'Pack modifié',
+      description: null,
+      items: [{ sku_id: pen.id, quantity: 2 }]
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.body.name).toBe('Pack modifié');
+    expect(updated.body.description ?? null).toBeNull();
+    expect(updated.body.items).toHaveLength(1);
+    expect(updated.body.items[0].sku_id).toBe(pen.id);
 
-    // Update name, price, and items
-    const updateRes = await request(app)
-      .put(`/api/bundles/${bundleId}`)
-      .send({
-        name: 'Pack Modifié',
-        price: 12.000,
-        items: [
-          { product_id: p1.id, quantity: 3 },
-          { product_id: p2.id, quantity: 2 }
-        ]
-      });
-    expect(updateRes.status).toBe(200);
-    expect(updateRes.body.name).toBe('Pack Modifié');
-    expect(updateRes.body.price).toBe(12.000);
-    expect(updateRes.body.items).toHaveLength(2);
-
-    // Soft delete (archive)
-    const delRes = await request(app).delete(`/api/bundles/${bundleId}`);
-    expect(delRes.status).toBe(200);
-
-    // Active list no longer contains it
-    const activeList = await request(app).get('/api/bundles?active=1');
-    expect(activeList.body.find((b: any) => b.id === bundleId)).toBeUndefined();
-
-    // Inactive list contains it
-    const inactiveList = await request(app).get('/api/bundles?active=0');
-    expect(inactiveList.body.find((b: any) => b.id === bundleId)).toBeDefined();
+    const off = await request(app).put(`/api/bundles/${created.body.id}`).send({ active: 0 });
+    expect(off.status).toBe(200);
+    const active = await request(app).get('/api/bundles');
+    expect(active.body.some((b: any) => b.id === created.body.id)).toBe(false);
+    const all = await request(app).get('/api/bundles?active=all');
+    expect(all.body.some((b: any) => b.id === created.body.id)).toBe(true);
   });
 
-  it('service products are exempt from stock deductions in sales and refunds', async () => {
-    const { p3 } = await createTestProducts();
-
-    // Open register session
-    const openRes = await request(app).post('/api/register/open').send({
-      opening_cash: 100.000,
-      notes: 'Morning shift'
-    });
-    const sessionId = openRes.body.id;
-
-    // Sell 25 photocopies (service product with 0 stock)
-    const saleRes = await request(app).post('/api/sales').send({
-      session_id: sessionId,
-      items: [
-        {
-          product_id: p3.id,
-          quantity: 25,
-          unit_price: 0.100
-        }
-      ],
-      cash_paid: 2.500
-    });
-
-    expect(saleRes.status).toBe(201);
-    const saleId = saleRes.body.id;
-
-    // Product stock should remain 0 (not negative or deducted)
-    const checkProd = await request(app).get('/api/products');
-    const serviceProd = checkProd.body.find((p: any) => p.id === p3.id);
-    expect(serviceProd.stock_quantity).toBe(0);
-
-    // Service product should NOT appear in low stock list even though stock is 0
-    const lowStockRes = await request(app).get('/api/products?low_stock=true');
-    const inLowStock = lowStockRes.body.find((p: any) => p.id === p3.id);
-    expect(inLowStock).toBeUndefined();
-
-    // Refund the sale - stock should still remain 0, not inflated
+  it('service SKUs are exempt from stock deductions in sales and refunds', async () => {
+    const { copy } = await createCatalogue();
     const db = getDb();
-    const serviceSaleItem: any = db.prepare('SELECT id FROM sale_items WHERE sale_id = ?').get(saleId);
-
-    const refundRes = await request(app).post(`/api/sales/${saleId}/refund`).send({
-      items: [{ sale_item_id: serviceSaleItem.id, quantity: 25 }],
-      cash_refunded: 2.500,
-      reason: 'Mauvaise impression'
+    const session = await request(app).post('/api/register/open').send({ counter_name: 'Countertop', opening_cash: 0 });
+    const sale = await request(app).post('/api/sales').send({
+      session_id: session.body.id,
+      items: [{ sku_id: copy.id, quantity: 5, unit_price: 0.1 }],
+      cash_paid: 0.5
     });
-    expect(refundRes.status).toBe(201);
+    expect(sale.status).toBe(201);
+    expect(skuStock(db, copy.id)).toBe(0);
+    const moves: any[] = db.prepare('SELECT * FROM stock_moves WHERE sku_id = ?').all(copy.id);
+    expect(moves).toHaveLength(0);
 
-    const checkAfterRefund = await request(app).get('/api/products');
-    const serviceProdAfter = checkAfterRefund.body.find((p: any) => p.id === p3.id);
-    expect(serviceProdAfter.stock_quantity).toBe(0);
+    const item: any = db.prepare('SELECT id FROM sale_items WHERE sale_id = ?').get(sale.body.id);
+    const refund = await request(app).post(`/api/sales/${sale.body.id}/refund`).send({
+      items: [{ sale_item_id: item.id, quantity: 5 }],
+      cash_refunded: 0.5
+    });
+    expect(refund.status).toBe(201);
+    expect(skuStock(db, copy.id)).toBe(0);
+    const movesAfter: any[] = db.prepare('SELECT * FROM stock_moves WHERE sku_id = ?').all(copy.id);
+    expect(movesAfter).toHaveLength(0);
   });
 
-  it('allows clearing nullable fields like description on bundles and isbn/author on products', async () => {
-    const { p1 } = await createTestProducts();
-
-    // 1. Create bundle with description
-    const bundleRes = await request(app).post('/api/bundles').send({
-      name: 'Pack Avec Description',
-      description: 'Description initiale à supprimer',
-      price: 10.000,
-      items: [{ product_id: p1.id, quantity: 2 }]
+  it('allows clearing bundle description and SKU identifiers', async () => {
+    const { notebook } = await createCatalogue();
+    const created = await request(app).post('/api/bundles').send({
+      name: 'Pack nettoyage',
+      description: 'À effacer',
+      items: [{ sku_id: notebook.id, quantity: 1 }]
     });
-    expect(bundleRes.status).toBe(201);
-    const bundleId = bundleRes.body.id;
-    expect(bundleRes.body.description).toBe('Description initiale à supprimer');
+    expect(created.status).toBe(201);
 
-    // Update bundle with empty description -> should clear it to null
-    const updateBundleRes = await request(app).put(`/api/bundles/${bundleId}`).send({
-      description: ''
-    });
-    expect(updateBundleRes.status).toBe(200);
-    expect(updateBundleRes.body.description).toBeNull();
+    const clearedBundle = await request(app).put(`/api/bundles/${created.body.id}`).send({ description: null });
+    expect(clearedBundle.status).toBe(200);
+    expect(clearedBundle.body.description ?? null).toBeNull();
 
-    // 2. Clear ISBN and Author on product
-    expect(p1.isbn).toBe('9789973123456');
-    const updateProdRes = await request(app).put(`/api/products/${p1.id}`).send({
-      isbn: '',
-      author: ''
-    });
-    expect(updateProdRes.status).toBe(200);
-    expect(updateProdRes.body.isbn).toBeNull();
-    expect(updateProdRes.body.author).toBeNull();
+    const clearedSku = await request(app)
+      .put(`/api/catalog-v2/skus/${notebook.id}`)
+      .send({ identifiers: [] });
+    expect(clearedSku.status).toBe(200);
+    expect(clearedSku.body.identifiers).toHaveLength(0);
   });
 
-  it('resolves product lookup by ISBN even when scanned with hyphens or spaces', async () => {
-    const { p1 } = await createTestProducts();
-    // p1 has stored isbn: '9789973123456'
-
-    // Lookup with standard ISBN barcode formatted with hyphens
-    const lookupRes = await request(app).get('/api/products/lookup/978-9973-12-345-6');
-    expect(lookupRes.status).toBe(200);
-    expect(lookupRes.body.product.id).toBe(p1.id);
-    expect(lookupRes.body.match_type).toBe('SKU');
-
-    // Direct ISBN endpoint lookup with hyphens
-    const isbnRes = await request(app).get('/api/products/isbn/978-9973-12345-6');
-    expect(isbnRes.status).toBe(200);
-    expect(isbnRes.body.product.id).toBe(p1.id);
+  it('resolves an ISBN lookup even when typed with hyphens or spaces', async () => {
+    const { notebook } = await createCatalogue();
+    const lookup = await request(app).get('/api/catalog-v2/lookup/978-9973-12-345-6');
+    expect(lookup.status).toBe(200);
+    expect(lookup.body.id).toBe(notebook.id);
+    expect(lookup.body.match_type).toBe('IDENTIFIER');
   });
 });
-

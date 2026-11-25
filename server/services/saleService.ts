@@ -1234,11 +1234,11 @@ export function createSale(
         id, sale_id, product_id, sku_id, uom_id, is_quick_add, quick_add_name,
         product_name_snapshot, size_label_snapshot, pack_label_snapshot, barcode_snapshot,
         sku_code_snapshot, variant_label_snapshot,
-        pack_multiplier, quantity, quantity_refunded,
+        pack_multiplier, quantity, qty_entered, qty_base, quantity_refunded,
         base_stock_deducted, unit_price, catalog_unit_price, overridden,
         discount_amount, line_total,
         tax_profile_id, discount_allocated, net_total, tax_total, tax_breakdown_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
@@ -1258,6 +1258,8 @@ export function createSale(
         item.variant_label_snapshot,
         item.pack_multiplier,
         item.quantity,
+        item.quantity,
+        item.base_stock_deducted,
         0,
         item.base_stock_deducted,
         item.unit_price,

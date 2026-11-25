@@ -178,7 +178,7 @@ export const TaxSettingsPanel: React.FC = () => {
     if (!query) return products.slice(0, 100);
     return products
       .filter(product =>
-        [product.name, product.family_name, product.barcode, product.tax_profile_code, product.purchase_tax_profile_code]
+        [product.name, product.product_name, product.variant_label, product.barcode, product.tax_profile_code, product.purchase_tax_profile_code]
           .filter(Boolean)
           .some(value => String(value).toLowerCase().includes(query))
       )
@@ -197,7 +197,7 @@ export const TaxSettingsPanel: React.FC = () => {
         fetch('/api/settings/shop'),
         fetch('/api/tax/components'),
         fetch('/api/tax/profiles'),
-        fetch('/api/tax/products')
+        fetch('/api/tax/skus')
       ]);
 
       if (shopRes.ok) {
@@ -388,7 +388,7 @@ export const TaxSettingsPanel: React.FC = () => {
   const handleAssignProduct = async (productId: string, profileId: string) => {
     setAssigningProductId(productId);
     try {
-      const res = await fetch(`/api/tax/products/${productId}`, {
+      const res = await fetch(`/api/tax/skus/${productId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tax_profile_id: profileId || null })
@@ -418,7 +418,7 @@ export const TaxSettingsPanel: React.FC = () => {
   const handleAssignPurchaseProduct = async (productId: string, profileId: string) => {
     setAssigningProductId(productId);
     try {
-      const res = await fetch(`/api/tax/products/${productId}`, {
+      const res = await fetch(`/api/tax/skus/${productId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ purchase_tax_profile_id: profileId || null })
@@ -855,9 +855,9 @@ export const TaxSettingsPanel: React.FC = () => {
               {filteredProducts.map(product => (
                 <tr key={product.id} className="border-b border-surface-container-highest/30">
                   <td className="py-2 pr-3 text-on-surface">
-                    <span className="font-semibold">{product.family_name || product.name}</span>
-                    {product.size_label && (
-                      <span className="text-on-surface-variant"> · {product.size_label}</span>
+                    <span className="font-semibold">{product.product_name || product.name}</span>
+                    {(product.variant_label || product.size_label) && (
+                      <span className="text-on-surface-variant"> · {product.variant_label || product.size_label}</span>
                     )}
                   </td>
                   <td className="py-2 pr-3 font-mono text-on-surface-variant">{product.barcode || '—'}</td>

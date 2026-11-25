@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 let sessionSeq = 0;
 /**
@@ -196,31 +197,22 @@ describe('Reports API Endpoints', () => {
   });
 
   it('generates Inventory Valuation report calculating line valuations and grand totals', async () => {
-    // 1. Create product family & SKU
-    const fam = await request(app)
-      .post('/api/products/families')
-      .send({ name: 'Bleach Regular', category: 'Detergents', type: 'MANUFACTURED' });
-
-    await request(app)
-      .post('/api/products')
-      .send({
-        family_id: fam.body.id,
-        name: 'Bleach 1L',
-        stock_quantity: 100,
-        cost_reference: 1.200,
-        retail_price: 2.000
-      });
+    const db = getDb();
+    // 1. Create SKU
+    seedSku(db, {
+      skuId: 'sku-bleach-1l',
+      productName: 'Bleach 1L',
+      retailPrice: 2.000,
+      costReference: 1.200,
+      stockQty: 100,
+      stockCost: 1.200
+    });
 
     // 2. Create raw material
-    await request(app)
-      .post('/api/materials')
-      .send({
-        name: 'Chlorine Concentrate',
-        category: 'Chemicals',
-        unit: 'kg',
-        stock_quantity: 50,
-        latest_purchase_cost: 4.000
-      });
+    db.prepare(`
+      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
+      VALUES ('mat-chlorine', 'Chlorine Concentrate', 'Chemicals', 'kg', 50, 4.000, '2026-01-01', '2026-01-01')
+    `).run();
 
     const res = await request(app).get('/api/reports/inventory-valuation');
     expect(res.status).toBe(200);

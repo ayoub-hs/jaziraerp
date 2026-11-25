@@ -142,6 +142,7 @@ interface CreateSkuInput {
     wholesale_price_override?: number | null;
   }>;
   barcodes?: Array<{ barcode?: string; type?: string; is_primary?: boolean | number; uom?: string }>;
+  identifiers?: Array<{ type: string; value: string; is_primary?: boolean | number }>;
 }
 
 function validateSkuTaxProfile(db: any, profileId: any, expected: 'SALE' | 'PURCHASE') {
@@ -346,6 +347,23 @@ function createSku(
     }
   }
 
+  for (const identifier of Array.isArray(input.identifiers) ? input.identifiers : []) {
+    const type = text(identifier.type).toUpperCase();
+    const value = text(identifier.value);
+    if (!type || !value) throw new CatalogV2Error(400, 'Chaque identifiant doit avoir un type et une valeur.');
+    try {
+      db.prepare(`
+        INSERT INTO product_identifiers (id, product_id, sku_id, type, value, is_primary, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(crypto.randomUUID(), model.id, skuId, type, value, identifier.is_primary ? 1 : 0, now);
+    } catch (err: any) {
+      if (String(err?.message || '').includes('UNIQUE constraint failed: product_identifiers.type, product_identifiers.value')) {
+        throw new CatalogV2Error(409, `L’identifiant ${value} existe déjà.`, 'IDENTIFIER_EXISTS');
+      }
+      throw err;
+    }
+  }
+
   return getSku(db, skuId);
 }
 
@@ -367,6 +385,7 @@ export function getSku(db: any, id: string): Row {
     WHERE sov.sku_id = ?
     ORDER BY po.position ASC, ov.position ASC
   `).all(id);
+  const identifiers = db.prepare('SELECT * FROM product_identifiers WHERE sku_id = ? ORDER BY is_primary DESC, type ASC').all(id);
   const stock: any = db.prepare('SELECT COALESCE(SUM(qty), 0) AS qty FROM stock_levels WHERE sku_id = ?').get(id);
   const stockQuantity = round3(Number(stock?.qty) || 0);
   return {
@@ -375,6 +394,7 @@ export function getSku(db: any, id: string): Row {
     is_low_stock: Number(sku.track_stock) === 1 && stockQuantity <= Number(sku.min_stock || 0) ? 1 : 0,
     uoms,
     barcodes,
+    identifiers,
     option_values: options
   };
 }
@@ -397,16 +417,30 @@ export function getProductModel(db: any, id: string): Row {
   return { ...model, skus, options };
 }
 
-export function listProductModels(db: any, filters: { search?: string; active?: string; limit?: number; offset?: number } = {}) {
+export function listProductModels(db: any, filters: { search?: string; active?: string; limit?: number; offset?: number; low_stock?: boolean } = {}) {
   const where: string[] = [];
   const params: any[] = [];
   if (filters.search) {
-    where.push('(LOWER(pm.name) LIKE LOWER(?) OR EXISTS (SELECT 1 FROM skus s WHERE s.product_id = pm.id AND (LOWER(s.code) LIKE LOWER(?) OR LOWER(s.variant_label) LIKE LOWER(?))))');
+    where.push(`(LOWER(pm.name) LIKE LOWER(?) OR EXISTS (
+      SELECT 1 FROM skus s WHERE s.product_id = pm.id AND (
+        LOWER(s.code) LIKE LOWER(?) OR LOWER(s.variant_label) LIKE LOWER(?)
+        OR EXISTS (SELECT 1 FROM product_identifiers pi WHERE pi.sku_id = s.id AND LOWER(pi.value) LIKE LOWER(?))
+      )
+    ))`);
     const term = `%${filters.search}%`;
-    params.push(term, term, term);
+    params.push(term, term, term, term);
   }
   if (filters.active !== 'all') {
     where.push('pm.active = 1');
+  }
+  if (filters.low_stock) {
+    where.push(`EXISTS (
+      SELECT 1 FROM skus s
+      LEFT JOIN stock_levels sl ON sl.sku_id = s.id
+      WHERE s.product_id = pm.id AND s.active = 1 AND s.track_stock = 1
+      GROUP BY s.id
+      HAVING COALESCE(SUM(sl.qty), 0) <= s.min_stock
+    )`);
   }
   const limit = Math.max(1, Math.min(10000, Number(filters.limit) || 100));
   const offset = Math.max(0, Number(filters.offset) || 0);
@@ -766,6 +800,18 @@ export function updateSku(db: any, id: string, input: any = {}): Row {
       throw new CatalogV2Error(409, `Le code SKU ${code} existe déjà.`, 'SKU_CODE_EXISTS');
     }
     throw err;
+  }
+  if (input.identifiers !== undefined) {
+    db.prepare('DELETE FROM product_identifiers WHERE sku_id = ?').run(id);
+    for (const identifier of Array.isArray(input.identifiers) ? input.identifiers : []) {
+      const type = text(identifier.type).toUpperCase();
+      const value = text(identifier.value);
+      if (!type || !value) throw new CatalogV2Error(400, 'Chaque identifiant doit avoir un type et une valeur.');
+      db.prepare(`
+        INSERT INTO product_identifiers (id, product_id, sku_id, type, value, is_primary, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(crypto.randomUUID(), sku.product_id, id, type, value, identifier.is_primary ? 1 : 0, now);
+    }
   }
   return getSku(db, id);
 }

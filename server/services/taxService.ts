@@ -65,7 +65,7 @@ export interface TaxProfile {
 
 export interface EffectiveTaxProfile {
   profile: TaxProfile | null;
-  source: 'PRODUCT' | 'DEFAULT' | 'NONE';
+  source: 'SKU' | 'DEFAULT' | 'NONE';
 }
 
 export interface TaxLineResult {
@@ -218,21 +218,21 @@ export function resolveSaleTaxProfile(
       'SELECT * FROM tax_profiles WHERE id = ? AND applies_to = ? AND active = 1'
     ).get(taxProfileId, 'SALE');
     if (override) {
-      return { profile: attachComponents(db, override), source: 'PRODUCT' };
+      return { profile: attachComponents(db, override), source: 'SKU' };
     }
   }
   if (productId) {
     const row: any = db.prepare(`
       SELECT tp.*
-      FROM products p
-      JOIN tax_profiles tp ON tp.id = p.tax_profile_id
-      WHERE p.id = ? AND tp.active = 1
+      FROM skus s
+      JOIN tax_profiles tp ON tp.id = s.tax_profile_id
+      WHERE s.id = ? AND tp.active = 1
     `).get(productId);
 
     if (row) {
       return {
         profile: attachComponents(db, row),
-        source: 'PRODUCT'
+        source: 'SKU'
       };
     }
   }

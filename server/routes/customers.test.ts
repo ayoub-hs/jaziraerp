@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { allocateCustomerPayment, isTicketOverdue } from '../services/debtService.js';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -210,8 +211,7 @@ describe('Customers, Debt Tickets & Wallet Module', () => {
     const custRes = await request(app).post('/api/customers').send({ name: 'Ledger Client', type: 'RETAIL' });
     const customerId = custRes.body.id;
     await request(app).post('/api/register/open').send({ counter_name: 'Countertop', opening_cash: 100 });
-    const famRes = await request(app).post('/api/products/families').send({ name: 'Ledger Fam', category: 'C', type: 'RESALE' });
-    const prodRes = await request(app).post('/api/products').send({ family_id: famRes.body.id, name: 'Ledger Prod', stock_quantity: 100, retail_price: 60 });
+    seedSku(db, { skuId: 'sku-ledger-prod', productName: 'Ledger Prod', retailPrice: 60, stockQty: 100, stockCost: 30 });
 
     // Debt ticket of 27
     db.prepare(`
@@ -227,7 +227,7 @@ describe('Customers, Debt Tickets & Wallet Module', () => {
     expect((await request(app).post(`/api/customers/${customerId}/wallet/top-up`).send({ amount: 100.000 })).status).toBe(201);
     const saleRes = await request(app).post('/api/sales').send({
       customer_id: customerId,
-      items: [{ product_id: prodRes.body.id, quantity: 1, unit_price: 54.000 }],
+      items: [{ sku_id: 'sku-ledger-prod', quantity: 1, unit_price: 54.000 }],
       wallet_paid: 54.000,
       cash_paid: 0
     });
@@ -278,14 +278,13 @@ describe('Customers, Debt Tickets & Wallet Module', () => {
     const custRes = await request(app).post('/api/customers').send({ name: 'Wholesale Statement Client', type: 'WHOLESALE' });
     const customerId = custRes.body.id;
     await request(app).post('/api/register/open').send({ counter_name: 'Countertop', opening_cash: 100 });
-    const famRes = await request(app).post('/api/products/families').send({ name: 'Statement Fam', category: 'Detergents', type: 'MANUFACTURED' });
-    const prodRes = await request(app).post('/api/products').send({ family_id: famRes.body.id, name: 'Statement Prod', stock_quantity: 100, retail_price: 50, wholesale_price: 50 });
-    const prodId = prodRes.body.id;
+    seedSku(db, { skuId: 'sku-statement-prod', productName: 'Statement Prod', retailPrice: 50, wholesalePrice: 50, stockQty: 100, stockCost: 25 });
+    const prodId = 'sku-statement-prod';
 
     // Step A: Credit sale of 2 units @ 50 DT = 100 DT
     const saleRes = await request(app).post('/api/sales').send({
       customer_id: customerId,
-      items: [{ product_id: prodId, quantity: 2, unit_price: 50.000 }],
+      items: [{ sku_id: prodId, quantity: 2, unit_price: 50.000 }],
       credit_amount: 100.000
     });
     expect(saleRes.status).toBe(201);
@@ -313,7 +312,7 @@ describe('Customers, Debt Tickets & Wallet Module', () => {
     // Create second sale of 1 unit @ 50 DT credit
     const sale2Res = await request(app).post('/api/sales').send({
       customer_id: customerId,
-      items: [{ product_id: prodId, quantity: 1, unit_price: 50.000 }],
+      items: [{ sku_id: prodId, quantity: 1, unit_price: 50.000 }],
       credit_amount: 50.000
     });
     expect(sale2Res.status).toBe(201);

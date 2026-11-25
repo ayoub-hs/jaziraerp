@@ -18,7 +18,12 @@ export function createBom(
   db: any = getDb(),
   input: { output_sku_id: string; output_qty?: number; version?: number; lines: Array<{ component_sku_id: string; qty_base: number; loss_pct?: number }> }
 ) {
-  const output = getSku(db, String(input.output_sku_id || ''));
+  let output: any;
+  try {
+    output = getSku(db, String(input.output_sku_id || ''));
+  } catch {
+    throw new ProductionV2Error(404, `SKU de sortie introuvable: ${input.output_sku_id}`);
+  }
   const lines = Array.isArray(input.lines) ? input.lines : [];
   if (lines.length === 0) throw new ProductionV2Error(400, 'Une nomenclature doit avoir au moins un composant.');
   const version = Math.max(1, Number(input.version) || 1);
@@ -33,8 +38,19 @@ export function createBom(
       INSERT INTO boms (id, output_sku_id, output_qty, version, active, created_at, updated_at)
       VALUES (?, ?, ?, ?, 1, ?, ?)
     `).run(bomId, output.id, outputQty, version, now, now);
+    const seenComponents = new Set<string>();
     for (const line of lines) {
-      const component = getSku(db, String(line.component_sku_id || ''));
+      const componentId = String(line.component_sku_id || '');
+      if (seenComponents.has(componentId)) {
+        throw new ProductionV2Error(409, 'Un composant ne peut apparaître qu’une fois dans la nomenclature.', 'DUPLICATE_COMPONENT');
+      }
+      seenComponents.add(componentId);
+      let component: any;
+      try {
+        component = getSku(db, componentId);
+      } catch {
+        throw new ProductionV2Error(404, `SKU composant introuvable: ${componentId}`);
+      }
       const qty = Number(line.qty_base);
       if (!Number.isFinite(qty) || qty <= 0) throw new ProductionV2Error(400, 'Quantité composant invalide.');
       const loss = Number(line.loss_pct) || 0;

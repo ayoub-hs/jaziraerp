@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 import {
   app,
   getDb,
@@ -14,13 +15,15 @@ import {
 } from '../services/taxService.js';
 
 function seedProduct(id = 'tax-prod-1') {
-  const db = getDb();
-  db.prepare(`
-    INSERT INTO products (
-      id, name, category, type, stock_quantity, low_stock_threshold,
-      cost_reference, retail_price, wholesale_price, active, created_at, updated_at
-    ) VALUES (?, 'Savon Taxable', 'Hygiène', 'RESALE', 10, 1, 1.000, 1.190, 1.000, 1, ?, ?)
-  `).run(id, new Date().toISOString(), new Date().toISOString());
+  seedSku(getDb(), {
+    skuId: id,
+    productName: 'Savon Taxable',
+    retailPrice: 1.190,
+    wholesalePrice: 1.000,
+    costReference: 1.000,
+    stockQty: 10,
+    stockCost: 1.000
+  });
   return id;
 }
 
@@ -270,14 +273,14 @@ describe('Tax configuration (Phase B2)', () => {
 
     const productId = seedProduct('tax-prod-assigned');
     const assign = await request(app)
-      .put(`/api/tax/products/${productId}`)
+      .put(`/api/tax/skus/${productId}`)
       .send({ tax_profile_id: profile.body.id });
     expect(assign.status).toBe(200);
     expect(assign.body.tax_profile_id).toBe(profile.body.id);
 
     const effective = await request(app).get(`/api/tax/effective/${productId}`);
     expect(effective.status).toBe(200);
-    expect(effective.body.source).toBe('PRODUCT');
+    expect(effective.body.source).toBe('SKU');
     expect(effective.body.profile.code).toBe('SALE_7_TEST');
 
     const deleteProfile = await request(app).delete(`/api/tax/profiles/${profile.body.id}`);

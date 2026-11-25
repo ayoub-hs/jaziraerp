@@ -862,7 +862,7 @@ CREATE TABLE IF NOT EXISTS product_bundles (
 CREATE TABLE IF NOT EXISTS product_bundle_items (
     id TEXT PRIMARY KEY,
     bundle_id TEXT NOT NULL REFERENCES product_bundles(id) ON DELETE CASCADE,
-    product_id TEXT NOT NULL REFERENCES products(id) ON DELETE RESTRICT,
+    sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE RESTRICT,
     quantity REAL NOT NULL CHECK (quantity > 0)
 );
 

@@ -692,25 +692,25 @@ taxRouter.delete('/profiles/:id', (req: Request, res: Response) => {
   }
 });
 
-// GET /api/tax/products - compact catalogue for profile assignment
-taxRouter.get('/products', (req: Request, res: Response) => {
+// GET /api/tax/skus - compact SKU catalogue for profile assignment
+taxRouter.get('/skus', (req: Request, res: Response) => {
   try {
     const db = getDb();
     const rows = db.prepare(`
       SELECT
-        p.id, p.name, p.size_label, p.barcode, p.active, p.tax_profile_id,
+        s.id, s.code, s.name, s.variant_label, s.active, s.tax_profile_id,
         tp.code as tax_profile_code,
         tp.label as tax_profile_label,
-        p.purchase_tax_profile_id,
+        s.purchase_tax_profile_id,
         ptp.code as purchase_tax_profile_code,
         ptp.label as purchase_tax_profile_label,
-        COALESCE(pf.name, p.name) as family_name
-      FROM products p
-      LEFT JOIN tax_profiles tp ON tp.id = p.tax_profile_id
-      LEFT JOIN tax_profiles ptp ON ptp.id = p.purchase_tax_profile_id
-      LEFT JOIN product_families pf ON pf.id = p.family_id
-      WHERE p.active = 1
-      ORDER BY COALESCE(pf.name, p.name) ASC, p.size_label ASC
+        p.name as product_name
+      FROM skus s
+      JOIN products p ON p.id = s.product_id
+      LEFT JOIN tax_profiles tp ON tp.id = s.tax_profile_id
+      LEFT JOIN tax_profiles ptp ON ptp.id = s.purchase_tax_profile_id
+      WHERE s.active = 1
+      ORDER BY p.name ASC, s.variant_label ASC
     `).all();
     res.json(rows);
   } catch (err: any) {
@@ -718,15 +718,15 @@ taxRouter.get('/products', (req: Request, res: Response) => {
   }
 });
 
-// PUT /api/tax/products/:productId - assign or clear sale and/or purchase profiles
-taxRouter.put('/products/:productId', (req: Request, res: Response) => {
+// PUT /api/tax/skus/:skuId - assign or clear sale and/or purchase profiles
+taxRouter.put('/skus/:skuId', (req: Request, res: Response) => {
   try {
     const db = getDb();
-    const product: any = db
-      .prepare('SELECT id, name, tax_profile_id, purchase_tax_profile_id FROM products WHERE id = ?')
-      .get(req.params.productId);
-    if (!product) {
-      fail(res, 404, 'Article introuvable.');
+    const sku: any = db
+      .prepare('SELECT id, code, name, tax_profile_id, purchase_tax_profile_id FROM skus WHERE id = ?')
+      .get(req.params.skuId);
+    if (!sku) {
+      fail(res, 404, 'SKU introuvable.');
       return;
     }
 
@@ -766,26 +766,26 @@ taxRouter.put('/products/:productId', (req: Request, res: Response) => {
 
     const saleProfileId = hasSale
       ? resolveProfile(body.tax_profile_id, 'SALE', 'article de vente')
-      : product.tax_profile_id;
+      : sku.tax_profile_id;
     const purchaseProfileId = hasPurchase
       ? resolveProfile(body.purchase_tax_profile_id, 'PURCHASE', 'article d’achat')
-      : product.purchase_tax_profile_id;
+      : sku.purchase_tax_profile_id;
 
     db.prepare(`
-      UPDATE products
+      UPDATE skus
       SET tax_profile_id = ?, purchase_tax_profile_id = ?, updated_at = ?
       WHERE id = ?
-    `).run(saleProfileId, purchaseProfileId, new Date().toISOString(), product.id);
+    `).run(saleProfileId, purchaseProfileId, new Date().toISOString(), sku.id);
 
     const updated = db
-      .prepare('SELECT id, name, tax_profile_id, purchase_tax_profile_id FROM products WHERE id = ?')
-      .get(product.id);
+      .prepare('SELECT id, code, name, tax_profile_id, purchase_tax_profile_id FROM skus WHERE id = ?')
+      .get(sku.id);
     auditTax(
       req,
-      'PRODUCT_TAX_PROFILE_ASSIGNED',
-      'PRODUCT',
-      product.id,
-      { tax_profile_id: product.tax_profile_id, purchase_tax_profile_id: product.purchase_tax_profile_id },
+      'SKU_TAX_PROFILE_ASSIGNED',
+      'SKU',
+      sku.id,
+      { tax_profile_id: sku.tax_profile_id, purchase_tax_profile_id: sku.purchase_tax_profile_id },
       { tax_profile_id: saleProfileId, purchase_tax_profile_id: purchaseProfileId }
     );
     res.json(updated);
@@ -794,19 +794,19 @@ taxRouter.put('/products/:productId', (req: Request, res: Response) => {
   }
 });
 
-// GET /api/tax/effective/:productId - what checkout will use today
-taxRouter.get('/effective/:productId', (req: Request, res: Response) => {
+// GET /api/tax/effective/:skuId - what checkout will use today
+taxRouter.get('/effective/:skuId', (req: Request, res: Response) => {
   try {
     const db = getDb();
-    const product: any = db
-      .prepare('SELECT id FROM products WHERE id = ?')
-      .get(req.params.productId);
-    if (!product) {
-      fail(res, 404, 'Article introuvable.');
+    const sku: any = db
+      .prepare('SELECT id FROM skus WHERE id = ?')
+      .get(req.params.skuId);
+    if (!sku) {
+      fail(res, 404, 'SKU introuvable.');
       return;
     }
 
-    const result = resolveSaleTaxProfile(db, product.id);
+    const result = resolveSaleTaxProfile(db, sku.id);
     res.json(result);
   } catch (err: any) {
     fail(res, 500, err.message || 'Erreur lors de la résolution du profil fiscal.');

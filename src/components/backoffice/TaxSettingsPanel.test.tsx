@@ -98,7 +98,7 @@ function mockFetch() {
     if (url === '/api/tax/profiles' && (!options || !options.method || options.method === 'GET')) {
       return { ok: true, json: async () => [profile, purchaseProfile] };
     }
-    if (url === '/api/tax/products' && (!options || !options.method || options.method === 'GET')) {
+    if (url === '/api/tax/skus' && (!options || !options.method || options.method === 'GET')) {
       return {
         ok: true,
         json: async () => [
@@ -119,7 +119,7 @@ function mockFetch() {
         ]
       };
     }
-    if (url.startsWith('/api/tax/products/') && options?.method === 'PUT') {
+    if (url.startsWith('/api/tax/skus/') && options?.method === 'PUT') {
       return { ok: true, json: async () => ({ id: 'prod-1', tax_profile_id: profile.id }) };
     }
     return { ok: false, json: async () => ({ error: `Unhandled ${url}` }) };
@@ -200,7 +200,7 @@ describe('TaxSettingsPanel', () => {
     await waitFor(() => {
       const calls = (global.fetch as any).mock.calls.filter(
         ([url, options]: any[]) =>
-          url === '/api/tax/products/prod-1' && options?.method === 'PUT'
+          url === '/api/tax/skus/prod-1' && options?.method === 'PUT'
       );
       expect(calls).toHaveLength(1);
       expect(JSON.parse(calls[0][1].body).tax_profile_id).toBe(profile.id);
@@ -216,7 +216,7 @@ describe('TaxSettingsPanel', () => {
     await waitFor(() => {
       const calls = (global.fetch as any).mock.calls.filter(
         ([url, options]: any[]) =>
-          url === '/api/tax/products/prod-1' && options?.method === 'PUT'
+          url === '/api/tax/skus/prod-1' && options?.method === 'PUT'
       );
       expect(calls).toHaveLength(1);
       expect(JSON.parse(calls[0][1].body).purchase_tax_profile_id).toBe(purchaseProfile.id);

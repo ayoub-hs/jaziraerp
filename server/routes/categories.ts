@@ -125,46 +125,38 @@ categoriesRouter.put('/rename', (req: Request, res: Response) => {
   const now = new Date().toISOString();
 
   const renameTransaction = db.transaction(() => {
-    let updatedFamilies = 0;
+    let updatedProducts = 0;
     let updatedMaterials = 0;
 
-    // 1. Update categories table if entry exists
-    db.prepare(`
-      UPDATE categories 
-      SET name = ? 
-      WHERE LOWER(name) = LOWER(?)
-    `).run(newClean, oldClean);
-
-    // 2. Cascade to product_families
-    if (scope === 'ALL' || scope === 'PRODUCT') {
-      const pfResult = db.prepare(`
-        UPDATE product_families 
-        SET category = ?, updated_at = ? 
-        WHERE LOWER(category) = LOWER(?)
-      `).run(newClean, now, oldClean);
-      updatedFamilies = pfResult.changes;
+    const existing: any = db.prepare('SELECT * FROM categories WHERE LOWER(name) = LOWER(?)').get(oldClean);
+    if (existing) {
+      db.prepare('UPDATE categories SET name = ? WHERE id = ?').run(newClean, existing.id);
+      if (scope === 'ALL' || scope === 'PRODUCT') {
+        const count: any = db.prepare('SELECT COUNT(*) AS count FROM products WHERE category_id = ?').get(existing.id);
+        updatedProducts = Number(count?.count) || 0;
+      }
     }
 
-    // 3. Cascade to raw_materials
+    // Raw materials still carry a free-text category.
     if (scope === 'ALL' || scope === 'MATERIAL') {
       const rmResult = db.prepare(`
-        UPDATE raw_materials 
-        SET category = ?, updated_at = ? 
+        UPDATE raw_materials
+        SET category = ?, updated_at = ?
         WHERE LOWER(category) = LOWER(?)
       `).run(newClean, now, oldClean);
       updatedMaterials = rmResult.changes;
     }
 
-    return { updatedFamilies, updatedMaterials };
+    return { updatedProducts, updatedMaterials };
   });
 
   try {
-    const { updatedFamilies, updatedMaterials } = renameTransaction();
+    const { updatedProducts, updatedMaterials } = renameTransaction();
     res.json({
       success: true,
       old_name: oldClean,
       new_name: newClean,
-      updated_product_families: updatedFamilies,
+      updated_products: updatedProducts,
       updated_materials: updatedMaterials
     });
   } catch (err: any) {
@@ -177,14 +169,17 @@ categoriesRouter.delete('/:name', (req: Request, res: Response) => {
   const categoryName = decodeURIComponent(req.params.name).trim();
   const db = getDb();
 
-  // Check references in product_families and raw_materials
-  const prodRef: any = db.prepare('SELECT COUNT(*) as count FROM product_families WHERE LOWER(category) = LOWER(?) AND active = 1').get(categoryName);
+  // Check references in products and raw_materials
+  const category: any = db.prepare('SELECT id FROM categories WHERE LOWER(name) = LOWER(?)').get(categoryName);
+  const prodRef: any = category
+    ? db.prepare('SELECT COUNT(*) as count FROM products WHERE category_id = ? AND active = 1').get(category.id)
+    : { count: 0 };
   const matRef: any = db.prepare('SELECT COUNT(*) as count FROM raw_materials WHERE LOWER(category) = LOWER(?) AND (active = 1 OR active IS NULL)').get(categoryName);
 
   const totalUsed = (prodRef?.count || 0) + (matRef?.count || 0);
   if (totalUsed > 0) {
     res.status(400).json({
-      error: `Cannot delete category "${categoryName}" because it is currently used by ${prodRef?.count || 0} product families and ${matRef?.count || 0} raw materials. Reassign or rename them first.`
+      error: `Cannot delete category "${categoryName}" because it is currently used by ${prodRef?.count || 0} products and ${matRef?.count || 0} raw materials. Reassign or rename them first.`
     });
     return;
   }

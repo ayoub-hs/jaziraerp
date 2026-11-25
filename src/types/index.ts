@@ -131,6 +131,9 @@ export interface TaxCatalog {
 export interface TaxProductRow {
   id: string;
   name: string;
+  product_name?: string | null;
+  variant_label?: string | null;
+  code?: string | null;
   size_label?: string | null;
   barcode?: string | null;
   active: number;

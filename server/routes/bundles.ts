@@ -34,11 +34,16 @@ bundlesRouter.get('/', (req: Request, res: Response) => {
 
   const enriched = bundles.map((b) => {
     const items = db.prepare(`
-      SELECT bi.id, bi.bundle_id, bi.product_id, bi.quantity,
-             p.name as product_name, p.size_label, p.barcode, p.isbn,
-             p.retail_price, p.stock_quantity, p.is_service
+      SELECT bi.id, bi.bundle_id, bi.sku_id, bi.quantity,
+             p.name as product_name, s.variant_label as size_label,
+             (SELECT barcode FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC LIMIT 1) as barcode,
+             (SELECT value FROM product_identifiers pi WHERE pi.sku_id = s.id AND pi.type = 'ISBN' LIMIT 1) as isbn,
+             s.retail_price,
+             COALESCE((SELECT SUM(qty) FROM stock_levels sl WHERE sl.sku_id = s.id), 0) as stock_quantity,
+             CASE WHEN p.item_type = 'SERVICE' THEN 1 ELSE 0 END as is_service
       FROM product_bundle_items bi
-      JOIN products p ON bi.product_id = p.id
+      JOIN skus s ON bi.sku_id = s.id
+      JOIN products p ON p.id = s.product_id
       WHERE bi.bundle_id = ?
     `).all(b.id);
 
@@ -70,11 +75,16 @@ bundlesRouter.get('/:id', (req: Request, res: Response) => {
   }
 
   const items = db.prepare(`
-    SELECT bi.id, bi.bundle_id, bi.product_id, bi.quantity,
-           p.name as product_name, p.size_label, p.barcode, p.isbn,
-           p.retail_price, p.stock_quantity, p.is_service
+    SELECT bi.id, bi.bundle_id, bi.sku_id, bi.quantity,
+           p.name as product_name, s.variant_label as size_label,
+           (SELECT barcode FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC LIMIT 1) as barcode,
+           (SELECT value FROM product_identifiers pi WHERE pi.sku_id = s.id AND pi.type = 'ISBN' LIMIT 1) as isbn,
+           s.retail_price,
+           COALESCE((SELECT SUM(qty) FROM stock_levels sl WHERE sl.sku_id = s.id), 0) as stock_quantity,
+           CASE WHEN p.item_type = 'SERVICE' THEN 1 ELSE 0 END as is_service
     FROM product_bundle_items bi
-    JOIN products p ON bi.product_id = p.id
+    JOIN skus s ON bi.sku_id = s.id
+    JOIN products p ON p.id = s.product_id
     WHERE bi.bundle_id = ?
   `).all(bundle.id);
 
@@ -109,19 +119,19 @@ bundlesRouter.post('/', (req: Request, res: Response) => {
   const db = getDb();
 
   // Validate items
-  const validatedItems: { product_id: string; quantity: number }[] = [];
+  const validatedItems: { sku_id: string; quantity: number }[] = [];
   let calculatedSum = 0;
 
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    if (!item.product_id || typeof item.product_id !== 'string') {
-      res.status(400).json({ error: `Article #${i + 1}: identifiant produit manquant.` });
+    if (!item.sku_id || typeof item.sku_id !== 'string') {
+      res.status(400).json({ error: `Article #${i + 1}: identifiant SKU manquant.` });
       return;
     }
 
-    const prod: any = db.prepare('SELECT id, retail_price FROM products WHERE id = ?').get(item.product_id);
+    const prod: any = db.prepare('SELECT id, retail_price FROM skus WHERE id = ?').get(item.sku_id);
     if (!prod) {
-      res.status(400).json({ error: `Article #${i + 1}: produit introuvable (${item.product_id}).` });
+      res.status(400).json({ error: `Article #${i + 1}: produit introuvable (${item.sku_id}).` });
       return;
     }
 
@@ -133,7 +143,7 @@ bundlesRouter.post('/', (req: Request, res: Response) => {
       return;
     }
 
-    validatedItems.push({ product_id: prod.id, quantity: qty });
+    validatedItems.push({ sku_id: prod.id, quantity: qty });
     calculatedSum = addMoney(calculatedSum, multiplyMoney(Number(prod.retail_price) || 0, qty));
   }
 
@@ -160,12 +170,12 @@ bundlesRouter.post('/', (req: Request, res: Response) => {
       `).run(bundleId, name.trim(), description ? String(description).trim() : null, round3(finalPrice), now);
 
       const insertItem = db.prepare(`
-        INSERT INTO product_bundle_items (id, bundle_id, product_id, quantity)
+        INSERT INTO product_bundle_items (id, bundle_id, sku_id, quantity)
         VALUES (?, ?, ?, ?)
       `);
 
       for (const vi of validatedItems) {
-        insertItem.run(crypto.randomUUID(), bundleId, vi.product_id, vi.quantity);
+        insertItem.run(crypto.randomUUID(), bundleId, vi.sku_id, vi.quantity);
       }
     });
 
@@ -177,11 +187,16 @@ bundlesRouter.post('/', (req: Request, res: Response) => {
 
   const created: any = db.prepare('SELECT * FROM product_bundles WHERE id = ?').get(bundleId);
   const createdItems = db.prepare(`
-    SELECT bi.id, bi.bundle_id, bi.product_id, bi.quantity,
-           p.name as product_name, p.size_label, p.barcode, p.isbn,
-           p.retail_price, p.stock_quantity, p.is_service
+    SELECT bi.id, bi.bundle_id, bi.sku_id, bi.quantity,
+           p.name as product_name, s.variant_label as size_label,
+           (SELECT barcode FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC LIMIT 1) as barcode,
+           (SELECT value FROM product_identifiers pi WHERE pi.sku_id = s.id AND pi.type = 'ISBN' LIMIT 1) as isbn,
+           s.retail_price,
+           COALESCE((SELECT SUM(qty) FROM stock_levels sl WHERE sl.sku_id = s.id), 0) as stock_quantity,
+           CASE WHEN p.item_type = 'SERVICE' THEN 1 ELSE 0 END as is_service
     FROM product_bundle_items bi
-    JOIN products p ON bi.product_id = p.id
+    JOIN skus s ON bi.sku_id = s.id
+    JOIN products p ON p.id = s.product_id
     WHERE bi.bundle_id = ?
   `).all(bundleId);
 
@@ -212,7 +227,7 @@ bundlesRouter.put('/:id', (req: Request, res: Response) => {
     }
   }
 
-  let validatedItems: { product_id: string; quantity: number }[] | undefined;
+  let validatedItems: { sku_id: string; quantity: number }[] | undefined;
   if (Array.isArray(items)) {
     if (items.length === 0) {
       res.status(400).json({ error: 'Le pack doit contenir au moins un article.' });
@@ -221,13 +236,13 @@ bundlesRouter.put('/:id', (req: Request, res: Response) => {
     validatedItems = [];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      if (!item.product_id || typeof item.product_id !== 'string') {
-        res.status(400).json({ error: `Article #${i + 1}: identifiant produit manquant.` });
+      if (!item.sku_id || typeof item.sku_id !== 'string') {
+        res.status(400).json({ error: `Article #${i + 1}: identifiant SKU manquant.` });
         return;
       }
-      const prod: any = db.prepare('SELECT id FROM products WHERE id = ?').get(item.product_id);
+      const prod: any = db.prepare('SELECT id FROM skus WHERE id = ?').get(item.sku_id);
       if (!prod) {
-        res.status(400).json({ error: `Article #${i + 1}: produit introuvable (${item.product_id}).` });
+        res.status(400).json({ error: `Article #${i + 1}: produit introuvable (${item.sku_id}).` });
         return;
       }
       let qty: number;
@@ -237,7 +252,7 @@ bundlesRouter.put('/:id', (req: Request, res: Response) => {
         res.status(400).json({ error: err.message });
         return;
       }
-      validatedItems.push({ product_id: prod.id, quantity: qty });
+      validatedItems.push({ sku_id: prod.id, quantity: qty });
     }
   }
 
@@ -261,11 +276,11 @@ bundlesRouter.put('/:id', (req: Request, res: Response) => {
       if (validatedItems) {
         db.prepare('DELETE FROM product_bundle_items WHERE bundle_id = ?').run(req.params.id);
         const insertItem = db.prepare(`
-          INSERT INTO product_bundle_items (id, bundle_id, product_id, quantity)
+          INSERT INTO product_bundle_items (id, bundle_id, sku_id, quantity)
           VALUES (?, ?, ?, ?)
         `);
         for (const vi of validatedItems) {
-          insertItem.run(crypto.randomUUID(), req.params.id, vi.product_id, vi.quantity);
+          insertItem.run(crypto.randomUUID(), req.params.id, vi.sku_id, vi.quantity);
         }
       }
     });
@@ -278,11 +293,16 @@ bundlesRouter.put('/:id', (req: Request, res: Response) => {
 
   const updated: any = db.prepare('SELECT * FROM product_bundles WHERE id = ?').get(req.params.id);
   const updatedItems = db.prepare(`
-    SELECT bi.id, bi.bundle_id, bi.product_id, bi.quantity,
-           p.name as product_name, p.size_label, p.barcode, p.isbn,
-           p.retail_price, p.stock_quantity, p.is_service
+    SELECT bi.id, bi.bundle_id, bi.sku_id, bi.quantity,
+           p.name as product_name, s.variant_label as size_label,
+           (SELECT barcode FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC LIMIT 1) as barcode,
+           (SELECT value FROM product_identifiers pi WHERE pi.sku_id = s.id AND pi.type = 'ISBN' LIMIT 1) as isbn,
+           s.retail_price,
+           COALESCE((SELECT SUM(qty) FROM stock_levels sl WHERE sl.sku_id = s.id), 0) as stock_quantity,
+           CASE WHEN p.item_type = 'SERVICE' THEN 1 ELSE 0 END as is_service
     FROM product_bundle_items bi
-    JOIN products p ON bi.product_id = p.id
+    JOIN skus s ON bi.sku_id = s.id
+    JOIN products p ON p.id = s.product_id
     WHERE bi.bundle_id = ?
   `).all(req.params.id);
 
