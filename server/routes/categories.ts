@@ -14,28 +14,20 @@ categoriesRouter.get('/', (req: Request, res: Response) => {
   // 1. Fetch categories table entries
   const definedCategories: any[] = db.prepare('SELECT * FROM categories ORDER BY name ASC').all();
 
-  // 2. Fetch product counts by category
-  const prodCatRows: any[] = db.prepare(`
-    SELECT c.name as category, COUNT(p.id) as count
+  // 2. Fetch product and raw-material counts by category
+  const catRows: any[] = db.prepare(`
+    SELECT c.name as category,
+      SUM(CASE WHEN p.stock_role = 'RAW_MATERIAL' THEN 0 ELSE 1 END) as product_count,
+      SUM(CASE WHEN p.stock_role = 'RAW_MATERIAL' THEN 1 ELSE 0 END) as material_count
     FROM categories c
     JOIN products p ON p.category_id = c.id AND p.active = 1
     GROUP BY c.id
   `).all();
   const prodCatMap = new Map<string, number>();
-  for (const r of prodCatRows) {
-    prodCatMap.set(r.category.trim(), r.count);
-  }
-
-  // 3. Fetch distinct categories from raw_materials
-  const matCatRows: any[] = db.prepare(`
-    SELECT category, COUNT(*) as count 
-    FROM raw_materials 
-    WHERE (active = 1 OR active IS NULL) 
-    GROUP BY category
-  `).all();
   const matCatMap = new Map<string, number>();
-  for (const r of matCatRows) {
-    matCatMap.set(r.category.trim(), r.count);
+  for (const r of catRows) {
+    prodCatMap.set(String(r.category).trim(), Number(r.product_count) || 0);
+    matCatMap.set(String(r.category).trim(), Number(r.material_count) || 0);
   }
 
   // Merge everything into a comprehensive map
@@ -137,14 +129,12 @@ categoriesRouter.put('/rename', (req: Request, res: Response) => {
       }
     }
 
-    // Raw materials still carry a free-text category.
-    if (scope === 'ALL' || scope === 'MATERIAL') {
-      const rmResult = db.prepare(`
-        UPDATE raw_materials
-        SET category = ?, updated_at = ?
-        WHERE LOWER(category) = LOWER(?)
-      `).run(newClean, now, oldClean);
-      updatedMaterials = rmResult.changes;
+    if ((scope === 'ALL' || scope === 'MATERIAL') && existing) {
+      const count: any = db.prepare(`
+        SELECT COUNT(*) AS count FROM products
+        WHERE category_id = ? AND stock_role = 'RAW_MATERIAL' AND active = 1
+      `).get(existing.id);
+      updatedMaterials = Number(count?.count) || 0;
     }
 
     return { updatedProducts, updatedMaterials };
@@ -169,12 +159,14 @@ categoriesRouter.delete('/:name', (req: Request, res: Response) => {
   const categoryName = decodeURIComponent(req.params.name).trim();
   const db = getDb();
 
-  // Check references in products and raw_materials
+  // Check references in products (raw materials are products with stock_role RAW_MATERIAL)
   const category: any = db.prepare('SELECT id FROM categories WHERE LOWER(name) = LOWER(?)').get(categoryName);
   const prodRef: any = category
-    ? db.prepare('SELECT COUNT(*) as count FROM products WHERE category_id = ? AND active = 1').get(category.id)
+    ? db.prepare("SELECT COUNT(*) as count FROM products WHERE category_id = ? AND active = 1 AND (stock_role IS NULL OR stock_role <> 'RAW_MATERIAL')").get(category.id)
     : { count: 0 };
-  const matRef: any = db.prepare('SELECT COUNT(*) as count FROM raw_materials WHERE LOWER(category) = LOWER(?) AND (active = 1 OR active IS NULL)').get(categoryName);
+  const matRef: any = category
+    ? db.prepare("SELECT COUNT(*) as count FROM products WHERE category_id = ? AND active = 1 AND stock_role = 'RAW_MATERIAL'").get(category.id)
+    : { count: 0 };
 
   const totalUsed = (prodRef?.count || 0) + (matRef?.count || 0);
   if (totalUsed > 0) {

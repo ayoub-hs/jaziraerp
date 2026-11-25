@@ -37,9 +37,9 @@ describe('Database Seeder (scripts/seed.ts)', () => {
     const zoneCount = (db.prepare('SELECT COUNT(*) as count FROM delivery_zones').get() as any).count;
     const orderCount = (db.prepare('SELECT COUNT(*) as count FROM client_orders').get() as any).count;
     const containerCount = (db.prepare('SELECT COUNT(*) as count FROM container_types').get() as any).count;
-    const rawCount = (db.prepare('SELECT COUNT(*) as count FROM raw_materials').get() as any).count;
+    const rawCount = (db.prepare("SELECT COUNT(*) as count FROM products WHERE stock_role = 'RAW_MATERIAL'").get() as any).count;
 
-    expect(prodCount).toBe(44);
+    expect(prodCount).toBe(53);
     expect(custCount).toBe(8);
     expect(zoneCount).toBe(6);
     expect(orderCount).toBe(4);
@@ -60,7 +60,7 @@ describe('Database Seeder (scripts/seed.ts)', () => {
     const db = new Database(tempDbPath);
     const prodCount = (db.prepare('SELECT COUNT(*) as count FROM products').get() as any).count;
     const orderCount = (db.prepare('SELECT COUNT(*) as count FROM client_orders').get() as any).count;
-    expect(prodCount).toBe(44);
+    expect(prodCount).toBe(53);
     expect(orderCount).toBe(4);
     db.close();
   });

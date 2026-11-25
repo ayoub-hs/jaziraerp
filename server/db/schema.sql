@@ -101,50 +101,6 @@ CREATE TABLE IF NOT EXISTS tax_profile_components (
 CREATE INDEX IF NOT EXISTS idx_tax_profile_components_component
     ON tax_profile_components(component_id);
 
--- 2. Raw Materials & Packaging
-CREATE TABLE IF NOT EXISTS raw_materials (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    category TEXT NOT NULL, -- surfactant, fragrance, bottle, cap, label, etc.
-    packaging_role TEXT,    -- BOTTLE, CAP, LABEL, PACKAGING; explicit double-count guard
-    unit TEXT NOT NULL,     -- kg, pcs, L, etc.
-    stock_quantity REAL NOT NULL DEFAULT 0,
-    latest_supplier_id TEXT REFERENCES suppliers(id),
-    latest_purchase_cost REAL NOT NULL DEFAULT 0 CHECK (latest_purchase_cost >= 0), -- in TND (3 decimals)
-    low_stock_threshold REAL NOT NULL DEFAULT 0 CHECK (low_stock_threshold >= 0),
-    purchase_tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
-    active INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS material_price_history (
-    id TEXT PRIMARY KEY,
-    material_id TEXT NOT NULL REFERENCES raw_materials(id) ON DELETE CASCADE,
-    supplier_id TEXT REFERENCES suppliers(id),
-    cost_per_unit REAL NOT NULL,
-    date TEXT NOT NULL,
-    purchase_id TEXT REFERENCES purchases(id)
-);
-
--- 3. Formulations & Recipes
-CREATE TABLE IF NOT EXISTS formulations (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    notes TEXT,
-    base_yield_quantity REAL NOT NULL DEFAULT 1,
-    base_yield_unit TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS formulation_items (
-    id TEXT PRIMARY KEY,
-    formulation_id TEXT NOT NULL REFERENCES formulations(id) ON DELETE CASCADE,
-    material_id TEXT NOT NULL REFERENCES raw_materials(id),
-    quantity_required REAL NOT NULL
-);
-
 CREATE TABLE IF NOT EXISTS categories (
     id TEXT PRIMARY KEY,
     name TEXT UNIQUE NOT NULL,
@@ -163,30 +119,6 @@ VALUES
     ('cat-books', 'Livres & Manuels', 'PRODUCT', '2026-01-01T00:00:00.000Z'),
     ('cat-office', 'Bureautique', 'PRODUCT', '2026-01-01T00:00:00.000Z'),
     ('cat-services', 'Services Copie/Impression', 'PRODUCT', '2026-01-01T00:00:00.000Z');
-
--- 5. Production Batches
-CREATE TABLE IF NOT EXISTS production_batches (
-    id TEXT PRIMARY KEY,
-    batch_number TEXT UNIQUE NOT NULL,
-    date TEXT NOT NULL,
-    formulation_id TEXT NOT NULL REFERENCES formulations(id),
-    target_product_id TEXT NOT NULL REFERENCES products(id),
-    batch_volume REAL,                              -- Volume in formulation base unit
-    units_produced REAL NOT NULL CHECK (units_produced > 0),
-    total_batch_cost REAL NOT NULL CHECK (total_batch_cost >= 0),
-    cost_per_unit REAL NOT NULL CHECK (cost_per_unit >= 0),
-    notes TEXT,
-    created_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS production_batch_materials_consumed (
-    id TEXT PRIMARY KEY,
-    batch_id TEXT NOT NULL REFERENCES production_batches(id) ON DELETE CASCADE,
-    material_id TEXT NOT NULL REFERENCES raw_materials(id),
-    quantity_consumed REAL NOT NULL,
-    unit_cost REAL NOT NULL,
-    total_cost REAL NOT NULL
-);
 
 -- 6. Customers, Tickets, and Wallet
 CREATE TABLE IF NOT EXISTS customers (
@@ -315,7 +247,6 @@ CREATE TABLE IF NOT EXISTS purchase_items (
     id TEXT PRIMARY KEY,
     purchase_id TEXT NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
     item_type TEXT NOT NULL CHECK (item_type IN ('RAW_MATERIAL', 'RESALE_PRODUCT')),
-    material_id TEXT REFERENCES raw_materials(id),
     product_id TEXT REFERENCES products(id),
     sku_id TEXT REFERENCES skus(id),
     uom_id TEXT REFERENCES sku_uoms(id),
@@ -332,11 +263,7 @@ CREATE TABLE IF NOT EXISTS purchase_items (
     non_recoverable_tax_total REAL NOT NULL DEFAULT 0,
     line_total_ttc REAL,
     tax_breakdown_json TEXT,
-    CHECK (
-        (item_type = 'RAW_MATERIAL' AND material_id IS NOT NULL)
-        OR (item_type = 'RESALE_PRODUCT' AND product_id IS NOT NULL)
-        OR sku_id IS NOT NULL
-    )
+    CHECK (product_id IS NOT NULL OR sku_id IS NOT NULL)
 );
 
 -- Purchase returns / supplier credit notes (AVF-YYYYMMDD-XXXX). The header
@@ -382,7 +309,6 @@ CREATE TABLE IF NOT EXISTS purchase_return_items (
     return_id TEXT NOT NULL REFERENCES purchase_returns(id) ON DELETE CASCADE,
     purchase_item_id TEXT NOT NULL REFERENCES purchase_items(id),
     item_type TEXT NOT NULL CHECK (item_type IN ('RAW_MATERIAL', 'RESALE_PRODUCT')),
-    material_id TEXT REFERENCES raw_materials(id),
     product_id TEXT REFERENCES products(id),
     sku_id TEXT REFERENCES skus(id),
     uom_id TEXT REFERENCES sku_uoms(id),
@@ -722,7 +648,6 @@ CREATE TABLE IF NOT EXISTS inventory_adjustments (
     id TEXT PRIMARY KEY,
     date TEXT NOT NULL,
     item_type TEXT NOT NULL CHECK (item_type IN ('RAW_MATERIAL', 'PRODUCT')),
-    material_id TEXT REFERENCES raw_materials(id),
     product_id TEXT REFERENCES products(id),
     sku_id TEXT REFERENCES skus(id),
     quantity_delta REAL NOT NULL,
@@ -732,7 +657,7 @@ CREATE TABLE IF NOT EXISTS inventory_adjustments (
     reversed_by TEXT,
     reversal_reason TEXT,
     created_at TEXT NOT NULL,
-    CHECK ((item_type = 'RAW_MATERIAL' AND material_id IS NOT NULL) OR (item_type = 'PRODUCT' AND (product_id IS NOT NULL OR sku_id IS NOT NULL)))
+    CHECK (item_type = 'PRODUCT' AND (product_id IS NOT NULL OR sku_id IS NOT NULL))
 );
 
 -- 12. Accounting & Cashflow Ledger
@@ -758,7 +683,6 @@ CREATE INDEX IF NOT EXISTS idx_sales_session ON sales(session_id);
 CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items(sale_id);
 CREATE INDEX IF NOT EXISTS idx_purchases_supplier ON purchases(supplier_id);
 CREATE INDEX IF NOT EXISTS idx_purchases_date ON purchases(date);
-CREATE INDEX IF NOT EXISTS idx_batches_product ON production_batches(target_product_id);
 CREATE INDEX IF NOT EXISTS idx_register_movements_session ON register_cash_movements(session_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_synced_client_id ON sales(synced_from_client_id) WHERE synced_from_client_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_general_expenses_date ON general_expenses(date);
@@ -1122,6 +1046,7 @@ CREATE TABLE IF NOT EXISTS skus (
     tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
     purchase_tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
     container_type_id TEXT REFERENCES container_types(id) ON DELETE SET NULL,
+    packaging_role TEXT CHECK (packaging_role IS NULL OR packaging_role IN ('BOTTLE', 'CAP', 'LABEL', 'PACKAGING')),
     track_stock INTEGER NOT NULL DEFAULT 1 CHECK (track_stock IN (0, 1)),
     is_sellable INTEGER NOT NULL DEFAULT 1 CHECK (is_sellable IN (0, 1)),
     stock_policy TEXT NOT NULL DEFAULT 'ALLOW_NEGATIVE' CHECK (stock_policy IN ('ALLOW_NEGATIVE', 'BLOCK')),

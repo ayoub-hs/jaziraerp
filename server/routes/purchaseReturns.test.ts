@@ -36,10 +36,14 @@ function seedInventory(): void {
     INSERT INTO suppliers (id, name, phone, address, matricule_fiscal, active, created_at, updated_at)
     VALUES ('sup-ret', 'Fournisseur Retour', '+216 71 000 111', 'Sfax', '1234567A', 1, ?, ?)
   `).run(now, now);
-  db.prepare(`
-    INSERT INTO raw_materials (id, name, category, unit, stock_quantity, low_stock_threshold, latest_purchase_cost, active, created_at, updated_at)
-    VALUES ('mat-ret', 'Matiere Retour', 'Test', 'kg', 100, 0, 5, 1, ?, ?)
-  `).run(now, now);
+  seedSku(db, {
+    skuId: 'mat-ret',
+    productName: 'Matiere Retour',
+    baseUom: 'kg',
+    isSellable: false,
+    stockQty: 100,
+    stockCost: 5
+  });
   seedSku(db, {
     skuId: 'prod-ret',
     productName: 'Produit Retour',
@@ -60,7 +64,7 @@ async function createPurchase(options: { paymentStatus?: 'PAID' | 'CREDIT' } = {
     payment_method: 'CASH',
     cash_paid: options.paymentStatus === 'PAID' ? 833 : 0,
     items: [
-      { item_type: 'RAW_MATERIAL', material_id: 'mat-ret', quantity: 100, unit_cost: 5 },
+      { item_type: 'RESALE_PRODUCT', sku_id: 'mat-ret', quantity: 100, unit_cost: 5 },
       { item_type: 'RESALE_PRODUCT', sku_id: 'prod-ret', quantity: 10, unit_cost: 20 }
     ]
   });
@@ -70,8 +74,8 @@ async function createPurchase(options: { paymentStatus?: 'PAID' | 'CREDIT' } = {
   return { ...res.body, items: detail.body.items };
 }
 
-function findItem(purchase: any, type: string): any {
-  return purchase.items.find((item: any) => item.item_type === type);
+function findItem(purchase: any, skuId: string): any {
+  return purchase.items.find((item: any) => item.sku_id === skuId);
 }
 
 describe('Purchase returns and supplier credit notes', () => {
@@ -83,8 +87,8 @@ describe('Purchase returns and supplier credit notes', () => {
 
   it('creates an AVF return, reverses stock and reduces the supplier debt', async () => {
     const purchase = await createPurchase();
-    const material = findItem(purchase, 'RAW_MATERIAL');
-    const product = findItem(purchase, 'RESALE_PRODUCT');
+    const material = findItem(purchase, 'mat-ret');
+    const product = findItem(purchase, 'prod-ret');
 
     expect(purchase.total_amount).toBe(833);
     expect(purchase.debt_ticket.remaining_amount).toBe(833);
@@ -110,7 +114,7 @@ describe('Purchase returns and supplier credit notes', () => {
     expect(returned.body.supplier_credit_balance).toBe(0);
 
     const db = getDb();
-    expect((db.prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get('mat-ret') as any).stock_quantity).toBe(190);
+    expect(skuStock(db, 'mat-ret')).toBe(190);
     expect(skuStock(db, 'prod-ret')).toBe(18);
     expect((db.prepare('SELECT remaining_amount, status FROM supplier_debt_tickets WHERE purchase_id = ?').get(purchase.id) as any))
       .toMatchObject({ remaining_amount: 725.9, status: 'PARTIALLY_PAID' });
@@ -129,8 +133,8 @@ describe('Purchase returns and supplier credit notes', () => {
 
   it('voids a purchase with a full return, stock reversal and audit', async () => {
     const purchase = await createPurchase();
-    const material = findItem(purchase, 'RAW_MATERIAL');
-    const product = findItem(purchase, 'RESALE_PRODUCT');
+    const material = findItem(purchase, 'mat-ret');
+    const product = findItem(purchase, 'prod-ret');
 
     const voided = await request(app)
       .post(`/api/purchases/${purchase.id}/void`)
@@ -140,8 +144,7 @@ describe('Purchase returns and supplier credit notes', () => {
     expect(voided.body.purchase.void_reason).toBe('Mauvais fournisseur');
     expect(voided.body.return.return_number).toMatch(/^AVF-/);
 
-    const materialAfter: any = getDb().prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get(material.material_id);
-    expect(materialAfter.stock_quantity).toBe(100);
+    expect(skuStock(getDb(), material.sku_id)).toBe(100);
     expect(skuStock(getDb(), product.sku_id)).toBe(10);
 
     const ticket: any = getDb().prepare('SELECT remaining_amount FROM supplier_debt_tickets WHERE purchase_id = ?').get(purchase.id);
@@ -168,7 +171,7 @@ describe('Purchase returns and supplier credit notes', () => {
       date: today,
       payment_status: 'CREDIT',
       supplier_invoice_number: 'INV-DUP-1',
-      items: [{ item_type: 'RAW_MATERIAL', material_id: 'mat-ret', quantity: 1, unit_cost: 5 }]
+      items: [{ item_type: 'RESALE_PRODUCT', sku_id: 'mat-ret', quantity: 1, unit_cost: 5 }]
     };
     const first = await request(app).post('/api/purchases').send(payload);
     expect(first.status).toBe(201);
@@ -179,8 +182,8 @@ describe('Purchase returns and supplier credit notes', () => {
 
   it('lands exactly on the purchase totals after returning everything', async () => {
     const purchase = await createPurchase();
-    const material = findItem(purchase, 'RAW_MATERIAL');
-    const product = findItem(purchase, 'RESALE_PRODUCT');
+    const material = findItem(purchase, 'mat-ret');
+    const product = findItem(purchase, 'prod-ret');
 
     const first = await request(app)
       .post(`/api/purchases/${purchase.id}/returns`)
@@ -213,7 +216,7 @@ describe('Purchase returns and supplier credit notes', () => {
     const db = getDb();
     expect((db.prepare('SELECT remaining_amount, status FROM supplier_debt_tickets WHERE purchase_id = ?').get(purchase.id) as any))
       .toMatchObject({ remaining_amount: 0, status: 'PAID' });
-    expect((db.prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get('mat-ret') as any).stock_quantity).toBe(100);
+    expect(skuStock(db, 'mat-ret')).toBe(100);
     expect(skuStock(db, 'prod-ret')).toBe(10);
 
     const overReturn = await request(app)
@@ -229,7 +232,7 @@ describe('Purchase returns and supplier credit notes', () => {
 
   it('adds a supplier credit balance when the purchase was already paid', async () => {
     const purchase = await createPurchase({ paymentStatus: 'PAID' });
-    const material = findItem(purchase, 'RAW_MATERIAL');
+    const material = findItem(purchase, 'mat-ret');
 
     const returned = await request(app)
       .post(`/api/purchases/${purchase.id}/returns`)
@@ -250,10 +253,10 @@ describe('Purchase returns and supplier credit notes', () => {
 
   it('rejects returns that exceed available stock', async () => {
     const purchase = await createPurchase();
-    const material = findItem(purchase, 'RAW_MATERIAL');
+    const material = findItem(purchase, 'mat-ret');
 
     const db = getDb();
-    db.prepare('UPDATE raw_materials SET stock_quantity = 3 WHERE id = ?').run('mat-ret');
+    db.prepare("UPDATE stock_levels SET qty = 3 WHERE sku_id = 'mat-ret'").run();
 
     const returned = await request(app)
       .post(`/api/purchases/${purchase.id}/returns`)
@@ -264,12 +267,12 @@ describe('Purchase returns and supplier credit notes', () => {
       });
     expect(returned.status).toBe(409);
     expect(returned.body.error).toMatch(/stock insuffisant/i);
-    expect((db.prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get('mat-ret') as any).stock_quantity).toBe(3);
+    expect(skuStock(db, 'mat-ret')).toBe(3);
   });
 
   it('is idempotent for the same client request id', async () => {
     const purchase = await createPurchase();
-    const material = findItem(purchase, 'RAW_MATERIAL');
+    const material = findItem(purchase, 'mat-ret');
     const payload = {
       client_request_id: 'return-idem-1',
       date: businessDateISO(),
@@ -284,13 +287,13 @@ describe('Purchase returns and supplier credit notes', () => {
     expect(second.body.return.id).toBe(first.body.return.id);
 
     const db = getDb();
-    expect((db.prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get('mat-ret') as any).stock_quantity).toBe(195);
+    expect(skuStock(db, 'mat-ret')).toBe(195);
     expect((db.prepare('SELECT COUNT(*) as c FROM purchase_returns').get() as any).c).toBe(1);
   });
 
   it('blocks a return dated in a locked fiscal period', async () => {
     const purchase = await createPurchase();
-    const material = findItem(purchase, 'RAW_MATERIAL');
+    const material = findItem(purchase, 'mat-ret');
     const today = businessDateISO();
     const periodKey = today.slice(0, 7);
 
@@ -312,8 +315,8 @@ describe('Purchase returns and supplier credit notes', () => {
 
   it('nests purchase return VAT into the draft VAT return', async () => {
     const purchase = await createPurchase();
-    const material = findItem(purchase, 'RAW_MATERIAL');
-    const product = findItem(purchase, 'RESALE_PRODUCT');
+    const material = findItem(purchase, 'mat-ret');
+    const product = findItem(purchase, 'prod-ret');
     const today = businessDateISO();
 
     const before = await request(app).get(`/api/reports/vat-return?from=${today}&to=${today}`);
@@ -342,7 +345,7 @@ describe('Purchase returns and supplier credit notes', () => {
 
   it('lists and prints the supplier credit note', async () => {
     const purchase = await createPurchase();
-    const material = findItem(purchase, 'RAW_MATERIAL');
+    const material = findItem(purchase, 'mat-ret');
     const created = await request(app)
       .post(`/api/purchases/${purchase.id}/returns`)
       .send({

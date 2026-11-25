@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { X, Scale, AlertCircle } from 'lucide-react';
-import type { RawMaterial, Product } from '../../types/index.js';
+import type { Product } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 
@@ -8,22 +8,17 @@ interface InventoryAdjustmentModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  materials: RawMaterial[];
   products: Product[];
-  initialType?: 'RAW_MATERIAL' | 'PRODUCT';
 }
 
 export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
-  materials,
-  products,
-  initialType = 'PRODUCT'
+  products
 }) => {
   useModalScanPause(isOpen);
 
-  const [itemType, setItemType] = useState<'RAW_MATERIAL' | 'PRODUCT'>(initialType);
   const [selectedItemId, setSelectedItemId] = useState('');
   const [quantityDelta, setQuantityDelta] = useState('-1');
   const [reason, setReason] = useState('');
@@ -36,43 +31,22 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
     return true;
   }, isOpen);
 
-  React.useEffect(() => {
-    if (isOpen && initialType) {
-      setItemType(initialType);
-    }
-  }, [isOpen, initialType]);
-
   // Set default selected item
   React.useEffect(() => {
-    if (itemType === 'RAW_MATERIAL') {
-      if (materials.length > 0 && (!selectedItemId || !materials.some(m => m.id === selectedItemId))) {
-        setSelectedItemId(materials[0].id);
-      }
-    } else {
-      if (products.length > 0 && (!selectedItemId || !products.some(p => p.id === selectedItemId))) {
-        setSelectedItemId(products[0].id);
-      }
+    if (products.length > 0 && (!selectedItemId || !products.some(p => p.id === selectedItemId))) {
+      setSelectedItemId(products[0].id);
     }
-  }, [itemType, materials, products]);
+  }, [products, selectedItemId]);
 
   // Current item info & projected stock calculation
   const currentItemInfo = useMemo(() => {
-    if (itemType === 'RAW_MATERIAL') {
-      const mat = materials.find(m => m.id === selectedItemId);
-      return {
-        name: mat?.name || '',
-        unit: mat?.unit || '',
-        currentStock: mat?.stock_quantity ?? 0
-      };
-    } else {
-      const prod = products.find(p => p.id === selectedItemId);
-      return {
-        name: prod ? `${prod.name} (${prod.size_label || 'Piece'})` : '',
-        unit: prod?.size_label || 'pcs',
-        currentStock: prod?.stock_quantity ?? 0
-      };
-    }
-  }, [itemType, selectedItemId, materials, products]);
+    const prod = products.find(p => p.id === selectedItemId);
+    return {
+      name: prod ? `${prod.name} (${prod.size_label || 'Piece'})` : '',
+      unit: prod?.size_label || 'pcs',
+      currentStock: prod?.stock_quantity ?? 0
+    };
+  }, [selectedItemId, products]);
 
   const projectedStock = useMemo(() => {
     const delta = parseFloat(quantityDelta) || 0;
@@ -108,7 +82,7 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          item_type: itemType,
+          item_type: 'PRODUCT',
           item_id: selectedItemId,
           quantity_delta: delta,
           reason: finalReason
@@ -165,53 +139,17 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
           )}
 
           <div>
-            <label className="block font-bold text-on-surface-variant mb-1">Type d'article *</label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setItemType('PRODUCT')}
-                className={`py-2 px-3 rounded-xl font-bold border transition-colors ${
-                  itemType === 'PRODUCT'
-                    ? 'border-primary bg-primary/20 text-primary font-black'
-                    : 'border-surface-container-highest/60 text-on-surface-variant hover:bg-surface-container-high'
-                }`}
-              >
-                Produit Fini (Article)
-              </button>
-              <button
-                type="button"
-                onClick={() => setItemType('RAW_MATERIAL')}
-                className={`py-2 px-3 rounded-xl font-bold border transition-colors ${
-                  itemType === 'RAW_MATERIAL'
-                    ? 'border-primary bg-primary/20 text-primary font-black'
-                    : 'border-surface-container-highest/60 text-on-surface-variant hover:bg-surface-container-high'
-                }`}
-              >
-                Matière Première / Emballage
-              </button>
-            </div>
-          </div>
-
-          <div>
             <label className="block font-bold text-on-surface-variant mb-1">Sélectionner l'article *</label>
             <select
               value={selectedItemId}
               onChange={e => setSelectedItemId(e.target.value)}
               className="w-full font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
             >
-              {itemType === 'PRODUCT' ? (
-                products.map(p => (
-                  <option key={p.id} value={p.id} className="bg-surface-container text-on-surface">
-                    {p.name} ({p.size_label || 'Piece'}) — Stock : {p.stock_quantity}
-                  </option>
-                ))
-              ) : (
-                materials.map(m => (
-                  <option key={m.id} value={m.id} className="bg-surface-container text-on-surface">
-                    {m.name} ({m.category || m.type}) — Stock : {m.stock_quantity} {m.unit}
-                  </option>
-                ))
-              )}
+              {products.map(p => (
+                <option key={p.id} value={p.id} className="bg-surface-container text-on-surface">
+                  {p.name} ({p.size_label || 'Piece'}) — Stock : {p.stock_quantity}
+                </option>
+              ))}
             </select>
           </div>
 

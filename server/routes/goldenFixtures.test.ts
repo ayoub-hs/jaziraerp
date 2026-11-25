@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
 import { buildTejDeclarationBatch } from '../services/tejDeclarationService.js';
-import { seedSku } from '../../tests/fixtures/catalogV2.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -43,10 +43,15 @@ function seedPurchaseFixtures(): void {
     INSERT INTO suppliers (id, name, active, created_at, updated_at)
     VALUES ('sup-golden', 'Fournisseur Golden', 1, ?, ?)
   `).run(now, now);
-  db.prepare(`
-    INSERT INTO raw_materials (id, name, category, unit, stock_quantity, low_stock_threshold, latest_purchase_cost, active, created_at, updated_at)
-    VALUES ('mat-golden', 'Matiere Golden', 'Test', 'kg', 100, 0, 5, 1, ?, ?)
-  `).run(now, now);
+  seedSku(db, {
+    skuId: 'mat-golden',
+    productName: 'Matiere Golden',
+    baseUom: 'kg',
+    isSellable: false,
+    stockRole: 'RAW_MATERIAL',
+    stockQty: 100,
+    stockCost: 5
+  });
   db.prepare(`
     INSERT INTO tax_components (
       id, code, label, kind, calc_type, rate, fixed_amount, base,
@@ -90,7 +95,7 @@ async function createPurchaseAndReturn(): Promise<any> {
     date: DAY,
     payment_status: 'CREDIT',
     cash_paid: 0,
-    items: [{ item_type: 'RAW_MATERIAL', material_id: 'mat-golden', quantity: 100, unit_cost: 5 }]
+    items: [{ item_type: 'RESALE_PRODUCT', sku_id: 'mat-golden', quantity: 100, unit_cost: 5 }]
   });
   expect(purchase.status).toBe(201);
   const detail = await request(app).get(`/api/purchases/${purchase.body.id}`);

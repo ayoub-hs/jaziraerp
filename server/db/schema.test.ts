@@ -29,10 +29,6 @@ describe('SQLite Database Schema & Integrity', () => {
 
     const expectedTables = [
       'settings',
-      'raw_materials',
-      'material_price_history',
-      'formulations',
-      'formulation_items',
       'products',
       'skus',
       'product_options',
@@ -51,8 +47,6 @@ describe('SQLite Database Schema & Integrity', () => {
       'boms',
       'bom_lines',
       'production_orders',
-      'production_batches',
-      'production_batch_materials_consumed',
       'customers',
       'customer_debt_tickets',
       'customer_payments',
@@ -204,7 +198,7 @@ describe('SQLite Database Schema & Integrity', () => {
       }).toThrow(/CHECK constraint failed/);
     });
 
-    it('enforces purchase_items item_type and foreign key consistency', () => {
+    it('enforces purchase_items SKU consistency', () => {
       db.prepare(`
         INSERT INTO suppliers (id, name, created_at, updated_at)
         VALUES ('sup-pi', 'Supplier PI', '2026-09-07', '2026-09-07')
@@ -214,25 +208,27 @@ describe('SQLite Database Schema & Integrity', () => {
         VALUES ('po-pi', 'PO-PI', 'sup-pi', '2026-09-07', 100, 'PAID', '2026-09-07')
       `).run();
       db.prepare(`
-        INSERT INTO raw_materials (id, name, category, unit, created_at, updated_at)
-        VALUES ('mat-pi', 'Surfactant', 'surfactant', 'kg', '2026-09-07', '2026-09-07')
+        INSERT INTO products (id, name, created_at, updated_at)
+        VALUES ('pr-pi', 'Product PI', '2026-09-07', '2026-09-07')
+      `).run();
+      db.prepare(`
+        INSERT INTO skus (id, product_id, code, name, created_at, updated_at)
+        VALUES ('sku-pi', 'pr-pi', 'SKU-PI', 'Product PI', '2026-09-07', '2026-09-07')
       `).run();
 
-      // RAW_MATERIAL without material_id must fail
       expect(() => {
         db.prepare(`
-          INSERT INTO purchase_items (id, purchase_id, item_type, material_id, product_id, quantity, unit_cost, total_cost)
-          VALUES ('pi-bad', 'po-pi', 'RAW_MATERIAL', NULL, NULL, 10, 5, 50)
+          INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
+          VALUES ('pi-bad', 'po-pi', 'RESALE_PRODUCT', NULL, 10, 5, 50)
         `).run();
       }).toThrow(/CHECK constraint failed/);
 
-      // RAW_MATERIAL with material_id succeeds
       db.prepare(`
-        INSERT INTO purchase_items (id, purchase_id, item_type, material_id, product_id, quantity, unit_cost, total_cost)
-        VALUES ('pi-good', 'po-pi', 'RAW_MATERIAL', 'mat-pi', NULL, 10, 5, 50)
+        INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
+        VALUES ('pi-good', 'po-pi', 'RESALE_PRODUCT', 'sku-pi', 10, 5, 50)
       `).run();
       const pi: any = db.prepare('SELECT * FROM purchase_items WHERE id = ?').get('pi-good');
-      expect(pi.material_id).toBe('mat-pi');
+      expect(pi.sku_id).toBe('sku-pi');
     });
 
     it('enforces sale_items is_quick_add or product_id requirement', () => {
@@ -258,41 +254,44 @@ describe('SQLite Database Schema & Integrity', () => {
       expect(si.is_quick_add).toBe(1);
     });
 
-    it('enforces inventory_adjustments item_type and foreign key consistency', () => {
+    it('enforces inventory_adjustments SKU consistency', () => {
       db.prepare(`
-        INSERT INTO raw_materials (id, name, category, unit, created_at, updated_at)
-        VALUES ('mat-adj', 'Dye', 'dye', 'kg', '2026-09-07', '2026-09-07')
+        INSERT INTO products (id, name, created_at, updated_at)
+        VALUES ('pr-adj', 'Product Adj', '2026-09-07', '2026-09-07')
+      `).run();
+      db.prepare(`
+        INSERT INTO skus (id, product_id, code, name, created_at, updated_at)
+        VALUES ('sku-adj', 'pr-adj', 'SKU-ADJ', 'Product Adj', '2026-09-07', '2026-09-07')
       `).run();
 
-      // RAW_MATERIAL without material_id must fail
       expect(() => {
         db.prepare(`
-          INSERT INTO inventory_adjustments (id, date, item_type, material_id, product_id, quantity_delta, reason, created_at)
-          VALUES ('adj-bad', '2026-09-07', 'RAW_MATERIAL', NULL, NULL, 5, 'Audit count', '2026-09-07')
+          INSERT INTO inventory_adjustments (id, date, item_type, quantity_delta, reason, created_at)
+          VALUES ('adj-bad', '2026-09-07', 'PRODUCT', 5, 'Audit count', '2026-09-07')
         `).run();
       }).toThrow(/CHECK constraint failed/);
 
-      // RAW_MATERIAL with material_id succeeds
       db.prepare(`
-        INSERT INTO inventory_adjustments (id, date, item_type, material_id, product_id, quantity_delta, reason, created_at)
-        VALUES ('adj-good', '2026-09-07', 'RAW_MATERIAL', 'mat-adj', NULL, 5, 'Audit count', '2026-09-07')
+        INSERT INTO inventory_adjustments (id, date, item_type, sku_id, quantity_delta, reason, created_at)
+        VALUES ('adj-good', '2026-09-07', 'PRODUCT', 'sku-adj', 5, 'Audit count', '2026-09-07')
       `).run();
       const adj: any = db.prepare('SELECT * FROM inventory_adjustments WHERE id = ?').get('adj-good');
-      expect(adj.material_id).toBe('mat-adj');
+      expect(adj.sku_id).toBe('sku-adj');
     });
 
-    it('enforces raw_materials latest_purchase_cost >= 0 and low_stock_threshold >= 0', () => {
+    it('validates the SKU packaging role', () => {
+      db.prepare(`
+        INSERT INTO products (id, name, created_at, updated_at)
+        VALUES ('pr-pkg-role', 'Pkg role', '2026-09-07', '2026-09-07')
+      `).run();
+      db.prepare(`
+        INSERT INTO skus (id, product_id, code, name, packaging_role, created_at, updated_at)
+        VALUES ('sku-pkg-role', 'pr-pkg-role', 'SKU-PKG-ROLE', 'Pkg role', 'BOTTLE', '2026-09-07', '2026-09-07')
+      `).run();
       expect(() => {
         db.prepare(`
-          INSERT INTO raw_materials (id, name, category, unit, latest_purchase_cost, created_at, updated_at)
-          VALUES ('rm-neg-cost', 'Mat', 'cat', 'kg', -1, '2026-09-07', '2026-09-07')
-        `).run();
-      }).toThrow(/CHECK constraint failed/);
-
-      expect(() => {
-        db.prepare(`
-          INSERT INTO raw_materials (id, name, category, unit, low_stock_threshold, created_at, updated_at)
-          VALUES ('rm-neg-thresh', 'Mat', 'cat', 'kg', -1, '2026-09-07', '2026-09-07')
+          INSERT INTO skus (id, product_id, code, name, packaging_role, created_at, updated_at)
+          VALUES ('sku-pkg-bad', 'pr-pkg-role', 'SKU-PKG-BAD', 'Pkg bad', 'INVALID', '2026-09-07', '2026-09-07')
         `).run();
       }).toThrow(/CHECK constraint failed/);
     });
@@ -404,8 +403,12 @@ describe('SQLite Database Schema & Integrity', () => {
         VALUES ('s-po-chk', 'Supplier PO', '2026-09-07', '2026-09-07')
       `).run();
       db.prepare(`
-        INSERT INTO raw_materials (id, name, category, unit, created_at, updated_at)
-        VALUES ('m-po-chk', 'Material', 'cat', 'kg', '2026-09-07', '2026-09-07')
+        INSERT INTO products (id, name, created_at, updated_at)
+        VALUES ('pr-po-chk', 'Product PO', '2026-09-07', '2026-09-07')
+      `).run();
+      db.prepare(`
+        INSERT INTO skus (id, product_id, code, name, created_at, updated_at)
+        VALUES ('sku-po-chk', 'pr-po-chk', 'SKU-PO-CHK', 'Product PO', '2026-09-07', '2026-09-07')
       `).run();
 
       expect(() => {
@@ -422,15 +425,15 @@ describe('SQLite Database Schema & Integrity', () => {
 
       expect(() => {
         db.prepare(`
-          INSERT INTO purchase_items (id, purchase_id, item_type, material_id, quantity, unit_cost, total_cost)
-          VALUES ('pi-neg-q', 'po-ok', 'RAW_MATERIAL', 'm-po-chk', 0, 10, 0)
+          INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
+          VALUES ('pi-neg-q', 'po-ok', 'RESALE_PRODUCT', 'sku-po-chk', 0, 10, 0)
         `).run();
       }).toThrow(/CHECK constraint failed/);
 
       expect(() => {
         db.prepare(`
-          INSERT INTO purchase_items (id, purchase_id, item_type, material_id, quantity, unit_cost, total_cost)
-          VALUES ('pi-neg-c', 'po-ok', 'RAW_MATERIAL', 'm-po-chk', 1, -1, -1)
+          INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
+          VALUES ('pi-neg-c', 'po-ok', 'RESALE_PRODUCT', 'sku-po-chk', 1, -1, -1)
         `).run();
       }).toThrow(/CHECK constraint failed/);
     });

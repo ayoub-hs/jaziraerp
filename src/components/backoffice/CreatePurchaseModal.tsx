@@ -13,7 +13,7 @@ import {
   CreditCard,
   Layers
 } from 'lucide-react';
-import type { Supplier, RawMaterial, Product, TaxProfile } from '../../types/index.js';
+import type { Supplier, Product, TaxProfile } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { DateInput } from '../shared/DateInput.js';
 import { NumericInput } from '../shared/NumericInput.js';
@@ -24,7 +24,6 @@ import { isModuleEnabled } from '../../services/modules.js';
 
 export interface PurchaseLineItem {
   id: string;
-  item_type: 'RAW_MATERIAL' | 'RESALE_PRODUCT';
   item_id: string;
   quantity: number;
   unit_cost: number;
@@ -37,7 +36,6 @@ interface CreatePurchaseModalProps {
   onClose: () => void;
   onSuccess: () => void;
   suppliers: Supplier[];
-  materials: RawMaterial[];
   products: Product[];
   initialSupplierId?: string | null;
 }
@@ -47,7 +45,6 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   onClose,
   onSuccess,
   suppliers,
-  materials,
   products,
   initialSupplierId
 }) => {
@@ -79,7 +76,6 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   const [items, setItems] = useState<PurchaseLineItem[]>([
     {
       id: '1',
-      item_type: 'RAW_MATERIAL',
       item_id: '',
       quantity: 1,
       unit_cost: 0,
@@ -133,19 +129,18 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       setTransferBank('BIAT');
 
       // Default first row
-      const firstMat = materials.length > 0 ? materials[0] : null;
+      const firstProduct = products.length > 0 ? products[0] : null;
       setItems([
         {
           id: Math.random().toString(),
-          item_type: 'RAW_MATERIAL',
-          item_id: firstMat ? firstMat.id : '',
+          item_id: firstProduct ? firstProduct.id : '',
           quantity: 1,
-          unit_cost: firstMat ? (firstMat.latest_purchase_cost || 0) : 0,
+          unit_cost: firstProduct ? (firstProduct.cost_reference || 0) : 0,
           tax_profile_id: ''
         }
       ]);
     }
-  }, [isOpen, initialSupplierId, suppliers, materials]);
+  }, [isOpen, initialSupplierId, suppliers, products]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -211,10 +206,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       const explicit = taxProfiles.find(profile => profile.id === item.tax_profile_id);
       if (explicit) return explicit;
     }
-    const master =
-      item.item_type === 'RAW_MATERIAL'
-        ? materials.find(material => material.id === item.item_id)
-        : products.find(product => product.id === item.item_id);
+    const master = products.find(product => product.id === item.item_id);
     const masterProfileId = master?.purchase_tax_profile_id;
     if (masterProfileId) {
       const masterProfile = taxProfiles.find(profile => profile.id === masterProfileId);
@@ -264,7 +256,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       other,
       total: roundMoney(subtotal + tva + other)
     };
-  }, [items, purchaseDate, taxProfileId, taxProfiles, materials, products]);
+  }, [items, purchaseDate, taxProfileId, taxProfiles, products]);
 
   const totalAmount = purchaseTax.total;
 
@@ -327,15 +319,14 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   if (!isOpen) return null;
 
   const handleAddItem = () => {
-    const firstMat = materials.length > 0 ? materials[0] : null;
+    const firstProduct = products.length > 0 ? products[0] : null;
     setItems(prev => [
       ...prev,
       {
         id: Math.random().toString(),
-        item_type: 'RAW_MATERIAL',
-        item_id: firstMat ? firstMat.id : '',
+        item_id: firstProduct ? firstProduct.id : '',
         quantity: 1,
-        unit_cost: firstMat ? (firstMat.latest_purchase_cost || 0) : 0,
+        unit_cost: firstProduct ? (firstProduct.cost_reference || 0) : 0,
         tax_profile_id: ''
       }
     ]);
@@ -346,45 +337,13 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
     setItems(prev => prev.filter(item => item.id !== id));
   };
 
-  const handleItemTypeChange = (id: string, newType: 'RAW_MATERIAL' | 'RESALE_PRODUCT') => {
-    setItems(prev => prev.map(item => {
-      if (item.id !== id) return item;
-      if (newType === 'RAW_MATERIAL') {
-        const mat = materials[0];
-        return {
-          ...item,
-          item_type: 'RAW_MATERIAL',
-          item_id: mat ? mat.id : '',
-          unit_cost: mat ? (mat.latest_purchase_cost || 0) : 0,
-          tax_profile_id: ''
-        };
-      } else {
-        const prod = products[0];
-        return {
-          ...item,
-          item_type: 'RESALE_PRODUCT',
-          item_id: prod ? prod.id : '',
-          unit_cost: prod ? (prod.cost_reference || 0) : 0,
-          tax_profile_id: ''
-        };
-      }
-    }));
-  };
-
   const handleItemSelect = (id: string, selectedItemId: string) => {
     setItems(prev => prev.map(item => {
       if (item.id !== id) return item;
       let defaultCost = item.unit_cost;
-      if (item.item_type === 'RAW_MATERIAL') {
-        const found = materials.find(m => m.id === selectedItemId);
-        if (found && (found.latest_purchase_cost || 0) > 0) {
-          defaultCost = found.latest_purchase_cost || 0;
-        }
-      } else {
-        const found = products.find(p => p.id === selectedItemId);
-        if (found && (found.cost_reference || 0) > 0) {
-          defaultCost = found.cost_reference || 0;
-        }
+      const found = products.find(p => p.id === selectedItemId);
+      if (found && (found.cost_reference || 0) > 0) {
+        defaultCost = found.cost_reference || 0;
       }
       return {
         ...item,
@@ -468,9 +427,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         transfer_reference: Number(transferPaid) > 0 ? transferReference.trim() || undefined : undefined,
         transfer_bank: Number(transferPaid) > 0 ? transferBank.trim() || undefined : undefined,
         items: items.map(it => ({
-          item_type: it.item_type,
-          material_id: it.item_type === 'RAW_MATERIAL' ? it.item_id : null,
-          product_id: it.item_type === 'RESALE_PRODUCT' ? it.item_id : null,
+          sku_id: it.item_id,
           quantity: Number(it.quantity),
           unit_cost: Number(it.unit_cost),
           tax_profile_id: it.tax_profile_id || undefined
@@ -730,7 +687,6 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                 <table className="w-full text-left border-collapse">
                   <thead className="bg-surface-container-high border-b border-surface-container-highest/60 text-on-surface-variant font-bold text-pos-caption uppercase sticky top-0">
                     <tr>
-                      <th className="py-2.5 px-3 w-36">Type</th>
                       <th className="py-2.5 px-3">Article / Matière</th>
                       <th className="py-2.5 px-3 w-24 text-right">Quantité</th>
                       <th className="py-2.5 px-3 w-28 text-right">Coût Unit. (DT)</th>
@@ -744,45 +700,19 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
 
                       return (
                         <tr key={item.id} className="hover:bg-surface-container-high/50 transition-colors">
-                          <td className="p-2 pl-3">
-                            <select
-                              value={item.item_type}
-                              onChange={e => handleItemTypeChange(item.id, e.target.value as any)}
-                              className="w-full px-2 py-1.5 border border-surface-container-highest/60 rounded-lg text-xs font-semibold text-on-surface bg-surface-container-high"
-                            >
-                              <option value="RAW_MATERIAL">Matière Première</option>
-                              <option value="RESALE_PRODUCT">Produit Revente</option>
-                            </select>
-                          </td>
-
                           <td className="p-2">
-                            {item.item_type === 'RAW_MATERIAL' ? (
-                              <select
-                                value={item.item_id}
-                                onChange={e => handleItemSelect(item.id, e.target.value)}
-                                className="w-full px-2 py-1.5 border border-surface-container-highest/60 rounded-lg text-xs font-medium text-on-surface bg-surface-container-high"
-                              >
-                                <option value="">-- Choisir une Matière --</option>
-                                {materials.map(m => (
-                                  <option key={m.id} value={m.id}>
-                                    {m.name} ({m.category}) — stock: {m.stock_quantity} {m.unit}
-                                  </option>
-                                ))}
-                              </select>
-                            ) : (
-                              <select
-                                value={item.item_id}
-                                onChange={e => handleItemSelect(item.id, e.target.value)}
-                                className="w-full px-2 py-1.5 border border-surface-container-highest/60 rounded-lg text-xs font-medium text-on-surface bg-surface-container-high"
-                              >
-                                <option value="">-- Choisir un Produit Revente --</option>
-                                {products.map(p => (
-                                  <option key={p.id} value={p.id}>
-                                    {p.name} {p.size_label ? `(${p.size_label})` : ''} — stock: {p.stock_quantity}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
+                            <select
+                              value={item.item_id}
+                              onChange={e => handleItemSelect(item.id, e.target.value)}
+                              className="w-full px-2 py-1.5 border border-surface-container-highest/60 rounded-lg text-xs font-medium text-on-surface bg-surface-container-high"
+                            >
+                              <option value="">-- Choisir un article --</option>
+                              {products.map(p => (
+                                <option key={p.id} value={p.id}>
+                                  {p.name} {p.size_label ? `(${p.size_label})` : ''} — stock: {p.stock_quantity}
+                                </option>
+                              ))}
+                            </select>
                             <select
                               aria-label={`Profil fiscal de la ligne ${itemIndex + 1}`}
                               value={item.tax_profile_id || ''}

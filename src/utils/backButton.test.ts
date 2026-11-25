@@ -196,14 +196,10 @@ describe('Step 4: Android Hardware Back Button Handling', () => {
       'src/components/backoffice/ConfirmDeleteModal.tsx',
       'src/components/backoffice/CreateContainerModal.tsx',
       'src/components/backoffice/CreateExpenseModal.tsx',
-      'src/components/backoffice/CreateFormulationModal.tsx',
-      'src/components/backoffice/CreateMaterialModal.tsx',
-      'src/components/backoffice/CreateProductModal.tsx',
       'src/components/backoffice/CreatePurchaseModal.tsx',
       'src/components/backoffice/CreateSupplierModal.tsx',
       'src/components/backoffice/CustomerStatementModal.tsx',
       'src/components/backoffice/ManageCategoriesModal.tsx',
-      'src/components/backoffice/MaterialPriceHistoryModal.tsx',
       'src/components/backoffice/PurchaseDetailModal.tsx',
     ];
 

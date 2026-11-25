@@ -24,10 +24,15 @@ async function seed(): Promise<Seed> {
   const cust = await request(app).post('/api/customers').send({ name: 'Idem Customer', type: 'RETAIL' });
   const sess = await request(app).post('/api/register/open').send({ counter_name: 'Idem Counter', opening_cash: 100 });
   const sup = await request(app).post('/api/suppliers').send({ name: 'Idem Supplier' });
-  getDb().prepare(`
-    INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
-    VALUES ('mat-idem', 'Idem Material', 'Surfactant', 'kg', 10, 0, ?, ?)
-  `).run(new Date().toISOString(), new Date().toISOString());
+  seedSku(getDb(), {
+    skuId: 'mat-idem',
+    productName: 'Idem Material',
+    baseUom: 'kg',
+    isSellable: false,
+    stockRole: 'RAW_MATERIAL',
+    stockQty: 10,
+    stockCost: 0
+  });
   return {
     familyId: '',
     productId: 'sku-idem-product',
@@ -152,7 +157,7 @@ describe('Online financial request idempotency', () => {
 
     const purchase = await request(app).post('/api/purchases').send({
       supplier_id: s.supplierId,
-      items: [{ item_type: 'RAW_MATERIAL', material_id: s.materialId, quantity: 1, unit_cost: 20 }],
+      items: [{ item_type: 'RESALE_PRODUCT', sku_id: s.materialId, quantity: 1, unit_cost: 20 }],
       payment_status: 'CREDIT'
     });
     expect(purchase.status).toBe(201);

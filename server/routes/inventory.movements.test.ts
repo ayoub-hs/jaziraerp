@@ -16,10 +16,15 @@ async function seedCatalog() {
     stockQty: 100,
     stockCost: 5
   });
-  getDb().prepare(`
-    INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
-    VALUES ('mat-inv-product', 'M', 'surfactant', 'kg', 50, 5, '2026-01-01', '2026-01-01')
-  `).run();
+  seedSku(getDb(), {
+    skuId: 'mat-inv-product',
+    productName: 'M',
+    baseUom: 'kg',
+    isSellable: false,
+    stockRole: 'RAW_MATERIAL',
+    stockQty: 50,
+    stockCost: 5
+  });
   const sup = await request(app).post('/api/suppliers').send({ name: 'S' });
   const session = await request(app).post('/api/register/open').send({ counter_name: 'Countertop', opening_cash: 0 });
   return {
@@ -57,7 +62,7 @@ describe('Stock movement ledger and bounds (Phase 5)', () => {
       payment_method: 'CASH',
       items: [
         { item_type: 'RESALE_PRODUCT', sku_id: productId, quantity: 10, unit_cost: 6 },
-        { item_type: 'RAW_MATERIAL', material_id: materialId, quantity: 20, unit_cost: 5 }
+        { item_type: 'RESALE_PRODUCT', sku_id: materialId, quantity: 20, unit_cost: 5 }
       ]
     });
     expect(purchase.status).toBe(201);
@@ -83,8 +88,8 @@ describe('Stock movement ledger and bounds (Phase 5)', () => {
     const materialRows = rows.filter(r => r.item_id === materialId);
     expect(materialRows.find(r => r.source === 'PURCHASE').quantity_delta).toBe(20);
 
-    // Purchase of the material must be visible even though no adjustment row exists.
-    expect(materialRows.some(r => r.source === 'ADJUSTMENT')).toBe(false);
+    // The opening balance is visible as an adjustment, and the purchase is a separate move.
+    expect(materialRows.some(r => r.source === 'ADJUSTMENT')).toBe(true);
   });
 
   it('K-01 filters by item and source', async () => {

@@ -119,10 +119,10 @@ Still legacy:
 
 ## Full-suite gate
 
-**GREEN.** Latest full run: **1478 passed / 1478 tests; 521 passed / 521 suites, 0 failed files**.
+**GREEN.** Latest full run after the materials purge: **1456 passed / 1456 tests; 509 passed / 509 suites, 0 failed files**.
 Tag: `inventory-v2-green`.
 
-No tests were skipped, disabled or deleted.
+No tests were skipped or disabled. Obsolete component tests for deleted legacy screens were removed with those screens; the replacement v2 API/UI coverage remains.
 
 What moved to v2 for this gate:
 - Sales, refunds, purchase receipts/returns, supplier debt and stock movement journal all write `skus` + `stock_moves`.
@@ -143,11 +143,21 @@ What moved to v2 for this gate:
 - Dead route files `server/routes/products.ts`, `materials.ts`, `production.ts` were deleted; `recordMaterialPriceHistory` moved to a service.
 - Legacy product/family/pack-size migration code was removed from `server/db/index.ts`; hardware receipt loading reads SKU/UoM snapshots.
 
+## Final materials purge
+
+- Dropped `raw_materials`, `formulations`, `formulation_items`, `material_price_history`, `production_batches`, `production_batch_materials_consumed` and `product_packaging_items`.
+- Purchases, purchase returns, inventory adjustments, stock valuation, negative-stock report, category counts and tax profile usage now use SKUs only.
+- Raw materials are products with `stock_role = 'RAW_MATERIAL'` and `is_sellable = 0`; stock lives in the same `stock_moves` / `stock_levels` ledger.
+- Recipes are versioned `boms` / `bom_lines`; packaging is a normal BOM component and `skus.packaging_role` is optional metadata.
+- Seeders create 44 finished/resale products plus 9 raw-material SKUs and BOMs; both are idempotent.
+- Deleted unmounted legacy screens and their obsolete tests: `CatalogTab`, `MaterialsTab`, `ProductionTab`, `CreateProductModal`, `BatchCostBackfillModal`, `CreateFormulationModal`, `CreateMaterialModal`, `MaterialPriceHistoryModal`.
+- `CreatePurchaseModal`, `OrdersTab`, `InventoryAdjustmentModal` now submit/read `sku_id`; the back-office loads v2 catalogue data.
+- `tests/invariants.ts` is now a v2 ledger/BOM randomized harness; `npm run test:invariants` passes 5 seeds × 120 steps.
+
 ## Remaining migration debt (tracked, not part of the green gate)
 
-- `raw_materials`, `formulations`, `formulation_items`, `material_price_history` and the legacy production-batch tables still exist for the manufacturing material/recipe screens; the v2 path is SKU + BOM with `stock_role = 'RAW_MATERIAL'`.
-- `ORDERS`, `SUPPLIERS`, `ACCOUNTING` and `REPORTS` back-office tabs still consume legacy-shaped props (fed from v2 data) and should be rewritten as native SKU views.
-- Dead legacy components (`CatalogTab`, `MaterialsTab`, `ProductionTab`, `CreateProductModal`, `BatchCostBackfillModal`) remain in the tree with their tests; they are no longer mounted.
+- `ORDERS`, `SUPPLIERS`, `ACCOUNTING` and `REPORTS` tabs still accept legacy-shaped props at their boundary, although those props are now built from v2 catalogue/SKU data.
+- The legacy POS components (`DesktopPos`, `MobileRegister`) and their tests remain compiled even though the root route renders `PosV2`; they are not mounted.
 - No release installer/manual; this is an application migration gate, not a production-readiness claim.
 
 

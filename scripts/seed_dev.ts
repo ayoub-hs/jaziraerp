@@ -312,37 +312,56 @@ export function seedDevDatabase(targetDbPath?: string) {
       updated_at = excluded.updated_at
   `).run(yesterday, yesterday, now);
 
-  // Raw Materials
-  db.prepare(`
-    INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_supplier_id, latest_purchase_cost, low_stock_threshold, active, created_at, updated_at)
-    VALUES 
-      ('mat-1', 'Tensioactif SLES 70% Sulfat', 'surfactant', 'kg', 450.0, 'sup-2', 3.800, 50.0, 1, ?, ?),
-      ('mat-2', 'Parfum Citron Concentré Huileux', 'fragrance', 'L', 28.0, 'sup-2', 42.000, 5.0, 1, ?, ?),
-      ('mat-3', 'Flacon PEHD Blanc 1L avec Poignée', 'bottle', 'pcs', 1200.0, 'sup-1', 0.450, 200.0, 1, ?, ?),
-      ('mat-4', 'Bouchon Sécurité Enfant 28mm Rouge', 'cap', 'pcs', 2500.0, 'sup-1', 0.080, 500.0, 1, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET
-      name = excluded.name,
-      category = excluded.category,
-      unit = excluded.unit,
-      stock_quantity = excluded.stock_quantity,
-      latest_supplier_id = excluded.latest_supplier_id,
-      latest_purchase_cost = excluded.latest_purchase_cost,
-      low_stock_threshold = excluded.low_stock_threshold,
-      active = 1,
-      updated_at = excluded.updated_at
-  `).run(now, now, now, now, now, now, now, now);
+  // Raw-material SKUs
+  const materials = [
+    { id: 'mat-1', name: 'Tensioactif SLES 70% Sulfat', unit: 'kg', stock: 450, cost: 3.8, low: 50 },
+    { id: 'mat-2', name: 'Parfum Citron Concentré Huileux', unit: 'L', stock: 28, cost: 42, low: 5 },
+    { id: 'mat-3', name: 'Flacon PEHD Blanc 1L avec Poignée', unit: 'pc', stock: 1200, cost: 0.45, low: 200 },
+    { id: 'mat-4', name: 'Bouchon Sécurité Enfant 28mm Rouge', unit: 'pc', stock: 2500, cost: 0.08, low: 500 }
+  ];
+  for (const material of materials) {
+    db.prepare(`
+      INSERT INTO products (id, name, item_type, stock_role, active, created_at, updated_at)
+      VALUES (?, ?, 'SIMPLE', 'RAW_MATERIAL', 1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET name = excluded.name, stock_role = 'RAW_MATERIAL', active = 1, updated_at = excluded.updated_at
+    `).run(material.id, material.name, now, now);
+    db.prepare(`
+      INSERT INTO skus (
+        id, product_id, code, name, variant_key, base_uom, quantity_precision,
+        track_stock, is_sellable, stock_policy, track_lots, min_stock,
+        retail_price, wholesale_price, cost_reference, active, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, 'default', ?, 3, 1, 0, 'ALLOW_NEGATIVE', 0, ?, 0, 0, ?, 1, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET name = excluded.name, base_uom = excluded.base_uom, min_stock = excluded.min_stock, cost_reference = excluded.cost_reference, active = 1, updated_at = excluded.updated_at
+    `).run(material.id, material.id, `SKU-${material.id}`, material.name, material.unit, material.low, material.cost, now, now);
+    db.prepare(`
+      INSERT INTO sku_uoms (id, sku_id, uom, factor_to_base, use_for_purchase, use_for_sale, created_at)
+      VALUES (?, ?, ?, 1, 1, 0, ?)
+      ON CONFLICT(id) DO UPDATE SET factor_to_base = 1
+    `).run(`uom-base-${material.id}`, material.id, material.unit, now);
+    if (material.stock > 0) {
+      recordStockMove(db, {
+        skuId: material.id, qtyBase: material.stock, unitCost: material.cost,
+        moveType: 'OPENING', idempotencyKey: `seed-dev:opening:${material.id}`
+      });
+    }
+  }
 
-  // Formulations
   db.prepare(`
-    INSERT INTO formulations (id, name, notes, base_yield_quantity, base_yield_unit, created_at, updated_at)
-    VALUES ('form-1', 'Formule Liquide Vaisselle Standard 1000L', 'Recette certifiée pH neutre', 1000.0, 'L', ?, ?)
-    ON CONFLICT(id) DO UPDATE SET
-      name = excluded.name,
-      notes = excluded.notes,
-      base_yield_quantity = excluded.base_yield_quantity,
-      base_yield_unit = excluded.base_yield_unit,
-      updated_at = excluded.updated_at
+    INSERT INTO boms (id, output_sku_id, output_qty, version, active, created_at, updated_at)
+    VALUES ('bom-prod-05', 'prod-05', 1, 1, 1, ?, ?)
+    ON CONFLICT(id) DO NOTHING
   `).run(now, now);
+  for (const line of [
+    { id: 'mat-1', qty: 0.1 },
+    { id: 'mat-3', qty: 1 },
+    { id: 'mat-4', qty: 1 }
+  ]) {
+    db.prepare(`
+      INSERT INTO bom_lines (id, bom_id, component_sku_id, qty_base, loss_pct)
+      VALUES (?, 'bom-prod-05', ?, ?, 0)
+      ON CONFLICT(id) DO NOTHING
+    `).run(`bl-prod-05-${line.id}`, line.id, line.qty);
+  }
 
   // Register Sessions (Closed session from yesterday, and 1 open session)
   db.prepare(`

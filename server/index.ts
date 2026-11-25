@@ -5,7 +5,6 @@ import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { getDb } from './db/index.js';
 import { cleanupExpiredSessions } from './services/sessionService.js';
-import { formulationsRouter } from './routes/formulations.js';
 import { productionV2Router } from './routes/productionV2.js';
 import { customersRouter } from './routes/customers.js';
 import { suppliersRouter, purchasesRouter } from './routes/suppliers.js';
@@ -128,7 +127,6 @@ app.use('/api-docs', swaggerRouter);
 // Routes
 app.use('/api/auth', authRouter);
 app.use('/api/backups', backupRouter);
-app.use('/api/formulations', requireModule('manufacturing'), requireAdmin, formulationsRouter);
 app.use('/api/production', requireModule('manufacturing'), requireAdmin, productionV2Router);
 app.use('/api/customers', customersRouter);
 app.use('/api/suppliers', requireAdmin, suppliersRouter);

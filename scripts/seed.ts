@@ -113,19 +113,42 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
     ];
     for (const m of rawMaterials) {
       db.prepare(`
-        INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_supplier_id, latest_purchase_cost, low_stock_threshold, active, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        INSERT INTO products (id, name, category_id, item_type, stock_role, active, created_at, updated_at)
+        VALUES (?, ?, NULL, 'SIMPLE', 'RAW_MATERIAL', 1, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           name = excluded.name,
-          category = excluded.category,
-          unit = excluded.unit,
-          stock_quantity = excluded.stock_quantity,
-          latest_supplier_id = excluded.latest_supplier_id,
-          latest_purchase_cost = excluded.latest_purchase_cost,
-          low_stock_threshold = excluded.low_stock_threshold,
+          stock_role = 'RAW_MATERIAL',
           active = 1,
           updated_at = excluded.updated_at
-      `).run(m.id, m.name, m.cat, m.unit, m.stock, m.sup, m.cost, m.low, now, now);
+      `).run(m.id, m.name, now, now);
+      db.prepare(`
+        INSERT INTO skus (
+          id, product_id, code, name, variant_label, variant_key, base_uom,
+          quantity_precision, track_stock, is_sellable, stock_policy, track_lots,
+          min_stock, retail_price, wholesale_price, cost_reference, active, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, NULL, 'default', ?, 3, 1, 0, 'ALLOW_NEGATIVE', 0, ?, 0, 0, ?, 1, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          name = excluded.name,
+          base_uom = excluded.base_uom,
+          min_stock = excluded.min_stock,
+          cost_reference = excluded.cost_reference,
+          active = 1,
+          updated_at = excluded.updated_at
+      `).run(m.id, m.id, `SKU-${m.id}`, m.name, m.unit, m.low, m.cost, now, now);
+      db.prepare(`
+        INSERT INTO sku_uoms (id, sku_id, uom, factor_to_base, use_for_purchase, use_for_sale, retail_price_override, wholesale_price_override, created_at)
+        VALUES (?, ?, ?, 1, 1, 0, NULL, NULL, ?)
+        ON CONFLICT(id) DO UPDATE SET factor_to_base = 1
+      `).run(`uom-base-${m.id}`, m.id, m.unit, now);
+      if (m.stock > 0) {
+        recordStockMove(db, {
+          skuId: m.id,
+          qtyBase: m.stock,
+          unitCost: m.cost,
+          moveType: 'OPENING',
+          idempotencyKey: `seed:opening:${m.id}`
+        });
+      }
     }
 
     // 6. Formulations
@@ -134,19 +157,6 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
       { id: 'form-2', name: 'Formule Eau de Javel 12° 1000L', notes: 'Formulation javel désinfectante classique', yield: 1000.0, unit: 'L' },
       { id: 'form-3', name: 'Formule Nettoyant Sols Lavande 500L', notes: 'Nettoyant neutre parfumé longue durée', yield: 500.0, unit: 'L' },
     ];
-    for (const f of formulations) {
-      db.prepare(`
-        INSERT INTO formulations (id, name, notes, base_yield_quantity, base_yield_unit, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-          name = excluded.name,
-          notes = excluded.notes,
-          base_yield_quantity = excluded.base_yield_quantity,
-          base_yield_unit = excluded.base_yield_unit,
-          updated_at = excluded.updated_at
-      `).run(f.id, f.name, f.notes, f.yield, f.unit, now, now);
-    }
-
     // Formulation Items
     const formItems = [
       { id: 'fi-1', form: 'form-1', mat: 'mat-1', qty: 80.0 },
@@ -156,17 +166,6 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
       { id: 'fi-5', form: 'form-3', mat: 'mat-1', qty: 25.0 },
       { id: 'fi-6', form: 'form-3', mat: 'mat-5', qty: 2.0 },
     ];
-    for (const fi of formItems) {
-      db.prepare(`
-        INSERT INTO formulation_items (id, formulation_id, material_id, quantity_required)
-        VALUES (?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-          formulation_id = excluded.formulation_id,
-          material_id = excluded.material_id,
-          quantity_required = excluded.quantity_required
-      `).run(fi.id, fi.form, fi.mat, fi.qty);
-    }
-
     // 7. Product models are created together with their SKUs below.
 
     // 8. Products (44 items)
@@ -289,6 +288,44 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
           moveType: 'OPENING',
           idempotencyKey: `seed:opening:${p.id}`
         });
+      }
+    }
+
+    // 8b. BOMs derived from the seed recipes, scaled to each SKU size.
+    const familyFormulation: Record<string, string> = {
+      'fam-javel': 'form-2',
+      'fam-vaisselle': 'form-1',
+      'fam-sol': 'form-3'
+    };
+    const sizeVolumeOf = (size: string | null | undefined): number => {
+      if (!size) return 1;
+      const match = String(size).match(/(\d+(?:\.\d+)?)\s*(L|ml|kg|g|pcs|piece)/i);
+      if (!match) return 1;
+      const value = Number(match[1]);
+      const unit = match[2].toLowerCase();
+      if (unit === 'ml' || unit === 'g') return value / 1000;
+      if (unit === 'pcs' || unit === 'piece') return 1;
+      return value;
+    };
+    for (const p of products) {
+      const formulationId = familyFormulation[p.fam];
+      if (!formulationId) continue;
+      const formulation = formulations.find(f => f.id === formulationId);
+      if (!formulation) continue;
+      const bomId = `bom-${p.id}`;
+      db.prepare(`
+        INSERT INTO boms (id, output_sku_id, output_qty, version, active, created_at, updated_at)
+        VALUES (?, ?, 1, 1, 1, ?, ?)
+        ON CONFLICT(id) DO NOTHING
+      `).run(bomId, p.id, now, now);
+      const volume = sizeVolumeOf(p.size);
+      for (const fi of formItems.filter(item => item.form === formulationId)) {
+        const qty = Math.max(0.001, Number(((fi.qty / formulation.yield) * volume).toFixed(3)));
+        db.prepare(`
+          INSERT INTO bom_lines (id, bom_id, component_sku_id, qty_base, loss_pct)
+          VALUES (?, ?, ?, ?, 0)
+          ON CONFLICT(id) DO NOTHING
+        `).run(`bl-${p.id}-${fi.mat}`, bomId, fi.mat, qty);
       }
     }
 

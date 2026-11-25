@@ -167,10 +167,15 @@ describe('Stock policy (negative stock default, per-SKU BLOCK)', () => {
     const now = NOW();
     seedProduct({ id: 'neg-product', stock: -2, policy: 'ALLOW_NEGATIVE' });
     seedProduct({ id: 'pos-product', stock: 4, policy: 'BLOCK' });
-    db.prepare(`
-      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, low_stock_threshold, active, created_at, updated_at)
-      VALUES ('neg-material', 'Sel fin', 'Matière', 'kg', -5, 2, 0, 1, ?, ?)
-    `).run(now, now);
+    seedSku(db, {
+      skuId: 'neg-material',
+      productName: 'Sel fin',
+      baseUom: 'kg',
+      isSellable: false,
+      stockRole: 'RAW_MATERIAL',
+      stockQty: -5,
+      stockCost: 2
+    });
 
     const res = await request(app).get('/api/reports/negative-stock');
     expect(res.status).toBe(200);

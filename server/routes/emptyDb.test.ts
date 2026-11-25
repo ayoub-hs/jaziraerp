@@ -37,7 +37,6 @@ describe('C2: Empty-Database & Full Lifecycle API Tests', () => {
       '/api/auth/status',
       '/api/categories',
       '/api/suppliers',
-      '/api/formulations',
       '/api/catalog-v2/products',
       '/api/catalog-v2/bootstrap',
       '/api/production/boms',

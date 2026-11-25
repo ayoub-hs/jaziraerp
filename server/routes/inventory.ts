@@ -84,31 +84,6 @@ inventoryRouter.get('/movements', (req: Request, res: Response) => {
       LEFT JOIN purchases pur ON sm.move_type = 'PURCHASE' AND pur.id = sm.source_id
       LEFT JOIN purchase_returns pr ON sm.move_type = 'PURCHASE_RETURN' AND pr.id = sm.source_id
 
-      UNION ALL
-
-      SELECT ia.id, ia.date, 'ADJUSTMENT', 'RAW_MATERIAL', ia.material_id,
-             rm.name, ia.quantity_delta, ia.reason, rm.unit
-      FROM inventory_adjustments ia
-      LEFT JOIN raw_materials rm ON ia.material_id = rm.id
-      WHERE ia.material_id IS NOT NULL
-
-      UNION ALL
-
-      SELECT pi.id, pur2.date, 'PURCHASE', 'RAW_MATERIAL', pi.material_id,
-             rm2.name, pi.quantity, pur2.purchase_number, rm2.unit
-      FROM purchase_items pi
-      JOIN purchases pur2 ON pur2.id = pi.purchase_id
-      LEFT JOIN raw_materials rm2 ON pi.material_id = rm2.id
-      WHERE pi.material_id IS NOT NULL
-
-      UNION ALL
-
-      SELECT pri.id, pr2.date, 'PURCHASE_RETURN', 'RAW_MATERIAL', pri.material_id,
-             rm3.name, -pri.quantity_returned, pr2.return_number, rm3.unit
-      FROM purchase_return_items pri
-      JOIN purchase_returns pr2 ON pr2.id = pri.return_id
-      LEFT JOIN raw_materials rm3 ON pri.material_id = rm3.id
-      WHERE pri.material_id IS NOT NULL
     ) mov
     ${where}
     ORDER BY mov.date DESC
@@ -130,11 +105,10 @@ inventoryRouter.get('/adjustments', (req: Request, res: Response) => {
 
   let query = `
     SELECT ia.*,
-      COALESCE(rm.name, sk.name, p.name) as item_name,
-      COALESCE(rm.category, c.name) as category,
-      COALESCE(rm.unit, sk.base_uom) as unit_or_size
+      COALESCE(sk.name, p.name) as item_name,
+      COALESCE(c.name, sk.base_uom) as category,
+      sk.base_uom as unit_or_size
     FROM inventory_adjustments ia
-    LEFT JOIN raw_materials rm ON ia.material_id = rm.id
     LEFT JOIN skus sk ON ia.sku_id = sk.id
     LEFT JOIN products p ON p.id = sk.product_id
     LEFT JOIN categories c ON c.id = p.category_id
@@ -168,24 +142,23 @@ inventoryRouter.get('/adjustments', (req: Request, res: Response) => {
 // POST /api/inventory/adjust & /api/inventory/adjustment - record manual stock adjustment (shrinkage, damage, miscount)
 const handleAdjust = (req: Request, res: Response) => {
   const {
-    item_type, // 'RAW_MATERIAL' or 'PRODUCT'
+    item_type,
     item_id,
-    material_id,
     product_id,
     quantity_delta,
     reason,
     date = new Date().toISOString()
   } = req.body;
 
-  const itemId = item_id || material_id || product_id || req.body.sku_id;
+  const itemId = item_id || product_id || req.body.sku_id;
 
   if (!item_type || !itemId || quantity_delta === undefined || !reason) {
-    res.status(400).json({ error: 'item_type, item_id (or material_id/product_id), quantity_delta, and reason are required' });
+    res.status(400).json({ error: 'item_type, item_id (or product_id/sku_id), quantity_delta, and reason are required' });
     return;
   }
 
-  if (item_type !== 'RAW_MATERIAL' && item_type !== 'PRODUCT') {
-    res.status(400).json({ error: 'item_type must be RAW_MATERIAL or PRODUCT' });
+  if (item_type !== 'PRODUCT') {
+    res.status(400).json({ error: 'item_type must be PRODUCT' });
     return;
   }
 
@@ -224,27 +197,7 @@ const handleAdjust = (req: Request, res: Response) => {
   let updatedStock = 0;
 
   const adjustTx = db.transaction(() => {
-    if (item_type === 'RAW_MATERIAL') {
-      const material: any = db.prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get(itemId);
-      if (!material) {
-        throw new Error(`Raw material not found: ${itemId}`);
-      }
-
-      db.prepare(`
-        UPDATE raw_materials
-        SET stock_quantity = stock_quantity + ?,
-            updated_at = ?
-        WHERE id = ?
-      `).run(delta, now, itemId);
-
-      db.prepare(`
-        INSERT INTO inventory_adjustments (id, date, item_type, material_id, product_id, quantity_delta, reason, created_at)
-        VALUES (?, ?, 'RAW_MATERIAL', ?, NULL, ?, ?, ?)
-      `).run(adjustmentId, validDate, itemId, delta, reason.trim(), now);
-
-      const refreshed: any = db.prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get(itemId);
-      updatedStock = refreshed.stock_quantity;
-    } else {
+    {
       const sku: any = db.prepare('SELECT id FROM skus WHERE id = ?').get(itemId);
       if (!sku) {
         throw new Error(`Product SKU not found: ${itemId}`);
@@ -260,8 +213,8 @@ const handleAdjust = (req: Request, res: Response) => {
       });
 
       db.prepare(`
-        INSERT INTO inventory_adjustments (id, date, item_type, material_id, product_id, sku_id, quantity_delta, reason, created_at)
-        VALUES (?, ?, 'PRODUCT', NULL, NULL, ?, ?, ?, ?)
+        INSERT INTO inventory_adjustments (id, date, item_type, product_id, sku_id, quantity_delta, reason, created_at)
+        VALUES (?, ?, 'PRODUCT', NULL, ?, ?, ?, ?)
       `).run(adjustmentId, validDate, itemId, delta, reason.trim(), now);
 
       updatedStock = getSkuStock(db, itemId);
@@ -345,14 +298,7 @@ inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
   const reversalDelta = round3(-Number(adj.quantity_delta));
 
   const rollbackTx = db.transaction(() => {
-    if (adj.item_type === 'RAW_MATERIAL' && adj.material_id) {
-      db.prepare(`
-        UPDATE raw_materials
-        SET stock_quantity = stock_quantity + ?,
-            updated_at = ?
-        WHERE id = ?
-      `).run(reversalDelta, now, adj.material_id);
-    } else if (adj.item_type === 'PRODUCT' && (adj.sku_id || adj.product_id)) {
+    if (adj.item_type === 'PRODUCT' && (adj.sku_id || adj.product_id)) {
       recordStockMove(db, {
         skuId: adj.sku_id || adj.product_id,
         qtyBase: reversalDelta,
@@ -365,14 +311,13 @@ inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
 
     db.prepare(`
       INSERT INTO inventory_adjustments (
-        id, date, item_type, material_id, product_id, sku_id, quantity_delta, reason,
+        id, date, item_type, product_id, sku_id, quantity_delta, reason,
         reversal_of_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       reversalId,
       reversalDate,
       adj.item_type,
-      adj.material_id,
       adj.product_id,
       adj.sku_id,
       reversalDelta,

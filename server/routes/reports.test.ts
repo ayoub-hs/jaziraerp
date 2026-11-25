@@ -209,10 +209,15 @@ describe('Reports API Endpoints', () => {
     });
 
     // 2. Create raw material
-    db.prepare(`
-      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
-      VALUES ('mat-chlorine', 'Chlorine Concentrate', 'Chemicals', 'kg', 50, 4.000, '2026-01-01', '2026-01-01')
-    `).run();
+    seedSku(db, {
+      skuId: 'mat-chlorine',
+      productName: 'Chlorine Concentrate',
+      baseUom: 'kg',
+      isSellable: false,
+      stockRole: 'RAW_MATERIAL',
+      stockQty: 50,
+      stockCost: 4
+    });
 
     const res = await request(app).get('/api/reports/inventory-valuation');
     expect(res.status).toBe(200);

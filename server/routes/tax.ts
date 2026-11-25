@@ -481,9 +481,6 @@ function profileUsage(db = getDb(), id: string) {
   const purchaseProducts = db
     .prepare('SELECT COUNT(*) as count FROM skus WHERE purchase_tax_profile_id = ?')
     .get(id) as { count: number };
-  const purchaseMaterials = db
-    .prepare('SELECT COUNT(*) as count FROM raw_materials WHERE purchase_tax_profile_id = ?')
-    .get(id) as { count: number };
   const purchaseSuppliers = db
     .prepare('SELECT COUNT(*) as count FROM suppliers WHERE default_purchase_tax_profile_id = ?')
     .get(id) as { count: number };
@@ -505,7 +502,6 @@ function profileUsage(db = getDb(), id: string) {
     product_count: Number(products.count) || 0,
     purchase_assignment_count:
       (Number(purchaseProducts.count) || 0) +
-      (Number(purchaseMaterials.count) || 0) +
       (Number(purchaseSuppliers.count) || 0) +
       (Number(purchaseHistory.count) || 0),
     is_default_sale: isDefaultSale,

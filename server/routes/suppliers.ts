@@ -2,7 +2,6 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3, addMoney, multiplyMoney } from '../utils/money.js';
-import { recordMaterialPriceHistory } from '../services/materialPriceHistory.js';
 import { allocateSupplierPayment } from '../services/debtService.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
@@ -330,13 +329,12 @@ suppliersRouter.delete('/:id', (req: Request, res: Response) => {
     return;
   }
 
-  // Check references: purchases, supplier_debt_tickets, raw_materials, supplier_payments
+  // Check references: purchases, debt tickets and supplier payments
   const hasPurchases: any = db.prepare('SELECT COUNT(*) as count FROM purchases WHERE supplier_id = ?').get(req.params.id);
   const hasTickets: any = db.prepare('SELECT COUNT(*) as count FROM supplier_debt_tickets WHERE supplier_id = ?').get(req.params.id);
-  const hasMaterials: any = db.prepare('SELECT COUNT(*) as count FROM raw_materials WHERE latest_supplier_id = ?').get(req.params.id);
   const hasPayments: any = db.prepare('SELECT COUNT(*) as count FROM supplier_payments WHERE supplier_id = ?').get(req.params.id);
 
-  const isReferenced = (hasPurchases?.count > 0) || (hasTickets?.count > 0) || (hasMaterials?.count > 0) || (hasPayments?.count > 0);
+  const isReferenced = (hasPurchases?.count > 0) || (hasTickets?.count > 0) || (hasPayments?.count > 0);
 
   if (isReferenced) {
     db.prepare('UPDATE suppliers SET active = 0, updated_at = ? WHERE id = ?').run(new Date().toISOString(), req.params.id);
@@ -729,9 +727,9 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
 
   const items = db.prepare(`
     SELECT pi.*,
-      COALESCE(rm.name, pr.name, sk.name) as item_name,
-      COALESCE(rm.category, sk.base_uom) as item_category_or_size,
-      rm.unit as material_unit,
+      COALESCE(pr.name, sk.name) as item_name,
+      sk.base_uom as item_category_or_size,
+      sk.base_uom as material_unit,
       COALESCE((
         SELECT SUM(pri.quantity_returned)
         FROM purchase_return_items pri
@@ -743,7 +741,6 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
         WHERE pri.purchase_item_id = pi.id
       ), 0), 3) as returnable_quantity
     FROM purchase_items pi
-    LEFT JOIN raw_materials rm ON pi.material_id = rm.id
     LEFT JOIN products pr ON pi.product_id = pr.id
     LEFT JOIN skus sk ON pi.sku_id = sk.id
     WHERE pi.purchase_id = ?
@@ -982,11 +979,9 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
 
   let rawItems = Array.isArray(items) ? [...items] : [];
   if (rawItems.length === 0 && req.body.item_id) {
-    const itType = req.body.type === 'RESALE_PRODUCT' ? 'RESALE_PRODUCT' : 'RAW_MATERIAL';
     rawItems.push({
-      item_type: itType,
-      material_id: itType === 'RAW_MATERIAL' ? req.body.item_id : null,
-      sku_id: itType === 'RESALE_PRODUCT' ? req.body.item_id : null,
+      item_type: 'RESALE_PRODUCT',
+      sku_id: req.body.item_id,
       quantity: req.body.quantity,
       unit_cost: req.body.unit_cost
     });
@@ -1023,11 +1018,11 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     }
     const lineTotal = multiplyMoney(unitCost, qty);
 
-    const itemType = item.item_type || (item.material_id ? 'RAW_MATERIAL' : 'RESALE_PRODUCT');
-    if (itemType !== 'RAW_MATERIAL' && itemType !== 'RESALE_PRODUCT') {
-      res.status(400).json({ error: 'item_type must be RAW_MATERIAL or RESALE_PRODUCT' });
+    if (!item.sku_id) {
+      res.status(400).json({ error: 'sku_id is required for every purchase line' });
       return;
     }
+    const itemType = 'RESALE_PRODUCT';
 
     // Line override > item default > purchase header > supplier default > shop default.
     // The header profile is applied by computePurchaseTax when a line has no profile.
@@ -1035,10 +1030,8 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       ? String(item.tax_profile_id).trim() || null
       : null;
     if (!itemProfileId) {
-      const itemId = itemType === 'RAW_MATERIAL' ? item.material_id : (item.sku_id || item.product_id);
-      const table = itemType === 'RAW_MATERIAL' ? 'raw_materials' : (item.sku_id ? 'skus' : 'products');
-      const defaultRow: any = itemId
-        ? db.prepare(`SELECT purchase_tax_profile_id FROM ${table} WHERE id = ?`).get(itemId)
+      const defaultRow: any = item.sku_id
+        ? db.prepare('SELECT purchase_tax_profile_id FROM skus WHERE id = ?').get(item.sku_id)
         : null;
       itemProfileId = defaultRow?.purchase_tax_profile_id || null;
     }
@@ -1048,21 +1041,19 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
 
     let uomId: string | null = null;
     let qtyBase = qty;
-    if (item.sku_id) {
-      const sku: any = db.prepare('SELECT * FROM skus WHERE id = ?').get(item.sku_id);
-      if (!sku) {
-        res.status(404).json({ error: `SKU not found: ${item.sku_id}` });
+    const sku: any = db.prepare('SELECT * FROM skus WHERE id = ?').get(item.sku_id);
+    if (!sku) {
+      res.status(404).json({ error: `SKU not found: ${item.sku_id}` });
+      return;
+    }
+    if (item.uom_id) {
+      const uom: any = db.prepare('SELECT * FROM sku_uoms WHERE id = ? AND sku_id = ?').get(item.uom_id, item.sku_id);
+      if (!uom) {
+        res.status(400).json({ error: `UoM introuvable pour ce SKU: ${item.uom_id}` });
         return;
       }
-      if (item.uom_id) {
-        const uom: any = db.prepare('SELECT * FROM sku_uoms WHERE id = ? AND sku_id = ?').get(item.uom_id, item.sku_id);
-        if (!uom) {
-          res.status(400).json({ error: `UoM introuvable pour ce SKU: ${item.uom_id}` });
-          return;
-        }
-        uomId = uom.id;
-        qtyBase = round3(qty * Number(uom.factor_to_base || 1));
-      }
+      uomId = uom.id;
+      qtyBase = round3(qty * Number(uom.factor_to_base || 1));
     }
 
     totalAmount = addMoney(totalAmount, lineTotal);
@@ -1238,13 +1229,13 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     // 2. Insert items and update inventory immediately (single-step stock intake)
     const insertItem = db.prepare(`
       INSERT INTO purchase_items (
-        id, purchase_id, item_type, material_id, product_id, sku_id, uom_id,
+        id, purchase_id, item_type, product_id, sku_id, uom_id,
         quantity, qty_entered, qty_base,
         unit_cost, total_cost, subtotal_ht, tva_amount, other_tax_amount,
         tax_total, non_recoverable_tax_total, line_total_ttc, tax_breakdown_json,
         tax_profile_id
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
@@ -1253,8 +1244,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
         itemId,
         purchaseId,
         item.item_type,
-        item.material_id || null,
-        item.product_id || null,
+        null,
         item.sku_id || null,
         item.uom_id || null,
         item.quantity,
@@ -1272,23 +1262,8 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
         item.tax_profile_id || null
       );
 
-      if (item.item_type === 'RAW_MATERIAL') {
-        // Record price history and add raw material stock. Landed cost includes
-        // only non-recoverable line taxes; recoverable VAT is not stock cost.
-        const landedUnitCost = round3(
-          item.unit_cost + item.non_recoverable_tax_total / item.quantity
-        );
-        recordMaterialPriceHistory(db, {
-          materialId: item.material_id,
-          costPerUnit: landedUnitCost,
-          supplierId: supplier_id,
-          quantityAdded: item.quantity,
-          date,
-          purchaseId
-        });
-      } else if (item.sku_id) {
-        // Resale good bought as a SKU: append the receipt to the stock ledger
-        // and refresh the reference cost from the landed unit cost.
+      // Append the receipt to the SKU stock ledger and refresh the reference cost.
+      {
         const landedUnitCost = round3(
           (item.unit_cost * item.quantity + item.non_recoverable_tax_total) / item.qty_base
         );
@@ -1306,17 +1281,6 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
         });
         db.prepare('UPDATE skus SET cost_reference = ?, updated_at = ? WHERE id = ?')
           .run(landedUnitCost, now, item.sku_id);
-      } else if (item.item_type === 'RESALE_PRODUCT') {
-        // Legacy product intake remains only for non-SKU rows.
-        const landedUnitCost = round3(
-          item.unit_cost + item.non_recoverable_tax_total / item.quantity
-        );
-        db.prepare(`
-          UPDATE products
-          SET cost_reference = ?,
-              updated_at = ?
-          WHERE id = ?
-        `).run(landedUnitCost, now, item.product_id);
       }
     }
 

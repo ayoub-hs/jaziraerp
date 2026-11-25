@@ -119,7 +119,7 @@ describe('BOM packaging components and production cost', () => {
 
   it('accepts a packaging-role raw material as a BOM component', async () => {
     const bottle = await createMaterial('SKU-PKG-ROLE', 'Flacon 1L', 'pc', 0.35, 50);
-    getDb().prepare("UPDATE raw_materials SET packaging_role = 'BOTTLE' WHERE id = ?").run('missing');
+    getDb().prepare("UPDATE skus SET packaging_role = 'BOTTLE' WHERE id = ?").run(bottle.skuId);
     const output = await createOutput();
     const res = await request(app).post('/api/production/boms').send({
       output_sku_id: output,

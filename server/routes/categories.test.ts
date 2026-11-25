@@ -23,11 +23,15 @@ describe('Central Category Management API', () => {
       categoryId: detergentsCat.body.id
     });
 
-    db.prepare(`
-      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, low_stock_threshold, latest_purchase_cost, created_at, updated_at)
-      VALUES ('mat-labsa', 'LABSA Surfactant', 'Detergents', 'kg', 100, 10, 3.500, '2026-01-01', '2026-01-01'),
-             ('mat-lemon', 'Lemon Perfume Essence', 'Fragrance', 'L', 5, 1, 25.000, '2026-01-01', '2026-01-01')
-    `).run();
+    db.prepare("INSERT OR IGNORE INTO categories (id, name, type, created_at) VALUES ('cat-fragrance', 'Fragrance', 'MATERIAL', '2026-01-01')").run();
+    seedSku(db, {
+      skuId: 'mat-labsa', productName: 'LABSA Surfactant', baseUom: 'kg',
+      isSellable: false, stockRole: 'RAW_MATERIAL', stockQty: 100, stockCost: 3.5, categoryId: detergentsCat.body.id
+    });
+    seedSku(db, {
+      skuId: 'mat-lemon', productName: 'Lemon Perfume Essence', baseUom: 'L',
+      isSellable: false, stockRole: 'RAW_MATERIAL', stockQty: 5, stockCost: 25, categoryId: 'cat-fragrance'
+    });
 
     const res = await request(app).get('/api/categories');
     expect(res.status).toBe(200);
@@ -76,10 +80,10 @@ describe('Central Category Management API', () => {
       stockCost: 5,
       categoryId: cat.body.id
     });
-    db.prepare(`
-      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, low_stock_threshold, latest_purchase_cost, created_at, updated_at)
-      VALUES ('mat-caustic', 'Caustic Soda Flakes', 'Industrial Cleaners', 'kg', 50, 5, 1.800, '2026-01-01', '2026-01-01')
-    `).run();
+    seedSku(db, {
+      skuId: 'mat-caustic', productName: 'Caustic Soda Flakes', baseUom: 'kg',
+      isSellable: false, stockRole: 'RAW_MATERIAL', stockQty: 50, stockCost: 1.8, categoryId: cat.body.id
+    });
 
     // 3. Rename 'Industrial Cleaners' -> 'Heavy Duty Cleaners'
     const renameRes = await request(app)
@@ -90,7 +94,7 @@ describe('Central Category Management API', () => {
       });
     expect(renameRes.status).toBe(200);
     expect(renameRes.body.success).toBe(true);
-    expect(renameRes.body.updated_products).toBe(1);
+    expect(renameRes.body.updated_products).toBe(2);
     expect(renameRes.body.updated_materials).toBe(1);
 
     // 4. Verify the category row was renamed and the product still links to it
@@ -99,9 +103,10 @@ describe('Central Category Management API', () => {
     expect(renamed).toBeDefined();
     expect(renamed.product_count).toBe(1);
 
-    // 5. Verify material has new category
-    const matCheck: any = db.prepare('SELECT category FROM raw_materials WHERE id = ?').get('mat-caustic');
-    expect(matCheck.category).toBe('Heavy Duty Cleaners');
+    // 5. Verify the material category still counts under the renamed category
+    const refreshed = await request(app).get('/api/categories');
+    const renamedRow = refreshed.body.find((c: any) => c.name === 'Heavy Duty Cleaners');
+    expect(renamedRow.material_count).toBe(1);
   });
 
   it('prevents deletion of category if items reference it, and allows deletion when empty', async () => {

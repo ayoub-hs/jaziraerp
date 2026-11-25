@@ -132,7 +132,6 @@ describe('CreatePurchaseModal purchase tax', () => {
         onClose={vi.fn()}
         onSuccess={vi.fn()}
         suppliers={[supplier]}
-        materials={[]}
         products={[product]}
         initialSupplierId="s1"
       />
@@ -142,13 +141,10 @@ describe('CreatePurchaseModal purchase tax', () => {
       expect(screen.getAllByRole('option', { name: /Achats 19%/i }).length).toBeGreaterThan(0);
     });
 
-    fireEvent.change(screen.getAllByRole('combobox')[1], {
-      target: { value: 'RESALE_PRODUCT' }
-    });
     await waitFor(() => {
       expect(screen.getByRole('option', { name: /Produit Test/i })).toBeTruthy();
     });
-    fireEvent.change(screen.getAllByRole('combobox')[2], {
+    fireEvent.change(screen.getAllByRole('combobox')[1], {
       target: { value: 'p1' }
     });
 
@@ -173,8 +169,7 @@ describe('CreatePurchaseModal purchase tax', () => {
       const body = JSON.parse(calls[0][1].body);
       expect(body.tax_profile_id).toBe('pp1');
       expect(body.items[0]).toMatchObject({
-        item_type: 'RESALE_PRODUCT',
-        product_id: 'p1',
+        sku_id: 'p1',
         quantity: 2,
         unit_cost: 10
       });
@@ -196,7 +191,6 @@ describe('CreatePurchaseModal purchase tax', () => {
         onClose={vi.fn()}
         onSuccess={vi.fn()}
         suppliers={[supplier]}
-        materials={[]}
         products={[product]}
         initialSupplierId="s1"
       />
@@ -206,13 +200,10 @@ describe('CreatePurchaseModal purchase tax', () => {
       expect(screen.getAllByRole('option', { name: /Achats 19%/i }).length).toBeGreaterThan(0);
     });
 
-    fireEvent.change(screen.getAllByRole('combobox')[1], {
-      target: { value: 'RESALE_PRODUCT' }
-    });
     await waitFor(() => {
       expect(screen.getByRole('option', { name: /Produit Test/i })).toBeTruthy();
     });
-    fireEvent.change(screen.getAllByRole('combobox')[2], {
+    fireEvent.change(screen.getAllByRole('combobox')[1], {
       target: { value: 'p1' }
     });
 

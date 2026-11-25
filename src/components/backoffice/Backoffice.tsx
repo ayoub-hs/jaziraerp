@@ -6,8 +6,6 @@ import type {
   Customer, 
   Supplier, 
   ContainerType, 
-  RawMaterial, 
-  Formulation, 
   RegisterSession, 
   ClientOrder
 } from '../../types/index.js';
@@ -95,28 +93,6 @@ interface BackofficeProps {
   onPrintDeliveryNote?: (saleId: string) => void;
 }
 
-
-function mapV2Materials(models: any[]): any[] {
-  const rows: any[] = [];
-  for (const model of models) {
-    if (model.stock_role !== 'RAW_MATERIAL') continue;
-    for (const sku of model.skus || []) {
-      rows.push({
-        id: sku.id,
-        name: model.name,
-        category: model.category_name || 'Général',
-        unit: sku.base_uom,
-        stock_quantity: sku.stock_quantity ?? 0,
-        latest_purchase_cost: sku.cost_reference ?? 0,
-        low_stock_threshold: sku.min_stock ?? 0,
-        packaging_role: null,
-        active: sku.active ?? 1,
-        barcode: (sku.barcodes || []).find((b: any) => b.is_primary)?.barcode || null
-      });
-    }
-  }
-  return rows;
-}
 
 export const Backoffice: React.FC<BackofficeProps> = ({
   products,
@@ -226,13 +202,10 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   }, [activeTab]);
 
   // Module states
-  const [materials, setMaterials] = useState<RawMaterial[]>([]);
-  const [formulations, setFormulations] = useState<Formulation[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
 
   // New Creation & Adjustment Modals
   const [isInventoryAdjustmentOpen, setIsInventoryAdjustmentOpen] = useState(false);
-  const [inventoryAdjDefaultType, setInventoryAdjDefaultType] = useState<'PRODUCT' | 'RAW_MATERIAL'>('PRODUCT');
   const [isCategoriesModalOpen, setIsCategoriesModalOpen] = useState(false);
 
   // Client Orders Modals
@@ -254,13 +227,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   useEffect(() => {
     const fetchCommon = async () => {
       try {
-        const [matRes, formRes, supRes] = await Promise.all([
-          fetch('/api/catalog-v2/products?active=all&limit=10000'),
-          fetch('/api/formulations'),
-          fetch('/api/suppliers')
-        ]);
-        if (matRes.ok) setMaterials(mapV2Materials(await matRes.json()));
-        if (formRes.ok) setFormulations(await formRes.json());
+        const supRes = await fetch('/api/suppliers');
         if (supRes.ok) setSuppliers(await supRes.json());
       } catch (err) {
         console.warn('Failed to preload reference data:', err);
@@ -271,27 +238,9 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
   const loadBackofficeData = async () => {
     try {
-      if (activeTab === 'MATERIALS' || activeTab === 'PRODUCTION') {
-        const [matRes, formRes, supRes, adjRes, movRes] = await Promise.all([
-          fetch('/api/catalog-v2/products?active=all&limit=10000'),
-          fetch('/api/formulations'),
-          fetch('/api/suppliers'),
-          fetch('/api/inventory/adjustments'),
-          fetch('/api/inventory/movements?limit=200')
-        ]);
-        if (matRes.ok) setMaterials(mapV2Materials(await matRes.json()));
-        if (formRes.ok) setFormulations(await formRes.json());
-        if (supRes.ok) setSuppliers(await supRes.json());
-        if (adjRes.ok) setInventoryAdjustments(await adjRes.json());
-        if (movRes.ok) setStockMovements(await movRes.json());
-      }
       if (activeTab === 'SUPPLIERS') {
-        const [supRes, matRes] = await Promise.all([
-          fetch('/api/suppliers'),
-          fetch('/api/catalog-v2/products?active=all&limit=10000')
-        ]);
+        const supRes = await fetch('/api/suppliers');
         if (supRes.ok) setSuppliers(await supRes.json());
-        if (matRes.ok) setMaterials(mapV2Materials(await matRes.json()));
       }
     } catch (err) {
       console.warn('Error loading backoffice data:', err);
@@ -387,7 +336,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           <SuppliersTab
             suppliers={suppliers}
             products={products}
-            materials={materials}
             onRefreshData={onRefreshData}
             onRefresh={loadBackofficeData}
           />
@@ -411,10 +359,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             activeSessionId={activeSession?.id}
             onRefreshData={onRefreshData}
             onRefresh={loadBackofficeData}
-            onOpenInventoryAdjustment={type => {
-              setInventoryAdjDefaultType(type);
-              setIsInventoryAdjustmentOpen(true);
-            }}
+            onOpenInventoryAdjustment={() => setIsInventoryAdjustmentOpen(true)}
           />
         )}
 
@@ -478,8 +423,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           loadBackofficeData();
         }}
         products={products}
-        materials={materials}
-        initialType={inventoryAdjDefaultType}
       />
 
       {/* Central Category Management Modal */}

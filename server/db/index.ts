@@ -3,34 +3,11 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { verifyPinHash } from '../services/cashierPin.js';
-import { inferPackagingRole } from '../../shared/packaging.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 let dbInstance: DatabaseType | null = null;
-
-/**
- * Legacy materials only carry a free-text category. Set the explicit role once
- * from the known English/French synonyms so the double-count guard no longer
- * depends on category spelling. Never overwrite an explicit role.
- */
-function backfillPackagingRoles(db: DatabaseType): void {
-  const rows = db.prepare(
-    'SELECT id, category FROM raw_materials WHERE packaging_role IS NULL AND category IS NOT NULL'
-  ).all() as Array<{ id: string; category: string }>;
-  if (rows.length === 0) return;
-  const update = db.prepare(
-    'UPDATE raw_materials SET packaging_role = ? WHERE id = ? AND packaging_role IS NULL'
-  );
-  const tx = db.transaction(() => {
-    for (const row of rows) {
-      const role = inferPackagingRole(row.category);
-      if (role) update.run(role, row.id);
-    }
-  });
-  tx();
-}
 
 export function getDb(customPath?: string): DatabaseType {
   if (dbInstance && !customPath) {
@@ -64,8 +41,6 @@ export function getDb(customPath?: string): DatabaseType {
       // Ignore if table doesn't exist
     }
   };
-  ensureColumn('raw_materials', 'active', 'INTEGER NOT NULL DEFAULT 1');
-  ensureColumn('raw_materials', 'packaging_role', 'TEXT');
   ensureColumn('commercial_paper', 'debt_ticket_id', 'TEXT REFERENCES customer_debt_tickets(id) ON DELETE SET NULL');
   ensureColumn('inventory_adjustments', 'reversal_of_id', 'TEXT REFERENCES inventory_adjustments(id)');
   ensureColumn('inventory_adjustments', 'reversed_at', 'TEXT');
@@ -98,7 +73,6 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('products', 'publisher', 'TEXT');
   ensureColumn('products', 'is_service', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('products', 'stock_policy', "TEXT NOT NULL DEFAULT 'ALLOW_NEGATIVE'");
-  ensureColumn('production_batches', 'batch_volume', 'REAL');
   ensureColumn('sales', 'check_paid', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('sales', 'card_paid', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('sales', 'check_number', 'TEXT');
@@ -139,7 +113,6 @@ export function getDb(customPath?: string): DatabaseType {
   const schemaPath = path.join(__dirname, 'schema.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
   db.exec(schemaSql);
-  backfillPackagingRoles(db);
   // Existing databases predate the tax profile links. These run after schema
   // execution because the referenced tax_profiles table must exist first.
   ensureColumn('products', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
@@ -153,7 +126,6 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('suppliers', 'beneficiary_phone', 'TEXT');
   ensureColumn('suppliers', 'beneficiary_birth_date', 'TEXT');
   ensureColumn('suppliers', 'default_tej_operation_code', 'TEXT');
-  ensureColumn('raw_materials', 'purchase_tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
   ensureColumn('purchase_items', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
   ensureColumn('purchases', 'supplier_invoice_number', 'TEXT');
   ensureColumn('purchases', 'payment_date', 'TEXT');
@@ -165,6 +137,7 @@ export function getDb(customPath?: string): DatabaseType {
   }
   ensureColumn('sales', 'tax_breakdown_json', 'TEXT');
   ensureColumn('inventory_adjustments', 'sku_id', 'TEXT REFERENCES skus(id) ON DELETE SET NULL');
+  ensureColumn('skus', 'packaging_role', 'TEXT');
   ensureColumn('skus', 'container_type_id', 'TEXT REFERENCES container_types(id) ON DELETE SET NULL');
   ensureColumn('sale_items', 'sku_id', 'TEXT');
   ensureColumn('sale_items', 'uom_id', 'TEXT');
@@ -401,14 +374,6 @@ export function getDb(customPath?: string): DatabaseType {
         created_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_delivery_notes_sale_id ON delivery_notes(sale_id);
-      CREATE TABLE IF NOT EXISTS product_packaging_items (
-        id TEXT PRIMARY KEY,
-        product_id TEXT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-        material_id TEXT NOT NULL REFERENCES raw_materials(id) ON DELETE RESTRICT,
-        quantity_per_unit REAL NOT NULL CHECK (quantity_per_unit > 0),
-        UNIQUE (product_id, material_id)
-      );
-      CREATE INDEX IF NOT EXISTS idx_product_packaging_items_prod ON product_packaging_items(product_id);
       CREATE TABLE IF NOT EXISTS delivery_zones (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,

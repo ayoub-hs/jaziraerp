@@ -14,7 +14,6 @@ import { CashMovementModal } from './CashMovementModal.js';
 import { HeldCartsModal } from './HeldCartsModal.js';
 import { QuickPriceLookupModal } from './QuickPriceLookupModal.js';
 import { RefundModal } from './RefundModal.js';
-import { CreateProductModal } from '../backoffice/CreateProductModal.js';
 
 describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
   it('UpdateBanner dismiss button enforces >= 44px and text-slate-950 contrast', async () => {
@@ -217,22 +216,4 @@ describe('F17: Close button touch target >= 44px and contrast >= 4.5:1', () => {
     expect(closeBtn.className).not.toContain('text-on-surface-variant/40');
   });
 
-  it('CreateProductModal close button has min-w-[44px], min-h-[44px] and text-slate-600', () => {
-    render(
-      <CreateProductModal
-        isOpen={true}
-        onClose={vi.fn()}
-        onSuccess={vi.fn()}
-        families={[]}
-        formulations={[]}
-        containerTypes={[]}
-      />
-    );
-
-    const closeBtn = screen.getByLabelText('Fermer');
-    expect(closeBtn.className).toContain('min-w-[44px]');
-    expect(closeBtn.className).toContain('min-h-[44px]');
-    expect(closeBtn.className).toContain('text-on-surface-variant');
-    expect(closeBtn.className).not.toContain('text-on-surface-variant/40');
-  });
 });

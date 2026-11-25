@@ -34,6 +34,7 @@ export interface SeedSkuInput {
   trackLots?: boolean;
   stockPolicy?: 'ALLOW_NEGATIVE' | 'BLOCK';
   itemType?: 'SIMPLE' | 'VARIABLE' | 'SERVICE' | 'BUNDLE';
+  stockRole?: 'GOODS' | 'RAW_MATERIAL' | 'SEMI_FINISHED' | 'FINISHED';
   categoryId?: string | null;
   uoms?: SeedUom[];
   barcodes?: Array<{ barcode: string; uom?: string; type?: string; isPrimary?: boolean }>;
@@ -51,9 +52,9 @@ export function seedSku(db: any, input: SeedSkuInput) {
 
   db.prepare(`
     INSERT INTO products (id, name, category_id, item_type, stock_role, active, created_at, updated_at)
-    VALUES (?, ?, ?, ?, 'GOODS', 1, ?, ?)
+    VALUES (?, ?, ?, ?, ?, 1, ?, ?)
     ON CONFLICT(id) DO NOTHING
-  `).run(productId, name, input.categoryId || null, input.itemType || 'SIMPLE', NOW, NOW);
+  `).run(productId, name, input.categoryId || null, input.itemType || 'SIMPLE', input.stockRole || 'GOODS', NOW, NOW);
 
   db.prepare(`
     INSERT INTO skus (

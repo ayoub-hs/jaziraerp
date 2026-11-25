@@ -77,7 +77,7 @@ describe('read authorization for customer, sale and cost data', () => {
   it('keeps manufacturing and commercial-paper reads admin-only', async () => {
     const token = await cashierToken();
 
-    for (const path of ['/api/formulations', '/api/production/batches', '/api/commercial-paper']) {
+    for (const path of ['/api/production/batches', '/api/commercial-paper']) {
       const cashier = await unauthenticatedRequest(app)
         .get(path)
         .set('Authorization', `Bearer ${token}`);

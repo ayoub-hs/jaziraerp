@@ -7,10 +7,15 @@ describe('Inventory Adjustments & Accounting Ledger Module — Real HTTP Integra
     const db = resetTestDb();
 
     // Seed raw material and product SKU
-    db.prepare(`
-      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, created_at, updated_at)
-      VALUES ('mat-labsa-acc', 'Sulfonic Acid LABSA', 'surfactant', 'kg', 100, 5.000, '2026-09-07', '2026-09-07')
-    `).run();
+    seedSku(db, {
+      skuId: 'mat-labsa-acc',
+      productName: 'Sulfonic Acid LABSA',
+      baseUom: 'kg',
+      isSellable: false,
+      stockRole: 'RAW_MATERIAL',
+      stockQty: 100,
+      stockCost: 5
+    });
 
     seedSku(db, {
       skuId: 'prod-acc-1l',
@@ -36,7 +41,7 @@ describe('Inventory Adjustments & Accounting Ledger Module — Real HTTP Integra
     const adjustRes = await request(app)
       .post('/api/inventory/adjust')
       .send({
-        item_type: 'RAW_MATERIAL',
+        item_type: 'PRODUCT',
         item_id: 'mat-labsa-acc',
         quantity_delta: -5,
         reason: 'Container puncture spillage in storage'
@@ -48,11 +53,10 @@ describe('Inventory Adjustments & Accounting Ledger Module — Real HTTP Integra
 
     // Verify stock in database
     const db = getDb();
-    const mat: any = db.prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get('mat-labsa-acc');
-    expect(mat.stock_quantity).toBe(95);
+    expect(skuStock(db, 'mat-labsa-acc')).toBe(95);
 
     // Verify GET /api/inventory/adjustments
-    const listRes = await request(app).get('/api/inventory/adjustments?item_type=RAW_MATERIAL');
+    const listRes = await request(app).get('/api/inventory/adjustments?item_type=PRODUCT');
     expect(listRes.status).toBe(200);
     expect(listRes.body.length).toBeGreaterThanOrEqual(1);
     expect(listRes.body[0].quantity_delta).toBe(-5);
@@ -221,7 +225,7 @@ describe('Inventory Adjustments & Accounting Ledger Module — Real HTTP Integra
         payment_status: 'PAID',
         payment_method: 'CASH',
         items: [
-          { item_type: 'RAW_MATERIAL', material_id: 'mat-labsa-acc', quantity: 12, unit_cost: 5.000, total_cost: 60.000 }
+          { item_type: 'RESALE_PRODUCT', sku_id: 'mat-labsa-acc', quantity: 12, unit_cost: 5.000, total_cost: 60.000 }
         ]
       });
     expect(purchaseRes.status).toBe(201);

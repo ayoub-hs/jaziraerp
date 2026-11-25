@@ -106,11 +106,11 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
 
     const insertItem = db.prepare(`
       INSERT INTO purchase_items (
-        id, purchase_id, item_type, material_id, product_id, sku_id, uom_id,
+        id, purchase_id, item_type, product_id, sku_id, uom_id,
         quantity, qty_entered, qty_base, unit_cost, total_cost, tax_profile_id,
         subtotal_ht, tva_amount, other_tax_amount, tax_total,
         non_recoverable_tax_total, line_total_ttc, tax_breakdown_json
-      ) VALUES (?, ?, 'RESALE_PRODUCT', NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, 'RESALE_PRODUCT', NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (let index = 0; index < lines.length; index += 1) {

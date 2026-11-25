@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
 import { businessDateISO } from '../utils/businessDate.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 function seedSupplierCreditFixture(): void {
   const db = getDb();
@@ -9,10 +10,15 @@ function seedSupplierCreditFixture(): void {
     INSERT INTO suppliers (id, name, phone, address, matricule_fiscal, active, created_at, updated_at)
     VALUES ('sup-credit', 'Fournisseur Crédit', '+216 71 000 222', 'Tunis', '1234567A', 1, ?, ?)
   `).run(now, now);
-  db.prepare(`
-    INSERT INTO raw_materials (id, name, category, unit, stock_quantity, low_stock_threshold, latest_purchase_cost, active, created_at, updated_at)
-    VALUES ('mat-credit', 'Matiere Crédit', 'Test', 'kg', 500, 0, 5, 1, ?, ?)
-  `).run(now, now);
+  seedSku(db, {
+    skuId: 'mat-credit',
+    productName: 'Matiere Crédit',
+    baseUom: 'kg',
+    isSellable: false,
+    stockRole: 'RAW_MATERIAL',
+    stockQty: 500,
+    stockCost: 5
+  });
   db.prepare(`
     INSERT INTO tax_components (
       id, code, label, kind, calc_type, rate, fixed_amount, base,
@@ -49,8 +55,8 @@ async function createPurchase(options: {
     payment_method: 'CASH',
     cash_paid: options.paid ? total : 0,
     items: [{
-      item_type: 'RAW_MATERIAL',
-      material_id: 'mat-credit',
+      item_type: 'RESALE_PRODUCT',
+      sku_id: 'mat-credit',
       quantity: options.quantity,
       unit_cost: options.unitCost
     }]

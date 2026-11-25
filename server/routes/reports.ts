@@ -1,7 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
-import { getMaterialUnitCosts } from '../services/costingService.js';
 import { tunisDayRangeUTC, normalizeFilterDay, businessDateISO } from '../utils/businessDate.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
 
@@ -449,36 +448,32 @@ reportsRouter.get('/inventory-valuation', requireAdmin, (req: Request, res: Resp
         LEFT JOIN categories c ON c.id = p.category_id
         LEFT JOIN stock_levels sl ON sl.sku_id = sk.id
         WHERE sk.active = 1 AND p.active = 1 AND sk.track_stock = 1
+          AND (p.stock_role IS NULL OR p.stock_role <> 'RAW_MATERIAL')
         GROUP BY sk.id
         ORDER BY category ASC, sk.name ASC
       `).all();
     }
 
     if (type === 'ALL' || type === 'MATERIALS') {
-      const unitCosts = getMaterialUnitCosts(db);
-      const rawMaterials: any[] = db.prepare(`
-        SELECT 
-          id,
-          name,
-          category,
-          unit,
-          stock_quantity,
-          ROUND(latest_purchase_cost, 3) as latest_purchase_cost
-        FROM raw_materials
-        WHERE (active = 1 OR active IS NULL)
-        ORDER BY category ASC, name ASC
+      materials = db.prepare(`
+        SELECT
+          sk.id,
+          p.name as name,
+          COALESCE(c.name, 'General') as category,
+          sk.base_uom as unit,
+          ROUND(COALESCE(SUM(sl.qty), 0), 3) as stock_quantity,
+          ROUND(CASE WHEN COALESCE(SUM(sl.qty), 0) > 0 THEN SUM(sl.value) / SUM(sl.qty) ELSE sk.cost_reference END, 3) as latest_purchase_cost,
+          ROUND(CASE WHEN COALESCE(SUM(sl.qty), 0) > 0 THEN SUM(sl.value) / SUM(sl.qty) ELSE sk.cost_reference END, 3) as unit_cost,
+          ROUND(CASE WHEN COALESCE(SUM(sl.qty), 0) > 0 THEN SUM(sl.value) / SUM(sl.qty) ELSE sk.cost_reference END, 3) as current_cost_per_unit,
+          ROUND(COALESCE(SUM(sl.value), 0), 3) as line_cost_valuation
+        FROM skus sk
+        JOIN products p ON p.id = sk.product_id
+        LEFT JOIN categories c ON c.id = p.category_id
+        LEFT JOIN stock_levels sl ON sl.sku_id = sk.id
+        WHERE sk.active = 1 AND p.active = 1 AND sk.track_stock = 1 AND p.stock_role = 'RAW_MATERIAL'
+        GROUP BY sk.id
+        ORDER BY category ASC, p.name ASC
       `).all();
-
-      materials = rawMaterials.map((m: any) => {
-        const unitCost = unitCosts.get(m.id) ?? round3(Number(m.latest_purchase_cost) || 0);
-        const lineCostValuation = round3(m.stock_quantity * unitCost);
-        return {
-          ...m,
-          unit_cost: unitCost,
-          current_cost_per_unit: unitCost,
-          line_cost_valuation: lineCostValuation
-        };
-      });
     }
 
     let productCostValuation = 0;
@@ -538,6 +533,7 @@ reportsRouter.get('/negative-stock', requireAdmin, (req: Request, res: Response)
       LEFT JOIN categories c ON c.id = p.category_id
       LEFT JOIN stock_levels sl ON sl.sku_id = sk.id
       WHERE sk.active = 1 AND sk.track_stock = 1
+        AND (p.stock_role IS NULL OR p.stock_role <> 'RAW_MATERIAL')
       GROUP BY sk.id
       HAVING COALESCE(SUM(sl.qty), 0) < 0
       ORDER BY stock_quantity ASC
@@ -545,18 +541,23 @@ reportsRouter.get('/negative-stock', requireAdmin, (req: Request, res: Response)
 
     const materials: any[] = db.prepare(`
       SELECT
-        id,
-        name,
-        category,
-        unit,
-        stock_quantity,
-        low_stock_threshold,
-        active,
-        ROUND(COALESCE(latest_purchase_cost, 0), 3) as unit_cost,
-        ROUND(stock_quantity * COALESCE(latest_purchase_cost, 0), 3) as stock_cost_value
-      FROM raw_materials
-      WHERE stock_quantity < 0
-      ORDER BY stock_quantity ASC, name ASC
+        sk.id,
+        p.name as name,
+        COALESCE(c.name, 'General') as category,
+        sk.base_uom as unit,
+        ROUND(COALESCE(SUM(sl.qty), 0), 3) as stock_quantity,
+        sk.min_stock as low_stock_threshold,
+        sk.active,
+        ROUND(sk.cost_reference, 3) as unit_cost,
+        ROUND(COALESCE(SUM(sl.value), 0), 3) as stock_cost_value
+      FROM skus sk
+      JOIN products p ON p.id = sk.product_id
+      LEFT JOIN categories c ON c.id = p.category_id
+      LEFT JOIN stock_levels sl ON sl.sku_id = sk.id
+      WHERE sk.active = 1 AND sk.track_stock = 1 AND p.stock_role = 'RAW_MATERIAL'
+      GROUP BY sk.id
+      HAVING COALESCE(SUM(sl.qty), 0) < 0
+      ORDER BY stock_quantity ASC, p.name ASC
     `).all();
 
     const recentEvents: any[] = (db.prepare(`

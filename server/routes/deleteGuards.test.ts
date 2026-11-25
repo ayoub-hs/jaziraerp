@@ -24,10 +24,17 @@ describe('Delete guards on v2 catalogue references', () => {
   });
 
   it('rejects category deletion when a raw material references it', async () => {
-    getDb().prepare(`
-      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, active, created_at, updated_at)
-      VALUES ('mat-cat-guard', 'Guarded Material', 'Guard Material', 'kg', 1, 2, 1, '2026-01-01', '2026-01-01')
-    `).run();
+    const cat = await request(app).post('/api/categories').send({ name: 'Guard Material', type: 'MATERIAL' });
+    seedSku(getDb(), {
+      skuId: 'mat-cat-guard',
+      productName: 'Guarded Material',
+      baseUom: 'kg',
+      isSellable: false,
+      stockRole: 'RAW_MATERIAL',
+      stockQty: 1,
+      stockCost: 2,
+      categoryId: cat.body.id
+    });
     const res = await request(app).delete('/api/categories/Guard%20Material');
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/Cannot delete category/i);

@@ -1,16 +1,21 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
-import { seedSku } from '../../tests/fixtures/catalogV2.js';
+import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 
 describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01/02)', () => {
   beforeEach(() => {
     const db = resetTestDb();
 
     // Seed raw material and product
-    db.prepare(`
-      INSERT INTO raw_materials (id, name, category, unit, stock_quantity, latest_purchase_cost, low_stock_threshold, created_at, updated_at)
-      VALUES ('rm-salt', 'Industrial Salt', 'Chemicals', 'KG', 50.0, 1.200, 10.0, '2026-01-01', '2026-01-01')
-    `).run();
+    seedSku(db, {
+      skuId: 'rm-salt',
+      productName: 'Industrial Salt',
+      baseUom: 'kg',
+      isSellable: false,
+      stockRole: 'RAW_MATERIAL',
+      stockQty: 50,
+      stockCost: 1.2
+    });
 
     seedSku(db, {
       skuId: 'prod-soap-bar',
@@ -31,8 +36,8 @@ describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01
       const resInfString = await request(app)
         .post('/api/inventory/adjust')
         .send({
-          item_type: 'RAW_MATERIAL',
-          material_id: 'rm-salt',
+          item_type: 'PRODUCT',
+          item_id: 'rm-salt',
           quantity_delta: 'Infinity',
           reason: 'Corrupt adjustment test'
         });
@@ -43,8 +48,8 @@ describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01
       const resNegInf = await request(app)
         .post('/api/inventory/adjust')
         .send({
-          item_type: 'RAW_MATERIAL',
-          material_id: 'rm-salt',
+          item_type: 'PRODUCT',
+          item_id: 'rm-salt',
           quantity_delta: -Infinity,
           reason: 'Negative infinity test'
         });
@@ -52,8 +57,7 @@ describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01
       expect(resNegInf.body.error).toContain('quantity_delta must be a non-zero number');
 
       // Verify stock was not wiped to NULL
-      const rm: any = db.prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get('rm-salt');
-      expect(rm.stock_quantity).toBe(50.0);
+      expect(skuStock(db, 'rm-salt')).toBe(50.0);
     });
 
     it('accepts valid finite delta and updates stock', async () => {
@@ -62,16 +66,15 @@ describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01
       const res = await request(app)
         .post('/api/inventory/adjust')
         .send({
-          item_type: 'RAW_MATERIAL',
-          material_id: 'rm-salt',
+          item_type: 'PRODUCT',
+          item_id: 'rm-salt',
           quantity_delta: -5.5,
           reason: 'Spillage'
         });
       expect(res.status).toBe(201);
       expect(res.body.new_stock).toBe(44.5);
 
-      const rm: any = db.prepare('SELECT stock_quantity FROM raw_materials WHERE id = ?').get('rm-salt');
-      expect(rm.stock_quantity).toBe(44.5);
+      expect(skuStock(db, 'rm-salt')).toBe(44.5);
     });
   });
 
