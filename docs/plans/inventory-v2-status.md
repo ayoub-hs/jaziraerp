@@ -6,24 +6,19 @@ Strategy: true B (big-bang schema replacement; no legacy facades)
 
 ## Live deployment note (2026-11-26)
 
-The production database at `data/erp.sqlite` is still the pre-v2 schema
-(47 products, 36 sales, 8 customers, 8 purchases). Deploying this branch over
-it is not supported: the first request fails with
-`SqliteError: no such column: pm.category_id`, and Strategy B was explicitly a
-greenfield destructive replacement.
+The v2 branch now serves a **fresh v2 database** at `data/erp.sqlite`
+(`/api/auth/status` reports `configured: false`). The pre-v2 database was not
+deleted:
 
-Current operational state:
+- Preserved live copy: `data/erp-pre-v2-20261126.sqlite` (+ its WAL/SHM).
+- Verified backup: `backups/pre-v2-live-final-20261126.sqlite`
+  (47 products, 36 sales, 8 customers, 8 purchases).
+- The `pre-inventory-v2` worktree remains at
+  `/home/admin/VibeCoding/JaziraERP-legacy` for rollback, but the systemd
+  service no longer runs it and `package.json` is back to `tsx server/index.ts`.
 
-- A full backup was written to `backups/pre-v2-live-20261126.sqlite`.
-- `jazira-erp.service` is running the `pre-inventory-v2` worktree at
-  `/home/admin/VibeCoding/JaziraERP-legacy` against the live DB so the shop
-  stays usable. The local `package.json` `start` script points at that worktree
-  temporarily and must not be committed.
-- `/api/catalog-v2/bootstrap` is therefore still 404 and the frontend served is
-  the pre-v2 build `index-BBh7l76k.js`.
-- A dedicated, non-destructive data migration from the old catalogue/sales
-  schema to Products → SKUs is required before this branch can serve the live
-  database. Do not reset or reseed the live DB.
+`SecuritySetupGate` blocks PosV2 and BackofficeApp until the first-run
+ADMIN PIN + master password are configured. No default credentials are seeded.
 
 ## Confirmed decisions
 
@@ -141,7 +136,7 @@ Still legacy:
 ## Full-suite gate
 
 **GREEN.** Latest full run after the SKU-native offline queue:
-**1264 passed / 1264 tests; 430 passed / 430 suites, 0 failed files**.
+**1266 passed / 1266 tests; 430 passed / 430 suites, 0 failed files**.
 Tag: `inventory-v2-green`.
 
 No test is skipped or disabled. The total dropped from 1478 because tests were
@@ -196,7 +191,7 @@ two mobile projects).
 - Removed the legacy POS entry tree: `App.tsx`, `DesktopPos`, `MobileRegister`, `src/components/pos/*`, `src/components/shared/checkout/*`, `CheckoutModal`, `src/hooks/pos/*`, `posCatalog`, and the old POS-only shared modals. Root `/` is `PosV2`; `/backoffice` is `BackofficeApp`.
 - Renamed accounting response keys to `materials_valuation` / `materials_count` (no `raw_materials_*` compatibility keys).
 - `tests/invariants.ts` is now a v2 ledger/BOM randomized harness; `npm run test:invariants` passes 5 seeds × 120 steps.
-- Test count dropped from 1478 to the current 1264 because tests for deleted legacy screens/entry points were removed with those features and eighteen regression tests were added for the SKU-native offline queue; no remaining test is skipped or disabled.
+- Test count dropped from 1478 to the current 1266 because tests for deleted legacy screens/entry points were removed with those features and twenty regression tests were added for the SKU-native offline queue; no remaining test is skipped or disabled.
 
 ## Final offline and legacy-model cleanup
 

@@ -1,15 +1,14 @@
 # Agent Guidelines & Engineering Standards
 
-> ## Current production status — v2 code green on greenfield DB only (2026-11-26)
+> ## Current production status — v2 on a fresh live database (2026-11-26)
 >
-> The live database `data/erp.sqlite` is still pre-v2 (47 products, 36 sales).
-> The v2 branch cannot serve it without a real data migration; deploying it
-> over that DB fails on `products.category_id`. The service is temporarily
-> running the `pre-inventory-v2` worktree at
-> `/home/admin/VibeCoding/JaziraERP-legacy`; the local `package.json` start
-> script points there and must not be committed. See
-> `docs/plans/inventory-v2-status.md` → Live deployment note. Do not reset or
-> reseed the live DB.
+> `data/erp.sqlite` is a fresh v2 database; first-run security setup is still
+> required (`configured: false`, no default PIN). The old pre-v2 data is
+> preserved at `data/erp-pre-v2-20261126.sqlite` and in
+> `backups/pre-v2-live-final-20261126.sqlite`; it was not migrated. The
+> `pre-inventory-v2` worktree at `/home/admin/VibeCoding/JaziraERP-legacy`
+> remains available for rollback but is not used by the service. Do not reset
+> or reseed the fresh live DB without a backup.
 >
 > ## Hardening status — 2026-11-24
 >
