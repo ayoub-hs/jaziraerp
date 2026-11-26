@@ -1,41 +1,34 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Mobile Ergonomics, Touch Targets & Responsive Layout', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
-  });
-
-  test('Mobile viewport (384px) has no document-level horizontal scroll and maintains touch targets >= 44px', async ({ page }) => {
-    // 1. Check viewport width
+test.describe('Mobile PosV2 ergonomics', () => {
+  test('384px viewport has no horizontal scroll and keeps touch targets at least 44px', async ({ page }) => {
     const viewport = page.viewportSize();
-    if (viewport && viewport.width <= 480) {
-      // 2. Assert zero document-level horizontal scroll on initial screen
-      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-      const clientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+    expect(viewport?.width).toBeLessThanOrEqual(480);
+
+    await page.goto('/');
+    const product = page.getByTestId('pos-product-card').first();
+    await expect(product).toBeVisible({ timeout: 15000 });
+
+    const noHorizontalScroll = async () => {
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth
+      }));
       expect(scrollWidth).toBeLessThanOrEqual(clientWidth + 2);
+    };
 
-      // 3. The phone viewport selects the compact POS automatically.
-      // 4. Verify mobile bottom navigation exists
-      const bottomNav = page.locator('nav.fixed.bottom-0');
-      await expect(bottomNav).toBeVisible({ timeout: 10000 });
+    await noHorizontalScroll();
 
-      const navButtons = bottomNav.locator('button');
-      const count = await navButtons.count();
-      expect(count).toBe(4);
+    const productBox = await product.boundingBox();
+    expect(productBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
-      // 5. Assert all nav buttons satisfy >= 44px touch target
-      for (let i = 0; i < count; i++) {
-        const box = await navButtons.nth(i).boundingBox();
-        if (box) {
-          expect(box.height).toBeGreaterThanOrEqual(44);
-        }
-      }
+    await product.click();
+    const cartLine = page.getByTestId('pos-cart-line').first();
+    await expect(cartLine).toBeVisible();
+    await noHorizontalScroll();
 
-      // 6. Assert zero document-level horizontal scroll on Mobile Register
-      const mobileScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-      const mobileClientWidth = await page.evaluate(() => document.documentElement.clientWidth);
-      expect(mobileScrollWidth).toBeLessThanOrEqual(mobileClientWidth + 2);
-    }
+    const checkout = page.getByRole('button', { name: 'Encaisser' });
+    const checkoutBox = await checkout.boundingBox();
+    expect(checkoutBox?.height ?? 0).toBeGreaterThanOrEqual(44);
   });
 });

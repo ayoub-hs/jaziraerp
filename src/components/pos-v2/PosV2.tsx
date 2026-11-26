@@ -425,7 +425,7 @@ export const PosV2: React.FC = () => {
             </button>
           )}
           {(offline || syncState === 'OFFLINE_PENDING') && (
-            <span className="text-[11px] font-bold px-2 py-1 rounded-lg bg-warning/15 text-warning border border-warning/30 flex items-center gap-1">
+            <span data-testid="pos-offline-badge" className="text-[11px] font-bold px-2 py-1 rounded-lg bg-warning/15 text-warning border border-warning/30 flex items-center gap-1">
               <WifiOff className="w-3 h-3" /> Hors-ligne{pendingSync > 0 ? ` · ${pendingSync}` : ''}{reviewSync > 0 ? ` · ${reviewSync} à revoir` : ''}
             </span>
           )}
@@ -452,6 +452,8 @@ export const PosV2: React.FC = () => {
                 <button
                   key={product.id}
                   type="button"
+                  data-testid="pos-product-card"
+                  aria-label={`Ajouter ${product.name}`}
                   onClick={() => handleProductClick(product)}
                   className="text-left bg-surface-container border border-surface-container-highest/70 hover:border-primary/50 rounded-xl p-3 min-h-[120px] flex flex-col"
                 >
@@ -485,21 +487,21 @@ export const PosV2: React.FC = () => {
           </div>
           <div className="flex-1 overflow-y-auto space-y-2">
             {cart.map(line => (
-              <div key={line.sku.id} className="p-2.5 rounded-xl bg-surface-container border border-surface-container-highest/50 text-xs">
+              <div key={line.sku.id} data-testid="pos-cart-line" className="p-2.5 rounded-xl bg-surface-container border border-surface-container-highest/50 text-xs">
                 <div className="flex justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-bold truncate">{line.sku.name}</div>
                     <div className="text-on-surface-variant font-mono text-[11px]">{line.sku.code} · {line.sku.variant_label || line.sku.base_uom}</div>
                   </div>
-                  <button type="button" onClick={() => changeQty(line.sku.id, -line.qty)} className="text-on-surface-variant hover:text-error">
+                  <button type="button" aria-label={`Retirer ${line.sku.name}`} onClick={() => changeQty(line.sku.id, -line.qty)} className="text-on-surface-variant hover:text-error">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 <div className="flex items-center justify-between mt-2">
                   <div className="flex items-center gap-1">
-                    <button type="button" onClick={() => changeQty(line.sku.id, -1)} className="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center"><Minus className="w-3 h-3" /></button>
+                    <button type="button" aria-label={`Diminuer ${line.sku.name}`} onClick={() => changeQty(line.sku.id, -1)} className="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center"><Minus className="w-3 h-3" /></button>
                     <span className="w-7 text-center font-mono">{line.qty}</span>
-                    <button type="button" onClick={() => changeQty(line.sku.id, 1)} className="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center"><Plus className="w-3 h-3" /></button>
+                    <button type="button" aria-label={`Augmenter ${line.sku.name}`} onClick={() => changeQty(line.sku.id, 1)} className="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center"><Plus className="w-3 h-3" /></button>
                   </div>
                   <span className="font-mono font-bold">{formatMoney(line.sku.retail_price * line.qty)}</span>
                 </div>
@@ -606,7 +608,7 @@ export const PosV2: React.FC = () => {
       )}
 
       {receipt && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+        <div data-testid="pos-receipt" className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl bg-surface-container border border-surface-container-highest/60 p-5 text-xs space-y-3">
             <div className="flex justify-between items-center">
               <h3 className="font-bold text-base">{receipt.offline ? 'Vente enregistrée hors-ligne' : 'Vente enregistrée'}</h3>

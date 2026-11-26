@@ -1,49 +1,34 @@
 import { test, expect } from '@playwright/test';
+import { API, auth, ensureOpenSession, login } from './helpers.js';
 
-const API = '/api';
-
-async function login(api: any, body: Record<string, unknown>): Promise<string> {
-  const res = await api.post(`${API}/auth/session`, { data: body });
-  expect(res.ok(), `login failed: ${res.status()} ${await res.text()}`).toBeTruthy();
-  const data = await res.json();
-  expect(data.token).toBeTruthy();
-  return data.token as string;
-}
-
-function auth(token: string): Record<string, string> {
-  return { Authorization: `Bearer ${token}` };
+async function sellableSku(request: any, token: string): Promise<{ sku: any; product: any }> {
+  const res = await request.get(`${API}/catalog-v2/products?active=all&limit=10000`, {
+    headers: auth(token)
+  });
+  expect(res.ok()).toBeTruthy();
+  const models = await res.json();
+  for (const product of models) {
+    if (Number(product.active) !== 1 || product.stock_role === 'RAW_MATERIAL') continue;
+    const sku = product.skus?.find((row: any) =>
+      Number(row.active) === 1 && Number(row.is_sellable) === 1 && Number(row.retail_price) > 0
+    );
+    if (sku) return { sku, product };
+  }
+  throw new Error('No sellable SKU in the e2e catalogue');
 }
 
 test.describe('Document lifecycle, TEJ and reports (API E2E)', () => {
   test('refund creates an avoir; invoice, BL and avoir cancel without renumbering', async ({ request }) => {
     const admin = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
+    const { sku } = await sellableSku(request, admin);
+    const session = await ensureOpenSession(request, admin);
+    const price = Number(sku.retail_price);
 
-    const productsRes = await request.get(`${API}/products`, { headers: auth(admin) });
-    expect(productsRes.ok()).toBeTruthy();
-    const products = await productsRes.json();
-    const product = products.find((item: any) => item.active === 1 && item.type === 'RESALE' && Number(item.retail_price) > 0);
-    test.skip(!product, 'no sellable resale product in the dev database');
-
-    const sessionsRes = await request.get(`${API}/register/sessions`, { headers: auth(admin) });
-    const sessions = sessionsRes.ok() ? await sessionsRes.json() : [];
-    let sessionId = sessions.find((session: any) => session.status === 'OPEN')?.id as string | undefined;
-    let createdSession = false;
-    if (!sessionId) {
-      const open = await request.post(`${API}/register/open`, {
-        headers: auth(admin),
-        data: { counter_name: `E2E ${Date.now()}`, opening_cash: 0 }
-      });
-      expect(open.ok(), await open.text()).toBeTruthy();
-      sessionId = (await open.json()).id;
-      createdSession = true;
-    }
-
-    const price = Number(product.retail_price);
     const saleRes = await request.post(`${API}/sales`, {
       headers: auth(admin),
       data: {
-        session_id: sessionId,
-        items: [{ product_id: product.id, quantity: 1, unit_price: price }],
+        session_id: session.id,
+        items: [{ sku_id: sku.id, quantity: 1, unit_price: price }],
         cash_paid: price,
         cash_tendered: price
       }
@@ -71,7 +56,7 @@ test.describe('Document lifecycle, TEJ and reports (API E2E)', () => {
     const refund = await request.post(`${API}/sales/${sale.id}/refund`, {
       headers: auth(admin),
       data: {
-        session_id: sessionId,
+        session_id: session.id,
         date: new Date().toISOString(),
         items: [{ sale_item_id: detail.items[0].id, quantity: 1 }],
         cash_refunded: price,
@@ -122,24 +107,28 @@ test.describe('Document lifecycle, TEJ and reports (API E2E)', () => {
     expect(archiveBody.manifest.counts.sales).toBeGreaterThanOrEqual(1);
     expect(archiveBody.data.sales.some((row: any) => row.id === sale.id)).toBeTruthy();
 
-    if (createdSession && sessionId) {
+    if (session.created) {
       await request.post(`${API}/register/close`, {
         headers: auth(admin),
-        data: { session_id: sessionId, counted_cash: 0 }
+        data: { session_id: session.id, counted_cash: 0 }
       });
     }
   });
 
   test('purchase return creates an AVF and reduces supplier debt', async ({ request }) => {
     const admin = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
-    const suppliersRes = await request.get(`${API}/suppliers`, { headers: auth(admin) });
-    const materialsRes = await request.get(`${API}/materials`, { headers: auth(admin) });
-    test.skip(!suppliersRes.ok() || !materialsRes.ok(), 'suppliers/materials module not enabled in the dev database');
-    const suppliers = await suppliersRes.json();
-    const materials = await materialsRes.json();
-    const supplier = suppliers.find((row: any) => row.active === 1);
-    const material = materials.find((row: any) => row.active === 1);
-    test.skip(!supplier || !material, 'no supplier/material fixture in the dev database');
+    const catalogue = await (await request.get(`${API}/catalog-v2/products?active=all&limit=10000`, {
+      headers: auth(admin)
+    })).json();
+    const material = catalogue
+      .filter((product: any) => product.stock_role === 'RAW_MATERIAL')
+      .flatMap((product: any) => product.skus || [])
+      .find((sku: any) => Number(sku.active) === 1);
+    expect(material, 'seeded raw-material SKU').toBeTruthy();
+
+    const suppliers = await (await request.get(`${API}/suppliers`, { headers: auth(admin) })).json();
+    const supplier = suppliers.find((row: any) => Number(row.active) === 1);
+    expect(supplier, 'seeded supplier').toBeTruthy();
 
     const purchaseRes = await request.post(`${API}/purchases`, {
       headers: auth(admin),
@@ -150,10 +139,9 @@ test.describe('Document lifecycle, TEJ and reports (API E2E)', () => {
         payment_method: 'CASH',
         cash_paid: 0,
         items: [{
-          item_type: 'RAW_MATERIAL',
-          material_id: material.id,
+          sku_id: material.id,
           quantity: 1,
-          unit_cost: Number(material.latest_purchase_cost) || 5
+          unit_cost: Number(material.cost_reference) || 5
         }]
       }
     });
@@ -177,12 +165,11 @@ test.describe('Document lifecycle, TEJ and reports (API E2E)', () => {
 
   test('TEJ certificate can be added, filed and accepted', async ({ request }) => {
     const admin = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
-    const shopRes = await request.get(`${API}/settings/shop`, { headers: auth(admin) });
-    const shop = await shopRes.json();
+    const shop = await (await request.get(`${API}/settings/shop`, { headers: auth(admin) })).json();
     const modules = (() => {
       try { return JSON.parse(shop.enabled_modules || '[]'); } catch { return []; }
     })();
-    test.skip(!modules.includes('tej_withholding'), 'TEJ module not enabled in the dev database');
+    expect(modules).toContain('tej_withholding');
 
     const originalTaxId = String(shop.tax_id || '');
     const originalCategory = String(shop.taxpayer_category || '');
@@ -259,11 +246,7 @@ test.describe('Document lifecycle, TEJ and reports (API E2E)', () => {
   });
 
   test('cashier cannot read legal documents or reports', async ({ request }) => {
-    const cashierRes = await request.post(`${API}/auth/session`, {
-      data: { pin: '1234', cashier_id: 'cashier-1' }
-    });
-    test.skip(!cashierRes.ok(), 'cashier-1 / PIN 1234 not available in the dev database');
-    const cashier = (await cashierRes.json()).token as string;
+    const cashier = await login(request, { pin: '1234', cashier_id: 'cashier-1' });
     const admin = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
 
     for (const path of ['/withholding', '/credit-notes', '/reports/customer-aging']) {

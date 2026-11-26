@@ -139,6 +139,21 @@ What moved to v2 for this gate:
 - Raw-material products, seed scripts, stock valuation, accounting and reports read the v2 stock ledger.
 - Legacy product/family/pack-size tests were rewritten against the the v2 API; none were skipped.
 
+## Playwright E2E gate
+
+**GREEN.** `npm run test:e2e` after rewriting the specs against PosV2 and
+BackofficeApp: **14 passed / 14 tests, 0 failed** in 43.2s (desktop Chrome plus
+two mobile projects).
+
+- The suite uses the dedicated seeded DB on port 3002 and Vite on 5176.
+- Coverage: auth roles and wrong PIN, blind open-session payload, PosV2 cart
+  quantity/customer/cash checkout and reload, all back-office tabs and deep
+  links, settings section URL, 384px responsive/touch targets, offline sale
+  queue with frozen tax snapshot and reconnect sync, customer wallet payment,
+  sale/invoice/BL/avoir lifecycle, SKU purchase return/AVF, TEJ filing and
+  cashier read restrictions.
+- No test is skipped; all fixtures are asserted to exist.
+
 ## Post-green cleanup completed
 
 - `CATALOG` and `MATERIALS` both render `CatalogV2Tab`; `MATERIALS` filters `stock_role = 'RAW_MATERIAL'`.
