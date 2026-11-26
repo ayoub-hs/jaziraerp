@@ -120,7 +120,7 @@ Still legacy:
 ## Full-suite gate
 
 **GREEN.** Latest full run after the SKU-native offline queue:
-**1261 passed / 1261 tests; 430 passed / 430 suites, 0 failed files**.
+**1264 passed / 1264 tests; 430 passed / 430 suites, 0 failed files**.
 Tag: `inventory-v2-green`.
 
 No test is skipped or disabled. The total dropped from 1478 because tests were
@@ -175,7 +175,7 @@ two mobile projects).
 - Removed the legacy POS entry tree: `App.tsx`, `DesktopPos`, `MobileRegister`, `src/components/pos/*`, `src/components/shared/checkout/*`, `CheckoutModal`, `src/hooks/pos/*`, `posCatalog`, and the old POS-only shared modals. Root `/` is `PosV2`; `/backoffice` is `BackofficeApp`.
 - Renamed accounting response keys to `materials_valuation` / `materials_count` (no `raw_materials_*` compatibility keys).
 - `tests/invariants.ts` is now a v2 ledger/BOM randomized harness; `npm run test:invariants` passes 5 seeds × 120 steps.
-- Test count dropped from 1478 to the current 1261 because tests for deleted legacy screens/entry points were removed with those features and fifteen regression tests were added for the SKU-native offline queue; no remaining test is skipped or disabled.
+- Test count dropped from 1478 to the current 1264 because tests for deleted legacy screens/entry points were removed with those features and eighteen regression tests were added for the SKU-native offline queue; no remaining test is skipped or disabled.
 
 ## Final offline and legacy-model cleanup
 
@@ -198,6 +198,11 @@ two mobile projects).
   `createSale` SYNC mode validates the snapshot and uses it instead of the
   current tax profile, so a later rate change cannot alter the synced sale or
   receipt. `ReceiptPrintModal` reads the frozen totals for offline reprints.
+- PosV2 normalizes every product model from `/api/sync/pull` and
+  `/api/catalog-v2/bootstrap`; a stale server returning the pre-v2 flat product
+  payload now shows a “serveur ERP n’est pas à jour” message instead of
+  crashing, and `cacheCatalog()` refuses to wipe the local SKU mirror from that
+  payload.
 - Headless-Chromium verification against the e2e server: 44 SKUs and one tax
   profile cached, an offline sale queued with a 19% `tax_snapshot`, the receipt
   showed HT `1.849` / TVA `0.351`, and reconnect flushed it to

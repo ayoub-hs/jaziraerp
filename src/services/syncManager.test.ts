@@ -279,6 +279,16 @@ describe('SyncManager outbox', () => {
     expect((customerPut.mock.calls[0][0] as any).total_debt).toBe(3);
   });
 
+  it('does not wipe the local SKU mirror for a pre-v2 flat product payload', async () => {
+    const clearSkus = vi.spyOn(clientDb.skus, 'clear').mockResolvedValue(undefined as any);
+    const putSkus = vi.spyOn(clientDb.skus, 'put').mockResolvedValue('x' as any);
+
+    await syncMgr.cacheCatalog([{ id: 'prod-01', name: 'Legacy flat product', family_id: 'fam-1' }]);
+
+    expect(clearSkus).not.toHaveBeenCalled();
+    expect(putSkus).not.toHaveBeenCalled();
+  });
+
   it('queues a SKU sale and writes stock, wallet, debt and outbox together', async () => {
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     const sku = {

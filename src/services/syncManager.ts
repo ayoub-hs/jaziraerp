@@ -46,7 +46,7 @@ export interface OfflineSaleInput {
 export function flattenCatalogForOffline(models: any[]): LocalSku[] {
   const rows: LocalSku[] = [];
   for (const model of Array.isArray(models) ? models : []) {
-    for (const sku of model?.skus || []) {
+    for (const sku of Array.isArray(model?.skus) ? model.skus : []) {
       const primary = (sku.barcodes || []).find((barcode: any) => barcode.is_primary)
         || (sku.barcodes || [])[0];
       rows.push({
@@ -226,6 +226,12 @@ export class SyncManager {
    */
   public async cacheCatalog(models: any[], customers?: LocalCustomer[]): Promise<void> {
     const rows = flattenCatalogForOffline(models);
+    // Never wipe a valid local mirror because a stale server returned the
+    // pre-v2 flat product shape (no `skus` array).
+    if (Array.isArray(models) && models.length > 0 && rows.length === 0) {
+      console.warn('[SyncManager] Catalogue cache skipped: server returned no SKU rows.');
+      return;
+    }
     const hasPendingSales = (await this.pendingSaleCount()) > 0;
 
     await this.runLocalTransaction(async () => {

@@ -40,9 +40,42 @@ interface CartLine {
   qty: number;
 }
 
+function normalizeProductModels(input: unknown): V2Product[] {
+  const models = Array.isArray(input) ? input : [];
+  return models
+    .filter(model => model && typeof model === 'object' && (model as any).id && (model as any).name)
+    .map(model => {
+      const source = model as any;
+      const skus = Array.isArray(source.skus) ? source.skus : [];
+      return {
+        id: String(source.id),
+        name: String(source.name),
+        item_type: source.item_type || 'SIMPLE',
+        category_id: source.category_id ?? null,
+        active: Number(source.active) === 0 ? 0 : 1,
+        skus: skus
+          .filter((sku: any) => sku && typeof sku === 'object' && sku.id)
+          .map((sku: any) => ({
+            ...sku,
+            id: String(sku.id),
+            code: String(sku.code || ''),
+            name: String(sku.name || source.name),
+            base_uom: String(sku.base_uom || 'pc'),
+            track_stock: Number(sku.track_stock) === 0 ? 0 : 1,
+            is_sellable: sku.is_sellable === undefined || sku.is_sellable === null ? 1 : Number(sku.is_sellable),
+            retail_price: Number(sku.retail_price) || 0,
+            wholesale_price: Number(sku.wholesale_price) || 0,
+            stock_quantity: Number(sku.stock_quantity) || 0,
+            active: Number(sku.active) === 0 ? 0 : 1,
+            barcodes: Array.isArray(sku.barcodes) ? sku.barcodes : []
+          }))
+      };
+    });
+}
+
 function groupCachedSkus(skus: LocalSku[]): V2Product[] {
   const models = new Map<string, V2Product>();
-  for (const sku of skus) {
+  for (const sku of Array.isArray(skus) ? skus : []) {
     if (sku.active === 0) continue;
     let model = models.get(sku.product_id);
     if (!model) {
@@ -107,7 +140,7 @@ export const PosV2: React.FC = () => {
 
   useEffect(() => {
     let alive = true;
-    const loadCached = async () => {
+    const loadCached = async (preserveError = false) => {
       const [cachedSkus, cachedCustomers, cachedTax] = await Promise.all([
         syncManager.getCachedCatalog(),
         syncManager.getCachedCustomers(),
@@ -119,7 +152,7 @@ export const PosV2: React.FC = () => {
         setCustomers(cachedCustomers);
         setTaxCatalog(cachedTax);
         setOffline(true);
-      } else {
+      } else if (!preserveError) {
         setError('Catalogue indisponible hors-ligne : aucune copie locale.');
       }
     };
@@ -144,10 +177,17 @@ export const PosV2: React.FC = () => {
           return;
         }
 
+        const normalizedModels = normalizeProductModels(models);
+        if (models.length > 0 && normalizedModels.every(model => model.skus.length === 0)) {
+          setError('Le serveur ERP n’est pas à jour : l’API catalogue SKU v2 est indisponible. Redémarrez le serveur puis rechargez.');
+          await loadCached(true);
+          return;
+        }
+
         const serverCustomers = Array.isArray(pull?.customers)
           ? pull.customers
           : await syncManager.getCachedCustomers();
-        setProducts(models);
+        setProducts(normalizedModels);
         setCustomers(serverCustomers);
         if (serverTax && Array.isArray(serverTax.profiles)) {
           const cachedTax: LocalTaxCatalog = {
@@ -165,7 +205,7 @@ export const PosV2: React.FC = () => {
         const activeSession = pull?.open_sessions?.[0] || active?.active_session || active;
         setSessionId(activeSession?.id || null);
         setSessionLabel(activeSession?.session_number || null);
-        await syncManager.cacheCatalog(models, serverCustomers);
+        await syncManager.cacheCatalog(normalizedModels, serverCustomers);
       } catch {
         await loadCached();
       }
@@ -176,7 +216,8 @@ export const PosV2: React.FC = () => {
 
   const filtered = useMemo(() => products.filter(product => {
     if (product.active === 0) return false;
-    const sellable = product.skus.filter(sku => sku.active !== 0 && sku.is_sellable !== 0);
+    const productSkus = Array.isArray(product.skus) ? product.skus : [];
+    const sellable = productSkus.filter(sku => sku.active !== 0 && sku.is_sellable !== 0);
     if (sellable.length === 0) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
@@ -203,7 +244,8 @@ export const PosV2: React.FC = () => {
   };
 
   const handleProductClick = (product: V2Product) => {
-    const sellable = product.skus.filter(sku => sku.active !== 0 && sku.is_sellable !== 0);
+    const productSkus = Array.isArray(product.skus) ? product.skus : [];
+    const sellable = productSkus.filter(sku => sku.active !== 0 && sku.is_sellable !== 0);
     if (sellable.length === 1) {
       addSku(sellable[0], product.name);
       return;
@@ -241,7 +283,7 @@ export const PosV2: React.FC = () => {
   const applySoldQuantities = (items: Array<{ sku_id: string; quantity: number }>) => {
     setProducts(prev => prev.map(product => ({
       ...product,
-      skus: product.skus.map(sku => {
+      skus: (Array.isArray(product.skus) ? product.skus : []).map(sku => {
         if (sku.track_stock !== 1) return sku;
         const sold = items.filter(item => item.sku_id === sku.id).reduce((sum, item) => sum + item.quantity, 0);
         return sold > 0 ? { ...sku, stock_quantity: (sku.stock_quantity || 0) - sold } : sku;
@@ -443,7 +485,7 @@ export const PosV2: React.FC = () => {
           {notice && <div className="mb-3 p-3 rounded-xl bg-primary/10 border border-primary/30 text-primary text-xs">{notice}</div>}
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
             {filtered.map(product => {
-              const sellable = product.skus.filter(sku => sku.active !== 0 && sku.is_sellable !== 0);
+              const sellable = (Array.isArray(product.skus) ? product.skus : []).filter(sku => sku.active !== 0 && sku.is_sellable !== 0);
               const prices = sellable.map(sku => sku.retail_price);
               const minPrice = prices.length ? Math.min(...prices) : 0;
               const stock = sellable.reduce((sum, sku) => sum + (sku.stock_quantity || 0), 0);
@@ -583,7 +625,7 @@ export const PosV2: React.FC = () => {
               </button>
             </div>
             <div className="space-y-2">
-              {picker.skus.filter(sku => sku.active !== 0 && sku.is_sellable !== 0).map(sku => (
+              {(Array.isArray(picker.skus) ? picker.skus : []).filter(sku => sku.active !== 0 && sku.is_sellable !== 0).map(sku => (
                 <button
                   key={sku.id}
                   type="button"

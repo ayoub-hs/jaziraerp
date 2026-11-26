@@ -84,7 +84,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
       const res = await fetch('/api/catalog-v2/products?active=all&limit=10000');
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Échec du chargement du catalogue v2');
-      setProducts(Array.isArray(data) ? data : []);
+      setProducts(Array.isArray(data) ? data.filter((product: any) => product && Array.isArray(product.skus)) : []);
     } catch (err: any) {
       setError(err.message || 'Échec du chargement');
     } finally {
@@ -177,7 +177,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const filtered = modeProducts.filter(product =>
     !search.trim()
     || product.name.toLowerCase().includes(search.toLowerCase())
-    || product.skus.some(sku =>
+    || (Array.isArray(product.skus) ? product.skus : []).some(sku =>
       sku.code.toLowerCase().includes(search.toLowerCase())
       || (sku.barcodes || []).some(barcode => barcode.barcode.toLowerCase().includes(search.toLowerCase()))
       || (sku.variant_label || '').toLowerCase().includes(search.toLowerCase())
@@ -257,7 +257,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-container-highest/40">
-              {filtered.flatMap(product => product.skus.map((sku, index) => (
+              {filtered.flatMap(product => (Array.isArray(product.skus) ? product.skus : []).map((sku, index) => (
                 <tr key={sku.id} className={product.active === 0 ? 'opacity-60' : ''}>
                   <td className="p-3 font-bold text-on-surface">
                     {index === 0 ? (

@@ -91,6 +91,52 @@ describe('PosV2 offline sale', () => {
     vi.unstubAllGlobals();
   });
 
+  it('ignores malformed product models without a skus array', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/catalog-v2/bootstrap')) {
+        return { ok: true, json: async () => ({ products: [{ id: 'broken', name: 'Broken model' }, ...catalog.products] }) } as Response;
+      }
+      if (url.includes('/api/register/active')) {
+        return { ok: true, json: async () => ({ id: 'sess-1', session_number: 'S1' }) } as Response;
+      }
+      if (url.includes('/api/sync/pull')) {
+        return { ok: true, json: async () => ({ products: [{ id: 'broken', name: 'Broken model' }, ...catalog.products], customers: [], open_sessions: [] }) } as Response;
+      }
+      if (url.includes('/api/tax/catalog')) {
+        return { ok: true, json: async () => taxCatalog } as Response;
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    }));
+
+    render(<PosV2 />);
+    expect(await screen.findByText('Savon Test')).toBeTruthy();
+    expect(screen.queryByText('Broken model')).toBeNull();
+  });
+
+  it('shows a server-update error instead of crashing on the pre-v2 flat product payload', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/catalog-v2/bootstrap')) {
+        return { ok: false, status: 404, json: async () => ({}) } as Response;
+      }
+      if (url.includes('/api/register/active')) {
+        return { ok: false, status: 404, json: async () => ({}) } as Response;
+      }
+      if (url.includes('/api/sync/pull')) {
+        return { ok: true, json: async () => ({ products: [{ id: 'prod-01', name: 'Legacy flat product', family_id: 'fam-1' }], customers: [] }) } as Response;
+      }
+      if (url.includes('/api/tax/catalog')) {
+        return { ok: true, json: async () => taxCatalog } as Response;
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    }));
+
+    render(<PosV2 />);
+    expect(await screen.findByText(/serveur ERP n’est pas à jour/)).toBeTruthy();
+    expect(screen.queryByTestId('pos-product-card')).toBeNull();
+  });
+
   it('queues the SKU sale when the online request loses the network', async () => {
     const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);

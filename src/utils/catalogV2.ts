@@ -4,7 +4,7 @@ import type { SkuCatalogItem } from '../types/index.js';
 export function mapCatalogSkus(models: any[]): SkuCatalogItem[] {
   const rows: SkuCatalogItem[] = [];
   for (const model of Array.isArray(models) ? models : []) {
-    for (const sku of model.skus || []) {
+    for (const sku of Array.isArray(model?.skus) ? model.skus : []) {
       const primary = (sku.barcodes || []).find((barcode: any) => barcode.is_primary)
         || (sku.barcodes || [])[0];
       rows.push({
