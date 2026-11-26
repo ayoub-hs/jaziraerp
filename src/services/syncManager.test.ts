@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { SyncManager } from './syncManager.js';
+import { SyncManager, flattenCatalogForOffline } from './syncManager.js';
 import { clientDb } from '../db/clientDb.js';
 
 describe('SyncManager outbox', () => {
@@ -171,6 +171,32 @@ describe('SyncManager outbox', () => {
     expect(deleteSpy).toHaveBeenCalledWith(9);
   });
 
+  it('restores local stock and wallet when a reviewed sale is voided', async () => {
+    const payload = {
+      customer_id: 'cust-1',
+      wallet_paid: 2,
+      credit_amount: 3,
+      items: [{ sku_id: 'sku-1', quantity: 2 }]
+    };
+    vi.spyOn(clientDb.pending_sync_queue, 'where').mockReturnValue({
+      equals: () => ({ first: async () => ({ queue_id: 9, temp_client_id: 't-void-sale', action_type: 'SALE', payload, needs_review: true, created_at: 'now' }) })
+    } as any);
+    const deleteSpy = vi.spyOn(clientDb.pending_sync_queue, 'delete').mockResolvedValue(undefined as any);
+    vi.spyOn(clientDb.skus, 'get').mockResolvedValue({ id: 'sku-1', stock_quantity: 8 } as any);
+    const skuUpdate = vi.spyOn(clientDb.skus, 'update').mockResolvedValue(1 as any);
+    vi.spyOn(clientDb.customers, 'get').mockResolvedValue({ id: 'cust-1', wallet_balance: 8, total_debt: 3 } as any);
+    const customerUpdate = vi.spyOn(clientDb.customers, 'update').mockResolvedValue(1 as any);
+    vi.spyOn(syncMgr, 'getPendingCount').mockResolvedValue(0);
+    vi.spyOn(syncMgr, 'getReviewCount').mockResolvedValue(0);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true }) }));
+
+    await syncMgr.voidReviewItem('t-void-sale', 'Double saisie');
+
+    expect(skuUpdate).toHaveBeenCalledWith('sku-1', { stock_quantity: 10 });
+    expect(customerUpdate).toHaveBeenCalledWith('cust-1', { wallet_balance: 10, total_debt: 0 });
+    expect(deleteSpy).toHaveBeenCalledWith(9);
+  });
+
   it('queueOfflineAction stamps the idempotency key and enters OFFLINE_PENDING', async () => {
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     const addSpy = vi.spyOn(clientDb.pending_sync_queue, 'add').mockResolvedValue(1 as any);
@@ -192,8 +218,178 @@ describe('SyncManager outbox', () => {
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
   });
 
-  it('keeps only the outbox and receipt counter in the local database', () => {
+  it('keeps only the SKU/customer mirror, outbox and receipt counter', () => {
     const stores = clientDb.tables.map(table => table.name).sort();
-    expect(stores).toEqual(['pending_sync_queue', 'receipt_counter']);
+    expect(stores).toEqual(['customers', 'pending_sync_queue', 'receipt_counter', 'skus']);
+  });
+
+  it('flattens product models into SKU-native offline rows', () => {
+    const rows = flattenCatalogForOffline([{
+      id: 'model-1',
+      name: 'Lavender',
+      item_type: 'VARIABLE',
+      stock_role: 'GOODS',
+      skus: [{
+        id: 'sku-1',
+        code: 'SKU-LAV-1L',
+        name: 'Lavender 1L',
+        variant_label: '1 L',
+        base_uom: 'L',
+        retail_price: 5,
+        wholesale_price: 4,
+        stock_quantity: 12,
+        min_stock: 2,
+        stock_policy: 'BLOCK',
+        track_stock: 1,
+        is_sellable: 1,
+        active: 1,
+        barcodes: [{ barcode: '619123', is_primary: 1 }]
+      }]
+    }]);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: 'sku-1',
+      product_id: 'model-1',
+      product_name: 'Lavender',
+      variant_label: '1 L',
+      stock_quantity: 12,
+      stock_policy: 'BLOCK',
+      barcode: '619123'
+    });
+  });
+
+  it('preserves optimistic stock and wallet while a sale is pending', async () => {
+    vi.spyOn(clientDb.pending_sync_queue, 'filter').mockReturnValue({ count: async () => 1 } as any);
+    vi.spyOn(clientDb.skus, 'get').mockResolvedValue({ id: 'sku-1', stock_quantity: 7 } as any);
+    const skuPut = vi.spyOn(clientDb.skus, 'put').mockResolvedValue('sku-1' as any);
+    vi.spyOn(clientDb.customers, 'get').mockResolvedValue({
+      id: 'cust-1', wallet_balance: 2, total_debt: 3
+    } as any);
+    const customerPut = vi.spyOn(clientDb.customers, 'put').mockResolvedValue('cust-1' as any);
+
+    await syncMgr.cacheCatalog([{
+      id: 'model-1', name: 'Lavender', item_type: 'SIMPLE',
+      skus: [{ id: 'sku-1', code: 'SKU-1', name: 'Lavender', base_uom: 'pc', stock_quantity: 100, retail_price: 10, active: 1 }]
+    }], [{
+      id: 'cust-1', name: 'Client', type: 'RETAIL', wallet_balance: 100, total_debt: 0
+    } as any]);
+
+    expect((skuPut.mock.calls[0][0] as any).stock_quantity).toBe(7);
+    expect((customerPut.mock.calls[0][0] as any).wallet_balance).toBe(2);
+    expect((customerPut.mock.calls[0][0] as any).total_debt).toBe(3);
+  });
+
+  it('queues a SKU sale and writes stock, wallet, debt and outbox together', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    const sku = {
+      id: 'sku-1', product_id: 'model-1', product_name: 'Lavender', code: 'SKU-1',
+      name: 'Lavender 1L', variant_label: '1 L', base_uom: 'L', barcode: '619123',
+      retail_price: 10, wholesale_price: 8, stock_quantity: 10, min_stock: 1,
+      stock_policy: 'ALLOW_NEGATIVE', track_stock: 1, is_sellable: 1, active: 1
+    };
+    const customer = {
+      id: 'cust-1', name: 'Client', type: 'RETAIL', wallet_balance: 10, credit_limit: 100, total_debt: 10
+    };
+    vi.spyOn(clientDb.skus, 'get').mockResolvedValue(sku as any);
+    const skuUpdate = vi.spyOn(clientDb.skus, 'update').mockResolvedValue(1 as any);
+    vi.spyOn(clientDb.customers, 'get').mockResolvedValue(customer as any);
+    const customerUpdate = vi.spyOn(clientDb.customers, 'update').mockResolvedValue(1 as any);
+    const addSpy = vi.spyOn(clientDb.pending_sync_queue, 'add').mockResolvedValue(1 as any);
+    vi.spyOn(clientDb.pending_sync_queue, 'count').mockResolvedValue(1);
+    vi.spyOn(clientDb.pending_sync_queue, 'filter').mockReturnValue({ count: async () => 0 } as any);
+
+    const tempId = await syncMgr.queueOfflineSale({
+      customer_id: 'cust-1',
+      receipt_number: 'REC-DEV42-20260101-0001',
+      device_id: 'DEV42',
+      items: [{ sku_id: 'sku-1', quantity: 2, unit_price: 10 }],
+      cash_paid: 5,
+      wallet_paid: 2,
+      credit_amount: 3,
+      total_ttc: 10
+    }, 'req-offline-1');
+
+    expect(tempId).toBe('temp_req-offline-1');
+    expect(skuUpdate).toHaveBeenCalledWith('sku-1', { stock_quantity: 8 });
+    expect(customerUpdate).toHaveBeenCalledWith('cust-1', { wallet_balance: 8, total_debt: 13 });
+    const queued = addSpy.mock.calls[0][0] as any;
+    expect(queued.action_type).toBe('SALE');
+    expect(queued.payload.receipt_number).toBe('REC-DEV42-20260101-0001');
+    expect(queued.payload.total_ttc).toBe(10);
+    expect(queued.payload.client_request_id).toBe('req-offline-1');
+    expect(queued.payload.items[0]).toMatchObject({
+      sku_id: 'sku-1',
+      quantity: 2,
+      unit_price: 10,
+      product_name_snapshot: 'Lavender',
+      size_label_snapshot: '1 L',
+      barcode_snapshot: '619123'
+    });
+    expect(syncMgr.getState()).toBe('OFFLINE_PENDING');
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  });
+
+  it('blocks an offline wallet sale above the cached balance', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    vi.spyOn(clientDb.skus, 'get').mockResolvedValue({
+      id: 'sku-1', product_name: 'Lavender', code: 'SKU-1', name: 'Lavender', base_uom: 'L',
+      stock_quantity: 10, stock_policy: 'ALLOW_NEGATIVE', track_stock: 1, is_sellable: 1, active: 1
+    } as any);
+    vi.spyOn(clientDb.customers, 'get').mockResolvedValue({
+      id: 'cust-1', name: 'Client', type: 'RETAIL', wallet_balance: 1, credit_limit: 100, total_debt: 0
+    } as any);
+    const addSpy = vi.spyOn(clientDb.pending_sync_queue, 'add');
+
+    await expect(syncMgr.queueOfflineSale({
+      customer_id: 'cust-1',
+      items: [{ sku_id: 'sku-1', quantity: 1, unit_price: 10 }],
+      wallet_paid: 10,
+      total_ttc: 10
+    })).rejects.toThrow(/Solde portefeuille insuffisant/);
+    expect(addSpy).not.toHaveBeenCalled();
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  });
+
+  it('blocks an offline BLOCK-policy sale when cached stock is insufficient', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    vi.spyOn(clientDb.skus, 'get').mockResolvedValue({
+      id: 'sku-1', product_name: 'Lavender', code: 'SKU-1', name: 'Lavender', base_uom: 'L',
+      stock_quantity: 1, stock_policy: 'BLOCK', track_stock: 1, is_sellable: 1, active: 1
+    } as any);
+    const addSpy = vi.spyOn(clientDb.pending_sync_queue, 'add');
+
+    await expect(syncMgr.queueOfflineSale({
+      items: [{ sku_id: 'sku-1', quantity: 2, unit_price: 10 }],
+      cash_paid: 20,
+      total_ttc: 20
+    })).rejects.toThrow(/Stock insuffisant hors-ligne/);
+    expect(addSpy).not.toHaveBeenCalled();
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  });
+
+  it('restores optimistic stock/wallet when the outbox write fails', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    vi.spyOn(clientDb.skus, 'get').mockResolvedValue({
+      id: 'sku-1', product_name: 'Lavender', code: 'SKU-1', name: 'Lavender', base_uom: 'L',
+      stock_quantity: 10, stock_policy: 'ALLOW_NEGATIVE', track_stock: 1, is_sellable: 1, active: 1
+    } as any);
+    vi.spyOn(clientDb.customers, 'get').mockResolvedValue({
+      id: 'cust-1', name: 'Client', type: 'RETAIL', wallet_balance: 10, credit_limit: 100, total_debt: 0
+    } as any);
+    const skuUpdate = vi.spyOn(clientDb.skus, 'update').mockResolvedValue(1 as any);
+    const customerUpdate = vi.spyOn(clientDb.customers, 'update').mockResolvedValue(1 as any);
+    vi.spyOn(clientDb.pending_sync_queue, 'add').mockRejectedValue(new Error('quota exceeded'));
+
+    await expect(syncMgr.queueOfflineSale({
+      customer_id: 'cust-1',
+      items: [{ sku_id: 'sku-1', quantity: 2, unit_price: 5 }],
+      wallet_paid: 2,
+      cash_paid: 8,
+      total_ttc: 10
+    })).rejects.toThrow('quota exceeded');
+
+    expect(skuUpdate).toHaveBeenLastCalledWith('sku-1', { stock_quantity: 10 });
+    expect(customerUpdate).toHaveBeenLastCalledWith('cust-1', { wallet_balance: 10, total_debt: 0 });
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
   });
 });

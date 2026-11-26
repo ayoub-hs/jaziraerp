@@ -119,8 +119,8 @@ Still legacy:
 
 ## Full-suite gate
 
-**GREEN.** Latest full run after the final legacy offline/client-store cleanup:
-**1246 passed / 1246 tests; 426 passed / 426 suites, 0 failed files**.
+**GREEN.** Latest full run after the SKU-native offline queue:
+**1256 passed / 1256 tests; 428 passed / 428 suites, 0 failed files**.
 Tag: `inventory-v2-green`.
 
 No test is skipped or disabled. The total dropped from 1478 because tests were
@@ -131,8 +131,8 @@ surviving feature keeps its coverage.
 What moved to v2 for this gate:
 - Sales, refunds, purchase receipts/returns, supplier debt and stock movement journal all write `skus` + `stock_moves`.
 - Client orders and portal ingest price/convert `sku_id`/`uom_id` lines.
-- Offline sync replay accepts SKU sales and price/stock edits; the dead
-  client-side sale queue from the old POS was removed (see below).
+- Offline sync replay accepts SKU sales and price/stock edits, and `PosV2`
+  queues SKU sales locally when the network drops (see below).
 - Production uses versioned BOMs; packaging is a BOM component; cost preview is server-side.
 - Inventory adjustments append ledger moves and reversal rows with `sku_id`.
 - Tax profiles attach to SKUs; bulk price updates keep SKU price history.
@@ -160,18 +160,28 @@ What moved to v2 for this gate:
 - Removed the legacy POS entry tree: `App.tsx`, `DesktopPos`, `MobileRegister`, `src/components/pos/*`, `src/components/shared/checkout/*`, `CheckoutModal`, `src/hooks/pos/*`, `posCatalog`, and the old POS-only shared modals. Root `/` is `PosV2`; `/backoffice` is `BackofficeApp`.
 - Renamed accounting response keys to `materials_valuation` / `materials_count` (no `raw_materials_*` compatibility keys).
 - `tests/invariants.ts` is now a v2 ledger/BOM randomized harness; `npm run test:invariants` passes 5 seeds × 120 steps.
-- Test count dropped from 1478 to 1344 because tests for deleted legacy screens/entry points were removed with those features; no remaining test is skipped or disabled.
+- Test count dropped from 1478 to the current 1256 because tests for deleted legacy screens/entry points were removed with those features and ten regression tests were added for the SKU-native offline queue; no remaining test is skipped or disabled.
 
 ## Final offline and legacy-model cleanup
 
-- `src/db/clientDb.ts` now stores only `pending_sync_queue` and
-  `receipt_counter`; Dexie v3 deletes the old local `products`, `pack_sizes`,
+- `src/db/clientDb.ts` v3 deletes the old local `products`, `pack_sizes`,
   `customers`, `container_types`, `active_session` and `product_families`
-  stores.
-- `src/services/syncManager.ts` no longer pulls a local catalogue, mirrors
-  customers/wallet balances or queues sales. It keeps the shared outbox,
-  retry/void review flow and non-sale offline actions; `/api/sync/flush` still
-  replays SKU sales and price/stock edits for any queued client.
+  stores. v4 adds the SKU-native `skus` and `customers` mirrors used by the
+  offline queue, alongside `pending_sync_queue` and `receipt_counter`.
+- `src/services/syncManager.ts` caches the server catalogue/customers as SKUs,
+  preserves optimistic stock/wallet while sales are pending, and
+  `queueOfflineSale` writes stock, wallet, debt and the outbox row in one
+  Dexie transaction. A failed outbox write restores the optimistic rows in the
+  test/SSR fallback; the browser transaction rolls back automatically.
+- `PosV2` falls back to the cached SKU catalogue when `/api/sync/pull` or the
+  bootstrap is unreachable, reserves a device receipt before checkout, queues
+  the sale on network/5xx failure, and shows the pending/review counters.
+- The offline payload carries `sku_id`, UoM, price, quantity, product/size/
+  barcode snapshots, customer/shop snapshots, customer_id, wallet/credit
+  amounts, device_id and receipt_number; `/api/sync/flush` replays it through
+  `createSale` and keeps the device receipt when it is valid and unique.
+- `voidReviewItem` restores the optimistic stock/wallet/debt before deleting a
+  reviewed sale; retry keeps the local effects until the server reconciles it.
 - Deleted the dead legacy cart stack: `utils/cart.ts`, `utils/posCart.ts`,
   `utils/saleRequest.ts`, `services/receiptPrinting.ts`,
   `services/heldCartsService.ts`, `services/cartDraftService.ts` and

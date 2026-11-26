@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CreditCard, Minus, Package, Plus, Search, ShoppingCart, Trash2, X } from 'lucide-react';
+import { AlertCircle, CreditCard, Minus, Package, Plus, Search, ShoppingCart, Trash2, WifiOff, X } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
 import { getDeviceId, reserveReceiptNumber, rememberReceiptNumber } from '../../services/deviceIdentity.js';
+import { syncManager, type OfflineSaleInput, type SyncState } from '../../services/syncManager.js';
+import { newRequestId } from '../../services/idempotency.js';
+import type { LocalCustomer, LocalSku } from '../../db/clientDb.js';
 
 interface V2Sku {
   id: string;
@@ -11,6 +14,8 @@ interface V2Sku {
   base_uom: string;
   track_stock: number;
   stock_quantity?: number;
+  stock_policy?: 'ALLOW_NEGATIVE' | 'BLOCK';
+  is_sellable?: number;
   retail_price: number;
   wholesale_price: number;
   active: number;
@@ -33,6 +38,40 @@ interface CartLine {
   qty: number;
 }
 
+function groupCachedSkus(skus: LocalSku[]): V2Product[] {
+  const models = new Map<string, V2Product>();
+  for (const sku of skus) {
+    if (sku.active === 0) continue;
+    let model = models.get(sku.product_id);
+    if (!model) {
+      model = {
+        id: sku.product_id,
+        name: sku.product_name,
+        item_type: sku.item_type || 'SIMPLE',
+        active: 1,
+        skus: []
+      };
+      models.set(sku.product_id, model);
+    }
+    model.skus.push({
+      id: sku.id,
+      code: sku.code,
+      name: sku.name,
+      variant_label: sku.variant_label,
+      base_uom: sku.base_uom,
+      track_stock: sku.track_stock,
+      stock_quantity: sku.stock_quantity,
+      retail_price: sku.retail_price,
+      wholesale_price: sku.wholesale_price,
+      stock_policy: sku.stock_policy,
+      is_sellable: sku.is_sellable,
+      barcodes: sku.barcode ? [{ barcode: sku.barcode, is_primary: 1 }] : [],
+      active: sku.active
+    });
+  }
+  return Array.from(models.values());
+}
+
 export const PosV2: React.FC = () => {
   const [products, setProducts] = useState<V2Product[]>([]);
   const [search, setSearch] = useState('');
@@ -47,30 +86,82 @@ export const PosV2: React.FC = () => {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [sessionLabel, setSessionLabel] = useState<string | null>(null);
   const [isOpeningSession, setIsOpeningSession] = useState(false);
+  const [customers, setCustomers] = useState<LocalCustomer[]>([]);
+  const [customerId, setCustomerId] = useState('');
+  const [wallet, setWallet] = useState('');
+  const [credit, setCredit] = useState('');
+  const [offline, setOffline] = useState(false);
+  const [syncState, setSyncState] = useState<SyncState>('ONLINE_SYNCED');
+  const [pendingSync, setPendingSync] = useState(0);
+  const [reviewSync, setReviewSync] = useState(0);
+
+  useEffect(() => syncManager.subscribe((state, pending, review) => {
+    setSyncState(state);
+    setPendingSync(pending);
+    setReviewSync(review);
+  }), []);
 
   useEffect(() => {
     let alive = true;
-    Promise.all([
-      fetch('/api/catalog-v2/bootstrap').then(res => res.json()),
-      fetch('/api/register/active').then(res => res.ok ? res.json() : null).catch(() => null)
-    ]).then(([catalog, active]) => {
+    const loadCached = async () => {
+      const [cachedSkus, cachedCustomers] = await Promise.all([
+        syncManager.getCachedCatalog(),
+        syncManager.getCachedCustomers()
+      ]);
       if (!alive) return;
-      setProducts(Array.isArray(catalog?.products) ? catalog.products : []);
-      const activeSession = active?.active_session || active;
-      setSessionId(activeSession?.id || null);
-      setSessionLabel(activeSession?.session_number || null);
-    }).catch(err => {
-      if (alive) setError(err.message || 'Catalogue indisponible.');
-    });
+      if (cachedSkus.length > 0) {
+        setProducts(groupCachedSkus(cachedSkus));
+        setCustomers(cachedCustomers);
+        setOffline(true);
+      } else {
+        setError('Catalogue indisponible hors-ligne : aucune copie locale.');
+      }
+    };
+
+    (async () => {
+      try {
+        const [catalogRes, activeRes, pullRes] = await Promise.all([
+          fetch('/api/catalog-v2/bootstrap').catch(() => null),
+          fetch('/api/register/active').catch(() => null),
+          fetch('/api/sync/pull').catch(() => null)
+        ]);
+        if (!alive) return;
+
+        const catalog = catalogRes?.ok ? await catalogRes.json() : null;
+        const active = activeRes?.ok ? await activeRes.json() : null;
+        const pull = pullRes?.ok ? await pullRes.json() : null;
+        const models = Array.isArray(pull?.products) ? pull.products : catalog?.products;
+        if (!Array.isArray(models)) {
+          await loadCached();
+          return;
+        }
+
+        const serverCustomers = Array.isArray(pull?.customers)
+          ? pull.customers
+          : await syncManager.getCachedCustomers();
+        setProducts(models);
+        setCustomers(serverCustomers);
+        setOffline(false);
+        const activeSession = pull?.open_sessions?.[0] || active?.active_session || active;
+        setSessionId(activeSession?.id || null);
+        setSessionLabel(activeSession?.session_number || null);
+        await syncManager.cacheCatalog(models, serverCustomers);
+      } catch {
+        await loadCached();
+      }
+    })();
+
     return () => { alive = false; };
   }, []);
 
   const filtered = useMemo(() => products.filter(product => {
     if (product.active === 0) return false;
+    const sellable = product.skus.filter(sku => sku.active !== 0 && sku.is_sellable !== 0);
+    if (sellable.length === 0) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
     return product.name.toLowerCase().includes(q)
-      || product.skus.some(sku =>
+      || sellable.some(sku =>
         sku.name.toLowerCase().includes(q)
         || sku.code.toLowerCase().includes(q)
         || (sku.variant_label || '').toLowerCase().includes(q)
@@ -79,7 +170,8 @@ export const PosV2: React.FC = () => {
   }), [products, search]);
 
   const total = cart.reduce((sum, line) => sum + line.sku.retail_price * line.qty, 0);
-  const tendered = (Number(cash) || 0) + (Number(card) || 0);
+  const selectedCustomer = customers.find(customer => customer.id === customerId) || null;
+  const tendered = (Number(cash) || 0) + (Number(card) || 0) + (Number(wallet) || 0) + (Number(credit) || 0);
 
   const addSku = (sku: V2Sku, productName: string) => {
     setCart(prev => {
@@ -91,10 +183,12 @@ export const PosV2: React.FC = () => {
   };
 
   const handleProductClick = (product: V2Product) => {
-    if (product.skus.length === 1) {
-      addSku(product.skus[0], product.name);
+    const sellable = product.skus.filter(sku => sku.active !== 0 && sku.is_sellable !== 0);
+    if (sellable.length === 1) {
+      addSku(sellable[0], product.name);
       return;
     }
+    if (sellable.length === 0) return;
     setPicker(product);
   };
 
@@ -124,6 +218,17 @@ export const PosV2: React.FC = () => {
     }
   };
 
+  const applySoldQuantities = (items: Array<{ sku_id: string; quantity: number }>) => {
+    setProducts(prev => prev.map(product => ({
+      ...product,
+      skus: product.skus.map(sku => {
+        if (sku.track_stock !== 1) return sku;
+        const sold = items.filter(item => item.sku_id === sku.id).reduce((sum, item) => sum + item.quantity, 0);
+        return sold > 0 ? { ...sku, stock_quantity: (sku.stock_quantity || 0) - sold } : sku;
+      })
+    })));
+  };
+
   const checkout = async () => {
     setError(null);
     if (cart.length === 0) return;
@@ -131,28 +236,112 @@ export const PosV2: React.FC = () => {
       setError('Le règlement est inférieur au total.');
       return;
     }
+    if ((Number(wallet) || 0) > 0 && !customerId) {
+      setError('Sélectionnez un client pour utiliser le portefeuille.');
+      return;
+    }
+    if ((Number(credit) || 0) > 0 && !customerId) {
+      setError('Sélectionnez un client pour vendre à crédit.');
+      return;
+    }
+
     setIsCheckingOut(true);
     try {
       const receiptNumber = await reserveReceiptNumber();
-      const res = await fetch('/api/catalog-v2/sales', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          session_id: sessionId,
-          device_id: getDeviceId(),
+      const clientRequestId = newRequestId();
+      const salePayload: OfflineSaleInput = {
+        session_id: sessionId,
+        customer_id: customerId || null,
+        date: new Date().toISOString(),
+        device_id: getDeviceId(),
+        receipt_number: receiptNumber,
+        items: cart.map(line => ({
+          sku_id: line.sku.id,
+          quantity: line.qty,
+          unit_price: line.sku.retail_price,
+          description: line.productName,
+          product_name_snapshot: line.productName,
+          size_label_snapshot: line.sku.variant_label || null,
+          barcode_snapshot: line.sku.barcodes?.[0]?.barcode || null
+        })),
+        cash_paid: Number(cash) || 0,
+        card_paid: Number(card) || 0,
+        wallet_paid: Number(wallet) || 0,
+        credit_amount: Number(credit) || 0,
+        total_ttc: total
+      };
+
+      const queueOffline = async () => {
+        const tempId = await syncManager.queueOfflineSale(salePayload, clientRequestId);
+        const soldItems = salePayload.items;
+        applySoldQuantities(soldItems);
+        const cached = await syncManager.getCachedCatalog();
+        if (cached.length > 0) setProducts(groupCachedSkus(cached));
+        setOffline(true);
+        setReceipt({
+          id: tempId,
           receipt_number: receiptNumber,
-          items: cart.map(line => ({ sku_id: line.sku.id, quantity: line.qty })),
-          cash_paid: Number(cash) || 0,
-          card_paid: Number(card) || 0
-        })
-      });
+          total_ttc: total,
+          change_given: Math.max(0, tendered - total),
+          offline: true
+        });
+        setCart([]);
+        setCash('');
+        setCard('');
+        setWallet('');
+        setCredit('');
+        setNotice(`Vente ${receiptNumber} enregistrée hors-ligne.`);
+      };
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        await queueOffline();
+        return;
+      }
+
+      let res: Response;
+      try {
+        res = await fetch('/api/catalog-v2/sales', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            session_id: sessionId,
+            customer_id: customerId || null,
+            client_request_id: clientRequestId,
+            device_id: getDeviceId(),
+            receipt_number: receiptNumber,
+            items: salePayload.items.map(item => ({
+              sku_id: item.sku_id,
+              quantity: item.quantity,
+              unit_price: item.unit_price
+            })),
+            cash_paid: Number(cash) || 0,
+            card_paid: Number(card) || 0,
+            wallet_paid: Number(wallet) || 0,
+            credit_amount: Number(credit) || 0
+          })
+        });
+      } catch {
+        await queueOffline();
+        return;
+      }
+
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Échec du paiement.');
+      if (!res.ok) {
+        if (res.status >= 500) {
+          await queueOffline();
+          return;
+        }
+        throw new Error(data.error || 'Échec du paiement.');
+      }
       rememberReceiptNumber(data.receipt_number);
+      applySoldQuantities(salePayload.items);
+      setOffline(false);
       setReceipt(data);
       setCart([]);
       setCash('');
       setCard('');
+      setWallet('');
+      setCredit('');
       setNotice(`Vente ${data.receipt_number} enregistrée.`);
     } catch (err: any) {
       setError(err.message || 'Échec du paiement.');
@@ -193,6 +382,11 @@ export const PosV2: React.FC = () => {
               {isOpeningSession ? 'Ouverture...' : 'Ouvrir la caisse'}
             </button>
           )}
+          {(offline || syncState === 'OFFLINE_PENDING') && (
+            <span className="text-[11px] font-bold px-2 py-1 rounded-lg bg-warning/15 text-warning border border-warning/30 flex items-center gap-1">
+              <WifiOff className="w-3 h-3" /> Hors-ligne{pendingSync > 0 ? ` · ${pendingSync}` : ''}{reviewSync > 0 ? ` · ${reviewSync} à revoir` : ''}
+            </span>
+          )}
           <a href="/backoffice/catalog" className="text-xs font-bold text-primary hover:underline">Catalogue</a>
         </div>
       </header>
@@ -207,9 +401,11 @@ export const PosV2: React.FC = () => {
           {notice && <div className="mb-3 p-3 rounded-xl bg-primary/10 border border-primary/30 text-primary text-xs">{notice}</div>}
           <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
             {filtered.map(product => {
-              const prices = product.skus.map(sku => sku.retail_price);
+              const sellable = product.skus.filter(sku => sku.active !== 0 && sku.is_sellable !== 0);
+              const prices = sellable.map(sku => sku.retail_price);
               const minPrice = prices.length ? Math.min(...prices) : 0;
-              const stock = product.skus.reduce((sum, sku) => sum + (sku.stock_quantity || 0), 0);
+              const stock = sellable.reduce((sum, sku) => sum + (sku.stock_quantity || 0), 0);
+              const allServices = sellable.every(sku => !sku.track_stock);
               return (
                 <button
                   key={product.id}
@@ -219,7 +415,7 @@ export const PosV2: React.FC = () => {
                 >
                   <div className="flex items-center justify-between text-[11px] text-on-surface-variant">
                     <span>{product.item_type}</span>
-                    <span>{stock > 0 ? stock : product.skus.every(s => !s.track_stock) ? 'Service' : 'Rupture'}</span>
+                    <span>{stock > 0 ? stock : allServices ? 'Service' : 'Rupture'}</span>
                   </div>
                   <div className="font-bold text-sm mt-2 leading-snug flex-1">{product.name}</div>
                   <div className="flex items-center justify-between mt-3">
@@ -272,13 +468,48 @@ export const PosV2: React.FC = () => {
           <div className="border-t border-surface-container-highest/60 pt-3 mt-3 space-y-2 text-xs">
             <div className="flex justify-between text-base font-bold"><span>Total</span><span className="font-mono text-primary">{formatMoney(total)}</span></div>
             <label className="block space-y-1">
+              <span className="text-on-surface-variant">Client</span>
+              <select
+                value={customerId}
+                onChange={event => {
+                  setCustomerId(event.target.value);
+                  setWallet('');
+                  setCredit('');
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60"
+              >
+                <option value="">Client passager</option>
+                {customers.map(customer => (
+                  <option key={customer.id} value={customer.id}>{customer.name}</option>
+                ))}
+              </select>
+            </label>
+            {selectedCustomer && (
+              <div className="flex justify-between text-[11px] text-on-surface-variant">
+                <span>Portefeuille : {formatMoney(selectedCustomer.wallet_balance || 0)}</span>
+                <span>Encours : {formatMoney(selectedCustomer.total_debt || 0)}</span>
+              </div>
+            )}
+            <label className="block space-y-1">
               <span className="text-on-surface-variant">Espèces</span>
-              <input value={cash} onChange={e => setCash(e.target.value)} inputMode="decimal" className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 font-mono" />
+              <input aria-label="Espèces" value={cash} onChange={e => setCash(e.target.value)} inputMode="decimal" className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 font-mono" />
             </label>
             <label className="block space-y-1">
               <span className="text-on-surface-variant">Carte</span>
-              <input value={card} onChange={e => setCard(e.target.value)} inputMode="decimal" className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 font-mono" />
+              <input aria-label="Carte" value={card} onChange={e => setCard(e.target.value)} inputMode="decimal" className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 font-mono" />
             </label>
+            {selectedCustomer && (
+              <>
+                <label className="block space-y-1">
+                  <span className="text-on-surface-variant">Portefeuille</span>
+                  <input aria-label="Portefeuille" value={wallet} onChange={e => setWallet(e.target.value)} inputMode="decimal" className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 font-mono" />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-on-surface-variant">Crédit</span>
+                  <input aria-label="Crédit" value={credit} onChange={e => setCredit(e.target.value)} inputMode="decimal" className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 font-mono" />
+                </label>
+              </>
+            )}
             <div className="flex justify-between text-on-surface-variant">
               <span>Rendu</span><span className="font-mono">{formatMoney(Math.max(0, tendered - total))}</span>
             </div>
@@ -308,7 +539,7 @@ export const PosV2: React.FC = () => {
               </button>
             </div>
             <div className="space-y-2">
-              {picker.skus.filter(sku => sku.active !== 0).map(sku => (
+              {picker.skus.filter(sku => sku.active !== 0 && sku.is_sellable !== 0).map(sku => (
                 <button
                   key={sku.id}
                   type="button"
@@ -336,7 +567,7 @@ export const PosV2: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="w-full max-w-sm rounded-2xl bg-surface-container border border-surface-container-highest/60 p-5 text-xs space-y-3">
             <div className="flex justify-between items-center">
-              <h3 className="font-bold text-base">Vente enregistrée</h3>
+              <h3 className="font-bold text-base">{receipt.offline ? 'Vente enregistrée hors-ligne' : 'Vente enregistrée'}</h3>
               <button type="button" onClick={() => setReceipt(null)} className="text-on-surface-variant"><X className="w-4 h-4" /></button>
             </div>
             <div className="font-mono">{receipt.receipt_number}</div>

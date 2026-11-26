@@ -1,6 +1,76 @@
-import { clientDb, type PendingSyncItem } from '../db/clientDb.js';
+import { clientDb, type LocalCustomer, type LocalSku, type PendingSyncItem } from '../db/clientDb.js';
+import { getShopInfo } from './shopInfo.js';
+import { roundMoney } from '../utils/formatters.js';
+import { rememberReceiptNumber } from './deviceIdentity.js';
 
 export type SyncState = 'ONLINE_SYNCED' | 'OFFLINE_PENDING' | 'SYNCING';
+
+export interface OfflineSaleItemInput {
+  sku_id: string;
+  quantity: number;
+  unit_price: number;
+  discount_amount?: number;
+  uom_id?: string | null;
+  description?: string;
+  product_name_snapshot?: string | null;
+  size_label_snapshot?: string | null;
+  pack_label_snapshot?: string | null;
+  barcode_snapshot?: string | null;
+}
+
+export interface OfflineSaleInput {
+  session_id?: string | null;
+  customer_id?: string | null;
+  date?: string;
+  items: OfflineSaleItemInput[];
+  cash_paid?: number;
+  card_paid?: number;
+  wallet_paid?: number;
+  credit_amount?: number;
+  total_discount?: number;
+  device_id?: string | null;
+  receipt_number?: string | null;
+  subtotal_ht?: number;
+  tva_amount?: number;
+  total_ttc?: number;
+  tax_breakdown?: any[];
+  shop_snapshot?: any;
+  customer_snapshot?: any;
+}
+
+/** Flattens product models into the SKU rows PosV2 can sell offline. */
+export function flattenCatalogForOffline(models: any[]): LocalSku[] {
+  const rows: LocalSku[] = [];
+  for (const model of Array.isArray(models) ? models : []) {
+    for (const sku of model?.skus || []) {
+      const primary = (sku.barcodes || []).find((barcode: any) => barcode.is_primary)
+        || (sku.barcodes || [])[0];
+      rows.push({
+        id: sku.id,
+        product_id: model.id,
+        product_name: model.name,
+        item_type: model.item_type || 'SIMPLE',
+        stock_role: model.stock_role ?? null,
+        code: sku.code,
+        name: sku.name,
+        variant_label: sku.variant_label ?? null,
+        base_uom: sku.base_uom || 'pc',
+        barcode: primary?.barcode || null,
+        retail_price: Number(sku.retail_price) || 0,
+        wholesale_price: Number(sku.wholesale_price) || 0,
+        stock_quantity: Number(sku.stock_quantity) || 0,
+        min_stock: Number(sku.min_stock) || 0,
+        stock_policy: sku.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE',
+        track_stock: Number(sku.track_stock) === 0 ? 0 : 1,
+        is_sellable: Number(sku.is_sellable) === 0 ? 0 : 1,
+        tax_profile_id: sku.tax_profile_id ?? null,
+        container_type_id: sku.container_type_id ?? null,
+        active: Number(sku.active) === 0 ? 0 : 1
+      });
+    }
+  }
+  return rows;
+}
 
 export class SyncManager {
   private state: SyncState = 'ONLINE_SYNCED';
@@ -66,8 +136,8 @@ export class SyncManager {
 
   /**
    * Voids a review item after an ADMIN has given a reason. The server writes
-   * the audit entry first; only then is the local queue row removed. This is
-   * the explicit no-silent-limbo path for a sale that cannot be posted.
+   * the audit entry first; only then is the local optimistic wallet/stock
+   * restored and the queue row removed.
    */
   public async voidReviewItem(tempClientId: string, reason: string): Promise<void> {
     const item = await clientDb.pending_sync_queue.where('temp_client_id').equals(tempClientId).first();
@@ -86,6 +156,9 @@ export class SyncManager {
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw new Error(data.error || 'Échec de l’annulation de l’opération.');
+    }
+    if (item.action_type === 'SALE') {
+      await this.restoreQueuedSale(item.payload);
     }
     await clientDb.pending_sync_queue.delete(item.queue_id);
     await this.notify();
@@ -116,6 +189,334 @@ export class SyncManager {
       this.state = 'OFFLINE_PENDING';
       await this.notify();
     }
+  }
+
+  private async pendingSaleCount(): Promise<number> {
+    try {
+      return await clientDb.pending_sync_queue
+        .filter(item => item.action_type === 'SALE' && !item.needs_review)
+        .count();
+    } catch {
+      return 0;
+    }
+  }
+
+  private async runLocalTransaction<T>(fn: () => Promise<T>): Promise<T> {
+    // Node/Vitest has no IndexedDB. Production always takes the real Dexie
+    // transaction so wallet, stock and outbox commit or roll back together.
+    if (typeof indexedDB === 'undefined') {
+      return fn();
+    }
+    return clientDb.transaction(
+      'rw',
+      clientDb.skus,
+      clientDb.customers,
+      clientDb.pending_sync_queue,
+      fn
+    );
+  }
+
+  /**
+   * Replicates the server catalogue into IndexedDB. While a sale is pending,
+   * local optimistic stock and wallet values win over the server snapshot.
+   */
+  public async cacheCatalog(models: any[], customers?: LocalCustomer[]): Promise<void> {
+    const rows = flattenCatalogForOffline(models);
+    const hasPendingSales = (await this.pendingSaleCount()) > 0;
+
+    await this.runLocalTransaction(async () => {
+      if (!hasPendingSales) {
+        await clientDb.skus.clear();
+        if (Array.isArray(customers)) await clientDb.customers.clear();
+      }
+
+      for (const row of rows) {
+        const existing = hasPendingSales ? await clientDb.skus.get(row.id) : undefined;
+        if (existing) {
+          row.stock_quantity = existing.stock_quantity;
+        }
+        await clientDb.skus.put(row);
+      }
+
+      if (Array.isArray(customers)) {
+        for (const customer of customers) {
+          const existing = hasPendingSales ? await clientDb.customers.get(customer.id) : undefined;
+          if (existing) {
+            customer.wallet_balance = existing.wallet_balance;
+            customer.total_debt = existing.total_debt;
+          }
+          await clientDb.customers.put({
+            ...customer,
+            wallet_balance: Number(customer.wallet_balance) || 0,
+            total_debt: Number(customer.total_debt) || 0
+          });
+        }
+      }
+    });
+  }
+
+  public async getCachedCatalog(): Promise<LocalSku[]> {
+    try {
+      return await clientDb.skus.toArray();
+    } catch {
+      return [];
+    }
+  }
+
+  public async getCachedCustomers(): Promise<LocalCustomer[]> {
+    try {
+      return await clientDb.customers.toArray();
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Queues an offline SKU sale. Stock, customer wallet/debt and the outbox row
+   * are written in one IndexedDB transaction; if any write fails, all of them
+   * roll back.
+   */
+  public async queueOfflineSale(payload: OfflineSaleInput, requestId?: string): Promise<string> {
+    if (!Array.isArray(payload.items) || payload.items.length === 0) {
+      throw new Error('Aucune ligne de vente à mettre en file hors-ligne.');
+    }
+
+    const idempotencyKey = requestId || (payload as any).client_request_id || crypto.randomUUID();
+    const tempClientId = requestId
+      ? (requestId.startsWith('temp_') ? requestId : `temp_${requestId}`)
+      : `temp_${crypto.randomUUID()}`;
+    const acceptedDate = payload.date || new Date().toISOString();
+    const walletPaid = roundMoney(Number(payload.wallet_paid) || 0);
+    const creditAmount = roundMoney(Number(payload.credit_amount) || 0);
+    const cashPaid = roundMoney(Number(payload.cash_paid) || 0);
+    const cardPaid = roundMoney(Number(payload.card_paid) || 0);
+    const totalDiscount = roundMoney(Number(payload.total_discount) || 0);
+
+    const liveShop = getShopInfo();
+    const shopSnapshot = payload.shop_snapshot || {
+      shop_name: liveShop.shop_name,
+      shop_subtitle: liveShop.shop_subtitle,
+      shop_address: liveShop.shop_address,
+      shop_phone: liveShop.shop_phone,
+      shop_tax_id: liveShop.tax_id,
+      receipt_legal_mentions: liveShop.receipt_legal_mentions,
+      invoice_legal_mentions: liveShop.invoice_legal_mentions,
+      delivery_note_legal_mentions: liveShop.delivery_note_legal_mentions
+    };
+
+    const skuSnapshots = new Map<string, LocalSku>();
+    const items = payload.items.map(item => {
+      const quantity = Number(item.quantity);
+      const unitPrice = Number(item.unit_price);
+      if (!item.sku_id || !Number.isFinite(quantity) || quantity <= 0) {
+        throw new Error('Ligne hors-ligne invalide : sku_id et quantité positive requis.');
+      }
+      if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+        throw new Error('Ligne hors-ligne invalide : prix unitaire invalide.');
+      }
+      return {
+        ...item,
+        quantity,
+        unit_price: roundMoney(unitPrice),
+        discount_amount: roundMoney(Number(item.discount_amount) || 0)
+      };
+    });
+
+    const lineTotal = items.reduce(
+      (sum, item) => roundMoney(sum + item.unit_price * item.quantity - item.discount_amount),
+      0
+    );
+    const totalTTC = payload.total_ttc !== undefined && payload.total_ttc !== null
+      ? roundMoney(Number(payload.total_ttc))
+      : roundMoney(lineTotal - totalDiscount);
+    if (!Number.isFinite(totalTTC) || totalTTC < 0) {
+      throw new Error('Total de vente hors-ligne invalide.');
+    }
+
+    const tendered = roundMoney(cashPaid + cardPaid + walletPaid + creditAmount);
+    if (tendered + 0.001 < totalTTC) {
+      throw new Error('Le règlement est inférieur au total.');
+    }
+
+    let localCustomer: LocalCustomer | undefined;
+    if (payload.customer_id) {
+      localCustomer = await clientDb.customers.get(payload.customer_id);
+      if (!localCustomer) throw new Error('Client introuvable dans la copie hors-ligne.');
+    }
+    if (walletPaid > 0) {
+      if (!localCustomer) throw new Error('Client introuvable hors-ligne : paiement portefeuille impossible.');
+      const balance = Number(localCustomer.wallet_balance) || 0;
+      if (walletPaid > balance + 0.001) {
+        throw new Error(
+          `Solde portefeuille insuffisant hors-ligne (Disponible: ${balance.toFixed(3)} DT, Demandé: ${walletPaid.toFixed(3)} DT)`
+        );
+      }
+    }
+    if (creditAmount > 0) {
+      if (!localCustomer) {
+        throw new Error('Client introuvable hors-ligne : impossible de vérifier le plafond de crédit.');
+      }
+      const limit = localCustomer.credit_limit;
+      if (limit !== null && limit !== undefined) {
+        const exposure = roundMoney((Number(localCustomer.total_debt) || 0) + creditAmount);
+        if (exposure > Number(limit) + 0.001) {
+          throw new Error(
+            `Plafond de crédit dépassé hors-ligne (encours ${exposure.toFixed(3)} DT, plafond ${Number(limit).toFixed(3)} DT).`
+          );
+        }
+      }
+    }
+
+    for (const item of items) {
+      const sku = skuSnapshots.get(item.sku_id) || await clientDb.skus.get(item.sku_id);
+      if (!sku) {
+        throw new Error(`SKU introuvable hors-ligne : ${item.sku_id}`);
+      }
+      if (!sku.active || !sku.is_sellable) {
+        throw new Error(`SKU non vendable : ${sku.code || item.sku_id}`);
+      }
+      if (sku.track_stock === 1 && sku.stock_policy === 'BLOCK') {
+        const current = skuSnapshots.has(item.sku_id) ? skuSnapshots.get(item.sku_id)!.stock_quantity : sku.stock_quantity;
+        const after = current - item.quantity;
+        if (after < -0.0001) {
+          throw new Error(`Stock insuffisant hors-ligne pour ${sku.name} (${current} ${sku.base_uom}).`);
+        }
+      }
+      skuSnapshots.set(item.sku_id, sku);
+    }
+
+    const normalizedItems = items.map(item => {
+      const sku = skuSnapshots.get(item.sku_id)!;
+      return {
+        ...item,
+        product_name_snapshot: item.product_name_snapshot || sku.product_name || sku.name,
+        size_label_snapshot: item.size_label_snapshot ?? sku.variant_label ?? null,
+        pack_label_snapshot: item.pack_label_snapshot ?? null,
+        barcode_snapshot: item.barcode_snapshot ?? sku.barcode ?? null,
+        description: item.description || sku.name
+      };
+    });
+
+    const customerSnapshot = payload.customer_snapshot || (localCustomer ? {
+      name: localCustomer.name,
+      tax_id: localCustomer.matricule_fiscal ?? null,
+      address: localCustomer.address ?? null,
+      phone: localCustomer.phone ?? null
+    } : null);
+
+    const originalSkus = new Map<string, number>();
+    const originalCustomer = localCustomer
+      ? { wallet_balance: localCustomer.wallet_balance, total_debt: localCustomer.total_debt }
+      : null;
+
+    const applyQueueAndOptimisticState = async () => {
+      const reserved = new Map<string, number>();
+      for (const item of normalizedItems) {
+        const sku = skuSnapshots.get(item.sku_id)!;
+        if (sku.track_stock !== 1) continue;
+        const current = reserved.has(item.sku_id)
+          ? reserved.get(item.sku_id)!
+          : sku.stock_quantity;
+        if (!originalSkus.has(item.sku_id)) originalSkus.set(item.sku_id, sku.stock_quantity);
+        const after = current - item.quantity;
+        if (sku.stock_policy === 'BLOCK' && after < -0.0001) {
+          throw new Error(`Stock insuffisant hors-ligne pour ${sku.name} (${current} ${sku.base_uom}).`);
+        }
+        reserved.set(item.sku_id, after);
+      }
+      for (const [skuId, after] of reserved) {
+        await clientDb.skus.update(skuId, { stock_quantity: after });
+      }
+
+      if (localCustomer && (walletPaid > 0 || creditAmount > 0)) {
+        await clientDb.customers.update(localCustomer.id, {
+          wallet_balance: roundMoney((Number(localCustomer.wallet_balance) || 0) - walletPaid),
+          total_debt: roundMoney((Number(localCustomer.total_debt) || 0) + creditAmount)
+        });
+      }
+
+      await clientDb.pending_sync_queue.add({
+        temp_client_id: tempClientId,
+        action_type: 'SALE',
+        payload: {
+          ...payload,
+          date: acceptedDate,
+          items: normalizedItems,
+          cash_paid: cashPaid,
+          card_paid: cardPaid,
+          wallet_paid: walletPaid,
+          credit_amount: creditAmount,
+          total_discount: totalDiscount,
+          subtotal_ht: roundMoney(Number(payload.subtotal_ht) || 0),
+          tva_amount: roundMoney(Number(payload.tva_amount) || 0),
+          total_ttc: totalTTC,
+          change_given: roundMoney(Math.max(0, tendered - totalTTC)),
+          temp_client_id: tempClientId,
+          client_request_id: idempotencyKey,
+          shop_snapshot: shopSnapshot,
+          customer_snapshot: customerSnapshot
+        },
+        created_at: acceptedDate
+      });
+    };
+
+    try {
+      await this.runLocalTransaction(applyQueueAndOptimisticState);
+    } catch (err) {
+      // Test/SSR fallback has no real transaction; restore the optimistic
+      // rows so the caller never sees a queued sale plus a half-applied state.
+      if (typeof indexedDB === 'undefined') {
+        for (const [skuId, quantity] of originalSkus) {
+          try {
+            await clientDb.skus.update(skuId, { stock_quantity: quantity });
+          } catch {
+            // Best-effort rollback only; the outbox write already failed.
+          }
+        }
+        if (localCustomer && originalCustomer) {
+          try {
+            await clientDb.customers.update(localCustomer.id, originalCustomer);
+          } catch {
+            // Best-effort rollback only.
+          }
+        }
+      }
+      throw err;
+    }
+
+    this.state = 'OFFLINE_PENDING';
+    await this.notify();
+
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      this.flushSyncQueue().catch(err => console.error('[SyncManager] Background flush error:', err));
+    }
+
+    return tempClientId;
+  }
+
+  /** Restores the optimistic stock/wallet/debt of a sale removed from review. */
+  public async restoreQueuedSale(payload: any): Promise<void> {
+    if (!payload) return;
+    await this.runLocalTransaction(async () => {
+      for (const item of payload.items || []) {
+        if (!item?.sku_id) continue;
+        const sku = await clientDb.skus.get(item.sku_id);
+        if (sku) {
+          await clientDb.skus.update(item.sku_id, {
+            stock_quantity: roundMoney((Number(sku.stock_quantity) || 0) + (Number(item.quantity) || 0))
+          });
+        }
+      }
+      if (payload.customer_id) {
+        const customer = await clientDb.customers.get(payload.customer_id);
+        if (customer) {
+          await clientDb.customers.update(payload.customer_id, {
+            wallet_balance: roundMoney((Number(customer.wallet_balance) || 0) + (Number(payload.wallet_paid) || 0)),
+            total_debt: roundMoney((Number(customer.total_debt) || 0) - (Number(payload.credit_amount) || 0))
+          });
+        }
+      }
+    });
   }
 
   /**
@@ -188,7 +589,6 @@ export class SyncManager {
 
         const data = await res.json();
 
-        // Flag failed items for manual review in queue
         if (Array.isArray(data.failed) && data.failed.length > 0) {
           for (const f of data.failed) {
             const item = itemsToFlush.find(i => i.temp_client_id === f.temp_client_id);
@@ -201,7 +601,12 @@ export class SyncManager {
           }
         }
 
-        // Delete only the queue items whose temp_client_id appears in the server's reconciled response
+        for (const row of data.reconciled || []) {
+          if (row.action_type === 'SALE' && row.receipt_number) {
+            rememberReceiptNumber(row.receipt_number);
+          }
+        }
+
         const reconciledClientIds = new Set((data.reconciled || []).map((r: any) => r.temp_client_id));
         const queueIdsToDelete = itemsToFlush
           .filter(i => reconciledClientIds.has(i.temp_client_id) && i.queue_id)

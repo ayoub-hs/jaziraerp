@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, getDb, resetTestDb } from '../../tests/testApp.js';
 import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
+import { businessDateKey } from '../utils/businessDate.js';
 
 describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
   beforeEach(() => {
@@ -15,6 +16,62 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     expect(Array.isArray(res.body.container_types)).toBe(true);
     expect(Array.isArray(res.body.open_sessions)).toBe(true);
     expect(typeof res.body.server_time).toBe('string');
+  });
+
+  it('replays a PosV2 SKU sale with its device receipt and frozen identity', async () => {
+    seedSku(getDb(), {
+      skuId: 'sku-pos-offline',
+      productName: 'Lavender Offline',
+      variantLabel: '1 L',
+      retailPrice: 10,
+      stockQty: 5,
+      stockCost: 4,
+      barcodes: [{ barcode: '619000111222', isPrimary: true }]
+    });
+    const day = businessDateKey(new Date());
+    const receipt = `REC-DEV42-${day}-0003`;
+
+    const flush = await request(app).post('/api/sync/flush').send({
+      operations: [{
+        temp_client_id: 'temp_pos_offline_1',
+        action_type: 'SALE',
+        created_at: new Date().toISOString(),
+        payload: {
+          date: new Date().toISOString(),
+          device_id: 'DEV42',
+          receipt_number: receipt,
+          cash_paid: 20,
+          cash_tendered: 20,
+          total_ttc: 20,
+          shop_snapshot: { shop_name: 'Boutique Test' },
+          items: [{
+            sku_id: 'sku-pos-offline',
+            quantity: 2,
+            unit_price: 10,
+            product_name_snapshot: 'Lavender Offline',
+            size_label_snapshot: '1 L',
+            barcode_snapshot: '619000111222'
+          }]
+        }
+      }]
+    });
+
+    expect(flush.status).toBe(200);
+    expect(flush.body.failed).toEqual([]);
+    expect(flush.body.reconciled[0].receipt_number).toBe(receipt);
+
+    const sale: any = getDb().prepare(`
+      SELECT s.*, si.sku_id, si.product_name_snapshot, si.size_label_snapshot, si.barcode_snapshot
+      FROM sales s JOIN sale_items si ON si.sale_id = s.id
+      WHERE s.synced_from_client_id = ?
+    `).get('temp_pos_offline_1');
+    expect(sale.receipt_number).toBe(receipt);
+    expect(sale.shop_name_snapshot).toBe('Boutique Test');
+    expect(sale.sku_id).toBe('sku-pos-offline');
+    expect(sale.product_name_snapshot).toBe('Lavender Offline');
+    expect(sale.size_label_snapshot).toBe('1 L');
+    expect(sale.barcode_snapshot).toBe('619000111222');
+    expect(skuStock(getDb(), 'sku-pos-offline')).toBe(3);
   });
 
   it('accepts double-selling the last unit from two offline counters without blocking (accepted risk)', async () => {
@@ -309,6 +366,49 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     // Confirm only 1 sale exists in database
     const db = getDb();
     const count: any = db.prepare('SELECT COUNT(*) as c FROM sales WHERE synced_from_client_id = ?').get('temp-sale-unique-123');
+    expect(count.c).toBe(1);
+  });
+
+  it('reconciles a queued sale whose online request id already committed', async () => {
+    seedSku(getDb(), {
+      skuId: 'sku-cross-path',
+      productName: 'Cross Path',
+      retailPrice: 10,
+      stockQty: 5,
+      stockCost: 4
+    });
+    const online = await request(app).post('/api/catalog-v2/sales').send({
+      sku_id: 'sku-cross-path',
+      quantity: 1,
+      cash_paid: 10,
+      client_request_id: 'pos-request-cross-1'
+    });
+    expect(online.status).toBe(201);
+    expect(skuStock(getDb(), 'sku-cross-path')).toBe(4);
+
+    const flush = await request(app).post('/api/sync/flush').send({
+      operations: [{
+        temp_client_id: 'temp_after_lost_response',
+        action_type: 'SALE',
+        payload: {
+          client_request_id: 'pos-request-cross-1',
+          items: [{ sku_id: 'sku-cross-path', quantity: 1, unit_price: 10 }],
+          cash_paid: 10,
+          date: new Date().toISOString()
+        }
+      }]
+    });
+
+    expect(flush.status).toBe(200);
+    expect(flush.body.failed).toEqual([]);
+    expect(flush.body.reconciled[0]).toMatchObject({
+      status: 'SYNCED',
+      server_id: online.body.id
+    });
+    expect(skuStock(getDb(), 'sku-cross-path')).toBe(4);
+    const count: any = getDb().prepare(
+      "SELECT COUNT(*) AS c FROM sales WHERE synced_from_client_id = 'pos-request-cross-1'"
+    ).get();
     expect(count.c).toBe(1);
   });
 

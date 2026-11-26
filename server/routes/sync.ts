@@ -8,33 +8,12 @@ import { listProductModels } from '../services/catalogV2Service.js';
 import { getSkuStock, recordStockMove } from '../services/stockLedgerService.js';
 import { createSale, SaleError } from '../services/saleService.js';
 import { closeRegisterSession, RegisterCloseError } from '../services/registerCloseService.js';
-import { businessDateKey } from '../utils/businessDate.js';
 import { requirePastTimestamp } from '../utils/validation.js';
 import { findCompletedRequest } from '../services/idempotencyService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
 
 export const syncRouter = Router();
-
-function generateReceiptNumber(db: any): string {
-  const dateStr = businessDateKey();
-  const prefix = `REC-${dateStr}-`;
-  const countRow: any = db.prepare(`
-    SELECT COUNT(*) as cnt FROM sales WHERE receipt_number LIKE ?
-  `).get(`${prefix}%`);
-  const seq = ((countRow?.cnt || 0) + 1).toString().padStart(4, '0');
-  return `${prefix}${seq}`;
-}
-
-function generateTicketNumber(db: any): string {
-  const dateStr = businessDateKey();
-  const prefix = `TKT-${dateStr}-`;
-  const countRow: any = db.prepare(`
-    SELECT COUNT(*) as cnt FROM customer_debt_tickets WHERE ticket_number LIKE ?
-  `).get(`${prefix}%`);
-  const seq = ((countRow?.cnt || 0) + 1).toString().padStart(4, '0');
-  return `${prefix}${seq}`;
-}
 
 // GET /api/sync/pull - pull master catalog and active state for local client replication
 syncRouter.get('/pull', (req: Request, res: Response) => {
@@ -123,6 +102,21 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           // carried in payload.client_request_id.
           const crossPathId = payload?.client_request_id;
           if (crossPathId) {
+            // The same request id can already be a sale written by the online
+            // catalogue-v2 path when its HTTP response was lost after commit.
+            const onlineSale: any = db.prepare(
+              'SELECT id, receipt_number FROM sales WHERE synced_from_client_id = ?'
+            ).get(crossPathId);
+            if (onlineSale) {
+              reconciled.push({
+                temp_client_id: clientId,
+                action_type: 'SALE',
+                server_id: onlineSale.id,
+                receipt_number: onlineSale.receipt_number,
+                status: 'SYNCED'
+              });
+              return;
+            }
             const completed = findCompletedRequest(db, crossPathId, 'SALE');
             if (completed) {
               const completedSaleId = completed.body?.sale_id || completed.body?.id || completed.resourceId;

@@ -1,5 +1,43 @@
 import Dexie, { type Table } from 'dexie';
 
+export interface LocalSku {
+  id: string;
+  product_id: string;
+  product_name: string;
+  item_type?: string | null;
+  stock_role?: string | null;
+  code: string;
+  name: string;
+  variant_label?: string | null;
+  base_uom: string;
+  barcode?: string | null;
+  retail_price: number;
+  wholesale_price: number;
+  stock_quantity: number;
+  min_stock: number;
+  stock_policy: 'ALLOW_NEGATIVE' | 'BLOCK';
+  track_stock: number;
+  is_sellable: number;
+  tax_profile_id?: string | null;
+  container_type_id?: string | null;
+  active: number;
+}
+
+export interface LocalCustomer {
+  id: string;
+  name: string;
+  phone?: string | null;
+  address?: string | null;
+  matricule_fiscal?: string | null;
+  type: 'RETAIL' | 'WHOLESALE' | 'RESELLER';
+  reseller_discount_percent?: number;
+  wallet_balance: number;
+  credit_limit?: number | null;
+  total_debt?: number;
+  open_ticket_count?: number;
+  has_overdue_tickets?: boolean;
+}
+
 export interface PendingSyncItem {
   queue_id?: number;
   temp_client_id: string;
@@ -17,6 +55,8 @@ export interface LocalReceiptCounter {
 }
 
 export class AppClientDatabase extends Dexie {
+  skus!: Table<LocalSku, string>;
+  customers!: Table<LocalCustomer, string>;
   pending_sync_queue!: Table<PendingSyncItem, number>;
   receipt_counter!: Table<LocalReceiptCounter, string>;
 
@@ -24,8 +64,7 @@ export class AppClientDatabase extends Dexie {
     super('AlJaziraERP_ClientDB');
 
     // v1/v2 belonged to the removed legacy POS shell. They are declared here
-    // only so Dexie can build the upgrade path; v3 deletes those stores and
-    // keeps the outbox plus the per-device receipt counter.
+    // only so Dexie can build the upgrade path; v3 deletes those stores.
     this.version(1).stores({
       products: 'id, family_id, barcode, name, category, stock_quantity, active',
       pack_sizes: 'id, product_id, barcode',
@@ -47,6 +86,13 @@ export class AppClientDatabase extends Dexie {
       active_session: null,
       product_families: null,
       receipt_counter: 'key'
+    });
+
+    // v4 is the SKU-native offline mirror used by PosV2. It deliberately
+    // reuses the `customers` name after v3 removed the legacy shape.
+    this.version(4).stores({
+      skus: 'id, product_id, code, barcode',
+      customers: 'id, name, type'
     });
   }
 }
