@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, getDb, resetTestDb } from '../../tests/testApp.js';
 import { seedSku, skuStock } from '../../tests/fixtures/catalogV2.js';
 import { businessDateKey } from '../utils/businessDate.js';
+import { buildOfflineTaxSnapshot } from '../../src/services/offlineTax.js';
 
 describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
   beforeEach(() => {
@@ -410,6 +411,77 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
       "SELECT COUNT(*) AS c FROM sales WHERE synced_from_client_id = 'pos-request-cross-1'"
     ).get();
     expect(count.c).toBe(1);
+  });
+
+  it('keeps the frozen tax breakdown when the default profile rate changes before sync', async () => {
+    seedSku(getDb(), {
+      skuId: 'sku-tax-frozen',
+      productName: 'Tax Frozen',
+      retailPrice: 10,
+      stockQty: 5,
+      stockCost: 4
+    });
+    const taxRes = await request(app).get('/api/tax/catalog');
+    expect(taxRes.status).toBe(200);
+    const defaultProfileId = taxRes.body.default_sale_tax_profile_id;
+    const defaultProfile = taxRes.body.profiles.find((profile: any) => profile.id === defaultProfileId);
+    expect(defaultProfile).toBeTruthy();
+
+    const frozen = buildOfflineTaxSnapshot({
+      items: [{ line_total: 10 }],
+      profiles: taxRes.body.profiles,
+      defaultSaleTaxProfileId: defaultProfileId,
+      date: new Date().toISOString()
+    });
+    expect(frozen.subtotal_ht).toBe(8.403);
+    expect(frozen.tva_amount).toBe(1.597);
+    expect(frozen.snapshot.lines[0].tax_breakdown[0].rate).toBe(19);
+
+    // The accountant changes the current rate after the offline checkout.
+    getDb().prepare('UPDATE tax_components SET rate = 13 WHERE id = ?')
+      .run(defaultProfile.components[0].id);
+
+    const receipt = `REC-DEV42-${businessDateKey(new Date())}-0011`;
+    const flush = await request(app).post('/api/sync/flush').send({
+      operations: [{
+        temp_client_id: 'temp_tax_frozen',
+        action_type: 'SALE',
+        payload: {
+          date: new Date().toISOString(),
+          device_id: 'DEV42',
+          receipt_number: receipt,
+          items: [{ sku_id: 'sku-tax-frozen', quantity: 1, unit_price: 10 }],
+          cash_paid: 10,
+          tax_snapshot: frozen.snapshot,
+          subtotal_ht: frozen.subtotal_ht,
+          tva_amount: frozen.tva_amount,
+          total_ttc: frozen.total_ttc
+        }
+      }]
+    });
+
+    expect(flush.status).toBe(200);
+    expect(flush.body.failed).toEqual([]);
+    expect(flush.body.reconciled[0].receipt_number).toBe(receipt);
+
+    const sale: any = getDb().prepare(`
+      SELECT subtotal_ht, tva_amount, total_ttc, tva_rate
+      FROM sales WHERE synced_from_client_id = 'temp_tax_frozen'
+    `).get();
+    expect(sale).toMatchObject({
+      subtotal_ht: 8.403,
+      tva_amount: 1.597,
+      total_ttc: 10,
+      tva_rate: 0.19
+    });
+
+    const item: any = getDb().prepare(`
+      SELECT si.tax_total, si.tax_breakdown_json
+      FROM sale_items si JOIN sales s ON s.id = si.sale_id
+      WHERE s.synced_from_client_id = 'temp_tax_frozen'
+    `).get();
+    expect(item.tax_total).toBe(1.597);
+    expect(JSON.parse(item.tax_breakdown_json)[0].rate).toBe(19);
   });
 
   it('rejects sync sale with INSUFFICIENT_WALLET and leaves other ops unaffected', async () => {

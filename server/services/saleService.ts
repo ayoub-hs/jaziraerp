@@ -336,7 +336,7 @@ function buildTaxSummaryFromSnapshot(
           amount: round3(Number(component.amount) || 0)
         }))
       : [];
-    if (components.length === 0) {
+    if (components.length === 0 && taxTotal > 0.0001) {
       invalid(`ligne ${index + 1}: ventilation TVA absente.`);
     }
     if (components.some(component => component.kind !== 'VAT')) {

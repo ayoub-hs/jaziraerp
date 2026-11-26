@@ -1,4 +1,4 @@
-import { clientDb, type LocalCustomer, type LocalSku, type PendingSyncItem } from '../db/clientDb.js';
+import { clientDb, type LocalCustomer, type LocalSku, type LocalTaxCatalog, type PendingSyncItem } from '../db/clientDb.js';
 import { getShopInfo } from './shopInfo.js';
 import { roundMoney } from '../utils/formatters.js';
 import { rememberReceiptNumber } from './deviceIdentity.js';
@@ -10,6 +10,7 @@ export interface OfflineSaleItemInput {
   quantity: number;
   unit_price: number;
   discount_amount?: number;
+  tax_profile_id?: string | null;
   uom_id?: string | null;
   description?: string;
   product_name_snapshot?: string | null;
@@ -24,6 +25,7 @@ export interface OfflineSaleInput {
   date?: string;
   items: OfflineSaleItemInput[];
   cash_paid?: number;
+  cash_tendered?: number;
   card_paid?: number;
   wallet_paid?: number;
   credit_amount?: number;
@@ -32,8 +34,10 @@ export interface OfflineSaleInput {
   receipt_number?: string | null;
   subtotal_ht?: number;
   tva_amount?: number;
+  tva_rate?: number;
   total_ttc?: number;
   tax_breakdown?: any[];
+  tax_snapshot?: any;
   shop_snapshot?: any;
   customer_snapshot?: any;
 }
@@ -271,6 +275,27 @@ export class SyncManager {
     }
   }
 
+  /** Freezes the sale tax catalogue for offline snapshotting. */
+  public async cacheTaxCatalog(catalog: {
+    default_sale_tax_profile_id?: string | null;
+    profiles: LocalTaxCatalog['profiles'];
+  }): Promise<void> {
+    await clientDb.tax_catalog.put({
+      key: 'catalog',
+      default_sale_tax_profile_id: catalog.default_sale_tax_profile_id ?? null,
+      profiles: catalog.profiles || [],
+      cached_at: new Date().toISOString()
+    });
+  }
+
+  public async getCachedTaxCatalog(): Promise<LocalTaxCatalog | null> {
+    try {
+      return (await clientDb.tax_catalog.get('catalog')) || null;
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Queues an offline SKU sale. Stock, customer wallet/debt and the outbox row
    * are written in one IndexedDB transaction; if any write fails, all of them
@@ -288,7 +313,8 @@ export class SyncManager {
     const acceptedDate = payload.date || new Date().toISOString();
     const walletPaid = roundMoney(Number(payload.wallet_paid) || 0);
     const creditAmount = roundMoney(Number(payload.credit_amount) || 0);
-    const cashPaid = roundMoney(Number(payload.cash_paid) || 0);
+    const cashEntered = roundMoney(Number(payload.cash_paid) || 0);
+    const cashTendered = roundMoney(Number(payload.cash_tendered ?? payload.cash_paid) || 0);
     const cardPaid = roundMoney(Number(payload.card_paid) || 0);
     const totalDiscount = roundMoney(Number(payload.total_discount) || 0);
 
@@ -332,10 +358,30 @@ export class SyncManager {
     if (!Number.isFinite(totalTTC) || totalTTC < 0) {
       throw new Error('Total de vente hors-ligne invalide.');
     }
+    if (payload.tax_snapshot) {
+      if (!Array.isArray(payload.tax_snapshot.lines) || payload.tax_snapshot.lines.length !== items.length) {
+        throw new Error('Instantané fiscal hors-ligne invalide : lignes incohérentes.');
+      }
+      const snapshotTotal = roundMoney(Number(payload.tax_snapshot.total_ttc));
+      if (!Number.isFinite(snapshotTotal) || Math.abs(snapshotTotal - totalTTC) > 0.001) {
+        throw new Error('Instantané fiscal hors-ligne invalide : total incohérent.');
+      }
+    }
 
-    const tendered = roundMoney(cashPaid + cardPaid + walletPaid + creditAmount);
-    if (tendered + 0.001 < totalTTC) {
+    const otherPaid = roundMoney(cardPaid + walletPaid + creditAmount);
+    const cashPaid = roundMoney(Math.min(cashEntered, Math.max(0, totalTTC - otherPaid)));
+    const paidSum = roundMoney(cashPaid + otherPaid);
+    if (paidSum + 0.001 < totalTTC) {
       throw new Error('Le règlement est inférieur au total.');
+    }
+    if (paidSum - totalTTC > 0.001) {
+      throw new Error('Le règlement dépasse le total pour un paiement non espèces.');
+    }
+    if (cashTendered < cashPaid - 0.001) {
+      throw new Error('Le montant remis en espèces est inférieur à la part espèces.');
+    }
+    if (creditAmount > 0 && cashTendered > cashPaid + 0.001) {
+      throw new Error('Impossible de rendre de la monnaie sur une vente à crédit.');
     }
 
     let localCustomer: LocalCustomer | undefined;
@@ -443,6 +489,7 @@ export class SyncManager {
           date: acceptedDate,
           items: normalizedItems,
           cash_paid: cashPaid,
+          cash_tendered: cashTendered,
           card_paid: cardPaid,
           wallet_paid: walletPaid,
           credit_amount: creditAmount,
@@ -450,7 +497,7 @@ export class SyncManager {
           subtotal_ht: roundMoney(Number(payload.subtotal_ht) || 0),
           tva_amount: roundMoney(Number(payload.tva_amount) || 0),
           total_ttc: totalTTC,
-          change_given: roundMoney(Math.max(0, tendered - totalTTC)),
+          change_given: roundMoney(Math.max(0, cashTendered - cashPaid)),
           temp_client_id: tempClientId,
           client_request_id: idempotencyKey,
           shop_snapshot: shopSnapshot,

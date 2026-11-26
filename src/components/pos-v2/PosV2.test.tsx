@@ -8,6 +8,8 @@ const queueOfflineSale = vi.fn();
 const cacheCatalog = vi.fn();
 const getCachedCatalog = vi.fn();
 const getCachedCustomers = vi.fn();
+const getCachedTaxCatalog = vi.fn();
+const cacheTaxCatalog = vi.fn();
 
 vi.mock('../../services/syncManager.js', () => ({
   syncManager: {
@@ -15,6 +17,8 @@ vi.mock('../../services/syncManager.js', () => ({
     cacheCatalog: (...args: any[]) => cacheCatalog(...args),
     getCachedCatalog: () => getCachedCatalog(),
     getCachedCustomers: () => getCachedCustomers(),
+    getCachedTaxCatalog: () => getCachedTaxCatalog(),
+    cacheTaxCatalog: (...args: any[]) => cacheTaxCatalog(...args),
     queueOfflineSale: (...args: any[]) => queueOfflineSale(...args)
   }
 }));
@@ -24,6 +28,30 @@ vi.mock('../../services/deviceIdentity.js', () => ({
   reserveReceiptNumber: async () => 'REC-DEV42-20260101-0001',
   rememberReceiptNumber: vi.fn()
 }));
+
+const taxCatalog = {
+  default_sale_tax_profile_id: 'tp-19',
+  profiles: [{
+    id: 'tp-19',
+    code: 'SALE_19',
+    label: 'TVA 19%',
+    applies_to: 'SALE',
+    active: 1,
+    components: [{
+      id: 'vat-19',
+      code: 'TVA_19',
+      label: 'TVA 19%',
+      kind: 'VAT',
+      calc_type: 'PERCENT',
+      rate: 19,
+      fixed_amount: null,
+      base: 'LINE_GROSS',
+      price_includes: 1,
+      in_vat_base: 0,
+      active: 1
+    }]
+  }]
+};
 
 const catalog = {
   products: [{
@@ -54,6 +82,8 @@ describe('PosV2 offline sale', () => {
     cacheCatalog.mockReset().mockResolvedValue(undefined);
     getCachedCatalog.mockReset().mockResolvedValue([]);
     getCachedCustomers.mockReset().mockResolvedValue([]);
+    getCachedTaxCatalog.mockReset().mockResolvedValue(null);
+    cacheTaxCatalog.mockReset().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
   });
 
@@ -72,6 +102,9 @@ describe('PosV2 offline sale', () => {
       }
       if (url.includes('/api/sync/pull')) {
         return { ok: true, json: async () => ({ ...catalog, customers: [], open_sessions: [] }) } as Response;
+      }
+      if (url.includes('/api/tax/catalog')) {
+        return { ok: true, json: async () => taxCatalog } as Response;
       }
       if (url.includes('/api/catalog-v2/sales')) {
         throw new TypeError('Failed to fetch');
@@ -95,7 +128,19 @@ describe('PosV2 offline sale', () => {
     expect(payload.items).toEqual([expect.objectContaining({ sku_id: 'sku-1', quantity: 1, unit_price: 10 })]);
     expect(payload.cash_paid).toBe(10);
     expect(payload.total_ttc).toBe(10);
+    expect(payload.subtotal_ht).toBe(8.403);
+    expect(payload.tva_amount).toBe(1.597);
+    expect(payload.tax_snapshot.lines[0]).toMatchObject({
+      net_total: 10,
+      tax_total: 1.597,
+      tax_profile_id: 'tp-19',
+      tax_profile_code: 'SALE_19'
+    });
+    expect(payload.tax_snapshot.lines[0].tax_breakdown[0].rate).toBe(19);
     expect(await screen.findByText('Vente enregistrée hors-ligne')).toBeTruthy();
     expect(screen.getByText('REC-DEV42-20260101-0001')).toBeTruthy();
+    expect(screen.getByText('Total HT')).toBeTruthy();
+    expect(screen.getByText('8.403 DT')).toBeTruthy();
+    expect(screen.getByText('1.597 DT')).toBeTruthy();
   });
 });

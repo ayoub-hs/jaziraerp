@@ -120,7 +120,7 @@ Still legacy:
 ## Full-suite gate
 
 **GREEN.** Latest full run after the SKU-native offline queue:
-**1256 passed / 1256 tests; 428 passed / 428 suites, 0 failed files**.
+**1261 passed / 1261 tests; 430 passed / 430 suites, 0 failed files**.
 Tag: `inventory-v2-green`.
 
 No test is skipped or disabled. The total dropped from 1478 because tests were
@@ -160,14 +160,14 @@ What moved to v2 for this gate:
 - Removed the legacy POS entry tree: `App.tsx`, `DesktopPos`, `MobileRegister`, `src/components/pos/*`, `src/components/shared/checkout/*`, `CheckoutModal`, `src/hooks/pos/*`, `posCatalog`, and the old POS-only shared modals. Root `/` is `PosV2`; `/backoffice` is `BackofficeApp`.
 - Renamed accounting response keys to `materials_valuation` / `materials_count` (no `raw_materials_*` compatibility keys).
 - `tests/invariants.ts` is now a v2 ledger/BOM randomized harness; `npm run test:invariants` passes 5 seeds × 120 steps.
-- Test count dropped from 1478 to the current 1256 because tests for deleted legacy screens/entry points were removed with those features and ten regression tests were added for the SKU-native offline queue; no remaining test is skipped or disabled.
+- Test count dropped from 1478 to the current 1261 because tests for deleted legacy screens/entry points were removed with those features and fifteen regression tests were added for the SKU-native offline queue; no remaining test is skipped or disabled.
 
 ## Final offline and legacy-model cleanup
 
 - `src/db/clientDb.ts` v3 deletes the old local `products`, `pack_sizes`,
   `customers`, `container_types`, `active_session` and `product_families`
-  stores. v4 adds the SKU-native `skus` and `customers` mirrors used by the
-  offline queue, alongside `pending_sync_queue` and `receipt_counter`.
+  stores. v4 adds the SKU-native `skus` and `customers` mirrors; v5 adds the
+  frozen `tax_catalog`, alongside `pending_sync_queue` and `receipt_counter`.
 - `src/services/syncManager.ts` caches the server catalogue/customers as SKUs,
   preserves optimistic stock/wallet while sales are pending, and
   `queueOfflineSale` writes stock, wallet, debt and the outbox row in one
@@ -176,6 +176,19 @@ What moved to v2 for this gate:
 - `PosV2` falls back to the cached SKU catalogue when `/api/sync/pull` or the
   bootstrap is unreachable, reserves a device receipt before checkout, queues
   the sale on network/5xx failure, and shows the pending/review counters.
+- `/api/tax/catalog` is cached in IndexedDB. `buildOfflineTaxSnapshot()` uses
+  the SKU profile (or the default sale profile) to freeze per-line HT/TVA and
+  the component breakdown; PosV2 puts it in `tax_snapshot`, `subtotal_ht`,
+  `tva_amount`, `tva_rate` and `tax_breakdown` in the queued payload.
+  `createSale` SYNC mode validates the snapshot and uses it instead of the
+  current tax profile, so a later rate change cannot alter the synced sale or
+  receipt. `ReceiptPrintModal` reads the frozen totals for offline reprints.
+- Headless-Chromium verification against the e2e server: 44 SKUs and one tax
+  profile cached, an offline sale queued with a 19% `tax_snapshot`, the receipt
+  showed HT `1.849` / TVA `0.351`, and reconnect flushed it to
+  `REC-326I1D-20261126-0001` with zero pending items and no console errors.
+  The same run caught and fixed the overpaid-cash case: the queue stores the
+  applied `cash_paid` (sale total) and the tendered `cash_tendered` separately.
 - The offline payload carries `sku_id`, UoM, price, quantity, product/size/
   barcode snapshots, customer/shop snapshots, customer_id, wallet/credit
   amounts, device_id and receipt_number; `/api/sync/flush` replays it through

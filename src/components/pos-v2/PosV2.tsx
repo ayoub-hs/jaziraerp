@@ -4,7 +4,8 @@ import { formatMoney } from '../../utils/formatters.js';
 import { getDeviceId, reserveReceiptNumber, rememberReceiptNumber } from '../../services/deviceIdentity.js';
 import { syncManager, type OfflineSaleInput, type SyncState } from '../../services/syncManager.js';
 import { newRequestId } from '../../services/idempotency.js';
-import type { LocalCustomer, LocalSku } from '../../db/clientDb.js';
+import type { LocalCustomer, LocalSku, LocalTaxCatalog } from '../../db/clientDb.js';
+import { buildOfflineTaxSnapshot } from '../../services/offlineTax.js';
 
 interface V2Sku {
   id: string;
@@ -16,6 +17,7 @@ interface V2Sku {
   stock_quantity?: number;
   stock_policy?: 'ALLOW_NEGATIVE' | 'BLOCK';
   is_sellable?: number;
+  tax_profile_id?: string | null;
   retail_price: number;
   wholesale_price: number;
   active: number;
@@ -65,6 +67,7 @@ function groupCachedSkus(skus: LocalSku[]): V2Product[] {
       wholesale_price: sku.wholesale_price,
       stock_policy: sku.stock_policy,
       is_sellable: sku.is_sellable,
+      tax_profile_id: sku.tax_profile_id,
       barcodes: sku.barcode ? [{ barcode: sku.barcode, is_primary: 1 }] : [],
       active: sku.active
     });
@@ -87,6 +90,7 @@ export const PosV2: React.FC = () => {
   const [sessionLabel, setSessionLabel] = useState<string | null>(null);
   const [isOpeningSession, setIsOpeningSession] = useState(false);
   const [customers, setCustomers] = useState<LocalCustomer[]>([]);
+  const [taxCatalog, setTaxCatalog] = useState<LocalTaxCatalog | null>(null);
   const [customerId, setCustomerId] = useState('');
   const [wallet, setWallet] = useState('');
   const [credit, setCredit] = useState('');
@@ -104,14 +108,16 @@ export const PosV2: React.FC = () => {
   useEffect(() => {
     let alive = true;
     const loadCached = async () => {
-      const [cachedSkus, cachedCustomers] = await Promise.all([
+      const [cachedSkus, cachedCustomers, cachedTax] = await Promise.all([
         syncManager.getCachedCatalog(),
-        syncManager.getCachedCustomers()
+        syncManager.getCachedCustomers(),
+        syncManager.getCachedTaxCatalog()
       ]);
       if (!alive) return;
       if (cachedSkus.length > 0) {
         setProducts(groupCachedSkus(cachedSkus));
         setCustomers(cachedCustomers);
+        setTaxCatalog(cachedTax);
         setOffline(true);
       } else {
         setError('Catalogue indisponible hors-ligne : aucune copie locale.');
@@ -120,16 +126,18 @@ export const PosV2: React.FC = () => {
 
     (async () => {
       try {
-        const [catalogRes, activeRes, pullRes] = await Promise.all([
+        const [catalogRes, activeRes, pullRes, taxRes] = await Promise.all([
           fetch('/api/catalog-v2/bootstrap').catch(() => null),
           fetch('/api/register/active').catch(() => null),
-          fetch('/api/sync/pull').catch(() => null)
+          fetch('/api/sync/pull').catch(() => null),
+          fetch('/api/tax/catalog').catch(() => null)
         ]);
         if (!alive) return;
 
         const catalog = catalogRes?.ok ? await catalogRes.json() : null;
         const active = activeRes?.ok ? await activeRes.json() : null;
         const pull = pullRes?.ok ? await pullRes.json() : null;
+        const serverTax = taxRes?.ok ? await taxRes.json() : null;
         const models = Array.isArray(pull?.products) ? pull.products : catalog?.products;
         if (!Array.isArray(models)) {
           await loadCached();
@@ -141,6 +149,18 @@ export const PosV2: React.FC = () => {
           : await syncManager.getCachedCustomers();
         setProducts(models);
         setCustomers(serverCustomers);
+        if (serverTax && Array.isArray(serverTax.profiles)) {
+          const cachedTax: LocalTaxCatalog = {
+            key: 'catalog',
+            default_sale_tax_profile_id: serverTax.default_sale_tax_profile_id ?? null,
+            profiles: serverTax.profiles,
+            cached_at: new Date().toISOString()
+          };
+          setTaxCatalog(cachedTax);
+          await syncManager.cacheTaxCatalog(serverTax);
+        } else {
+          setTaxCatalog(await syncManager.getCachedTaxCatalog());
+        }
         setOffline(false);
         const activeSession = pull?.open_sessions?.[0] || active?.active_session || active;
         setSessionId(activeSession?.id || null);
@@ -262,7 +282,8 @@ export const PosV2: React.FC = () => {
           description: line.productName,
           product_name_snapshot: line.productName,
           size_label_snapshot: line.sku.variant_label || null,
-          barcode_snapshot: line.sku.barcodes?.[0]?.barcode || null
+          barcode_snapshot: line.sku.barcodes?.[0]?.barcode || null,
+          tax_profile_id: line.sku.tax_profile_id || null
         })),
         cash_paid: Number(cash) || 0,
         card_paid: Number(card) || 0,
@@ -272,6 +293,24 @@ export const PosV2: React.FC = () => {
       };
 
       const queueOffline = async () => {
+        if (!taxCatalog) {
+          throw new Error('Catalogue fiscal indisponible hors-ligne. Synchronisez avant d’encaisser.');
+        }
+        const tax = buildOfflineTaxSnapshot({
+          items: salePayload.items.map(item => ({
+            tax_profile_id: item.tax_profile_id,
+            line_total: item.unit_price * item.quantity
+          })),
+          profiles: taxCatalog.profiles,
+          defaultSaleTaxProfileId: taxCatalog.default_sale_tax_profile_id,
+          date: salePayload.date
+        });
+        salePayload.tax_snapshot = tax.snapshot;
+        salePayload.subtotal_ht = tax.subtotal_ht;
+        salePayload.tva_amount = tax.tva_amount;
+        salePayload.tva_rate = tax.tva_rate;
+        salePayload.tax_breakdown = tax.tax_breakdown;
+        salePayload.total_ttc = tax.total_ttc;
         const tempId = await syncManager.queueOfflineSale(salePayload, clientRequestId);
         const soldItems = salePayload.items;
         applySoldQuantities(soldItems);
@@ -281,8 +320,11 @@ export const PosV2: React.FC = () => {
         setReceipt({
           id: tempId,
           receipt_number: receiptNumber,
-          total_ttc: total,
-          change_given: Math.max(0, tendered - total),
+          subtotal_ht: tax.subtotal_ht,
+          tva_amount: tax.tva_amount,
+          tva_rate: tax.tva_rate,
+          total_ttc: tax.total_ttc,
+          change_given: Math.max(0, tendered - tax.total_ttc),
           offline: true
         });
         setCart([]);
@@ -571,6 +613,12 @@ export const PosV2: React.FC = () => {
               <button type="button" onClick={() => setReceipt(null)} className="text-on-surface-variant"><X className="w-4 h-4" /></button>
             </div>
             <div className="font-mono">{receipt.receipt_number}</div>
+            {Number(receipt.subtotal_ht) > 0 && (
+              <>
+                <div className="flex justify-between text-on-surface-variant"><span>Total HT</span><span className="font-mono">{formatMoney(receipt.subtotal_ht)}</span></div>
+                <div className="flex justify-between text-on-surface-variant"><span>TVA{Number(receipt.tva_rate) > 0 ? ` ${(Number(receipt.tva_rate) * 100).toFixed(0)}%` : ''}</span><span className="font-mono">{formatMoney(receipt.tva_amount)}</span></div>
+              </>
+            )}
             <div className="flex justify-between font-bold text-base"><span>Total</span><span>{formatMoney(receipt.total_ttc)}</span></div>
             {receipt.change_given > 0 && <div className="flex justify-between"><span>Rendu</span><span>{formatMoney(receipt.change_given)}</span></div>}
             <button type="button" onClick={() => setReceipt(null)} className="w-full py-2 rounded-xl bg-primary-container text-on-primary-container font-bold">Fermer</button>

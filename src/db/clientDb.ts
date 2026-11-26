@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import type { TaxComponentLike } from '../../shared/tax.js';
 
 export interface LocalSku {
   id: string;
@@ -38,6 +39,29 @@ export interface LocalCustomer {
   has_overdue_tickets?: boolean;
 }
 
+export interface LocalTaxComponent extends TaxComponentLike {
+  fixed_amount: number | null;
+  active?: number;
+  effective_from?: string | null;
+  effective_to?: string | null;
+}
+
+export interface LocalTaxProfile {
+  id: string;
+  code: string;
+  label: string;
+  applies_to: 'SALE' | 'PURCHASE';
+  active: number;
+  components: LocalTaxComponent[];
+}
+
+export interface LocalTaxCatalog {
+  key: 'catalog';
+  default_sale_tax_profile_id: string | null;
+  profiles: LocalTaxProfile[];
+  cached_at: string;
+}
+
 export interface PendingSyncItem {
   queue_id?: number;
   temp_client_id: string;
@@ -57,6 +81,7 @@ export interface LocalReceiptCounter {
 export class AppClientDatabase extends Dexie {
   skus!: Table<LocalSku, string>;
   customers!: Table<LocalCustomer, string>;
+  tax_catalog!: Table<LocalTaxCatalog, string>;
   pending_sync_queue!: Table<PendingSyncItem, number>;
   receipt_counter!: Table<LocalReceiptCounter, string>;
 
@@ -93,6 +118,12 @@ export class AppClientDatabase extends Dexie {
     this.version(4).stores({
       skus: 'id, product_id, code, barcode',
       customers: 'id, name, type'
+    });
+
+    // v5 freezes the sale tax catalogue (profiles + components) so an offline
+    // checkout can snapshot its tax breakdown before a later rate change.
+    this.version(5).stores({
+      tax_catalog: 'key'
     });
   }
 }

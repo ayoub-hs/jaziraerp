@@ -218,9 +218,9 @@ describe('SyncManager outbox', () => {
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
   });
 
-  it('keeps only the SKU/customer mirror, outbox and receipt counter', () => {
+  it('keeps the SKU/customer/tax mirrors, outbox and receipt counter', () => {
     const stores = clientDb.tables.map(table => table.name).sort();
-    expect(stores).toEqual(['customers', 'pending_sync_queue', 'receipt_counter', 'skus']);
+    expect(stores).toEqual(['customers', 'pending_sync_queue', 'receipt_counter', 'skus', 'tax_catalog']);
   });
 
   it('flattens product models into SKU-native offline rows', () => {
@@ -326,6 +326,31 @@ describe('SyncManager outbox', () => {
       barcode_snapshot: '619123'
     });
     expect(syncMgr.getState()).toBe('OFFLINE_PENDING');
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  });
+
+  it('caps overpaid cash to the sale total while keeping the tendered amount', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    vi.spyOn(clientDb.skus, 'get').mockResolvedValue({
+      id: 'sku-1', product_name: 'Lavender', code: 'SKU-1', name: 'Lavender', base_uom: 'pc',
+      stock_quantity: 10, stock_policy: 'ALLOW_NEGATIVE', track_stock: 1, is_sellable: 1, active: 1
+    } as any);
+    vi.spyOn(clientDb.skus, 'update').mockResolvedValue(1 as any);
+    const addSpy = vi.spyOn(clientDb.pending_sync_queue, 'add').mockResolvedValue(1 as any);
+    vi.spyOn(clientDb.pending_sync_queue, 'count').mockResolvedValue(1);
+    vi.spyOn(clientDb.pending_sync_queue, 'filter').mockReturnValue({ count: async () => 0 } as any);
+
+    await syncMgr.queueOfflineSale({
+      items: [{ sku_id: 'sku-1', quantity: 1, unit_price: 2.2 }],
+      cash_paid: 1000,
+      cash_tendered: 1000,
+      total_ttc: 2.2
+    });
+
+    const queued = addSpy.mock.calls[0][0] as any;
+    expect(queued.payload.cash_paid).toBe(2.2);
+    expect(queued.payload.cash_tendered).toBe(1000);
+    expect(queued.payload.change_given).toBe(997.8);
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
   });
 
