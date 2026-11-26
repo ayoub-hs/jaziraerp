@@ -266,7 +266,7 @@ describe('SyncManager outbox', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       id: 'sku-1',
-      product_id: 'model-1',
+      model_id: 'model-1',
       product_name: 'Lavender',
       variant_label: '1 L',
       stock_quantity: 12,
@@ -309,7 +309,7 @@ describe('SyncManager outbox', () => {
   it('queues a SKU sale and writes stock, wallet, debt and outbox together', async () => {
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     const sku = {
-      id: 'sku-1', product_id: 'model-1', product_name: 'Lavender', code: 'SKU-1',
+      id: 'sku-1', model_id: 'model-1', product_name: 'Lavender', code: 'SKU-1',
       name: 'Lavender 1L', variant_label: '1 L', base_uom: 'L', barcode: '619123',
       retail_price: 10, wholesale_price: 8, stock_quantity: 10, min_stock: 1,
       stock_policy: 'ALLOW_NEGATIVE', track_stock: 1, is_sellable: 1, active: 1
@@ -416,6 +416,105 @@ describe('SyncManager outbox', () => {
       total_ttc: 20
     })).rejects.toThrow(/Stock insuffisant hors-ligne/);
     expect(addSpy).not.toHaveBeenCalled();
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  });
+
+  it('deducts pack UoM base quantity offline and keeps the entered quantity', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    vi.spyOn(clientDb.skus, 'get').mockResolvedValue({
+      id: 'sku-pack', product_name: 'Javel', code: 'SKU-PACK', name: 'Javel', base_uom: 'pc',
+      stock_quantity: 30, stock_policy: 'ALLOW_NEGATIVE', track_stock: 1, is_sellable: 1, active: 1,
+      uoms: [{ id: 'uom-12', uom: 'Carton', factor_to_base: 12 }]
+    } as any);
+    const skuUpdate = vi.spyOn(clientDb.skus, 'update').mockResolvedValue(1 as any);
+    const addSpy = vi.spyOn(clientDb.pending_sync_queue, 'add').mockResolvedValue(1 as any);
+    vi.spyOn(clientDb.pending_sync_queue, 'count').mockResolvedValue(1);
+    vi.spyOn(clientDb.pending_sync_queue, 'filter').mockReturnValue({ count: async () => 0 } as any);
+
+    await syncMgr.queueOfflineSale({
+      items: [{ sku_id: 'sku-pack', uom_id: 'uom-12', quantity: 2, unit_price: 26 }],
+      cash_paid: 52,
+      total_ttc: 52
+    });
+
+    expect(skuUpdate).toHaveBeenCalledWith('sku-pack', { stock_quantity: 6 });
+    const queued = addSpy.mock.calls[0][0] as any;
+    expect(queued.payload.items[0]).toMatchObject({
+      sku_id: 'sku-pack',
+      uom_id: 'uom-12',
+      quantity: 2,
+      qty_base: 24,
+      pack_multiplier: 12
+    });
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  });
+
+  it('queues a quick-add line without touching stock', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    const skuUpdate = vi.spyOn(clientDb.skus, 'update').mockResolvedValue(1 as any);
+    const addSpy = vi.spyOn(clientDb.pending_sync_queue, 'add').mockResolvedValue(1 as any);
+    vi.spyOn(clientDb.pending_sync_queue, 'count').mockResolvedValue(1);
+    vi.spyOn(clientDb.pending_sync_queue, 'filter').mockReturnValue({ count: async () => 0 } as any);
+
+    await syncMgr.queueOfflineSale({
+      items: [{ sku_id: '', is_quick_add: true, quick_add_name: 'Livraison', quantity: 1, unit_price: 7 }],
+      cash_paid: 7,
+      total_ttc: 7
+    });
+
+    expect(skuUpdate).not.toHaveBeenCalled();
+    const queued = addSpy.mock.calls[0][0] as any;
+    expect(queued.payload.items[0]).toMatchObject({
+      is_quick_add: true,
+      quick_add_name: 'Livraison',
+      qty_base: 0
+    });
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  });
+
+  it('carries cheque, traite and transfer tenders into the offline payload', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    vi.spyOn(clientDb.skus, 'get').mockResolvedValue({
+      id: 'sku-1', product_name: 'Javel', code: 'SKU-1', name: 'Javel', base_uom: 'pc',
+      stock_quantity: 10, stock_policy: 'ALLOW_NEGATIVE', track_stock: 1, is_sellable: 1, active: 1
+    } as any);
+    vi.spyOn(clientDb.skus, 'update').mockResolvedValue(1 as any);
+    const addSpy = vi.spyOn(clientDb.pending_sync_queue, 'add').mockResolvedValue(1 as any);
+    vi.spyOn(clientDb.pending_sync_queue, 'count').mockResolvedValue(1);
+    vi.spyOn(clientDb.pending_sync_queue, 'filter').mockReturnValue({ count: async () => 0 } as any);
+    vi.spyOn(clientDb.customers, 'get').mockResolvedValue({
+      id: 'cust-1', name: 'Client', type: 'RETAIL', wallet_balance: 0, credit_limit: 1000, total_debt: 0
+    } as any);
+
+    await syncMgr.queueOfflineSale({
+      customer_id: 'cust-1',
+      items: [{ sku_id: 'sku-1', quantity: 1, unit_price: 100 }],
+      check_paid: 40,
+      traite_paid: 30,
+      transfer_paid: 30,
+      check_number: 'CHQ-1',
+      check_bank: 'BIAT',
+      traite_number: 'TRT-1',
+      traite_bank: 'BNA',
+      traite_due_date: '2026-12-31',
+      transfer_reference: 'VIR-1',
+      transfer_bank: 'STB',
+      total_ttc: 100
+    });
+
+    const queued = addSpy.mock.calls[0][0] as any;
+    expect(queued.payload).toMatchObject({
+      check_paid: 40,
+      traite_paid: 30,
+      transfer_paid: 30,
+      check_number: 'CHQ-1',
+      check_bank: 'BIAT',
+      traite_number: 'TRT-1',
+      traite_bank: 'BNA',
+      traite_due_date: '2026-12-31',
+      transfer_reference: 'VIR-1',
+      transfer_bank: 'STB'
+    });
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
   });
 

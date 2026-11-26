@@ -1,5 +1,9 @@
 # PosV2 audit — desktop, mobile and v1 parity
 
+> **Port outcome (2026-11-26):** the gaps below were closed by the SKU-native
+> port. See `10_PORT_RESULT.md` for the parity gate and command evidence. The
+> historical findings are kept for context.
+
 Date: 2026-11-26  
 Scope: `src/components/pos-v2/PosV2.tsx` vs the pre-v2
 `DesktopPos` / `MobileRegister` implementation.  

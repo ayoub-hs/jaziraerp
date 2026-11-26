@@ -1,0 +1,247 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Package, Search, X, Camera, Plus, Tag, Barcode } from 'lucide-react';
+import { formatMoney } from '../../utils/formatters.js';
+import { resolveLinePrice } from './posCart.js';
+import { categoriesOf, sellableSkus } from './posCatalog.js';
+import { baseUom, PRICE_SOURCE_LABELS, type PosCustomer, type PosProductGroup, type PosSku, type PosUom } from './posTypes.js';
+import { lowStockLabel } from './posCatalog.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
+import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+
+interface PosCatalogProps {
+  groups: PosProductGroup[];
+  search: string;
+  onSearchChange: (value: string) => void;
+  onSearchKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void;
+  searchRef: React.RefObject<HTMLInputElement | null>;
+  categories: string[];
+  selectedCategory: string;
+  onSelectCategory: (category: string) => void;
+  onOpenProduct: (group: PosProductGroup) => void;
+  onOpenCamera: () => void;
+  onOpenQuickAdd: () => void;
+  onOpenLookup: () => void;
+  customer: PosCustomer | null;
+  offline: boolean;
+}
+
+function groupPrice(group: PosProductGroup, customer: PosCustomer | null) {
+  const skus = sellableSkus(group);
+  const prices = skus.map(sku => resolveLinePrice(sku, baseUom(sku), customer).unitPrice);
+  return prices.length ? Math.min(...prices) : 0;
+}
+
+export const PosCatalog: React.FC<PosCatalogProps> = ({
+  groups,
+  search,
+  onSearchChange,
+  onSearchKeyDown,
+  searchRef,
+  categories,
+  selectedCategory,
+  onSelectCategory,
+  onOpenProduct,
+  onOpenCamera,
+  onOpenQuickAdd,
+  onOpenLookup,
+  customer,
+  offline
+}) => (
+  <section className="min-h-0 flex flex-col overflow-hidden" aria-label="Catalogue produits">
+    <div className="shrink-0 px-3 sm:px-4 pt-3 pb-2 space-y-2">
+      <div className="flex items-center gap-2">
+        <div className="relative flex-1 min-w-0">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
+          <input
+            ref={searchRef}
+            value={search}
+            onChange={event => onSearchChange(event.target.value)}
+            onKeyDown={onSearchKeyDown}
+            placeholder="Rechercher ou scanner… (F1)"
+            aria-label="Rechercher un produit ou scanner un code-barres"
+            className="pl-9 pr-3 py-2.5 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 text-sm w-full"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={onOpenCamera}
+          aria-label="Scanner avec la caméra"
+          className="min-w-[44px] min-h-[44px] rounded-xl bg-surface-container hover:bg-surface-container-high flex items-center justify-center text-on-surface-variant"
+        >
+          <Camera className="w-5 h-5" />
+        </button>
+        <button
+          type="button"
+          onClick={onOpenQuickAdd}
+          aria-label="Ajouter un article libre (F2)"
+          className="min-w-[44px] min-h-[44px] rounded-xl bg-surface-container hover:bg-surface-container-high flex items-center justify-center text-on-surface-variant"
+        >
+          <Plus className="w-5 h-5" />
+        </button>
+        <button
+          type="button"
+          onClick={onOpenLookup}
+          aria-label="Consulter un prix (F3)"
+          className="hidden sm:flex min-w-[44px] min-h-[44px] rounded-xl bg-surface-container hover:bg-surface-container-high items-center justify-center text-on-surface-variant"
+        >
+          <Tag className="w-5 h-5" />
+        </button>
+      </div>
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Catégories">
+        {['ALL', ...categories].map(category => (
+          <button
+            key={category}
+            type="button"
+            role="tab"
+            aria-selected={selectedCategory === category}
+            onClick={() => onSelectCategory(category)}
+            className={`shrink-0 min-h-[44px] px-3 rounded-lg text-xs font-bold border ${
+              selectedCategory === category
+                ? 'bg-primary-container text-on-primary-container border-primary/40'
+                : 'bg-surface-container text-on-surface-variant border-surface-container-highest/60'
+            }`}
+          >
+            {category === 'ALL' ? 'Tout' : category}
+          </button>
+        ))}
+      </div>
+      {offline && (
+        <p className="text-[11px] text-warning">
+          Mode hors-ligne : les ventes sont enregistrées localement puis synchronisées.
+        </p>
+      )}
+    </div>
+
+    <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 pb-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
+        {groups.map(group => {
+          const skus = sellableSkus(group);
+          const price = groupPrice(group, customer);
+          const stock = skus.reduce((sum, sku) => sum + (sku.track_stock ? sku.stock_quantity : 0), 0);
+          const allServices = skus.every(sku => !sku.track_stock);
+          const low = skus.find(sku => lowStockLabel(sku));
+          return (
+            <button
+              key={group.id}
+              type="button"
+              data-testid="pos-product-card"
+              data-sku-id={skus[0]?.id}
+              aria-label={`Ajouter ${group.name}`}
+              onClick={() => onOpenProduct(group)}
+              className="text-left bg-surface-container border border-surface-container-highest/70 hover:border-primary/50 rounded-xl p-3 min-h-[112px] flex flex-col"
+            >
+              <div className="flex items-center justify-between gap-1 text-[10px] uppercase tracking-wide font-bold text-on-surface-variant">
+                <span className="truncate">{group.category || (group.item_type === 'SERVICE' ? 'Service' : 'Article')}</span>
+                <span className={low ? 'text-warning' : ''}>
+                  {allServices ? 'Service' : stock > 0 ? `${stock.toLocaleString('fr-FR')} u` : 'Rupture'}
+                </span>
+              </div>
+              <div className="font-bold text-sm mt-1.5 leading-snug flex-1 line-clamp-2">{group.name}</div>
+              <div className="flex items-center justify-between mt-2">
+                <span className="font-mono font-bold text-primary text-sm">{formatMoney(price)}</span>
+                <span className="w-7 h-7 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center">
+                  <Plus className="w-4 h-4" />
+                </span>
+              </div>
+              {skus.length > 1 && (
+                <span className="mt-1 text-[10px] text-on-surface-variant">{skus.length} variantes</span>
+              )}
+            </button>
+          );
+        })}
+        {groups.length === 0 && (
+          <div className="col-span-full p-14 text-center text-on-surface-variant text-xs">
+            <Package className="w-9 h-9 mx-auto mb-2 opacity-40" />
+            Aucun produit ne correspond à la recherche.
+          </div>
+        )}
+      </div>
+    </div>
+  </section>
+);
+
+interface PosProductPickerProps {
+  group: PosProductGroup | null;
+  customer: PosCustomer | null;
+  onClose: () => void;
+  onSelect: (sku: PosSku, uom: PosUom) => void;
+}
+
+export const PosProductPicker: React.FC<PosProductPickerProps> = ({ group, customer, onClose, onSelect }) => {
+  const [expandedSku, setExpandedSku] = useState<string | null>(null);
+  useModalScanPause(Boolean(group));
+  const dialogRef = useDialogA11y<HTMLDivElement>(Boolean(group), onClose);
+  const skus = useMemo(() => (group ? sellableSkus(group) : []), [group]);
+  useEffect(() => {
+    setExpandedSku(group && skus.length > 1 ? null : group?.skus[0]?.id || null);
+  }, [group?.id, skus.length]);
+  if (!group) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="presentation">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="pos-picker-title" className="w-full sm:max-w-md max-h-[85dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-surface-container border border-surface-container-highest/60 p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 id="pos-picker-title" className="font-headline font-bold text-base">{group.name}</h3>
+            <p className="text-xs text-on-surface-variant">
+              {skus.length > 1 ? 'Choisir la variante et le conditionnement' : 'Choisir le conditionnement'}
+            </p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Fermer" className="min-w-[44px] min-h-[44px] rounded-xl hover:bg-surface-container-high flex items-center justify-center text-on-surface-variant">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="space-y-2">
+          {skus.map(sku => {
+            const open = expandedSku === sku.id || skus.length === 1;
+            const price = resolveLinePrice(sku, baseUom(sku), customer);
+            return (
+              <div key={sku.id} className="rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 overflow-hidden">
+                <div className="flex items-stretch">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedSku(open && skus.length > 1 ? null : sku.id)}
+                    className="flex-1 text-left px-3 py-2.5 min-h-[52px]"
+                    aria-expanded={open}
+                  >
+                    <span className="block font-bold text-sm">{sku.variant_label || sku.base_uom || 'Référence'}</span>
+                    <span className="block font-mono text-[11px] text-on-surface-variant">
+                      {sku.code} · {sku.track_stock ? `${sku.stock_quantity} ${sku.base_uom}` : 'Service'}
+                    </span>
+                  </button>
+                  <div className="px-3 py-2.5 text-right flex flex-col justify-center">
+                    <span className="font-mono font-bold text-primary text-sm">{formatMoney(price.unitPrice)}</span>
+                    <span className="text-[10px] text-on-surface-variant">{PRICE_SOURCE_LABELS[price.source]}</span>
+                  </div>
+                </div>
+                {open && (
+                  <div className="border-t border-surface-container-highest/60 p-2 flex flex-wrap gap-2">
+                    {sku.uoms.map(uom => {
+                      const resolved = resolveLinePrice(sku, uom, customer);
+                      return (
+                        <button
+                          key={uom.id}
+                          type="button"
+                          onClick={() => onSelect(sku, uom)}
+                          className="flex-1 min-w-[120px] min-h-[44px] rounded-lg bg-surface-container border border-surface-container-highest/60 hover:border-primary/60 px-2.5 py-2 text-left"
+                        >
+                          <span className="block text-xs font-bold">{uom.uom}</span>
+                          <span className="block font-mono text-[11px] text-primary">{formatMoney(resolved.unitPrice)}</span>
+                          {uom.barcodes[0] && (
+                            <span className="flex items-center gap-1 text-[10px] text-on-surface-variant font-mono truncate">
+                              <Barcode className="w-3 h-3 shrink-0" /> {uom.barcodes[0]}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};

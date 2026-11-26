@@ -1,0 +1,250 @@
+import type { LocalSku } from '../../db/clientDb.js';
+import {
+  baseUom,
+  cachedSkuToPos,
+  isSellableSku,
+  type PosProductGroup,
+  type PosSku,
+  type PosUom
+} from './posTypes.js';
+
+function text(value: unknown): string {
+  return value === undefined || value === null ? '' : String(value);
+}
+
+function num(value: unknown, fallback = 0): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+function normalizeUoms(rawSku: any, barcodes: Array<{ barcode: string; sku_uom_id?: string | null; is_primary?: number }>): PosUom[] {
+  const rows = Array.isArray(rawSku?.uoms) ? rawSku.uoms : [];
+  const uoms: PosUom[] = rows
+    .filter((uom: any) => uom && uom.uom)
+    .map((uom: any) => ({
+      id: text(uom.id) || `uom-${text(rawSku.id)}-${text(uom.uom)}`,
+      uom: text(uom.uom),
+      factor_to_base: Math.max(0.000001, num(uom.factor_to_base, 1)),
+      use_for_sale: uom.use_for_sale === undefined ? 1 : Number(uom.use_for_sale) === 0 ? 0 : 1,
+      retail_price_override: uom.retail_price_override === null || uom.retail_price_override === undefined
+        ? null
+        : num(uom.retail_price_override),
+      wholesale_price_override: uom.wholesale_price_override === null || uom.wholesale_price_override === undefined
+        ? null
+        : num(uom.wholesale_price_override),
+      barcodes: barcodes
+        .filter(row => row.sku_uom_id && text(row.sku_uom_id) === text(uom.id))
+        .map(row => row.barcode)
+    }));
+
+  if (uoms.length === 0) {
+    const base = text(rawSku?.base_uom) || 'pc';
+    uoms.push({
+      id: `base-${text(rawSku?.id)}`,
+      uom: base,
+      factor_to_base: 1,
+      use_for_sale: 1,
+      retail_price_override: null,
+      wholesale_price_override: null,
+      barcodes: barcodes.map(row => row.barcode)
+    });
+  }
+
+  const base = uoms.reduce((lowest, current) =>
+    current.factor_to_base < lowest.factor_to_base ? current : lowest, uoms[0]);
+  for (const row of barcodes) {
+    if (!uoms.some(uom => uom.barcodes.includes(row.barcode))) {
+      base.barcodes.push(row.barcode);
+    }
+  }
+  return uoms;
+}
+
+export function mapModelSku(rawSku: any, model: any): PosSku | null {
+  if (!rawSku || typeof rawSku !== 'object' || !rawSku.id) return null;
+  const barcodes = (Array.isArray(rawSku.barcodes) ? rawSku.barcodes : [])
+    .filter((row: any) => row && row.barcode)
+    .map((row: any) => ({
+      barcode: text(row.barcode),
+      sku_uom_id: row.sku_uom_id ?? null,
+      is_primary: Number(row.is_primary) === 1 ? 1 : 0
+    }));
+  const uoms = normalizeUoms(rawSku, barcodes);
+  return {
+    id: text(rawSku.id),
+    product_model_id: text(model?.id),
+    product_name: text(model?.name ?? rawSku.product_name),
+    category_name: text(model?.category_name ?? model?.category),
+    code: text(rawSku.code),
+    name: text(rawSku.name || model?.name),
+    variant_label: rawSku.variant_label ?? null,
+    base_uom: text(rawSku.base_uom) || baseUomRow(uoms),
+    retail_price: num(rawSku.retail_price),
+    wholesale_price: num(rawSku.wholesale_price),
+    cost_reference: num(rawSku.cost_reference),
+    stock_quantity: num(rawSku.stock_quantity),
+    min_stock: num(rawSku.min_stock),
+    stock_policy: rawSku.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE',
+    is_sellable: Number(rawSku.is_sellable) === 0 ? 0 : 1,
+    track_stock: Number(rawSku.track_stock) === 0 ? 0 : 1,
+    tax_profile_id: rawSku.tax_profile_id ?? null,
+    container_type_id: rawSku.container_type_id ?? null,
+    item_type: text(model?.item_type || rawSku.item_type || 'SIMPLE'),
+    active: Number(rawSku.active ?? model?.active) === 0 ? 0 : 1,
+    uoms,
+    barcodes
+  };
+}
+
+function baseUomRow(uoms: PosUom[]): string {
+  return uoms.reduce((lowest, current) =>
+    current.factor_to_base < lowest.factor_to_base ? current : lowest, uoms[0]).uom;
+}
+
+/**
+ * Normalises `/api/catalog-v2/bootstrap` or `/api/sync/pull` product models.
+ * Malformed rows are ignored instead of crashing the POS; a pre-v2 flat product
+ * shape produces no groups and is handled by the caller.
+ */
+export function normalizePosCatalogue(models: unknown): PosProductGroup[] {
+  const rows = Array.isArray(models) ? models : [];
+  const groups: PosProductGroup[] = [];
+  for (const model of rows) {
+    if (!model || typeof model !== 'object' || !(model as any).id || !(model as any).name) continue;
+    const source = model as any;
+    const skus = (Array.isArray(source.skus) ? source.skus : [])
+      .map((sku: any) => mapModelSku(sku, source))
+      .filter((sku: PosSku | null): sku is PosSku => Boolean(sku));
+    groups.push({
+      id: text(source.id),
+      name: text(source.name),
+      category: text(source.category_name ?? source.category),
+      item_type: text(source.item_type || 'SIMPLE'),
+      active: Number(source.active) === 0 ? 0 : 1,
+      skus
+    });
+  }
+  return groups;
+}
+
+export function groupCachedSkus(skus: LocalSku[]): PosProductGroup[] {
+  const groups = new Map<string, PosProductGroup>();
+  for (const row of Array.isArray(skus) ? skus : []) {
+    if (!row || row.active === 0) continue;
+    let group = groups.get(row.model_id);
+    if (!group) {
+      group = {
+        id: row.model_id,
+        name: row.product_name,
+        category: (row as any).category_name || '',
+        item_type: row.item_type || 'SIMPLE',
+        active: 1,
+        skus: []
+      };
+      groups.set(row.model_id, group);
+    }
+    group.skus.push(cachedSkuToPos(row));
+  }
+  return [...groups.values()];
+}
+
+export function sellableSkus(group: PosProductGroup): PosSku[] {
+  return (Array.isArray(group.skus) ? group.skus : []).filter(isSellableSku);
+}
+
+export function hasSellableSkus(group: PosProductGroup): boolean {
+  return group.active !== 0 && sellableSkus(group).length > 0;
+}
+
+export function categoriesOf(groups: PosProductGroup[]): string[] {
+  const values = new Set<string>();
+  for (const group of groups) {
+    if (group.category) values.add(group.category);
+  }
+  return [...values].sort((a, b) => a.localeCompare(b, 'fr'));
+}
+
+/**
+ * Search matches product, SKU code/name, variant and every UoM barcode.
+ * A raw exact barcode is always prioritised by `findBarcodeMatch`.
+ */
+export function filterPosGroups(
+  groups: PosProductGroup[],
+  search: string,
+  category: string = 'ALL'
+): PosProductGroup[] {
+  const term = search.trim().toLowerCase();
+  return groups.filter(group => {
+    if (!hasSellableSkus(group)) return false;
+    if (category !== 'ALL' && group.category !== category) return false;
+    if (!term) return true;
+    return group.name.toLowerCase().includes(term)
+      || group.category.toLowerCase().includes(term)
+      || sellableSkus(group).some(sku =>
+        sku.name.toLowerCase().includes(term)
+        || sku.code.toLowerCase().includes(term)
+        || sku.product_name.toLowerCase().includes(term)
+        || (sku.variant_label || '').toLowerCase().includes(term)
+        || sku.barcodes.some(row => row.barcode.toLowerCase().includes(term))
+      );
+  });
+}
+
+export interface PosBarcodeMatch {
+  group: PosProductGroup;
+  sku: PosSku;
+  uom: PosUom;
+  barcode: string;
+}
+
+function normalizeCode(value: unknown): string {
+  return String(value || '').replace(/[-\s]/g, '').toLowerCase();
+}
+
+/**
+ * Resolves a scanned code to exactly one SKU + UoM. The barcode -> UoM link is
+ * the v2 replacement for v1 pack sizes, so scanning a carton code adds a carton
+ * line, not loose units.
+ */
+export function findBarcodeMatch(groups: PosProductGroup[], rawCode: string): PosBarcodeMatch | null {
+  const code = String(rawCode || '').trim();
+  if (!code) return null;
+  const exact = code.toLowerCase();
+  const normalized = normalizeCode(code);
+
+  for (const group of groups) {
+    for (const sku of sellableSkus(group)) {
+      for (const row of sku.barcodes) {
+        const barcode = row.barcode.trim();
+        if (barcode.toLowerCase() !== exact && normalizeCode(barcode) !== normalized) continue;
+        const uom = sku.uoms.find(candidate => candidate.id === row.sku_uom_id)
+          || baseUom(sku);
+        return { group, sku, uom, barcode };
+      }
+      if (sku.code.toLowerCase() === exact) {
+        return { group, sku, uom: baseUom(sku), barcode: sku.code };
+      }
+    }
+  }
+  return null;
+}
+
+/** Search results ordered so an exact SKU code or barcode is first. */
+export function findSearchMatch(groups: PosProductGroup[], rawTerm: string): PosBarcodeMatch | null {
+  const term = String(rawTerm || '').trim();
+  if (!term) return null;
+  const barcode = findBarcodeMatch(groups, term);
+  if (barcode) return barcode;
+  const filtered = filterPosGroups(groups, term);
+  const candidates = filtered.flatMap(group =>
+    sellableSkus(group).map(sku => ({ group, sku, uom: baseUom(sku), barcode: sku.code }))
+  );
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
+export function lowStockLabel(sku: PosSku): string | null {
+  if (sku.track_stock !== 1) return null;
+  if (sku.stock_quantity <= 0) return 'Rupture';
+  if (sku.min_stock > 0 && sku.stock_quantity <= sku.min_stock) return 'Stock bas';
+  return null;
+}

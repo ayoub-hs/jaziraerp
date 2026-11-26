@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const e2eServerPort = process.env.E2E_SERVER_PORT || '3012';
+
 export default defineConfig({
   testDir: './e2e',
   globalSetup: './e2e/global-setup.ts',
@@ -51,7 +53,7 @@ export default defineConfig({
   webServer: [
     {
       command: 'bash scripts/start-e2e-server.sh',
-      url: 'http://127.0.0.1:3002/api/health',
+      url: `http://127.0.0.1:${e2eServerPort}/api/health`,
       reuseExistingServer: false,
       timeout: 60000
     },

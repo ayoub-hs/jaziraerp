@@ -133,7 +133,12 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface animate-in fade-in zoom-in-95 duration-150">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-customer-title"
+        className="bg-surface-container rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface animate-in fade-in zoom-in-95 duration-150"
+      >
         {/* Header */}
         <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-high/50">
           <div className="flex items-center gap-2.5">
@@ -141,7 +146,7 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
               <Users className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-on-surface">
+              <h3 id="create-customer-title" className="text-sm font-black text-on-surface">
                 {customerToEdit ? 'Modifier la Fiche Client' : 'Ajouter un Client'}
               </h3>
               <p className="text-pos-badge text-on-surface-variant">

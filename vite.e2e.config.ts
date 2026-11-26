@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const e2eServerPort = process.env.E2E_SERVER_PORT || '3012';
+
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -9,7 +11,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:3002',
+        target: `http://127.0.0.1:${e2eServerPort}`,
         changeOrigin: true
       }
     }

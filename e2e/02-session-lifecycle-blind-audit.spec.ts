@@ -20,7 +20,7 @@ test.describe('Register session lifecycle & blind audit invariants', () => {
     expect(JSON.stringify(current)).not.toContain('expected_cash');
 
     await page.goto('/');
-    await expect(page.getByText(/Session\s+SESS-/).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /SESS-/ }).first()).toBeVisible({ timeout: 15000 });
 
     await page.goto('/backoffice/sessions');
     await expect(page.getByRole('heading', { name: 'Historique des Clôtures de Caisse' })).toBeVisible({ timeout: 15000 });

@@ -1,0 +1,814 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  BadgeCheck,
+  CircleUserRound,
+  WifiOff,
+  Wrench
+} from 'lucide-react';
+import { formatMoney } from '../../utils/formatters.js';
+import { playBeep, playErrorBeep } from '../../utils/audio.js';
+import { getDeviceId, reserveReceiptNumber } from '../../services/deviceIdentity.js';
+import { newRequestId } from '../../services/idempotency.js';
+import { isAdminAuthenticated, loginWithCashierPin, loginWithMasterPassword, subscribeAdminSession, type AdminSessionInfo, getCashierSession } from '../../services/adminSession.js';
+import { syncManager } from '../../services/syncManager.js';
+import { RefundModal } from '../shared/RefundModal.js';
+import { ReceiptPrintModal } from '../shared/ReceiptPrintModal.js';
+import { InvoicePrintModal } from '../shared/InvoicePrintModal.js';
+import { DeliveryNotePrintModal } from '../shared/DeliveryNotePrintModal.js';
+import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
+import { ContainerTransactionModal } from '../backoffice/ContainerTransactionModal.js';
+import { PosCatalog, PosProductPicker } from './PosCatalog.js';
+import { PosCartPanel } from './PosCartPanel.js';
+import { PosCustomerPicker } from './PosCustomerPicker.js';
+import { PosCheckoutModal } from './PosCheckoutModal.js';
+import { PosRegisterModal } from './PosRegisterModal.js';
+import { PosHeldCartsModal } from './PosHeldCartsModal.js';
+import { PosQuickAddModal } from './PosQuickAddModal.js';
+import { PosCameraScanner } from './PosCameraScanner.js';
+import { PosOfflineReview } from './PosOfflineReview.js';
+import { PosHardwareModal } from './PosHardwareModal.js';
+import { PosSaleSuccessModal } from './PosSaleSuccessModal.js';
+import { PosPriceLookup } from './PosPriceLookup.js';
+import { PosCashierModal } from './PosCashierModal.js';
+import { usePosData } from './usePosData.js';
+import { usePosHardware } from './usePosHardware.js';
+import { usePosScanner } from './usePosScanner.js';
+import {
+  addQuickAddLine,
+  addSkuToCart,
+  calculateCartTotals,
+  cartHasPriceOverride,
+  changeLineUom,
+  POS_QUICK_DELIVERY_NAME,
+  recalculateForCustomer,
+  removeLine,
+  toggleLineContainerLoan,
+  updateLineDiscount,
+  updateLineQuantity,
+  updateLineUnitPrice
+} from './posCart.js';
+import {
+  checkHeldCartPrices,
+  clearDraft,
+  getHeldCarts,
+  holdCart,
+  loadDraft,
+  refreshCartAgainstCatalogue,
+  saveDraft
+} from './posDraft.js';
+import { findBarcodeMatch, findSearchMatch, filterPosGroups, categoriesOf, sellableSkus } from './posCatalog.js';
+import { PosSaleError, submitPosSale } from './posSale.js';
+import {
+  baseUom,
+  sellableUoms,
+  type PosCustomer,
+  type PosProductGroup,
+  type PosSku,
+  type PosTenderInput,
+  type PosUom,
+  type SkuCartLine
+} from './posTypes.js';
+import type { PosCompletedSale } from './posTypes.js';
+
+function isDeliveryLine(line: SkuCartLine): boolean {
+  return Boolean(line.is_quick_add && line.quick_add_name === POS_QUICK_DELIVERY_NAME);
+}
+
+export const PosApp: React.FC = () => {
+  const data = usePosData();
+  const hardware = usePosHardware();
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('ALL');
+  const [cart, setCart] = useState<SkuCartLine[]>([]);
+  const [customerId, setCustomerId] = useState('');
+  const [customerSnapshot, setCustomerSnapshot] = useState<PosCustomer | null>(null);
+  const [saleDiscountInput, setSaleDiscountInput] = useState('');
+  const [pickerGroup, setPickerGroup] = useState<PosProductGroup | null>(null);
+  const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [registerOpen, setRegisterOpen] = useState(false);
+  const [heldOpen, setHeldOpen] = useState(false);
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [lookupOpen, setLookupOpen] = useState(false);
+  const [hardwareOpen, setHardwareOpen] = useState(false);
+  const [customerPickerOpen, setCustomerPickerOpen] = useState(false);
+  const [cashierOpen, setCashierOpen] = useState(false);
+  const [offlineReviewOpen, setOfflineReviewOpen] = useState(false);
+  const [refundOpen, setRefundOpen] = useState(false);
+  const [createCustomerOpen, setCreateCustomerOpen] = useState(false);
+  const [containerOpen, setContainerOpen] = useState(false);
+  const [receiptSale, setReceiptSale] = useState<PosCompletedSale | null>(null);
+  const [printReceiptId, setPrintReceiptId] = useState<string | null>(null);
+  const [printInvoiceId, setPrintInvoiceId] = useState<string | null>(null);
+  const [printDeliveryId, setPrintDeliveryId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [priceWarning, setPriceWarning] = useState<string | null>(null);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [cashier, setCashier] = useState<AdminSessionInfo | null>(() => getCashierSession());
+  const [heldCount, setHeldCount] = useState(0);
+  const [undoSnapshot, setUndoSnapshot] = useState<{ items: SkuCartLine[]; customer: PosCustomer | null; discount: string } | null>(null);
+  const [deliveryFee, setDeliveryFee] = useState(0);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const undoTimer = useRef<number | null>(null);
+  const draftKeyRef = useRef<string | null>(null);
+  const restoreStartedRef = useRef(false);
+  const skipSaveRef = useRef(false);
+
+  const deviceId = getDeviceId();
+  const session = data.session;
+  const selectedCustomer = customerId
+    ? data.customers.find(customer => customer.id === customerId) || customerSnapshot
+    : null;
+  const saleDiscount = Math.max(0, Number(String(saleDiscountInput).replace(',', '.')) || 0);
+  const totals = useMemo(
+    () => calculateCartTotals(cart, saleDiscount, data.taxCatalog),
+    [cart, saleDiscount, data.taxCatalog]
+  );
+  const visibleGroups = useMemo(
+    () => filterPosGroups(data.groups, search, category),
+    [data.groups, search, category]
+  );
+  const categories = useMemo(() => categoriesOf(data.groups), [data.groups]);
+  const deliveryLine = cart.find(isDeliveryLine);
+  const deliveryActive = Boolean(deliveryLine);
+
+  useEffect(() => {
+    const unsubscribe = subscribeAdminSession(setCashier);
+    return unsubscribe;
+  }, []);
+
+  useEffect(() => {
+    setHeldCount(getHeldCarts().length);
+    const update = () => setHeldCount(getHeldCarts().length);
+    window.addEventListener('pos-held-carts-changed', update);
+    return () => window.removeEventListener('pos-held-carts-changed', update);
+  }, []);
+
+  useEffect(() => {
+    if (!data.loading) {
+      setDeliveryFee(current => current || data.settings.deliveryFee);
+    }
+  }, [data.loading, data.settings.deliveryFee]);
+
+  useEffect(() => {
+    if (deliveryActive) {
+      setCart(prev => prev.map(line => isDeliveryLine(line) ? { ...line, unit_price: deliveryFee } : line));
+    }
+  }, [deliveryFee, deliveryActive]);
+
+  // Restore the active-cart draft once per session, then persist every change.
+  useEffect(() => {
+    if (data.loading) return;
+    const key = `${deviceId}:${session?.id || 'no-session'}`;
+    if (!restoreStartedRef.current) {
+      restoreStartedRef.current = true;
+      skipSaveRef.current = true;
+      const draft = loadDraft(deviceId, session?.id || null);
+      if (draft) {
+        setCart(draft.items);
+        setCustomerId(draft.customer?.id || '');
+        setCustomerSnapshot(draft.customer);
+        setSaleDiscountInput(draft.sale_discount ? String(draft.sale_discount) : '');
+      }
+      draftKeyRef.current = key;
+      return;
+    }
+    if (draftKeyRef.current === key) return;
+    // A different register session must never inherit the previous cart.
+    draftKeyRef.current = key;
+    skipSaveRef.current = true;
+    const draft = loadDraft(deviceId, session?.id || null);
+    setCart(draft?.items || []);
+    setCustomerId(draft?.customer?.id || '');
+    setCustomerSnapshot(draft?.customer || null);
+    setSaleDiscountInput(draft?.sale_discount ? String(draft.sale_discount) : '');
+  }, [data.loading, session?.id, deviceId]);
+
+  useEffect(() => {
+    if (!draftKeyRef.current || data.loading) return;
+    if (skipSaveRef.current) {
+      skipSaveRef.current = false;
+      return;
+    }
+    saveDraft({
+      device_id: deviceId,
+      session_id: session?.id || null,
+      items: cart,
+      customer: selectedCustomer,
+      sale_discount: saleDiscount
+    });
+  }, [cart, selectedCustomer, saleDiscount, session?.id, deviceId, data.loading]);
+
+  useEffect(() => {
+    if (!data.groups.length || !cart.length) return;
+    setCart(prev => refreshCartAgainstCatalogue(prev, data.groups));
+    // Only when the catalogue is (re)loaded; a price edit must not be undone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.groups]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => searchRef.current?.focus(), 60);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!notice && !error) return;
+    const timer = setTimeout(() => {
+      setNotice(null);
+      setError(null);
+    }, 6000);
+    return () => clearTimeout(timer);
+  }, [notice, error]);
+
+  useEffect(() => () => {
+    if (undoTimer.current) window.clearTimeout(undoTimer.current);
+  }, []);
+
+  const flashError = (message: string) => {
+    setError(message);
+    playErrorBeep();
+  };
+
+  const addSku = useCallback((sku: PosSku, uom: PosUom) => {
+    const inCartBase = cart
+      .filter(line => !line.is_quick_add && line.sku.id === sku.id)
+      .reduce((sum, line) => sum + line.qty_base, 0);
+    const nextBase = inCartBase + uom.factor_to_base;
+    if (sku.track_stock === 1 && sku.stock_policy === 'BLOCK' && nextBase > sku.stock_quantity + 0.0001) {
+      flashError(`Stock insuffisant pour ${sku.name} : ${sku.stock_quantity} disponible(s).`);
+      return;
+    }
+    if (sku.track_stock === 1 && nextBase > sku.stock_quantity + 0.0001) {
+      setPriceWarning(`Attention : ${sku.name} passera en stock négatif (${(nextBase - sku.stock_quantity).toFixed(3)} ${sku.base_uom}).`);
+    } else {
+      setPriceWarning(null);
+    }
+    setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer));
+    playBeep();
+    setPickerGroup(null);
+    setSearch('');
+    setTimeout(() => searchRef.current?.focus(), 30);
+  }, [cart, selectedCustomer]);
+
+  const handleBarcode = useCallback((code: string) => {
+    const match = findBarcodeMatch(data.groups, code);
+    if (!match) {
+      flashError(`Code-barres introuvable : ${code}`);
+      return;
+    }
+    addSku(match.sku, match.uom);
+    setNotice(`Ajouté : ${match.sku.name}${match.uom.factor_to_base !== 1 ? ` (${match.uom.uom})` : ''}`);
+  }, [data.groups, addSku]);
+
+  usePosScanner({
+    onScan: handleBarcode,
+    onInvalid: ({ barcode, error: message }) => flashError(message || `Code-barres invalide : ${barcode}`)
+  }, [handleBarcode]);
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') return;
+    const term = search.trim();
+    if (!term) return;
+    const exact = findBarcodeMatch(data.groups, term);
+    if (exact) {
+      event.preventDefault();
+      addSku(exact.sku, exact.uom);
+      setNotice(`Ajouté : ${exact.sku.name}${exact.uom.factor_to_base !== 1 ? ` (${exact.uom.uom})` : ''}`);
+      return;
+    }
+    const current = filterPosGroups(data.groups, term, category);
+    const only = current.length === 1 ? findSearchMatch(data.groups, term) : null;
+    if (only) {
+      event.preventDefault();
+      addSku(only.sku, only.uom);
+      return;
+    }
+    if (current.length === 1) {
+      const skus = sellableSkus(current[0]);
+      if (skus.length === 1 && skus[0].uoms.length === 1) {
+        event.preventDefault();
+        addSku(skus[0], skus[0].uoms[0]);
+      }
+    }
+  };
+
+  const openProduct = (group: PosProductGroup) => {
+    const skus = sellableSkus(group);
+    if (skus.length === 1) {
+      const uoms = sellableUoms(skus[0]);
+      if (uoms.length <= 1) {
+        addSku(skus[0], uoms[0] || baseUom(skus[0]));
+        return;
+      }
+    }
+    setPickerGroup(group);
+  };
+
+  const selectCustomer = (customer: PosCustomer | null) => {
+    setCustomerId(customer?.id || '');
+    setCustomerSnapshot(customer);
+    setCart(prev => recalculateForCustomer(prev, customer));
+    setCustomerPickerOpen(false);
+  };
+
+  const clearCart = () => {
+    if (!cart.length) return;
+    setUndoSnapshot({ items: cart, customer: selectedCustomer, discount: saleDiscountInput });
+    setCart([]);
+    setSaleDiscountInput('');
+    clearDraft(deviceId, session?.id || null);
+    if (undoTimer.current) window.clearTimeout(undoTimer.current);
+    undoTimer.current = window.setTimeout(() => setUndoSnapshot(null), 8000);
+  };
+
+  const undoClear = () => {
+    if (!undoSnapshot || cart.length > 0) {
+      setUndoSnapshot(null);
+      return;
+    }
+    setCart(undoSnapshot.items);
+    setCustomerId(undoSnapshot.customer?.id || '');
+    setCustomerSnapshot(undoSnapshot.customer);
+    setSaleDiscountInput(undoSnapshot.discount);
+    setUndoSnapshot(null);
+    if (undoTimer.current) {
+      window.clearTimeout(undoTimer.current);
+      undoTimer.current = null;
+    }
+  };
+
+  const holdCurrent = () => {
+    if (!cart.length) return;
+    try {
+      holdCart(cart, selectedCustomer, saleDiscount);
+      setCart([]);
+      setSaleDiscountInput('');
+      setHeldCount(getHeldCarts().length);
+      setNotice('Panier mis en attente.');
+    } catch (err: any) {
+      flashError(err.message || 'Impossible de mettre en attente.');
+    }
+  };
+
+  const resumeHeld = (resumed: any, discrepancies: any[]) => {
+    setCart(resumed.items);
+    setCustomerId(resumed.customer?.id || '');
+    setCustomerSnapshot(resumed.customer || null);
+    setSaleDiscountInput(resumed.sale_discount ? String(resumed.sale_discount) : '');
+    setHeldCount(getHeldCarts().length);
+    if (discrepancies.length > 0) {
+      setPriceWarning(`Prix catalogue modifié : ${discrepancies.map(d => `${d.productName} (${formatMoney(d.oldPrice)} → ${formatMoney(d.newPrice)})`).join(', ')}`);
+    } else {
+      setPriceWarning(null);
+    }
+  };
+
+  const toggleDelivery = (enabled: boolean) => {
+    if (!data.settings.deliveryEnabled) return;
+    if (enabled) {
+      const fee = deliveryFee > 0 ? deliveryFee : data.settings.deliveryFee;
+      setCart(prev => [...prev.filter(line => !isDeliveryLine(line)), ...addQuickAddLine([], POS_QUICK_DELIVERY_NAME, fee)]);
+    } else {
+      setCart(prev => prev.filter(line => !isDeliveryLine(line)));
+    }
+  };
+
+  const authenticateApproval = async (secret: string): Promise<AdminSessionInfo> => {
+    try {
+      return await loginWithCashierPin(secret);
+    } catch {
+      return await loginWithMasterPassword(secret);
+    }
+  };
+
+  const completeSale = async (tender: Partial<PosTenderInput>, approvalPassword?: string) => {
+    if (!session || session.status !== 'OPEN') {
+      throw new PosSaleError({ message: 'La caisse est fermée. Ouvrez une session avant d’encaisser.' });
+    }
+    let actor = cashier;
+    if (approvalPassword) {
+      actor = await authenticateApproval(approvalPassword);
+      setCashier(actor);
+    }
+    if (
+      data.settings.priceApprovalEnabled
+      && cartHasPriceOverride(cart, saleDiscount)
+      && actor?.role !== 'ADMIN'
+    ) {
+      throw new PosSaleError({
+        message: 'Une remise ou une modification de prix requiert l’approbation d’un administrateur.',
+        code: 'APPROVAL_REQUIRED',
+        status: 403
+      });
+    }
+
+    const receiptNumber = await reserveReceiptNumber();
+    const clientRequestId = newRequestId();
+    const result = await submitPosSale({
+      session_id: session.id,
+      customer: selectedCustomer,
+      cart,
+      saleDiscount,
+      tender,
+      taxCatalog: data.taxCatalog,
+      date: new Date().toISOString(),
+      device_id: deviceId,
+      receipt_number: receiptNumber,
+      client_request_id: clientRequestId,
+      cashier_id: actor?.cashier_id || null
+    });
+
+    playBeep();
+    setCart([]);
+    setSaleDiscountInput('');
+    setCustomerId('');
+    setCustomerSnapshot(null);
+    setDeliveryFee(data.settings.deliveryFee);
+    clearDraft(deviceId, session.id);
+    setCheckoutOpen(false);
+    setMobileCartOpen(false);
+    setReceiptSale(result);
+    setNotice(result.offline
+      ? `Vente ${result.receipt_number} enregistrée hors-ligne.`
+      : `Vente ${result.receipt_number} enregistrée.`);
+    if (Number(result.change_given) > 0) {
+      setNotice(`Vente ${result.receipt_number} enregistrée · Rendu ${formatMoney(result.change_given)}.`);
+    }
+    await data.refresh({ silent: true, keepSession: true });
+    if (Number(tender.cash) > 0 || Number(result.change_given) > 0) {
+      fetch('/api/hardware/drawer/kick', { method: 'POST' }).catch(() => {});
+    }
+    setTimeout(() => searchRef.current?.focus(), 80);
+  };
+
+  const openCheckout = () => {
+    if (!cart.length) return;
+    if (!session) {
+      setRegisterOpen(true);
+      return;
+    }
+    setCheckoutOpen(true);
+  };
+
+  const fastCash = async () => {
+    if (!cart.length) return;
+    if (!session) {
+      setRegisterOpen(true);
+      return;
+    }
+    if (data.settings.priceApprovalEnabled && cartHasPriceOverride(cart, saleDiscount) && cashier?.role !== 'ADMIN') {
+      setCheckoutOpen(true);
+      return;
+    }
+    setCheckoutBusy(true);
+    try {
+      await completeSale({
+        cash: totals.totalTTC,
+        card: 0,
+        check: 0,
+        traite: 0,
+        transfer: 0,
+        wallet: 0,
+        credit: 0
+      });
+    } catch (err: any) {
+      if (err instanceof PosSaleError && err.code === 'APPROVAL_REQUIRED') {
+        setCheckoutOpen(true);
+      } else {
+        flashError(err.message || 'Échec de l’encaissement rapide.');
+      }
+    } finally {
+      setCheckoutBusy(false);
+    }
+  };
+
+  const runCheckout = async (tender: Partial<PosTenderInput>, approvalPassword?: string) => {
+    setCheckoutBusy(true);
+    try {
+      await completeSale(tender, approvalPassword);
+    } finally {
+      setCheckoutBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'F1') {
+        event.preventDefault();
+        searchRef.current?.focus();
+        searchRef.current?.select();
+      } else if (event.key === 'F2') {
+        event.preventDefault();
+        setQuickAddOpen(true);
+      } else if (event.key === 'F3' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'l')) {
+        event.preventDefault();
+        setLookupOpen(true);
+      } else if (event.key === 'F4') {
+        event.preventDefault();
+        setCustomerPickerOpen(true);
+      } else if (event.key === 'F5') {
+        event.preventDefault();
+        setRefundOpen(true);
+      } else if (event.key === 'F11') {
+        event.preventDefault();
+        openCheckout();
+      } else if (event.key === 'F12') {
+        event.preventDefault();
+        void fastCash();
+      } else if (event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement as HTMLElement)?.tagName || '')) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  const cartPanel = (
+    <PosCartPanel
+      cart={cart}
+      totals={totals}
+      customer={selectedCustomer}
+      session={session}
+      saleDiscountInput={saleDiscountInput}
+      onSaleDiscountChange={setSaleDiscountInput}
+      onUpdateQuantity={(lineId, quantity) => setCart(prev => updateLineQuantity(prev, lineId, quantity))}
+      onRemoveLine={lineId => setCart(prev => removeLine(prev, lineId))}
+      onUpdatePrice={(lineId, price) => setCart(prev => updateLineUnitPrice(prev, lineId, price))}
+      onUpdateDiscount={(lineId, discount) => setCart(prev => updateLineDiscount(prev, lineId, discount))}
+      onChangeUom={(lineId, uom) => setCart(prev => changeLineUom(prev, lineId, uom, selectedCustomer))}
+      onToggleLoan={lineId => setCart(prev => toggleLineContainerLoan(prev, lineId))}
+      onHold={holdCurrent}
+      onOpenHeld={() => setHeldOpen(true)}
+      heldCount={heldCount}
+      onClear={clearCart}
+      onOpenCustomer={() => setCustomerPickerOpen(true)}
+      onOpenRegister={() => setRegisterOpen(true)}
+      onOpenContainers={() => setContainerOpen(true)}
+      onCheckout={openCheckout}
+      onFastCash={() => void fastCash()}
+      canCheckout={Boolean(session)}
+      checkoutBusy={checkoutBusy}
+      deliveryEnabled={data.settings.deliveryEnabled}
+      isDeliveryActive={deliveryActive}
+      onToggleDelivery={toggleDelivery}
+      deliveryFee={deliveryFee}
+      onDeliveryFeeChange={setDeliveryFee}
+      mobile={mobileCartOpen}
+      onCloseMobile={() => setMobileCartOpen(false)}
+      priceApprovalEnabled={data.settings.priceApprovalEnabled}
+    />
+  );
+
+  if (data.loading && data.groups.length === 0) {
+    return <div className="h-dvh bg-surface text-on-surface flex items-center justify-center text-sm">Chargement de la caisse…</div>;
+  }
+
+  return (
+    <div className="h-dvh bg-surface text-on-surface flex flex-col overflow-hidden">
+      <header className="shrink-0 bg-surface-container-low border-b border-surface-container-highest/60 px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center font-black shrink-0">C</div>
+          <div className="min-w-0">
+            <div className="font-headline font-bold text-sm leading-tight truncate">Caisse</div>
+            <div className="hidden sm:block text-[10px] text-on-surface-variant truncate">Produits → SKU · UoM · Stock</div>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <button
+            type="button"
+            onClick={() => setCashierOpen(true)}
+            className="hidden md:flex max-w-[190px] min-h-[36px] items-center gap-1.5 rounded-lg bg-surface-container px-2 text-[11px] font-bold text-on-surface-variant truncate"
+            aria-label="Changer de caissier"
+          >
+            <CircleUserRound className="w-4 h-4 shrink-0" />
+            <span className="truncate">{cashier?.name || 'Caissier'}</span>
+            {cashier?.role === 'ADMIN' && <BadgeCheck className="w-3.5 h-3.5 text-primary shrink-0" />}
+          </button>
+          {session ? (
+            <button
+              type="button"
+              onClick={() => setRegisterOpen(true)}
+              className="min-h-[44px] px-2 rounded-lg bg-primary/10 border border-primary/30 text-primary text-[11px] font-mono font-bold max-w-[150px] truncate"
+            >
+              {session.session_number}
+            </button>
+          ) : (
+            <button type="button" onClick={() => setRegisterOpen(true)} className="min-h-[44px] px-2.5 rounded-lg bg-warning text-on-warning text-[11px] font-bold">
+              Ouvrir la caisse
+            </button>
+          )}
+          {(data.offline || data.pendingSync > 0 || data.reviewSync > 0) && (
+            <button type="button" onClick={() => setOfflineReviewOpen(true)} className="min-h-[44px] px-2 rounded-lg bg-warning/15 text-warning border border-warning/30 text-[10px] font-bold flex items-center gap-1" data-testid="pos-offline-badge">
+              <WifiOff className="w-3 h-3" />
+              {data.reviewSync > 0 ? `${data.reviewSync} revue` : data.pendingSync > 0 ? `${data.pendingSync}` : 'Hors-ligne'}
+            </button>
+          )}
+          <button type="button" onClick={() => setHardwareOpen(true)} aria-label="Périphériques" className="hidden sm:flex min-w-[36px] min-h-[36px] rounded-lg bg-surface-container items-center justify-center text-on-surface-variant">
+            <Wrench className="w-4 h-4" />
+          </button>
+          <button type="button" onClick={() => setCashierOpen(true)} aria-label="Caissier" className="md:hidden min-w-[44px] min-h-[44px] rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant">
+            <CircleUserRound className="w-5 h-5" />
+          </button>
+          <a href="/backoffice/catalog" className="hidden lg:inline text-[11px] font-bold text-primary hover:underline">Catalogue</a>
+        </div>
+      </header>
+
+      <div className="flex-1 min-h-0 relative overflow-hidden">
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_380px] h-full min-h-0">
+          <div className="h-full min-h-0 pb-[108px] lg:pb-0 overflow-hidden">
+            <PosCatalog
+              groups={visibleGroups}
+              search={search}
+              onSearchChange={setSearch}
+              onSearchKeyDown={handleSearchKeyDown}
+              searchRef={searchRef}
+              categories={categories}
+              selectedCategory={category}
+              onSelectCategory={setCategory}
+              onOpenProduct={openProduct}
+              onOpenCamera={() => setCameraOpen(true)}
+              onOpenQuickAdd={() => setQuickAddOpen(true)}
+              onOpenLookup={() => setLookupOpen(true)}
+              customer={selectedCustomer}
+              offline={data.offline}
+            />
+          </div>
+          <div className="hidden lg:block h-full min-h-0">{cartPanel}</div>
+        </div>
+
+        {(priceWarning || error || notice || data.error) && (
+          <div aria-live="polite" className="absolute left-2 right-2 top-2 z-30 space-y-1 pointer-events-none">
+            {data.error && <div role="alert" className="pointer-events-auto rounded-xl bg-error/15 border border-error/30 text-error text-xs font-bold px-3 py-2 flex items-center gap-2"><AlertCircle className="w-4 h-4 shrink-0" /> {data.error}</div>}
+            {error && <div role="alert" className="pointer-events-auto rounded-xl bg-error/15 border border-error/30 text-error text-xs font-bold px-3 py-2 flex items-center gap-2"><AlertCircle className="w-4 h-4 shrink-0" /> {error}</div>}
+            {notice && <div className="rounded-xl bg-primary/15 border border-primary/30 text-primary text-xs font-bold px-3 py-2">{notice}</div>}
+            {priceWarning && <div className="rounded-xl bg-warning/15 border border-warning/30 text-warning text-xs font-bold px-3 py-2">{priceWarning}</div>}
+          </div>
+        )}
+      </div>
+
+      {/* Mobile bottom navigation + total bar */}
+      <div className="lg:hidden shrink-0 border-t border-surface-container-highest/60 bg-surface-container-low">
+        <div className="grid grid-cols-4">
+          <button type="button" aria-label="Caisse" onClick={() => { setMobileCartOpen(false); setMobileToolsOpen(false); }} className="min-h-[44px] flex flex-col items-center justify-center text-[10px] font-bold text-primary">
+            <span className="w-5 h-5 rounded bg-primary/15 flex items-center justify-center">▦</span>
+            Caisse
+          </button>
+          <button type="button" onClick={() => setMobileCartOpen(true)} className="min-h-[44px] flex flex-col items-center justify-center text-[10px] font-bold text-on-surface-variant" aria-label="Paniers">
+            <span className="w-5 h-5 rounded bg-surface-container flex items-center justify-center">▤</span>
+            Panier
+          </button>
+          <button type="button" aria-label="Clients" onClick={() => setCustomerPickerOpen(true)} className="min-h-[44px] flex flex-col items-center justify-center text-[10px] font-bold text-on-surface-variant">
+            <span className="w-5 h-5 rounded bg-surface-container flex items-center justify-center">☺</span>
+            Clients
+          </button>
+          <button type="button" aria-label="Outils" onClick={() => setMobileToolsOpen(true)} className="min-h-[44px] flex flex-col items-center justify-center text-[10px] font-bold text-on-surface-variant">
+            <span className="w-5 h-5 rounded bg-surface-container flex items-center justify-center">⚙</span>
+            Outils
+          </button>
+        </div>
+        <div className="px-3 pb-2 pt-1 flex items-center gap-2">
+          <div className="flex flex-col min-w-0">
+            <span className="text-[9px] font-bold uppercase tracking-wider text-on-surface-variant">Total</span>
+            <span className="font-mono font-black text-primary text-lg leading-none">{formatMoney(totals.totalTTC)}</span>
+          </div>
+          <button type="button" onClick={() => setMobileCartOpen(true)} className="flex-1 min-h-[44px] rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold text-xs">
+            Panier ({cart.reduce((sum, line) => sum + line.quantity, 0)})
+          </button>
+          <button
+            type="button"
+            onClick={openCheckout}
+            disabled={!cart.length || checkoutBusy}
+            className="flex-1 min-h-[44px] rounded-xl bg-primary-container text-on-primary-container font-black text-sm disabled:opacity-40"
+          >
+            Encaisser
+          </button>
+        </div>
+      </div>
+
+      {/* Mobile cart drawer */}
+      {mobileCartOpen && (
+        <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" role="presentation" onClick={() => setMobileCartOpen(false)}>
+          <div data-testid="pos-mobile-cart-drawer" className="absolute inset-x-0 bottom-0 top-12 max-h-[calc(100dvh-3rem)] rounded-t-2xl overflow-hidden bg-surface-container-low" onClick={event => event.stopPropagation()}>
+            {cartPanel}
+          </div>
+        </div>
+      )}
+
+      {mobileToolsOpen && (
+        <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" role="presentation" onClick={() => setMobileToolsOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Outils de caisse" className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-surface-container border border-surface-container-highest/60 p-4 space-y-2" onClick={event => event.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h2 className="font-bold text-sm">Outils</h2>
+              <button type="button" onClick={() => setMobileToolsOpen(false)} className="min-w-[44px] min-h-[44px] rounded-xl bg-surface-container-high text-xs font-bold">Fermer</button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs font-bold">
+              <button type="button" onClick={() => { setMobileToolsOpen(false); setRegisterOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Caisse / Z</button>
+              <button type="button" onClick={() => { setMobileToolsOpen(false); setRefundOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Remboursement</button>
+              <button type="button" onClick={() => { setMobileToolsOpen(false); setHeldOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Paniers en attente</button>
+              <button type="button" onClick={() => { setMobileToolsOpen(false); setQuickAddOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Article libre</button>
+              <button type="button" onClick={() => { setMobileToolsOpen(false); setCameraOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Scanner caméra</button>
+              <button type="button" onClick={() => { setMobileToolsOpen(false); setLookupOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Prix</button>
+              <button type="button" onClick={() => { setMobileToolsOpen(false); setContainerOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Consignes</button>
+              <button type="button" onClick={() => { setMobileToolsOpen(false); setOfflineReviewOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">File hors-ligne</button>
+              <button type="button" onClick={() => { setMobileToolsOpen(false); setHardwareOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Périphériques</button>
+              <button type="button" onClick={() => { setMobileToolsOpen(false); setCashierOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Caissier</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {undoSnapshot && (
+        <div className="fixed bottom-24 lg:bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-xl bg-surface-inverse text-on-inverse px-4 py-2 text-xs font-bold shadow-xl">
+          Panier vidé
+          <button type="button" onClick={undoClear} className="min-h-[44px] px-3 rounded-lg bg-primary text-on-primary font-bold">Annuler</button>
+        </div>
+      )}
+
+      <PosProductPicker group={pickerGroup} customer={selectedCustomer} onClose={() => setPickerGroup(null)} onSelect={addSku} />
+      <PosCustomerPicker
+        isOpen={customerPickerOpen}
+        customers={data.customers}
+        selectedCustomerId={customerId}
+        canCreate={isAdminAuthenticated()}
+        onSelect={selectCustomer}
+        onCreate={() => { setCustomerPickerOpen(false); setCreateCustomerOpen(true); }}
+        onClose={() => setCustomerPickerOpen(false)}
+      />
+      <PosCheckoutModal
+        isOpen={checkoutOpen}
+        onClose={() => setCheckoutOpen(false)}
+        totals={totals}
+        cartCount={cart.length}
+        customer={selectedCustomer}
+        session={session}
+        enabledMethods={data.settings.enabledPaymentMethods}
+        onOpenSession={() => { setCheckoutOpen(false); setRegisterOpen(true); }}
+        onComplete={runCheckout}
+      />
+      <PosRegisterModal
+        isOpen={registerOpen}
+        session={session}
+        counters={data.counters}
+        onClose={() => setRegisterOpen(false)}
+        onSessionChanged={next => { data.setSession(next); void data.refresh({ silent: true, keepSession: Boolean(next) }); }}
+        onRefresh={() => data.refresh({ silent: true, keepSession: true })}
+      />
+      <PosHeldCartsModal
+        isOpen={heldOpen}
+        groups={data.groups}
+        currentCart={cart}
+        currentCustomer={selectedCustomer}
+        currentSaleDiscount={saleDiscount}
+        onResume={resumeHeld}
+        onHoldCurrent={() => { setCart([]); setSaleDiscountInput(''); }}
+        checkPrices={held => checkHeldCartPrices(held, data.groups)}
+        onClose={() => setHeldOpen(false)}
+      />
+      <PosQuickAddModal
+        isOpen={quickAddOpen}
+        onClose={() => setQuickAddOpen(false)}
+        onAdd={(name, price, quantity) => setCart(prev => addQuickAddLine(prev, name, price, { quantity }))}
+      />
+      <PosCameraScanner isOpen={cameraOpen} onClose={() => setCameraOpen(false)} onScan={handleBarcode} />
+      <PosPriceLookup isOpen={lookupOpen} groups={data.groups} customer={selectedCustomer} onAdd={addSku} onClose={() => setLookupOpen(false)} />
+      <PosHardwareModal isOpen={hardwareOpen} onClose={() => setHardwareOpen(false)} hardware={hardware} />
+      <PosOfflineReview isOpen={offlineReviewOpen} onClose={() => setOfflineReviewOpen(false)} onChanged={() => data.refresh({ silent: true, keepSession: true })} />
+      <PosCashierModal isOpen={cashierOpen} onClose={() => setCashierOpen(false)} onSessionChanged={setCashier} />
+      <PosSaleSuccessModal
+        sale={receiptSale}
+        onClose={() => { setReceiptSale(null); setTimeout(() => searchRef.current?.focus(), 40); }}
+        onPrintReceipt={() => setPrintReceiptId(receiptSale?.id || receiptSale?.receipt_number || null)}
+        onPrintInvoice={() => setPrintInvoiceId(receiptSale?.id || null)}
+        onPrintDeliveryNote={() => setPrintDeliveryId(receiptSale?.id || null)}
+        onStartNext={() => { setReceiptSale(null); setTimeout(() => searchRef.current?.focus(), 40); }}
+      />
+      <RefundModal
+        isOpen={refundOpen}
+        onClose={() => setRefundOpen(false)}
+        onRefundCompleted={() => data.refresh({ silent: true, keepSession: true })}
+        activeSessionId={session?.id || null}
+      />
+      <CreateCustomerModal
+        isOpen={createCustomerOpen}
+        onClose={() => setCreateCustomerOpen(false)}
+        onSuccess={() => { setCreateCustomerOpen(false); void data.refresh({ silent: true, keepSession: true }); }}
+      />
+      <ContainerTransactionModal
+        isOpen={containerOpen}
+        onClose={() => setContainerOpen(false)}
+        onSuccess={() => data.refresh({ silent: true, keepSession: true })}
+        customers={data.customers as any}
+        containerTypes={data.containers as any}
+        initialCustomerId={selectedCustomer?.id || null}
+      />
+      <ReceiptPrintModal isOpen={Boolean(printReceiptId)} onClose={() => setPrintReceiptId(null)} saleId={printReceiptId} />
+      <InvoicePrintModal isOpen={Boolean(printInvoiceId)} onClose={() => setPrintInvoiceId(null)} saleId={printInvoiceId} />
+      <DeliveryNotePrintModal isOpen={Boolean(printDeliveryId)} onClose={() => setPrintDeliveryId(null)} saleId={printDeliveryId} />
+    </div>
+  );
+};

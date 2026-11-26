@@ -1,11 +1,12 @@
 # Plan — port the mature v1 POS onto the SKU model
 
-Status: planning only  
+Status: implemented — parity and verification evidence in
+`docs/audit-2026-11-26-pos/10_PORT_RESULT.md`  
 Reference implementation: `/home/admin/VibeCoding/JaziraERP-legacy` tag
 `pre-inventory-v2` (`DesktopPos`, `MobileRegister`, `CheckoutModal`, shared modals
 and hooks).  
-Current shell: `src/components/pos-v2/PosV2.tsx` (minimal prototype that must
-not remain the final POS).  
+Current shell: `src/components/pos-v2/PosApp.tsx` (single POS at `/`; `PosV2` is
+the stable entry alias).  
 Audit: `docs/audit-2026-11-26-pos/00_SUMMARY.md`.
 
 ## 1. Objective

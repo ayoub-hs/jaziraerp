@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('Mobile PosV2 ergonomics', () => {
-  test('384px viewport has no horizontal scroll and keeps touch targets at least 44px', async ({ page }) => {
+test.describe('Mobile POS ergonomics', () => {
+  test('384px viewport has no horizontal scroll, seeded checkout and 44px targets', async ({ page }) => {
     const viewport = page.viewportSize();
     expect(viewport?.width).toBeLessThanOrEqual(480);
 
@@ -18,14 +18,21 @@ test.describe('Mobile PosV2 ergonomics', () => {
     };
 
     await noHorizontalScroll();
-
     const productBox = await product.boundingBox();
     expect(productBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
+    // Mobile tab bar is present and reachable.
+    for (const name of ['Caisse', 'Paniers', 'Clients', 'Outils']) {
+      await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+    }
+
+    await page.getByPlaceholder(/Rechercher/).fill('Savon Liquide Mains Aloe');
     await product.click();
     await page.getByRole('button', { name: /Panier \(/ }).click();
     await expect(page.getByRole('button', { name: 'Fermer le panier' })).toBeVisible();
-    const cartLine = page.getByTestId('pos-cart-line').first();
+    const drawer = page.getByTestId('pos-mobile-cart-drawer');
+    await expect(drawer).toBeVisible();
+    const cartLine = drawer.getByTestId('pos-cart-line').first();
     await expect(cartLine).toBeVisible();
     await noHorizontalScroll();
 
@@ -35,9 +42,26 @@ test.describe('Mobile PosV2 ergonomics', () => {
       expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     }
 
-    const checkout = page.getByRole('button', { name: 'Encaisser' });
+    const checkout = drawer.getByRole('button', { name: /Encaisser/ });
     await expect(checkout).toBeInViewport();
     const checkoutBox = await checkout.boundingBox();
     expect(checkoutBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+
+    // Checkout opens as a reachable dialog with a 44px cash input.
+    await checkout.click();
+    await expect(page.getByRole('dialog', { name: 'Encaisser la vente' })).toBeVisible();
+    const cash = page.getByLabel('Montant espèces');
+    await expect(cash).toBeInViewport();
+  });
+
+  test('mobile tools expose scanner, refunds, register and offline review', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: 'Outils', exact: true }).click();
+    const tools = page.getByRole('dialog', { name: 'Outils de caisse' });
+    await expect(tools).toBeVisible();
+    for (const name of ['Caisse / Z', 'Remboursement', 'Scanner caméra', 'File hors-ligne', 'Caissier']) {
+      await expect(tools.getByRole('button', { name })).toBeVisible();
+    }
   });
 });

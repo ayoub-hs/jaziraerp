@@ -12,7 +12,7 @@ const supplier: Supplier = {
 
 const product: SkuCatalogItem = {
   id: 'p1',
-  product_id: 'model-p1',
+  product_model_id: 'model-p1',
   product_name: 'Produit Test',
   code: 'SKU-P1',
   variant_label: '1L',

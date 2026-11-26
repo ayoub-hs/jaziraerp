@@ -128,7 +128,7 @@ export interface TaxProductRow {
 
 export interface SkuCatalogItem {
   id: string;
-  product_id: string;
+  product_model_id: string;
   product_name: string;
   code: string;
   variant_label?: string | null;

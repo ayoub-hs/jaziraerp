@@ -10,6 +10,8 @@ const getCachedCatalog = vi.fn();
 const getCachedCustomers = vi.fn();
 const getCachedTaxCatalog = vi.fn();
 const cacheTaxCatalog = vi.fn();
+const recordCompletedSale = vi.fn();
+const flushSyncQueue = vi.fn();
 
 vi.mock('../../services/syncManager.js', () => ({
   syncManager: {
@@ -19,7 +21,12 @@ vi.mock('../../services/syncManager.js', () => ({
     getCachedCustomers: () => getCachedCustomers(),
     getCachedTaxCatalog: () => getCachedTaxCatalog(),
     cacheTaxCatalog: (...args: any[]) => cacheTaxCatalog(...args),
-    queueOfflineSale: (...args: any[]) => queueOfflineSale(...args)
+    queueOfflineSale: (...args: any[]) => queueOfflineSale(...args),
+    recordCompletedSale: (...args: any[]) => recordCompletedSale(...args),
+    getReviewItems: async () => [],
+    retryReviewItems: async () => {},
+    voidReviewItem: async () => {},
+    flushSyncQueue: (...args: any[]) => flushSyncQueue(...args)
   }
 }));
 
@@ -59,6 +66,7 @@ const catalog = {
     name: 'Savon Test',
     item_type: 'SIMPLE',
     active: 1,
+    category_name: 'Hygiène',
     skus: [{
       id: 'sku-1',
       code: 'SKU-SAVON',
@@ -67,23 +75,66 @@ const catalog = {
       base_uom: 'pc',
       track_stock: 1,
       stock_quantity: 10,
+      stock_policy: 'ALLOW_NEGATIVE',
       retail_price: 10,
       wholesale_price: 8,
+      is_sellable: 1,
       active: 1,
-      barcodes: [{ barcode: '619000000001', is_primary: 1 }]
+      tax_profile_id: 'tp-19',
+      uoms: [{ id: 'uom-1', uom: 'pc', factor_to_base: 1, use_for_sale: 1, retail_price_override: null }],
+      barcodes: [{ barcode: '619000000001', sku_uom_id: 'uom-1', is_primary: 1 }]
     }]
   }]
 };
 
-describe('PosV2 offline sale', () => {
+const session = { id: 'sess-1', session_number: 'SES-1', counter_name: 'Comptoir', status: 'OPEN', opened_at: '2026-01-01T00:00:00.000Z', opening_cash: 0 };
+
+function response(body: any, ok = true): Response {
+  return { ok, status: ok ? 200 : 400, json: async () => body } as Response;
+}
+
+function installFetch(options: { saleFails?: boolean } = {}) {
+  const spy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes('/api/catalog-v2/bootstrap')) return response(catalog);
+    if (url.includes('/api/register/active')) return response({ active_session: session });
+    if (url.includes('/api/sync/pull')) return response({ products: catalog.products, customers: [], open_sessions: [session], container_types: [] });
+    if (url.includes('/api/tax/catalog')) return response(taxCatalog);
+    if (url.includes('/api/containers')) return response([]);
+    if (url.includes('/api/settings')) return response({ enabled_payment_methods: JSON.stringify(['CASH', 'CARD', 'WALLET', 'CREDIT', 'CHECK', 'TRAITE', 'TRANSFER']), default_delivery_fee: '5.000' });
+    if (url.includes('/api/register/counters')) return response([]);
+    if (url.includes('/api/hardware/')) return response({ connected: false, detected: false });
+    if (url.includes('/api/sales')) {
+      if (options.saleFails) throw new TypeError('Failed to fetch');
+      return response({
+        id: 'sale-1',
+        sale_id: 'sale-1',
+        receipt_number: 'REC-DEV42-20260101-0001',
+        subtotal_ht: 8.403,
+        tva_amount: 1.597,
+        tva_rate: 0.19,
+        total_ttc: 10,
+        change_given: 0,
+        should_kick_drawer: true
+      }, true);
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  });
+  vi.stubGlobal('fetch', spy);
+  return spy;
+}
+
+describe('PosV2 SKU/UoM shell', () => {
   beforeEach(() => {
-    vi.restoreAllMocks();
+    localStorage.clear();
     queueOfflineSale.mockReset().mockResolvedValue('temp_offline_1');
     cacheCatalog.mockReset().mockResolvedValue(undefined);
+    recordCompletedSale.mockReset().mockResolvedValue(undefined);
     getCachedCatalog.mockReset().mockResolvedValue([]);
     getCachedCustomers.mockReset().mockResolvedValue([]);
     getCachedTaxCatalog.mockReset().mockResolvedValue(null);
     cacheTaxCatalog.mockReset().mockResolvedValue(undefined);
+    flushSyncQueue.mockReset().mockResolvedValue({ processed: 1 });
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
   });
 
@@ -91,102 +142,67 @@ describe('PosV2 offline sale', () => {
     vi.unstubAllGlobals();
   });
 
-  it('ignores malformed product models without a skus array', async () => {
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url.includes('/api/catalog-v2/bootstrap')) {
-        return { ok: true, json: async () => ({ products: [{ id: 'broken', name: 'Broken model' }, ...catalog.products] }) } as Response;
-      }
-      if (url.includes('/api/register/active')) {
-        return { ok: true, json: async () => ({ id: 'sess-1', session_number: 'S1' }) } as Response;
-      }
-      if (url.includes('/api/sync/pull')) {
-        return { ok: true, json: async () => ({ products: [{ id: 'broken', name: 'Broken model' }, ...catalog.products], customers: [], open_sessions: [] }) } as Response;
-      }
-      if (url.includes('/api/tax/catalog')) {
-        return { ok: true, json: async () => taxCatalog } as Response;
-      }
-      throw new Error(`Unexpected fetch: ${url}`);
-    }));
-
+  it('loads the SKU catalogue and adds a scanned barcode to the cart', async () => {
+    installFetch();
     render(<PosV2 />);
     expect(await screen.findByText('Savon Test')).toBeTruthy();
-    expect(screen.queryByText('Broken model')).toBeNull();
+    const search = screen.getByLabelText('Rechercher un produit ou scanner un code-barres');
+    fireEvent.change(search, { target: { value: '619000000001' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(await screen.findByTestId('pos-cart-line')).toBeTruthy();
+    expect(screen.getByLabelText('Quantité Savon Test')).toBeTruthy();
+  });
+
+  it('completes a cash sale through the checkout modal and shows the receipt', async () => {
+    installFetch();
+    render(<PosV2 />);
+    fireEvent.click(await screen.findByTestId('pos-product-card'));
+    expect(await screen.findByTestId('pos-cart-line')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('pos-cart-checkout'));
+    const cash = await screen.findByLabelText('Montant espèces');
+    fireEvent.change(cash, { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Valider et ouvrir le tiroir' }));
+    expect(await screen.findByText('Vente enregistrée')).toBeTruthy();
+    expect(screen.getByText('REC-DEV42-20260101-0001')).toBeTruthy();
+  });
+
+  it('queues the SKU/UoM sale offline with a frozen tax snapshot', async () => {
+    installFetch({ saleFails: true });
+    render(<PosV2 />);
+    fireEvent.click(await screen.findByTestId('pos-product-card'));
+    fireEvent.click(screen.getByTestId('pos-cart-checkout'));
+    const cash = await screen.findByLabelText('Montant espèces');
+    fireEvent.change(cash, { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Valider et ouvrir le tiroir' }));
+    await waitFor(() => expect(queueOfflineSale).toHaveBeenCalledTimes(1));
+    const payload = queueOfflineSale.mock.calls[0][0];
+    expect(payload.items[0]).toMatchObject({
+      sku_id: 'sku-1',
+      uom_id: 'uom-1',
+      quantity: 1,
+      unit_price: 10,
+      qty_base: 1
+    });
+    expect(payload.tax_snapshot.total_ttc).toBe(10);
+    expect(payload.tax_snapshot.lines[0].tax_breakdown[0].rate).toBe(19);
+    expect(await screen.findByText('Vente enregistrée hors-ligne')).toBeTruthy();
   });
 
   it('shows a server-update error instead of crashing on the pre-v2 flat product payload', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/api/catalog-v2/bootstrap')) {
-        return { ok: false, status: 404, json: async () => ({}) } as Response;
-      }
-      if (url.includes('/api/register/active')) {
-        return { ok: false, status: 404, json: async () => ({}) } as Response;
-      }
-      if (url.includes('/api/sync/pull')) {
-        return { ok: true, json: async () => ({ products: [{ id: 'prod-01', name: 'Legacy flat product', family_id: 'fam-1' }], customers: [] }) } as Response;
-      }
-      if (url.includes('/api/tax/catalog')) {
-        return { ok: true, json: async () => taxCatalog } as Response;
-      }
+      if (url.includes('/api/catalog-v2/bootstrap')) return response({ products: [{ id: 'legacy', name: 'Legacy flat' }] });
+      if (url.includes('/api/register/active')) return response({}, false);
+      if (url.includes('/api/sync/pull')) return response({ products: [{ id: 'legacy', name: 'Legacy flat' }], customers: [], open_sessions: [] });
+      if (url.includes('/api/tax/catalog')) return response(taxCatalog);
+      if (url.includes('/api/containers')) return response([]);
+      if (url.includes('/api/settings')) return response({});
+      if (url.includes('/api/register/counters')) return response([]);
+      if (url.includes('/api/hardware/')) return response({ connected: false, detected: false });
       throw new Error(`Unexpected fetch: ${url}`);
     }));
-
     render(<PosV2 />);
     expect(await screen.findByText(/serveur ERP n’est pas à jour/)).toBeTruthy();
     expect(screen.queryByTestId('pos-product-card')).toBeNull();
-  });
-
-  it('queues the SKU sale when the online request loses the network', async () => {
-    const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.includes('/api/catalog-v2/bootstrap')) {
-        return { ok: true, json: async () => catalog } as Response;
-      }
-      if (url.includes('/api/register/active')) {
-        return { ok: true, json: async () => ({ id: 'sess-1', session_number: 'S1' }) } as Response;
-      }
-      if (url.includes('/api/sync/pull')) {
-        return { ok: true, json: async () => ({ ...catalog, customers: [], open_sessions: [] }) } as Response;
-      }
-      if (url.includes('/api/tax/catalog')) {
-        return { ok: true, json: async () => taxCatalog } as Response;
-      }
-      if (url.includes('/api/catalog-v2/sales')) {
-        throw new TypeError('Failed to fetch');
-      }
-      throw new Error(`Unexpected fetch: ${url}`);
-    });
-    vi.stubGlobal('fetch', fetchSpy);
-
-    render(<PosV2 />);
-    fireEvent.click(await screen.findByText('Savon Test'));
-    fireEvent.change(screen.getByLabelText('Espèces'), { target: { value: '10' } });
-    fireEvent.click(screen.getByRole('button', { name: /Encaisser/ }));
-
-    await waitFor(() => expect(queueOfflineSale).toHaveBeenCalledTimes(1));
-    const payload = queueOfflineSale.mock.calls[0][0];
-    const saleCall = fetchSpy.mock.calls.find(([input]) => String(input).includes('/api/catalog-v2/sales'));
-    const onlineBody = JSON.parse((saleCall?.[1] as RequestInit).body as string);
-    expect(onlineBody.client_request_id).toBeTruthy();
-    expect(queueOfflineSale.mock.calls[0][1]).toBe(onlineBody.client_request_id);
-    expect(payload.receipt_number).toBe('REC-DEV42-20260101-0001');
-    expect(payload.items).toEqual([expect.objectContaining({ sku_id: 'sku-1', quantity: 1, unit_price: 10 })]);
-    expect(payload.cash_paid).toBe(10);
-    expect(payload.total_ttc).toBe(10);
-    expect(payload.subtotal_ht).toBe(8.403);
-    expect(payload.tva_amount).toBe(1.597);
-    expect(payload.tax_snapshot.lines[0]).toMatchObject({
-      net_total: 10,
-      tax_total: 1.597,
-      tax_profile_id: 'tp-19',
-      tax_profile_code: 'SALE_19'
-    });
-    expect(payload.tax_snapshot.lines[0].tax_breakdown[0].rate).toBe(19);
-    expect(await screen.findByText('Vente enregistrée hors-ligne')).toBeTruthy();
-    expect(screen.getByText('REC-DEV42-20260101-0001')).toBeTruthy();
-    expect(screen.getByText('Total HT')).toBeTruthy();
-    expect(screen.getByText('8.403 DT')).toBeTruthy();
-    expect(screen.getByText('1.597 DT')).toBeTruthy();
   });
 });

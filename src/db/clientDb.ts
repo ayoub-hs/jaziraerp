@@ -1,10 +1,20 @@
 import Dexie, { type Table } from 'dexie';
 import type { TaxComponentLike } from '../../shared/tax.js';
 
+export interface LocalSkuUom {
+  id: string;
+  uom: string;
+  factor_to_base: number;
+  use_for_sale?: number;
+  retail_price_override?: number | null;
+  wholesale_price_override?: number | null;
+}
+
 export interface LocalSku {
   id: string;
-  product_id: string;
+  model_id: string;
   product_name: string;
+  category_name?: string | null;
   item_type?: string | null;
   stock_role?: string | null;
   code: string;
@@ -22,6 +32,8 @@ export interface LocalSku {
   tax_profile_id?: string | null;
   container_type_id?: string | null;
   active: number;
+  uoms?: LocalSkuUom[];
+  barcodes?: Array<{ barcode: string; sku_uom_id?: string | null; is_primary?: number }>;
 }
 
 export interface LocalCustomer {
@@ -125,6 +137,17 @@ export class AppClientDatabase extends Dexie {
     this.version(5).stores({
       tax_catalog: 'key'
     });
+
+    // v6 renames the SKU -> product model grouping field so POS/offline code
+    // never carries the legacy `product_id` name. The old value is migrated.
+    this.version(6).stores({
+      skus: 'id, model_id, code, barcode'
+    }).upgrade(tx => tx.table('skus').toCollection().modify((sku: any) => {
+      if (sku.model_id === undefined && sku.product_id !== undefined) {
+        sku.model_id = sku.product_id;
+        delete sku.product_id;
+      }
+    }));
   }
 }
 

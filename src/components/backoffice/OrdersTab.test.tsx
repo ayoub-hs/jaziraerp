@@ -13,7 +13,7 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
   const mockSkus: SkuCatalogItem[] = [
     {
       id: 'prod-1',
-      product_id: 'model-1',
+      product_model_id: 'model-1',
       product_name: 'Eau de Javel 5L',
       code: 'SKU-JAVEL-5L',
       variant_label: '5L',

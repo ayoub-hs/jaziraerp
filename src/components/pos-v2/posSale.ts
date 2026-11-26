@@ -1,0 +1,259 @@
+import { buildOfflineTaxSnapshot } from '../../services/offlineTax.js';
+import { rememberReceiptNumber } from '../../services/deviceIdentity.js';
+import { syncManager, type OfflineSaleInput, type OfflineSaleItemInput } from '../../services/syncManager.js';
+import { roundMoney } from '../../utils/formatters.js';
+import { buildTenderPayload, calculateCartTotals } from './posCart.js';
+import type {
+  PosCompletedSale,
+  PosCustomer,
+  PosTaxCatalog,
+  PosTenderInput,
+  SkuCartLine
+} from './posTypes.js';
+
+export interface PosSaleRequest {
+  session_id: string | null;
+  customer: PosCustomer | null;
+  cart: SkuCartLine[];
+  saleDiscount: number;
+  tender: Partial<PosTenderInput>;
+  taxCatalog: PosTaxCatalog | null;
+  date: string;
+  device_id: string;
+  receipt_number: string;
+  client_request_id: string;
+  cashier_id?: string | null;
+}
+
+export interface PosSaleErrorShape {
+  message: string;
+  code?: string;
+  status?: number;
+  retryable?: boolean;
+}
+
+export class PosSaleError extends Error {
+  code?: string;
+  status?: number;
+  retryable?: boolean;
+  constructor(shape: PosSaleErrorShape) {
+    super(shape.message);
+    this.name = 'PosSaleError';
+    this.code = shape.code;
+    this.status = shape.status;
+    this.retryable = shape.retryable;
+  }
+}
+
+export function buildSaleItems(cart: SkuCartLine[]): OfflineSaleItemInput[] {
+  return cart.map(line => {
+    if (line.is_quick_add) {
+      return {
+        sku_id: '',
+        uom_id: null,
+        is_quick_add: true,
+        quick_add_name: line.quick_add_name || line.sku.name,
+        name: line.quick_add_name || line.sku.name,
+        description: line.quick_add_name || line.sku.name,
+        quantity: line.quantity,
+        unit_price: line.unit_price,
+        discount_amount: line.discount_amount,
+        tax_profile_id: null,
+        qty_base: 0,
+        pack_multiplier: 1,
+        loan_container: false,
+        container_type_id: null,
+        product_name_snapshot: line.quick_add_name || line.sku.name,
+        size_label_snapshot: null,
+        pack_label_snapshot: null,
+        barcode_snapshot: null
+      };
+    }
+    return {
+      sku_id: line.sku.id,
+      uom_id: line.uom.id,
+      quantity: line.quantity,
+      unit_price: line.unit_price,
+      discount_amount: line.discount_amount,
+      tax_profile_id: line.sku.tax_profile_id || null,
+      qty_base: line.qty_base,
+      pack_multiplier: line.uom.factor_to_base,
+      loan_container: line.loan_container,
+      container_type_id: line.container_type_id || null,
+      description: line.sku.variant_label ? `${line.sku.product_name} (${line.sku.variant_label})` : line.sku.product_name,
+      product_name_snapshot: line.sku.product_name,
+      size_label_snapshot: line.sku.variant_label || null,
+      pack_label_snapshot: line.uom.factor_to_base !== 1 ? line.uom.uom : null,
+      barcode_snapshot: line.uom.barcodes[0] || line.sku.barcodes[0]?.barcode || null
+    };
+  });
+}
+
+/**
+ * Builds a `/api/sales` / `/api/sync/flush` payload. Prices are TTC; the server
+ * recomputes VAT, totals, change, receipts, stock and debt. The tax snapshot is
+ * included only for the offline path.
+ */
+export function buildSaleRequest(request: PosSaleRequest): OfflineSaleInput {
+  const tender = buildTenderPayload(
+    calculateCartTotals(
+      request.cart,
+      request.saleDiscount,
+      request.taxCatalog,
+      request.date.slice(0, 10)
+    ).totalTTC,
+    request.tender
+  );
+  return {
+    session_id: request.session_id,
+    customer_id: request.customer?.id || null,
+    date: request.date,
+    device_id: request.device_id,
+    receipt_number: request.receipt_number,
+    client_request_id: request.client_request_id,
+    items: buildSaleItems(request.cart),
+    total_discount: roundMoney(request.saleDiscount || 0),
+    cash_paid: tender.cashPaid,
+    cash_tendered: tender.cashTendered,
+    card_paid: tender.card,
+    wallet_paid: tender.wallet,
+    credit_amount: tender.credit,
+    check_paid: tender.check,
+    traite_paid: tender.traite,
+    transfer_paid: tender.transfer,
+    check_number: request.tender.checkNumber?.trim() || null,
+    check_bank: request.tender.checkBank?.trim() || null,
+    traite_number: request.tender.traiteNumber?.trim() || null,
+    traite_bank: request.tender.traiteBank?.trim() || null,
+    traite_due_date: request.tender.traiteDueDate?.trim() || null,
+    transfer_reference: request.tender.transferReference?.trim() || null,
+    transfer_bank: request.tender.transferBank?.trim() || null,
+    card_reference: request.tender.cardReference?.trim() || null,
+    cashier_id: request.cashier_id || null
+  };
+}
+
+export function attachOfflineTaxSnapshot(
+  payload: OfflineSaleInput,
+  taxCatalog: PosTaxCatalog | null
+): OfflineSaleInput {
+  if (!taxCatalog) {
+    throw new PosSaleError({
+      message: 'Catalogue fiscal indisponible hors-ligne. Synchronisez avant d’encaisser.',
+      code: 'TAX_CATALOG_MISSING'
+    });
+  }
+  const tax = buildOfflineTaxSnapshot({
+    items: (payload.items || []).map(item => ({
+      tax_profile_id: item.tax_profile_id || null,
+      line_total: roundMoney((Number(item.unit_price) || 0) * (Number(item.quantity) || 0) - (Number(item.discount_amount) || 0))
+    })),
+    profiles: taxCatalog.profiles,
+    defaultSaleTaxProfileId: taxCatalog.default_sale_tax_profile_id,
+    globalDiscount: payload.total_discount || 0,
+    date: payload.date
+  });
+  return {
+    ...payload,
+    subtotal_ht: tax.subtotal_ht,
+    tva_amount: tax.tva_amount,
+    tva_rate: tax.tva_rate,
+    total_ttc: tax.total_ttc,
+    tax_breakdown: tax.tax_breakdown,
+    tax_snapshot: tax.snapshot
+  };
+}
+
+async function postOnline(payload: OfflineSaleInput): Promise<PosCompletedSale> {
+  let res: Response;
+  try {
+    res = await fetch('/api/sales', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch {
+    throw new PosSaleError({
+      message: 'Réseau indisponible.',
+      code: 'NETWORK',
+      retryable: true
+    });
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new PosSaleError({
+      message: data.error || 'Échec de l’encaissement.',
+      code: data.code,
+      status: res.status,
+      retryable: res.status >= 500 || res.status === 429
+    });
+  }
+  const id = String(data.sale_id || data.id || '');
+  return {
+    ...data,
+    id,
+    sale_id: id,
+    receipt_number: String(data.receipt_number || payload.receipt_number || ''),
+    total_ttc: Number(data.total_ttc) || 0,
+    change_given: Number(data.change_given) || 0
+  };
+}
+
+async function queueOffline(payload: OfflineSaleInput, clientRequestId: string, taxCatalog?: PosTaxCatalog | null): Promise<PosCompletedSale> {
+  const effectiveTax = taxCatalog ?? await syncManager.getCachedTaxCatalog();
+  const withTax = attachOfflineTaxSnapshot(payload, effectiveTax);
+  const tempId = await syncManager.queueOfflineSale(withTax, clientRequestId);
+  return {
+    id: tempId,
+    sale_id: tempId,
+    receipt_number: withTax.receipt_number || '',
+    total_ttc: Number(withTax.total_ttc) || 0,
+    subtotal_ht: Number(withTax.subtotal_ht) || 0,
+    tva_amount: Number(withTax.tva_amount) || 0,
+    tva_rate: Number(withTax.tva_rate) || 0,
+    tax_breakdown: withTax.tax_breakdown,
+    change_given: roundMoney(Math.max(0, Number(withTax.cash_tendered || 0) - Number(withTax.cash_paid || 0))),
+    customer_id: withTax.customer_id || null,
+    offline: true,
+    temp_client_id: tempId
+  };
+}
+
+/**
+ * Online-first sale submission with the v2 offline fallback. A 4xx business
+ * rejection is shown to the cashier; a transport/5xx failure falls back to the
+ * atomic IndexedDB outbox so a completed cash sale is never lost.
+ */
+export async function submitPosSale(
+  request: PosSaleRequest,
+  options: { forceOffline?: boolean } = {}
+): Promise<PosCompletedSale> {
+  const payload = buildSaleRequest(request);
+  const offline = options.forceOffline
+    || (typeof navigator !== 'undefined' && navigator.onLine === false);
+
+  if (offline) {
+    return queueOffline(payload, request.client_request_id, request.taxCatalog);
+  }
+
+  try {
+    const result = await postOnline(payload);
+    rememberReceiptNumber(result.receipt_number);
+    await syncManager.recordCompletedSale(payload).catch(() => {});
+    return result;
+  } catch (err) {
+    if (err instanceof PosSaleError && err.retryable) {
+      return queueOffline(payload, request.client_request_id, request.taxCatalog);
+    }
+    throw err;
+  }
+}
+
+export function saleTotalsForRequest(request: PosSaleRequest): ReturnType<typeof calculateCartTotals> {
+  return calculateCartTotals(
+    request.cart,
+    request.saleDiscount,
+    request.taxCatalog,
+    request.date.slice(0, 10)
+  );
+}

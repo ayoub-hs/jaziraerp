@@ -12,6 +12,13 @@ export interface OfflineSaleItemInput {
   discount_amount?: number;
   tax_profile_id?: string | null;
   uom_id?: string | null;
+  qty_base?: number;
+  pack_multiplier?: number | null;
+  is_quick_add?: boolean;
+  quick_add_name?: string | null;
+  name?: string;
+  loan_container?: boolean;
+  container_type_id?: string | null;
   description?: string;
   product_name_snapshot?: string | null;
   size_label_snapshot?: string | null;
@@ -27,8 +34,21 @@ export interface OfflineSaleInput {
   cash_paid?: number;
   cash_tendered?: number;
   card_paid?: number;
+  check_paid?: number;
+  traite_paid?: number;
+  transfer_paid?: number;
   wallet_paid?: number;
   credit_amount?: number;
+  check_number?: string | null;
+  check_bank?: string | null;
+  card_reference?: string | null;
+  traite_number?: string | null;
+  traite_bank?: string | null;
+  traite_due_date?: string | null;
+  transfer_reference?: string | null;
+  transfer_bank?: string | null;
+  cashier_id?: string | null;
+  client_request_id?: string;
   total_discount?: number;
   device_id?: string | null;
   receipt_number?: string | null;
@@ -51,8 +71,9 @@ export function flattenCatalogForOffline(models: any[]): LocalSku[] {
         || (sku.barcodes || [])[0];
       rows.push({
         id: sku.id,
-        product_id: model.id,
+        model_id: model.id,
         product_name: model.name,
+        category_name: model.category_name ?? null,
         item_type: model.item_type || 'SIMPLE',
         stock_role: model.stock_role ?? null,
         code: sku.code,
@@ -69,7 +90,20 @@ export function flattenCatalogForOffline(models: any[]): LocalSku[] {
         is_sellable: Number(sku.is_sellable) === 0 ? 0 : 1,
         tax_profile_id: sku.tax_profile_id ?? null,
         container_type_id: sku.container_type_id ?? null,
-        active: Number(sku.active) === 0 ? 0 : 1
+        active: Number(sku.active) === 0 ? 0 : 1,
+        uoms: (Array.isArray(sku.uoms) ? sku.uoms : []).map((uom: any) => ({
+          id: uom.id,
+          uom: uom.uom,
+          factor_to_base: Number(uom.factor_to_base) || 1,
+          use_for_sale: uom.use_for_sale === undefined ? 1 : Number(uom.use_for_sale),
+          retail_price_override: uom.retail_price_override ?? null,
+          wholesale_price_override: uom.wholesale_price_override ?? null
+        })),
+        barcodes: (Array.isArray(sku.barcodes) ? sku.barcodes : []).map((barcode: any) => ({
+          barcode: barcode.barcode,
+          sku_uom_id: barcode.sku_uom_id ?? null,
+          is_primary: barcode.is_primary ?? 0
+        }))
       });
     }
   }
@@ -322,6 +356,9 @@ export class SyncManager {
     const cashEntered = roundMoney(Number(payload.cash_paid) || 0);
     const cashTendered = roundMoney(Number(payload.cash_tendered ?? payload.cash_paid) || 0);
     const cardPaid = roundMoney(Number(payload.card_paid) || 0);
+    const checkPaid = roundMoney(Number(payload.check_paid) || 0);
+    const traitePaid = roundMoney(Number(payload.traite_paid) || 0);
+    const transferPaid = roundMoney(Number(payload.transfer_paid) || 0);
     const totalDiscount = roundMoney(Number(payload.total_discount) || 0);
 
     const liveShop = getShopInfo();
@@ -340,19 +377,38 @@ export class SyncManager {
     const items = payload.items.map(item => {
       const quantity = Number(item.quantity);
       const unitPrice = Number(item.unit_price);
-      if (!item.sku_id || !Number.isFinite(quantity) || quantity <= 0) {
+      const isQuickAdd = Boolean(item.is_quick_add);
+      if (!isQuickAdd && !item.sku_id) {
         throw new Error('Ligne hors-ligne invalide : sku_id et quantité positive requis.');
+      }
+      if (isQuickAdd && !String(item.quick_add_name || item.name || item.description || '').trim()) {
+        throw new Error('Ligne hors-ligne invalide : nom de l’article libre requis.');
+      }
+      if (!Number.isFinite(quantity) || quantity <= 0) {
+        throw new Error('Ligne hors-ligne invalide : quantité positive requise.');
       }
       if (!Number.isFinite(unitPrice) || unitPrice < 0) {
         throw new Error('Ligne hors-ligne invalide : prix unitaire invalide.');
       }
       return {
         ...item,
+        sku_id: isQuickAdd ? '' : String(item.sku_id),
         quantity,
         unit_price: roundMoney(unitPrice),
         discount_amount: roundMoney(Number(item.discount_amount) || 0)
       };
     });
+
+    const baseQtyOf = (item: OfflineSaleItemInput, sku?: LocalSku | null): number => {
+      if (item.is_quick_add) return 0;
+      const explicit = Number(item.qty_base);
+      if (Number.isFinite(explicit) && explicit > 0) return roundMoney(explicit);
+      const uom = (sku?.uoms || []).find(row => row.id === item.uom_id);
+      const factor = Number(uom?.factor_to_base)
+        || Number(item.pack_multiplier)
+        || 1;
+      return roundMoney(Number(item.quantity) * factor);
+    };
 
     const lineTotal = items.reduce(
       (sum, item) => roundMoney(sum + item.unit_price * item.quantity - item.discount_amount),
@@ -374,7 +430,7 @@ export class SyncManager {
       }
     }
 
-    const otherPaid = roundMoney(cardPaid + walletPaid + creditAmount);
+    const otherPaid = roundMoney(cardPaid + checkPaid + traitePaid + transferPaid + walletPaid + creditAmount);
     const cashPaid = roundMoney(Math.min(cashEntered, Math.max(0, totalTTC - otherPaid)));
     const paidSum = roundMoney(cashPaid + otherPaid);
     if (paidSum + 0.001 < totalTTC) {
@@ -420,6 +476,7 @@ export class SyncManager {
     }
 
     for (const item of items) {
+      if (item.is_quick_add) continue;
       const sku = skuSnapshots.get(item.sku_id) || await clientDb.skus.get(item.sku_id);
       if (!sku) {
         throw new Error(`SKU introuvable hors-ligne : ${item.sku_id}`);
@@ -427,9 +484,10 @@ export class SyncManager {
       if (!sku.active || !sku.is_sellable) {
         throw new Error(`SKU non vendable : ${sku.code || item.sku_id}`);
       }
+      const qtyBase = baseQtyOf(item, sku);
       if (sku.track_stock === 1 && sku.stock_policy === 'BLOCK') {
         const current = skuSnapshots.has(item.sku_id) ? skuSnapshots.get(item.sku_id)!.stock_quantity : sku.stock_quantity;
-        const after = current - item.quantity;
+        const after = current - qtyBase;
         if (after < -0.0001) {
           throw new Error(`Stock insuffisant hors-ligne pour ${sku.name} (${current} ${sku.base_uom}).`);
         }
@@ -438,9 +496,26 @@ export class SyncManager {
     }
 
     const normalizedItems = items.map(item => {
+      if (item.is_quick_add) {
+        const name = String(item.quick_add_name || item.name || item.description || '').trim();
+        return {
+          ...item,
+          sku_id: '',
+          qty_base: 0,
+          quick_add_name: name,
+          name,
+          product_name_snapshot: item.product_name_snapshot || name,
+          size_label_snapshot: null,
+          pack_label_snapshot: null,
+          barcode_snapshot: null,
+          description: item.description || name
+        };
+      }
       const sku = skuSnapshots.get(item.sku_id)!;
       return {
         ...item,
+        qty_base: baseQtyOf(item, sku),
+        pack_multiplier: Number(item.pack_multiplier) || Number(sku.uoms?.find(row => row.id === item.uom_id)?.factor_to_base) || 1,
         product_name_snapshot: item.product_name_snapshot || sku.product_name || sku.name,
         size_label_snapshot: item.size_label_snapshot ?? sku.variant_label ?? null,
         pack_label_snapshot: item.pack_label_snapshot ?? null,
@@ -464,13 +539,14 @@ export class SyncManager {
     const applyQueueAndOptimisticState = async () => {
       const reserved = new Map<string, number>();
       for (const item of normalizedItems) {
+        if (item.is_quick_add) continue;
         const sku = skuSnapshots.get(item.sku_id)!;
         if (sku.track_stock !== 1) continue;
         const current = reserved.has(item.sku_id)
           ? reserved.get(item.sku_id)!
           : sku.stock_quantity;
         if (!originalSkus.has(item.sku_id)) originalSkus.set(item.sku_id, sku.stock_quantity);
-        const after = current - item.quantity;
+        const after = current - (Number(item.qty_base) || 0);
         if (sku.stock_policy === 'BLOCK' && after < -0.0001) {
           throw new Error(`Stock insuffisant hors-ligne pour ${sku.name} (${current} ${sku.base_uom}).`);
         }
@@ -497,6 +573,9 @@ export class SyncManager {
           cash_paid: cashPaid,
           cash_tendered: cashTendered,
           card_paid: cardPaid,
+          check_paid: checkPaid,
+          traite_paid: traitePaid,
+          transfer_paid: transferPaid,
           wallet_paid: walletPaid,
           credit_amount: creditAmount,
           total_discount: totalDiscount,
@@ -555,8 +634,10 @@ export class SyncManager {
     await this.runLocalTransaction(async () => {
       const quantities = new Map<string, number>();
       for (const item of payload.items || []) {
-        if (!item?.sku_id) continue;
-        quantities.set(item.sku_id, (quantities.get(item.sku_id) || 0) + (Number(item.quantity) || 0));
+        if (!item?.sku_id || item.is_quick_add) continue;
+        const qty = Number(item.qty_base);
+        const fallback = Number(item.quantity) * (Number(item.pack_multiplier) || 1);
+        quantities.set(item.sku_id, (quantities.get(item.sku_id) || 0) + (Number.isFinite(qty) && qty > 0 ? qty : fallback));
       }
       for (const [skuId, quantity] of quantities) {
         const sku = await clientDb.skus.get(skuId);
@@ -584,11 +665,13 @@ export class SyncManager {
     if (!payload) return;
     await this.runLocalTransaction(async () => {
       for (const item of payload.items || []) {
-        if (!item?.sku_id) continue;
+        if (!item?.sku_id || item.is_quick_add) continue;
         const sku = await clientDb.skus.get(item.sku_id);
         if (sku) {
+          const qty = Number(item.qty_base);
+          const fallback = Number(item.quantity) * (Number(item.pack_multiplier) || 1);
           await clientDb.skus.update(item.sku_id, {
-            stock_quantity: roundMoney((Number(sku.stock_quantity) || 0) + (Number(item.quantity) || 0))
+            stock_quantity: roundMoney((Number(sku.stock_quantity) || 0) + (Number.isFinite(qty) && qty > 0 ? qty : fallback))
           });
         }
       }

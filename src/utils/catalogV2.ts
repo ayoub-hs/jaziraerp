@@ -9,7 +9,7 @@ export function mapCatalogSkus(models: any[]): SkuCatalogItem[] {
         || (sku.barcodes || [])[0];
       rows.push({
         id: sku.id,
-        product_id: model.id,
+        product_model_id: model.id,
         product_name: model.name,
         code: sku.code,
         variant_label: sku.variant_label ?? null,
