@@ -246,9 +246,7 @@ CREATE TABLE IF NOT EXISTS purchases (
 CREATE TABLE IF NOT EXISTS purchase_items (
     id TEXT PRIMARY KEY,
     purchase_id TEXT NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
-    item_type TEXT NOT NULL CHECK (item_type IN ('RAW_MATERIAL', 'RESALE_PRODUCT')),
-    product_id TEXT REFERENCES products(id),
-    sku_id TEXT REFERENCES skus(id),
+    sku_id TEXT NOT NULL REFERENCES skus(id),
     uom_id TEXT REFERENCES sku_uoms(id),
     quantity REAL NOT NULL CHECK (quantity > 0),
     qty_entered REAL,
@@ -262,8 +260,7 @@ CREATE TABLE IF NOT EXISTS purchase_items (
     tax_total REAL NOT NULL DEFAULT 0,
     non_recoverable_tax_total REAL NOT NULL DEFAULT 0,
     line_total_ttc REAL,
-    tax_breakdown_json TEXT,
-    CHECK (product_id IS NOT NULL OR sku_id IS NOT NULL)
+    tax_breakdown_json TEXT
 );
 
 -- Purchase returns / supplier credit notes (AVF-YYYYMMDD-XXXX). The header
@@ -308,9 +305,7 @@ CREATE TABLE IF NOT EXISTS purchase_return_items (
     id TEXT PRIMARY KEY,
     return_id TEXT NOT NULL REFERENCES purchase_returns(id) ON DELETE CASCADE,
     purchase_item_id TEXT NOT NULL REFERENCES purchase_items(id),
-    item_type TEXT NOT NULL CHECK (item_type IN ('RAW_MATERIAL', 'RESALE_PRODUCT')),
-    product_id TEXT REFERENCES products(id),
-    sku_id TEXT REFERENCES skus(id),
+    sku_id TEXT NOT NULL REFERENCES skus(id),
     uom_id TEXT REFERENCES sku_uoms(id),
     item_name TEXT NOT NULL,
     quantity_returned REAL NOT NULL CHECK (quantity_returned > 0),
@@ -531,7 +526,6 @@ CREATE TABLE IF NOT EXISTS sales (
 CREATE TABLE IF NOT EXISTS sale_items (
     id TEXT PRIMARY KEY,
     sale_id TEXT NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
-    product_id TEXT REFERENCES products(id),
     sku_id TEXT REFERENCES skus(id),
     uom_id TEXT REFERENCES sku_uoms(id),
     is_quick_add INTEGER NOT NULL DEFAULT 0,
@@ -558,7 +552,7 @@ CREATE TABLE IF NOT EXISTS sale_items (
     net_total REAL,
     tax_total REAL NOT NULL DEFAULT 0,
     tax_breakdown_json TEXT,
-    CHECK (is_quick_add = 1 OR product_id IS NOT NULL OR sku_id IS NOT NULL)
+    CHECK (is_quick_add = 1 OR sku_id IS NOT NULL)
 );
 
 CREATE TABLE IF NOT EXISTS refunds (
@@ -647,17 +641,14 @@ CREATE TABLE IF NOT EXISTS delivery_notes (
 CREATE TABLE IF NOT EXISTS inventory_adjustments (
     id TEXT PRIMARY KEY,
     date TEXT NOT NULL,
-    item_type TEXT NOT NULL CHECK (item_type IN ('RAW_MATERIAL', 'PRODUCT')),
-    product_id TEXT REFERENCES products(id),
-    sku_id TEXT REFERENCES skus(id),
+    sku_id TEXT NOT NULL REFERENCES skus(id),
     quantity_delta REAL NOT NULL,
     reason TEXT NOT NULL,
     reversal_of_id TEXT REFERENCES inventory_adjustments(id),
     reversed_at TEXT,
     reversed_by TEXT,
     reversal_reason TEXT,
-    created_at TEXT NOT NULL,
-    CHECK (item_type = 'PRODUCT' AND (product_id IS NOT NULL OR sku_id IS NOT NULL))
+    created_at TEXT NOT NULL
 );
 
 -- 12. Accounting & Cashflow Ledger

@@ -101,7 +101,7 @@ inventoryRouter.get('/movements', (req: Request, res: Response) => {
 // GET /api/inventory/adjustments - list manual stock adjustments audit log
 inventoryRouter.get('/adjustments', (req: Request, res: Response) => {
   const db = getDb();
-  const { item_type, date } = req.query;
+  const { date } = req.query;
 
   let query = `
     SELECT ia.*,
@@ -115,11 +115,6 @@ inventoryRouter.get('/adjustments', (req: Request, res: Response) => {
     WHERE 1=1
   `;
   const params: any[] = [];
-
-  if (item_type) {
-    query += ` AND ia.item_type = ?`;
-    params.push(String(item_type));
-  }
 
   if (date) {
     const day = String(date);
@@ -142,23 +137,16 @@ inventoryRouter.get('/adjustments', (req: Request, res: Response) => {
 // POST /api/inventory/adjust & /api/inventory/adjustment - record manual stock adjustment (shrinkage, damage, miscount)
 const handleAdjust = (req: Request, res: Response) => {
   const {
-    item_type,
-    item_id,
-    product_id,
+    sku_id,
     quantity_delta,
     reason,
     date = new Date().toISOString()
   } = req.body;
 
-  const itemId = item_id || product_id || req.body.sku_id;
+  const itemId = sku_id;
 
-  if (!item_type || !itemId || quantity_delta === undefined || !reason) {
-    res.status(400).json({ error: 'item_type, item_id (or product_id/sku_id), quantity_delta, and reason are required' });
-    return;
-  }
-
-  if (item_type !== 'PRODUCT') {
-    res.status(400).json({ error: 'item_type must be PRODUCT' });
+  if (!itemId || quantity_delta === undefined || !reason) {
+    res.status(400).json({ error: 'sku_id, quantity_delta, and reason are required' });
     return;
   }
 
@@ -213,8 +201,8 @@ const handleAdjust = (req: Request, res: Response) => {
       });
 
       db.prepare(`
-        INSERT INTO inventory_adjustments (id, date, item_type, product_id, sku_id, quantity_delta, reason, created_at)
-        VALUES (?, ?, 'PRODUCT', NULL, ?, ?, ?, ?)
+        INSERT INTO inventory_adjustments (id, date, sku_id, quantity_delta, reason, created_at)
+        VALUES (?, ?, ?, ?, ?, ?)
       `).run(adjustmentId, validDate, itemId, delta, reason.trim(), now);
 
       updatedStock = getSkuStock(db, itemId);
@@ -234,8 +222,7 @@ const handleAdjust = (req: Request, res: Response) => {
     entity_id: adjustmentId,
     after: {
       id: adjustmentId,
-      item_type,
-      item_id: itemId,
+      sku_id: itemId,
       quantity_delta: delta,
       reason: reason.trim(),
       date: validDate,
@@ -246,8 +233,7 @@ const handleAdjust = (req: Request, res: Response) => {
   res.status(201).json({
     success: true,
     id: adjustmentId,
-    item_type,
-    item_id: itemId,
+    sku_id: itemId,
     quantity_delta: delta,
     reason: reason.trim(),
     new_stock: updatedStock,
@@ -298,9 +284,9 @@ inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
   const reversalDelta = round3(-Number(adj.quantity_delta));
 
   const rollbackTx = db.transaction(() => {
-    if (adj.item_type === 'PRODUCT' && (adj.sku_id || adj.product_id)) {
+    if (adj.sku_id) {
       recordStockMove(db, {
-        skuId: adj.sku_id || adj.product_id,
+        skuId: adj.sku_id,
         qtyBase: reversalDelta,
         moveType: 'ADJUSTMENT_REVERSAL',
         sourceType: 'INVENTORY_ADJUSTMENT',
@@ -311,14 +297,12 @@ inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
 
     db.prepare(`
       INSERT INTO inventory_adjustments (
-        id, date, item_type, product_id, sku_id, quantity_delta, reason,
+        id, date, sku_id, quantity_delta, reason,
         reversal_of_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)
     `).run(
       reversalId,
       reversalDate,
-      adj.item_type,
-      adj.product_id,
       adj.sku_id,
       reversalDelta,
       `[ANNULATION] ${reason}`,

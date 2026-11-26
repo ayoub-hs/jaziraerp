@@ -36,13 +36,12 @@ describe('Inventory Adjustments & Accounting Ledger Module — Real HTTP Integra
     `).run();
   });
 
-  it('performs manual inventory adjustment for raw material and verifies audit log via real endpoints', async () => {
+  it('performs manual inventory adjustment for a raw-material SKU and verifies audit log via real endpoints', async () => {
     // 5 kg lost due to container puncture spillage
     const adjustRes = await request(app)
       .post('/api/inventory/adjust')
       .send({
-        item_type: 'PRODUCT',
-        item_id: 'mat-labsa-acc',
+        sku_id: 'mat-labsa-acc',
         quantity_delta: -5,
         reason: 'Container puncture spillage in storage'
       });
@@ -56,20 +55,19 @@ describe('Inventory Adjustments & Accounting Ledger Module — Real HTTP Integra
     expect(skuStock(db, 'mat-labsa-acc')).toBe(95);
 
     // Verify GET /api/inventory/adjustments
-    const listRes = await request(app).get('/api/inventory/adjustments?item_type=PRODUCT');
+    const listRes = await request(app).get('/api/inventory/adjustments');
     expect(listRes.status).toBe(200);
     expect(listRes.body.length).toBeGreaterThanOrEqual(1);
     expect(listRes.body[0].quantity_delta).toBe(-5);
     expect(listRes.body[0].reason).toBe('Container puncture spillage in storage');
   });
 
-  it('performs manual inventory adjustment for finished product and verifies audit log via real endpoints', async () => {
+  it('performs manual inventory adjustment for a finished-product SKU and verifies audit log via real endpoints', async () => {
     // 2 bottles dropped and broken
     const adjustRes = await request(app)
       .post('/api/inventory/adjust')
       .send({
-        item_type: 'PRODUCT',
-        item_id: 'prod-acc-1l',
+        sku_id: 'prod-acc-1l',
         quantity_delta: -2,
         reason: 'Dropped from shelf and broken'
       });
@@ -81,7 +79,7 @@ describe('Inventory Adjustments & Accounting Ledger Module — Real HTTP Integra
     const db = getDb();
     expect(skuStock(db, 'prod-acc-1l')).toBe(48);
 
-    const listRes = await request(app).get('/api/inventory/adjustments?item_type=PRODUCT');
+    const listRes = await request(app).get('/api/inventory/adjustments');
     expect(listRes.status).toBe(200);
     expect(listRes.body[0].quantity_delta).toBe(-2);
     expect(listRes.body[0].item_name).toBe('Lavender Floor Cleaner 1L');

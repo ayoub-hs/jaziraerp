@@ -21,6 +21,17 @@ export class CatalogV2SaleError extends Error {
   }
 }
 
+function acceptsClientReceipt(db: any, value: unknown, deviceId: unknown, date: string): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const normalized = value.trim().toUpperCase();
+  const match = /^REC-([A-Z0-9]{4,12})-(\d{8})-(\d{4,6})$/.exec(normalized);
+  if (!match) return null;
+  if (deviceId && String(deviceId).toUpperCase() !== match[1]) return null;
+  if (match[2] !== businessDateKey(new Date(date))) return null;
+  if (db.prepare('SELECT id FROM sales WHERE receipt_number = ?').get(normalized)) return null;
+  return normalized;
+}
+
 function receiptNumber(db: any, date: string): string {
   const dateKey = businessDateKey(new Date(date));
   const prefix = `REC-${dateKey}-`;
@@ -78,6 +89,8 @@ export interface CatalogV2SaleInput {
   customer_type?: 'RETAIL' | 'WHOLESALE' | 'RESELLER';
   reseller_discount_percent?: number;
   client_request_id?: string;
+  device_id?: string;
+  receipt_number?: string;
   cashier_name?: string;
   actor_role?: 'ADMIN' | 'CASHIER';
 }
@@ -233,7 +246,8 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
   }
 
   const saleId = crypto.randomUUID();
-  const receipt = receiptNumber(db, date);
+  const receipt = acceptsClientReceipt(db, input.receipt_number, input.device_id, date)
+    || receiptNumber(db, date);
   const change = round3(Math.max(0, tendered - tax.total_ttc));
   const appliedCash = round3(Math.max(0, Math.min(cash, tax.total_ttc)));
   const now = new Date().toISOString();
@@ -266,13 +280,13 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
 
     const insertItem = db.prepare(`
       INSERT INTO sale_items (
-        id, sale_id, product_id, sku_id, uom_id, is_quick_add,
+        id, sale_id, sku_id, uom_id, is_quick_add,
         product_name_snapshot, size_label_snapshot, pack_label_snapshot, barcode_snapshot,
         sku_code_snapshot, variant_label_snapshot, pack_multiplier,
         quantity, qty_entered, qty_base, base_stock_deducted,
         unit_price, catalog_unit_price, overridden, discount_amount,
         line_total, tax_profile_id, discount_allocated, net_total, tax_total, tax_breakdown_json
-      ) VALUES (?, ?, NULL, ?, ?, 0, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, 0, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const line of lines) {

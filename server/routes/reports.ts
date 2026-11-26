@@ -434,7 +434,7 @@ reportsRouter.get('/inventory-valuation', requireAdmin, (req: Request, res: Resp
         SELECT
           sk.id,
           sk.name,
-          p.name as family_name,
+          p.name as product_name,
           COALESCE(c.name, 'General') as category,
           sk.variant_label as size_label,
           (SELECT barcode FROM barcodes b WHERE b.sku_id = sk.id ORDER BY b.is_primary DESC LIMIT 1) as barcode,
@@ -524,7 +524,7 @@ reportsRouter.get('/negative-stock', requireAdmin, (req: Request, res: Response)
         sk.min_stock as low_stock_threshold,
         sk.stock_policy,
         sk.active,
-        p.name as family_name,
+        p.name as product_name,
         COALESCE(c.name, 'General') as category,
         ROUND(sk.cost_reference, 3) as unit_cost,
         ROUND(COALESCE(SUM(sl.value), 0), 3) as stock_cost_value

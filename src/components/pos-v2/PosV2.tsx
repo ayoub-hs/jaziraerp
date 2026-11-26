@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CreditCard, Minus, Package, Plus, Search, ShoppingCart, Trash2, X } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
-import { FamilySizesModal } from '../shared/FamilySizesModal.js';
-import type { Product, Customer, PackSize } from '../../types/index.js';
+import { getDeviceId, reserveReceiptNumber, rememberReceiptNumber } from '../../services/deviceIdentity.js';
 
 interface V2Sku {
   id: string;
@@ -32,35 +31,6 @@ interface CartLine {
   sku: V2Sku;
   productName: string;
   qty: number;
-}
-
-function asProduct(sku: V2Sku, model: V2Product): Product {
-  return {
-    id: sku.id,
-    family_id: model.id,
-    family_name: model.name,
-    category: model.category_id || 'General',
-    name: sku.name,
-    size_label: sku.variant_label || sku.base_uom,
-    barcode: sku.barcodes?.[0]?.barcode || null,
-    stock_quantity: sku.stock_quantity || 0,
-    low_stock_threshold: 0,
-    retail_price: sku.retail_price,
-    wholesale_price: sku.wholesale_price,
-    cost_reference: 0,
-    is_service: sku.track_stock ? 0 : 1,
-    active: sku.active,
-    pack_sizes: (sku.uoms || [])
-      .filter(uom => Number(uom.factor_to_base) > 1)
-      .map(uom => ({
-        id: uom.id,
-        product_id: sku.id,
-        pack_label: uom.uom,
-        multiplier: Number(uom.factor_to_base),
-        price_override: uom.retail_price_override ?? null,
-        barcode: null
-      } as PackSize))
-  } as Product;
 }
 
 export const PosV2: React.FC = () => {
@@ -163,11 +133,14 @@ export const PosV2: React.FC = () => {
     }
     setIsCheckingOut(true);
     try {
+      const receiptNumber = await reserveReceiptNumber();
       const res = await fetch('/api/catalog-v2/sales', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           session_id: sessionId,
+          device_id: getDeviceId(),
+          receipt_number: receiptNumber,
           items: cart.map(line => ({ sku_id: line.sku.id, quantity: line.qty })),
           cash_paid: Number(cash) || 0,
           card_paid: Number(card) || 0
@@ -175,6 +148,7 @@ export const PosV2: React.FC = () => {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Échec du paiement.');
+      rememberReceiptNumber(data.receipt_number);
       setReceipt(data);
       setCart([]);
       setCash('');
@@ -322,17 +296,40 @@ export const PosV2: React.FC = () => {
       </div>
 
       {picker && (
-        <FamilySizesModal
-          isOpen
-          onClose={() => setPicker(null)}
-          familyName={picker.name}
-          products={picker.skus.map(sku => asProduct(sku, picker))}
-          customer={null as Customer | null}
-          onSelectProduct={(product: Product) => {
-            const sku = picker.skus.find(row => row.id === product.id);
-            if (sku) addSku(sku, picker.name);
-          }}
-        />
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-surface-container border border-surface-container-highest/60 p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="font-headline font-bold text-base text-on-surface">{picker.name}</h3>
+                <p className="text-xs text-on-surface-variant">Choisir le conditionnement</p>
+              </div>
+              <button type="button" onClick={() => setPicker(null)} className="min-w-[44px] min-h-[44px] rounded-xl hover:bg-surface-container-high text-on-surface-variant" aria-label="Fermer">
+                <X className="w-4 h-4 mx-auto" />
+              </button>
+            </div>
+            <div className="space-y-2">
+              {picker.skus.filter(sku => sku.active !== 0).map(sku => (
+                <button
+                  key={sku.id}
+                  type="button"
+                  onClick={() => addSku(sku, picker.name)}
+                  className="w-full flex items-center justify-between gap-3 px-3 py-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 hover:border-primary/60 text-left"
+                >
+                  <span>
+                    <span className="block font-bold text-on-surface">{sku.variant_label || sku.base_uom}</span>
+                    <span className="block font-mono text-[11px] text-on-surface-variant">{sku.code}</span>
+                  </span>
+                  <span className="text-right">
+                    <span className="block font-bold text-primary">{formatMoney(sku.retail_price)}</span>
+                    <span className="block text-[11px] text-on-surface-variant">
+                      {sku.track_stock ? `${sku.stock_quantity ?? 0} ${sku.base_uom}` : 'Service'}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
 
       {receipt && (

@@ -658,7 +658,6 @@ export function createSale(
     computedSubtotal = addMoney(computedSubtotal, lineTotal);
     processedItems.push({
       id: crypto.randomUUID(),
-      product_id: null,
       sku_id: item.sku_id || null,
       uom_id: uom?.id || null,
       sku_code_snapshot: sku?.code || null,
@@ -1012,7 +1011,7 @@ export function createSale(
         const stockAfter = getSkuStock(db, item.sku_id);
         if (stockAfter < 0) {
           negativeStockItems.push({
-            product_id: item.product_id,
+            product_id: null,
             sku_id: item.sku_id,
             name: item.product_name || String(item.sku_id),
             quantity: round3(Number(item.base_stock_deducted)),
@@ -1193,21 +1192,20 @@ export function createSale(
     // C. Insert sale items
     const insertSaleItem = db.prepare(`
       INSERT INTO sale_items (
-        id, sale_id, product_id, sku_id, uom_id, is_quick_add, quick_add_name,
+        id, sale_id, sku_id, uom_id, is_quick_add, quick_add_name,
         product_name_snapshot, size_label_snapshot, pack_label_snapshot, barcode_snapshot,
         sku_code_snapshot, variant_label_snapshot,
         pack_multiplier, quantity, qty_entered, qty_base, quantity_refunded,
         base_stock_deducted, unit_price, catalog_unit_price, overridden,
         discount_amount, line_total,
         tax_profile_id, discount_allocated, net_total, tax_total, tax_breakdown_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
       insertSaleItem.run(
         item.id,
         saleId,
-        item.product_id,
         item.sku_id,
         item.uom_id,
         item.is_quick_add,

@@ -16,7 +16,7 @@ export const openApiSpec = {
   ],
   tags: [
     { name: 'Auth', description: 'Authentication, PIN locking, and security setup' },
-    { name: 'Products', description: 'Product catalog, book metadata (ISBN), services, and sizing' },
+    { name: 'Catalogue', description: 'Product models and SKUs (strategy B)' },
     { name: 'Bundles', description: 'School supply lists & item bundles (Packs scolaires)' },
     { name: 'Sales', description: 'Checkout, multi-tender payments, and held carts' },
     { name: 'Refunds', description: 'Full and partial counter refunds with tender reversals' },
@@ -100,93 +100,19 @@ export const openApiSpec = {
         }
       }
     },
-    '/products': {
+    '/catalog-v2/products': {
       get: {
-        tags: ['Products'],
-        summary: 'List products with optional search and filters',
-        parameters: [
-          { name: 'q', in: 'query', schema: { type: 'string' }, description: 'Search term (name, barcode, ISBN)' },
-          { name: 'category', in: 'query', schema: { type: 'string' } },
-          { name: 'activeOnly', in: 'query', schema: { type: 'boolean' } }
-        ],
+        tags: ['Catalogue'],
+        summary: 'List product models with their SKUs',
         responses: {
           '200': {
-            description: 'List of matching products',
+            description: 'Product models and SKUs',
             content: {
               'application/json': {
-                schema: {
-                  type: 'array',
-                  items: { $ref: '#/components/schemas/Product' }
-                }
+                schema: { type: 'array', items: { $ref: '#/components/schemas/ProductModel' } }
               }
             }
           }
-        }
-      },
-      post: {
-        tags: ['Products'],
-        summary: 'Create a new product SKU',
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: { $ref: '#/components/schemas/CreateProductInput' }
-            }
-          }
-        },
-        responses: {
-          '201': { description: 'Product created' },
-          '400': { description: 'Validation error' }
-        }
-      }
-    },
-    '/products/isbn/{isbn}': {
-      get: {
-        tags: ['Products'],
-        summary: 'Lookup a book or item by ISBN-13 barcode',
-        parameters: [
-          { name: 'isbn', in: 'path', required: true, schema: { type: 'string' }, example: '9782070360024' }
-        ],
-        responses: {
-          '200': {
-            description: 'Product found',
-            content: { 'application/json': { schema: { $ref: '#/components/schemas/Product' } } }
-          },
-          '404': { description: 'Item not found' }
-        }
-      }
-    },
-    '/products/{id}': {
-      get: {
-        tags: ['Products'],
-        summary: 'Get product details by ID',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: {
-          '200': { content: { 'application/json': { schema: { $ref: '#/components/schemas/Product' } } } },
-          '404': { description: 'Product not found' }
-        }
-      },
-      put: {
-        tags: ['Products'],
-        summary: 'Update existing product',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        requestBody: {
-          required: true,
-          content: { 'application/json': { schema: { $ref: '#/components/schemas/UpdateProductInput' } } }
-        },
-        responses: {
-          '200': { description: 'Updated successfully' },
-          '400': { description: 'Validation error' },
-          '404': { description: 'Product not found' }
-        }
-      },
-      delete: {
-        tags: ['Products'],
-        summary: 'Deactivate or delete a product',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: {
-          '200': { description: 'Product removed or archived' },
-          '409': { description: 'Cannot delete: referenced by existing sales or batches' }
         }
       }
     },
@@ -457,56 +383,34 @@ export const openApiSpec = {
   },
   components: {
     schemas: {
-      Product: {
+      ProductModel: {
         type: 'object',
         properties: {
           id: { type: 'string' },
-          name: { type: 'string', example: 'Cahier de Texte Spirale 100p' },
-          barcode: { type: 'string', example: '6191234567890' },
-          isbn: { type: 'string', nullable: true, example: '9782070360024' },
-          author: { type: 'string', nullable: true, example: 'Albert Camus' },
-          publisher: { type: 'string', nullable: true, example: 'Gallimard' },
-          is_service: { type: 'integer', enum: [0, 1], example: 0, description: '1 if service (photocopy, printing) without stock deduction' },
-          retail_price: { type: 'number', example: 4.500 },
-          wholesale_price: { type: 'number', example: 3.800 },
-          stock_quantity: { type: 'number', example: 45 },
-          low_stock_threshold: { type: 'number', example: 5 },
-          family_id: { type: 'string' },
-          category: { type: 'string', example: 'Fournitures Scolaires' },
-          active: { type: 'integer', enum: [0, 1] }
-        }
-      },
-      CreateProductInput: {
-        type: 'object',
-        required: ['name', 'retail_price'],
-        properties: {
-          name: { type: 'string' },
-          barcode: { type: 'string' },
-          isbn: { type: 'string' },
-          author: { type: 'string' },
-          publisher: { type: 'string' },
-          is_service: { type: 'boolean', default: false },
-          retail_price: { type: 'number' },
-          wholesale_price: { type: 'number' },
-          stock_quantity: { type: 'number' },
-          low_stock_threshold: { type: 'number' },
-          category: { type: 'string' },
-          family_id: { type: 'string' }
-        }
-      },
-      UpdateProductInput: {
-        type: 'object',
-        properties: {
-          name: { type: 'string' },
-          barcode: { type: 'string' },
-          isbn: { type: 'string' },
-          author: { type: 'string' },
-          publisher: { type: 'string' },
-          is_service: { type: 'boolean' },
-          retail_price: { type: 'number' },
-          wholesale_price: { type: 'number' },
-          stock_quantity: { type: 'number' },
-          low_stock_threshold: { type: 'number' }
+          name: { type: 'string', example: 'Savon Liquide' },
+          item_type: { type: 'string', enum: ['SIMPLE', 'VARIABLE', 'SERVICE', 'BUNDLE'] },
+          stock_role: { type: 'string', nullable: true, enum: ['RAW_MATERIAL', null] },
+          active: { type: 'integer', enum: [0, 1] },
+          skus: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string' },
+                product_id: { type: 'string' },
+                code: { type: 'string' },
+                name: { type: 'string' },
+                variant_label: { type: 'string', nullable: true },
+                base_uom: { type: 'string' },
+                retail_price: { type: 'number' },
+                wholesale_price: { type: 'number' },
+                track_stock: { type: 'integer', enum: [0, 1] },
+                is_sellable: { type: 'integer', enum: [0, 1] },
+                stock_policy: { type: 'string', enum: ['ALLOW_NEGATIVE', 'BLOCK'] },
+                active: { type: 'integer', enum: [0, 1] }
+              }
+            }
+          }
         }
       },
       Bundle: {
@@ -523,7 +427,7 @@ export const openApiSpec = {
               type: 'object',
               properties: {
                 id: { type: 'string' },
-                product_id: { type: 'string' },
+                sku_id: { type: 'string' },
                 product_name: { type: 'string' },
                 quantity: { type: 'number', example: 2 },
                 unit_price: { type: 'number', example: 3.500 }
@@ -543,9 +447,9 @@ export const openApiSpec = {
             type: 'array',
             items: {
               type: 'object',
-              required: ['productId', 'quantity'],
+              required: ['sku_id', 'quantity'],
               properties: {
-                productId: { type: 'string' },
+                sku_id: { type: 'string' },
                 quantity: { type: 'number', minimum: 1 }
               }
             }
@@ -566,31 +470,35 @@ export const openApiSpec = {
           credit_amount: { type: 'number' },
           change_given: { type: 'number' },
           status: { type: 'string', enum: ['COMPLETED', 'PARTIALLY_REFUNDED', 'FULLY_REFUNDED'] },
-          items: { type: 'array', items: { type: 'object' } }
+          items: { type: 'array', items: { type: 'object', properties: { sku_id: { type: 'string' }, quantity: { type: 'number' }, unit_price: { type: 'number' } } } }
         }
       },
       CreateSaleInput: {
         type: 'object',
-        required: ['items', 'totalTtc'],
+        required: ['items'],
         properties: {
-          customerId: { type: 'string', nullable: true },
+          session_id: { type: 'string', nullable: true },
+          customer_id: { type: 'string', nullable: true },
           items: {
             type: 'array',
             items: {
               type: 'object',
-              required: ['productId', 'quantity', 'unitPrice'],
+              required: ['sku_id', 'quantity', 'unit_price'],
               properties: {
-                productId: { type: 'string' },
+                sku_id: { type: 'string' },
+                uom_id: { type: 'string', nullable: true },
                 quantity: { type: 'number' },
-                unitPrice: { type: 'number' },
-                discountAmount: { type: 'number' }
+                unit_price: { type: 'number' },
+                discount_amount: { type: 'number' }
               }
             }
           },
-          cashPaid: { type: 'number', default: 0 },
-          walletPaid: { type: 'number', default: 0 },
-          creditAmount: { type: 'number', default: 0 },
-          totalTtc: { type: 'number' }
+          total_discount: { type: 'number', default: 0 },
+          cash_paid: { type: 'number', default: 0 },
+          check_paid: { type: 'number', default: 0 },
+          card_paid: { type: 'number', default: 0 },
+          wallet_paid: { type: 'number', default: 0 },
+          credit_amount: { type: 'number', default: 0 }
         }
       },
       Refund: {
@@ -664,7 +572,7 @@ export const openApiSpec = {
           customerPhone: { type: 'string' },
           deliveryAddress: { type: 'string' },
           deliveryZoneId: { type: 'string' },
-          items: { type: 'array', items: { type: 'object' } }
+          items: { type: 'array', items: { type: 'object', properties: { sku_id: { type: 'string' }, quantity: { type: 'number' }, unit_price: { type: 'number' } } } }
         }
       }
     }

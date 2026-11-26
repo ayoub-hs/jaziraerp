@@ -8,7 +8,7 @@ interface AccountingTabProps {
   activeSessionId?: string;
   onRefreshData: () => void;
   onRefresh: () => void;
-  onOpenInventoryAdjustment: (type: 'PRODUCT' | 'RAW_MATERIAL') => void;
+  onOpenInventoryAdjustment: () => void;
 }
 
 export const AccountingTab: React.FC<AccountingTabProps> = ({
@@ -73,7 +73,7 @@ export const AccountingTab: React.FC<AccountingTabProps> = ({
         </div>
         <div className="flex items-center gap-2">
           <button
-            onClick={() => onOpenInventoryAdjustment('PRODUCT')}
+            onClick={() => onOpenInventoryAdjustment()}
             className="flex items-center gap-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface text-xs font-bold px-3 py-2 rounded-xl transition-colors border border-surface-container-highest/60"
           >
             <Scale className="w-4 h-4 text-on-surface-variant" />

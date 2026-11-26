@@ -741,8 +741,8 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
         WHERE pri.purchase_item_id = pi.id
       ), 0), 3) as returnable_quantity
     FROM purchase_items pi
-    LEFT JOIN products pr ON pi.product_id = pr.id
-    LEFT JOIN skus sk ON pi.sku_id = sk.id
+    JOIN skus sk ON pi.sku_id = sk.id
+    LEFT JOIN products pr ON pr.id = sk.product_id
     WHERE pi.purchase_id = ?
   `).all(req.params.id);
 
@@ -980,7 +980,6 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
   let rawItems = Array.isArray(items) ? [...items] : [];
   if (rawItems.length === 0 && req.body.item_id) {
     rawItems.push({
-      item_type: 'RESALE_PRODUCT',
       sku_id: req.body.item_id,
       quantity: req.body.quantity,
       unit_cost: req.body.unit_cost
@@ -1022,7 +1021,6 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       res.status(400).json({ error: 'sku_id is required for every purchase line' });
       return;
     }
-    const itemType = 'RESALE_PRODUCT';
 
     // Line override > item default > purchase header > supplier default > shop default.
     // The header profile is applied by computePurchaseTax when a line has no profile.
@@ -1059,7 +1057,6 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     totalAmount = addMoney(totalAmount, lineTotal);
     processedItems.push({
       ...item,
-      item_type: itemType,
       sku_id: item.sku_id || null,
       uom_id: uomId,
       quantity: qty,
@@ -1229,13 +1226,13 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     // 2. Insert items and update inventory immediately (single-step stock intake)
     const insertItem = db.prepare(`
       INSERT INTO purchase_items (
-        id, purchase_id, item_type, product_id, sku_id, uom_id,
+        id, purchase_id, sku_id, uom_id,
         quantity, qty_entered, qty_base,
         unit_cost, total_cost, subtotal_ht, tva_amount, other_tax_amount,
         tax_total, non_recoverable_tax_total, line_total_ttc, tax_breakdown_json,
         tax_profile_id
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
@@ -1243,9 +1240,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       insertItem.run(
         itemId,
         purchaseId,
-        item.item_type,
-        null,
-        item.sku_id || null,
+        item.sku_id,
         item.uom_id || null,
         item.quantity,
         item.quantity,

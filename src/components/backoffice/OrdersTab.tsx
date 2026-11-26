@@ -235,7 +235,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
     setExpectedDeliveryDate(order.expected_delivery_date || '');
     setPaymentPreference(order.payment_preference || 'CASH');
     setNotes(order.notes || '');
-    setOrderItems(order.items?.map(i => ({ sku_id: i.sku_id || i.product_id || '', quantity: i.ordered_quantity })) || []);
+    setOrderItems(order.items?.map(i => ({ sku_id: i.sku_id || '', quantity: i.ordered_quantity })) || []);
     
     let parsedContainers: any[] = [];
     if (order.containers_requested) {

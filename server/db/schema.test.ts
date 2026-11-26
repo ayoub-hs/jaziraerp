@@ -218,37 +218,47 @@ describe('SQLite Database Schema & Integrity', () => {
 
       expect(() => {
         db.prepare(`
-          INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
-          VALUES ('pi-bad', 'po-pi', 'RESALE_PRODUCT', NULL, 10, 5, 50)
+          INSERT INTO purchase_items (id, purchase_id, sku_id, quantity, unit_cost, total_cost)
+          VALUES ('pi-bad', 'po-pi', NULL, 10, 5, 50)
         `).run();
-      }).toThrow(/CHECK constraint failed/);
+      }).toThrow(/NOT NULL constraint failed/);
 
       db.prepare(`
-        INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
-        VALUES ('pi-good', 'po-pi', 'RESALE_PRODUCT', 'sku-pi', 10, 5, 50)
+        INSERT INTO purchase_items (id, purchase_id, sku_id, quantity, unit_cost, total_cost)
+        VALUES ('pi-good', 'po-pi', 'sku-pi', 10, 5, 50)
       `).run();
       const pi: any = db.prepare('SELECT * FROM purchase_items WHERE id = ?').get('pi-good');
       expect(pi.sku_id).toBe('sku-pi');
     });
 
-    it('enforces sale_items is_quick_add or product_id requirement', () => {
+    it('enforces sale_items is_quick_add or sku_id requirement', () => {
       db.prepare(`
         INSERT INTO sales (id, receipt_number, date, subtotal_ht, tva_rate, tva_amount, total_ttc, status, created_at)
         VALUES ('s-chk', 'REC-CHK', '2026-09-07', 10, 0.19, 1.9, 11.9, 'COMPLETED', '2026-09-07')
       `).run();
+      db.prepare(`
+        INSERT INTO products (id, name, created_at, updated_at)
+        VALUES ('pr-si', 'Sale item product', '2026-09-07', '2026-09-07')
+      `).run();
+      db.prepare(`
+        INSERT INTO skus (id, product_id, code, name, created_at, updated_at)
+        VALUES ('sku-si', 'pr-si', 'SKU-SI', 'Sale item product', '2026-09-07', '2026-09-07')
+      `).run();
 
-      // Not quick add and product_id is NULL must fail
       expect(() => {
         db.prepare(`
-          INSERT INTO sale_items (id, sale_id, product_id, is_quick_add, quantity, base_stock_deducted, unit_price, line_total)
-          VALUES ('si-bad', 's-chk', NULL, 0, 1, 1, 10, 10)
+          INSERT INTO sale_items (id, sale_id, is_quick_add, quantity, base_stock_deducted, unit_price, line_total)
+          VALUES ('si-bad', 's-chk', 0, 1, 1, 10, 10)
         `).run();
       }).toThrow(/CHECK constraint failed/);
 
-      // is_quick_add = 1 without product_id succeeds
       db.prepare(`
-        INSERT INTO sale_items (id, sale_id, product_id, is_quick_add, quick_add_name, quantity, base_stock_deducted, unit_price, line_total)
-        VALUES ('si-qa', 's-chk', NULL, 1, 'Custom Service', 1, 0, 10, 10)
+        INSERT INTO sale_items (id, sale_id, sku_id, is_quick_add, quantity, base_stock_deducted, unit_price, line_total)
+        VALUES ('si-sku', 's-chk', 'sku-si', 0, 1, 1, 10, 10)
+      `).run();
+      db.prepare(`
+        INSERT INTO sale_items (id, sale_id, is_quick_add, quick_add_name, quantity, base_stock_deducted, unit_price, line_total)
+        VALUES ('si-qa', 's-chk', 1, 'Custom Service', 1, 0, 10, 10)
       `).run();
       const si: any = db.prepare('SELECT * FROM sale_items WHERE id = ?').get('si-qa');
       expect(si.is_quick_add).toBe(1);
@@ -266,14 +276,14 @@ describe('SQLite Database Schema & Integrity', () => {
 
       expect(() => {
         db.prepare(`
-          INSERT INTO inventory_adjustments (id, date, item_type, quantity_delta, reason, created_at)
-          VALUES ('adj-bad', '2026-09-07', 'PRODUCT', 5, 'Audit count', '2026-09-07')
+          INSERT INTO inventory_adjustments (id, date, quantity_delta, reason, created_at)
+          VALUES ('adj-bad', '2026-09-07', 5, 'Audit count', '2026-09-07')
         `).run();
-      }).toThrow(/CHECK constraint failed/);
+      }).toThrow(/NOT NULL constraint failed/);
 
       db.prepare(`
-        INSERT INTO inventory_adjustments (id, date, item_type, sku_id, quantity_delta, reason, created_at)
-        VALUES ('adj-good', '2026-09-07', 'PRODUCT', 'sku-adj', 5, 'Audit count', '2026-09-07')
+        INSERT INTO inventory_adjustments (id, date, sku_id, quantity_delta, reason, created_at)
+        VALUES ('adj-good', '2026-09-07', 'sku-adj', 5, 'Audit count', '2026-09-07')
       `).run();
       const adj: any = db.prepare('SELECT * FROM inventory_adjustments WHERE id = ?').get('adj-good');
       expect(adj.sku_id).toBe('sku-adj');
@@ -425,15 +435,15 @@ describe('SQLite Database Schema & Integrity', () => {
 
       expect(() => {
         db.prepare(`
-          INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
-          VALUES ('pi-neg-q', 'po-ok', 'RESALE_PRODUCT', 'sku-po-chk', 0, 10, 0)
+          INSERT INTO purchase_items (id, purchase_id, sku_id, quantity, unit_cost, total_cost)
+          VALUES ('pi-neg-q', 'po-ok', 'sku-po-chk', 0, 10, 0)
         `).run();
       }).toThrow(/CHECK constraint failed/);
 
       expect(() => {
         db.prepare(`
-          INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
-          VALUES ('pi-neg-c', 'po-ok', 'RESALE_PRODUCT', 'sku-po-chk', 1, -1, -1)
+          INSERT INTO purchase_items (id, purchase_id, sku_id, quantity, unit_cost, total_cost)
+          VALUES ('pi-neg-c', 'po-ok', 'sku-po-chk', 1, -1, -1)
         `).run();
       }).toThrow(/CHECK constraint failed/);
     });

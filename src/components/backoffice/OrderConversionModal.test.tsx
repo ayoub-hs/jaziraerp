@@ -31,7 +31,7 @@ describe('OrderConversionModal (Phase 1a Step 5e)', () => {
       {
         id: 'item-1',
         order_id: 'order-conv-1',
-        product_id: 'prod-1',
+        sku_id: 'prod-1',
         product_name: 'Eau de Javel 5L',
         size_label: '5L',
         ordered_quantity: 4,
@@ -42,7 +42,7 @@ describe('OrderConversionModal (Phase 1a Step 5e)', () => {
       {
         id: 'item-2',
         order_id: 'order-conv-1',
-        product_id: 'prod-2',
+        sku_id: 'prod-2',
         product_name: 'Savon Liquide 5L',
         size_label: '5L',
         ordered_quantity: 2,

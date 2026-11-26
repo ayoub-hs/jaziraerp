@@ -20,8 +20,8 @@ function normalize(value: string): string {
 
 /**
  * Infers a packaging role from a material category. The explicit
- * `raw_materials.packaging_role` column is authoritative; this helper is used
- * to backfill legacy rows and to prefill the material form.
+ * `skus.packaging_role` column is authoritative; this helper only prefills
+ * the material form from a category name.
  */
 export function inferPackagingRole(category: string | null | undefined): PackagingRole | null {
   if (!category) return null;

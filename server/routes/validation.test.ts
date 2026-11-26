@@ -60,7 +60,6 @@ describe('Numeric validation and error handling (F9)', () => {
       supplier_id: seed.supplierId,
       items: [
         {
-          item_type: 'RESALE_PRODUCT',
           sku_id: seed.materialId,
           quantity: 'abc',
           unit_cost: 10

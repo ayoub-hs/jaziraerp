@@ -42,12 +42,12 @@ export function backfillDocumentSnapshots(
   `).all() as Array<{ id: string; customer_id: string | null }>;
 
   const items = db.prepare(`
-    SELECT si.id, si.product_id, si.sku_id
+    SELECT si.id, si.sku_id
     FROM sale_items si
     JOIN sales s ON s.id = si.sale_id
     WHERE (s.snapshot_source IS NULL OR s.snapshot_source = '')
-      AND (si.product_id IS NOT NULL OR si.sku_id IS NOT NULL)
-  `).all() as Array<{ id: string; product_id: string | null; sku_id: string | null }>;
+      AND si.sku_id IS NOT NULL
+  `).all() as Array<{ id: string; sku_id: string | null }>;
 
   if (!apply) {
     return { applied: false, sales: sales.length, items: items.length };
@@ -110,9 +110,6 @@ export function backfillDocumentSnapshots(
             (SELECT barcode FROM barcodes b WHERE b.sku_id = s.id ORDER BY b.is_primary DESC LIMIT 1) AS barcode
           FROM skus s JOIN products p ON p.id = s.product_id WHERE s.id = ?
         `).get(item.sku_id) as any;
-      } else if (item.product_id) {
-        product = db.prepare('SELECT name, NULL AS size_label, NULL AS barcode FROM products WHERE id = ?')
-          .get(item.product_id) as any;
       }
       if (!product) continue;
       updateItem.run(product.name ?? null, product.size_label ?? null, product.barcode ?? null, item.id);

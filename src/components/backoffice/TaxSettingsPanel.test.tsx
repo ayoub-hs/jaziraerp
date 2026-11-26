@@ -109,7 +109,7 @@ function mockFetch() {
             barcode: '123',
             active: 1,
             tax_profile_id: null,
-            family_name: 'Savon',
+            product_name: 'Savon',
             tax_profile_code: null,
             tax_profile_label: null,
             purchase_tax_profile_id: null,

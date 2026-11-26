@@ -143,8 +143,8 @@ creditNotesRouter.get('/:id', (req: Request, res: Response) => {
         COALESCE(si.variant_label_snapshot, si.size_label_snapshot, sk.variant_label) as size_label
       FROM refund_items ri
       JOIN sale_items si ON si.id = ri.sale_item_id
-      LEFT JOIN products p ON p.id = si.product_id
       LEFT JOIN skus sk ON sk.id = si.sku_id
+      LEFT JOIN products p ON p.id = sk.product_id
       WHERE ri.refund_id = ?
       ORDER BY ri.id ASC
     `).all(note.refund_id) as any[];

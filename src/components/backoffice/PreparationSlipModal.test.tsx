@@ -33,7 +33,7 @@ describe('PreparationSlipModal (Phase 1a Step 5d)', () => {
       {
         id: 'item-1',
         order_id: 'order-slip-1',
-        product_id: 'prod-1',
+        sku_id: 'prod-1',
         product_name: 'Eau de Javel 5L',
         size_label: '5L',
         ordered_quantity: 10,
@@ -43,7 +43,7 @@ describe('PreparationSlipModal (Phase 1a Step 5d)', () => {
       {
         id: 'item-2',
         order_id: 'order-slip-1',
-        product_id: 'prod-2',
+        sku_id: 'prod-2',
         product_name: 'Dégraissant Sol 5L',
         size_label: '5L',
         ordered_quantity: 4,

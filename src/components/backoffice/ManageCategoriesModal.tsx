@@ -129,7 +129,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
       }
 
       const result = await res.json();
-      setSuccessNotice(`Renommée de « ${oldName} » en « ${cleanNew} » (${result.updated_product_families} familles de produits, ${result.updated_materials} matières mises à jour).`);
+      setSuccessNotice(`Renommée de « ${oldName} » en « ${cleanNew} » (${result.updated_products ?? 0} produits, ${result.updated_materials ?? 0} matières mises à jour).`);
       setEditingCatName(null);
       await loadCategories();
       onSuccess();
@@ -176,7 +176,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
             </div>
             <div>
               <h3 className="text-sm font-black text-on-surface">Gestion Centrale des Catégories</h3>
-              <p className="text-pos-badge text-on-surface-variant">Gérer les catégories avec renommage en cascade sur les familles et matières</p>
+              <p className="text-pos-badge text-on-surface-variant">Gérer les catégories avec renommage en cascade sur les produits et matières</p>
             </div>
           </div>
           <button

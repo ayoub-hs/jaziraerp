@@ -155,8 +155,7 @@ describe('Integrity closure: dated writes and audit coverage', () => {
     expect(supplierPayment.status).toBe(200);
 
     const adjustment = await request(app).post('/api/inventory/adjust').send({
-      item_type: 'PRODUCT',
-      item_id: 'prod-integrity',
+      sku_id: 'prod-integrity',
       quantity_delta: -2,
       reason: 'Audit test',
       date: today

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
 import { getSkuStock, recordStockMove } from '../services/stockLedgerService.js';
+import { businessDateKey } from '../utils/businessDate.js';
 
 async function createProduct(overrides: Record<string, any> = {}, skuOverrides: Record<string, any> = {}) {
   const res = await request(app).post('/api/catalog-v2/products').send({
@@ -44,6 +45,34 @@ describe('catalogue v2 sales vertical slice', () => {
     expect(item.qty_base).toBe(2);
     expect(item.quantity).toBe(2);
     expect(item.sku_code_snapshot).toBe(sku.code);
+  });
+
+  it('keeps a valid device receipt number and rejects a mismatched one', async () => {
+    const product = await createProduct();
+    const sku = product.skus[0];
+    recordStockMove(getDb(), { skuId: sku.id, qtyBase: 10, unitCost: 1, moveType: 'OPENING' });
+    const day = businessDateKey(new Date());
+
+    const kept = await request(app).post('/api/catalog-v2/sales').send({
+      sku_id: sku.id,
+      quantity: 1,
+      cash_paid: 5,
+      device_id: 'DEV42',
+      receipt_number: `REC-DEV42-${day}-0007`
+    });
+    expect(kept.status).toBe(201);
+    expect(kept.body.receipt_number).toBe(`REC-DEV42-${day}-0007`);
+
+    const fallback = await request(app).post('/api/catalog-v2/sales').send({
+      sku_id: sku.id,
+      quantity: 1,
+      cash_paid: 5,
+      device_id: 'DEV42',
+      receipt_number: `REC-OTHER-${day}-0008`
+    });
+    expect(fallback.status).toBe(201);
+    expect(fallback.body.receipt_number).not.toBe(`REC-OTHER-${day}-0008`);
+    expect(fallback.body.receipt_number).toMatch(/^REC-\d{8}-\d{4,6}$/);
   });
 
   it('is idempotent for a repeated client request id', async () => {

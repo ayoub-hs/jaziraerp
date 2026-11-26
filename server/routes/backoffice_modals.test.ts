@@ -122,8 +122,7 @@ describe('Backoffice creation modals on v2 catalogue', () => {
   it('7. InventoryAdjustmentModal flow: records a stock delta with an audit reason', async () => {
     seedSku(getDb(), { skuId: 'sku-javel-1l', productName: 'Javel 12°', stockQty: 20, stockCost: 1, retailPrice: 1.5 });
     const adjustment = await request(app).post('/api/inventory/adjustment').send({
-      item_type: 'PRODUCT',
-      item_id: 'sku-javel-1l',
+      sku_id: 'sku-javel-1l',
       quantity_delta: -3,
       reason: 'Flacons endommagés lors de la manipulation'
     });

@@ -140,7 +140,7 @@ describe('ReportsTab Financial Modernization & Analytics', () => {
           id: 'p-neg',
           name: 'Javel 5L',
           size_label: '5L',
-          family_name: 'Javel',
+          product_name: 'Javel',
           category: 'Entretien',
           stock_quantity: -3,
           unit_cost: 2,

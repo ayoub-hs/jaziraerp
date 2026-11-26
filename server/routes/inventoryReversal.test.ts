@@ -23,8 +23,7 @@ describe('inventory adjustment reversal journal', () => {
   it('keeps the original row and appends a linked reversal', async () => {
     const productId = await createProduct(10);
     const adjustment = await request(app).post('/api/inventory/adjustments').send({
-      item_type: 'PRODUCT',
-      item_id: productId,
+      sku_id: productId,
       quantity_delta: -2,
       reason: 'Casse atelier'
     });
@@ -68,8 +67,7 @@ describe('inventory adjustment reversal journal', () => {
   it('rejects a second reversal and reversing the reversal row', async () => {
     const productId = await createProduct(5);
     const adjustment = await request(app).post('/api/inventory/adjustments').send({
-      item_type: 'PRODUCT',
-      item_id: productId,
+      sku_id: productId,
       quantity_delta: 3,
       reason: 'Réception oubliée'
     });

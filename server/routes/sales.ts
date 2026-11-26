@@ -323,8 +323,8 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
       si.pack_label_snapshot as pack_label,
       NULL as pack_barcode
     FROM sale_items si
-    LEFT JOIN products p ON si.product_id = p.id
     LEFT JOIN skus sk ON si.sku_id = sk.id
+    LEFT JOIN products p ON p.id = sk.product_id
     WHERE si.sale_id = ?
   `).all(sale.id);
 
@@ -719,10 +719,11 @@ salesRouter.get('/:id/refunds', (req: Request, res: Response) => {
 
   const enriched = refunds.map((r) => {
     const items = db.prepare(`
-      SELECT ri.*, si.product_id, si.quick_add_name, p.name as product_name
+      SELECT ri.*, si.sku_id, si.quick_add_name, COALESCE(p.name, sk.name) as product_name
       FROM refund_items ri
       JOIN sale_items si ON ri.sale_item_id = si.id
-      LEFT JOIN products p ON si.product_id = p.id
+      LEFT JOIN skus sk ON sk.id = si.sku_id
+      LEFT JOIN products p ON p.id = sk.product_id
       WHERE ri.refund_id = ?
     `).all(r.id);
 
@@ -957,7 +958,7 @@ export function calculateRefundItems(
       sale_item_id: saleItem.id,
       quantity_refunded: qtyToRefund,
       amount_refunded: amountRefunded,
-      stock_to_restore: ((saleItem.product_id || saleItem.sku_id) && Number(saleItem.base_stock_deducted) > 0) ? qtyToRefund * (saleItem.pack_multiplier || 1) : 0
+      stock_to_restore: (saleItem.sku_id && Number(saleItem.base_stock_deducted) > 0) ? qtyToRefund * (saleItem.pack_multiplier || 1) : 0
     });
   }
 
@@ -1515,13 +1516,6 @@ export function processRefund(saleId: string, req: Request, res: Response) {
           sourceLineId: item.sale_item.id,
           idempotencyKey: `refund:${refundId}:${item.sale_item.id}`
         });
-      } else if (item.stock_to_restore > 0 && item.sale_item.product_id) {
-        db.prepare(`
-          UPDATE products
-          SET stock_quantity = stock_quantity + ?,
-              updated_at = ?
-          WHERE id = ?
-        `).run(item.stock_to_restore, now, item.sale_item.product_id);
       }
     }
 

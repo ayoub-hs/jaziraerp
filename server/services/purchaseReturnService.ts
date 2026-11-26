@@ -157,8 +157,8 @@ export function createPurchaseReturn(
     const item: any = db.prepare(`
       SELECT pi.*, COALESCE(pr.name, sk.name) as item_name
       FROM purchase_items pi
-      LEFT JOIN products pr ON pi.product_id = pr.id
-      LEFT JOIN skus sk ON pi.sku_id = sk.id
+      JOIN skus sk ON pi.sku_id = sk.id
+      LEFT JOIN products pr ON pr.id = sk.product_id
       WHERE pi.id = ? AND pi.purchase_id = ?
     `).get(purchaseItemId, input.purchaseId);
     if (!item) {
@@ -259,8 +259,6 @@ export function createPurchaseReturn(
 
     lines.push({
       purchase_item_id: purchaseItemId,
-      item_type: 'RESALE_PRODUCT',
-      product_id: item.product_id,
       sku_id: item.sku_id,
       uom_id: item.uom_id,
       item_name: item.item_name || 'Article',
@@ -360,11 +358,11 @@ export function createPurchaseReturn(
 
     const insertItem = db.prepare(`
       INSERT INTO purchase_return_items (
-        id, return_id, purchase_item_id, item_type, product_id, sku_id, uom_id,
+        id, return_id, purchase_item_id, sku_id, uom_id,
         item_name, quantity_returned, unit_cost, subtotal_ht, tva_amount,
         other_tax_amount, tax_total, non_recoverable_tax_total, line_total_ttc,
         tax_breakdown_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const line of lines) {
@@ -372,8 +370,6 @@ export function createPurchaseReturn(
         crypto.randomUUID(),
         id,
         line.purchase_item_id,
-        line.item_type,
-        line.product_id,
         line.sku_id,
         line.uom_id,
         line.item_name,

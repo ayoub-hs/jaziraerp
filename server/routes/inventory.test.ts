@@ -36,8 +36,7 @@ describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01
       const resInfString = await request(app)
         .post('/api/inventory/adjust')
         .send({
-          item_type: 'PRODUCT',
-          item_id: 'rm-salt',
+          sku_id: 'rm-salt',
           quantity_delta: 'Infinity',
           reason: 'Corrupt adjustment test'
         });
@@ -48,8 +47,7 @@ describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01
       const resNegInf = await request(app)
         .post('/api/inventory/adjust')
         .send({
-          item_type: 'PRODUCT',
-          item_id: 'rm-salt',
+          sku_id: 'rm-salt',
           quantity_delta: -Infinity,
           reason: 'Negative infinity test'
         });
@@ -66,8 +64,7 @@ describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01
       const res = await request(app)
         .post('/api/inventory/adjust')
         .send({
-          item_type: 'PRODUCT',
-          item_id: 'rm-salt',
+          sku_id: 'rm-salt',
           quantity_delta: -5.5,
           reason: 'Spillage'
         });
@@ -86,7 +83,6 @@ describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01
       const createRes = await request(app)
         .post('/api/inventory/adjust')
         .send({
-          item_type: 'PRODUCT',
           sku_id: 'prod-soap-bar',
           quantity_delta: -2,
           reason: 'Broken bottle past midnight',

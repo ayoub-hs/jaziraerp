@@ -20,26 +20,6 @@ export interface Customer {
   credit_limit?: number | null;
 }
 
-export interface PackSize {
-  id: string;
-  product_id: string;
-  pack_label: string;
-  multiplier: number;
-  price_override?: number | null;
-  barcode?: string | null;
-}
-
-export interface ProductPackagingItem {
-  id: string;
-  product_id: string;
-  material_id: string;
-  quantity_per_unit: number;
-  material_name?: string;
-  material_category?: string;
-  material_unit?: string;
-  latest_purchase_cost?: number;
-}
-
 export type TaxKind =
   | 'VAT'
   | 'FODEC'
@@ -143,7 +123,6 @@ export interface TaxProductRow {
   purchase_tax_profile_id?: string | null;
   purchase_tax_profile_code?: string | null;
   purchase_tax_profile_label?: string | null;
-  family_name?: string;
 }
 
 
@@ -171,93 +150,6 @@ export interface SkuCatalogItem {
   packaging_role?: string | null;
   active: number;
   is_low_stock?: number;
-}
-
-export interface Product {
-  id: string;
-  family_id?: string | null;
-  family_name?: string;
-  category: string;
-  product_type?: 'MANUFACTURED' | 'RESALE';
-  type?: 'MANUFACTURED' | 'RESALE';
-  name: string;
-  size_label?: string | null;
-  size_volume?: number | null;
-  tax_profile_id?: string | null;
-  purchase_tax_profile_id?: string | null;
-  barcode?: string | null;
-  isbn?: string | null;
-  author?: string | null;
-  publisher?: string | null;
-  is_service?: number;
-  stock_quantity: number;
-  low_stock_threshold: number;
-  stock_policy?: StockPolicy;
-  cost_reference: number;
-  retail_price: number;
-  wholesale_price: number;
-  container_type_id?: string | null;
-  image_url?: string | null;
-  active: number;
-  is_low_stock?: number;
-  pack_sizes?: PackSize[];
-  packaging_items?: ProductPackagingItem[];
-}
-
-export interface ProductBundleItem {
-  id: string;
-  bundle_id: string;
-  product_id: string;
-  quantity: number;
-  product_name?: string;
-  size_label?: string | null;
-  barcode?: string | null;
-  isbn?: string | null;
-  retail_price?: number;
-  stock_quantity?: number;
-  is_service?: number;
-}
-
-export interface ProductBundle {
-  id: string;
-  name: string;
-  description?: string | null;
-  price: number;
-  calculated_total?: number;
-  active: number;
-  created_at: string;
-  items: ProductBundleItem[];
-}
-
-export interface ProductFamily {
-  id: string;
-  name: string;
-  category: string;
-  type: 'MANUFACTURED' | 'RESALE';
-  formulation_id?: string | null;
-  image_url?: string | null;
-  active: number;
-  products?: Product[];
-}
-
-export interface CartItem {
-  cart_item_id: string;
-  product_id?: string;
-  tax_profile_id?: string | null;
-  name: string;
-  size_label?: string | null;
-  barcode?: string | null;
-  unit_price: number;
-  quantity: number;
-  pack_multiplier: number;
-  pack_label?: string;
-  is_quick_add?: boolean;
-  selected_pack_size_id?: string;
-  discount_amount?: number;
-  container_type_id?: string | null;
-  container_capacity_liters?: number | null;
-  loan_container?: boolean;
-  price_overridden?: boolean;
 }
 
 export interface RegisterSession {
@@ -486,7 +378,6 @@ export interface ClientOrderItem {
   order_id: string;
   sku_id?: string;
   uom_id?: string | null;
-  product_id?: string;
   product_name?: string;
   size_label?: string | null;
   ordered_quantity: number;
@@ -695,9 +586,8 @@ export interface PurchaseReturnItem {
   id: string;
   return_id: string;
   purchase_item_id: string;
-  item_type: 'RAW_MATERIAL' | 'RESALE_PRODUCT';
-  material_id?: string | null;
-  product_id?: string | null;
+  sku_id: string;
+  uom_id?: string | null;
   item_name: string;
   quantity_returned: number;
   unit_cost: number;

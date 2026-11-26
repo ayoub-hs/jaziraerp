@@ -126,8 +126,8 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     `).run(purchaseId);
 
     db.prepare(`
-      INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
-      VALUES ('pi-1', ?, 'RESALE_PRODUCT', 'mat-solvent', 100, 6.500, 650.000)
+      INSERT INTO purchase_items (id, purchase_id, sku_id, quantity, unit_cost, total_cost)
+      VALUES ('pi-1', ?, 'mat-solvent', 100, 6.500, 650.000)
     `).run(purchaseId);
 
     recordStockMove(db, {
@@ -154,8 +154,8 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     `).run(purchaseId);
 
     db.prepare(`
-      INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
-      VALUES ('pi-2', ?, 'RESALE_PRODUCT', 'prod-gloves-m', 30, 8.500, 255.000)
+      INSERT INTO purchase_items (id, purchase_id, sku_id, quantity, unit_cost, total_cost)
+      VALUES ('pi-2', ?, 'prod-gloves-m', 30, 8.500, 255.000)
     `).run(purchaseId);
 
     recordStockMove(db, {
@@ -279,8 +279,8 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
 
     // Line 1: Raw Material
     db.prepare(`
-      INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
-      VALUES ('pi-m1', ?, 'RESALE_PRODUCT', 'mat-solvent', 20, 5.000, 100.000)
+      INSERT INTO purchase_items (id, purchase_id, sku_id, quantity, unit_cost, total_cost)
+      VALUES ('pi-m1', ?, 'mat-solvent', 20, 5.000, 100.000)
     `).run(purchaseId);
     recordStockMove(db, {
       skuId: 'mat-solvent', qtyBase: 20, unitCost: 5, moveType: 'PURCHASE',
@@ -290,8 +290,8 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
 
     // Line 2: Resale Product
     db.prepare(`
-      INSERT INTO purchase_items (id, purchase_id, item_type, sku_id, quantity, unit_cost, total_cost)
-      VALUES ('pi-m2', ?, 'RESALE_PRODUCT', 'prod-gloves-m', 10, 20.000, 200.000)
+      INSERT INTO purchase_items (id, purchase_id, sku_id, quantity, unit_cost, total_cost)
+      VALUES ('pi-m2', ?, 'prod-gloves-m', 10, 20.000, 200.000)
     `).run(purchaseId);
     recordStockMove(db, {
       skuId: 'prod-gloves-m',
@@ -364,7 +364,7 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     const poRes = await request(app).post('/api/purchases').send({
       supplier_id: supRes.body.id,
       payment_status: 'CREDIT',
-      items: [{ item_type: 'RESALE_PRODUCT', sku_id: 'mat-detail', quantity: 20, unit_cost: 5.000 }]
+      items: [{ sku_id: 'mat-detail', quantity: 20, unit_cost: 5.000 }]
     });
     expect(poRes.status).toBe(201);
 
@@ -400,7 +400,7 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     const res = await request(app).post('/api/purchases').send({
       supplier_id: 'sup-tax-vat',
       payment_status: 'CREDIT',
-      items: [{ item_type: 'RESALE_PRODUCT', sku_id: 'mat-tax-vat', quantity: 2, unit_cost: 10.000 }]
+      items: [{ sku_id: 'mat-tax-vat', quantity: 2, unit_cost: 10.000 }]
     });
 
     expect(res.status).toBe(201);
@@ -452,7 +452,7 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     const res = await request(app).post('/api/purchases').send({
       supplier_id: 'sup-tax-fodec',
       payment_status: 'CREDIT',
-      items: [{ item_type: 'RESALE_PRODUCT', sku_id: 'prod-tax-fodec', quantity: 2, unit_cost: 10.000 }]
+      items: [{ sku_id: 'prod-tax-fodec', quantity: 2, unit_cost: 10.000 }]
     });
 
     expect(res.status).toBe(201);
@@ -494,7 +494,7 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     const res = await request(app).post('/api/purchases').send({
       supplier_id: 'sup-tax-timbre',
       payment_status: 'CREDIT',
-      items: [{ item_type: 'RESALE_PRODUCT', sku_id: 'mat-tax-timbre', quantity: 1, unit_cost: 10.000 }]
+      items: [{ sku_id: 'mat-tax-timbre', quantity: 1, unit_cost: 10.000 }]
     });
 
     expect(res.status).toBe(201);
@@ -552,8 +552,8 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
     `).run();
 
     const items = [
-      { item_type: 'RESALE_PRODUCT', sku_id: 'mat-pref', quantity: 2, unit_cost: 10.000 },
-      { item_type: 'RESALE_PRODUCT', sku_id: 'prod-pref', quantity: 2, unit_cost: 10.000 }
+      { sku_id: 'mat-pref', quantity: 2, unit_cost: 10.000 },
+      { sku_id: 'prod-pref', quantity: 2, unit_cost: 10.000 }
     ];
 
     // No header and no line override: supplier default for the material,
@@ -736,7 +736,6 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
       payment_status: 'CREDIT',
       items: [
         {
-          item_type: 'RESALE_PRODUCT',
           sku_id: 'mat-rs',
           quantity: 200,
           unit_cost: 13
@@ -834,7 +833,6 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
       payment_status: 'CREDIT',
       items: [
         {
-          item_type: 'RESALE_PRODUCT',
           sku_id: 'mat-rs',
           quantity: 200,
           unit_cost: 13

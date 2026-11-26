@@ -3,7 +3,6 @@ import { X, FileText, Printer, AlertCircle, AlertTriangle, RefreshCw } from 'luc
 import type { SaleSummary } from '../../types/index.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { calculateTaxBreakdown } from '../../utils/tax.js';
-import { calculateCartTotals } from '../../utils/cart.js';
 import { getShopInfo } from '../../services/shopInfo.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
@@ -72,25 +71,6 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
           let subtotalHT = Number(p.subtotal_ht) || 0;
           let tvaAmount = Number(p.tva_amount) || 0;
           let totalTTC = Number(p.total_ttc) || 0;
-
-          if ((!totalTTC || !subtotalHT) && Array.isArray(p.items) && p.items.length > 0) {
-            try {
-              const recomputed = calculateCartTotals(
-                p.items.map((it: any) => ({
-                  quantity: Number(it.quantity) || 0,
-                  unit_price: Number(it.unit_price) || 0,
-                  pack_multiplier: Number(it.pack_multiplier) || 1,
-                  discount_amount: Number(it.discount_amount) || 0
-                })) as any,
-                Number(p.total_discount) || 0
-              );
-              subtotalHT = recomputed.subtotalHT;
-              tvaAmount = recomputed.tvaAmount;
-              totalTTC = recomputed.totalTTC;
-            } catch {
-              // keep fallback values
-            }
-          }
 
           setSale({
             id: p.temp_client_id || id,

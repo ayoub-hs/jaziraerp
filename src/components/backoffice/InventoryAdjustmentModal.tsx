@@ -82,7 +82,6 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          item_type: 'PRODUCT',
           item_id: selectedItemId,
           quantity_delta: delta,
           reason: finalReason

@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { X, Printer } from 'lucide-react';
 import type { SaleSummary } from '../../types/index.js';
 import { formatMoney, formatDateTime, roundMoney } from '../../utils/formatters.js';
-import { calculateCartTotals } from '../../utils/cart.js';
 import { webUsbPrinter } from '../../services/hardware/webusb.js';
 import { webBluetoothPrinter } from '../../services/hardware/webbluetooth.js';
 import { nativeSppPrinter } from '../../services/hardware/nativeSpp.js';
@@ -64,24 +63,6 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
           let subtotalHT = Number(p.subtotal_ht) || 0;
           let tvaAmount = Number(p.tva_amount) || 0;
           let totalTTC = Number(p.total_ttc) || 0;
-          if ((!totalTTC || !subtotalHT) && Array.isArray(p.items) && p.items.length > 0) {
-            try {
-              const recomputed = calculateCartTotals(
-                p.items.map((it: any) => ({
-                  quantity: Number(it.quantity) || 0,
-                  unit_price: Number(it.unit_price) || 0,
-                  pack_multiplier: Number(it.pack_multiplier) || 1,
-                  discount_amount: Number(it.discount_amount) || 0
-                })) as any,
-                Number(p.total_discount) || 0
-              );
-              subtotalHT = recomputed.subtotalHT;
-              tvaAmount = recomputed.tvaAmount;
-              totalTTC = recomputed.totalTTC;
-            } catch {
-              // keep payload values on recompute failure
-            }
-          }
           setSale({
             id: p.temp_client_id || id,
             receipt_number: p.receipt_number || 'REC-OFFLINE-' + id.slice(5, 13).toUpperCase(),

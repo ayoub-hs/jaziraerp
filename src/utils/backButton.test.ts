@@ -178,7 +178,6 @@ describe('Step 4: Android Hardware Back Button Handling', () => {
 
     const modalFiles = [
       'src/components/shared/RefundModal.tsx',
-      'src/components/shared/FamilySizesModal.tsx',
       'src/components/shared/ReceiptPrintModal.tsx',
       'src/components/shared/InvoicePrintModal.tsx',
       'src/components/shared/DeliveryNotePrintModal.tsx',
@@ -186,7 +185,6 @@ describe('Step 4: Android Hardware Back Button Handling', () => {
       'src/components/backoffice/ContainerTransactionModal.tsx',
       'src/components/backoffice/CreateCustomerModal.tsx',
       'src/components/backoffice/InventoryAdjustmentModal.tsx',
-      'src/components/backoffice/BatchDetailModal.tsx',
       'src/components/backoffice/ConfirmDeleteModal.tsx',
       'src/components/backoffice/CreateContainerModal.tsx',
       'src/components/backoffice/CreateExpenseModal.tsx',

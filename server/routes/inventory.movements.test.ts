@@ -68,7 +68,7 @@ describe('Stock movement ledger and bounds (Phase 5)', () => {
     expect(purchase.status).toBe(201);
 
     const adjust = await request(app).post('/api/inventory/adjust').send({
-      item_type: 'PRODUCT', item_id: productId, quantity_delta: 2, reason: 'Count fix'
+      sku_id: productId, quantity_delta: 2, reason: 'Count fix'
     });
     expect(adjust.status).toBe(201);
 
@@ -117,13 +117,13 @@ describe('Stock movement ledger and bounds (Phase 5)', () => {
     const { productId, supplierId } = await seedCatalog();
 
     const futureAdjust = await request(app).post('/api/inventory/adjust').send({
-      item_type: 'PRODUCT', item_id: productId, quantity_delta: 1, reason: 'x', date: '2099-01-01T00:00:00.000Z'
+      sku_id: productId, quantity_delta: 1, reason: 'x', date: '2099-01-01T00:00:00.000Z'
     });
     expect(futureAdjust.status).toBe(400);
     expect(futureAdjust.body.error).toContain('futur');
 
     const invalidAdjust = await request(app).post('/api/inventory/adjust').send({
-      item_type: 'PRODUCT', item_id: productId, quantity_delta: 1, reason: 'x', date: 'not-a-date'
+      sku_id: productId, quantity_delta: 1, reason: 'x', date: 'not-a-date'
     });
     expect(invalidAdjust.status).toBe(400);
 
@@ -140,7 +140,7 @@ describe('Stock movement ledger and bounds (Phase 5)', () => {
   it('K-03 rejects an oversized manual adjustment', async () => {
     const { productId } = await seedCatalog();
     const res = await request(app).post('/api/inventory/adjust').send({
-      item_type: 'PRODUCT', item_id: productId, quantity_delta: 2_000_000, reason: 'typo'
+      sku_id: productId, quantity_delta: 2_000_000, reason: 'typo'
     });
     expect(res.status).toBe(400);
     expect(res.body.error).toContain('trop élevé');

@@ -126,8 +126,7 @@ describe('Fiscal lock matrix', () => {
     const adjust = await request(app)
       .post('/api/inventory/adjust')
       .send({
-        item_type: 'PRODUCT',
-        item_id: 'prod-lock',
+        sku_id: 'prod-lock',
         quantity_delta: -1,
         reason: 'Test verrou',
         date: today
@@ -189,8 +188,8 @@ describe('Fiscal lock matrix', () => {
     const db = getDb();
     const now = new Date().toISOString();
     db.prepare(`
-      INSERT INTO inventory_adjustments (id, date, item_type, product_id, quantity_delta, reason, created_at)
-      VALUES ('adj-lock', ?, 'PRODUCT', 'prod-lock', 1, 'Ancien ajustement', ?)
+      INSERT INTO inventory_adjustments (id, date, sku_id, quantity_delta, reason, created_at)
+      VALUES ('adj-lock', ?, 'prod-lock', 1, 'Ancien ajustement', ?)
     `).run(today, now);
 
     const res = await request(app).delete('/api/inventory/adjustments/adj-lock');

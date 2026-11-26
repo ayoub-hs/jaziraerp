@@ -225,7 +225,7 @@ export const ReportsTab: React.FC = () => {
       const productRows = (negativeStockData?.products || []).map((p: any) => [
         p.name,
         p.category,
-        p.family_name || '—',
+        p.product_name || '—',
         p.size_label || '—',
         Number(p.stock_quantity || 0).toFixed(3),
         Number(p.unit_cost || 0).toFixed(3),
@@ -244,7 +244,7 @@ export const ReportsTab: React.FC = () => {
       ]);
       exportToCsv(
         `negative_stock_${new Date().toISOString().slice(0, 10)}`,
-        ['Désignation', 'Catégorie', 'Famille / SKU', 'Unité', 'Stock Négatif', 'Coût Unitaire (DT)', 'Impact Valeur (DT)', 'Politique'],
+        ['Désignation', 'Catégorie', 'Produit / SKU', 'Unité', 'Stock Négatif', 'Coût Unitaire (DT)', 'Impact Valeur (DT)', 'Politique'],
         [...productRows, ...materialRows]
       );
     }
@@ -1310,8 +1310,8 @@ export const ReportsTab: React.FC = () => {
                     <tr key={`np-${p.id}`} className="hover:bg-surface-container-high/40 transition-colors">
                       <td className="py-2.5 px-3.5 font-bold text-on-surface">
                         {p.name} {p.size_label && `(${p.size_label})`}
-                        {p.family_name && p.family_name !== p.name && (
-                          <span className="block text-[10px] font-normal text-on-surface-variant">{p.family_name}</span>
+                        {p.product_name && p.product_name !== p.name && (
+                          <span className="block text-[10px] font-normal text-on-surface-variant">{p.product_name}</span>
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-on-surface-variant">{p.category}</td>

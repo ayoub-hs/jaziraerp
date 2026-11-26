@@ -9,7 +9,6 @@ import { useRequestKey } from '../../hooks/useRequestKey.js';
 interface PurchaseReturnItemLine {
   id: string;
   item_name: string;
-  item_type: 'RAW_MATERIAL' | 'RESALE_PRODUCT';
   quantity: number;
   unit_cost: number;
   line_total_ttc?: number | null;
@@ -264,7 +263,7 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
                         <td className="p-2.5 font-semibold text-on-surface">
                           {line.item_name}
                           <span className="ml-1.5 text-[10px] text-on-surface-variant font-normal">
-                            {line.item_type === 'RAW_MATERIAL' ? 'Matière' : 'Produit'}
+                            SKU
                           </span>
                         </td>
                         <td className="p-2.5 text-right font-mono">{line.quantity}</td>

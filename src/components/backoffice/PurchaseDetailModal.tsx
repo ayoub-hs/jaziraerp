@@ -9,9 +9,8 @@ import { PurchaseReturnPrintModal } from '../shared/PurchaseReturnPrintModal.js'
 
 interface PurchaseItem {
   id: string;
-  item_type: 'RAW_MATERIAL' | 'RESALE_PRODUCT';
-  material_id?: string | null;
-  product_id?: string | null;
+  sku_id: string;
+  uom_id?: string | null;
   item_name: string;
   item_category_or_size?: string | null;
   material_unit?: string | null;
@@ -413,7 +412,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                           </td>
                           <td className="py-2 px-3">
                             <span className="px-1.5 py-0.5 text-pos-badge font-bold rounded bg-surface-container-high text-on-surface-variant">
-                              {item.item_type === 'RAW_MATERIAL' ? 'Matière première' : 'Produit fini'}
+                              SKU
                             </span>
                           </td>
                           <td className="py-2 px-3 text-right font-mono font-semibold text-on-surface text-pos-body">

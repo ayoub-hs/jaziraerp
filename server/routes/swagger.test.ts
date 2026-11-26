@@ -7,7 +7,7 @@ describe('Swagger / OpenAPI Documentation & Security Headers', () => {
     expect(res.status).toBe(200);
     expect(res.body.openapi).toBe('3.0.3');
     expect(res.body.info.title).toContain('ERP & POS API');
-    expect(res.body.paths).toHaveProperty('/products');
+    expect(res.body.paths).toHaveProperty('/catalog-v2/products');
     expect(res.body.paths).toHaveProperty('/sales');
     expect(res.body.paths).toHaveProperty('/bundles');
   });

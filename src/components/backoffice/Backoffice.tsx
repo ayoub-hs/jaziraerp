@@ -11,7 +11,6 @@ import type {
 import { BackofficeNav } from './BackofficeNav.js';
 import { InventoryAdjustmentModal } from './InventoryAdjustmentModal.js';
 import { ManageCategoriesModal } from './ManageCategoriesModal.js';
-import { BatchDetailModal } from './BatchDetailModal.js';
 import { PreparationSlipModal } from './PreparationSlipModal.js';
 import { OrderConversionModal } from './OrderConversionModal.js';
 import { getShopInfo, subscribeShopInfo } from '../../services/shopInfo.js';
@@ -212,7 +211,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   // Modals & Wizards
 
   // History / Audit states (Section D)
-  const [batchDetailId, setBatchDetailId] = useState<string | null>(null);
   const [inventoryAdjustments, setInventoryAdjustments] = useState<any[]>([]);
   const [stockMovements, setStockMovements] = useState<any[]>([]);
 
@@ -434,11 +432,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
       {/* Batch Cost & Size Volume Backfill Modal */}
 
-      <BatchDetailModal
-        isOpen={Boolean(batchDetailId)}
-        onClose={() => setBatchDetailId(null)}
-        batchId={batchDetailId}
-      />
 
       {/* Preparation Slip Print Modal */}
       <PreparationSlipModal
