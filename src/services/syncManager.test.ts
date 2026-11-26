@@ -218,6 +218,23 @@ describe('SyncManager outbox', () => {
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
   });
 
+  it('mirrors an online sale into the local SKU/customer cache', async () => {
+    vi.spyOn(clientDb.skus, 'get').mockResolvedValue({ id: 'sku-1', track_stock: 1, stock_quantity: 10 } as any);
+    const skuUpdate = vi.spyOn(clientDb.skus, 'update').mockResolvedValue(1 as any);
+    vi.spyOn(clientDb.customers, 'get').mockResolvedValue({ id: 'cust-1', wallet_balance: 20, total_debt: 5 } as any);
+    const customerUpdate = vi.spyOn(clientDb.customers, 'update').mockResolvedValue(1 as any);
+
+    await syncMgr.recordCompletedSale({
+      customer_id: 'cust-1',
+      items: [{ sku_id: 'sku-1', quantity: 2, unit_price: 5 }],
+      wallet_paid: 3,
+      credit_amount: 7
+    });
+
+    expect(skuUpdate).toHaveBeenCalledWith('sku-1', { stock_quantity: 8 });
+    expect(customerUpdate).toHaveBeenCalledWith('cust-1', { wallet_balance: 17, total_debt: 12 });
+  });
+
   it('keeps the SKU/customer/tax mirrors, outbox and receipt counter', () => {
     const stores = clientDb.tables.map(table => table.name).sort();
     expect(stores).toEqual(['customers', 'pending_sync_queue', 'receipt_counter', 'skus', 'tax_catalog']);

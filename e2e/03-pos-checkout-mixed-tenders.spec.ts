@@ -7,7 +7,7 @@ test.describe('PosV2 checkout', () => {
   });
 
   test('adds a SKU, changes quantity, attaches a customer and completes a cash sale', async ({ page }) => {
-    const search = page.getByPlaceholder('Rechercher...');
+    const search = page.getByPlaceholder(/Rechercher/);
     await search.fill('Javel');
     const product = page.getByTestId('pos-product-card').first();
     await expect(product).toBeVisible();
@@ -30,7 +30,7 @@ test.describe('PosV2 checkout', () => {
     await expect(receipt).toBeVisible({ timeout: 15000 });
     await expect(receipt).toContainText(/REC-/);
     await expect(receipt.getByText('Vente enregistrée', { exact: true })).toBeVisible();
-    await receipt.getByRole('button', { name: 'Fermer' }).click();
+    await receipt.getByRole('button', { name: 'Fermer', exact: true }).click();
 
     await expect(page.getByText('Panier vide')).toBeVisible();
     await expect(page.getByTestId('pos-cart-line')).toHaveCount(0);
@@ -40,4 +40,17 @@ test.describe('PosV2 checkout', () => {
     await expect(page.getByText('Panier vide')).toBeVisible();
     await expect(page.getByTestId('pos-cart-line')).toHaveCount(0);
   });
+});
+
+test('uses reseller pricing for a reseller customer', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+
+  await page.getByPlaceholder(/Rechercher/).fill('Eau de Javel Désinfectante Concentrée');
+  await page.getByTestId('pos-product-card').first().click();
+  await page.getByLabel('Client').selectOption({ label: 'Grossiste Ben Salem & Frères' });
+
+  const line = page.getByTestId('pos-cart-line').first();
+  await expect(line).toContainText('Revendeur');
+  await expect(line).toContainText('4.165 DT');
 });

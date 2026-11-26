@@ -56,7 +56,7 @@ test.describe('PosV2 offline queue & customer wallet', () => {
     await page.goto('/');
     await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
 
-    await page.getByPlaceholder('Rechercher...').fill('Savon Liquide Mains Aloe');
+    await page.getByPlaceholder(/Rechercher/).fill('Savon Liquide Mains Aloe');
     await page.getByTestId('pos-product-card').first().click();
     await expect(page.getByTestId('pos-cart-line').first()).toBeVisible();
 

@@ -25,6 +25,6 @@ test.describe('Cashier authentication & PosV2 boot', () => {
     await page.goto('/');
     await expect(page.getByText('Caisse v2')).toBeVisible();
     await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
-    await expect(page.getByPlaceholder('Rechercher...')).toBeVisible();
+    await expect(page.getByPlaceholder(/Rechercher/)).toBeVisible();
   });
 });

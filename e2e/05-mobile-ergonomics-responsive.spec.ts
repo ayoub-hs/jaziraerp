@@ -23,11 +23,20 @@ test.describe('Mobile PosV2 ergonomics', () => {
     expect(productBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
     await product.click();
+    await page.getByRole('button', { name: /Panier \(/ }).click();
+    await expect(page.getByRole('button', { name: 'Fermer le panier' })).toBeVisible();
     const cartLine = page.getByTestId('pos-cart-line').first();
     await expect(cartLine).toBeVisible();
     await noHorizontalScroll();
 
+    for (const label of [/Augmenter/, /Diminuer/, /Retirer/]) {
+      const box = await cartLine.getByRole('button', { name: label }).boundingBox();
+      expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+
     const checkout = page.getByRole('button', { name: 'Encaisser' });
+    await expect(checkout).toBeInViewport();
     const checkoutBox = await checkout.boundingBox();
     expect(checkoutBox?.height ?? 0).toBeGreaterThanOrEqual(44);
   });

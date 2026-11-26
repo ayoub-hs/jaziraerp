@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CreditCard, Minus, Package, Plus, Search, ShoppingCart, Trash2, WifiOff, X } from 'lucide-react';
+import { AlertCircle, CreditCard, Minus, Package, Plus, Printer, Search, ShoppingCart, Trash2, WifiOff, X } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
 import { getDeviceId, reserveReceiptNumber, rememberReceiptNumber } from '../../services/deviceIdentity.js';
 import { syncManager, type OfflineSaleInput, type SyncState } from '../../services/syncManager.js';
 import { newRequestId } from '../../services/idempotency.js';
 import type { LocalCustomer, LocalSku, LocalTaxCatalog } from '../../db/clientDb.js';
 import { buildOfflineTaxSnapshot } from '../../services/offlineTax.js';
+import { resolvePrice } from '../../../shared/pricing.js';
+import { ReceiptPrintModal } from '../shared/ReceiptPrintModal.js';
 
 interface V2Sku {
   id: string;
@@ -38,6 +40,25 @@ interface CartLine {
   sku: V2Sku;
   productName: string;
   qty: number;
+  unitPrice: number;
+  priceSource: 'RETAIL' | 'WHOLESALE' | 'RESELLER' | 'RETAIL_UOM_OVERRIDE' | 'WHOLESALE_UOM_OVERRIDE';
+}
+
+const PRICE_SOURCE_LABELS: Record<CartLine['priceSource'], string> = {
+  RETAIL: 'Détail',
+  WHOLESALE: 'Gros',
+  RESELLER: 'Revendeur',
+  RETAIL_UOM_OVERRIDE: 'Prix spéc.',
+  WHOLESALE_UOM_OVERRIDE: 'Prix spéc.'
+};
+
+function priceLine(line: Omit<CartLine, 'unitPrice' | 'priceSource'>, customer: LocalCustomer | null): CartLine {
+  const resolved = resolvePrice({
+    sku: line.sku,
+    customerType: customer?.type,
+    resellerDiscountPercent: customer?.reseller_discount_percent
+  });
+  return { ...line, unitPrice: resolved.unitPrice, priceSource: resolved.source };
 }
 
 function normalizeProductModels(input: unknown): V2Product[] {
@@ -119,6 +140,9 @@ export const PosV2: React.FC = () => {
   const [card, setCard] = useState('');
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [receipt, setReceipt] = useState<any | null>(null);
+  const [printReceiptId, setPrintReceiptId] = useState<string | null>(null);
+  const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const searchRef = React.useRef<HTMLInputElement>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [sessionLabel, setSessionLabel] = useState<string | null>(null);
   const [isOpeningSession, setIsOpeningSession] = useState(false);
@@ -137,6 +161,10 @@ export const PosV2: React.FC = () => {
     setPendingSync(pending);
     setReviewSync(review);
   }), []);
+
+  useEffect(() => {
+    searchRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -230,7 +258,7 @@ export const PosV2: React.FC = () => {
       );
   }), [products, search]);
 
-  const total = cart.reduce((sum, line) => sum + line.sku.retail_price * line.qty, 0);
+  const total = cart.reduce((sum, line) => sum + line.unitPrice * line.qty, 0);
   const selectedCustomer = customers.find(customer => customer.id === customerId) || null;
   const tendered = (Number(cash) || 0) + (Number(card) || 0) + (Number(wallet) || 0) + (Number(credit) || 0);
 
@@ -238,9 +266,40 @@ export const PosV2: React.FC = () => {
     setCart(prev => {
       const existing = prev.find(line => line.sku.id === sku.id);
       if (existing) return prev.map(line => line.sku.id === sku.id ? { ...line, qty: line.qty + 1 } : line);
-      return [...prev, { sku, productName, qty: 1 }];
+      return [...prev, priceLine({ sku, productName, qty: 1 }, selectedCustomer)];
     });
     setPicker(null);
+    setSearch('');
+    setTimeout(() => searchRef.current?.focus(), 20);
+  };
+
+  const changeCustomer = (id: string) => {
+    setCustomerId(id);
+    const customer = customers.find(row => row.id === id) || null;
+    setCart(prev => prev.map(line => priceLine(line, customer)));
+    setWallet('');
+    setCredit('');
+  };
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'Enter') return;
+    const term = search.trim().toLowerCase();
+    if (!term) return;
+    const rows = products.flatMap(product =>
+      (Array.isArray(product.skus) ? product.skus : [])
+        .filter(sku => sku.active !== 0 && sku.is_sellable !== 0)
+        .map(sku => ({ product, sku }))
+    );
+    const exact = rows.find(({ sku }) =>
+      sku.code.toLowerCase() === term
+      || (sku.barcodes || []).some(barcode => barcode.barcode.toLowerCase() === term)
+    );
+    const onlyMatch = rows.length === 1 ? rows[0] : null;
+    const target = exact || onlyMatch;
+    if (target) {
+      event.preventDefault();
+      addSku(target.sku, target.product.name);
+    }
   };
 
   const handleProductClick = (product: V2Product) => {
@@ -294,6 +353,10 @@ export const PosV2: React.FC = () => {
   const checkout = async () => {
     setError(null);
     if (cart.length === 0) return;
+    if (!sessionId) {
+      setError('La caisse est fermée. Ouvrez une session avant d’encaisser.');
+      return;
+    }
     if (tendered + 0.001 < total) {
       setError('Le règlement est inférieur au total.');
       return;
@@ -320,7 +383,7 @@ export const PosV2: React.FC = () => {
         items: cart.map(line => ({
           sku_id: line.sku.id,
           quantity: line.qty,
-          unit_price: line.sku.retail_price,
+          unit_price: line.unitPrice,
           description: line.productName,
           product_name_snapshot: line.productName,
           size_label_snapshot: line.sku.variant_label || null,
@@ -374,6 +437,7 @@ export const PosV2: React.FC = () => {
         setCard('');
         setWallet('');
         setCredit('');
+        setMobileCartOpen(false);
         setNotice(`Vente ${receiptNumber} enregistrée hors-ligne.`);
       };
 
@@ -418,6 +482,7 @@ export const PosV2: React.FC = () => {
         throw new Error(data.error || 'Échec du paiement.');
       }
       rememberReceiptNumber(data.receipt_number);
+      await syncManager.recordCompletedSale(salePayload).catch(() => {});
       applySoldQuantities(salePayload.items);
       setOffline(false);
       setReceipt(data);
@@ -426,6 +491,7 @@ export const PosV2: React.FC = () => {
       setCard('');
       setWallet('');
       setCredit('');
+      setMobileCartOpen(false);
       setNotice(`Vente ${data.receipt_number} enregistrée.`);
     } catch (err: any) {
       setError(err.message || 'Échec du paiement.');
@@ -435,27 +501,29 @@ export const PosV2: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-surface text-on-surface flex flex-col">
-      <header className="bg-surface-container-low border-b border-surface-container-highest/60 px-4 py-3 flex items-center justify-between gap-3">
+    <div className="h-dvh bg-surface text-on-surface flex flex-col overflow-hidden">
+      <header className="shrink-0 bg-surface-container-low border-b border-surface-container-highest/60 px-3 sm:px-4 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
         <div className="flex items-center gap-2">
           <div className="w-8 h-8 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center font-black">V2</div>
           <div>
-            <div className="font-headline font-bold text-sm">Caisse v2</div>
-            <div className="text-[11px] text-on-surface-variant">Produits → SKU</div>
+            <div className="font-headline font-bold text-sm whitespace-nowrap">Caisse v2</div>
+            <div className="hidden sm:block text-[11px] text-on-surface-variant">Produits → SKU</div>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-1 min-w-0 sm:flex-none items-center justify-end gap-1.5 sm:gap-2">
+          <div className="relative flex-1 min-w-0 sm:flex-none">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
             <input
+              ref={searchRef}
               value={search}
               onChange={event => setSearch(event.target.value)}
-              placeholder="Rechercher..."
-              className="pl-9 pr-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 text-xs w-64"
+              onKeyDown={handleSearchKeyDown}
+              placeholder="Rechercher ou scanner..."
+              className="pl-9 pr-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 text-xs w-full sm:w-64"
             />
           </div>
           {sessionId ? (
-            <span className="text-[11px] font-mono text-on-surface-variant">Session {sessionLabel || sessionId.slice(-6)}</span>
+            <span className="hidden sm:inline max-w-[180px] truncate text-[11px] font-mono text-on-surface-variant">Session {sessionLabel || sessionId.slice(-6)}</span>
           ) : (
             <button
               type="button"
@@ -471,12 +539,12 @@ export const PosV2: React.FC = () => {
               <WifiOff className="w-3 h-3" /> Hors-ligne{pendingSync > 0 ? ` · ${pendingSync}` : ''}{reviewSync > 0 ? ` · ${reviewSync} à revoir` : ''}
             </span>
           )}
-          <a href="/backoffice/catalog" className="text-xs font-bold text-primary hover:underline">Catalogue</a>
+          <a href="/backoffice/catalog" className="hidden sm:inline text-xs font-bold text-primary hover:underline">Catalogue</a>
         </div>
       </header>
 
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_360px] min-h-0">
-        <main className="p-4 overflow-y-auto">
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-[1fr_360px] min-h-0 lg:overflow-hidden">
+        <main className="min-h-0 p-4 pb-24 lg:pb-4 overflow-y-auto">
           {error && (
             <div className="mb-3 p-3 rounded-xl bg-error-container/20 border border-error/30 text-error text-xs flex items-center gap-2">
               <AlertCircle className="w-4 h-4" /> {error}
@@ -500,7 +568,7 @@ export const PosV2: React.FC = () => {
                   className="text-left bg-surface-container border border-surface-container-highest/70 hover:border-primary/50 rounded-xl p-3 min-h-[120px] flex flex-col"
                 >
                   <div className="flex items-center justify-between text-[11px] text-on-surface-variant">
-                    <span>{product.item_type}</span>
+                    <span>{product.item_type === 'SIMPLE' ? 'Article' : product.item_type === 'VARIABLE' ? 'Variable' : product.item_type === 'SERVICE' ? 'Service' : product.item_type === 'BUNDLE' ? 'Pack' : product.item_type}</span>
                     <span>{stock > 0 ? stock : allServices ? 'Service' : 'Rupture'}</span>
                   </div>
                   <div className="font-bold text-sm mt-2 leading-snug flex-1">{product.name}</div>
@@ -522,10 +590,15 @@ export const PosV2: React.FC = () => {
           </div>
         </main>
 
-        <aside className="bg-surface-container-low border-t lg:border-t-0 lg:border-l border-surface-container-highest/60 p-4 flex flex-col min-h-0">
-          <div className="flex items-center gap-2 mb-3">
-            <ShoppingCart className="w-4 h-4 text-primary" />
-            <h2 className="font-bold text-sm">Panier ({cart.length})</h2>
+        <aside className={`bg-surface-container-low border-t lg:border-t-0 lg:border-l border-surface-container-highest/60 p-4 flex-col min-h-0 overflow-hidden ${mobileCartOpen ? 'flex fixed inset-x-0 bottom-0 z-40 max-h-[calc(100dvh-1rem)] rounded-t-2xl shadow-2xl' : 'hidden'} lg:static lg:flex lg:max-h-none lg:rounded-none lg:shadow-none`}>
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <ShoppingCart className="w-4 h-4 text-primary" />
+              <h2 className="font-bold text-sm">Panier ({cart.reduce((sum, line) => sum + line.qty, 0)})</h2>
+            </div>
+            <button type="button" onClick={() => setMobileCartOpen(false)} aria-label="Fermer le panier" className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-surface-container-high text-on-surface-variant">
+              <X className="w-5 h-5" />
+            </button>
           </div>
           <div className="flex-1 overflow-y-auto space-y-2">
             {cart.map(line => (
@@ -533,19 +606,27 @@ export const PosV2: React.FC = () => {
                 <div className="flex justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-bold truncate">{line.sku.name}</div>
-                    <div className="text-on-surface-variant font-mono text-[11px]">{line.sku.code} · {line.sku.variant_label || line.sku.base_uom}</div>
+                    <div className="text-on-surface-variant font-mono text-[11px] flex items-center gap-1.5 flex-wrap">
+                      <span>{line.sku.code} · {line.sku.variant_label || line.sku.base_uom}</span>
+                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                        line.priceSource === 'RETAIL'
+                          ? 'bg-surface-container-high text-on-surface-variant border-surface-container-highest'
+                          : 'bg-primary/10 text-primary border-primary/30'
+                      }`}>{PRICE_SOURCE_LABELS[line.priceSource]}{line.priceSource === 'RESELLER' && selectedCustomer?.reseller_discount_percent ? ` -${selectedCustomer.reseller_discount_percent}%` : ''}</span>
+                      <span>{formatMoney(line.unitPrice)} / {line.sku.base_uom}</span>
+                    </div>
                   </div>
-                  <button type="button" aria-label={`Retirer ${line.sku.name}`} onClick={() => changeQty(line.sku.id, -line.qty)} className="text-on-surface-variant hover:text-error">
+                  <button type="button" aria-label={`Retirer ${line.sku.name}`} onClick={() => changeQty(line.sku.id, -line.qty)} className="min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 flex items-center justify-center text-on-surface-variant hover:text-error">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
                 <div className="flex items-center justify-between mt-2">
                   <div className="flex items-center gap-1">
-                    <button type="button" aria-label={`Diminuer ${line.sku.name}`} onClick={() => changeQty(line.sku.id, -1)} className="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center"><Minus className="w-3 h-3" /></button>
+                    <button type="button" aria-label={`Diminuer ${line.sku.name}`} onClick={() => changeQty(line.sku.id, -1)} className="w-11 h-11 lg:w-7 lg:h-7 rounded-lg bg-surface-container-high flex items-center justify-center"><Minus className="w-3 h-3" /></button>
                     <span className="w-7 text-center font-mono">{line.qty}</span>
-                    <button type="button" aria-label={`Augmenter ${line.sku.name}`} onClick={() => changeQty(line.sku.id, 1)} className="w-7 h-7 rounded-lg bg-surface-container-high flex items-center justify-center"><Plus className="w-3 h-3" /></button>
+                    <button type="button" aria-label={`Augmenter ${line.sku.name}`} onClick={() => changeQty(line.sku.id, 1)} className="w-11 h-11 lg:w-7 lg:h-7 rounded-lg bg-surface-container-high flex items-center justify-center"><Plus className="w-3 h-3" /></button>
                   </div>
-                  <span className="font-mono font-bold">{formatMoney(line.sku.retail_price * line.qty)}</span>
+                  <span className="font-mono font-bold">{formatMoney(line.unitPrice * line.qty)}</span>
                 </div>
               </div>
             ))}
@@ -557,11 +638,7 @@ export const PosV2: React.FC = () => {
               <span className="text-on-surface-variant">Client</span>
               <select
                 value={customerId}
-                onChange={event => {
-                  setCustomerId(event.target.value);
-                  setWallet('');
-                  setCredit('');
-                }}
+                onChange={event => changeCustomer(event.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60"
               >
                 <option value="">Client passager</option>
@@ -601,7 +678,7 @@ export const PosV2: React.FC = () => {
             </div>
             <button
               type="button"
-              disabled={isCheckingOut || cart.length === 0}
+              disabled={isCheckingOut || cart.length === 0 || !sessionId}
               onClick={() => void checkout()}
               className="w-full min-h-[48px] rounded-xl bg-primary-container text-on-primary-container font-bold disabled:opacity-40 flex items-center justify-center gap-2"
             >
@@ -610,6 +687,21 @@ export const PosV2: React.FC = () => {
             </button>
           </div>
         </aside>
+      </div>
+
+      <div className="lg:hidden fixed inset-x-0 bottom-0 z-30 border-t border-surface-container-highest/60 bg-surface-container-low px-3 py-2 flex items-center gap-3">
+        <div className="flex flex-col min-w-0">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">Total</span>
+          <span className="font-mono font-black text-primary text-lg leading-none">{formatMoney(total)}</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileCartOpen(true)}
+          className="flex-1 min-h-[48px] rounded-xl bg-primary-container text-on-primary-container font-bold flex items-center justify-center gap-2"
+        >
+          <ShoppingCart className="w-4 h-4" />
+          Panier ({cart.reduce((sum, line) => sum + line.qty, 0)})
+        </button>
       </div>
 
       {picker && (
@@ -654,7 +746,7 @@ export const PosV2: React.FC = () => {
           <div className="w-full max-w-sm rounded-2xl bg-surface-container border border-surface-container-highest/60 p-5 text-xs space-y-3">
             <div className="flex justify-between items-center">
               <h3 className="font-bold text-base">{receipt.offline ? 'Vente enregistrée hors-ligne' : 'Vente enregistrée'}</h3>
-              <button type="button" onClick={() => setReceipt(null)} className="text-on-surface-variant"><X className="w-4 h-4" /></button>
+              <button type="button" onClick={() => setReceipt(null)} aria-label="Fermer le ticket" className="text-on-surface-variant"><X className="w-4 h-4" /></button>
             </div>
             <div className="font-mono">{receipt.receipt_number}</div>
             {Number(receipt.subtotal_ht) > 0 && (
@@ -665,10 +757,23 @@ export const PosV2: React.FC = () => {
             )}
             <div className="flex justify-between font-bold text-base"><span>Total</span><span>{formatMoney(receipt.total_ttc)}</span></div>
             {receipt.change_given > 0 && <div className="flex justify-between"><span>Rendu</span><span>{formatMoney(receipt.change_given)}</span></div>}
+            <button
+              type="button"
+              onClick={() => setPrintReceiptId(receipt.id || receipt.sale_id || receipt.receipt_number)}
+              className="w-full min-h-[44px] py-2 rounded-xl bg-surface-container-high border border-surface-container-highest/60 text-on-surface font-bold flex items-center justify-center gap-2"
+            >
+              <Printer className="w-4 h-4" /> Imprimer le ticket
+            </button>
             <button type="button" onClick={() => setReceipt(null)} className="w-full py-2 rounded-xl bg-primary-container text-on-primary-container font-bold">Fermer</button>
           </div>
         </div>
       )}
+
+      <ReceiptPrintModal
+        isOpen={Boolean(printReceiptId)}
+        onClose={() => setPrintReceiptId(null)}
+        saleId={printReceiptId}
+      />
     </div>
   );
 };

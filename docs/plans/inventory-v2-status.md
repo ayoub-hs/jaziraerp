@@ -4,6 +4,19 @@ Branch: `inventory-v2`
 Baseline: `pre-inventory-v2`  
 Strategy: true B (big-bang schema replacement; no legacy facades)
 
+## PosV2 audit (2026-11-26)
+
+Full audit: `docs/audit-2026-11-26-pos/00_SUMMARY.md`.
+
+Fixed during the audit: desktop viewport layout, mobile cart drawer/header,
+44px mobile touch targets, reseller/wholesale pricing, local stock/wallet
+mirror after online sales, session-required checkout, exact barcode Enter and
+receipt printing.
+
+Still missing vs v1: cheque/traite/transfer/split tenders, pack/UoM sales,
+refunds, session close/blind count/cash movements, opening cash, cashier
+attribution, held carts, discounts/price override, scanner/camera/hardware.
+
 ## Live deployment note (2026-11-26)
 
 The v2 branch now serves a **fresh v2 database** at `data/erp.sqlite`
@@ -136,7 +149,7 @@ Still legacy:
 ## Full-suite gate
 
 **GREEN.** Latest full run after the SKU-native offline queue:
-**1266 passed / 1266 tests; 430 passed / 430 suites, 0 failed files**.
+**1267 passed / 1267 tests; 432 passed / 432 suites, 0 failed files**.
 Tag: `inventory-v2-green`.
 
 No test is skipped or disabled. The total dropped from 1478 because tests were
@@ -158,16 +171,16 @@ What moved to v2 for this gate:
 ## Playwright E2E gate
 
 **GREEN.** `npm run test:e2e` after rewriting the specs against PosV2 and
-BackofficeApp: **14 passed / 14 tests, 0 failed** in 43.2s (desktop Chrome plus
-two mobile projects).
+BackofficeApp: **15 passed / 15 tests, 0 failed** in 29.5s (desktop Chrome plus
+two mobile projects), including reseller pricing.
 
 - The suite uses the dedicated seeded DB on port 3002 and Vite on 5176.
 - Coverage: auth roles and wrong PIN, blind open-session payload, PosV2 cart
-  quantity/customer/cash checkout and reload, all back-office tabs and deep
-  links, settings section URL, 384px responsive/touch targets, offline sale
-  queue with frozen tax snapshot and reconnect sync, customer wallet payment,
-  sale/invoice/BL/avoir lifecycle, SKU purchase return/AVF, TEJ filing and
-  cashier read restrictions.
+  quantity/customer/cash checkout and reload, reseller price resolution, all
+  back-office tabs and deep links, settings section URL, 384px responsive/touch
+  targets, offline sale queue with frozen tax snapshot and reconnect sync,
+  customer wallet payment, sale/invoice/BL/avoir lifecycle, SKU purchase
+  return/AVF, TEJ filing and cashier read restrictions.
 - No test is skipped; all fixtures are asserted to exist.
 
 ## Post-green cleanup completed
@@ -191,7 +204,7 @@ two mobile projects).
 - Removed the legacy POS entry tree: `App.tsx`, `DesktopPos`, `MobileRegister`, `src/components/pos/*`, `src/components/shared/checkout/*`, `CheckoutModal`, `src/hooks/pos/*`, `posCatalog`, and the old POS-only shared modals. Root `/` is `PosV2`; `/backoffice` is `BackofficeApp`.
 - Renamed accounting response keys to `materials_valuation` / `materials_count` (no `raw_materials_*` compatibility keys).
 - `tests/invariants.ts` is now a v2 ledger/BOM randomized harness; `npm run test:invariants` passes 5 seeds × 120 steps.
-- Test count dropped from 1478 to the current 1266 because tests for deleted legacy screens/entry points were removed with those features and twenty regression tests were added for the SKU-native offline queue; no remaining test is skipped or disabled.
+- Test count dropped from 1478 to the current 1267 because tests for deleted legacy screens/entry points were removed with those features and twenty-one regression tests were added for the SKU-native offline queue; no remaining test is skipped or disabled.
 
 ## Final offline and legacy-model cleanup
 

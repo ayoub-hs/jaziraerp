@@ -547,6 +547,38 @@ export class SyncManager {
     return tempClientId;
   }
 
+  /**
+   * Mirrors a sale that was accepted online into the local mirror. Without
+   * this, a later offline sale would price/stock from the pre-sale cache.
+   */
+  public async recordCompletedSale(payload: OfflineSaleInput): Promise<void> {
+    await this.runLocalTransaction(async () => {
+      const quantities = new Map<string, number>();
+      for (const item of payload.items || []) {
+        if (!item?.sku_id) continue;
+        quantities.set(item.sku_id, (quantities.get(item.sku_id) || 0) + (Number(item.quantity) || 0));
+      }
+      for (const [skuId, quantity] of quantities) {
+        const sku = await clientDb.skus.get(skuId);
+        if (!sku || sku.track_stock !== 1) continue;
+        await clientDb.skus.update(skuId, {
+          stock_quantity: roundMoney((Number(sku.stock_quantity) || 0) - quantity)
+        });
+      }
+      const walletPaid = roundMoney(Number(payload.wallet_paid) || 0);
+      const creditAmount = roundMoney(Number(payload.credit_amount) || 0);
+      if (payload.customer_id && (walletPaid > 0 || creditAmount > 0)) {
+        const customer = await clientDb.customers.get(payload.customer_id);
+        if (customer) {
+          await clientDb.customers.update(payload.customer_id, {
+            wallet_balance: roundMoney((Number(customer.wallet_balance) || 0) - walletPaid),
+            total_debt: roundMoney((Number(customer.total_debt) || 0) + creditAmount)
+          });
+        }
+      }
+    });
+  }
+
   /** Restores the optimistic stock/wallet/debt of a sale removed from review. */
   public async restoreQueuedSale(payload: any): Promise<void> {
     if (!payload) return;
