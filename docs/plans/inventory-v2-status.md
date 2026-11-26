@@ -4,6 +4,27 @@ Branch: `inventory-v2`
 Baseline: `pre-inventory-v2`  
 Strategy: true B (big-bang schema replacement; no legacy facades)
 
+## Live deployment note (2026-11-26)
+
+The production database at `data/erp.sqlite` is still the pre-v2 schema
+(47 products, 36 sales, 8 customers, 8 purchases). Deploying this branch over
+it is not supported: the first request fails with
+`SqliteError: no such column: pm.category_id`, and Strategy B was explicitly a
+greenfield destructive replacement.
+
+Current operational state:
+
+- A full backup was written to `backups/pre-v2-live-20261126.sqlite`.
+- `jazira-erp.service` is running the `pre-inventory-v2` worktree at
+  `/home/admin/VibeCoding/JaziraERP-legacy` against the live DB so the shop
+  stays usable. The local `package.json` `start` script points at that worktree
+  temporarily and must not be committed.
+- `/api/catalog-v2/bootstrap` is therefore still 404 and the frontend served is
+  the pre-v2 build `index-BBh7l76k.js`.
+- A dedicated, non-destructive data migration from the old catalogue/sales
+  schema to Products → SKUs is required before this branch can serve the live
+  database. Do not reset or reseed the live DB.
+
 ## Confirmed decisions
 
 - Absolute-balance stock sync; pruned change tables.
