@@ -4,7 +4,7 @@ import { formatMoney } from '../../utils/formatters.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { syncManager } from '../../services/syncManager.js';
-import { printZReportThermal } from '../../services/hardware/zReportPrinter.js';
+import { ZReportPrintModal } from '../shared/ZReportPrintModal.js';
 import type { PosCounter, PosSession } from './posTypes.js';
 
 interface PosRegisterModalProps {
@@ -32,6 +32,7 @@ interface CloseResult {
   payments?: any;
   movements?: any[];
   external_backup?: { status: string };
+  provisional?: boolean;
 }
 
 export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
@@ -55,7 +56,7 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [closeResult, setCloseResult] = useState<CloseResult | null>(null);
-  const [printing, setPrinting] = useState(false);
+  const [zReportOpen, setZReportOpen] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -68,6 +69,7 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
     setError(null);
     setNotice(null);
     setCloseResult(null);
+    setZReportOpen(false);
     // Initialise once per opening; refreshing counters/session must not wipe a
     // cash movement notice or the counted-cash form while the blind close runs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -168,7 +170,8 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
           opened_at: session.opened_at,
           opening_cash: session.opening_cash,
           counted_cash: counted,
-          notes: closeNotes
+          notes: closeNotes,
+          provisional: true
         });
         setNotice('Clôture enregistrée hors-ligne. Le Z officiel sera produit après synchronisation.');
         onSessionChanged(null);
@@ -206,33 +209,9 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
     }
   };
 
-  const printZ = async () => {
+  const openZReport = () => {
     if (!closeResult) return;
-    setPrinting(true);
-    try {
-      const audit = closeResult.audit_breakdown || {};
-      const result = await printZReportThermal({
-        session_number: closeResult.session_number || '-',
-        counter_name: closeResult.counter_name || '-',
-        opened_at: closeResult.opened_at || new Date().toISOString(),
-        closed_at: closeResult.closed_at || new Date().toISOString(),
-        opening_cash: Number(closeResult.opening_cash) || 0,
-        cash_sales: Number(audit.cash_sales) || 0,
-        cash_refunds: Number(audit.cash_refunds) || 0,
-        cash_in: Number(audit.cash_in) || 0,
-        cash_out: Number(audit.cash_out) || 0,
-        expected_cash: Number(closeResult.expected_cash) || 0,
-        closing_cash_counted: Number(closeResult.counted_cash) || 0,
-        variance: Number(closeResult.difference) || 0,
-        tax_summary: closeResult.tax_summary,
-        payments: closeResult.payments,
-        movements: closeResult.movements,
-        notes: closeResult.notes
-      });
-      setNotice(result.success ? 'Rapport Z envoyé à l’imprimante.' : (result.error || 'Impression indisponible.'));
-    } finally {
-      setPrinting(false);
-    }
+    setZReportOpen(true);
   };
 
   return (
@@ -395,14 +374,20 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
                   )}
                 </div>
               )}
-              <button type="button" onClick={() => void printZ()} disabled={printing} className="w-full min-h-[48px] rounded-xl bg-primary-container text-on-primary-container font-black flex items-center justify-center gap-2 disabled:opacity-50">
-                <Printer className="w-4 h-4" /> {printing ? 'Impression…' : 'Imprimer le rapport Z'}
+              <button type="button" onClick={openZReport} className="w-full min-h-[48px] rounded-xl bg-primary-container text-on-primary-container font-black flex items-center justify-center gap-2 disabled:opacity-50">
+                <Printer className="w-4 h-4" /> Voir / imprimer le rapport Z
               </button>
               <button type="button" onClick={() => { setCloseResult(null); onClose(); }} className="w-full min-h-[44px] rounded-xl bg-surface-container-high font-bold">Fermer</button>
             </section>
           )}
         </div>
       </div>
+      <ZReportPrintModal
+        isOpen={zReportOpen && Boolean(closeResult)}
+        onClose={() => setZReportOpen(false)}
+        sessionData={closeResult}
+        provisional={Boolean(closeResult?.provisional)}
+      />
     </div>
   );
 };

@@ -253,6 +253,11 @@ html, body {
     color: #000000 !important;
   }
 
+  .printable-z-report.z-report-80 {
+    width: 80mm !important;
+    max-width: 80mm !important;
+  }
+
   /* Barcode Label Sheets */
   .printable-barcode {
     display: block !important;

@@ -42,6 +42,7 @@ export interface ShopInfo {
   enabled_modules?: string;
   enabled_payment_methods?: string;
   pos_price_approval_enabled?: string;
+  printer_width?: string;
 }
 
 const STORAGE_KEY = 'aljazira_shop_info';
@@ -83,7 +84,8 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   fiscal_origin_mode: 'LEGACY',
   enabled_modules: '',
   enabled_payment_methods: JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS),
-  pos_price_approval_enabled: '0'
+  pos_price_approval_enabled: '0',
+  printer_width: '58'
 };
 
 const shopInfoListeners = new Set<(info: ShopInfo) => void>();
@@ -141,7 +143,8 @@ export function getShopInfo(): ShopInfo {
           fiscal_origin_mode: parsed.fiscal_origin_mode ?? 'LEGACY',
           enabled_modules: parsed.enabled_modules ?? '',
           enabled_payment_methods: parsed.enabled_payment_methods ?? JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS),
-          pos_price_approval_enabled: parsed.pos_price_approval_enabled ?? '0'
+          pos_price_approval_enabled: parsed.pos_price_approval_enabled ?? '0',
+          printer_width: parsed.printer_width ?? '58'
         };
       }
     } catch {
@@ -192,7 +195,8 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     fiscal_origin_mode: info.fiscal_origin_mode !== undefined ? info.fiscal_origin_mode : current.fiscal_origin_mode,
     enabled_modules: info.enabled_modules !== undefined ? info.enabled_modules : current.enabled_modules,
     enabled_payment_methods: info.enabled_payment_methods !== undefined ? info.enabled_payment_methods : current.enabled_payment_methods,
-    pos_price_approval_enabled: info.pos_price_approval_enabled !== undefined ? info.pos_price_approval_enabled : current.pos_price_approval_enabled
+    pos_price_approval_enabled: info.pos_price_approval_enabled !== undefined ? info.pos_price_approval_enabled : current.pos_price_approval_enabled,
+    printer_width: info.printer_width !== undefined ? info.printer_width : current.printer_width
   };
 
   if (typeof localStorage !== 'undefined') {
@@ -249,7 +253,8 @@ export async function fetchShopInfo(): Promise<ShopInfo> {
         if (generalRes.ok) {
           const general = await generalRes.json();
           setCachedShopInfo({
-            pos_price_approval_enabled: general.pos_price_approval_enabled === '1' ? '1' : '0'
+            pos_price_approval_enabled: general.pos_price_approval_enabled === '1' ? '1' : '0',
+            printer_width: general.printer_width === '80' ? '80' : '58'
           });
         }
       } catch {

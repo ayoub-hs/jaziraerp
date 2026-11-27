@@ -9,7 +9,8 @@ import { nativeSppPrinter } from './nativeSpp.js';
  */
 export async function printZReportThermal(
   sessionData: ZReportSessionData,
-  width: 58 | 80 = 58
+  width: 58 | 80 = 58,
+  options: { printHtml?: () => void } = {}
 ): Promise<{ success: boolean; error?: string }> {
   try {
     const bytes = formatZReport(sessionData, width);
@@ -44,18 +45,28 @@ export async function printZReportThermal(
       }
     }
 
-    // 4. Browser print fallback if available
-    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+    // 4. HTML Z fallback. Never report success when there is no rendered Z
+    // document: a blank browser print is worse than an explicit failure.
+    const htmlPrint = options.printHtml
+      || (
+        typeof window !== 'undefined'
+        && typeof window.print === 'function'
+        && typeof document !== 'undefined'
+        && document.querySelector('.printable-z-report')
+          ? () => window.print()
+          : null
+      );
+    if (htmlPrint) {
       try {
         await new Promise(r => setTimeout(r, 50));
-        window.print();
+        htmlPrint();
         return { success: true };
       } catch (err: any) {
         console.warn('[Z-Report] Window print fallback error:', err);
       }
     }
 
-    return { success: false, error: 'Aucune imprimante thermique connectée' };
+    return { success: false, error: 'Aucun rapport Z HTML ou imprimante thermique disponible.' };
   } catch (err: any) {
     console.warn('[Z-Report] Print failed safely:', err);
     return { success: false, error: err.message || 'Erreur impression' };

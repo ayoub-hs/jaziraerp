@@ -56,7 +56,8 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       comptoir_vat_treatment: 'DEFERRED',
       fiscal_origin_mode: 'LEGACY',
       enabled_modules: expect.any(String),
-      enabled_payment_methods: expect.any(String)
+      enabled_payment_methods: expect.any(String),
+      printer_width: '58'
     });
   });
 
@@ -112,7 +113,8 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       comptoir_vat_treatment: 'DEFERRED',
       fiscal_origin_mode: 'LEGACY',
       enabled_modules: expect.any(String),
-      enabled_payment_methods: expect.any(String)
+      enabled_payment_methods: expect.any(String),
+      printer_width: '58'
     });
 
     // Verify GET returns the saved data
@@ -156,7 +158,8 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
       comptoir_vat_treatment: 'DEFERRED',
       fiscal_origin_mode: 'LEGACY',
       enabled_modules: expect.any(String),
-      enabled_payment_methods: expect.any(String)
+      enabled_payment_methods: expect.any(String),
+      printer_width: '58'
     });
   });
 

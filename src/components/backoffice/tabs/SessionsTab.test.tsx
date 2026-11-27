@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { SessionsTab } from './SessionsTab.js';
 
 const session = {
@@ -11,11 +11,26 @@ const session = {
   opened_at: '2026-11-21T08:00:00Z',
   closed_at: '2026-11-21T18:00:00Z',
   opening_cash: 100,
+  expected_cash: 251.5,
+  counted_cash: 250,
+  difference: -1.5,
   closing_cash_counted: 250,
   variance: -1.5,
   status: 'CLOSED',
   sale_count: 4,
   sales_total: 150
+};
+
+const openSession = {
+  id: 's2',
+  session_number: 'SES-OPEN',
+  counter_name: 'Caisse Ouverte',
+  opened_at: '2026-11-22T08:00:00Z',
+  closed_at: null,
+  opening_cash: 50,
+  status: 'OPEN',
+  sale_count: 1,
+  sales_total: 10
 };
 
 const counter = { id: 'c1', name: 'Caisse Test', is_active: 1, created_at: '2026-11-01T00:00:00Z' };
@@ -31,7 +46,7 @@ describe('SessionsTab', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((url: any) => {
       const u = String(url);
       if (u === '/api/register/sessions') {
-        return Promise.resolve({ ok: true, json: async () => [session] } as any);
+        return Promise.resolve({ ok: true, json: async () => [session, openSession] } as any);
       }
       if (u === '/api/register/counters?active=all') {
         return Promise.resolve({ ok: true, json: async () => [counter] } as any);
@@ -62,11 +77,17 @@ describe('SessionsTab', () => {
     expect(screen.getByText('Historique des Clôtures de Caisse')).toBeTruthy();
     await waitFor(() => expect(screen.getByText('Gérer les Caisses (1 Actives)')).toBeTruthy());
     expect(screen.getByText('SES-001')).toBeTruthy();
-    expect(screen.getByText('CLOSED')).toBeTruthy();
+    expect(screen.getByText('Clôturée')).toBeTruthy();
+    expect(screen.getByText('Ouverte')).toBeTruthy();
     expect(screen.getByText('4')).toBeTruthy();
     expect(screen.getByText('150.000 DT')).toBeTruthy();
+    expect(screen.getByText('251.500 DT')).toBeTruthy();
+    expect(screen.getByText('250.000 DT')).toBeTruthy();
+    expect(screen.getByText('-1.500 DT')).toBeTruthy();
+    // OPEN session must not expose expected/counted/variance; all three are —.
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3);
 
-    fireEvent.click(screen.getByRole('button', { name: /Détails/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: /Détails/ })[0]);
     await waitFor(() => {
       expect(screen.getByText('Détail de la Session : SES-001')).toBeTruthy();
       expect(screen.getByText('REC-001')).toBeTruthy();
@@ -74,12 +95,73 @@ describe('SessionsTab', () => {
     expect(screen.getByText('Client Test')).toBeTruthy();
   });
 
+  it('opens the HTML Z report with expected, counted and variance', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url: any) => {
+      const u = String(url);
+      if (u === '/api/register/sessions') {
+        return Promise.resolve({ ok: true, json: async () => [session] } as any);
+      }
+      if (u === '/api/register/counters?active=all') {
+        return Promise.resolve({ ok: true, json: async () => [counter] } as any);
+      }
+      if (u === '/api/register/sessions/s1') {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            session: { ...session, expected_cash: 251.5, counted_cash: 250, difference: -1.5 },
+            live_cash_breakdown: {
+              opening_cash: 100,
+              cash_sales: 170,
+              cash_refunds: 18.5,
+              cash_in: 0,
+              cash_out: 0,
+              expected_cash: 251.5
+            },
+            payments: {
+              sales_count: 4,
+              total_sales_ttc: 150,
+              cash_paid: 170,
+              card_paid: 0,
+              check_paid: 0,
+              traite_paid: 0,
+              transfer_paid: 0,
+              wallet_paid: 0,
+              credit_amount: 0
+            },
+            tax_summary: { rates: [{ rate: 19, base: 126.05, amount: 23.95 }], fodec_amount: 0, timbre_amount: 0 },
+            movements: [],
+            notes: 'Clôture test'
+          })
+        } as any);
+      }
+      if (u === '/api/settings') {
+        return Promise.resolve({ ok: true, json: async () => ({ printer_width: '58' }) } as any);
+      }
+      return Promise.reject(new Error(`Unhandled URL: ${u}`));
+    });
+
+    render(<SessionsTab />);
+    await waitFor(() => expect(screen.getByText('SES-001')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Rapport Z/ }));
+
+    await waitFor(() => expect(screen.getByTestId('z-report')).toBeTruthy());
+    const z = within(screen.getByTestId('z-report'));
+    expect(screen.getByRole('heading', { name: 'Rapport Z' })).toBeTruthy();
+    expect(z.getByText('Attendu')).toBeTruthy();
+    expect(z.getByText('Compté')).toBeTruthy();
+    expect(z.getByText('Écart')).toBeTruthy();
+    expect(z.getByText('251.500 DT')).toBeTruthy();
+    expect(z.getByText('250.000 DT')).toBeTruthy();
+    expect(z.getByText('-1.500 DT')).toBeTruthy();
+    expect(z.getByText('Clôture test')).toBeTruthy();
+  });
+
   it('creates and deletes counters from the counters modal', async () => {
     let counters = [counter];
     vi.spyOn(globalThis, 'fetch').mockImplementation((url: any, opts: any) => {
       const u = String(url);
       if (u === '/api/register/sessions') {
-        return Promise.resolve({ ok: true, json: async () => [session] } as any);
+        return Promise.resolve({ ok: true, json: async () => [session, openSession] } as any);
       }
       if (u === '/api/register/counters?active=all') {
         return Promise.resolve({ ok: true, json: async () => counters } as any);

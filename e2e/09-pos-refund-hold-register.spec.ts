@@ -167,6 +167,16 @@ test.describe('POS secondary workflows', () => {
     const summary = await register.innerText();
     expect(summary).toContain('0.000 DT');
 
+    await register.getByRole('button', { name: /Voir \/ imprimer le rapport Z/ }).click();
+    const z = page.getByTestId('z-report');
+    await expect(z).toBeVisible();
+    await expect(z).toContainText('RAPPORT Z');
+    await expect(z).toContainText(opened.session_number);
+    await expect(z).toContainText('Attendu');
+    await expect(z).toContainText('Compté');
+    await expect(z).toContainText('Écart');
+    await expect(z).toContainText('130.000 DT');
+
     const sessionRes = await request.get(`${API}/register/sessions/${opened.id}`, { headers: auth(token) });
     expect(sessionRes.ok()).toBeTruthy();
     const closed = await sessionRes.json();

@@ -73,7 +73,7 @@ describe('Z-Report Thermal Printer Dispatcher', () => {
     expect(bleSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back safely to window.print() if no thermal printer is connected', async () => {
+  it('fails explicitly instead of reporting success when no hardware or HTML Z exists', async () => {
     vi.spyOn(webUsbPrinter, 'getStatus').mockReturnValue({ isSupported: true, isConnected: false });
     vi.spyOn(nativeSppPrinter, 'getStatus').mockReturnValue({ isSupported: false, isConnected: false });
     vi.spyOn(webBluetoothPrinter, 'getStatus').mockReturnValue({ isSupported: false, isConnected: false });
@@ -84,10 +84,33 @@ describe('Z-Report Thermal Printer Dispatcher', () => {
 
     try {
       const result = await printZReportThermal(mockSession, 58);
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/Aucun rapport Z HTML/);
+      expect(mockPrint).not.toHaveBeenCalled();
+    } finally {
+      window.print = originalPrint;
+    }
+  });
+
+  it('prints the rendered HTML Z document when no thermal printer is connected', async () => {
+    vi.spyOn(webUsbPrinter, 'getStatus').mockReturnValue({ isSupported: true, isConnected: false });
+    vi.spyOn(nativeSppPrinter, 'getStatus').mockReturnValue({ isSupported: false, isConnected: false });
+    vi.spyOn(webBluetoothPrinter, 'getStatus').mockReturnValue({ isSupported: false, isConnected: false });
+
+    const z = document.createElement('div');
+    z.className = 'printable-z-report';
+    document.body.appendChild(z);
+    const originalPrint = window.print;
+    const mockPrint = vi.fn();
+    window.print = mockPrint;
+
+    try {
+      const result = await printZReportThermal(mockSession, 58);
       expect(result.success).toBe(true);
       expect(mockPrint).toHaveBeenCalledTimes(1);
     } finally {
       window.print = originalPrint;
+      z.remove();
     }
   });
 

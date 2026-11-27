@@ -2,8 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Settings, Printer, Eye, X, Plus, Trash2 } from 'lucide-react';
 import type { RegisterSession } from '../../../types/index.js';
 import { formatMoney, formatDateTime } from '../../../utils/formatters.js';
-import { printZReportThermal } from '../../../services/hardware/zReportPrinter.js';
-import type { ZReportSessionData } from '../../../services/hardware/escpos.js';
+import { ZReportPrintModal } from '../../shared/ZReportPrintModal.js';
 import { useConfirmDelete } from '../../../hooks/useConfirmDelete.js';
 
 interface CounterRow {
@@ -23,6 +22,8 @@ export const SessionsTab: React.FC = () => {
   const [isCountersModalOpen, setIsCountersModalOpen] = useState(false);
   const [newCounterName, setNewCounterName] = useState('');
   const [counterError, setCounterError] = useState<string | null>(null);
+  const [zReportData, setZReportData] = useState<any | null>(null);
+  const [zReportOpen, setZReportOpen] = useState(false);
 
   const loadSessions = useCallback(async () => {
     try {
@@ -67,30 +68,11 @@ export const SessionsTab: React.FC = () => {
       const res = await fetch(`/api/register/sessions/${session.id}`);
       if (res.ok) {
         const data = await res.json();
-        const zData: ZReportSessionData = {
-          session_number: data.session?.session_number || data.session_number,
-          counter_name: data.session?.counter_name || data.counter_name,
-          opened_at: data.session?.opened_at || data.opened_at,
-          closed_at: data.session?.closed_at || data.closed_at,
-          opening_cash: data.live_cash_breakdown?.opening_cash ?? data.session?.opening_cash ?? data.opening_cash ?? 0,
-          cash_sales: data.live_cash_breakdown?.cash_sales ?? data.cash_sales ?? 0,
-          cash_refunds: data.live_cash_breakdown?.cash_refunds ?? data.cash_refunds ?? 0,
-          net_sales_cash: data.live_cash_breakdown?.net_sales_cash,
-          cash_in: data.live_cash_breakdown?.cash_in ?? data.cash_in ?? 0,
-          cash_out: data.live_cash_breakdown?.cash_out ?? data.cash_out ?? 0,
-          expected_cash: data.live_cash_breakdown?.expected_cash ?? data.session?.expected_cash ?? data.expected_cash ?? 0,
-          closing_cash_counted: data.session?.closing_cash_counted ?? data.closing_cash_counted ?? data.session?.counted_cash ?? data.counted_cash,
-          counted_cash: data.session?.closing_cash_counted ?? data.closing_cash_counted ?? data.session?.counted_cash ?? data.counted_cash,
-          variance: data.session?.variance ?? data.variance ?? data.session?.difference ?? data.difference,
-          difference: data.session?.variance ?? data.variance ?? data.session?.difference ?? data.difference,
-          tax_summary: data.tax_summary,
-          payments: data.payments,
-          movements: data.movements || []
-        };
-        await printZReportThermal(zData);
+        setZReportData(data);
+        setZReportOpen(true);
       }
     } catch (err) {
-      console.warn('Failed to print Z-report:', err);
+      console.warn('Failed to open Z-report:', err);
     }
   };
 
@@ -164,6 +146,7 @@ export const SessionsTab: React.FC = () => {
               <th className="py-2.5 px-3 text-center">Nbre Ventes</th>
               <th className="py-2.5 px-3 text-right">Total Ventes</th>
               <th className="py-2.5 px-3 text-right">Fond Initial</th>
+              <th className="py-2.5 px-3 text-right">Attendu</th>
               <th className="py-2.5 px-3 text-right">Espèces Comptées</th>
               <th className="py-2.5 px-3 text-right">Écart</th>
               <th className="py-2.5 px-3 text-center">Statut</th>
@@ -171,7 +154,12 @@ export const SessionsTab: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-surface-container-highest/40">
-            {sessions.map(s => (
+            {sessions.map(s => {
+              const closed = s.status === 'CLOSED';
+              const expected = closed ? (s as any).expected_cash ?? null : null;
+              const counted = closed ? (s as any).counted_cash ?? (s as any).closing_cash_counted ?? null : null;
+              const difference = closed ? (s as any).difference ?? (s as any).variance ?? null : null;
+              return (
               <tr key={s.id} className="hover:bg-surface-container-high/40 transition-colors">
                 <td className="py-2 px-3 font-mono font-bold text-on-surface">{s.session_number}</td>
                 <td className="py-2 px-3 text-on-surface-variant">{s.counter_name}</td>
@@ -180,11 +168,12 @@ export const SessionsTab: React.FC = () => {
                 <td className="py-2 px-3 text-center font-mono font-bold text-on-surface tabular-nums">{(s as any).sale_count ?? 0}</td>
                 <td className="py-2 px-3 text-right font-mono font-bold text-on-surface tabular-nums">{formatMoney((s as any).sales_total ?? 0)}</td>
                 <td className="py-2 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(s.opening_cash)}</td>
-                <td className="py-2 px-3 text-right font-mono tabular-nums text-on-surface-variant">{formatMoney(s.closing_cash_counted)}</td>
+                <td className="py-2 px-3 text-right font-mono tabular-nums text-on-surface-variant">{expected === null ? '—' : formatMoney(expected)}</td>
+                <td className="py-2 px-3 text-right font-mono tabular-nums text-on-surface-variant">{counted === null ? '—' : formatMoney(counted)}</td>
                 <td className="py-2 px-3 text-right font-mono font-bold tabular-nums">
-                  {s.variance !== null && s.variance !== undefined ? (
-                    <span className={s.variance === 0 ? 'text-success' : s.variance > 0 ? 'text-info' : 'text-error'}>
-                      {formatMoney(s.variance)}
+                  {difference !== null ? (
+                    <span className={difference === 0 ? 'text-success' : difference > 0 ? 'text-info' : 'text-error'}>
+                      {formatMoney(difference)}
                     </span>
                   ) : '—'}
                 </td>
@@ -192,7 +181,7 @@ export const SessionsTab: React.FC = () => {
                   <span className={`px-2 py-0.5 rounded text-pos-badge font-bold ${
                     s.status === 'OPEN' ? 'bg-success/20 text-success' : 'bg-surface-container-highest text-on-surface-variant'
                   }`}>
-                    {s.status}
+                    {s.status === 'OPEN' ? 'Ouverte' : 'Clôturée'}
                   </span>
                 </td>
                 <td className="py-2 px-3 text-right">
@@ -217,10 +206,11 @@ export const SessionsTab: React.FC = () => {
                   </div>
                 </td>
               </tr>
-            ))}
+              );
+            })}
             {sessions.length === 0 && (
               <tr>
-                <td colSpan={11} className="p-8 text-center text-on-surface-variant">
+                <td colSpan={12} className="p-8 text-center text-on-surface-variant">
                   Aucune session de caisse enregistrée pour le moment.
                 </td>
               </tr>
@@ -390,6 +380,12 @@ export const SessionsTab: React.FC = () => {
           </div>
         </div>
       )}
+
+      <ZReportPrintModal
+        isOpen={zReportOpen}
+        onClose={() => setZReportOpen(false)}
+        sessionData={zReportData}
+      />
 
       {/* Counters Management Modal */}
       {isCountersModalOpen && (
