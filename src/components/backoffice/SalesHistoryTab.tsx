@@ -21,6 +21,7 @@ import { DocumentCancelModal } from '../shared/DocumentCancelModal.js';
 import { FiscalInvoiceModal } from './FiscalInvoiceModal.js';
 import { FiscalInvoicePrintModal } from '../shared/FiscalInvoicePrintModal.js';
 import { getCashierSession, isAdminAuthenticated } from '../../services/adminSession.js';
+import { PaymentBreakdown, SettlementBadge } from '../shared/PaymentBreakdown.js';
 import { DateInput } from '../shared/DateInput.js';
 
 interface SalesHistoryTabProps {
@@ -261,14 +262,13 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                 <th className="py-2.5 px-3">Client</th>
                 <th className="py-2.5 px-3">Caisse</th>
                 <th className="py-2.5 px-3 text-right">Total TTC</th>
-                <th className="py-2.5 px-3 text-right">Règlement (Esp/Port/Créd)</th>
+                <th className="py-2.5 px-3 text-right">Règlement</th>
                 <th className="py-2.5 px-3 text-center">Statut</th>
                 <th className="py-2.5 px-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-container-highest/40">
               {sales.map(s => {
-                const isPartRefund = s.status === 'PARTIALLY_REFUNDED';
                 const isFullRefund = s.status === 'FULLY_REFUNDED';
                 return (
                   <tr 
@@ -292,22 +292,10 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                       {formatMoney(s.total_ttc)}
                     </td>
                     <td className="py-2 px-3 text-right font-mono text-pos-badge text-on-surface-variant whitespace-nowrap tabular-nums">
-                      <span>{formatMoney(s.cash_paid || 0)}</span>
-                      <span className="text-on-surface-variant/50 mx-1">/</span>
-                      <span className="text-secondary font-bold">{formatMoney(s.wallet_paid || 0)}</span>
-                      <span className="text-on-surface-variant/50 mx-1">/</span>
-                      <span className="text-warning font-bold">{formatMoney(s.credit_amount || 0)}</span>
+                      <PaymentBreakdown sale={s} variant="compact" showStatus={false} />
                     </td>
                     <td className="py-2 px-3 text-center">
-                      <span className={`px-2 py-0.5 rounded text-pos-badge font-bold ${
-                        isFullRefund 
-                          ? 'bg-error/60 text-error border border-error/30' 
-                          : isPartRefund 
-                            ? 'bg-warning/60 text-warning border border-warning/30' 
-                            : 'bg-success/60 text-success border border-success/30'
-                      }`}>
-                        {isFullRefund ? 'Remboursé' : isPartRefund ? 'Partiel' : 'Payé'}
-                      </span>
+                      <SettlementBadge sale={s} />
                     </td>
                     <td className="py-2 px-3 text-right" onClick={e => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
@@ -538,16 +526,12 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                   )}
 
                   {/* Payment Breakdown */}
-                  <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60 space-y-1">
-                    <div className="flex justify-between font-bold text-on-surface text-sm">
+                  <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60 text-xs">
+                    <div className="flex justify-between font-bold text-on-surface text-sm mb-2">
                       <span>Total Net :</span>
                       <span className="font-mono text-success">{formatMoney(saleDetail.total_ttc)}</span>
                     </div>
-                    <div className="grid grid-cols-3 gap-2 pt-2 text-pos-badge border-t border-surface-container-highest/60 text-on-surface-variant">
-                      <div>Espèces: <span className="font-bold text-on-surface">{formatMoney(saleDetail.cash_paid || 0)}</span></div>
-                      <div>Portefeuille: <span className="font-bold text-secondary">{formatMoney(saleDetail.wallet_paid || 0)}</span></div>
-                      <div>Crédit: <span className="font-bold text-warning">{formatMoney(saleDetail.credit_amount || 0)}</span></div>
-                    </div>
+                    <PaymentBreakdown sale={saleDetail} variant="full" />
                   </div>
 
                   {/* Past Refunds on this sale */}

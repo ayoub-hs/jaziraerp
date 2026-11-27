@@ -338,6 +338,7 @@ export interface SaleSummary {
   }>;
   total_discount?: number;
   cash_paid: number;
+  cash_tendered?: number;
   check_paid?: number;
   traite_paid?: number;
   transfer_paid?: number;
@@ -356,6 +357,20 @@ export interface SaleSummary {
   card_reference?: string | null;
   cashier_id?: string | null;
   cashier_name?: string | null;
+  settlement_status?:
+    | 'PAID'
+    | 'PARTIALLY_PAID'
+    | 'CREDIT'
+    | 'RECEIVABLE'
+    | 'REFUNDED'
+    | 'PARTIALLY_REFUNDED';
+  amount_paid?: number;
+  amount_credited?: number;
+  amount_receivable?: number;
+  cheque_cleared_amount?: number;
+  traite_cleared_amount?: number;
+  cheque_pending_amount?: number;
+  traite_pending_amount?: number;
   status: 'COMPLETED' | 'PARTIALLY_REFUNDED' | 'FULLY_REFUNDED';
   items?: Array<{
     id: string;

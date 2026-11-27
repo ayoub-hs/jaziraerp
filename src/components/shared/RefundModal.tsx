@@ -6,6 +6,7 @@ import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
+import { PaymentBreakdown } from './PaymentBreakdown.js';
 
 interface RefundModalProps {
   isOpen: boolean;
@@ -442,6 +443,16 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                 >
                   Changer de ticket
                 </button>
+              </div>
+
+              {/* Original tender breakdown and refund caps */}
+              <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 space-y-2 text-xs text-on-surface">
+                <PaymentBreakdown sale={selectedSale} variant="compact" title="Règlement d'origine" />
+                <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-surface-container-highest/60 pt-2 text-pos-badge text-on-surface-variant">
+                  <span>Plafond espèces : <strong className="font-mono text-on-surface">{formatMoney(maxCashCap)}</strong></span>
+                  <span>Plafond portefeuille : <strong className="font-mono text-on-surface">{formatMoney(maxWalletCap)}</strong></span>
+                  <span>Dette ouverte : <strong className="font-mono text-on-surface">{formatMoney(maxDebtCap)}</strong></span>
+                </div>
               </div>
 
               {/* Prior Refunds for this Sale */}

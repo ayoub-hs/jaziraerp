@@ -9,6 +9,7 @@ import { clientDb } from '../../db/clientDb.js';
 import { getShopInfo } from '../../services/shopInfo.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { PaymentBreakdown } from './PaymentBreakdown.js';
 
 interface ReceiptPrintModalProps {
   isOpen: boolean;
@@ -330,37 +331,8 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
               </div>
 
               {/* Payments */}
-              <div className="py-2 border-b border-dashed border-black space-y-0.5 text-xs">
-                {sale.cash_paid > 0 && (
-                  <div className="flex justify-between">
-                    <span>Espèces:</span>
-                    <span>{formatMoney(sale.cash_paid)}</span>
-                  </div>
-                )}
-                {sale.wallet_paid > 0 && (
-                  <div className="flex justify-between">
-                    <span>Solde Portefeuille:</span>
-                    <span>{formatMoney(sale.wallet_paid)}</span>
-                  </div>
-                )}
-                {sale.credit_amount > 0 && (
-                  <div className="flex justify-between text-amber-900 font-bold">
-                    <span>Bon de Crédit:</span>
-                    <span>{formatMoney(sale.credit_amount)}</span>
-                  </div>
-                )}
-                {(sale.change_given || 0) > 0 && (sale.cash_paid || 0) > 0 && (
-                  <div className="flex justify-between">
-                    <span>Espèces reçues:</span>
-                    <span>{formatMoney((sale.cash_paid || 0) + (sale.change_given || 0))}</span>
-                  </div>
-                )}
-                {(sale.change_given || 0) > 0 && (
-                  <div className="flex justify-between text-emerald-700 font-bold">
-                    <span>Rendu monnaie:</span>
-                    <span>{formatMoney(sale.change_given || 0)}</span>
-                  </div>
-                )}
+              <div className="py-2 border-b border-dashed border-black text-xs">
+                <PaymentBreakdown sale={sale} variant="full" plain className="text-black" />
               </div>
 
               {/* Footer Notice */}

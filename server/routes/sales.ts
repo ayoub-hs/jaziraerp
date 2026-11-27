@@ -157,7 +157,8 @@ salesRouter.get('/', (req: Request, res: Response) => {
     query += ` OFFSET ${offset}`;
   }
 
-  const sales = db.prepare(query).all(...params);
+  const sales = db.prepare(query).all(...params) as any[];
+  attachSettlement(db, sales);
   res.json(sales);
 });
 
@@ -169,6 +170,90 @@ function parseTaxBreakdown(raw: unknown): any[] {
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
+  }
+}
+
+type SettlementStatus =
+  | 'PAID'
+  | 'PARTIALLY_PAID'
+  | 'CREDIT'
+  | 'RECEIVABLE'
+  | 'REFUNDED'
+  | 'PARTIALLY_REFUNDED';
+
+interface SettlementPaperTotal {
+  chequeCleared: number;
+  traiteCleared: number;
+}
+
+/**
+ * Attaches the canonical settlement view to one sale page. Cheque/traite are
+ * receivables until ENCAISSE; credit is a customer debt. Cash, card, transfer,
+ * wallet and VAT retention are collected immediately. The status is derived
+ * from those facts, never from the mere existence of a sale row.
+ */
+function attachSettlement(db: any, sales: any[]): void {
+  if (sales.length === 0) return;
+  const ids = sales.map(sale => String(sale.id));
+  const placeholders = ids.map(() => '?').join(', ');
+  const paperRows = db.prepare(`
+    SELECT sale_id, type, status, COALESCE(SUM(amount), 0) AS amount
+    FROM commercial_paper
+    WHERE direction = 'RECEIVED' AND sale_id IN (${placeholders})
+    GROUP BY sale_id, type, status
+  `).all(...ids) as any[];
+
+  const cleared = new Map<string, SettlementPaperTotal>();
+  for (const row of paperRows) {
+    if (row.status !== 'ENCAISSE') continue;
+    const current = cleared.get(row.sale_id) || { chequeCleared: 0, traiteCleared: 0 };
+    if (row.type === 'CHEQUE') current.chequeCleared = round3(current.chequeCleared + Number(row.amount));
+    if (row.type === 'TRAITE') current.traiteCleared = round3(current.traiteCleared + Number(row.amount));
+    cleared.set(row.sale_id, current);
+  }
+
+  for (const sale of sales) {
+    const paper = cleared.get(String(sale.id)) || { chequeCleared: 0, traiteCleared: 0 };
+    const cash = round3(Number(sale.cash_paid) || 0);
+    const card = round3(Number(sale.card_paid) || 0);
+    const transfer = round3(Number(sale.transfer_paid) || 0);
+    const wallet = round3(Number(sale.wallet_paid) || 0);
+    const retention = round3(Number(sale.vat_retention_paid) || 0);
+    const check = round3(Number(sale.check_paid) || 0);
+    const traite = round3(Number(sale.traite_paid) || 0);
+    const credit = round3(Number(sale.credit_amount) || 0);
+    const immediate = round3(cash + card + transfer + wallet + retention);
+    const amountPaid = round3(immediate + paper.chequeCleared + paper.traiteCleared);
+    const pendingCheque = Math.max(0, round3(check - paper.chequeCleared));
+    const pendingTraite = Math.max(0, round3(traite - paper.traiteCleared));
+    const amountReceivable = round3(pendingCheque + pendingTraite + credit);
+    const totalDue = round3(Number(sale.total_ttc) + Number(sale.timbre_amount || 0));
+
+    let settlementStatus: SettlementStatus;
+    if (sale.status === 'FULLY_REFUNDED') {
+      settlementStatus = 'REFUNDED';
+    } else if (sale.status === 'PARTIALLY_REFUNDED') {
+      settlementStatus = 'PARTIALLY_REFUNDED';
+    } else if (pendingCheque + pendingTraite > 0.0005) {
+      settlementStatus = 'RECEIVABLE';
+    } else if (credit > 0.0005 && amountPaid <= 0.0005) {
+      settlementStatus = 'CREDIT';
+    } else if (credit > 0.0005) {
+      settlementStatus = 'PARTIALLY_PAID';
+    } else if (amountPaid + 0.0005 < totalDue) {
+      settlementStatus = 'PARTIALLY_PAID';
+    } else {
+      settlementStatus = 'PAID';
+    }
+
+    sale.settlement_status = settlementStatus;
+    sale.amount_paid = amountPaid;
+    sale.amount_credited = credit;
+    sale.amount_receivable = settlementStatus === 'REFUNDED' ? 0 : amountReceivable;
+    sale.cheque_cleared_amount = paper.chequeCleared;
+    sale.traite_cleared_amount = paper.traiteCleared;
+    sale.cheque_pending_amount = pendingCheque;
+    sale.traite_pending_amount = pendingTraite;
   }
 }
 
@@ -454,9 +539,16 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
     total_discount: sale.total_discount || 0,
     total_ttc: sale.total_ttc,
     cash_paid: sale.cash_paid,
+    check_paid: sale.check_paid,
+    card_paid: sale.card_paid,
+    traite_paid: sale.traite_paid,
+    transfer_paid: sale.transfer_paid,
     change_given: sale.change_given,
     wallet_paid: sale.wallet_paid,
-    credit_amount: sale.credit_amount
+    credit_amount: sale.credit_amount,
+    settlement_status: sale.settlement_status,
+    amount_paid: sale.amount_paid,
+    amount_receivable: sale.amount_receivable
   };
 
   const debtTicket = db.prepare(`
@@ -472,6 +564,8 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
       timbre_amount, vat_retention_paid, total_ttc, net_to_collect, cancellation_reason
     FROM fiscal_invoices WHERE source_sale_id = ? ORDER BY date ASC, created_at ASC
   `).all(sale.id);
+
+  attachSettlement(db, [sale]);
 
   res.json({
     ...sale,

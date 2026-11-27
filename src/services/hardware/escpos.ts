@@ -232,18 +232,32 @@ export function buildReceiptEscPos(
     .bold(false)
     .divider('-');
 
-  // Payments
-  if (sale.cash_paid > 0) {
-    builder.twoColumns('Especes:', formatMoney(sale.cash_paid));
+  // Payments — canonical tender order shared with the HTML receipt.
+  const cashPaid = Number(sale.cash_paid) || 0;
+  const change = Number(sale.change_given) || 0;
+  const cashTendered = Number((sale as any).cash_tendered) || cashPaid + change;
+  const card = Number(sale.card_paid) || 0;
+  const check = Number(sale.check_paid) || 0;
+  const traite = Number(sale.traite_paid) || 0;
+  const transfer = Number(sale.transfer_paid) || 0;
+  const wallet = Number(sale.wallet_paid) || 0;
+  const credit = Number(sale.credit_amount) || 0;
+  if (cashTendered > 0) builder.twoColumns('Especes remises:', formatMoney(cashTendered));
+  if (cashPaid > 0) builder.twoColumns('Especes appliquees:', formatMoney(cashPaid));
+  if (card > 0) builder.twoColumns('Carte:', formatMoney(card));
+  if (check > 0) builder.twoColumns('Cheque:', formatMoney(check));
+  if (traite > 0) builder.twoColumns('Traite:', formatMoney(traite));
+  if (transfer > 0) builder.twoColumns('Virement:', formatMoney(transfer));
+  if (wallet > 0) builder.twoColumns('Portefeuille:', formatMoney(wallet));
+  if (credit > 0) builder.bold(true).twoColumns('Credit:', formatMoney(credit)).bold(false);
+  if (change > 0) builder.twoColumns('Rendu:', formatMoney(change));
+  const netCollected = Number((sale as any).amount_paid);
+  if (Number.isFinite(netCollected)) {
+    builder.twoColumns('Net encaisse:', formatMoney(netCollected));
   }
-  if (sale.wallet_paid > 0) {
-    builder.twoColumns('Portefeuille:', formatMoney(sale.wallet_paid));
-  }
-  if (sale.credit_amount > 0) {
-    builder.bold(true).twoColumns('Credit (Bon):', formatMoney(sale.credit_amount)).bold(false);
-  }
-  if ((sale.change_given || 0) > 0) {
-    builder.twoColumns('Rendu:', formatMoney(sale.change_given || 0));
+  const remaining = Number((sale as any).amount_receivable);
+  if (Number.isFinite(remaining)) {
+    builder.twoColumns('Reste du:', formatMoney(remaining));
   }
 
   builder.divider('=');
