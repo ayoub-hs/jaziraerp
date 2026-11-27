@@ -192,6 +192,17 @@ export const PosApp: React.FC = () => {
   const categories = useMemo(() => categoriesOf(data.groups), [data.groups]);
   const deliveryLine = cart.find(isDeliveryLine);
   const deliveryActive = Boolean(deliveryLine);
+  const factureStockError = useMemo(() => {
+    if (documentType !== 'FACTURE') return null;
+    for (const line of cart) {
+      if (line.is_quick_add || line.sku.track_stock !== 1) continue;
+      const available = Number(line.sku.stock_invoice_quantity ?? line.sku.stock_quantity ?? 0) || 0;
+      if (line.qty_base > available + 0.0005) {
+        return `Stock facturé insuffisant pour ${line.sku.name} : ${available.toFixed(3)} disponible(s), ${line.qty_base.toFixed(3)} demandé(s).`;
+      }
+    }
+    return null;
+  }, [cart, documentType]);
 
   const verifyCheckoutIntent = useCallback(async (intent: LocalCheckoutIntent) => {
     setCheckoutRecoveryBusy(true);
@@ -400,9 +411,7 @@ export const PosApp: React.FC = () => {
     } else {
       setPriceWarning(null);
     }
-    setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer, {
-      stockOrigin: data.settings.comptoirStockPriority
-    }));
+    setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer));
     playBeep();
     setPickerGroup(null);
     setSearch('');
@@ -642,6 +651,10 @@ export const PosApp: React.FC = () => {
 
   const openCheckout = () => {
     if (!cart.length) return;
+    if (factureStockError) {
+      flashError(factureStockError);
+      return;
+    }
     if (checkoutRecovery) {
       flashError(CHECKOUT_INTENT_UNKNOWN_MESSAGE);
       return;
@@ -655,6 +668,10 @@ export const PosApp: React.FC = () => {
 
   const fastCash = async () => {
     if (!cart.length) return;
+    if (factureStockError) {
+      flashError(factureStockError);
+      return;
+    }
     if (checkoutRecovery) {
       flashError(CHECKOUT_INTENT_UNKNOWN_MESSAGE);
       return;
@@ -754,7 +771,7 @@ export const PosApp: React.FC = () => {
       onOpenContainers={() => setContainerOpen(true)}
       onCheckout={openCheckout}
       onFastCash={() => void fastCash()}
-      canCheckout={Boolean(session)}
+      canCheckout={Boolean(session) && !factureStockError}
       checkoutBusy={checkoutBusy}
       deliveryEnabled={data.settings.deliveryEnabled}
       isDeliveryActive={deliveryActive}
@@ -771,6 +788,7 @@ export const PosApp: React.FC = () => {
       onLineStockOriginChange={(lineId, origin) => setCart(prev => prev.map(line =>
         line.line_id === lineId ? { ...line, stock_origin: origin } : line
       ))}
+      factureStockError={factureStockError}
       offline={data.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)}
       isExport={isExport}
       onIsExportChange={setIsExport}
@@ -1017,6 +1035,7 @@ export const PosApp: React.FC = () => {
         onPrintInvoice={() => setPrintInvoiceId(receiptSale?.id || null)}
         onPrintDeliveryNote={() => setPrintDeliveryId(receiptSale?.id || null)}
         onStartNext={() => { setReceiptSale(null); setTimeout(() => searchRef.current?.focus(), 40); }}
+        fiscalOriginMode={data.settings.fiscalOriginMode}
       />
       <RefundModal
         isOpen={refundOpen}

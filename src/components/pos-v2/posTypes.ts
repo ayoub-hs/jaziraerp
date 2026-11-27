@@ -105,8 +105,8 @@ export interface SkuCartLine {
   container_type_id: string | null;
   is_quick_add?: boolean;
   quick_add_name?: string | null;
-  /** Preferred fiscal pool for a vente comptoir line. */
-  stock_origin?: 'INVOICE' | 'NO_INVOICE';
+  /** Preferred fiscal pool for a vente comptoir line; AUTO uses the counter policy. */
+  stock_origin?: 'AUTO' | 'INVOICE' | 'NO_INVOICE';
 }
 
 export type PosTaxComponent = TaxComponentLike;

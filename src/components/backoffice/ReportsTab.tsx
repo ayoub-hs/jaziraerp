@@ -57,6 +57,7 @@ export const ReportsTab: React.FC = () => {
     sales?: any;
     purchases?: any;
   }>({});
+  const [fiscalOriginEnabled, setFiscalOriginEnabled] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,6 +65,15 @@ export const ReportsTab: React.FC = () => {
     const to = parseDateToISO(endDate);
     const load = async () => {
       try {
+        const shopRes = await fetch('/api/settings/shop');
+        const shop = shopRes.ok ? await shopRes.json() : null;
+        const enabled = String(shop?.fiscal_origin_mode || 'LEGACY').toUpperCase() === 'ENABLED';
+        if (cancelled) return;
+        setFiscalOriginEnabled(enabled);
+        if (!enabled) {
+          setOriginOverview({});
+          return;
+        }
         const [pending, stock, sales, purchases] = await Promise.all([
           fetch('/api/reports/pending-invoices').then(r => r.ok ? r.json() : null),
           fetch('/api/reports/stock-origin').then(r => r.ok ? r.json() : null),
@@ -768,7 +778,7 @@ export const ReportsTab: React.FC = () => {
       </div>
 
       {/* Fiscal origin overview: stock facturé / libre and pending invoices */}
-      {(originOverview.pending || originOverview.stock || originOverview.sales) && (
+      {(fiscalOriginEnabled && (originOverview.pending || originOverview.stock || originOverview.sales)) && (
         <div className="bg-surface-container border border-surface-container-highest/60 p-4 rounded-xl space-y-3">
           <div className="flex items-center gap-2 text-sm font-bold">
             <Package className="w-4 h-4 text-primary" />

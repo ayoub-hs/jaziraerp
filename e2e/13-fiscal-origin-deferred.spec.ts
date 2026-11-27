@@ -78,4 +78,49 @@ test.describe('Fiscal origin — vente comptoir split and deferred invoice', () 
 
     expect(consoleErrors).toEqual([]);
   });
+
+  test('shows AUTO/Facturé/Libre and the 20 libre + invoice split only in ENABLED mode', async ({ page, request }) => {
+    const token = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
+    const setMode = async (mode: 'LEGACY' | 'ENABLED') => {
+      const res = await request.put(`${API}/settings/shop`, {
+        headers: auth(token),
+        data: { fiscal_origin_mode: mode, comptoir_stock_priority: 'LIBRE' }
+      });
+      expect(res.ok()).toBeTruthy();
+    };
+
+    try {
+      await setMode('LEGACY');
+      await page.goto('/');
+      await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+      await page.getByPlaceholder(/Rechercher/).fill('Eau de Javel Désinfectante Concentrée');
+      await page.getByTestId('pos-product-card').first().click();
+      await expect(page.getByTestId('pos-cart-line').first()).toBeVisible();
+      await expect(page.getByTestId('stock-origin-summary')).toHaveCount(0);
+
+      await setMode('ENABLED');
+      await page.goto('/');
+      await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+      await page.getByPlaceholder(/Rechercher/).fill('Eau de Javel Désinfectante Concentrée');
+      await page.getByTestId('pos-product-card').first().click();
+      await expect(page.getByTestId('pos-cart-line').first()).toBeVisible();
+
+      const summary = page.getByTestId('stock-origin-summary');
+      await expect(summary).toBeVisible();
+      await expect(summary).toContainText('libre');
+      await expect(summary).toContainText('facturé');
+      const auto = page.getByRole('button', { name: 'Auto', exact: true });
+      const libre = page.getByRole('button', { name: /^Libre/ });
+      const facture = page.getByRole('button', { name: /^Facturé/ });
+      await expect(auto).toHaveAttribute('aria-pressed', 'true');
+      await expect(libre).toHaveAttribute('aria-pressed', 'false');
+      await facture.click();
+      await expect(facture).toHaveAttribute('aria-pressed', 'true');
+      await expect(auto).toHaveAttribute('aria-pressed', 'false');
+      await page.getByRole('button', { name: 'Facture', exact: true }).click();
+      await expect(page.getByText('Stock facturé uniquement')).toBeVisible();
+    } finally {
+      await setMode('LEGACY');
+    }
+  });
 });

@@ -97,7 +97,7 @@ export function buildSaleItems(cart: SkuCartLine[]): OfflineSaleItemInput[] {
       pack_multiplier: line.uom.factor_to_base,
       loan_container: line.loan_container,
       container_type_id: line.container_type_id || null,
-      stock_origin: line.stock_origin || 'NO_INVOICE',
+      stock_origin: line.stock_origin || 'AUTO',
       description: line.sku.variant_label ? `${line.sku.product_name} (${line.sku.variant_label})` : line.sku.product_name,
       product_name_snapshot: line.sku.product_name,
       size_label_snapshot: line.sku.variant_label || null,

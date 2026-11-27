@@ -12,6 +12,7 @@ interface PosSaleSuccessProps {
   onPrintInvoice: () => void;
   onPrintDeliveryNote: () => void;
   onStartNext: () => void;
+  fiscalOriginMode?: 'LEGACY' | 'ENABLED';
 }
 
 export const PosSaleSuccessModal: React.FC<PosSaleSuccessProps> = ({
@@ -20,7 +21,8 @@ export const PosSaleSuccessModal: React.FC<PosSaleSuccessProps> = ({
   onPrintReceipt,
   onPrintInvoice,
   onPrintDeliveryNote,
-  onStartNext
+  onStartNext,
+  fiscalOriginMode = 'LEGACY'
 }) => {
   const dialogRef = useDialogA11y<HTMLDivElement>(Boolean(sale), onClose);
   useModalScanPause(Boolean(sale));
@@ -99,7 +101,9 @@ export const PosSaleSuccessModal: React.FC<PosSaleSuccessProps> = ({
             ? 'La facture n’est numérotée qu’à l’impression.'
             : sale.offline
               ? 'Ticket hors-ligne : la facture différée se fait en ligne depuis le back-office.'
-              : 'Ticket comptoir : la part stock facturé est à facturer depuis le back-office.'}
+              : fiscalOriginMode === 'ENABLED'
+                ? 'Ticket comptoir : la part stock facturé est à facturer depuis le back-office.'
+                : 'Ticket comptoir enregistré.'}
         </p>
       </div>
     </div>

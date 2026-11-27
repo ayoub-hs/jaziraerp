@@ -2,6 +2,7 @@ import { clientDb, type LocalCustomer, type LocalSku, type LocalTaxCatalog, type
 import { getShopInfo } from './shopInfo.js';
 import { roundMoney } from '../utils/formatters.js';
 import { rememberReceiptNumber } from './deviceIdentity.js';
+import { allocateStockOrigin, resolvePreferredOrigin } from '../../shared/stockOrigin.js';
 
 export type SyncState = 'ONLINE_SYNCED' | 'OFFLINE_PENDING' | 'SYNCING';
 
@@ -24,7 +25,7 @@ export interface OfflineSaleItemInput {
   size_label_snapshot?: string | null;
   pack_label_snapshot?: string | null;
   barcode_snapshot?: string | null;
-  stock_origin?: 'INVOICE' | 'NO_INVOICE';
+  stock_origin?: 'AUTO' | 'INVOICE' | 'NO_INVOICE';
   stock_invoice_qty_base?: number;
   stock_libre_qty_base?: number;
 }
@@ -144,16 +145,18 @@ export function allocateLocalStockOrigin(
   preferred: 'INVOICE' | 'NO_INVOICE',
   mode: 'LEGACY' | 'ENABLED'
 ): LocalOriginAllocation {
-  const qty = Math.max(0, roundMoney(qtyBase));
-  if (mode !== 'ENABLED') return { invoice: qty, libre: 0 };
-  const availableInvoice = Math.max(0, Number(sku.stock_invoice_quantity ?? sku.stock_quantity) || 0);
-  const availableLibre = Math.max(0, Number(sku.stock_libre_quantity ?? 0) || 0);
-  const preferredAvailable = preferred === 'INVOICE' ? availableInvoice : availableLibre;
-  const allocated = roundMoney(Math.min(qty, preferredAvailable));
-  const remainder = roundMoney(qty - allocated);
-  return preferred === 'INVOICE'
-    ? { invoice: allocated, libre: remainder }
-    : { invoice: remainder, libre: allocated };
+  const availablePreferred = preferred === 'INVOICE'
+    ? Math.max(0, Number(sku.stock_invoice_quantity ?? sku.stock_quantity) || 0)
+    : Math.max(0, Number(sku.stock_libre_quantity ?? 0) || 0);
+  const allocation = allocateStockOrigin({
+    qty: Math.max(0, roundMoney(qtyBase)),
+    qtyBase: Math.max(0, roundMoney(qtyBase)),
+    packMultiplier: 1,
+    preferred,
+    availablePreferred,
+    mode
+  });
+  return { invoice: allocation.invoice_qty_base, libre: allocation.libre_qty_base };
 }
 
 export class SyncManager {
@@ -553,6 +556,9 @@ export class SyncManager {
     }
 
     const originByItem: Array<LocalOriginAllocation | null> = [];
+    const localPriority: 'INVOICE' | 'NO_INVOICE' = payload.comptoir_stock_priority === 'INVOICE'
+      ? 'INVOICE'
+      : 'NO_INVOICE';
     const normalizedItems = items.map((item, index) => {
       if (item.is_quick_add) {
         originByItem.push(null);
@@ -572,7 +578,7 @@ export class SyncManager {
       }
       const sku = skuSnapshots.get(item.sku_id)!;
       const qtyBase = baseQtyOf(item, sku);
-      const preferred = item.stock_origin === 'INVOICE' ? 'INVOICE' : 'NO_INVOICE';
+      const preferred = resolvePreferredOrigin(item.stock_origin, localPriority);
       const allocation = allocateLocalStockOrigin(sku, qtyBase, preferred, originMode);
       originByItem[index] = allocation;
       return {
@@ -719,6 +725,9 @@ export class SyncManager {
     await this.runLocalTransaction(async () => {
       const originMode: 'LEGACY' | 'ENABLED' = payload.fiscal_origin_mode === 'ENABLED' ? 'ENABLED' : 'LEGACY';
       const isFacture = String(payload.document_type || 'TICKET').toUpperCase() === 'FACTURE';
+      const localPriority: 'INVOICE' | 'NO_INVOICE' = payload.comptoir_stock_priority === 'INVOICE'
+        ? 'INVOICE'
+        : 'NO_INVOICE';
       const quantities = new Map<string, { invoice: number; libre: number }>();
       for (const item of payload.items || []) {
         if (!item?.sku_id || item.is_quick_add) continue;
@@ -729,7 +738,7 @@ export class SyncManager {
         if (!sku || sku.track_stock !== 1) continue;
         const allocation = isFacture
           ? { invoice: qtyBase, libre: 0 }
-          : allocateLocalStockOrigin(sku, qtyBase, item.stock_origin === 'INVOICE' ? 'INVOICE' : 'NO_INVOICE', originMode);
+          : allocateLocalStockOrigin(sku, qtyBase, resolvePreferredOrigin(item.stock_origin, localPriority), originMode);
         const current = quantities.get(item.sku_id) || { invoice: 0, libre: 0 };
         current.invoice = roundMoney(current.invoice + allocation.invoice);
         current.libre = roundMoney(current.libre + allocation.libre);

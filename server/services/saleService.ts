@@ -17,6 +17,7 @@ import { getSkuStock, getSkuOriginStock, recordStockMove } from './stockLedgerSe
 import { resolvePrice } from '../../shared/pricing.js';
 import { writeAudit } from './auditLog.js';
 import { consumeApprovalGrant, type ApprovalGrant, type ApprovalScope } from './approvalService.js';
+import { allocateStockOrigin, resolvePreferredOrigin } from '../../shared/stockOrigin.js';
 import type { NegativeStockItem, StockPolicy } from '../../shared/stock.js';
 
 /**
@@ -818,34 +819,20 @@ export function createSale(
         code: 'BUNDLE_ORIGIN_UNSUPPORTED'
       });
     } else {
-      const requestedOrigin = String(item.stock_origin || 'AUTO').toUpperCase();
-      const preferred: 'INVOICE' | 'NO_INVOICE' = requestedOrigin === 'INVOICE'
-        ? 'INVOICE'
-        : requestedOrigin === 'NO_INVOICE'
-          ? 'NO_INVOICE'
-          : comptoirPriority;
+      const preferred = resolvePreferredOrigin(item.stock_origin, comptoirPriority);
       const availablePreferred = Math.max(0, getSkuOriginStock(db, sku.id, preferred));
-      const allocatedBase = round3(Math.min(baseStockDeducted, availablePreferred));
-      let allocatedQty = allocatedBase >= baseStockDeducted - 0.0005
-        ? qty
-        : round3(allocatedBase / packMultiplier);
-      allocatedQty = Math.max(0, Math.min(qty, allocatedQty));
-      const remainingQty = round3(qty - allocatedQty);
-      const allocatedBaseFinal = remainingQty === 0
-        ? baseStockDeducted
-        : round3(allocatedQty * packMultiplier);
-      const remainingBase = round3(baseStockDeducted - allocatedBaseFinal);
-      if (preferred === 'INVOICE') {
-        invoiceQty = allocatedQty;
-        libreQty = remainingQty;
-        invoiceQtyBase = allocatedBaseFinal;
-        libreQtyBase = remainingBase;
-      } else {
-        libreQty = allocatedQty;
-        invoiceQty = remainingQty;
-        libreQtyBase = allocatedBaseFinal;
-        invoiceQtyBase = remainingBase;
-      }
+      const allocation = allocateStockOrigin({
+        qty,
+        qtyBase: baseStockDeducted,
+        packMultiplier,
+        preferred,
+        availablePreferred,
+        mode: 'ENABLED'
+      });
+      invoiceQty = allocation.invoice_qty;
+      libreQty = allocation.libre_qty;
+      invoiceQtyBase = allocation.invoice_qty_base;
+      libreQtyBase = allocation.libre_qty_base;
     }
 
     const isOverridden = (catalogUnitPrice !== null && catalogUnitPrice !== undefined)

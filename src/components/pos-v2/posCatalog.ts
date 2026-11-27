@@ -83,6 +83,8 @@ export function mapModelSku(rawSku: any, model: any): PosSku | null {
     wholesale_price: num(rawSku.wholesale_price),
     cost_reference: num(rawSku.cost_reference),
     stock_quantity: num(rawSku.stock_quantity),
+    stock_invoice_quantity: num(rawSku.stock_invoice_quantity),
+    stock_libre_quantity: num(rawSku.stock_libre_quantity),
     min_stock: num(rawSku.min_stock),
     stock_policy: rawSku.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE',
     is_sellable: Number(rawSku.is_sellable) === 0 ? 0 : 1,

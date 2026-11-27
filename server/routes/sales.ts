@@ -27,6 +27,7 @@ import {
   type ApprovalGrant,
   type ApprovalScope
 } from '../services/approvalService.js';
+import { previewSale } from '../services/salePreviewService.js';
 
 export {
   SaleError,
@@ -706,6 +707,21 @@ salesRouter.post('/:id/delivery-note/cancel', requireAdmin, (req: Request, res: 
 });
 
 // POST /api/sales - process POS checkout with split tender, wallet validation, and drawer kick
+// POST /api/sales/preview - read-only line split, totals, tax, timbre and
+// retention preflight. It never writes a sale, stock move or document number.
+salesRouter.post('/preview', (req: Request, res: Response) => {
+  try {
+    const preview = previewSale(getDb(), req.body || {});
+    res.json(preview);
+  } catch (err: any) {
+    if (err instanceof SaleError) {
+      res.status(err.status).json(err.body);
+      return;
+    }
+    throw err;
+  }
+});
+
 salesRouter.post('/', (req: Request, res: Response) => {
   const {
     session_id: directSessionId = null,

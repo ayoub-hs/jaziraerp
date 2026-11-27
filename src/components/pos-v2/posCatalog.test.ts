@@ -25,6 +25,8 @@ const models = [
       retail_price: 2.4,
       wholesale_price: 2,
       stock_quantity: 10,
+      stock_invoice_quantity: 5,
+      stock_libre_quantity: 3,
       is_sellable: 1,
       track_stock: 1,
       active: 1,
@@ -68,6 +70,8 @@ describe('posCatalog', () => {
     expect(groups[0].category).toBe('Détergents');
     expect(groups[0].skus[0].uoms).toHaveLength(2);
     expect(groups[0].skus[0].uoms[1].barcodes).toEqual(['619100000001-12']);
+    expect(groups[0].skus[0].stock_invoice_quantity).toBe(5);
+    expect(groups[0].skus[0].stock_libre_quantity).toBe(3);
     expect(categoriesOf(groups)).toEqual(['Détergents', 'Hygiène']);
   });
 
