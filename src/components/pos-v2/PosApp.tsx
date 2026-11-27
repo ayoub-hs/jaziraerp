@@ -12,6 +12,15 @@ import { playBeep, playErrorBeep } from '../../utils/audio.js';
 import { getDeviceId, reserveReceiptNumber } from '../../services/deviceIdentity.js';
 import { newRequestId } from '../../services/idempotency.js';
 import { isAdminAuthenticated, requestApprovalGrant, subscribeAdminSession, type AdminSessionInfo, type ApprovalGrant, getCashierSession } from '../../services/adminSession.js';
+import {
+  CHECKOUT_INTENT_UNKNOWN_MESSAGE,
+  clearCheckoutIntent,
+  getOpenCheckoutIntent,
+  isCheckoutIntentQueued,
+  markCheckoutIntent,
+  resolveCheckoutSale
+} from '../../services/checkoutIntent.js';
+import type { LocalCheckoutIntent } from '../../db/clientDb.js';
 import { syncManager } from '../../services/syncManager.js';
 import { RefundModal } from '../shared/RefundModal.js';
 import { ReceiptPrintModal } from '../shared/ReceiptPrintModal.js';
@@ -59,7 +68,7 @@ import {
   saveDraft
 } from './posDraft.js';
 import { findBarcodeMatch, findSearchMatch, filterPosGroups, categoriesOf, sellableSkus } from './posCatalog.js';
-import { PosSaleError, submitPosSale } from './posSale.js';
+import { PosSaleError, mapCompletedSale, submitPosSale } from './posSale.js';
 import {
   baseUom,
   sellableUoms,
@@ -109,6 +118,8 @@ export const PosApp: React.FC = () => {
   const [notice, setNotice] = useState<string | null>(null);
   const [priceWarning, setPriceWarning] = useState<string | null>(null);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [checkoutRecovery, setCheckoutRecovery] = useState<LocalCheckoutIntent | null>(null);
+  const [checkoutRecoveryBusy, setCheckoutRecoveryBusy] = useState(false);
   // A double click / double F12 / double Enter must not create two receipts.
   // The server is idempotent only per client_request_id, which is generated
   // inside completeSale, so guard the whole in-flight window here.
@@ -124,6 +135,8 @@ export const PosApp: React.FC = () => {
   const undoTimer = useRef<number | null>(null);
   const draftKeyRef = useRef<string | null>(null);
   const restoreStartedRef = useRef(false);
+  const checkoutRecoveryStartedRef = useRef(false);
+  const recoveredDraftCleanupRef = useRef(false);
   const skipSaveRef = useRef(false);
 
   const deviceId = getDeviceId();
@@ -178,6 +191,71 @@ export const PosApp: React.FC = () => {
   const deliveryLine = cart.find(isDeliveryLine);
   const deliveryActive = Boolean(deliveryLine);
 
+  const verifyCheckoutIntent = useCallback(async (intent: LocalCheckoutIntent) => {
+    setCheckoutRecoveryBusy(true);
+    try {
+      if (await isCheckoutIntentQueued(intent.client_request_id)) {
+        await clearCheckoutIntent(intent.client_request_id);
+        setCheckoutRecovery(null);
+        setCart([]);
+        setSaleDiscountInput('');
+        setCustomerId('');
+        setCustomerSnapshot(null);
+        recoveredDraftCleanupRef.current = true;
+        clearDraft(deviceId, session?.id || null);
+        setNotice('Vente déjà enregistrée hors-ligne : synchronisation en attente.');
+        return;
+      }
+
+      const sale = await resolveCheckoutSale(intent.client_request_id, intent.device_id);
+      if (sale) {
+        await markCheckoutIntent(intent.client_request_id, 'COMPLETED', sale.id || sale.sale_id || null);
+        await clearCheckoutIntent(intent.client_request_id);
+        setCheckoutRecovery(null);
+        setCart([]);
+        setSaleDiscountInput('');
+        setCustomerId('');
+        setCustomerSnapshot(null);
+        setDocumentType('TICKET');
+        setIsExport(false);
+        setVatRetentionOverride('AUTO');
+        setDeliveryFee(data.settings.deliveryFee);
+        recoveredDraftCleanupRef.current = true;
+        clearDraft(deviceId, session?.id || null);
+        setCheckoutOpen(false);
+        setMobileCartOpen(false);
+        setReceiptSale(mapCompletedSale(sale, {
+          receipt_number: intent.receipt_number,
+          device_id: intent.device_id,
+          document_type: intent.document_type
+        }));
+        setNotice(`Vente ${sale.receipt_number || intent.receipt_number} retrouvée et vérifiée.`);
+        return;
+      }
+
+      await markCheckoutIntent(intent.client_request_id, 'UNKNOWN');
+      setCheckoutRecovery({ ...intent, status: 'UNKNOWN' });
+      setError(CHECKOUT_INTENT_UNKNOWN_MESSAGE);
+    } catch (err: any) {
+      setCheckoutRecovery(intent);
+      setError(err?.message || CHECKOUT_INTENT_UNKNOWN_MESSAGE);
+    } finally {
+      setCheckoutRecoveryBusy(false);
+    }
+  }, [deviceId, session?.id, data.settings.deliveryFee]);
+
+  useEffect(() => {
+    if (checkoutRecoveryStartedRef.current) return;
+    checkoutRecoveryStartedRef.current = true;
+    let cancelled = false;
+    void getOpenCheckoutIntent(deviceId).then(intent => {
+      if (!cancelled && intent) void verifyCheckoutIntent(intent);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [deviceId, verifyCheckoutIntent]);
+
   useEffect(() => {
     const unsubscribe = subscribeAdminSession(setCashier);
     return unsubscribe;
@@ -201,6 +279,14 @@ export const PosApp: React.FC = () => {
       setCart(prev => prev.map(line => isDeliveryLine(line) ? { ...line, unit_price: deliveryFee } : line));
     }
   }, [deliveryFee, deliveryActive]);
+
+  // A recovered sale must not be restored from an old draft when the session
+  // arrives after the recovery check completed.
+  useEffect(() => {
+    if (!recoveredDraftCleanupRef.current) return;
+    recoveredDraftCleanupRef.current = false;
+    clearDraft(deviceId, session?.id || null);
+  }, [deviceId, session?.id]);
 
   // Restore the active-cart draft once per session, then persist every change.
   useEffect(() => {
@@ -428,6 +514,13 @@ export const PosApp: React.FC = () => {
     if (!session || session.status !== 'OPEN') {
       throw new PosSaleError({ message: 'La caisse est fermée. Ouvrez une session avant d’encaisser.' });
     }
+    if (checkoutRecovery) {
+      throw new PosSaleError({
+        message: CHECKOUT_INTENT_UNKNOWN_MESSAGE,
+        code: 'CHECKOUT_UNKNOWN',
+        status: 409
+      });
+    }
     const cashierIsAdmin = cashier?.role === 'ADMIN';
     const needsApproval = data.settings.priceApprovalEnabled && cartHasPriceOverride(cart, saleDiscount) && !cashierIsAdmin;
     const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -454,28 +547,39 @@ export const PosApp: React.FC = () => {
     }
 
     const receiptNumber = await reserveReceiptNumber();
-    const result = await submitPosSale({
-      session_id: session.id,
-      customer: selectedCustomer,
-      cart,
-      saleDiscount,
-      tender,
-      taxCatalog: data.taxCatalog,
-      date: new Date().toISOString(),
-      device_id: deviceId,
-      receipt_number: receiptNumber,
-      client_request_id: clientRequestId,
-      cashier_id: cashier?.cashier_id || null,
-      timbre_amount: totalsWithTimbre.timbreAmount || 0,
-      total_due: totalsWithTimbre.amountToCollect ?? totalsWithTimbre.totalDue ?? totalsWithTimbre.totalTTC,
-      document_type: documentType,
-      fiscal_origin_mode: data.settings.fiscalOriginMode,
-      comptoir_stock_priority: data.settings.comptoirStockPriority,
-      is_export: isExport,
-      vat_retention_paid: totalsWithTimbre.vatRetentionAmount || 0,
-      vat_retention_override: vatRetentionOverride,
-      approval_token: approvalGrant?.approval_token
-    });
+    let result: Awaited<ReturnType<typeof submitPosSale>>;
+    try {
+      result = await submitPosSale({
+        session_id: session.id,
+        customer: selectedCustomer,
+        cart,
+        saleDiscount,
+        tender,
+        taxCatalog: data.taxCatalog,
+        date: new Date().toISOString(),
+        device_id: deviceId,
+        receipt_number: receiptNumber,
+        client_request_id: clientRequestId,
+        cashier_id: cashier?.cashier_id || null,
+        timbre_amount: totalsWithTimbre.timbreAmount || 0,
+        total_due: totalsWithTimbre.amountToCollect ?? totalsWithTimbre.totalDue ?? totalsWithTimbre.totalTTC,
+        document_type: documentType,
+        fiscal_origin_mode: data.settings.fiscalOriginMode,
+        comptoir_stock_priority: data.settings.comptoirStockPriority,
+        is_export: isExport,
+        vat_retention_paid: totalsWithTimbre.vatRetentionAmount || 0,
+        vat_retention_override: vatRetentionOverride,
+        approval_token: approvalGrant?.approval_token
+      });
+    } catch (err) {
+      if (err instanceof PosSaleError && err.code === 'CHECKOUT_UNKNOWN') {
+        const pending = await getOpenCheckoutIntent(deviceId);
+        if (pending) setCheckoutRecovery(pending);
+      }
+      throw err;
+    }
+
+    setCheckoutRecovery(null);
 
     playBeep();
     setCart([]);
@@ -516,6 +620,10 @@ export const PosApp: React.FC = () => {
 
   const openCheckout = () => {
     if (!cart.length) return;
+    if (checkoutRecovery) {
+      flashError(CHECKOUT_INTENT_UNKNOWN_MESSAGE);
+      return;
+    }
     if (!session) {
       setRegisterOpen(true);
       return;
@@ -525,6 +633,10 @@ export const PosApp: React.FC = () => {
 
   const fastCash = async () => {
     if (!cart.length) return;
+    if (checkoutRecovery) {
+      flashError(CHECKOUT_INTENT_UNKNOWN_MESSAGE);
+      return;
+    }
     if (!session) {
       setRegisterOpen(true);
       return;
@@ -725,8 +837,21 @@ export const PosApp: React.FC = () => {
           <div className="hidden lg:block h-full min-h-0">{cartPanel}</div>
         </div>
 
-        {(priceWarning || error || notice || data.error) && (
+        {(priceWarning || error || notice || data.error || checkoutRecovery) && (
           <div aria-live="polite" className="absolute left-2 right-2 top-2 z-30 space-y-1 pointer-events-none">
+            {checkoutRecovery && (
+              <div role="alert" className="pointer-events-auto rounded-xl bg-warning/15 border border-warning/30 text-warning text-xs font-bold px-3 py-2 flex items-center justify-between gap-2">
+                <span>{CHECKOUT_INTENT_UNKNOWN_MESSAGE}</span>
+                <button
+                  type="button"
+                  disabled={checkoutRecoveryBusy}
+                  onClick={() => void verifyCheckoutIntent(checkoutRecovery)}
+                  className="min-h-[32px] px-3 rounded-lg bg-warning text-on-warning font-bold disabled:opacity-50"
+                >
+                  {checkoutRecoveryBusy ? 'Vérification…' : 'Vérifier'}
+                </button>
+              </div>
+            )}
             {data.error && <div role="alert" className="pointer-events-auto rounded-xl bg-error/15 border border-error/30 text-error text-xs font-bold px-3 py-2 flex items-center gap-2"><AlertCircle className="w-4 h-4 shrink-0" /> {data.error}</div>}
             {error && <div role="alert" className="pointer-events-auto rounded-xl bg-error/15 border border-error/30 text-error text-xs font-bold px-3 py-2 flex items-center gap-2"><AlertCircle className="w-4 h-4 shrink-0" /> {error}</div>}
             {notice && <div className="rounded-xl bg-primary/15 border border-primary/30 text-primary text-xs font-bold px-3 py-2">{notice}</div>}

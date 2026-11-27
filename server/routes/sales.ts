@@ -315,6 +315,35 @@ salesRouter.post('/:id/invoice/cancel', requireAdmin, (req: Request, res: Respon
 });
 
 // GET /api/sales/:id - get single sale with full receipt & A4 invoice breakdown
+// GET /api/sales/resolve?client_request_id=&device_id= - reconcile a checkout
+// intent whose HTTP response was lost. Must stay above `/:id`.
+salesRouter.get('/resolve', (req: Request, res: Response) => {
+  const db = getDb();
+  const clientRequestId = String(req.query.client_request_id || '').trim();
+  const deviceId = String(req.query.device_id || '').trim();
+  if (!clientRequestId) {
+    res.status(400).json({ error: 'client_request_id requis.', code: 'CLIENT_REQUEST_ID_REQUIRED' });
+    return;
+  }
+  const sale: any = db.prepare('SELECT * FROM sales WHERE client_request_id = ?').get(clientRequestId);
+  if (!sale || (deviceId && sale.device_id && String(sale.device_id) !== deviceId)) {
+    res.status(404).json({ error: 'Aucune vente pour cette intention.', code: 'SALE_NOT_FOUND' });
+    return;
+  }
+  const totalDue = round3(Number(sale.total_ttc) + Number(sale.timbre_amount || 0));
+  res.json({
+    found: true,
+    sale: {
+      ...sale,
+      id: sale.id,
+      sale_id: sale.id,
+      total_due: totalDue,
+      amount_to_collect: round3(totalDue - Number(sale.vat_retention_paid || 0)),
+      replayed: true
+    }
+  });
+});
+
 salesRouter.get('/:id', (req: Request, res: Response) => {
   const db = getDb();
   const sale: any = db.prepare(`
@@ -633,6 +662,35 @@ salesRouter.post('/', (req: Request, res: Response) => {
   if (idem.kind === 'REPLAYED') return;
   const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;
 
+  // A committed sale is the durable record of its checkout intent. If the
+  // idempotency row is missing (restore/cleanup) or the client only kept the
+  // intent, return the existing sale instead of inserting a second one.
+  const requestedClientRequestId = String(client_request_id || '').trim();
+  if (requestedClientRequestId) {
+    const existingSale: any = db.prepare(
+      'SELECT * FROM sales WHERE client_request_id = ?'
+    ).get(requestedClientRequestId);
+    if (existingSale) {
+      if (device_id && existingSale.device_id && String(existingSale.device_id) !== String(device_id)) {
+        res.status(409).json({
+          error: 'Ce checkout appartient à un autre appareil.',
+          code: 'CHECKOUT_DEVICE_MISMATCH'
+        });
+        return;
+      }
+      const totalDue = round3(Number(existingSale.total_ttc) + Number(existingSale.timbre_amount || 0));
+      res.status(201).json({
+        ...existingSale,
+        id: existingSale.id,
+        sale_id: existingSale.id,
+        total_due: totalDue,
+        amount_to_collect: round3(totalDue - Number(existingSale.vat_retention_paid || 0)),
+        replayed: true
+      });
+      return;
+    }
+  }
+
   if (!Array.isArray(items) || items.length === 0) {
     res.status(400).json({ error: 'At least one line item is required' });
     return;
@@ -684,6 +742,7 @@ salesRouter.post('/', (req: Request, res: Response) => {
       cashier_id: effectiveCashierId,
       cashier_name: effectiveCashierName,
       device_id,
+      client_request_id,
       receipt_number,
       document_type,
       is_export,

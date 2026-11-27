@@ -89,6 +89,19 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           // carried in payload.client_request_id.
           const crossPathId = payload?.client_request_id;
           if (crossPathId) {
+            const byIntent: any = db.prepare(
+              'SELECT id, receipt_number FROM sales WHERE client_request_id = ?'
+            ).get(crossPathId);
+            if (byIntent) {
+              reconciled.push({
+                temp_client_id: clientId,
+                action_type: 'SALE',
+                server_id: byIntent.id,
+                receipt_number: byIntent.receipt_number,
+                status: 'SYNCED'
+              });
+              return;
+            }
             // The same request id can already be a sale written by the online
             // catalogue-v2 path when its HTTP response was lost after commit.
             const onlineSale: any = db.prepare(
@@ -226,6 +239,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
               transfer_bank: payload.transfer_bank,
               cashier_id: payload.cashier_id || null,
               synced_from_client_id: temp_client_id || null,
+              client_request_id: payload.client_request_id || null,
               tax_snapshot: payload.tax_snapshot || null,
               device_id: payload.device_id || null,
               receipt_number: payload.receipt_number || null,

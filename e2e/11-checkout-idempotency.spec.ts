@@ -18,6 +18,49 @@ async function countSales(request: any, token: string, sessionId: string): Promi
 }
 
 test.describe('Checkout idempotency under double submit, reload and flaky network', () => {
+  test('an aborted FACTURE response is resolved by intent instead of creating a second sale', async ({ page, request }) => {
+    const token = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
+    const counter = `E2E Facture Idem ${Date.now()}`;
+    const openRes = await request.post(`${API}/register/open`, {
+      headers: auth(token),
+      data: { counter_name: counter, opening_cash: 0 }
+    });
+    expect(openRes.ok()).toBeTruthy();
+    const session = await openRes.json();
+
+    await page.goto('/');
+    await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: new RegExp(session.session_number) }).click();
+    await page.getByRole('dialog', { name: /Caisse & clôture/ }).getByRole('button', { name: 'Fermer', exact: true }).last().click();
+
+    await addProduct(page);
+    await page.getByRole('button', { name: 'Facture', exact: true }).click();
+    await page.getByRole('button', { name: /Encaisser/ }).click();
+    await page.getByLabel('Montant espèces').fill('100');
+
+    // Send the request to the server, then lose the response.
+    await page.route('**/api/sales', async route => {
+      await route.fetch();
+      await route.abort('failed');
+    }, { times: 1 });
+
+    await page.getByRole('button', { name: 'Valider et ouvrir le tiroir' }).click();
+    const receipt = page.getByRole('dialog', { name: /Vente enregistrée/ });
+    await expect(receipt).toBeVisible({ timeout: 20000 });
+    await expect(receipt).not.toContainText('hors-ligne');
+    const receiptNumber = (await receipt.innerText()).match(/REC-[A-Z0-9]+-\d{8}-\d{4,6}/)?.[0];
+    await receipt.getByRole('button', { name: 'Vente suivante' }).click();
+
+    expect(await countSales(request, token, session.id)).toBe(1);
+    if (receiptNumber) {
+      const rows = await request.get(`${API}/sales?search=${encodeURIComponent(receiptNumber)}`, {
+        headers: auth(token)
+      });
+      const sale = (await rows.json()).find((row: any) => row.receipt_number === receiptNumber);
+      expect(sale?.document_type).toBe('FACTURE');
+    }
+  });
+
   test('double click, double fast-cash, reload mid-checkout and an aborted POST create exactly one sale each', async ({ page, request, context }) => {
     const token = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
     const counter = `E2E Idem ${Date.now()}`;

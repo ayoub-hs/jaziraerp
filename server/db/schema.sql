@@ -514,6 +514,8 @@ CREATE TABLE IF NOT EXISTS sales (
     cashier_name TEXT,
     approved_by TEXT,
     approval_id TEXT,
+    client_request_id TEXT,
+    device_id TEXT,
     status TEXT NOT NULL CHECK (status IN ('COMPLETED', 'PARTIALLY_REFUNDED', 'FULLY_REFUNDED')),
     synced_from_client_id TEXT,
     tax_breakdown_json TEXT,
@@ -811,6 +813,7 @@ CREATE INDEX IF NOT EXISTS idx_purchases_supplier ON purchases(supplier_id);
 CREATE INDEX IF NOT EXISTS idx_purchases_date ON purchases(date);
 CREATE INDEX IF NOT EXISTS idx_register_movements_session ON register_cash_movements(session_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_synced_client_id ON sales(synced_from_client_id) WHERE synced_from_client_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_client_request_id ON sales(client_request_id) WHERE client_request_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_general_expenses_date ON general_expenses(date);
 CREATE INDEX IF NOT EXISTS idx_customer_payments_date ON customer_payments(date);
 CREATE INDEX IF NOT EXISTS idx_supplier_payments_date ON supplier_payments(date);

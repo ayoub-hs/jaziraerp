@@ -215,6 +215,8 @@ export interface CreateSaleInput {
   request_id?: string | null;
   /** Offline queue identity, persisted on the sale for replay detection. */
   synced_from_client_id?: string | null;
+  /** Online checkout intent; the unique key that makes a retry idempotent. */
+  client_request_id?: string | null;
   /** Frozen per-line tax data captured by the POS before going offline. */
   tax_snapshot?: SaleTaxSnapshot | null;
   /** Stable browser/device id used for a receipt sequence. */
@@ -519,7 +521,9 @@ export function createSale(
     cashier_id = null,
     cashier_name = null,
     request_id = null,
-    synced_from_client_id = null
+    synced_from_client_id = null,
+    client_request_id = null,
+    device_id = null
   } = input;
 
   if (!Array.isArray(items) || items.length === 0) {
@@ -1440,7 +1444,7 @@ export function createSale(
         traite_number, traite_bank, traite_due_date,
         transfer_reference, transfer_bank, transfer_status,
         cashier_id, cashier_name,
-        status, synced_from_client_id, tax_breakdown_json, late_offline,
+        status, synced_from_client_id, client_request_id, device_id, tax_breakdown_json, late_offline,
         customer_name_snapshot, customer_tax_id_snapshot, customer_address_snapshot,
         customer_city_snapshot, customer_postal_code_snapshot, customer_country_snapshot,
         customer_public_entity_snapshot, customer_phone_snapshot,
@@ -1452,7 +1456,7 @@ export function createSale(
         vat_retention_paid, vat_retention_base, vat_retention_rate, vat_retention_override,
         approved_by, approval_id,
         created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) `).run(
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) `).run(
       saleId,
       receiptNumber,
       session?.id ?? null,
@@ -1485,6 +1489,8 @@ export function createSale(
       resolvedCashierId,
       resolvedCashierName,
       synced_from_client_id,
+      client_request_id ? String(client_request_id).trim() : null,
+      device_id ? String(device_id).trim() : null,
       taxSummary.tax_breakdown_json,
       lateOfflinePeriod ? 1 : 0,
       effectiveCustomerSnapshot.name ?? null,

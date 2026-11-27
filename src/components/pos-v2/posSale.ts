@@ -1,6 +1,13 @@
 import { buildOfflineTaxSnapshot } from '../../services/offlineTax.js';
 import { rememberReceiptNumber } from '../../services/deviceIdentity.js';
 import { syncManager, type OfflineSaleInput, type OfflineSaleItemInput } from '../../services/syncManager.js';
+import {
+  CHECKOUT_INTENT_UNKNOWN_MESSAGE,
+  clearCheckoutIntent,
+  markCheckoutIntent,
+  resolveCheckoutSale,
+  saveCheckoutIntent
+} from '../../services/checkoutIntent.js';
 import { roundMoney } from '../../utils/formatters.js';
 import { buildTenderPayload, calculateCartTotals } from './posCart.js';
 import type {
@@ -188,6 +195,21 @@ export function attachOfflineTaxSnapshot(
   };
 }
 
+export function mapCompletedSale(data: any, payload: Partial<OfflineSaleInput> = {}): PosCompletedSale {
+  const id = String(data.sale_id || data.id || '');
+  return {
+    ...data,
+    id,
+    sale_id: id,
+    receipt_number: String(data.receipt_number || payload.receipt_number || ''),
+    total_ttc: Number(data.total_ttc) || 0,
+    fodec_amount: Number(data.fodec_amount) || 0,
+    timbre_amount: Number(data.timbre_amount) || 0,
+    total_due: Number(data.total_due) || Number(data.total_ttc) || 0,
+    change_given: Number(data.change_given) || 0
+  };
+}
+
 async function postOnline(payload: OfflineSaleInput): Promise<PosCompletedSale> {
   let res: Response;
   try {
@@ -212,18 +234,7 @@ async function postOnline(payload: OfflineSaleInput): Promise<PosCompletedSale> 
       retryable: res.status >= 500 || res.status === 429
     });
   }
-  const id = String(data.sale_id || data.id || '');
-  return {
-    ...data,
-    id,
-    sale_id: id,
-    receipt_number: String(data.receipt_number || payload.receipt_number || ''),
-    total_ttc: Number(data.total_ttc) || 0,
-    fodec_amount: Number(data.fodec_amount) || 0,
-    timbre_amount: Number(data.timbre_amount) || 0,
-    total_due: Number(data.total_due) || Number(data.total_ttc) || 0,
-    change_given: Number(data.change_given) || 0
-  };
+  return mapCompletedSale(data, payload);
 }
 
 async function queueOffline(payload: OfflineSaleInput, clientRequestId: string, taxCatalog?: PosTaxCatalog | null): Promise<PosCompletedSale> {
@@ -261,19 +272,63 @@ async function queueOffline(payload: OfflineSaleInput, clientRequestId: string, 
   };
 }
 
+async function queueTracked(
+  payload: OfflineSaleInput,
+  clientRequestId: string,
+  taxCatalog?: PosTaxCatalog | null
+): Promise<PosCompletedSale> {
+  try {
+    const result = await queueOffline(payload, clientRequestId, taxCatalog);
+    await markCheckoutIntent(clientRequestId, 'QUEUED', result.id);
+    await clearCheckoutIntent(clientRequestId);
+    return result;
+  } catch (err) {
+    await markCheckoutIntent(clientRequestId, 'UNKNOWN');
+    throw err;
+  }
+}
+
+/**
+ * A FACTURE cannot be queued offline. When the POST outcome is unknown, ask
+ * the server whether the intent committed before allowing a retry.
+ */
+async function resolveFactureIntent(payload: OfflineSaleInput): Promise<PosCompletedSale> {
+  const clientRequestId = String(payload.client_request_id || '');
+  let sale: any | null = null;
+  try {
+    sale = await resolveCheckoutSale(clientRequestId, String(payload.device_id || ''));
+  } catch {
+    sale = null;
+  }
+  if (!sale) {
+    await markCheckoutIntent(clientRequestId, 'UNKNOWN');
+    throw new PosSaleError({
+      message: CHECKOUT_INTENT_UNKNOWN_MESSAGE,
+      code: 'CHECKOUT_UNKNOWN',
+      status: 409
+    });
+  }
+  await markCheckoutIntent(clientRequestId, 'COMPLETED', sale.id || sale.sale_id || null);
+  await clearCheckoutIntent(clientRequestId);
+  return mapCompletedSale(sale, payload);
+}
+
 /**
  * Online-first sale submission with the v2 offline fallback. A 4xx business
  * rejection is shown to the cashier; a transport/5xx failure falls back to the
- * atomic IndexedDB outbox so a completed cash sale is never lost.
+ * atomic IndexedDB outbox so a completed cash sale is never lost. A facture is
+ * never queued: its unknown outcome is resolved by client_request_id.
  */
 export async function submitPosSale(
   request: PosSaleRequest,
   options: { forceOffline?: boolean } = {}
 ): Promise<PosCompletedSale> {
   const payload = buildSaleRequest(request);
+  const isFacture = String(payload.document_type || 'TICKET').toUpperCase() === 'FACTURE';
   const offline = options.forceOffline
     || (typeof navigator !== 'undefined' && navigator.onLine === false);
-  if (offline && String(payload.document_type || 'TICKET').toUpperCase() === 'FACTURE') {
+
+  if (offline && isFacture) {
     throw new PosSaleError({
       message: 'Une vente facturée doit être encaissée en ligne : elle ne peut pas être mise en file hors-ligne.',
       code: 'FACTURE_ONLINE_ONLY',
@@ -281,19 +336,39 @@ export async function submitPosSale(
     });
   }
 
+  // Persist the intent (request id + reserved receipt) before any network call.
+  try {
+    await saveCheckoutIntent({
+      clientRequestId: request.client_request_id,
+      deviceId: request.device_id,
+      receiptNumber: request.receipt_number,
+      documentType: isFacture ? 'FACTURE' : 'TICKET',
+      cart: request.cart,
+      saleDiscount: request.saleDiscount,
+      totalDue: Number(payload.total_due || payload.total_ttc || 0)
+    });
+  } catch {
+    // IndexedDB may be unavailable (private mode); the server idempotency key
+    // still protects the retry.
+  }
+
   if (offline) {
-    return queueOffline(payload, request.client_request_id, request.taxCatalog);
+    return queueTracked(payload, request.client_request_id, request.taxCatalog);
   }
 
   try {
     const result = await postOnline(payload);
     rememberReceiptNumber(result.receipt_number);
     await syncManager.recordCompletedSale(payload).catch(() => {});
+    await markCheckoutIntent(request.client_request_id, 'COMPLETED', result.id);
+    await clearCheckoutIntent(request.client_request_id);
     return result;
   } catch (err) {
     if (err instanceof PosSaleError && err.retryable) {
-      return queueOffline(payload, request.client_request_id, request.taxCatalog);
+      if (isFacture) return resolveFactureIntent(payload);
+      return queueTracked(payload, request.client_request_id, request.taxCatalog);
     }
+    await clearCheckoutIntent(request.client_request_id);
     throw err;
   }
 }

@@ -96,12 +96,33 @@ export interface LocalReceiptCounter {
   next_seq: number;
 }
 
+export type CheckoutIntentStatus = 'IN_FLIGHT' | 'QUEUED' | 'UNKNOWN' | 'COMPLETED';
+
+/**
+ * One checkout attempt. Persisted before the HTTP call with the reserved
+ * receipt and client request id so a reload/lost response can resolve the sale
+ * instead of starting a second one.
+ */
+export interface LocalCheckoutIntent {
+  client_request_id: string;
+  device_id: string;
+  receipt_number: string;
+  document_type: 'TICKET' | 'FACTURE';
+  cart_hash: string;
+  total_due: number;
+  status: CheckoutIntentStatus;
+  server_sale_id?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export class AppClientDatabase extends Dexie {
   skus!: Table<LocalSku, string>;
   customers!: Table<LocalCustomer, string>;
   tax_catalog!: Table<LocalTaxCatalog, string>;
   pending_sync_queue!: Table<PendingSyncItem, number>;
   receipt_counter!: Table<LocalReceiptCounter, string>;
+  checkout_intent!: Table<LocalCheckoutIntent, string>;
 
   constructor() {
     super('AlJaziraERP_ClientDB');
@@ -154,6 +175,12 @@ export class AppClientDatabase extends Dexie {
         delete sku.product_id;
       }
     }));
+
+    // v7 records the checkout intent before the network call. It is cleared
+    // once the sale is committed/queued, or kept as UNKNOWN for verification.
+    this.version(7).stores({
+      checkout_intent: 'client_request_id, device_id, status, created_at'
+    });
   }
 }
 
