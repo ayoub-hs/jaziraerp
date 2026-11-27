@@ -245,7 +245,7 @@ describe('SyncManager outbox', () => {
 
   it('keeps the SKU/customer/tax mirrors, outbox and receipt counter', () => {
     const stores = clientDb.tables.map(table => table.name).sort();
-    expect(stores).toEqual(['customers', 'pending_sync_queue', 'receipt_counter', 'skus', 'tax_catalog']);
+    expect(stores).toEqual(['checkout_intent', 'customers', 'pending_sync_queue', 'receipt_counter', 'skus', 'tax_catalog']);
   });
 
   it('flattens product models into SKU-native offline rows', () => {
