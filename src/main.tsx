@@ -3,7 +3,6 @@ import ReactDOM from 'react-dom/client';
 const BackofficeApp = React.lazy(() => import('./components/backoffice/BackofficeApp.js').then(module => ({ default: module.BackofficeApp })));
 const PosV2 = React.lazy(() => import('./components/pos-v2/PosV2.js').then(module => ({ default: module.PosV2 })));
 import { AppErrorBoundary } from './components/shared/AppErrorBoundary.js';
-import { UpdateBanner } from './components/shared/UpdateBanner.js';
 import { SecuritySetupGate } from './components/shared/SecuritySetupGate.js';
 import { BackofficeAuthGate } from './components/backoffice/BackofficeAuthGate.js';
 import './index.css';
@@ -73,7 +72,6 @@ if (isNativeApp()) {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <AppErrorBoundary>
-      <UpdateBanner />
       <SecuritySetupGate>
         {window.location.pathname.startsWith('/backoffice') ? (
           <React.Suspense fallback={<div className="p-8 text-sm text-on-surface-variant">Chargement du back-office…</div>}>

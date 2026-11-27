@@ -198,7 +198,7 @@ export const BackupSettingsPanel: React.FC = () => {
               <span>{testingPath ? 'Test...' : 'Tester accès'}</span>
             </button>
           </div>
-          <p className="text-pos-badge text-on-surface-variant/60 mt-1">
+          <p className="text-pos-badge text-on-surface-variant mt-1">
             Spécifiez un répertoire accessible en écriture par le serveur (ex: <code>/media/...</code> ou <code>/mnt/...</code>).
           </p>
         </div>

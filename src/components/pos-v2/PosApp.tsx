@@ -13,6 +13,7 @@ import { playBeep, playErrorBeep } from '../../utils/audio.js';
 import { getDeviceId, reserveReceiptNumber } from '../../services/deviceIdentity.js';
 import { getShopInfo } from '../../services/shopInfo.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
+import { UpdateBanner } from '../shared/UpdateBanner.js';
 import { newRequestId } from '../../services/idempotency.js';
 import { getAdminSession, isAdminAuthenticated, requestApprovalGrant, subscribeAdminSession, type AdminSessionInfo, type ApprovalGrant, getCashierSession } from '../../services/adminSession.js';
 import {
@@ -832,6 +833,7 @@ export const PosApp: React.FC = () => {
 
   return (
     <div className="h-dvh bg-surface text-on-surface flex flex-col overflow-hidden">
+      <UpdateBanner />
       <header className="shrink-0 bg-surface-container-low border-b border-surface-container-highest/60 px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center font-black shrink-0">C</div>

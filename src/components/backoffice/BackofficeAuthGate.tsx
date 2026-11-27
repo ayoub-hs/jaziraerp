@@ -6,6 +6,7 @@ import {
   type AdminSessionInfo
 } from '../../services/adminSession.js';
 import { AdminLoginModal } from '../shared/AdminLoginModal.js';
+import { UpdateBanner } from '../shared/UpdateBanner.js';
 
 interface BackofficeAuthGateProps {
   children: React.ReactNode;
@@ -46,7 +47,14 @@ export const BackofficeAuthGate: React.FC<BackofficeAuthGateProps> = ({ children
     />
   );
 
-  if (session && !expired) return <>{children}</>;
+  if (session && !expired) {
+    return (
+      <div className="min-h-dvh flex flex-col bg-surface text-on-surface">
+        <UpdateBanner />
+        <div className="flex-1 min-h-0">{children}</div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-surface text-on-surface">

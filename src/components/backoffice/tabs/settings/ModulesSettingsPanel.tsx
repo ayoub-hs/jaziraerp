@@ -306,7 +306,7 @@ export const ModulesSettingsPanel: React.FC = () => {
                 } ${
                   isEnabled
                     ? 'bg-surface-container border-primary/40 shadow-xs'
-                    : 'bg-surface-container/40 border-surface-container-highest/40 opacity-60'
+                    : 'bg-surface-container/40 border-surface-container-highest/40'
                 }`}
               >
                 <div className="min-w-0 flex-1">
@@ -329,6 +329,7 @@ export const ModulesSettingsPanel: React.FC = () => {
                 </div>
                 <div className="pt-0.5 shrink-0">
                   <input
+                    aria-label={info.title}
                     type="checkbox"
                     checked={isEnabled}
                     disabled={isForced || isModuleSaving}

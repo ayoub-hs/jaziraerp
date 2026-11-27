@@ -79,7 +79,7 @@ export const UpdateBanner: React.FC = () => {
   return (
     <div
       role="alert"
-      className="fixed top-0 inset-x-0 bg-amber-500 text-slate-950 px-4 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs sm:text-sm font-semibold shadow-md z-[100] shrink-0 print:hidden"
+      className="bg-amber-500 text-slate-950 px-4 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs sm:text-sm font-semibold shadow-md z-50 shrink-0 print:hidden"
     >
       <div className="flex flex-wrap items-center gap-x-2">
         <span className="font-bold">Mise à jour disponible :</span>

@@ -163,7 +163,7 @@ export const CompanySettingsPanel: React.FC<CompanySettingsPanelProps> = ({ onDi
 
       <div>
         <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">Timbre fiscal sur facture de vente</label>
-        <select value={form.sale_timbre_mode} onChange={e => update('sale_timbre_mode', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
+        <select aria-label="Timbre fiscal sur facture de vente" value={form.sale_timbre_mode} onChange={e => update('sale_timbre_mode', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
           <option value="NONE">Aucun (désactivé)</option>
           <option value="STANDARD">Standard — 1,000 DT par facture</option>
           <option value="LARGE_SURFACE">Grande surface — 1,000 / 1,500 / 2,000 DT selon le montant</option>
@@ -173,7 +173,7 @@ export const CompanySettingsPanel: React.FC<CompanySettingsPanelProps> = ({ onDi
 
       <div>
         <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">Timbre des tickets de vente (grande surface)</label>
-        <select value={form.large_surface_ticket_timbre} onChange={e => update('large_surface_ticket_timbre', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
+        <select aria-label="Timbre des tickets de vente (grande surface)" value={form.large_surface_ticket_timbre} onChange={e => update('large_surface_ticket_timbre', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
           <option value="0">Aucun</option>
           <option value="1">0,100 DT par ticket (grande surface)</option>
         </select>
@@ -183,6 +183,7 @@ export const CompanySettingsPanel: React.FC<CompanySettingsPanelProps> = ({ onDi
       <div>
         <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">Retenue TVA clients publics (%)</label>
         <input
+          aria-label="Retenue TVA clients publics (%)"
           type="number"
           min={0}
           max={100}
@@ -199,7 +200,7 @@ export const CompanySettingsPanel: React.FC<CompanySettingsPanelProps> = ({ onDi
         <div className="font-bold text-on-surface">Stock facturé / stock libre</div>
         <div>
           <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">Mode origine fiscale</label>
-          <select value={form.fiscal_origin_mode} onChange={e => update('fiscal_origin_mode', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
+          <select aria-label="Mode origine fiscale" value={form.fiscal_origin_mode} onChange={e => update('fiscal_origin_mode', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
             <option value="LEGACY">LEGACY — comportement historique (déploiement)</option>
             <option value="ENABLED">ENABLED — vente comptoir avec split stock facturé/libre</option>
           </select>
@@ -207,7 +208,7 @@ export const CompanySettingsPanel: React.FC<CompanySettingsPanelProps> = ({ onDi
         </div>
         <div>
           <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">Priorité vente comptoir</label>
-          <select value={form.comptoir_stock_priority} onChange={e => update('comptoir_stock_priority', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
+          <select aria-label="Priorité vente comptoir" value={form.comptoir_stock_priority} onChange={e => update('comptoir_stock_priority', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
             <option value="LIBRE">Stock libre d’abord</option>
             <option value="FACTURE">Stock facturé d’abord</option>
           </select>
@@ -215,14 +216,14 @@ export const CompanySettingsPanel: React.FC<CompanySettingsPanelProps> = ({ onDi
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">Timbre facture différée</label>
-            <select value={form.deferred_invoice_timbre} onChange={e => update('deferred_invoice_timbre', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
+            <select aria-label="Timbre facture différée" value={form.deferred_invoice_timbre} onChange={e => update('deferred_invoice_timbre', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
               <option value="1">1,000 DT par facture</option>
               <option value="0">Aucun</option>
             </select>
           </div>
           <div>
             <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">Client obligatoire</label>
-            <select value={form.deferred_invoice_require_customer} onChange={e => update('deferred_invoice_require_customer', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
+            <select aria-label="Client obligatoire pour facture différée" value={form.deferred_invoice_require_customer} onChange={e => update('deferred_invoice_require_customer', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
               <option value="0">Non — « Client Passager » autorisé</option>
               <option value="1">Oui</option>
             </select>

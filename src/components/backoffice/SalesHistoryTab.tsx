@@ -238,6 +238,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
           <div className="flex items-center gap-1">
             <Filter className="w-3.5 h-3.5 text-on-surface-variant" />
             <select
+              aria-label="Filtrer par statut"
               value={status}
               onChange={e => setStatus(e.target.value)}
               className="bg-surface-container-high border border-surface-container-highest/60 rounded-xl px-2.5 py-1.5 text-xs text-on-surface focus:outline-none focus:ring-1 focus:ring-primary font-medium min-h-[44px] cursor-pointer"
