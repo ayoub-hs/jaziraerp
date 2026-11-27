@@ -137,6 +137,20 @@ describe('API write session gate', () => {
     }
   });
 
+  it('keeps the anonymous catalogue pull product-only', async () => {
+    const anon = await unauthenticatedRequest(app).get('/api/sync/pull');
+    expect(anon.status).toBe(200);
+    expect(Array.isArray(anon.body.products)).toBe(true);
+    expect(anon.body.customers).toBeUndefined();
+    expect(anon.body.open_sessions).toBeUndefined();
+    expect(anon.body.container_types).toBeUndefined();
+
+    const authed = await request(app).get('/api/sync/pull');
+    expect(authed.status).toBe(200);
+    expect(Array.isArray(authed.body.customers)).toBe(true);
+    expect(Array.isArray(authed.body.open_sessions)).toBe(true);
+  });
+
   it('allows the explicit loopback-only escape hatch', async () => {
     process.env.REQUIRE_AUTH = '0';
     const res = await unauthenticatedRequest(app).post('/api/catalog-v2/sales').send({});

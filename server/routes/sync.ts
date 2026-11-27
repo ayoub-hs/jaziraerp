@@ -4,7 +4,6 @@ import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3, addMoney } from '../utils/money.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
-import { listProductModels } from '../services/catalogV2Service.js';
 import { getSkuStock, recordStockMove } from '../services/stockLedgerService.js';
 import { createSale, SaleError } from '../services/saleService.js';
 import { closeRegisterSession, RegisterCloseError } from '../services/registerCloseService.js';
@@ -12,46 +11,34 @@ import { requirePastTimestamp } from '../utils/validation.js';
 import { findCompletedRequest } from '../services/idempotencyService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
+import {
+  listOpenSessionSummaries,
+  listPosContainerTypes,
+  listPosCustomers,
+  listPublicCatalogue
+} from '../services/posBootstrapService.js';
 
 export const syncRouter = Router();
 
-// GET /api/sync/pull - pull master catalog and active state for local client replication
+// GET /api/sync/pull - pull the sellable catalogue for local replication.
+// Anonymous callers receive catalogue-only data. Customers, container types
+// and the open-session summary require a valid cashier/device session, and the
+// session summary never carries opening float, expected cash or variance.
 syncRouter.get('/pull', (req: Request, res: Response) => {
   const db = getDb();
 
-  const products: any[] = listProductModels(db, { active: 'all', limit: 10000 });
-
-  const customers: any[] = db.prepare('SELECT * FROM customers ORDER BY name ASC').all();
-  const enrichedCustomers = customers.map((c) => {
-    const debtSummary: any = db.prepare(`
-      SELECT COALESCE(SUM(remaining_amount), 0) as total_debt, COUNT(*) as open_ticket_count
-      FROM customer_debt_tickets
-      WHERE customer_id = ? AND status IN ('UNPAID', 'PARTIALLY_PAID')
-    `).get(c.id);
-
-    return {
-      ...c,
-      total_debt: round3(debtSummary?.total_debt || 0),
-      open_ticket_count: debtSummary?.open_ticket_count || 0
-    };
-  });
-
-  const containerTypes = db.prepare(`
-    SELECT ct.*,
-      COALESCE((SELECT SUM(ccl.quantity_owed) FROM customer_container_loans ccl WHERE ccl.container_type_id = ct.id), 0) as total_loaned_out
-    FROM container_types ct
-    ORDER BY ct.name ASC
-  `).all();
-
-  const openSessions = db.prepare("SELECT * FROM register_sessions WHERE status = 'OPEN'").all();
-
-  res.json({
-    products,
-    customers: enrichedCustomers,
-    container_types: containerTypes,
-    open_sessions: openSessions,
+  const payload: Record<string, unknown> = {
+    products: listPublicCatalogue(db),
     server_time: new Date().toISOString()
-  });
+  };
+
+  if (req.auth) {
+    payload.customers = listPosCustomers(db);
+    payload.container_types = listPosContainerTypes(db);
+    payload.open_sessions = listOpenSessionSummaries(db);
+  }
+
+  res.json(payload);
 });
 
 // POST /api/sync/flush - execute queued offline operations in SQLite
