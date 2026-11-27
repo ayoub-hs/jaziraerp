@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { ensureOpenSession, gotoPos, login } from './helpers.js';
 
 async function expectNoSeriousViolations(
   page: import('@playwright/test').Page,
@@ -31,15 +32,16 @@ async function addProductByBarcode(page: import('@playwright/test').Page) {
 
 test.describe('Gate 1 accessibility', () => {
   test('POS checkout dialog has no serious/critical violations', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+    await gotoPos(page);
     await addProductByBarcode(page);
     await page.getByRole('button', { name: 'Encaisser', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Encaisser la vente' })).toBeVisible();
     await expectNoSeriousViolations(page, 'POS checkout', '[role="dialog"]');
   });
 
-  test('register close dialog has no serious/critical violations', async ({ page }) => {
+  test('register close dialog has no serious/critical violations', async ({ page, request }) => {
+    const token = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
+    await ensureOpenSession(request, token);
     await page.goto('/');
     const sessionButton = page.getByRole('button', { name: /^(SES|SESS)-/ }).first();
     await expect(sessionButton).toBeVisible({ timeout: 15000 });

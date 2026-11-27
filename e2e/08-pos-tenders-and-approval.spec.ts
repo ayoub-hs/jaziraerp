@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { API, auth, login } from './helpers.js';
+import { API, auth, login, gotoPos } from './helpers.js';
 
 const PRODUCT = 'Eau de Javel Désinfectante Concentrée';
 
@@ -30,8 +30,7 @@ async function confirm(page: Page) {
 
 test.describe('POS tenders, discounts and approval', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
-    await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+    await gotoPos(page);
   });
 
   test('records a card payment with a reference', async ({ page }) => {

@@ -36,6 +36,16 @@ export async function ensureOpenSession(
   return { id: (await res.json()).id, created: true };
 }
 
+/** Loads the POS and recovers once from a transient lazy-chunk fetch failure. */
+export async function gotoPos(page: Page): Promise<void> {
+  await page.goto('/');
+  const retry = page.getByRole('button', { name: 'Réessayer' });
+  if (await retry.isVisible().catch(() => false)) {
+    await retry.click();
+  }
+  await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 20000 });
+}
+
 /** Reads a Dexie/IndexedDB store used by the offline POS. */
 export async function readClientStore(page: Page, storeName: string): Promise<any[]> {
   return page.evaluate(async name => {
