@@ -11,6 +11,7 @@ import { formatMoney, roundMoney } from '../../utils/formatters.js';
 import { computeSaleTimbre } from '../../../shared/tax.js';
 import { playBeep, playErrorBeep } from '../../utils/audio.js';
 import { getDeviceId, reserveReceiptNumber } from '../../services/deviceIdentity.js';
+import { getShopInfo } from '../../services/shopInfo.js';
 import { newRequestId } from '../../services/idempotency.js';
 import { getAdminSession, isAdminAuthenticated, requestApprovalGrant, subscribeAdminSession, type AdminSessionInfo, type ApprovalGrant, getCashierSession } from '../../services/adminSession.js';
 import {
@@ -145,6 +146,7 @@ export const PosApp: React.FC = () => {
   const skipSaveRef = useRef(false);
 
   const deviceId = getDeviceId();
+  const shopName = getShopInfo().shop_name;
   const session = data.session;
   const selectedCustomer = customerId
     ? data.customers.find(customer => customer.id === customerId) || customerSnapshot
@@ -832,8 +834,8 @@ export const PosApp: React.FC = () => {
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center font-black shrink-0">C</div>
           <div className="min-w-0">
-            <div className="font-headline font-bold text-sm leading-tight truncate">Caisse</div>
-            <div className="hidden sm:block text-[10px] text-on-surface-variant truncate">Produits → SKU · UoM · Stock</div>
+            <div className="font-headline font-bold text-sm leading-tight truncate">{shopName || 'Caisse'}</div>
+            <div className="hidden sm:block text-[10px] text-on-surface-variant truncate">Caisse</div>
           </div>
         </div>
         <div className="flex items-center gap-1.5 min-w-0">

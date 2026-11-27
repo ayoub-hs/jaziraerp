@@ -23,7 +23,7 @@ test.describe('Cashier authentication & PosV2 boot', () => {
 
   test('PosV2 loads with the persisted admin session and renders the SKU catalogue', async ({ page }) => {
     await page.goto('/');
-    await expect(page.getByRole('banner').getByText('Caisse', { exact: true })).toBeVisible();
+    await expect(page.getByRole('banner')).toBeVisible();
     await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByPlaceholder(/Rechercher/)).toBeVisible();
   });

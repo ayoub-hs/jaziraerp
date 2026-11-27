@@ -199,9 +199,9 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
     <div className="space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">{mode === 'MATERIALS' ? 'Stock matières' : 'Catalogue v2'}</div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">{mode === 'MATERIALS' ? 'Stock matières' : 'Catalogue'}</div>
           <h1 className="font-headline text-2xl font-bold text-on-surface">{mode === 'MATERIALS' ? 'Matières premières & emballages' : 'Inventaire & Catalogue'}</h1>
-          <div className="text-sm font-semibold text-primary">Produits → SKU</div>
+          <div className="text-sm font-semibold text-primary">Produits et références</div>
           <p className="text-xs text-on-surface-variant mt-1">
             Un article simple a un SKU. Un article variable a des options et seulement les combinaisons vendues.
           </p>
