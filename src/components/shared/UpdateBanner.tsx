@@ -21,6 +21,7 @@ async function reloadWithFreshWorker(): Promise<void> {
 export const UpdateBanner: React.FC = () => {
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  const [pwaReload, setPwaReload] = useState<(() => void) | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -55,6 +56,19 @@ export const UpdateBanner: React.FC = () => {
     }
   }, []);
 
+  // A waiting service worker is an update even when /api/version already
+  // matches the bundle. Keep the reload callback supplied by the PWA wiring.
+  useEffect(() => {
+    const onPwaUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<{ reload?: () => void }>).detail;
+      setPwaReload(() => detail?.reload || null);
+      setInfo({ kind: 'web', label: 'mise à jour du service worker', buildId: `pwa-${Date.now()}` });
+      setDismissed(false);
+    };
+    window.addEventListener('pwa-update-available', onPwaUpdate);
+    return () => window.removeEventListener('pwa-update-available', onPwaUpdate);
+  }, []);
+
   if (!info || dismissed) return null;
 
   const dismiss = () => {
@@ -65,7 +79,7 @@ export const UpdateBanner: React.FC = () => {
   return (
     <div
       role="alert"
-      className="bg-amber-500 text-slate-950 px-4 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs sm:text-sm font-semibold shadow-md z-50 shrink-0"
+      className="fixed top-0 inset-x-0 bg-amber-500 text-slate-950 px-4 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs sm:text-sm font-semibold shadow-md z-[100] shrink-0 print:hidden"
     >
       <div className="flex flex-wrap items-center gap-x-2">
         <span className="font-bold">Mise à jour disponible :</span>
@@ -79,7 +93,13 @@ export const UpdateBanner: React.FC = () => {
         {info.kind === 'web' && (
           <button
             type="button"
-            onClick={() => void reloadWithFreshWorker()}
+            onClick={() => {
+              if (pwaReload) {
+                pwaReload();
+              } else {
+                void reloadWithFreshWorker();
+              }
+            }}
             className="bg-white text-slate-950 hover:bg-amber-50 font-bold px-3 min-h-[44px] sm:min-h-0 sm:py-1 rounded shadow-sm text-xs transition-colors"
           >
             Recharger

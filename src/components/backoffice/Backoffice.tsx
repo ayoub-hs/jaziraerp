@@ -53,6 +53,9 @@ const ContainersTab = React.lazy(() =>
 const SessionsTab = React.lazy(() =>
   import('./tabs/SessionsTab.js').then(module => ({ default: module.SessionsTab }))
 );
+const SecurityTab = React.lazy(() =>
+  import('./tabs/SecurityTab.js').then(module => ({ default: module.SecurityTab }))
+);
 const AccountingTab = React.lazy(() =>
   import('./tabs/AccountingTab.js').then(module => ({ default: module.AccountingTab }))
 );
@@ -107,6 +110,7 @@ const ADMIN_ONLY_TABS = new Set<BackofficeTab>([
   'WITHHOLDING',
   'CASHIERS',
   'SESSIONS',
+  'SECURITY',
   'REPORTS',
   'BACKUPS',
   'SETTINGS',
@@ -191,7 +195,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!isAdmin && activeTab === 'DASHBOARD') setActiveTab('SALES');
+    if (!isAdmin && (activeTab === 'DASHBOARD' || activeTab === 'SECURITY')) setActiveTab('SALES');
   }, [isAdmin, activeTab]);
 
   useEffect(() => {
@@ -305,6 +309,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             activeTab === 'ORDERS' ||
             activeTab === 'CASHIERS' ||
             activeTab === 'SESSIONS' ||
+            activeTab === 'SECURITY' ||
             activeTab === 'SETTINGS' ||
             activeTab === 'BACKUPS' ||
             activeTab === 'REPORTS' ||
@@ -430,6 +435,9 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
         {/* 8d. CASHIERS TAB */}
         {activeTab === 'CASHIERS' && isAdmin && <CashiersView />}
+
+        {/* 8d-bis. SECURITY & AUDIT TAB */}
+        {activeTab === 'SECURITY' && isAdmin && <SecurityTab />}
 
         {/* 8e. READ-ONLY MODULE ARCHIVES */}
         {activeTab === 'ARCHIVES' && isAdmin && (

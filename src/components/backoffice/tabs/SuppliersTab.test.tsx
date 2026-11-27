@@ -71,6 +71,34 @@ describe('SuppliersTab', () => {
 
   afterEach(() => cleanup());
 
+  it('pages the purchase history instead of rendering every row', async () => {
+    const rows = Array.from({ length: 60 }, (_, index) => ({
+      id: `pur-${index}`,
+      purchase_number: `ACH-${String(index + 1).padStart(3, '0')}`,
+      date: '2026-11-21T10:00:00Z',
+      supplier_name: 'Chimie Plus',
+      item_count: 1,
+      total_amount: 10,
+      cash_paid: 10,
+      debt_amount: 0,
+      payment_status: 'PAID'
+    }));
+    baseFetch(url => url === '/api/purchases'
+      ? Promise.resolve({ ok: true, json: async () => rows } as any)
+      : null);
+
+    render(<SuppliersTab {...props()} />);
+    await waitFor(() => expect(screen.getByText('Historique des Achats & Réceptions (60)')).toBeTruthy());
+    expect(screen.getByText('ACH-001')).toBeTruthy();
+    expect(screen.getByText('ACH-050')).toBeTruthy();
+    expect(screen.queryByText('ACH-051')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Page suivante des achats' }));
+    expect(screen.getByText('ACH-051')).toBeTruthy();
+    expect(screen.getByText('ACH-060')).toBeTruthy();
+    expect(screen.queryByText('ACH-001')).toBeNull();
+  });
+
   it('loads the supplier directory, purchase history and open debt tickets', async () => {
     baseFetch();
     render(<SuppliersTab {...props()} />);

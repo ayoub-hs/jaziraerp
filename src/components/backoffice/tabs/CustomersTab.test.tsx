@@ -112,4 +112,24 @@ describe('CustomersTab', () => {
     fireEvent.click(screen.getAllByTitle('Supprimer le client')[0]);
     expect(screen.getByText('Supprimer le Client')).toBeTruthy();
   });
+
+  it('pages the customer directory instead of rendering every card', () => {
+    const many: Customer[] = Array.from({ length: 25 }, (_, index) => ({
+      ...paidUpCustomer,
+      id: `cust-page-${index}`,
+      name: `Client ${String(index + 1).padStart(2, '0')}`,
+      phone: `9800${String(index).padStart(4, '0')}`
+    }));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => [] } as any);
+    render(<CustomersTab {...props({ customers: many })} />);
+
+    expect(screen.getByText('Client 01')).toBeTruthy();
+    expect(screen.getByText('Client 20')).toBeTruthy();
+    expect(screen.queryByText('Client 21')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Page suivante des clients' }));
+    expect(screen.getByText('Client 21')).toBeTruthy();
+    expect(screen.getByText('Client 25')).toBeTruthy();
+    expect(screen.queryByText('Client 01')).toBeNull();
+  });
 });

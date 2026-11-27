@@ -33,7 +33,7 @@ supportRouter.get('/bundle', (_req: Request, res: Response) => {
   let auditHead: any[] = [];
   try {
     auditHead = db.prepare(`
-      SELECT action, entity_type, created_at, entry_hash
+      SELECT action, entity_type, at AS created_at, entry_hash
       FROM audit_log
       ORDER BY created_at DESC
       LIMIT 5

@@ -34,6 +34,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
   const { confirmDelete, confirmDeleteModal } = useConfirmDelete();
   const [customersSearch, setCustomersSearch] = useState('');
   const [customersOverdueOnly, setCustomersOverdueOnly] = useState(false);
+  const [customersPage, setCustomersPage] = useState(0);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [customerTickets, setCustomerTickets] = useState<DebtTicket[]>([]);
   const [debtPayAmount, setDebtPayAmount] = useState('');
@@ -168,6 +169,18 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
     }
     return true;
   });
+  const customersPageSize = 20;
+  const customersPageCount = Math.max(1, Math.ceil(filteredCustomers.length / customersPageSize));
+  const safeCustomersPage = Math.min(customersPage, customersPageCount - 1);
+
+  useEffect(() => {
+    setCustomersPage(0);
+  }, [customersSearch, customersOverdueOnly]);
+
+  const pagedCustomers = filteredCustomers.slice(
+    safeCustomersPage * customersPageSize,
+    safeCustomersPage * customersPageSize + customersPageSize
+  );
 
   return (
     <div className="space-y-6">
@@ -234,7 +247,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
               <span>En retard ({overdueCustomersCount})</span>
             </button>
           </div>
-          {filteredCustomers.map(c => (
+          {pagedCustomers.map(c => (
             <div
               key={c.id}
               onClick={() => handleSelectCustomerForTickets(c)}
@@ -295,6 +308,31 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
           {filteredCustomers.length === 0 && (
             <div className="p-6 text-center text-on-surface-variant text-xs">
               Aucun résultat pour cette recherche
+            </div>
+          )}
+          {filteredCustomers.length > customersPageSize && (
+            <div className="sticky bottom-0 bg-surface-container pt-2 flex items-center justify-between gap-2 text-pos-badge text-on-surface-variant border-t border-surface-container-highest/60">
+              <span>Page {safeCustomersPage + 1} / {customersPageCount}</span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  aria-label="Page précédente des clients"
+                  disabled={safeCustomersPage === 0}
+                  onClick={() => setCustomersPage(page => Math.max(0, page - 1))}
+                  className="min-h-[36px] px-2.5 rounded-lg border border-surface-container-highest/60 font-bold disabled:opacity-40"
+                >
+                  Précédent
+                </button>
+                <button
+                  type="button"
+                  aria-label="Page suivante des clients"
+                  disabled={safeCustomersPage + 1 >= customersPageCount}
+                  onClick={() => setCustomersPage(page => Math.min(customersPageCount - 1, page + 1))}
+                  className="min-h-[36px] px-2.5 rounded-lg border border-surface-container-highest/60 font-bold disabled:opacity-40"
+                >
+                  Suivant
+                </button>
+              </div>
             </div>
           )}
         </div>

@@ -12,6 +12,7 @@ import {
   Package,
   Receipt,
   Settings,
+  ShieldAlert,
   ShieldCheck,
   ShoppingBag,
   TrendingUp,
@@ -179,6 +180,13 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
               >
                 <History className="w-4 h-4" />
                 <span>Clôtures de Caisse</span>
+              </button>
+              <button
+                onClick={() => onSelectTab('SECURITY')}
+                className={getNavTabClass('SECURITY')}
+              >
+                <ShieldAlert className="w-4 h-4" />
+                <span>Sécurité & journal</span>
               </button>
             </>
           )}

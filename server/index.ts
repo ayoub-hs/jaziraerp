@@ -16,6 +16,7 @@ import { accountingRouter } from './routes/accounting.js';
 import { syncRouter } from './routes/sync.js';
 import { posRouter } from './routes/pos.js';
 import { authRouter } from './routes/auth.js';
+import { securityRouter } from './routes/security.js';
 import { backupRouter } from './routes/backup.js';
 import { hardwareRouter } from './routes/hardware.js';
 import { categoriesRouter } from './routes/categories.js';
@@ -129,6 +130,7 @@ app.use('/api-docs', swaggerRouter);
 
 // Routes
 app.use('/api/auth', authRouter);
+app.use('/api/security', securityRouter);
 app.use('/api/backups', backupRouter);
 app.use('/api/production', requireModule('manufacturing'), requireAdmin, productionV2Router);
 app.use('/api/customers', customersRouter);

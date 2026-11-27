@@ -40,6 +40,7 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
   const [purchaseDetailId, setPurchaseDetailId] = useState<string | null>(null);
   const [purchasesHistory, setPurchasesHistory] = useState<any[]>([]);
   const [purchasesSearch, setPurchasesSearch] = useState('');
+  const [purchasesPage, setPurchasesPage] = useState(0);
 
   useEffect(() => {
     if (selectedSupplier) {
@@ -148,6 +149,18 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
     }
     return true;
   });
+  const purchasesPageSize = 50;
+  const purchasesPageCount = Math.max(1, Math.ceil(filteredPurchases.length / purchasesPageSize));
+  const safePurchasesPage = Math.min(purchasesPage, purchasesPageCount - 1);
+
+  useEffect(() => {
+    setPurchasesPage(0);
+  }, [purchasesSearch, purchasesHistory.length]);
+
+  const pagedPurchases = filteredPurchases.slice(
+    safePurchasesPage * purchasesPageSize,
+    safePurchasesPage * purchasesPageSize + purchasesPageSize
+  );
 
   return (
     <div className="space-y-6">
@@ -446,7 +459,7 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-container-highest/40">
-              {filteredPurchases.map(p => (
+              {pagedPurchases.map(p => (
                 <tr
                   key={p.id}
                   className="hover:bg-surface-container-high/40 transition-colors cursor-pointer"
@@ -492,6 +505,31 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
             </tbody>
           </table>
         </div>
+        {filteredPurchases.length > purchasesPageSize && (
+          <div className="flex items-center justify-between gap-2 px-4 py-2 border-t border-surface-container-highest/60 text-pos-badge text-on-surface-variant shrink-0">
+            <span>Page {safePurchasesPage + 1} / {purchasesPageCount} · {filteredPurchases.length} achats</span>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                aria-label="Page précédente des achats"
+                disabled={safePurchasesPage === 0}
+                onClick={() => setPurchasesPage(page => Math.max(0, page - 1))}
+                className="min-h-[36px] px-2.5 rounded-lg border border-surface-container-highest/60 font-bold disabled:opacity-40"
+              >
+                Précédent
+              </button>
+              <button
+                type="button"
+                aria-label="Page suivante des achats"
+                disabled={safePurchasesPage + 1 >= purchasesPageCount}
+                onClick={() => setPurchasesPage(page => Math.min(purchasesPageCount - 1, page + 1))}
+                className="min-h-[36px] px-2.5 rounded-lg border border-surface-container-highest/60 font-bold disabled:opacity-40"
+              >
+                Suivant
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* New Purchase Modal */}

@@ -12,6 +12,7 @@ export const BACKOFFICE_TABS = [
   'WITHHOLDING',
   'CASHIERS',
   'SESSIONS',
+  'SECURITY',
   'ACCOUNTING',
   'REPORTS',
   'BACKUPS',

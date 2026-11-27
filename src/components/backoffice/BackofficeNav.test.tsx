@@ -33,6 +33,7 @@ describe('BackofficeNav', () => {
     expect(screen.getByText('Clients & Créances')).toBeTruthy();
     expect(screen.queryByText('Fournisseurs & Achats')).toBeNull();
     expect(screen.queryByText('Caissiers')).toBeNull();
+    expect(screen.queryByText('Sécurité & journal')).toBeNull();
     expect(screen.queryByText('Paramètres')).toBeNull();
     expect(screen.queryByText('Rapports')).toBeNull();
     expect(screen.queryByText('Commandes')).toBeNull();
@@ -61,6 +62,7 @@ describe('BackofficeNav', () => {
 
     expect(screen.getByText('Commandes')).toBeTruthy();
     expect(screen.getByText('Caissiers')).toBeTruthy();
+    expect(screen.getByText('Sécurité & journal')).toBeTruthy();
     expect(screen.getByText('Paramètres')).toBeTruthy();
 
     fireEvent.click(screen.getByText('Admin · Administrateur'));
