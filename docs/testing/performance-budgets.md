@@ -6,8 +6,8 @@ Baseline measured on a throwaway 5,000-SKU / 20,000-sale database with
 | Metric | Result | Budget |
 |---|---|---|
 | `GET /api/pos/bootstrap` raw | 3,248,906 bytes | target 2 MB (owner adjustment pending) |
-| `GET /api/pos/bootstrap` gzip | 90,294 bytes | **< 300 KB: PASS** |
-| `GET /api/sync/delta?since=` | ~2.9 s in the synthetic harness | record only |
+| `GET /api/pos/bootstrap` gzip | 90,296 bytes | **< 300 KB: PASS** |
+| `GET /api/sync/delta?since=` | ~3.4 s in the synthetic harness | record only |
 | POS grid DOM cards | ≤ 100 per page (“Voir plus”) | **< 5,000: PASS** |
 | POS search | 150 ms debounce + server-side exact barcode index | target < 150 ms after debounce |
 | Back-office catalogue page | 50 products per request | **PASS** |
