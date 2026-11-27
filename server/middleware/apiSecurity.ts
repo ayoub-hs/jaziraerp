@@ -35,10 +35,21 @@ function isLoopbackHost(host: string | undefined): boolean {
 
 /**
  * API responses carry sales, customers and settings; none of it may be cached
- * by the browser or an intermediary.
+ * by the browser or an intermediary. The public catalogue pulls are the only
+ * exception: they are products-only and may be privately revalidated with ETag.
  */
+const PRIVATE_CATALOG_PATHS = new Set([
+  '/api/catalog-v2/bootstrap',
+  '/api/sync/pull'
+]);
+
 export function apiHeaders(req: Request, res: Response, next: NextFunction): void {
-  res.setHeader('Cache-Control', 'no-store');
+  const path = (req.originalUrl || req.url).split('?')[0];
+  if (req.method === 'GET' && PRIVATE_CATALOG_PATHS.has(path)) {
+    res.setHeader('Cache-Control', 'private, no-cache');
+  } else {
+    res.setHeader('Cache-Control', 'no-store');
+  }
   next();
 }
 

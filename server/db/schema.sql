@@ -1216,6 +1216,9 @@ CREATE TABLE IF NOT EXISTS skus (
 CREATE INDEX IF NOT EXISTS idx_skus_model ON skus(product_id);
 CREATE INDEX IF NOT EXISTS idx_skus_code ON skus(code);
 CREATE INDEX IF NOT EXISTS idx_skus_active ON skus(active);
+CREATE INDEX IF NOT EXISTS idx_skus_updated_at ON skus(updated_at);
+CREATE INDEX IF NOT EXISTS idx_products_updated_at ON products(updated_at);
+CREATE INDEX IF NOT EXISTS idx_customers_updated_at ON customers(updated_at);
 
 CREATE TABLE IF NOT EXISTS product_options (
     id TEXT PRIMARY KEY,

@@ -202,5 +202,20 @@ describe('GET /api/sync/pull redaction', () => {
     // Baseline at 40 SKUs after projection: keep the public catalogue well
     // below the pre-WP1 multi-megabyte payload.
     expect(bytes).toBeLessThan(250_000);
+
+    const compressed = await unauthenticatedRequest(app)
+      .get('/api/sync/pull')
+      .set('Accept-Encoding', 'gzip');
+    expect(compressed.status).toBe(200);
+    expect(compressed.headers['content-encoding']).toBe('gzip');
+    expect(compressed.headers['cache-control']).toBe('private, no-cache');
+    expect(compressed.body.products).toHaveLength(40);
+
+    const etag = compressed.headers.etag;
+    expect(etag).toBeTruthy();
+    const notModified = await unauthenticatedRequest(app)
+      .get('/api/sync/pull')
+      .set('If-None-Match', etag);
+    expect(notModified.status).toBe(304);
   });
 });

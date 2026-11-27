@@ -10,12 +10,15 @@ import { closeRegisterSession, RegisterCloseError } from '../services/registerCl
 import { requirePastTimestamp } from '../utils/validation.js';
 import { findCompletedRequest } from '../services/idempotencyService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
-import { requireAdmin } from '../middleware/adminGuard.js';
+import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
+import { getProductModel } from '../services/catalogV2Service.js';
+import { readGeneralSettings } from './settings.js';
 import {
   listOpenSessionSummaries,
   listPosContainerTypes,
   listPosCustomers,
-  listPublicCatalogue
+  listPublicCatalogue,
+  projectPublicProduct
 } from '../services/posBootstrapService.js';
 
 export const syncRouter = Router();
@@ -39,6 +42,47 @@ syncRouter.get('/pull', (req: Request, res: Response) => {
   }
 
   res.json(payload);
+});
+
+// GET /api/sync/delta?since=ISO - changed catalogue/customers/settings since
+// the last pull. It is authenticated because it includes customer balances.
+syncRouter.get('/delta', requireSession, (req: Request, res: Response) => {
+  const db = getDb();
+  const rawSince = String(req.query.since || '').trim();
+  let since: string | null = null;
+  if (rawSince) {
+    const parsed = Date.parse(rawSince);
+    if (Number.isNaN(parsed)) {
+      res.status(400).json({ error: 'since doit être une date ISO valide.', code: 'INVALID_SINCE' });
+      return;
+    }
+    since = new Date(parsed).toISOString();
+  }
+
+  const products = since
+    ? (db.prepare(`
+        SELECT DISTINCT pm.id
+        FROM products pm
+        LEFT JOIN skus s ON s.product_id = pm.id
+        WHERE pm.updated_at > ? OR s.updated_at > ?
+      `).all(since, since) as Array<{ id: string }>)
+        .map(row => projectPublicProduct(getProductModel(db, row.id)))
+    : listPublicCatalogue(db);
+
+  const customerIds = since
+    ? new Set((db.prepare('SELECT id FROM customers WHERE updated_at > ?').all(since) as Array<{ id: string }>).map(row => row.id))
+    : null;
+  const customers = listPosCustomers(db).filter(customer => !customerIds || customerIds.has(customer.id));
+
+  res.json({
+    since,
+    server_time: new Date().toISOString(),
+    products,
+    customers,
+    container_types: listPosContainerTypes(db),
+    open_sessions: listOpenSessionSummaries(db),
+    settings: readGeneralSettings(db)
+  });
 });
 
 // POST /api/sync/flush - execute queued offline operations in SQLite

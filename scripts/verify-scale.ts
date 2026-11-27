@@ -149,7 +149,16 @@ console.log(`Checks: ${checkMs.toFixed(0)} ms`);
 console.log(`stock_levels rows: ${levels.length}, S1 failures: ${stockFailures}, rebuild differences: ${rebuild.differences.length}`);
 console.log(`sales rows: ${sales.c}, M1 failures: ${salesCheck.c}`);
 await time('bootstrap', '/api/catalog-v2/bootstrap');
+const posBootstrap = await time('pos bootstrap', '/api/pos/bootstrap');
 await time('sync pull', '/api/sync/pull');
+if (posBootstrap.ok) {
+  const rawBytes = Buffer.byteLength(JSON.stringify(posBootstrap.body));
+  const compressed = await request(app)
+    .get('/api/pos/bootstrap')
+    .set('Accept-Encoding', 'gzip');
+  console.log(`pos bootstrap bytes: ${rawBytes}, gzip: ${compressed.headers['content-length'] || 'n/a'}`);
+}
+await time('sync delta', '/api/sync/delta?since=2026-01-01T00:00:00.000Z');
 await time('vat return', '/api/reports/vat-return?from=2026-01-01&to=2026-12-31');
 await time('stock valuation', '/api/accounting/stock-valuation');
 

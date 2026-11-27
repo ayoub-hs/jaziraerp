@@ -239,7 +239,7 @@ const GENERAL_SETTINGS_DEFAULTS: Record<string, string> = {
  * None of that may be exposed here: a leaked scrypt hash plus its salt makes
  * a 4-digit PIN recoverable offline.
  */
-function readGeneralSettings(db = getDb()): Record<string, string> {
+export function readGeneralSettings(db = getDb()): Record<string, string> {
   const allowed = new Set<string>([
     ...Object.keys(GENERAL_SETTINGS_DEFAULTS),
     ...WHITELIST_KEYS

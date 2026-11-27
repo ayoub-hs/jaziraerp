@@ -41,6 +41,7 @@ import { swaggerRouter } from './routes/swagger.js';
 import { backupService } from './services/backupService.js';
 import { apiHeaders, lockGuard, originGuard } from './middleware/apiSecurity.js';
 import { requireWriteSession } from './middleware/apiAuth.js';
+import { compressJson } from './middleware/compression.js';
 import { requireModule } from './middleware/moduleGuard.js';
 import { optionalSession, requireAdmin, requireAdminForWrites } from './middleware/adminGuard.js';
 
@@ -121,7 +122,7 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 // API-wide guards: no-store caching, cross-site write rejection, register lock
-app.use('/api', apiHeaders, originGuard(allowedOrigins), lockGuard, optionalSession, requireWriteSession);
+app.use('/api', compressJson, apiHeaders, originGuard(allowedOrigins), lockGuard, optionalSession, requireWriteSession);
 
 // Swagger / OpenAPI documentation
 app.use('/api-docs', swaggerRouter);
