@@ -57,6 +57,11 @@ test.describe('POS secondary workflows', () => {
     await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
     await addProduct(page);
 
+    // The draft is persisted in an effect after paint; wait for the localStorage
+    // write before reloading so the test does not race the effect.
+    await page.waitForFunction(() =>
+      Object.keys(localStorage).some(key => key.startsWith('jazira_pos_draft_v2:'))
+    );
     await page.reload();
     await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId('pos-cart-line')).toHaveCount(1);

@@ -189,7 +189,9 @@ function normalizeComponent(input: any, existing?: TaxComponent): ComponentInput
     if (!Number.isFinite(fixed) || fixed < 0) {
       throw new Error('Le montant fixe doit être un nombre positif ou nul.');
     }
-    fixed = Math.round((fixed + Number.EPSILON) * 1000) / 1000;
+    const scaledFixed = Number(fixed) * 1000;
+    const nudge = Number.EPSILON * Math.max(1, Math.abs(scaledFixed));
+    fixed = Math.round(scaledFixed + nudge) / 1000;
   }
 
   const defaultBase = calcType === 'FIXED' ? 'DOCUMENT_NET' : 'LINE_NET';

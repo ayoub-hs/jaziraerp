@@ -22,6 +22,7 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
   const [selectedItemId, setSelectedItemId] = useState('');
   const [quantityDelta, setQuantityDelta] = useState('-1');
   const [reason, setReason] = useState('');
+  const [stockOrigin, setStockOrigin] = useState<'INVOICE' | 'NO_INVOICE'>('INVOICE');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,6 +85,7 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
         body: JSON.stringify({
           item_id: selectedItemId,
           quantity_delta: delta,
+          stock_origin: stockOrigin,
           reason: finalReason
         })
       });
@@ -150,6 +152,26 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
                 </option>
               ))}
             </select>
+          </div>
+
+          <div>
+            <label className="block font-bold text-on-surface-variant mb-1">Origine du stock ajusté *</label>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setStockOrigin('INVOICE')}
+                className={`min-h-[44px] rounded-xl border font-bold ${stockOrigin === 'INVOICE' ? 'bg-primary/15 text-primary border-primary/30' : 'bg-surface-container-high border-surface-container-highest/60 text-on-surface-variant'}`}
+              >
+                Stock facturé
+              </button>
+              <button
+                type="button"
+                onClick={() => setStockOrigin('NO_INVOICE')}
+                className={`min-h-[44px] rounded-xl border font-bold ${stockOrigin === 'NO_INVOICE' ? 'bg-warning/15 text-warning border-warning/30' : 'bg-surface-container-high border-surface-container-highest/60 text-on-surface-variant'}`}
+              >
+                Stock libre
+              </button>
+            </div>
           </div>
 
           {/* Current Stock vs Projected */}

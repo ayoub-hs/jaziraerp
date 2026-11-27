@@ -14,8 +14,25 @@
  */
 
 const CONTROL_KEYS = new Set('ABCDEFGHJKLMNPQRSTVWXYZ'.split(''));
+export const MF_CONTROL_LETTERS = 'ABCDEFGHJKLMNPQRSTVWXYZ';
 const TVA_CODES = new Set(['A', 'P', 'B', 'D', 'N']);
 const CATEGORY_CODES = new Set(['M', 'C', 'P', 'N', 'E']);
+
+/**
+ * Computes the control letter of the 8-character core MF: each of the seven
+ * digits is multiplied by weights 7..1, the sum is taken modulo 23, and the
+ * remainder indexes MF_CONTROL_LETTERS (no I, O or U).
+ */
+export function computeMfControlKey(fiscalNumber: string): string | null {
+  const digits = String(fiscalNumber ?? '').replace(/\D/g, '');
+  if (digits.length !== 7) return null;
+  let sum = 0;
+  for (let index = 0; index < 7; index += 1) {
+    sum += Number(digits[index]) * (7 - index);
+  }
+  return MF_CONTROL_LETTERS[sum % 23];
+}
+
 
 export interface TunisianMfInfo {
   raw: string;
@@ -28,6 +45,8 @@ export interface TunisianMfInfo {
   establishment: string | null;
   category: 'PP' | 'PM' | null;
   categoryLabel: string | null;
+  /** The control letter computed from the seven digits, when parseable. */
+  expectedControlKey: string | null;
   isFull: boolean;
   isValid: boolean;
   issues: string[];
@@ -48,6 +67,7 @@ export function parseTunisianMf(value: unknown): TunisianMfInfo {
     establishment: null,
     category: null,
     categoryLabel: null,
+    expectedControlKey: null,
     isFull: false,
     isValid: false,
     issues
@@ -66,6 +86,11 @@ export function parseTunisianMf(value: unknown): TunisianMfInfo {
   const controlKey = normalized[7] || null;
   if (!controlKey || !CONTROL_KEYS.has(controlKey)) {
     issues.push('Clé de contrôle invalide (lettre attendue, hors I/O/U).');
+  } else {
+    const expected = computeMfControlKey(fiscalNumber);
+    if (expected && controlKey !== expected) {
+      issues.push(`Clé de contrôle incorrecte (attendu: ${expected}).`);
+    }
   }
 
   if (normalized.length === 8) {
@@ -73,6 +98,7 @@ export function parseTunisianMf(value: unknown): TunisianMfInfo {
       ...base,
       fiscalNumber,
       controlKey,
+      expectedControlKey: computeMfControlKey(fiscalNumber),
       core: controlKey ? fiscalNumber + controlKey : null,
       isValid: issues.length === 0
     };
@@ -84,6 +110,7 @@ export function parseTunisianMf(value: unknown): TunisianMfInfo {
       ...base,
       fiscalNumber,
       controlKey,
+      expectedControlKey: computeMfControlKey(fiscalNumber),
       core: controlKey ? fiscalNumber + controlKey : null
     };
   }
@@ -128,6 +155,7 @@ export function parseTunisianMf(value: unknown): TunisianMfInfo {
     establishment,
     category,
     categoryLabel,
+    expectedControlKey: computeMfControlKey(fiscalNumber),
     isFull: true,
     isValid: issues.length === 0,
     core: controlKey ? fiscalNumber + controlKey : null
@@ -138,4 +166,20 @@ export function parseTunisianMf(value: unknown): TunisianMfInfo {
 export function normalizeMfForTej(value: unknown): string | null {
   const parsed = parseTunisianMf(value);
   return parsed.core;
+}
+
+/**
+ * Write-time guard used by customer/supplier forms. A value that looks like a
+ * structured MF (8 or 13 normalized characters starting with 7 digits) must
+ * carry the correct control letter. Free-text legacy values are left alone;
+ * the future TTN adapter will apply the strict e-invoice rule.
+ */
+export function validateMfForWrite(value: unknown): { ok: boolean; error?: string } {
+  const parsed = parseTunisianMf(value);
+  if (!parsed.normalized) return { ok: true };
+  const looksStructured = /^\d{7}/.test(parsed.normalized) &&
+    (parsed.normalized.length === 8 || parsed.normalized.length === 13);
+  if (!looksStructured) return { ok: true };
+  if (parsed.isValid) return { ok: true };
+  return { ok: false, error: parsed.issues.join(' ') };
 }

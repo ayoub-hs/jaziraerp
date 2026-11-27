@@ -4,7 +4,13 @@
 // ==========================================================
 
 export function toMillimes(amount: number): number {
-  return Math.round((amount + Number.EPSILON) * 1000);
+  // Number.EPSILON alone is below one ulp at money magnitudes, so a quotient
+  // that is mathematically a half millime (e.g. 1801.944 / 464 = 3.8835) can
+  // land one ulp low and round down. Nudge by a relative epsilon instead;
+  // the nudge is always positive, preserving Math.round's half-up direction.
+  const scaled = Number(amount) * 1000;
+  const nudge = Number.EPSILON * Math.max(1, Math.abs(scaled));
+  return Math.round(scaled + nudge);
 }
 
 export function fromMillimes(millimes: number): number {

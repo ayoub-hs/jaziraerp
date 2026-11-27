@@ -437,6 +437,7 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
                 <th className="py-2.5 px-3">N° Achat</th>
                 <th className="py-2.5 px-3">Date</th>
                 <th className="py-2.5 px-3">Fournisseur</th>
+                <th className="py-2.5 px-3 text-center">Origine</th>
                 <th className="py-2.5 px-3 text-center">Articles</th>
                 <th className="py-2.5 px-3 text-right">Total TTC</th>
                 <th className="py-2.5 px-3 text-right">Payé</th>
@@ -455,6 +456,13 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
                   <td className="py-2 px-3 font-mono font-bold text-on-surface">{p.purchase_number}</td>
                   <td className="py-2 px-3 text-on-surface-variant font-mono text-pos-badge">{formatDate(p.date)}</td>
                   <td className="py-2 px-3 font-bold text-on-surface">{p.supplier_name}</td>
+                  <td className="py-2 px-3 text-center">
+                    <span className={`px-2 py-0.5 rounded text-pos-badge font-bold ${
+                      p.has_invoice === 0 ? 'bg-warning/20 text-warning' : 'bg-success/20 text-success'
+                    }`}>
+                      {p.has_invoice === 0 ? 'Sans facture' : 'Avec facture'}
+                    </span>
+                  </td>
                   <td className="py-2 px-3 text-center font-mono font-semibold tabular-nums text-on-surface">{p.item_count || 1}</td>
                   <td className="py-2 px-3 text-right font-mono font-bold text-on-surface tabular-nums">{formatMoney(p.total_amount)}</td>
                   <td className="py-2 px-3 text-right font-mono font-bold text-success tabular-nums">{formatMoney(p.cash_paid)}</td>
@@ -470,13 +478,13 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
               ))}
               {purchasesHistory.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-on-surface-variant">
+                  <td colSpan={9} className="p-8 text-center text-on-surface-variant">
                     Aucun achat enregistré. Cliquez sur « + Nouvel Achat » ci-dessus pour saisir une facture.
                   </td>
                 </tr>
               ) : filteredPurchases.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="p-8 text-center text-on-surface-variant">
+                  <td colSpan={9} className="p-8 text-center text-on-surface-variant">
                     Aucun résultat pour cette recherche
                   </td>
                 </tr>

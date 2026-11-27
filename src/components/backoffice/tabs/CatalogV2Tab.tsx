@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Boxes, Copy, Package, PauseCircle, Plus, RefreshCw, Search } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
+import { OpeningStockModal } from '../OpeningStockModal.js';
 
 interface Sku {
   id: string;
@@ -10,6 +11,8 @@ interface Sku {
   base_uom: string;
   track_stock: number;
   stock_quantity?: number;
+  stock_invoice_quantity?: number;
+  stock_libre_quantity?: number;
   retail_price: number;
   wholesale_price: number;
   cost_reference: number;
@@ -59,6 +62,7 @@ function combinations(options: ReturnType<typeof parseOptions>): Array<Record<st
 
 export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CATALOG' }) => {
   const [products, setProducts] = useState<ProductModel[]>([]);
+  const [openingOpen, setOpeningOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -196,6 +200,16 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {isAdmin && mode === 'CATALOG' && (
+            <button
+              type="button"
+              onClick={() => setOpeningOpen(true)}
+              className="min-h-[40px] px-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60 text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Boxes className="w-4 h-4" />
+              Stock d’ouverture
+            </button>
+          )}
           <div className="relative">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
             <input
@@ -272,7 +286,18 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
                   <td className="p-3 font-mono text-on-surface">{sku.code}</td>
                   <td className="p-3 text-on-surface-variant">{sku.variant_label || '—'}</td>
                   <td className="p-3 text-on-surface-variant">{sku.base_uom}</td>
-                  <td className="p-3 text-right font-mono">{sku.track_stock ? (sku.stock_quantity ?? 0) : 'Service'}</td>
+                  <td className="p-3 text-right font-mono">
+                    {sku.track_stock ? (
+                      <div className="leading-tight">
+                        <div>{sku.stock_quantity ?? 0}</div>
+                        <div className="text-[10px] text-on-surface-variant">
+                          <span className="text-success">F {sku.stock_invoice_quantity ?? 0}</span>
+                          {' · '}
+                          <span className="text-warning">L {sku.stock_libre_quantity ?? 0}</span>
+                        </div>
+                      </div>
+                    ) : 'Service'}
+                  </td>
                   <td className="p-3 text-right font-mono font-bold text-primary">{formatMoney(sku.retail_price)}</td>
                   <td className="p-3 text-right font-mono text-secondary">{formatMoney(sku.wholesale_price)}</td>
                   <td className="p-3 font-mono text-[11px] text-on-surface-variant">
@@ -403,6 +428,16 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
           </form>
         </div>
       )}
+
+      <OpeningStockModal
+        isOpen={openingOpen}
+        skus={products.flatMap(product => (product.skus || []).map(sku => ({
+          ...sku,
+          product_name: product.name
+        })))}
+        onClose={() => setOpeningOpen(false)}
+        onCreated={() => { void fetchProducts(); }}
+      />
     </div>
   );
 };

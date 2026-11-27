@@ -23,7 +23,9 @@ export const withholdingRouter = Router();
 // an anonymous or cashier session.
 withholdingRouter.use(requireAdmin);
 
-const WITHHOLDING_RATES = [0, 0.5, 1, 1.5, 5, 10, 15];
+// Article 52-I-a: 10 % general, 3 % honoraires paid to an IS company or a
+// réel-regime person, 5 % hotel rents/artists. Article 52-I-g: 1.5/1/0.5 %.
+const WITHHOLDING_RATES = [0, 0.5, 1, 1.5, 3, 5, 10, 15];
 const ID_TYPES = ['MF', 'CIN', 'PASSPORT', 'RESIDENCE', 'OTHER'];
 const TEJ_STATUSES = ['DRAFT', 'GENERATED', 'FILED', 'ACCEPTED', 'REJECTED'];
 
@@ -997,7 +999,7 @@ withholdingRouter.post('/', (req: Request, res: Response) => {
     const rate = Number(rate_percent);
     if (!WITHHOLDING_RATES.includes(rate)) {
       res.status(400).json({
-        error: `Taux de retenue invalide: ${rate}%. Taux autorisés: 0% (exonéré), 0.5% (IS 10% / déduction 2/3), 1% (IS 15%), 1.5% (IS autre que 15% et 10%), 5%, 10%, 15%.`
+        error: `Taux de retenue invalide: ${rate}%. Taux autorisés: 0% (exonéré), 0.5% (IS 10% / déduction 2/3), 1% (IS 20%), 1.5% (taux général), 3% (honoraires IS/régime réel), 5% (hôtels/artistes), 10% (honoraires, commissions, loyers), 15% (non-résidents / plus-values immobilières).`
       });
       return;
     }

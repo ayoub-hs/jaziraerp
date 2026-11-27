@@ -28,6 +28,7 @@ export interface CatalogV2PurchaseInput {
   supplier_id: string;
   date?: string;
   payment_status?: 'PAID' | 'CREDIT';
+  has_invoice?: boolean | number;
   notes?: string;
   items: Array<{ sku_id: string; quantity: number; unit_cost: number; uom_id?: string | null }>;
 }
@@ -49,6 +50,8 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
   if (paymentStatus !== 'PAID' && paymentStatus !== 'CREDIT') {
     throw new CatalogV2PurchaseError(400, 'payment_status doit être PAID ou CREDIT.');
   }
+  const hasInvoice = input.has_invoice === false || input.has_invoice === 0 ? 0 : 1;
+  const stockOrigin = hasInvoice === 1 ? 'INVOICE' : 'NO_INVOICE';
 
   const lines = input.items.map(item => {
     const sku = getSku(db, String(item.sku_id || ''));
@@ -73,17 +76,44 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
     };
   });
 
-  const tax = computePurchaseTax(
-    db,
-    lines.map((line, index) => ({
-      id: `line-${index + 1}`,
-      quantity: line.qty,
-      unit_cost: line.unitCost,
-      line_total: line.lineTotal,
-      tax_profile_id: line.taxProfileId
-    })),
-    date
-  );
+  const tax = hasInvoice === 1
+    ? computePurchaseTax(
+        db,
+        lines.map((line, index) => ({
+          id: `line-${index + 1}`,
+          quantity: line.qty,
+          unit_cost: line.unitCost,
+          line_total: line.lineTotal,
+          tax_profile_id: line.taxProfileId
+        })),
+        date
+      )
+    : {
+        lines: lines.map(line => ({
+          id: line.sku.id,
+          quantity: line.qty,
+          unit_cost: line.unitCost,
+          line_total: line.lineTotal,
+          tax_profile_id: null,
+          subtotal_ht: line.lineTotal,
+          tva_amount: 0,
+          other_tax_amount: 0,
+          tax_total: 0,
+          non_recoverable_tax_total: 0,
+          line_total_ttc: line.lineTotal,
+          tax_breakdown_json: '[]'
+        })),
+        subtotal_ht: round3(lines.reduce((sum, line) => sum + line.lineTotal, 0)),
+        tva_amount: 0,
+        other_tax_amount: 0,
+        tax_amount: 0,
+        recoverable_tax_amount: 0,
+        non_recoverable_tax_amount: 0,
+        total_ttc: round3(lines.reduce((sum, line) => sum + line.lineTotal, 0)),
+        tax_profile_id: null,
+        tax_breakdown: [] as any[],
+        tax_breakdown_json: '[]'
+      };
 
   const purchaseId = crypto.randomUUID();
   const number = purchaseNumber(db, date);
@@ -92,13 +122,13 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
   const tx = db.transaction(() => {
     db.prepare(`
       INSERT INTO purchases (
-        id, purchase_number, supplier_id, supplier_invoice_number, date, payment_date,
+        id, purchase_number, supplier_id, supplier_invoice_number, has_invoice, date, payment_date,
         total_amount, subtotal_ht, tva_amount, other_tax_amount, tax_amount,
         recoverable_tax_amount, non_recoverable_tax_amount, tax_profile_id, tax_breakdown_json,
         payment_status, notes, created_at, payment_method
-      ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CASH')
+      ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CASH')
     `).run(
-      purchaseId, number, supplierId, date, date,
+      purchaseId, number, supplierId, hasInvoice, date, date,
       total, tax.subtotal_ht, tax.tva_amount, tax.other_tax_amount, tax.tax_amount,
       tax.recoverable_tax_amount, tax.non_recoverable_tax_amount, tax.tax_profile_id, tax.tax_breakdown_json,
       paymentStatus, input.notes ? String(input.notes) : null, now
@@ -119,7 +149,8 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
       const itemId = crypto.randomUUID();
       insertItem.run(
         itemId, purchaseId, line.sku.id, line.uom.id,
-        line.qty, line.qty, line.qtyBase, line.unitCost, line.lineTotal, line.taxProfileId,
+        line.qty, line.qty, line.qtyBase, line.unitCost, line.lineTotal,
+        hasInvoice === 1 ? line.taxProfileId : null,
         taxed.subtotal_ht, taxed.tva_amount, taxed.other_tax_amount, taxed.tax_total,
         taxed.non_recoverable_tax_total, taxed.line_total_ttc, taxed.tax_breakdown_json
       );
@@ -135,6 +166,7 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
           sourceLineId: itemId,
           skuUomId: line.uom.id,
           qtyEntered: line.qty,
+          stockOrigin,
           idempotencyKey: `catalog-v2-purchase:${purchaseId}:${itemId}`
         });
       }
@@ -159,6 +191,7 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
     id: purchaseId,
     purchase_number: number,
     supplier_id: supplierId,
+    has_invoice: hasInvoice,
     total_amount: total,
     subtotal_ht: tax.subtotal_ht,
     payment_status: paymentStatus,

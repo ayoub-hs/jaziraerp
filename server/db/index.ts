@@ -50,6 +50,10 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('customers', 'credit_limit', 'REAL DEFAULT NULL');
   ensureColumn('customers', 'matricule_fiscal', 'TEXT');
   ensureColumn('customers', 'email', 'TEXT');
+  ensureColumn('customers', 'city', 'TEXT');
+  ensureColumn('customers', 'postal_code', 'TEXT');
+  ensureColumn('customers', 'country', "TEXT NOT NULL DEFAULT 'TN'");
+  ensureColumn('customers', 'public_entity', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('suppliers', 'active', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('suppliers', 'matricule_fiscal', 'TEXT');
   ensureColumn('suppliers', 'email', 'TEXT');
@@ -89,6 +93,25 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('sales', 'transfer_bank', 'TEXT');
   ensureColumn('sales', 'transfer_status', "TEXT NOT NULL DEFAULT 'EN_ATTENTE'");
   ensureColumn('purchases', 'payment_method', "TEXT NOT NULL DEFAULT 'ESPECES'");
+  ensureColumn('purchases', 'has_invoice', 'INTEGER NOT NULL DEFAULT 1 CHECK (has_invoice IN (0, 1))');
+  ensureColumn('purchase_returns', 'is_fiscal', 'INTEGER NOT NULL DEFAULT 1 CHECK (is_fiscal IN (0, 1))');
+  ensureColumn('stock_moves', 'stock_origin', "TEXT NOT NULL DEFAULT 'INVOICE' CHECK (stock_origin IN ('INVOICE', 'NO_INVOICE'))");
+  ensureColumn('stock_changes', 'origin', "TEXT NOT NULL DEFAULT 'INVOICE' CHECK (origin IN ('INVOICE', 'NO_INVOICE'))");
+  ensureColumn('sale_items', 'invoice_qty', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sale_items', 'libre_qty', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sale_items', 'invoiced_qty', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sale_items', 'invoice_qty_returned', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sale_items', 'invoiced_qty_returned', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sale_items', 'invoice_qty_base', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sale_items', 'libre_qty_base', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('inventory_adjustments', 'stock_origin', "TEXT NOT NULL DEFAULT 'INVOICE' CHECK (stock_origin IN ('INVOICE', 'NO_INVOICE'))");
+  ensureColumn('refunds', 'fiscal_refunded_ht', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('refunds', 'fiscal_refunded_tva', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('refunds', 'fiscal_refunded_fodec', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('refunds', 'fiscal_vat_retention_reversed', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('refund_items', 'invoiced_qty', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('refund_items', 'invoice_origin_qty', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('credit_notes', 'fiscal_invoice_id', 'TEXT REFERENCES fiscal_invoices(id) ON DELETE SET NULL');
   ensureColumn('purchases', 'check_paid', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('purchases', 'traite_paid', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('purchases', 'transfer_paid', 'REAL NOT NULL DEFAULT 0');
@@ -113,6 +136,26 @@ export function getDb(customPath?: string): DatabaseType {
   const schemaPath = path.join(__dirname, 'schema.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
   db.exec(schemaSql);
+
+  // Fiscal origin rollout (stock facturé / stock libre). Pre-existing stock is
+  // document-backed by definition (the historical flow required a supplier
+  // invoice), so the one-time backfill puts it in the INVOICE pool. The insert is
+  // idempotent and never rewrites an existing split.
+  try {
+    db.prepare(`
+      INSERT OR IGNORE INTO stock_origin_levels
+        (sku_id, location_id, lot_id, origin, qty, value, last_move_id)
+      SELECT sku_id, location_id, lot_id, 'INVOICE', qty, value, last_move_id
+      FROM stock_levels
+    `).run();
+    db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('fiscal_origin_mode', 'LEGACY')").run();
+    db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('comptoir_stock_priority', 'LIBRE')").run();
+    db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('deferred_invoice_timbre', '1')").run();
+    db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('deferred_invoice_require_customer', '0')").run();
+    db.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('comptoir_vat_treatment', 'DEFERRED')").run();
+  } catch (err) {
+    console.error('[db] Failed to initialise the fiscal-origin backfill:', err);
+  }
   // Existing databases predate the tax profile links. These run after schema
   // execution because the referenced tax_profiles table must exist first.
   ensureColumn('products', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
@@ -127,6 +170,8 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('suppliers', 'beneficiary_birth_date', 'TEXT');
   ensureColumn('suppliers', 'default_tej_operation_code', 'TEXT');
   ensureColumn('purchase_items', 'tax_profile_id', 'TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL');
+  ensureColumn('refunds', 'fiscal_invoice_id', 'TEXT REFERENCES fiscal_invoices(id) ON DELETE SET NULL');
+  ensureColumn('credit_notes', 'fiscal_invoice_id', 'TEXT REFERENCES fiscal_invoices(id) ON DELETE SET NULL');
   ensureColumn('purchases', 'supplier_invoice_number', 'TEXT');
   ensureColumn('purchases', 'payment_date', 'TEXT');
   ensureColumn('withholding_certificates', 'purchase_id', 'TEXT REFERENCES purchases(id) ON DELETE SET NULL');
@@ -136,6 +181,37 @@ export function getDb(customPath?: string): DatabaseType {
     // The table may not exist during a partial upgrade; the next boot retries.
   }
   ensureColumn('sales', 'tax_breakdown_json', 'TEXT');
+  ensureColumn('sales', 'fodec_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'timbre_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'document_type', "TEXT NOT NULL DEFAULT 'TICKET'");
+  ensureColumn('sales', 'is_export', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'export_reference', 'TEXT');
+  ensureColumn('sales', 'vat_retention_paid', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'vat_retention_base', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'vat_retention_rate', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'vat_retention_override', "TEXT NOT NULL DEFAULT 'AUTO'");
+  ensureColumn('sales', 'customer_city_snapshot', 'TEXT');
+  ensureColumn('sales', 'customer_postal_code_snapshot', 'TEXT');
+  ensureColumn('sales', 'customer_country_snapshot', 'TEXT');
+  ensureColumn('sales', 'customer_public_entity_snapshot', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'shop_city_snapshot', 'TEXT');
+  ensureColumn('sales', 'shop_postal_code_snapshot', 'TEXT');
+  ensureColumn('sales', 'shop_country_snapshot', 'TEXT');
+  ensureColumn('sales', 'shop_rib_snapshot', 'TEXT');
+  ensureColumn('sale_items', 'fodec_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sale_items', 'tva_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('refunds', 'refunded_fodec', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('refunds', 'vat_retention_reversed', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('credit_notes', 'fodec_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('credit_notes', 'vat_retention_reversed', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('credit_notes', 'customer_city', 'TEXT');
+  ensureColumn('credit_notes', 'customer_postal_code', 'TEXT');
+  ensureColumn('credit_notes', 'customer_country', 'TEXT');
+  ensureColumn('credit_notes', 'customer_public_entity', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('credit_notes', 'shop_city', 'TEXT');
+  ensureColumn('credit_notes', 'shop_postal_code', 'TEXT');
+  ensureColumn('credit_notes', 'shop_country', 'TEXT');
+  ensureColumn('credit_notes', 'shop_rib', 'TEXT');
   ensureColumn('inventory_adjustments', 'sku_id', 'TEXT REFERENCES skus(id) ON DELETE SET NULL');
   ensureColumn('skus', 'packaging_role', 'TEXT');
   ensureColumn('skus', 'container_type_id', 'TEXT REFERENCES container_types(id) ON DELETE SET NULL');
@@ -255,7 +331,7 @@ export function getDb(customPath?: string): DatabaseType {
     // Ignore during a partial upgrade; the next boot retries.
   }
   // Existing databases may have a CHECK constraint that predates the current
-  // rate set (0%, 0.5%, 1%, 1.5%, 5%, 10%, 15%). Rebuild once, preserving rows.
+  // rate set (0%, 0.5%, 1%, 1.5%, 3%, 5%, 10%, 15%). Rebuild once, preserving rows.
   try {
     const tableRow: any = db.prepare(
       "SELECT sql FROM sqlite_master WHERE type='table' AND name='withholding_certificates'"
@@ -267,7 +343,7 @@ export function getDb(customPath?: string): DatabaseType {
       : [];
     const needsRateMigration =
       rateCheck !== null &&
-      (!allowedRates.includes(0) || !allowedRates.includes(0.5));
+      (!allowedRates.includes(0) || !allowedRates.includes(0.5) || !allowedRates.includes(3));
     if (needsRateMigration) {
       const match = schemaSql.match(
         /CREATE TABLE IF NOT EXISTS withholding_certificates \([\s\S]*?\n\);/
@@ -305,6 +381,50 @@ export function getDb(customPath?: string): DatabaseType {
     db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_invoice_number ON sales(invoice_number) WHERE invoice_number IS NOT NULL');
   } catch (err) {
     console.error('[db] Failed to create invoice number index:', err);
+  }
+
+  // Sale split backfill runs after every ensureColumn: an old database may not
+  // have `sales.document_type` when the stock-origin block above executes.
+  try {
+    db.prepare(`
+      UPDATE sale_items
+      SET invoice_qty = quantity,
+          invoice_qty_base = base_stock_deducted
+      WHERE invoice_qty = 0 AND libre_qty = 0 AND quantity > 0
+    `).run();
+    db.prepare(`
+      UPDATE sale_items
+      SET invoiced_qty = quantity
+      WHERE invoiced_qty = 0
+        AND sale_id IN (
+          SELECT id FROM sales
+          WHERE document_type = 'FACTURE' AND invoice_number IS NOT NULL
+        )
+        AND invoice_qty >= quantity
+    `).run();
+    db.prepare(`
+      UPDATE refunds
+      SET fiscal_refunded_ht = refunded_ht,
+          fiscal_refunded_fodec = refunded_fodec,
+          fiscal_refunded_tva = refunded_tva,
+          fiscal_vat_retention_reversed = vat_retention_reversed
+      WHERE fiscal_refunded_tva = 0
+        AND fiscal_refunded_ht = 0
+        AND sale_id IN (SELECT id FROM sales WHERE document_type = 'FACTURE')
+    `).run();
+    db.prepare(`
+      UPDATE refund_items
+      SET invoiced_qty = quantity_refunded,
+          invoice_origin_qty = quantity_refunded
+      WHERE invoiced_qty = 0 AND invoice_origin_qty = 0
+        AND refund_id IN (
+          SELECT r.id FROM refunds r
+          JOIN sales s ON s.id = r.sale_id
+          WHERE s.document_type = 'FACTURE'
+        )
+    `).run();
+  } catch (err) {
+    console.error('[db] Failed to backfill the sale-line fiscal split:', err);
   }
   seedTaxDefaults(db);
 

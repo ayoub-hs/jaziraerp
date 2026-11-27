@@ -36,6 +36,265 @@ reportsRouter.get('/late-offline', requireAdmin, (_req: Request, res: Response) 
 });
 
 // ==========================================
+// Fiscal origin reports (stock facturé / stock libre)
+// ==========================================
+
+reportsRouter.get('/stock-origin', requireAdmin, (_req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const rows = db.prepare(`
+      SELECT
+        s.id AS sku_id, s.code, s.name, p.name AS product_name, s.variant_label,
+        COALESCE(total.qty, 0) AS stock_quantity,
+        COALESCE(total.value, 0) AS stock_value,
+        COALESCE(inv.qty, 0) AS stock_invoice_quantity,
+        COALESCE(inv.value, 0) AS stock_invoice_value,
+        COALESCE(lib.qty, 0) AS stock_libre_quantity,
+        COALESCE(lib.value, 0) AS stock_libre_value
+      FROM skus s
+      JOIN products p ON p.id = s.product_id
+      LEFT JOIN (
+        SELECT sku_id, ROUND(SUM(qty), 3) AS qty, ROUND(SUM(value), 3) AS value
+        FROM stock_levels GROUP BY sku_id
+      ) total ON total.sku_id = s.id
+      LEFT JOIN (
+        SELECT sku_id, ROUND(SUM(qty), 3) AS qty, ROUND(SUM(value), 3) AS value
+        FROM stock_origin_levels WHERE origin = 'INVOICE' GROUP BY sku_id
+      ) inv ON inv.sku_id = s.id
+      LEFT JOIN (
+        SELECT sku_id, ROUND(SUM(qty), 3) AS qty, ROUND(SUM(value), 3) AS value
+        FROM stock_origin_levels WHERE origin = 'NO_INVOICE' GROUP BY sku_id
+      ) lib ON lib.sku_id = s.id
+      WHERE s.track_stock = 1
+      ORDER BY p.name ASC, s.variant_label ASC
+    `).all() as any[];
+    const totals = rows.reduce((acc, row) => ({
+      quantity: round3(acc.quantity + (Number(row.stock_quantity) || 0)),
+      value: round3(acc.value + (Number(row.stock_value) || 0)),
+      invoice_quantity: round3(acc.invoice_quantity + (Number(row.stock_invoice_quantity) || 0)),
+      invoice_value: round3(acc.invoice_value + (Number(row.stock_invoice_value) || 0)),
+      libre_quantity: round3(acc.libre_quantity + (Number(row.stock_libre_quantity) || 0)),
+      libre_value: round3(acc.libre_value + (Number(row.stock_libre_value) || 0))
+    }), { quantity: 0, value: 0, invoice_quantity: 0, invoice_value: 0, libre_quantity: 0, libre_value: 0 });
+    res.json({ rows, totals });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur du rapport stock facturé/libre.' });
+  }
+});
+
+reportsRouter.get('/purchases-origin', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const from = req.query.from ? normalizeFilterDay(req.query.from) : null;
+    const to = req.query.to ? normalizeFilterDay(req.query.to) : null;
+    if (!from || !to) {
+      res.status(400).json({ error: 'Paramètres from et to requis (AAAA-MM-JJ).' });
+      return;
+    }
+    const db = getDb();
+    const start = tunisDayRangeUTC(from).start;
+    const end = tunisDayRangeUTC(to).end;
+    const rows = db.prepare(`
+      SELECT p.has_invoice,
+        COUNT(*) AS purchase_count,
+        ROUND(SUM(p.subtotal_ht), 3) AS subtotal_ht,
+        ROUND(SUM(p.tax_amount), 3) AS tax_amount,
+        ROUND(SUM(p.total_amount), 3) AS total_amount
+      FROM purchases p
+      WHERE p.date >= ? AND p.date < ?
+      GROUP BY p.has_invoice
+    `).all(start, end) as any[];
+    const returns = db.prepare(`
+      SELECT pr.is_fiscal,
+        COUNT(*) AS return_count,
+        ROUND(SUM(pr.subtotal_ht), 3) AS subtotal_ht,
+        ROUND(SUM(pr.tax_amount), 3) AS tax_amount,
+        ROUND(SUM(pr.total_ttc), 3) AS total_amount
+      FROM purchase_returns pr
+      WHERE pr.date >= ? AND pr.date < ?
+      GROUP BY pr.is_fiscal
+    `).all(start, end) as any[];
+    res.json({
+      with_invoice: rows.find(row => Number(row.has_invoice) === 1) || { has_invoice: 1, purchase_count: 0, subtotal_ht: 0, tax_amount: 0, total_amount: 0 },
+      without_invoice: rows.find(row => Number(row.has_invoice) === 0) || { has_invoice: 0, purchase_count: 0, subtotal_ht: 0, tax_amount: 0, total_amount: 0 },
+      returns: {
+        fiscal: returns.find(row => Number(row.is_fiscal) === 1) || { is_fiscal: 1, return_count: 0, subtotal_ht: 0, tax_amount: 0, total_amount: 0 },
+        internal: returns.find(row => Number(row.is_fiscal) === 0) || { is_fiscal: 0, return_count: 0, subtotal_ht: 0, tax_amount: 0, total_amount: 0 }
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur du rapport achats avec/sans facture.' });
+  }
+});
+
+reportsRouter.get('/sales-origin', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const from = req.query.from ? normalizeFilterDay(req.query.from) : null;
+    const to = req.query.to ? normalizeFilterDay(req.query.to) : null;
+    if (!from || !to) {
+      res.status(400).json({ error: 'Paramètres from et to requis (AAAA-MM-JJ).' });
+      return;
+    }
+    const db = getDb();
+    const start = tunisDayRangeUTC(from).start;
+    const end = tunisDayRangeUTC(to).end;
+    const rows = db.prepare(`
+      SELECT s.id, s.receipt_number, s.date, s.document_type, s.total_ttc,
+        s.subtotal_ht, s.tva_amount, s.fodec_amount
+      FROM sales s
+      WHERE s.date >= ? AND s.date < ?
+        AND COALESCE(s.invoice_status, 'NONE') != 'CANCELLED'
+      ORDER BY s.date ASC
+    `).all(start, end) as any[];
+    const items = db.prepare(`
+      SELECT si.sale_id, si.quantity, si.invoice_qty, si.libre_qty,
+        si.net_total, si.tva_amount, si.fodec_amount
+      FROM sale_items si
+      JOIN sales s ON s.id = si.sale_id
+      WHERE s.date >= ? AND s.date < ?
+        AND COALESCE(s.invoice_status, 'NONE') != 'CANCELLED'
+    `).all(start, end) as any[];
+    const bySale = new Map<string, { invoice_ttc: number; libre_ttc: number; invoice_qty: number; libre_qty: number }>();
+    for (const item of items) {
+      const totalQty = Number(item.quantity) || 0;
+      const ratio = totalQty > 0 ? (Number(item.invoice_qty) || 0) / totalQty : 0;
+      const entry = bySale.get(item.sale_id) || { invoice_ttc: 0, libre_ttc: 0, invoice_qty: 0, libre_qty: 0 };
+      entry.invoice_ttc = round3(entry.invoice_ttc + (Number(item.net_total) || 0) * ratio);
+      entry.libre_ttc = round3(entry.libre_ttc + (Number(item.net_total) || 0) * (1 - ratio));
+      entry.invoice_qty = round3(entry.invoice_qty + (Number(item.invoice_qty) || 0));
+      entry.libre_qty = round3(entry.libre_qty + (Number(item.libre_qty) || 0));
+      bySale.set(item.sale_id, entry);
+    }
+    const facture = rows.filter(row => row.document_type === 'FACTURE');
+    const comptoir = rows.filter(row => row.document_type !== 'FACTURE');
+    const sum = (list: any[], key: string) => round3(list.reduce((total, row) => total + (Number(row[key]) || 0), 0));
+    const comptoirInvoiceTtc = round3(comptoir.reduce((total, row) => total + (bySale.get(row.id)?.invoice_ttc || 0), 0));
+    const comptoirLibreTtc = round3(comptoir.reduce((total, row) => total + (bySale.get(row.id)?.libre_ttc || 0), 0));
+    res.json({
+      ventes_facturees: {
+        count: facture.length,
+        subtotal_ht: sum(facture, 'subtotal_ht'),
+        tva_amount: sum(facture, 'tva_amount'),
+        fodec_amount: sum(facture, 'fodec_amount'),
+        total_ttc: sum(facture, 'total_ttc')
+      },
+      ventes_comptoir: {
+        count: comptoir.length,
+        total_ttc: sum(comptoir, 'total_ttc'),
+        a_facturer_ttc: comptoirInvoiceTtc,
+        hors_facturation_ttc: comptoirLibreTtc,
+        stock_facture_qty: round3(comptoir.reduce((total, row) => total + (bySale.get(row.id)?.invoice_qty || 0), 0)),
+        stock_libre_qty: round3(comptoir.reduce((total, row) => total + (bySale.get(row.id)?.libre_qty || 0), 0))
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur du rapport ventes facturées/comptoir.' });
+  }
+});
+
+reportsRouter.get('/pending-invoices', requireAdmin, (_req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const rows = db.prepare(`
+      SELECT si.id AS sale_item_id, si.sale_id, s.receipt_number, s.date AS sale_date,
+        s.customer_id, COALESCE(s.customer_name_snapshot, c.name) AS customer_name,
+        si.sku_id, si.product_name_snapshot, si.size_label_snapshot, si.quantity,
+        si.invoice_qty, si.invoiced_qty,
+        MAX(0, ROUND(si.invoice_qty - si.invoiced_qty -
+          MAX(0, si.invoice_qty_returned - si.invoiced_qty_returned), 3)) AS remaining_qty,
+        si.unit_price, si.net_total, si.fodec_amount, si.tva_amount,
+        si.invoice_qty_base
+      FROM sale_items si
+      JOIN sales s ON s.id = si.sale_id
+      LEFT JOIN customers c ON c.id = s.customer_id
+      WHERE s.document_type = 'TICKET'
+        AND COALESCE(s.invoice_status, 'NONE') != 'CANCELLED'
+        AND si.invoice_qty - si.invoiced_qty -
+          MAX(0, si.invoice_qty_returned - si.invoiced_qty_returned) > 0.0005
+      ORDER BY s.date ASC, s.receipt_number ASC
+    `).all() as any[];
+    const nowMs = Date.now();
+    const enriched = rows.map(row => {
+      const ratio = Number(row.quantity) > 0 ? Number(row.remaining_qty) / Number(row.quantity) : 0;
+      const ttc = round3((Number(row.net_total) || 0) * ratio);
+      const fodec = round3((Number(row.fodec_amount) || 0) * ratio);
+      const tva = round3((Number(row.tva_amount) || 0) * ratio);
+      const ht = round3(Math.max(0, ttc - fodec - tva));
+      const ageDays = Math.max(0, Math.floor((nowMs - new Date(row.sale_date).getTime()) / 86400000));
+      return {
+        ...row,
+        remaining_qty_base: round3((Number(row.invoice_qty_base) || 0) * (Number(row.invoice_qty) > 0
+          ? Number(row.remaining_qty) / Number(row.invoice_qty)
+          : 0)),
+        remaining_ht: ht,
+        remaining_fodec: fodec,
+        remaining_tva: tva,
+        remaining_ttc: ttc,
+        age_days: ageDays
+      };
+    });
+    const totals = enriched.reduce((acc, row) => ({
+      remaining_qty: round3(acc.remaining_qty + (Number(row.remaining_qty) || 0)),
+      remaining_ht: round3(acc.remaining_ht + row.remaining_ht),
+      remaining_fodec: round3(acc.remaining_fodec + row.remaining_fodec),
+      remaining_tva: round3(acc.remaining_tva + row.remaining_tva),
+      remaining_ttc: round3(acc.remaining_ttc + row.remaining_ttc)
+    }), { remaining_qty: 0, remaining_ht: 0, remaining_fodec: 0, remaining_tva: 0, remaining_ttc: 0 });
+    res.json({ rows: enriched, totals });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur du rapport à facturer.' });
+  }
+});
+
+reportsRouter.get('/origin-margin', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const from = req.query.from ? normalizeFilterDay(req.query.from) : null;
+    const to = req.query.to ? normalizeFilterDay(req.query.to) : null;
+    if (!from || !to) {
+      res.status(400).json({ error: 'Paramètres from et to requis (AAAA-MM-JJ).' });
+      return;
+    }
+    const db = getDb();
+    const start = tunisDayRangeUTC(from).start;
+    const end = tunisDayRangeUTC(to).end;
+    const items = db.prepare(`
+      SELECT si.invoice_qty, si.libre_qty, si.quantity, si.net_total
+      FROM sale_items si JOIN sales s ON s.id = si.sale_id
+      WHERE s.date >= ? AND s.date < ? AND s.document_type = 'TICKET'
+    `).all(start, end) as any[];
+    let invoiceRevenue = 0;
+    let libreRevenue = 0;
+    for (const item of items) {
+      const totalQty = Number(item.quantity) || 0;
+      const ratio = totalQty > 0 ? (Number(item.invoice_qty) || 0) / totalQty : 0;
+      invoiceRevenue = round3(invoiceRevenue + (Number(item.net_total) || 0) * ratio);
+      libreRevenue = round3(libreRevenue + (Number(item.net_total) || 0) * (1 - ratio));
+    }
+    const costs = db.prepare(`
+      SELECT stock_origin, ROUND(-SUM(total_cost), 3) AS cost
+      FROM stock_moves
+      WHERE move_type = 'SALE' AND created_at >= ? AND created_at < ?
+      GROUP BY stock_origin
+    `).all(start, end) as any[];
+    const invoiceCost = round3(Number(costs.find(row => row.stock_origin === 'INVOICE')?.cost) || 0);
+    const libreCost = round3(Number(costs.find(row => row.stock_origin === 'NO_INVOICE')?.cost) || 0);
+    res.json({
+      stock_facture: {
+        revenue_ttc: invoiceRevenue,
+        cost: invoiceCost,
+        margin: round3(invoiceRevenue - invoiceCost)
+      },
+      stock_libre: {
+        revenue_ttc: libreRevenue,
+        cost: libreCost,
+        margin: round3(libreRevenue - libreCost)
+      }
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message || 'Erreur du rapport de marge par origine.' });
+  }
+});
+
+// ==========================================
 // 1. Sales by Period & Customer
 // ==========================================
 reportsRouter.get('/sales-by-customer', requireAdmin, (req: Request, res: Response) => {
@@ -691,30 +950,72 @@ reportsRouter.get('/vat-return', requireAdmin, (req: Request, res: Response) => 
     const end = tunisDayRangeUTC(to).end;
 
     const sales = db.prepare(`
-      SELECT subtotal_ht, tva_amount, total_ttc, tax_breakdown_json
-      FROM sales WHERE date >= ? AND date < ?
+      SELECT subtotal_ht, fodec_amount, tva_amount, total_ttc, vat_retention_paid, tax_breakdown_json
+      FROM sales
+      WHERE date >= ? AND date < ?
+        AND document_type = 'FACTURE'
+        AND COALESCE(invoice_status, 'NONE') != 'CANCELLED'
     `).all(start, end) as any[];
     const refunds = db.prepare(`
-      SELECT refunded_ht, refunded_tva, total_refunded, tax_breakdown_json
-      FROM refunds WHERE date >= ? AND date < ?
+      SELECT r.fiscal_refunded_ht AS refunded_ht, r.fiscal_refunded_fodec AS refunded_fodec,
+        r.fiscal_refunded_tva AS refunded_tva,
+        ROUND(r.fiscal_refunded_ht + r.fiscal_refunded_fodec + r.fiscal_refunded_tva, 3) AS total_refunded,
+        r.fiscal_vat_retention_reversed AS vat_retention_reversed, r.tax_breakdown_json
+      FROM refunds r
+      JOIN sales s ON s.id = r.sale_id
+      WHERE r.date >= ? AND r.date < ?
+        AND (s.document_type = 'FACTURE' OR r.fiscal_invoice_id IS NOT NULL)
     `).all(start, end) as any[];
     const purchases = db.prepare(`
       SELECT subtotal_ht, tva_amount, tax_amount, recoverable_tax_amount,
         non_recoverable_tax_amount, tax_breakdown_json
-      FROM purchases WHERE date >= ? AND date < ?
+      FROM purchases WHERE date >= ? AND date < ? AND has_invoice = 1
     `).all(start, end) as any[];
     const purchaseReturns = db.prepare(`
       SELECT subtotal_ht, tva_amount, tax_amount, recoverable_tax_amount,
         non_recoverable_tax_amount, total_ttc, tax_breakdown_json
-      FROM purchase_returns WHERE date >= ? AND date < ?
+      FROM purchase_returns WHERE date >= ? AND date < ? AND is_fiscal = 1
+    `).all(start, end) as any[];
+    const fiscalInvoices = db.prepare(`
+      SELECT id, subtotal_ht, fodec_amount, tva_amount, total_ttc, vat_retention_paid,
+        timbre_amount, net_to_collect
+      FROM fiscal_invoices
+      WHERE date >= ? AND date < ? AND status = 'ISSUED'
+    `).all(start, end) as any[];
+    const fiscalInvoiceItems = db.prepare(`
+      SELECT fii.line_ht, fii.fodec_amount, fii.tva_amount, fii.line_ttc, fii.tax_rate
+      FROM fiscal_invoice_items fii
+      JOIN fiscal_invoices fi ON fi.id = fii.invoice_id
+      WHERE fi.date >= ? AND fi.date < ? AND fi.status = 'ISSUED'
+    `).all(start, end) as any[];
+    const fiscalRefundItems = db.prepare(`
+      SELECT ri.invoiced_qty, si.quantity, si.net_total, si.tva_amount, si.fodec_amount,
+        si.tax_breakdown_json
+      FROM refund_items ri
+      JOIN refunds r ON r.id = ri.refund_id
+      JOIN sale_items si ON si.id = ri.sale_item_id
+      JOIN sales s ON s.id = r.sale_id
+      WHERE r.date >= ? AND r.date < ?
+        AND (s.document_type = 'FACTURE' OR r.fiscal_invoice_id IS NOT NULL)
+        AND ri.invoiced_qty > 0
     `).all(start, end) as any[];
 
     const salesHt = round3(sales.reduce((sum, row) => sum + (Number(row.subtotal_ht) || 0), 0));
+    const salesFodec = round3(sales.reduce((sum, row) => sum + (Number(row.fodec_amount) || 0), 0));
     const salesVat = round3(sales.reduce((sum, row) => sum + (Number(row.tva_amount) || 0), 0));
     const salesTtc = round3(sales.reduce((sum, row) => sum + (Number(row.total_ttc) || 0), 0));
+    const salesRetention = round3(sales.reduce((sum, row) => sum + (Number(row.vat_retention_paid) || 0), 0));
+    const fiscalHt = round3(fiscalInvoices.reduce((sum, row) => sum + (Number(row.subtotal_ht) || 0), 0));
+    const fiscalFodec = round3(fiscalInvoices.reduce((sum, row) => sum + (Number(row.fodec_amount) || 0), 0));
+    const fiscalVat = round3(fiscalInvoices.reduce((sum, row) => sum + (Number(row.tva_amount) || 0), 0));
+    const fiscalTtc = round3(fiscalInvoices.reduce((sum, row) => sum + (Number(row.total_ttc) || 0), 0));
+    const fiscalRetention = round3(fiscalInvoices.reduce((sum, row) => sum + (Number(row.vat_retention_paid) || 0), 0));
+    const fiscalTimbre = round3(fiscalInvoices.reduce((sum, row) => sum + (Number(row.timbre_amount) || 0), 0));
     const refundedHt = round3(refunds.reduce((sum, row) => sum + (Number(row.refunded_ht) || 0), 0));
+    const refundedFodec = round3(refunds.reduce((sum, row) => sum + (Number(row.refunded_fodec) || 0), 0));
     const refundedVat = round3(refunds.reduce((sum, row) => sum + (Number(row.refunded_tva) || 0), 0));
     const refundedTtc = round3(refunds.reduce((sum, row) => sum + (Number(row.total_refunded) || 0), 0));
+    const refundedRetention = round3(refunds.reduce((sum, row) => sum + (Number(row.vat_retention_reversed) || 0), 0));
     const purchasesHt = round3(purchases.reduce((sum, row) => sum + (Number(row.subtotal_ht) || 0), 0));
     const purchaseTax = round3(purchases.reduce((sum, row) => sum + (Number(row.tax_amount) || 0), 0));
     const returnedHt = round3(purchaseReturns.reduce((sum, row) => sum + (Number(row.subtotal_ht) || 0), 0));
@@ -729,27 +1030,84 @@ reportsRouter.get('/vat-return', requireAdmin, (req: Request, res: Response) => 
 
     const rates = new Map<number, VatRateRow>();
     addVatRates(rates, sales, 'output');
-    addVatRates(rates, refunds, 'output_reverse');
     addVatRates(rates, purchases, 'input');
     addVatRates(rates, purchaseReturns, 'input_reverse');
+
+    // Deferred invoices: output VAT at the invoice date, from the frozen items.
+    for (const item of fiscalInvoiceItems) {
+      const rate = Number(item.tax_rate);
+      if (!Number.isFinite(rate)) continue;
+      const entry = rates.get(rate) || { rate, output_base: 0, output_vat: 0, input_base: 0, input_vat: 0 };
+      entry.output_base = round3(entry.output_base + (Number(item.line_ht) || 0) + (Number(item.fodec_amount) || 0));
+      entry.output_vat = round3(entry.output_vat + (Number(item.tva_amount) || 0));
+      rates.set(rate, entry);
+    }
+    // Refunds reverse only the invoiced quantity, never the stock-libre part.
+    for (const item of fiscalRefundItems) {
+      const totalQty = Number(item.quantity) || 0;
+      if (!(totalQty > 0)) continue;
+      const ratio = (Number(item.invoiced_qty) || 0) / totalQty;
+      const vat = round3((Number(item.tva_amount) || 0) * ratio);
+      if (vat === 0) continue;
+      const vatBase = round3(((Number(item.net_total) || 0) - (Number(item.tva_amount) || 0)) * ratio);
+      let rate: number | null = null;
+      try {
+        const parsed = JSON.parse(String(item.tax_breakdown_json || '[]'));
+        const vatComponents = Array.isArray(parsed) ? parsed.filter((c: any) => c?.kind === 'VAT') : [];
+        if (vatComponents.length === 1) rate = Number(vatComponents[0].rate);
+      } catch {
+        rate = null;
+      }
+      if (rate === null || !Number.isFinite(rate)) continue;
+      const entry = rates.get(rate) || { rate, output_base: 0, output_vat: 0, input_base: 0, input_vat: 0 };
+      entry.output_base = round3(entry.output_base - vatBase);
+      entry.output_vat = round3(entry.output_vat - vat);
+      rates.set(rate, entry);
+    }
 
     const rateRows = [...rates.values()].map(row => ({
       ...row,
       net_output_vat: round3(row.output_vat - (row.input_vat || 0))
     }));
     const inputVat = round3(rateRows.reduce((sum, row) => sum + row.input_vat, 0));
-    const outputVat = round3(salesVat - refundedVat);
+    const outputVat = round3(salesVat + fiscalVat - refundedVat);
+    const outputHt = round3(salesHt + fiscalHt);
+    const outputFodec = round3(salesFodec + fiscalFodec);
+    const outputTtc = round3(salesTtc + fiscalTtc);
+    const outputRetention = round3(salesRetention + fiscalRetention);
 
     res.json({
       kind: 'VAT_RETURN',
       status: 'DRAFT',
       period: { from, to },
-      sales: { ht: salesHt, vat: salesVat, ttc: salesTtc },
-      refunds: { ht: refundedHt, vat: refundedVat, ttc: refundedTtc },
+      fiscal_scope: {
+        mode: 'A',
+        sales: 'Ventes facturées (immédiates) + factures différées émises',
+        tickets: 'Hors facturation jusqu’à la facture différée ; stock libre toujours exclu',
+        purchases: 'Achats avec facture uniquement'
+      },
+      sales: { ht: outputHt, fodec: outputFodec, vat: round3(salesVat + fiscalVat), ttc: outputTtc },
+      fiscal_invoices: {
+        count: fiscalInvoices.length,
+        ht: fiscalHt,
+        fodec: fiscalFodec,
+        vat: fiscalVat,
+        ttc: fiscalTtc,
+        timbre: fiscalTimbre,
+        vat_retention: fiscalRetention
+      },
+      refunds: { ht: refundedHt, fodec: refundedFodec, vat: refundedVat, ttc: refundedTtc },
       net_sales: {
-        ht: round3(salesHt - refundedHt),
+        ht: round3(outputHt - refundedHt),
+        fodec: round3(outputFodec - refundedFodec),
         vat: outputVat,
-        ttc: round3(salesTtc - refundedTtc)
+        ttc: round3(outputTtc - refundedTtc)
+      },
+      vat_retention: {
+        collected: outputRetention,
+        reversed: refundedRetention,
+        net: round3(outputRetention - refundedRetention),
+        note: 'Retenue de 25 % de la TVA par les entités publiques (Code TVA art. 19 bis). Ce n’est pas une déduction de TVA : la TVA collectée reste due, la retenue est un mode de paiement.'
       },
       purchases: {
         ht: purchasesHt,

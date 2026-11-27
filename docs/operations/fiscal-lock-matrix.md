@@ -19,8 +19,12 @@ surfaced in `GET /api/reports/late-offline`.
 | `POST /api/sync/flush` → `SALE` | payload date | A completed offline sale in a locked month is accepted as `late_offline` with `SALE_SYNCED_LATE`; online/manual backdating still fails. |
 | `POST /api/sales/:id/refund` | refund date | Rejects; no avoir is created. |
 | `POST /api/purchases` | purchase date | Rejects; no stock/debt changes. |
-| `POST /api/purchases/:id/returns` | return date | Rejects; no AVF or stock reversal. |
-| `POST /api/purchases/:id/void` | current date | Rejects; no full AVF/stock/debt reversal. |
+| `POST /api/purchases/:id/returns` | return date | Rejects; no AVF/RET or stock reversal. |
+| `POST /api/purchases/:id/void` | current date | Rejects; no full AVF/RET/stock/debt reversal. |
+| `POST /api/fiscal-invoices` | deferred invoice date | Rejects; no FAC number/row/`invoiced_qty` change. |
+| `POST /api/fiscal-invoices/:id/cancel` | deferred invoice date | Rejects; invoice stays issued. |
+| `POST /api/inventory/opening` | opening count date | Rejects; no opening stock move. |
+| `POST /api/inventory/adjust` (and aliases) | adjustment date | Rejects; no stock change. |
 | `POST /api/sales/:id/invoice/cancel` | invoice issuance date | Rejects; invoice stays issued. |
 | `POST /api/sales/:id/delivery-note/cancel` | BL creation date | Rejects; BL stays issued. |
 | `POST /api/credit-notes/:id/cancel` | avoir date | Rejects; avoir stays issued. |

@@ -95,6 +95,7 @@ test('opens the receipt, invoice and delivery-note print previews after a sale',
   await page.goto('/');
   await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
   await addProduct(page);
+  await page.getByRole('button', { name: 'Facture', exact: true }).click();
   await page.getByRole('button', { name: /Encaisser/ }).click();
   await page.getByLabel('Montant espèces').fill('10');
   await page.getByRole('button', { name: 'Valider et ouvrir le tiroir' }).click();

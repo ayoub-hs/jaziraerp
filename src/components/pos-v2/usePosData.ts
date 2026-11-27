@@ -18,6 +18,11 @@ export interface PosSettings {
   deliveryEnabled: boolean;
   deliveryFee: number;
   priceApprovalEnabled: boolean;
+  saleTimbreMode: 'NONE' | 'STANDARD' | 'LARGE_SURFACE';
+  largeSurfaceTicketTimbre: boolean;
+  vatRetentionRate: number;
+  fiscalOriginMode: 'LEGACY' | 'ENABLED';
+  comptoirStockPriority: 'INVOICE' | 'NO_INVOICE';
 }
 
 const SESSION_CACHE_KEY = 'jazira_pos_active_session';
@@ -69,11 +74,19 @@ function parseSettings(raw: any): PosSettings {
     }
   })();
   const fee = Number(raw?.default_delivery_fee);
+  const timbre = String(raw?.sale_timbre_mode || 'NONE').toUpperCase();
   return {
     enabledPaymentMethods: methods,
     deliveryEnabled: String(raw?.pos_delivery_enabled ?? '0') === '1',
     deliveryFee: Number.isFinite(fee) && fee >= 0 ? fee : 5,
-    priceApprovalEnabled: String(raw?.pos_price_approval_enabled ?? '0') === '1'
+    priceApprovalEnabled: String(raw?.pos_price_approval_enabled ?? '0') === '1',
+    saleTimbreMode: timbre === 'STANDARD' || timbre === 'LARGE_SURFACE' ? timbre : 'NONE',
+    largeSurfaceTicketTimbre: String(raw?.large_surface_ticket_timbre ?? '0') === '1',
+    vatRetentionRate: Number.isFinite(Number(raw?.vat_retention_rate)) ? Number(raw.vat_retention_rate) : 25,
+    fiscalOriginMode: String(raw?.fiscal_origin_mode || 'LEGACY').toUpperCase() === 'ENABLED' ? 'ENABLED' : 'LEGACY',
+    comptoirStockPriority: String(raw?.comptoir_stock_priority || 'LIBRE').toUpperCase() === 'FACTURE'
+      ? 'INVOICE'
+      : 'NO_INVOICE'
   };
 }
 
@@ -124,9 +137,21 @@ export function usePosData(): PosDataState {
       setPendingSync(pending);
       setReviewSync(review);
     });
+    const updateNetwork = () => {
+      if (!alive.current || typeof navigator === 'undefined') return;
+      setOffline(navigator.onLine === false);
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener('offline', updateNetwork);
+      window.addEventListener('online', updateNetwork);
+    }
     return () => {
       alive.current = false;
       unsubscribe();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('offline', updateNetwork);
+        window.removeEventListener('online', updateNetwork);
+      }
     };
   }, []);
 

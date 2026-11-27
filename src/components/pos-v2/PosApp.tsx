@@ -6,7 +6,8 @@ import {
   WifiOff,
   Wrench
 } from 'lucide-react';
-import { formatMoney } from '../../utils/formatters.js';
+import { formatMoney, roundMoney } from '../../utils/formatters.js';
+import { computeSaleTimbre } from '../../../shared/tax.js';
 import { playBeep, playErrorBeep } from '../../utils/audio.js';
 import { getDeviceId, reserveReceiptNumber } from '../../services/deviceIdentity.js';
 import { newRequestId } from '../../services/idempotency.js';
@@ -108,10 +109,17 @@ export const PosApp: React.FC = () => {
   const [notice, setNotice] = useState<string | null>(null);
   const [priceWarning, setPriceWarning] = useState<string | null>(null);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
+  // A double click / double F12 / double Enter must not create two receipts.
+  // The server is idempotent only per client_request_id, which is generated
+  // inside completeSale, so guard the whole in-flight window here.
+  const saleInFlight = useRef(false);
   const [cashier, setCashier] = useState<AdminSessionInfo | null>(() => getCashierSession());
   const [heldCount, setHeldCount] = useState(0);
   const [undoSnapshot, setUndoSnapshot] = useState<{ items: SkuCartLine[]; customer: PosCustomer | null; discount: string } | null>(null);
   const [deliveryFee, setDeliveryFee] = useState(0);
+  const [documentType, setDocumentType] = useState<'TICKET' | 'FACTURE'>('TICKET');
+  const [isExport, setIsExport] = useState(false);
+  const [vatRetentionOverride, setVatRetentionOverride] = useState<'AUTO' | 'NONE'>('AUTO');
   const searchRef = useRef<HTMLInputElement>(null);
   const undoTimer = useRef<number | null>(null);
   const draftKeyRef = useRef<string | null>(null);
@@ -128,6 +136,40 @@ export const PosApp: React.FC = () => {
     () => calculateCartTotals(cart, saleDiscount, data.taxCatalog),
     [cart, saleDiscount, data.taxCatalog]
   );
+  const totalsWithTimbre = useMemo(() => {
+    const timbreAmount = computeSaleTimbre(totals.totalTTC, data.settings.saleTimbreMode, {
+      documentType,
+      largeSurfaceTicket: data.settings.largeSurfaceTicketTimbre,
+      isExport
+    });
+    const totalDue = roundMoney(totals.totalTTC + timbreAmount);
+    const retentionRate = data.settings.vatRetentionRate;
+    const publicEntity = Number(selectedCustomer?.public_entity) === 1;
+    const vatRetentionAmount = (
+      vatRetentionOverride !== 'NONE' &&
+      retentionRate > 0 &&
+      publicEntity &&
+      totals.totalTTC >= 1000
+    )
+      ? roundMoney(totals.tvaAmount * retentionRate / 100)
+      : 0;
+    return {
+      ...totals,
+      timbreAmount,
+      totalDue,
+      vatRetentionAmount,
+      amountToCollect: roundMoney(totalDue - vatRetentionAmount)
+    };
+  }, [
+    totals,
+    data.settings.saleTimbreMode,
+    data.settings.largeSurfaceTicketTimbre,
+    data.settings.vatRetentionRate,
+    documentType,
+    isExport,
+    vatRetentionOverride,
+    selectedCustomer
+  ]);
   const visibleGroups = useMemo(
     () => filterPosGroups(data.groups, search, category),
     [data.groups, search, category]
@@ -189,10 +231,13 @@ export const PosApp: React.FC = () => {
   }, [data.loading, session?.id, deviceId]);
 
   useEffect(() => {
-    if (!draftKeyRef.current || data.loading) return;
+    if (!draftKeyRef.current) return;
     if (skipSaveRef.current) {
       skipSaveRef.current = false;
-      return;
+      // The restore pass must not overwrite a draft with the empty initial
+      // cart. A non-empty cart means the cashier already added lines while the
+      // catalogue was still loading, so persist it instead of dropping it.
+      if (!cart.length) return;
     }
     saveDraft({
       device_id: deviceId,
@@ -247,7 +292,9 @@ export const PosApp: React.FC = () => {
     } else {
       setPriceWarning(null);
     }
-    setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer));
+    setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer, {
+      stockOrigin: data.settings.comptoirStockPriority
+    }));
     playBeep();
     setPickerGroup(null);
     setSearch('');
@@ -385,7 +432,7 @@ export const PosApp: React.FC = () => {
     }
   };
 
-  const completeSale = async (tender: Partial<PosTenderInput>, approvalPassword?: string) => {
+  const completeSaleInner = async (tender: Partial<PosTenderInput>, approvalPassword?: string) => {
     if (!session || session.status !== 'OPEN') {
       throw new PosSaleError({ message: 'La caisse est fermée. Ouvrez une session avant d’encaisser.' });
     }
@@ -419,7 +466,15 @@ export const PosApp: React.FC = () => {
       device_id: deviceId,
       receipt_number: receiptNumber,
       client_request_id: clientRequestId,
-      cashier_id: actor?.cashier_id || null
+      cashier_id: actor?.cashier_id || null,
+      timbre_amount: totalsWithTimbre.timbreAmount || 0,
+      total_due: totalsWithTimbre.amountToCollect ?? totalsWithTimbre.totalDue ?? totalsWithTimbre.totalTTC,
+      document_type: documentType,
+      fiscal_origin_mode: data.settings.fiscalOriginMode,
+      comptoir_stock_priority: data.settings.comptoirStockPriority,
+      is_export: isExport,
+      vat_retention_paid: totalsWithTimbre.vatRetentionAmount || 0,
+      vat_retention_override: vatRetentionOverride
     });
 
     playBeep();
@@ -427,6 +482,9 @@ export const PosApp: React.FC = () => {
     setSaleDiscountInput('');
     setCustomerId('');
     setCustomerSnapshot(null);
+    setDocumentType('TICKET');
+    setIsExport(false);
+    setVatRetentionOverride('AUTO');
     setDeliveryFee(data.settings.deliveryFee);
     clearDraft(deviceId, session.id);
     setCheckoutOpen(false);
@@ -443,6 +501,16 @@ export const PosApp: React.FC = () => {
       fetch('/api/hardware/drawer/kick', { method: 'POST' }).catch(() => {});
     }
     setTimeout(() => searchRef.current?.focus(), 80);
+  };
+
+  const completeSale = async (tender: Partial<PosTenderInput>, approvalPassword?: string) => {
+    if (saleInFlight.current) return;
+    saleInFlight.current = true;
+    try {
+      await completeSaleInner(tender, approvalPassword);
+    } finally {
+      saleInFlight.current = false;
+    }
   };
 
   const openCheckout = () => {
@@ -467,7 +535,7 @@ export const PosApp: React.FC = () => {
     setCheckoutBusy(true);
     try {
       await completeSale({
-        cash: totals.totalTTC,
+        cash: totalsWithTimbre.amountToCollect ?? totalsWithTimbre.totalDue ?? totalsWithTimbre.totalTTC,
         card: 0,
         check: 0,
         traite: 0,
@@ -531,7 +599,7 @@ export const PosApp: React.FC = () => {
   const cartPanel = (
     <PosCartPanel
       cart={cart}
-      totals={totals}
+      totals={totalsWithTimbre}
       customer={selectedCustomer}
       session={session}
       saleDiscountInput={saleDiscountInput}
@@ -561,6 +629,21 @@ export const PosApp: React.FC = () => {
       mobile={mobileCartOpen}
       onCloseMobile={() => setMobileCartOpen(false)}
       priceApprovalEnabled={data.settings.priceApprovalEnabled}
+      documentType={documentType}
+      onDocumentTypeChange={setDocumentType}
+      stockOriginEnabled={data.settings.fiscalOriginMode === 'ENABLED'}
+      comptoirStockPriority={data.settings.comptoirStockPriority}
+      onLineStockOriginChange={(lineId, origin) => setCart(prev => prev.map(line =>
+        line.line_id === lineId ? { ...line, stock_origin: origin } : line
+      ))}
+      offline={data.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)}
+      isExport={isExport}
+      onIsExportChange={setIsExport}
+      vatRetentionAmount={totalsWithTimbre.vatRetentionAmount || 0}
+      vatRetentionRate={data.settings.vatRetentionRate}
+      vatRetentionEligible={Number(selectedCustomer?.public_entity) === 1 && totals.totalTTC >= 1000}
+      vatRetentionOverride={vatRetentionOverride}
+      onVatRetentionOverrideChange={setVatRetentionOverride}
     />
   );
 
@@ -674,7 +757,7 @@ export const PosApp: React.FC = () => {
         <div className="px-3 pb-2 pt-1 flex items-center gap-2">
           <div className="flex flex-col min-w-0">
             <span className="text-[9px] font-bold uppercase tracking-wider text-on-surface-variant">Total</span>
-            <span className="font-mono font-black text-primary text-lg leading-none">{formatMoney(totals.totalTTC)}</span>
+            <span className="font-mono font-black text-primary text-lg leading-none">{formatMoney(totalsWithTimbre.totalDue ?? totalsWithTimbre.totalTTC)}</span>
           </div>
           <button type="button" onClick={() => setMobileCartOpen(true)} className="flex-1 min-h-[44px] rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold text-xs">
             Panier ({cart.reduce((sum, line) => sum + line.quantity, 0)})
@@ -742,7 +825,7 @@ export const PosApp: React.FC = () => {
       <PosCheckoutModal
         isOpen={checkoutOpen}
         onClose={() => setCheckoutOpen(false)}
-        totals={totals}
+        totals={totalsWithTimbre}
         cartCount={cart.length}
         customer={selectedCustomer}
         session={session}

@@ -236,6 +236,37 @@ describe('ESC/POS Thermal & Drawer Kick Hardware Service', () => {
       expect(text).toContain('345.000 DT');
     });
 
+    it('prints the timbre and the frozen VAT/FODEC breakdown on the Z-report', () => {
+      const bytes = formatZReport({
+        ...mockZSessionData,
+        tax_summary: {
+          subtotal_ht: 210.000,
+          fodec_amount: 2.100,
+          timbre_amount: 3.000,
+          tva_amount: 39.900,
+          total_ttc: 252.000,
+          rates: [{ rate: 19, base: 212.100, amount: 39.900 }]
+        },
+        payments: {
+          total_sales_ttc: 250.000,
+          timbre_total: 3.000,
+          cash_paid: 200.000,
+          check_paid: 53.000,
+          card_paid: 0,
+          wallet_paid: 0,
+          credit_amount: 0,
+          sales_count: 2
+        } as any
+      }, 58);
+      const text = new TextDecoder().decode(bytes);
+
+      expect(text).toContain('Timbre fiscal:');
+      expect(text).toContain('Total facture:');
+      expect(text).toContain('TVA:');
+      expect(text).toContain('FODEC:');
+      expect(text).toContain('19% base');
+    });
+
     it('F11: prints forced closure override warning on Z-report when sync was pending', () => {
       const overrideSession: any = {
         ...mockZSessionData,

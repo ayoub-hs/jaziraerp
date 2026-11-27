@@ -14,6 +14,8 @@ export class StockError extends Error {
   }
 }
 
+export type StockOrigin = 'INVOICE' | 'NO_INVOICE';
+
 export interface StockMoveInput {
   skuId: string;
   qtyBase: number;
@@ -29,6 +31,17 @@ export interface StockMoveInput {
   idempotencyKey?: string | null;
   reversalOfId?: string | null;
   actor?: string | null;
+  /**
+   * Fiscal origin of the move: INVOICE = stock facturé (document-backed),
+   * NO_INVOICE = stock libre. Legacy callers default to INVOICE.
+   */
+  stockOrigin?: StockOrigin;
+  /**
+   * Use `unitCost` for an outbound move instead of the current weighted
+   * average. Purchase returns reverse the original receipt cost so the stock
+   * value reversed equals the supplier credit note.
+   */
+  useProvidedCost?: boolean;
 }
 
 export interface StockMoveResult {
@@ -37,6 +50,7 @@ export interface StockMoveResult {
   location_id: string;
   lot_id: string;
   qty_base: number;
+  stock_origin: StockOrigin;
   duplicate: boolean;
 }
 
@@ -88,7 +102,10 @@ function applyLevel(db: any, move: any): void {
     WHERE sku_id = ? AND location_id = ? AND lot_id = ?
   `).get(move.sku_id, move.location_id, move.lot_id);
   const qty = round3((Number(current?.qty) || 0) + Number(move.qty_base));
-  const value = round3((Number(current?.value) || 0) + Number(move.qty_base) * Number(move.unit_cost || 0));
+  // The move row is the ledger source of truth. Accumulate its rounded total
+  // cost, not a re-rounded quantity × cost product, so stock_levels.value stays
+  // exactly Σ stock_moves.total_cost (no cumulative millime drift).
+  const value = round3((Number(current?.value) || 0) + Number(move.total_cost || 0));
   db.prepare(`
     INSERT INTO stock_levels (sku_id, location_id, lot_id, qty, value, last_move_id)
     VALUES (?, ?, ?, ?, ?, ?)
@@ -104,14 +121,39 @@ function applyLevel(db: any, move: any): void {
   );
 }
 
-function recordStockChange(db: any, skuId: string, locationId: string, lotId: string): void {
-  const level: any = db.prepare(`
-    SELECT qty, value FROM stock_levels WHERE sku_id = ? AND location_id = ? AND lot_id = ?
-  `).get(skuId, locationId, lotId);
+function applyOriginLevel(db: any, move: any): void {
+  const origin = String(move.stock_origin || 'INVOICE') === 'NO_INVOICE' ? 'NO_INVOICE' : 'INVOICE';
+  const current: any = db.prepare(`
+    SELECT qty, value FROM stock_origin_levels
+    WHERE sku_id = ? AND location_id = ? AND lot_id = ? AND origin = ?
+  `).get(move.sku_id, move.location_id, move.lot_id, origin);
+  const qty = round3((Number(current?.qty) || 0) + Number(move.qty_base));
+  const value = round3((Number(current?.value) || 0) + Number(move.total_cost || 0));
   db.prepare(`
-    INSERT INTO stock_changes (sku_id, location_id, lot_id, qty, value, created_at)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(skuId, locationId, lotId, Number(level?.qty) || 0, Number(level?.value) || 0, new Date().toISOString());
+    INSERT INTO stock_origin_levels (sku_id, location_id, lot_id, origin, qty, value, last_move_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(sku_id, location_id, lot_id, origin)
+    DO UPDATE SET qty = excluded.qty, value = excluded.value, last_move_id = excluded.last_move_id
+  `).run(
+    move.sku_id,
+    move.location_id,
+    move.lot_id,
+    origin,
+    qty === 0 ? 0 : qty,
+    qty === 0 ? 0 : value,
+    move.id
+  );
+}
+
+function recordStockChange(db: any, skuId: string, locationId: string, lotId: string, origin: StockOrigin): void {
+  const level: any = db.prepare(`
+    SELECT qty, value FROM stock_origin_levels
+    WHERE sku_id = ? AND location_id = ? AND lot_id = ? AND origin = ?
+  `).get(skuId, locationId, lotId, origin);
+  db.prepare(`
+    INSERT INTO stock_changes (sku_id, location_id, lot_id, origin, qty, value, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?)
+  `).run(skuId, locationId, lotId, origin, Number(level?.qty) || 0, Number(level?.value) || 0, new Date().toISOString());
   // Keep the change feed bounded. Clients older than the retained floor must
   // request a full snapshot; the API exposes that flag.
   db.prepare(`
@@ -129,7 +171,7 @@ export function getStockChanges(db: any = getDb(), since = 0) {
     return { full_resync: true, rev: maxRev, changes: [] as any[] };
   }
   const changes = db.prepare(`
-    SELECT rev, sku_id, location_id, lot_id, qty, value, created_at
+    SELECT rev, sku_id, location_id, lot_id, origin, qty, value, created_at
     FROM stock_changes WHERE rev > ? ORDER BY rev ASC
   `).all(requested);
   return { full_resync: false, rev: maxRev, changes };
@@ -149,6 +191,7 @@ export function recordStockMove(db: any = getDb(), input: StockMoveInput): Stock
     throw new StockError(400, 'qty_base doit être un nombre non nul.');
   }
   const unitCost = Math.max(0, round3(Number(input.unitCost) || 0));
+  const stockOrigin: StockOrigin = input.stockOrigin === 'NO_INVOICE' ? 'NO_INVOICE' : 'INVOICE';
   const locationId = String(input.locationId || DEFAULT_LOCATION_ID);
   const location = db.prepare('SELECT id FROM stock_locations WHERE id = ? AND active = 1').get(locationId);
   if (!location) throw new StockError(400, 'Emplacement de stock introuvable.', 'LOCATION_NOT_FOUND');
@@ -179,7 +222,7 @@ export function recordStockMove(db: any = getDb(), input: StockMoveInput): Stock
   }
 
   if (input.idempotencyKey) {
-    const existing: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base FROM stock_moves WHERE idempotency_key = ?').get(input.idempotencyKey);
+    const existing: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base, stock_origin FROM stock_moves WHERE idempotency_key = ?').get(input.idempotencyKey);
     if (existing) {
       return { ...existing, duplicate: true };
     }
@@ -194,10 +237,20 @@ export function recordStockMove(db: any = getDb(), input: StockMoveInput): Stock
     `).get(sku.id, locationId, lotId);
     const currentQty = Number(current?.qty) || 0;
     const currentValue = Number(current?.value) || 0;
-    // Weighted-average costing: inbound uses the receipt cost; outbound uses
-    // the current average. Negative stock is allowed and flagged by callers.
+    const originCurrent: any = db.prepare(`
+      SELECT qty, value FROM stock_origin_levels
+      WHERE sku_id = ? AND location_id = ? AND lot_id = ? AND origin = ?
+    `).get(sku.id, locationId, lotId, stockOrigin);
+    const originQty = Number(originCurrent?.qty) || 0;
+    const originValue = Number(originCurrent?.value) || 0;
+    // Weighted-average costing per fiscal origin: an outbound move consumes the
+    // average of the pool it is taken from (stock facturé vs stock libre). The
+    // total average is only a fallback for a pool that is already negative.
+    const poolUnitCost = originQty > 0
+      ? round3(originValue / originQty)
+      : (currentQty > 0 ? round3(currentValue / currentQty) : unitCost);
     const effectiveUnitCost = qtyBase < 0
-      ? (currentQty > 0 ? round3(currentValue / currentQty) : unitCost)
+      ? (input.useProvidedCost ? unitCost : poolUnitCost)
       : unitCost;
     try {
       db.prepare(`
@@ -205,8 +258,8 @@ export function recordStockMove(db: any = getDb(), input: StockMoveInput): Stock
           id, sku_id, location_id, lot_id, qty_base, unit_cost, total_cost,
           move_type, source_type, source_id, source_line_id,
           sku_uom_id, qty_entered, uom_factor, idempotency_key, reversal_of_id,
-          created_by, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          stock_origin, created_by, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         id, sku.id, locationId, lotId, qtyBase, effectiveUnitCost, round3(qtyBase * effectiveUnitCost),
         String(input.moveType || 'ADJUSTMENT'),
@@ -218,40 +271,65 @@ export function recordStockMove(db: any = getDb(), input: StockMoveInput): Stock
         uomFactor,
         input.idempotencyKey ?? null,
         input.reversalOfId ?? null,
+        stockOrigin,
         input.actor ?? null,
         now
       );
     } catch (err: any) {
       if (input.idempotencyKey && String(err?.message || '').includes('UNIQUE constraint failed: stock_moves.idempotency_key')) {
-        const existing: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base FROM stock_moves WHERE idempotency_key = ?').get(input.idempotencyKey);
+        const existing: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base, stock_origin FROM stock_moves WHERE idempotency_key = ?').get(input.idempotencyKey);
         if (existing) return;
       }
       throw err;
     }
-    applyLevel(db, { id, sku_id: sku.id, location_id: locationId, lot_id: lotId, qty_base: qtyBase, unit_cost: effectiveUnitCost });
-    recordStockChange(db, sku.id, locationId, lotId);
+    const applied = {
+      id,
+      sku_id: sku.id,
+      location_id: locationId,
+      lot_id: lotId,
+      qty_base: qtyBase,
+      stock_origin: stockOrigin,
+      unit_cost: effectiveUnitCost,
+      total_cost: round3(qtyBase * effectiveUnitCost)
+    };
+    applyLevel(db, applied);
+    applyOriginLevel(db, applied);
+    recordStockChange(db, sku.id, locationId, lotId, stockOrigin);
   });
   tx();
-  const saved: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base FROM stock_moves WHERE id = ?').get(id);
+  const saved: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base, stock_origin FROM stock_moves WHERE id = ?').get(id);
   return { ...saved, duplicate: false };
 }
 
 export interface StockRebuildResult {
   rows: number;
   differences: Array<{ sku_id: string; location_id: string; lot_id: string; cached: number; ledger: number }>;
+  origin_rows: number;
+  origin_differences: Array<{ sku_id: string; location_id: string; lot_id: string; origin: StockOrigin; cached: number; ledger: number }>;
 }
 
 export function rebuildStockLevels(db: any = getDb(), apply = true): StockRebuildResult {
   const aggregates: any[] = db.prepare(`
     SELECT sku_id, location_id, lot_id,
            ROUND(SUM(qty_base), 3) AS qty,
-           ROUND(SUM(qty_base * unit_cost), 3) AS value,
+           ROUND(SUM(total_cost), 3) AS value,
            (SELECT id FROM stock_moves sm2
              WHERE sm2.sku_id = sm.sku_id AND sm2.location_id = sm.location_id
                AND sm2.lot_id = sm.lot_id
              ORDER BY sm2.created_at DESC, sm2.id DESC LIMIT 1) AS last_move_id
     FROM stock_moves sm
     GROUP BY sku_id, location_id, lot_id
+  `).all();
+  const originAggregates: any[] = db.prepare(`
+    SELECT sku_id, location_id, lot_id, stock_origin AS origin,
+           ROUND(SUM(qty_base), 3) AS qty,
+           ROUND(SUM(total_cost), 3) AS value,
+           (SELECT id FROM stock_moves sm2
+             WHERE sm2.sku_id = sm.sku_id AND sm2.location_id = sm.location_id
+               AND sm2.lot_id = sm.lot_id AND sm2.stock_origin = sm.stock_origin
+             ORDER BY sm2.created_at DESC, sm2.id DESC LIMIT 1) AS last_move_id
+    FROM stock_moves sm
+    GROUP BY sku_id, location_id, lot_id, stock_origin
   `).all();
   const cached: any[] = db.prepare('SELECT sku_id, location_id, lot_id, qty FROM stock_levels').all();
   const cachedMap = new Map(cached.map((row: any) => [`${row.sku_id}|${row.location_id}|${row.lot_id}`, Number(row.qty) || 0]));
@@ -266,6 +344,19 @@ export function rebuildStockLevels(db: any = getDb(), apply = true): StockRebuil
       differences.push({ sku_id, location_id, lot_id, cached: cachedQty, ledger: ledgerQty });
     }
   }
+  const cachedOrigin: any[] = db.prepare('SELECT sku_id, location_id, lot_id, origin, qty FROM stock_origin_levels').all();
+  const cachedOriginMap = new Map(cachedOrigin.map((row: any) => [`${row.sku_id}|${row.location_id}|${row.lot_id}|${row.origin}`, Number(row.qty) || 0]));
+  const ledgerOriginMap = new Map(originAggregates.map((row: any) => [`${row.sku_id}|${row.location_id}|${row.lot_id}|${row.origin}`, Number(row.qty) || 0]));
+  const originKeys = new Set([...cachedOriginMap.keys(), ...ledgerOriginMap.keys()]);
+  const originDifferences: StockRebuildResult['origin_differences'] = [];
+  for (const key of originKeys) {
+    const cachedQty = round3(cachedOriginMap.get(key) || 0);
+    const ledgerQty = round3(ledgerOriginMap.get(key) || 0);
+    if (Math.abs(cachedQty - ledgerQty) > 0.0005) {
+      const [sku_id, location_id, lot_id, origin] = key.split('|');
+      originDifferences.push({ sku_id, location_id, lot_id, origin: origin as StockOrigin, cached: cachedQty, ledger: ledgerQty });
+    }
+  }
   if (apply) {
     const tx = db.transaction(() => {
       db.prepare('DELETE FROM stock_levels').run();
@@ -276,10 +367,57 @@ export function rebuildStockLevels(db: any = getDb(), apply = true): StockRebuil
       for (const row of aggregates) {
         insert.run(row.sku_id, row.location_id, row.lot_id, row.qty === 0 ? 0 : row.qty, row.value === 0 ? 0 : row.value, row.last_move_id);
       }
+      db.prepare('DELETE FROM stock_origin_levels').run();
+      const insertOrigin = db.prepare(`
+        INSERT INTO stock_origin_levels (sku_id, location_id, lot_id, origin, qty, value, last_move_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const row of originAggregates) {
+        insertOrigin.run(
+          row.sku_id,
+          row.location_id,
+          row.lot_id,
+          row.origin,
+          row.qty === 0 ? 0 : row.qty,
+          row.value === 0 ? 0 : row.value,
+          row.last_move_id
+        );
+      }
     });
     tx();
   }
-  return { rows: aggregates.length, differences };
+  return {
+    rows: aggregates.length,
+    differences,
+    origin_rows: originAggregates.length,
+    origin_differences: originDifferences
+  };
+}
+
+export function getSkuOriginStock(db: any, skuId: string, origin: StockOrigin, locationId?: string): number {
+  const row: any = locationId
+    ? db.prepare(`
+        SELECT COALESCE(SUM(qty), 0) AS qty FROM stock_origin_levels
+        WHERE sku_id = ? AND origin = ? AND location_id = ?
+      `).get(skuId, origin, locationId)
+    : db.prepare(`
+        SELECT COALESCE(SUM(qty), 0) AS qty FROM stock_origin_levels
+        WHERE sku_id = ? AND origin = ?
+      `).get(skuId, origin);
+  return round3(Number(row?.qty) || 0);
+}
+
+export function getSkuOriginLevels(db: any, skuId: string): Array<{ origin: StockOrigin; qty: number; value: number }> {
+  const rows = db.prepare(`
+    SELECT origin, ROUND(SUM(qty), 3) AS qty, ROUND(SUM(value), 3) AS value
+    FROM stock_origin_levels WHERE sku_id = ? GROUP BY origin
+  `).all(skuId) as any[];
+  const byOrigin = new Map(rows.map(row => [String(row.origin), row]));
+  return (['INVOICE', 'NO_INVOICE'] as StockOrigin[]).map(origin => ({
+    origin,
+    qty: round3(Number(byOrigin.get(origin)?.qty) || 0),
+    value: round3(Number(byOrigin.get(origin)?.value) || 0)
+  }));
 }
 
 export function getSkuStock(db: any, skuId: string, locationId = DEFAULT_LOCATION_ID): number {

@@ -25,7 +25,9 @@ export function formatMoneyRaw(amount: number | null | undefined): string {
  */
 export function roundMoney(amount: number): number {
   const val = Number(amount) || 0;
-  return Math.round((val + Number.EPSILON) * 1000) / 1000;
+  const scaled = Number(val) * 1000;
+  const nudge = Number.EPSILON * Math.max(1, Math.abs(scaled));
+  return Math.round(scaled + nudge) / 1000;
 }
 
 /**

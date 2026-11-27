@@ -22,6 +22,7 @@ interface PurchaseForReturn {
   supplier_name: string;
   total_amount: number;
   date: string;
+  has_invoice?: number;
   items: PurchaseReturnItemLine[];
 }
 
@@ -161,7 +162,7 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
       if (!res.ok) throw new Error(data.error || 'Retour fournisseur impossible.');
       clearRequestKey();
       setSuccess(
-        `Avoir ${data.return?.return_number || ''} créé : ${formatMoney(data.return?.total_ttc || 0)}. ` +
+        `${data.return?.is_fiscal === 0 ? 'Retour interne' : 'Avoir'} ${data.return?.return_number || ''} créé : ${formatMoney(data.return?.total_ttc || 0)}. ` +
         (Number(data.return?.debt_reduced) > 0 ? `Dette réduite de ${formatMoney(data.return.debt_reduced)}. ` : '') +
         (Number(data.return?.credit_added) > 0 ? `Crédit fournisseur +${formatMoney(data.return.credit_added)}.` : '')
       );
@@ -189,7 +190,7 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
               <RotateCcw className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-black">Retour fournisseur</h2>
+              <h2 className="text-base font-black">{purchase?.has_invoice === 0 ? 'Retour interne (sans facture)' : 'Retour fournisseur'}</h2>
               <p className="text-xs text-on-surface-variant">
                 {purchase ? `${purchase.purchase_number} · ${purchase.supplier_name}` : 'Chargement…'}
               </p>

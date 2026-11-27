@@ -29,12 +29,15 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
   const liveShop = getShopInfo();
   const shop = {
     ...liveShop,
-    shop_name: (sale as any)?.shop_name_snapshot || liveShop.shop_name,
-    shop_subtitle: (sale as any)?.shop_subtitle_snapshot || liveShop.shop_subtitle,
-    shop_address: (sale as any)?.shop_address_snapshot || liveShop.shop_address,
-    shop_phone: (sale as any)?.shop_phone_snapshot || liveShop.shop_phone,
-    tax_id: (sale as any)?.shop_tax_id_snapshot || liveShop.tax_id,
-    receipt_legal_mentions: (sale as any)?.receipt_legal_mentions_snapshot || liveShop.receipt_legal_mentions
+    shop_name: sale?.shop_name_snapshot || liveShop.shop_name,
+    shop_subtitle: sale?.shop_subtitle_snapshot || liveShop.shop_subtitle,
+    shop_address: sale?.shop_address_snapshot || liveShop.shop_address,
+    shop_city: sale?.shop_city_snapshot || liveShop.shop_city,
+    shop_postal_code: sale?.shop_postal_code_snapshot || liveShop.shop_postal_code,
+    shop_country: sale?.shop_country_snapshot || liveShop.shop_country,
+    shop_phone: sale?.shop_phone_snapshot || liveShop.shop_phone,
+    tax_id: sale?.shop_tax_id_snapshot || liveShop.tax_id,
+    receipt_legal_mentions: sale?.receipt_legal_mentions_snapshot || liveShop.receipt_legal_mentions
   };
 
   useBackButton(() => {
@@ -70,7 +73,16 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
             customer_name: p.customer_name || 'Passager',
             subtotal_ht: subtotalHT,
             tva_rate: Number(p.tva_rate) || 0,
+            fodec_amount: Number(p.fodec_amount) || 0,
             tva_amount: tvaAmount,
+            timbre_amount: Number(p.timbre_amount) || 0,
+            document_type: p.document_type || 'TICKET',
+            is_export: Number(p.is_export) || 0,
+            vat_retention_paid: Number(p.vat_retention_paid) || 0,
+            amount_to_collect: Number(p.amount_to_collect) || (
+              (Number(p.total_due) || (totalTTC + (Number(p.timbre_amount) || 0))) - (Number(p.vat_retention_paid) || 0)
+            ),
+            total_due: Number(p.total_due) || (totalTTC + (Number(p.timbre_amount) || 0)),
             tax_breakdown: Array.isArray(p.tax_breakdown) ? p.tax_breakdown : undefined,
             total_ttc: totalTTC,
             total_discount: p.total_discount || 0,
@@ -196,6 +208,13 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
                 {shop.shop_name ? <div className="font-bold text-sm uppercase">{shop.shop_name}</div> : null}
                 {shop.shop_subtitle ? <div className="text-xs">{shop.shop_subtitle}</div> : null}
                 {shop.shop_address ? <div className="text-xs">{shop.shop_address}</div> : null}
+                {(shop.shop_postal_code || shop.shop_city) ? (
+                  <div className="text-xs">
+                    {[shop.shop_postal_code, shop.shop_city, shop.shop_country && shop.shop_country !== 'TN' ? shop.shop_country : '']
+                      .filter(Boolean)
+                      .join(' ')}
+                  </div>
+                ) : null}
                 {shop.shop_phone ? <div className="text-xs">Tél: {shop.shop_phone}</div> : null}
                 {shop.tax_id ? <div className="text-xs text-slate-600">MF: {shop.tax_id}</div> : null}
               </div>
@@ -258,9 +277,55 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
                     <span>-{formatMoney(sale.total_discount || 0)}</span>
                   </div>
                 )}
-                <div className="flex justify-between font-bold text-xs pt-1">
-                  <span>TOTAL NET:</span>
+                <div className="flex justify-between text-xs pt-1">
+                  <span>Sous-total HT:</span>
+                  <span>{formatMoney(sale.subtotal_ht || 0)}</span>
+                </div>
+                {(sale.fodec_amount || 0) > 0 && (
+                  <div className="flex justify-between text-xs">
+                    <span>FODEC:</span>
+                    <span>{formatMoney(sale.fodec_amount)}</span>
+                  </div>
+                )}
+                {(() => {
+                  const vatRows = (sale.tax_breakdown || []).filter(component => component.kind === 'VAT');
+                  if (vatRows.length === 0) {
+                    return (
+                      <div className="flex justify-between text-xs">
+                        <span>TVA:</span>
+                        <span>{formatMoney(sale.tva_amount || 0)}</span>
+                      </div>
+                    );
+                  }
+                  return vatRows.map((row, index) => (
+                    <div key={`${row.rate}-${index}`} className="flex justify-between text-xs">
+                      <span>TVA {row.rate}%</span>
+                      <span>{formatMoney(row.amount)}</span>
+                    </div>
+                  ));
+                })()}
+                <div className="flex justify-between font-bold text-xs">
+                  <span>TOTAL TTC:</span>
                   <span>{formatMoney(sale.total_ttc)}</span>
+                </div>
+                {(sale.timbre_amount || 0) > 0 && (
+                  <div className="flex justify-between text-xs">
+                    <span>Timbre fiscal:</span>
+                    <span>{formatMoney(sale.timbre_amount)}</span>
+                  </div>
+                )}
+                {(sale.vat_retention_paid || 0) > 0 && (
+                  <div className="flex justify-between text-xs">
+                    <span>TVA retenue {sale.vat_retention_rate || 25}%:</span>
+                    <span>-{formatMoney(sale.vat_retention_paid)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between font-bold text-sm pt-1 border-t border-black">
+                  <span>NET À PAYER:</span>
+                  <span>{formatMoney(
+                    sale.amount_to_collect ??
+                    ((sale.total_due ?? ((sale.total_ttc || 0) + (sale.timbre_amount || 0))) - (sale.vat_retention_paid || 0))
+                  )}</span>
                 </div>
               </div>
 

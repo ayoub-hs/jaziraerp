@@ -1,0 +1,46 @@
+{
+  "generated_from": "hand-computed v2 scenarios; oracle checked",
+  "scenarios": {
+    "virtual_bundle_sale": {
+      "total_ttc": 30,
+      "subtotal_ht": 25.21,
+      "tva_amount": 4.79,
+      "component_moves": [
+        { "sku_id": "sku-a", "qty_base": -2 },
+        { "sku_id": "sku-b", "qty_base": -1 }
+      ]
+    },
+    "uom_pack_sale": {
+      "unit_price": 30,
+      "pack_multiplier": 12,
+      "base_stock_deducted": 12,
+      "total_ttc": 30
+    },
+    "multi_rate_global_discount": {
+      "total_discount": 7,
+      "total_ttc": 53,
+      "subtotal_ht": 49.558,
+      "tva_amount": 3.442,
+      "lines": [
+        { "discount_allocated": 1.167, "net_total": 8.833, "tax_total": 1.41 },
+        { "discount_allocated": 2.333, "net_total": 17.667, "tax_total": 2.032 },
+        { "discount_allocated": 3.5, "net_total": 26.5, "tax_total": 0 }
+      ]
+    },
+    "landed_cost_purchase": {
+      "subtotal_ht": 20,
+      "tva_amount": 3.8,
+      "tax_amount": 4.8,
+      "total_amount": 24.8,
+      "non_recoverable_tax_amount": 1,
+      "stock_gain": 20,
+      "unit_cost": 2
+    },
+    "production_costing": {
+      "input_cost": 7,
+      "output_qty": 1,
+      "output_value": 7,
+      "unit_cost": 7
+    }
+  }
+}

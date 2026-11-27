@@ -277,6 +277,8 @@ export interface ZReportSessionData {
   blind?: boolean;
   tax_summary?: {
     subtotal_ht: number;
+    fodec_amount?: number;
+    timbre_amount?: number;
     tva_amount: number;
     total_ttc: number;
     rates: Array<{ rate: number; base: number; amount: number }>;
@@ -287,6 +289,8 @@ export interface ZReportSessionData {
   difference?: number | null;
   payments?: {
     total_sales_ttc: number;
+    timbre_total?: number;
+    vat_retention_total?: number;
     cash_paid: number;
     check_paid: number;
     traite_paid?: number;
@@ -432,9 +436,22 @@ export function formatZReport(
     .bold(false);
 
   if (sessionData.payments) {
+    const timbreTotal = Number(sessionData.payments.timbre_total) || 0;
+    const retentionTotal = Number(sessionData.payments.vat_retention_total) || 0;
+    const invoiceTotal = roundMoney(sessionData.payments.total_sales_ttc + timbreTotal);
     builder.divider('-');
     builder.bold(true).line('Modes de Paiement:').bold(false);
     builder.twoColumns('Total Ventes TTC:', formatMoney(sessionData.payments.total_sales_ttc));
+    if (timbreTotal > 0) {
+      builder.twoColumns('  Timbre fiscal:', formatMoney(timbreTotal));
+    }
+    if (timbreTotal > 0 || retentionTotal > 0) {
+      builder.twoColumns('Total facture:', formatMoney(invoiceTotal));
+    }
+    if (retentionTotal > 0) {
+      builder.twoColumns('  TVA retenue:', formatMoney(retentionTotal));
+      builder.twoColumns('Net a encaisser:', formatMoney(roundMoney(invoiceTotal - retentionTotal)));
+    }
     builder.twoColumns('  Especes:', formatMoney(sessionData.payments.cash_paid));
     if (sessionData.payments.check_paid > 0) {
       builder.twoColumns('  Cheque:', formatMoney(sessionData.payments.check_paid));
@@ -455,6 +472,20 @@ export function formatZReport(
       builder.twoColumns('  Portefeuille:', formatMoney(sessionData.payments.wallet_paid));
     }
     builder.twoColumns('Nb Transactions:', String(sessionData.payments.sales_count));
+  }
+
+  if (sessionData.tax_summary) {
+    const tax = sessionData.tax_summary;
+    builder.divider('-');
+    builder.bold(true).line('TVA:').bold(false);
+    for (const row of Array.isArray(tax.rates) ? tax.rates : []) {
+      builder.twoColumns(`  ${row.rate}% base ${formatMoney(row.base)}`, formatMoney(row.amount));
+    }
+    const fodec = Number(tax.fodec_amount) || 0;
+    if (fodec > 0) builder.twoColumns('  FODEC:', formatMoney(fodec));
+    const timbre = Number(tax.timbre_amount) || 0;
+    if (timbre > 0) builder.twoColumns('  Timbre:', formatMoney(timbre));
+    builder.twoColumns('  Total TTC:', formatMoney(tax.total_ttc));
   }
 
   builder.divider('=');

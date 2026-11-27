@@ -122,6 +122,7 @@ describe('inventory v2 reports and fiscal controls', () => {
     const sale = await request(app).post('/api/catalog-v2/sales').send({
       date: DAY,
       session_id: 'golden-v2-session',
+      document_type: 'FACTURE',
       items: [{ sku_id: sku.id, quantity: 2 }],
       cash_paid: 20
     });

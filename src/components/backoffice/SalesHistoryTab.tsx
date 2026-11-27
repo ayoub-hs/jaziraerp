@@ -18,6 +18,8 @@ import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 import { RefundModal } from '../shared/RefundModal.js';
 import { CreditNotePrintModal } from '../shared/CreditNotePrintModal.js';
 import { DocumentCancelModal } from '../shared/DocumentCancelModal.js';
+import { FiscalInvoiceModal } from './FiscalInvoiceModal.js';
+import { FiscalInvoicePrintModal } from '../shared/FiscalInvoicePrintModal.js';
 import { getCashierSession, isAdminAuthenticated } from '../../services/adminSession.js';
 import { DateInput } from '../shared/DateInput.js';
 
@@ -58,6 +60,8 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
   // Refund Modal
   const [refundModalSaleId, setRefundModalSaleId] = useState<string | null>(null);
   const [creditNoteId, setCreditNoteId] = useState<string | null>(null);
+  const [fiscalInvoiceSaleId, setFiscalInvoiceSaleId] = useState<string | null>(null);
+  const [fiscalInvoicePrintId, setFiscalInvoicePrintId] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<{
     type: 'INVOICE' | 'DELIVERY_NOTE';
     number: string;
@@ -470,6 +474,8 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                           <tr className="bg-surface-container-high border-b border-surface-container-highest/60 text-pos-caption uppercase font-bold text-on-surface-variant">
                             <th className="py-2.5 px-3">Article</th>
                             <th className="py-2.5 px-3 text-center">Qté</th>
+                            <th className="py-2.5 px-3 text-center">Facturé</th>
+                            <th className="py-2.5 px-3 text-center">Libre</th>
                             <th className="py-2.5 px-3 text-right">P.U.</th>
                             <th className="py-2.5 px-3 text-center">Remise</th>
                             <th className="py-2.5 px-3 text-right">Total</th>
@@ -483,6 +489,8 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                                 {item.catalog_product_name || item.quick_add_name || item.name || 'Article'}
                               </td>
                               <td className="py-2 px-3 text-center font-mono text-pos-body text-on-surface">{item.quantity}</td>
+                              <td className="py-2 px-3 text-center font-mono text-pos-body text-success">{Number(item.invoice_qty) || 0}</td>
+                              <td className="py-2 px-3 text-center font-mono text-pos-body text-warning">{Number(item.libre_qty) || 0}</td>
                               <td className="py-2 px-3 text-right font-mono text-pos-body tabular-nums text-on-surface">{formatMoney(item.unit_price)}</td>
                               <td className="py-2 px-3 text-center font-mono text-pos-body text-on-surface">
                                 {item.discount_percent ? `${item.discount_percent}%` : '—'}
@@ -501,6 +509,33 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                       </table>
                     </div>
                   </div>
+
+                  {Array.isArray(saleDetail.fiscal_invoices) && saleDetail.fiscal_invoices.length > 0 && (
+                    <div>
+                      <h4 className="font-bold text-on-surface mb-2">Factures différées</h4>
+                      <div className="space-y-2">
+                        {saleDetail.fiscal_invoices.map((fi: any) => (
+                          <div key={fi.id} className="p-2.5 bg-surface-container-high border border-surface-container-highest/60 rounded-xl flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="font-mono font-bold text-on-surface">{fi.invoice_number}</div>
+                              <div className="text-pos-badge text-on-surface-variant">
+                                {fi.status === 'CANCELLED' ? 'Annulée' : 'Émise'} · TTC {formatMoney(fi.total_ttc)}
+                                {Number(fi.timbre_amount) > 0 ? ` · Timbre ${formatMoney(fi.timbre_amount)}` : ''}
+                                {Number(fi.vat_retention_paid) > 0 ? ` · Retenue ${formatMoney(fi.vat_retention_paid)}` : ''}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setFiscalInvoicePrintId(fi.id)}
+                              className="min-h-[36px] px-2.5 rounded-lg bg-surface-container-low border border-surface-container-highest/60 font-bold text-pos-badge flex items-center gap-1"
+                            >
+                              <FileText className="w-3.5 h-3.5" /> Imprimer
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {/* Payment Breakdown */}
                   <div className="bg-surface-container-high p-3 rounded-xl border border-surface-container-highest/60 space-y-1">
@@ -563,16 +598,31 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                   <Printer className="w-3.5 h-3.5" />
                   <span>Imprimer Ticket</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (saleDetail) onPrintInvoice(saleDetail.id);
-                  }}
-                  className="min-h-[44px] px-3 py-1.5 bg-primary hover:bg-primary-hover text-on-primary font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>Facture A4</span>
-                </button>
+                {isAdminAuthenticated() && saleDetail?.document_type === 'TICKET' && (saleDetail.items || []).some((item: any) =>
+                  ((Number(item.invoice_qty) || 0) - (Number(item.invoiced_qty) || 0) -
+                    Math.max(0, (Number(item.invoice_qty_returned) || 0) - (Number(item.invoiced_qty_returned) || 0))) > 0.0005
+                ) && (
+                  <button
+                    type="button"
+                    onClick={() => setFiscalInvoiceSaleId(saleDetail.id)}
+                    className="min-h-[44px] px-3 py-1.5 bg-success/15 border border-success/30 text-success font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Facturer (à facturer)</span>
+                  </button>
+                )}
+                {(saleDetail?.document_type === 'FACTURE' || saleDetail?.invoice_number) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (saleDetail) onPrintInvoice(saleDetail.id);
+                    }}
+                    className="min-h-[44px] px-3 py-1.5 bg-primary hover:bg-primary-hover text-on-primary font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Facture A4</span>
+                  </button>
+                )}
                 {onPrintDeliveryNote && (
                   <button
                     type="button"
@@ -639,6 +689,25 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
         onClose={() => setRefundModalSaleId(null)}
         onRefundCompleted={handleRefundSuccess}
         initialSaleId={refundModalSaleId}
+      />
+
+      {/* Deferred invoice composer and A4 print */}
+      <FiscalInvoiceModal
+        isOpen={Boolean(fiscalInvoiceSaleId)}
+        saleId={fiscalInvoiceSaleId}
+        onClose={() => {
+          setFiscalInvoiceSaleId(null);
+          if (selectedSaleId) handleOpenDetail({ id: selectedSaleId });
+        }}
+        onPrint={(invoice) => setFiscalInvoicePrintId(invoice.id)}
+      />
+      <FiscalInvoicePrintModal
+        isOpen={Boolean(fiscalInvoicePrintId)}
+        invoiceId={fiscalInvoicePrintId}
+        onClose={() => {
+          setFiscalInvoicePrintId(null);
+          if (selectedSaleId) handleOpenDetail({ id: selectedSaleId });
+        }}
       />
 
       <DocumentCancelModal

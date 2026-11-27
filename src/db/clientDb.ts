@@ -25,6 +25,8 @@ export interface LocalSku {
   retail_price: number;
   wholesale_price: number;
   stock_quantity: number;
+  stock_invoice_quantity?: number;
+  stock_libre_quantity?: number;
   min_stock: number;
   stock_policy: 'ALLOW_NEGATIVE' | 'BLOCK';
   track_stock: number;
@@ -42,6 +44,10 @@ export interface LocalCustomer {
   phone?: string | null;
   address?: string | null;
   matricule_fiscal?: string | null;
+  city?: string | null;
+  postal_code?: string | null;
+  country?: string | null;
+  public_entity?: number | null;
   type: 'RETAIL' | 'WHOLESALE' | 'RESELLER';
   reseller_discount_percent?: number;
   wallet_balance: number;

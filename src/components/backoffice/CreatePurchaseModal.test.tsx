@@ -189,6 +189,46 @@ describe('CreatePurchaseModal purchase tax', () => {
     });
   });
 
+  it('submits an achat sans facture with no tax profile and the full price as cost', async () => {
+    const { container } = render(
+      <CreatePurchaseModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        suppliers={[supplier]}
+        skus={[product]}
+        initialSupplierId="s1"
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('option', { name: /Produit Test/i }).length).toBeGreaterThan(0);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Achat sans facture' }));
+
+    const row = container.querySelector('tbody tr');
+    expect(row).toBeTruthy();
+    const inputs = row!.querySelectorAll('input');
+    fireEvent.change(inputs[0], { target: { value: '2' } });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('20.000').length).toBeGreaterThan(0);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Enregistrer la Réception/i }));
+    await waitFor(() => {
+      const calls = (global.fetch as any).mock.calls.filter(
+        ([url, options]: any[]) => url === '/api/purchases' && options?.method === 'POST'
+      );
+      expect(calls).toHaveLength(1);
+      const body = JSON.parse(calls[0][1].body);
+      expect(body.has_invoice).toBe(0);
+      expect(body.tax_profile_id).toBeNull();
+      expect(body.items[0]).toMatchObject({ sku_id: 'p1', quantity: 2, unit_cost: 10 });
+      expect(body.items[0].tax_profile_id).toBeUndefined();
+    });
+  });
+
   it('submits an explicit line tax profile override and previews its rate', async () => {
     const { container } = render(
       <CreatePurchaseModal

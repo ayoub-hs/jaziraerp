@@ -83,6 +83,8 @@ export const SessionsTab: React.FC = () => {
           counted_cash: data.session?.closing_cash_counted ?? data.closing_cash_counted ?? data.session?.counted_cash ?? data.counted_cash,
           variance: data.session?.variance ?? data.variance ?? data.session?.difference ?? data.difference,
           difference: data.session?.variance ?? data.variance ?? data.session?.difference ?? data.difference,
+          tax_summary: data.tax_summary,
+          payments: data.payments,
           movements: data.movements || []
         };
         await printZReportThermal(zData);

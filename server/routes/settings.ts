@@ -22,6 +22,10 @@ const MAX_LENGTHS: Record<string, number> = {
   shop_name: 60,
   shop_subtitle: 60,
   shop_address: 120,
+  shop_city: 60,
+  shop_postal_code: 10,
+  shop_country: 3,
+  shop_rib: 20,
   shop_phone: 30,
   tax_id: 30,
   business_preset: 30,
@@ -41,6 +45,14 @@ const MAX_LENGTHS: Record<string, number> = {
   delivery_note_legal_mentions: 1000,
   document_retention_years: 4,
   document_retention_note: 500,
+  sale_timbre_mode: 20,
+  large_surface_ticket_timbre: 1,
+  vat_retention_rate: 3,
+  comptoir_stock_priority: 10,
+  deferred_invoice_timbre: 1,
+  deferred_invoice_require_customer: 1,
+  comptoir_vat_treatment: 20,
+  fiscal_origin_mode: 10,
   enabled_modules: 1000,
   enabled_payment_methods: 200
 };
@@ -49,6 +61,10 @@ const WHITELIST_KEYS = [
   'shop_name',
   'shop_subtitle',
   'shop_address',
+  'shop_city',
+  'shop_postal_code',
+  'shop_country',
+  'shop_rib',
   'shop_phone',
   'tax_id',
   'default_retail_markup_percent',
@@ -70,6 +86,14 @@ const WHITELIST_KEYS = [
   'delivery_note_legal_mentions',
   'document_retention_years',
   'document_retention_note',
+  'sale_timbre_mode',
+  'large_surface_ticket_timbre',
+  'vat_retention_rate',
+  'comptoir_stock_priority',
+  'deferred_invoice_timbre',
+  'deferred_invoice_require_customer',
+  'comptoir_vat_treatment',
+  'fiscal_origin_mode',
   'enabled_modules',
   'enabled_payment_methods'
 ] as const;
@@ -78,6 +102,10 @@ export interface ShopSettings {
   shop_name: string;
   shop_subtitle: string;
   shop_address: string;
+  shop_city: string;
+  shop_postal_code: string;
+  shop_country: string;
+  shop_rib: string;
   shop_phone: string;
   tax_id: string;
   default_retail_markup_percent: string;
@@ -99,6 +127,14 @@ export interface ShopSettings {
   delivery_note_legal_mentions: string;
   document_retention_years: string;
   document_retention_note: string;
+  sale_timbre_mode: string;
+  large_surface_ticket_timbre: string;
+  vat_retention_rate: string;
+  comptoir_stock_priority: string;
+  deferred_invoice_timbre: string;
+  deferred_invoice_require_customer: string;
+  comptoir_vat_treatment: string;
+  fiscal_origin_mode: string;
   enabled_modules: string;
   enabled_payment_methods: string;
 }
@@ -106,13 +142,17 @@ export interface ShopSettings {
 export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   const rows: any[] = db.prepare(`
     SELECT key, value FROM settings 
-    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'withholding_agent', 'legal_form', 'taxpayer_category', 'tax_residence', 'activity', 'email', 'fiscal_year_start_month', 'vat_regime', 'default_sale_tax_profile_id', 'default_purchase_tax_profile_id', 'receipt_legal_mentions', 'invoice_legal_mentions', 'delivery_note_legal_mentions', 'document_retention_years', 'document_retention_note', 'enabled_modules', 'enabled_payment_methods')
+    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_city', 'shop_postal_code', 'shop_country', 'shop_rib', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'withholding_agent', 'legal_form', 'taxpayer_category', 'tax_residence', 'activity', 'email', 'fiscal_year_start_month', 'vat_regime', 'default_sale_tax_profile_id', 'default_purchase_tax_profile_id', 'receipt_legal_mentions', 'invoice_legal_mentions', 'delivery_note_legal_mentions', 'document_retention_years', 'document_retention_note', 'sale_timbre_mode', 'large_surface_ticket_timbre', 'vat_retention_rate', 'comptoir_stock_priority', 'deferred_invoice_timbre', 'deferred_invoice_require_customer', 'comptoir_vat_treatment', 'fiscal_origin_mode', 'enabled_modules', 'enabled_payment_methods')
   `).all();
 
   const settings: ShopSettings = {
     shop_name: DEFAULT_SHOP_NAME,
     shop_subtitle: '',
     shop_address: '',
+    shop_city: '',
+    shop_postal_code: '',
+    shop_country: 'TN',
+    shop_rib: '',
     shop_phone: '',
     tax_id: '',
     default_retail_markup_percent: '',
@@ -134,6 +174,14 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     delivery_note_legal_mentions: '',
     document_retention_years: '',
     document_retention_note: '',
+    sale_timbre_mode: 'NONE',
+    large_surface_ticket_timbre: '0',
+    vat_retention_rate: '25',
+    comptoir_stock_priority: 'LIBRE',
+    deferred_invoice_timbre: '1',
+    deferred_invoice_require_customer: '0',
+    comptoir_vat_treatment: 'DEFERRED',
+    fiscal_origin_mode: 'LEGACY',
     enabled_modules: '',
     enabled_payment_methods: JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS)
   };
@@ -402,8 +450,77 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
           res.status(400).json({ error: `Field "${key}" must be "0" or "1"` });
           return;
         }
-      } else if (key === 'taxpayer_category') {
-        if (typeof val !== 'string') {
+      } else if (key === 'shop_rib') {
+        const trimmed = String(val ?? '').trim();
+        if (trimmed !== '' && !/^\d{20}$/.test(trimmed)) {
+          res.status(400).json({ error: 'shop_rib doit comporter exactement 20 chiffres.' });
+          return;
+        }
+        updates[key] = trimmed;
+      } else if (key === 'shop_postal_code') {
+        const trimmed = String(val ?? '').trim();
+        if (trimmed !== '' && !/^\d{4}$/.test(trimmed)) {
+          res.status(400).json({ error: 'shop_postal_code doit comporter 4 chiffres.' });
+          return;
+        }
+        updates[key] = trimmed;
+      } else if (key === 'shop_country') {
+        const normalized = String(val ?? '').trim().toUpperCase();
+        if (normalized !== '' && !/^[A-Z]{2,3}$/.test(normalized)) {
+          res.status(400).json({ error: 'shop_country doit être un code pays ISO (ex: TN).' });
+          return;
+        }
+        updates[key] = normalized || 'TN';
+      } else if (key === 'sale_timbre_mode') {
+        const normalized = String(val ?? '').trim().toUpperCase();
+        if (normalized !== 'NONE' && normalized !== 'STANDARD' && normalized !== 'LARGE_SURFACE') {
+          res.status(400).json({ error: 'sale_timbre_mode doit être NONE, STANDARD ou LARGE_SURFACE.' });
+          return;
+        }
+        updates[key] = normalized;
+      } else if (key === 'large_surface_ticket_timbre') {
+        const normalized = String(val ?? '').trim();
+        if (normalized !== '0' && normalized !== '1') {
+          res.status(400).json({ error: 'large_surface_ticket_timbre doit être 0 ou 1.' });
+          return;
+        }
+        updates[key] = normalized;
+      } else if (key === 'vat_retention_rate') {
+        const rate = Number(val);
+        if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+          res.status(400).json({ error: 'vat_retention_rate doit être un pourcentage entre 0 et 100.' });
+          return;
+        }
+        updates[key] = String(rate);
+      } else if (key === 'fiscal_origin_mode') {
+        const normalized = String(val ?? '').trim().toUpperCase();
+        if (normalized !== 'LEGACY' && normalized !== 'ENABLED') {
+          res.status(400).json({ error: 'fiscal_origin_mode doit être LEGACY ou ENABLED.' });
+          return;
+        }
+        updates[key] = normalized;
+      } else if (key === 'comptoir_stock_priority') {
+        const normalized = String(val ?? '').trim().toUpperCase();
+        if (normalized !== 'LIBRE' && normalized !== 'FACTURE') {
+          res.status(400).json({ error: 'comptoir_stock_priority doit être LIBRE ou FACTURE.' });
+          return;
+        }
+        updates[key] = normalized;
+      } else if (key === 'deferred_invoice_timbre' || key === 'deferred_invoice_require_customer') {
+        const normalized = String(val ?? '').trim();
+        if (normalized !== '0' && normalized !== '1') {
+          res.status(400).json({ error: `${key} doit être 0 ou 1.` });
+          return;
+        }
+        updates[key] = normalized;
+      } else if (key === 'comptoir_vat_treatment') {
+        const normalized = String(val ?? '').trim().toUpperCase();
+        if (normalized !== 'DEFERRED') {
+          res.status(400).json({ error: 'comptoir_vat_treatment doit être DEFERRED (modèle A).' });
+          return;
+        }
+        updates[key] = normalized;
+      } else if (key === 'taxpayer_category') {        if (typeof val !== 'string') {
           res.status(400).json({ error: 'Field "taxpayer_category" must be a string' });
           return;
         }

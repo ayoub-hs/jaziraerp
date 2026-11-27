@@ -49,6 +49,11 @@ export interface TaxLineResult {
   components: TaxLineComponentResult[];
 }
 
+export interface SaleLineTaxResult extends TaxLineResult {
+  fodec_amount: number;
+  tva_amount: number;
+}
+
 export class TaxCalculationError extends Error {
   status: number;
 
@@ -60,11 +65,66 @@ export class TaxCalculationError extends Error {
 }
 
 export function toMillimes(amount: number): number {
-  return Math.round((Number(amount) + Number.EPSILON) * 1000);
+  // Relative epsilon: Number.EPSILON alone is below one ulp at money
+  // magnitudes and can round a true half millime down.
+  const scaled = Number(amount) * 1000;
+  const nudge = Number.EPSILON * Math.max(1, Math.abs(scaled));
+  return Math.round(scaled + nudge);
 }
 
 export function round3(amount: number): number {
   return toMillimes(amount) / 1000;
+}
+
+export type SaleTimbreMode = 'NONE' | 'STANDARD' | 'LARGE_SURFACE';
+export type SaleDocumentType = 'TICKET' | 'FACTURE';
+
+export interface SaleTimbreOptions {
+  /** The document actually issued to the customer. Defaults to FACTURE. */
+  documentType?: SaleDocumentType;
+  /** The shop is a large surface and the 0.100 DT ticket duty applies. */
+  largeSurfaceTicket?: boolean;
+  /** Export invoices are exempt (Code timbre art. 118-29). */
+  isExport?: boolean;
+}
+
+/** Code des droits d'enregistrement et de timbre, art. 117-I-10°. */
+export const LARGE_SURFACE_TICKET_TIMBRE = 0.1;
+
+/**
+ * Tunisian timbre fiscal. It is a document-level duty added after TTC and
+ * never enters the VAT or withholding base.
+ *
+ * - FACTURE, STANDARD: 1.000 DT per invoice (Code timbre art. 117-I-6°).
+ * - FACTURE, LARGE_SURFACE: LF 2026 art. 20-6: 1.500 DT for a 50–100 DT
+ *   invoice, 2.000 DT above 100 DT; 1.000 DT remains under 50 DT.
+ * - TICKET: no 1.000 DT duty; a large-surface ticket is 0.100 DT
+ *   (Code timbre art. 117-I-10°).
+ * - Export: exempt (Code timbre art. 118-29).
+ *
+ * The default document type is FACTURE so direct callers that predate the
+ * ticket/facture split keep their historical result; the sale and POS pass
+ * the real document type explicitly.
+ */
+export function computeSaleTimbre(
+  totalTtc: number,
+  mode: SaleTimbreMode | string | null | undefined,
+  options: SaleTimbreOptions = {}
+): number {
+  if (options.isExport) return 0;
+  const documentType = options.documentType ?? 'FACTURE';
+  if (documentType === 'TICKET') {
+    return options.largeSurfaceTicket ? LARGE_SURFACE_TICKET_TIMBRE : 0;
+  }
+  const normalized = String(mode || 'NONE').toUpperCase();
+  if (normalized === 'NONE') return 0;
+  const total = round3(Number(totalTtc) || 0);
+  if (normalized === 'LARGE_SURFACE') {
+    if (total > 100) return 2;
+    if (total >= 50) return 1.5;
+    return 1;
+  }
+  return 1;
 }
 
 function isEffective(component: TaxComponentLike, date: string): boolean {
@@ -134,6 +194,123 @@ export function allocateDiscount(lineTotals: number[], discount: number): number
  * with added taxes are rejected rather than guessed. Those belong to the
  * purchase/document engine after the legal base rules are signed off.
  */
+/**
+ * Sale-line tax for a TTC price.
+ *
+ * A sale profile may carry one VAT component, or one VAT plus one FODEC
+ * component. Prices stay TTC: for a FODEC line the customer price contains
+ * HT + FODEC + VAT, with FODEC calculated on HT and VAT on HT + FODEC:
+ *
+ *   TTC = HT × (1 + fodec%) × (1 + VAT%)
+ *   HT  = TTC / ((1 + fodec%) × (1 + VAT%))
+ *
+ * The last component (VAT) absorbs the millime rounding so
+ * `net + fodec + tva === TTC` exactly. Any other tax kind (excise, fixed
+ * timbre, withholding) is rejected here; those belong to the document engine.
+ */
+export function computeSaleLineTax(
+  amount: number,
+  components: TaxComponentLike[],
+  date = new Date().toISOString().slice(0, 10)
+): SaleLineTaxResult {
+  const gross = round3(amount);
+  const active = components.filter(component => isEffective(component, date));
+
+  if (active.length === 0) {
+    return { net: gross, total: gross, tax_total: 0, fodec_amount: 0, tva_amount: 0, components: [] };
+  }
+
+  if (active.some(component => component.calc_type === 'FIXED')) {
+    throw new TaxCalculationError(
+      422,
+      'Les taxes fixes (timbre) se calculent au niveau du document, pas de la ligne.'
+    );
+  }
+
+  const other = active.find(component => component.kind !== 'VAT' && component.kind !== 'FODEC');
+  if (other) {
+    throw new TaxCalculationError(
+      422,
+      `La taxe ${other.code} (${other.kind}) n’est pas prise en charge sur une ligne de vente.`
+    );
+  }
+
+  const vatComponents = active.filter(component => component.kind === 'VAT');
+  const fodecComponents = active.filter(component => component.kind === 'FODEC');
+  if (vatComponents.length > 1) {
+    throw new TaxCalculationError(422, 'Une ligne de vente ne peut avoir qu’un seul taux de TVA.');
+  }
+  if (fodecComponents.length > 1) {
+    throw new TaxCalculationError(422, 'Une ligne de vente ne peut avoir qu’un seul taux de FODEC.');
+  }
+
+  const vat = vatComponents[0] || null;
+  const fodec = fodecComponents[0] || null;
+
+  if (!fodec) {
+    // Preserve the existing VAT-only path (one included VAT).
+    const line = computeLineTax(gross, vat ? [vat] : [], date);
+    return { ...line, fodec_amount: 0, tva_amount: line.tax_total };
+  }
+
+  if (fodec.calc_type !== 'PERCENT') {
+    throw new TaxCalculationError(422, 'Le FODEC doit être un pourcentage.');
+  }
+  if (fodec.base !== 'LINE_NET') {
+    throw new TaxCalculationError(422, 'Le FODEC doit utiliser la base LINE_NET.');
+  }
+  if (fodec.price_includes !== 1) {
+    throw new TaxCalculationError(
+      422,
+      'Le FODEC d’une vente TTC doit être marqué comme inclus dans le prix (price_includes = 1).'
+    );
+  }
+  const fodecRate = Number(fodec.rate) || 0;
+  const vatRate = vat ? Number(vat.rate) || 0 : 0;
+  if (vat && vat.calc_type !== 'PERCENT') {
+    throw new TaxCalculationError(422, 'La TVA doit être un pourcentage.');
+  }
+  if (vat && vat.price_includes !== 1) {
+    throw new TaxCalculationError(422, 'La TVA d’une vente TTC doit être incluse dans le prix.');
+  }
+
+  const factor = (1 + fodecRate / 100) * (1 + vatRate / 100);
+  if (!(factor > 0)) throw new TaxCalculationError(422, 'Taux de taxe invalide.');
+  const net = round3(gross / factor);
+  const fodecAmount = round3((net * fodecRate) / 100);
+  let tvaAmount = round3(gross - net - fodecAmount);
+  if (tvaAmount < 0) tvaAmount = 0;
+  const taxTotal = round3(fodecAmount + tvaAmount);
+
+  const results: TaxLineComponentResult[] = [{
+    component_id: fodec.id,
+    code: fodec.code,
+    label: fodec.label,
+    kind: 'FODEC',
+    rate: fodecRate,
+    amount: fodecAmount
+  }];
+  if (vat) {
+    results.push({
+      component_id: vat.id,
+      code: vat.code,
+      label: vat.label,
+      kind: 'VAT',
+      rate: vatRate,
+      amount: tvaAmount
+    });
+  }
+
+  return {
+    net,
+    total: gross,
+    tax_total: taxTotal,
+    fodec_amount: fodecAmount,
+    tva_amount: tvaAmount,
+    components: results
+  };
+}
+
 export function computeLineTax(
   amount: number,
   components: TaxComponentLike[],

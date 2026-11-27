@@ -5,6 +5,7 @@ import { round3 } from '../utils/money.js';
 import { nextDocumentNumber } from './documentNumbering.js';
 import { completeRequest } from './idempotencyService.js';
 import { recordStockMove } from './stockLedgerService.js';
+import { getSkuOriginStock } from './stockLedgerService.js';
 
 export class PurchaseReturnError extends Error {
   status: number;
@@ -124,6 +125,8 @@ export function createPurchaseReturn(
   if (purchase.voided_at) {
     throw new PurchaseReturnError(409, 'Cet achat est annulé ; aucun retour supplémentaire n’est possible.', 'PURCHASE_VOIDED');
   }
+  const isFiscal = Number(purchase.has_invoice) === 0 ? 0 : 1;
+  const stockOrigin = isFiscal === 1 ? 'INVOICE' : 'NO_INVOICE';
 
   if (businessDateISO(new Date(input.date)) < businessDateISO(new Date(purchase.date))) {
     throw new PurchaseReturnError(400, 'La date du retour ne peut pas précéder la date de l’achat.');
@@ -191,12 +194,30 @@ export function createPurchaseReturn(
       );
     }
 
-    const lineSubtotal = cumulativeAmount(Number(item.subtotal_ht) || 0, Number(prior?.subtotal_ht) || 0, previousQty, quantity, originalQty);
-    const lineTva = cumulativeAmount(Number(item.tva_amount) || 0, Number(prior?.tva_amount) || 0, previousQty, quantity, originalQty);
-    const lineOtherTax = cumulativeAmount(Number(item.other_tax_amount) || 0, Number(prior?.other_tax_amount) || 0, previousQty, quantity, originalQty);
-    const lineTaxTotal = cumulativeAmount(Number(item.tax_total) || 0, Number(prior?.tax_total) || 0, previousQty, quantity, originalQty);
-    const lineNonRecoverable = cumulativeAmount(Number(item.non_recoverable_tax_total) || 0, Number(prior?.non_recoverable_tax_total) || 0, previousQty, quantity, originalQty);
-    const lineTotalTtc = cumulativeAmount(Number(item.line_total_ttc) || Number(item.total_cost) || 0, Number(prior?.line_total_ttc) || 0, previousQty, quantity, originalQty);
+    const lineSubtotal = isFiscal === 1
+      ? cumulativeAmount(Number(item.subtotal_ht) || 0, Number(prior?.subtotal_ht) || 0, previousQty, quantity, originalQty)
+      : cumulativeAmount(
+          Number(item.subtotal_ht) || Number(item.total_cost) || 0,
+          Number(prior?.subtotal_ht) || 0,
+          previousQty,
+          quantity,
+          originalQty
+        );
+    const lineTva = isFiscal === 1
+      ? cumulativeAmount(Number(item.tva_amount) || 0, Number(prior?.tva_amount) || 0, previousQty, quantity, originalQty)
+      : 0;
+    const lineOtherTax = isFiscal === 1
+      ? cumulativeAmount(Number(item.other_tax_amount) || 0, Number(prior?.other_tax_amount) || 0, previousQty, quantity, originalQty)
+      : 0;
+    const lineTaxTotal = isFiscal === 1
+      ? cumulativeAmount(Number(item.tax_total) || 0, Number(prior?.tax_total) || 0, previousQty, quantity, originalQty)
+      : 0;
+    const lineNonRecoverable = isFiscal === 1
+      ? cumulativeAmount(Number(item.non_recoverable_tax_total) || 0, Number(prior?.non_recoverable_tax_total) || 0, previousQty, quantity, originalQty)
+      : 0;
+    const lineTotalTtc = isFiscal === 1
+      ? cumulativeAmount(Number(item.line_total_ttc) || Number(item.total_cost) || 0, Number(prior?.line_total_ttc) || 0, previousQty, quantity, originalQty)
+      : lineSubtotal;
 
     const priorComponents = new Map<string, TaxComponent>();
     const priorRows = db.prepare(`
@@ -213,40 +234,47 @@ export function createPurchaseReturn(
     }
 
     const lineComponents: TaxComponent[] = [];
-    for (const component of parseBreakdown(item.tax_breakdown_json)) {
-      const key = componentKey(component);
-      const previous = priorComponents.get(key);
-      const originalBase = component.base === undefined || component.base === null
-        ? Number(item.subtotal_ht) || 0
-        : Number(component.base) || 0;
-      const lineComponent: TaxComponent = {
-        ...component,
-        base: cumulativeAmount(originalBase, Number(previous?.base) || 0, previousQty, quantity, originalQty),
-        amount: cumulativeAmount(Number(component.amount) || 0, Number(previous?.amount) || 0, previousQty, quantity, originalQty)
-      };
-      lineComponents.push(lineComponent);
+    if (isFiscal === 1) {
+      for (const component of parseBreakdown(item.tax_breakdown_json)) {
+        const key = componentKey(component);
+        const previous = priorComponents.get(key);
+        const originalBase = component.base === undefined || component.base === null
+          ? Number(item.subtotal_ht) || 0
+          : Number(component.base) || 0;
+        const lineComponent: TaxComponent = {
+          ...component,
+          base: cumulativeAmount(originalBase, Number(previous?.base) || 0, previousQty, quantity, originalQty),
+          amount: cumulativeAmount(Number(component.amount) || 0, Number(previous?.amount) || 0, previousQty, quantity, originalQty)
+        };
+        lineComponents.push(lineComponent);
 
-      const aggregate = headerComponents.get(key) || { ...lineComponent, base: 0, amount: 0 };
-      aggregate.base = round3((Number(aggregate.base) || 0) + Number(lineComponent.base || 0));
-      aggregate.amount = round3((Number(aggregate.amount) || 0) + Number(lineComponent.amount || 0));
-      headerComponents.set(key, aggregate);
+        const aggregate = headerComponents.get(key) || { ...lineComponent, base: 0, amount: 0 };
+        aggregate.base = round3((Number(aggregate.base) || 0) + Number(lineComponent.base || 0));
+        aggregate.amount = round3((Number(aggregate.amount) || 0) + Number(lineComponent.amount || 0));
+        headerComponents.set(key, aggregate);
+      }
     }
 
     const baseQuantity = round3(
       quantity * (Number(item.qty_base) || Number(item.quantity) || 1) / (Number(item.quantity) || 1)
     );
     const stockRow: any = db.prepare(`
-      SELECT COALESCE(SUM(qty), 0) AS stock_quantity, sk.name
-      FROM skus sk LEFT JOIN stock_levels sl ON sl.sku_id = sk.id
-      WHERE sk.id = ? GROUP BY sk.id
+      SELECT sk.name FROM skus sk WHERE sk.id = ?
     `).get(item.sku_id);
     if (!stockRow) {
       throw new PurchaseReturnError(404, `Article introuvable en stock: ${item.item_name || ''}`);
     }
-    if (Number(stockRow.stock_quantity) + 0.0005 < baseQuantity) {
+    const totalRow: any = db.prepare(`
+      SELECT COALESCE(SUM(qty), 0) AS qty FROM stock_levels WHERE sku_id = ?
+    `).get(item.sku_id);
+    const totalAvailable = Number(totalRow?.qty) || 0;
+    const originAvailable = getSkuOriginStock(db, item.sku_id, stockOrigin);
+    const availableOrigin = Math.min(totalAvailable, originAvailable);
+    if (availableOrigin + 0.0005 < baseQuantity) {
       throw new PurchaseReturnError(
         409,
-        `Stock insuffisant pour ${item.item_name || stockRow.name} : disponible ${round3(Number(stockRow.stock_quantity))}, retour demandé ${baseQuantity}.`
+        `Stock insuffisant — stock ${stockOrigin === 'INVOICE' ? 'facturé' : 'libre'} pour ${item.item_name || stockRow.name} : ` +
+        `disponible ${round3(availableOrigin)}, retour demandé ${baseQuantity}.`
       );
     }
 
@@ -293,8 +321,8 @@ export function createPurchaseReturn(
 
   const id = crypto.randomUUID();
   const returnNumber = nextDocumentNumber(db, {
-    documentType: 'PURCHASE_RETURN',
-    prefix: 'AVF',
+    documentType: isFiscal === 1 ? 'PURCHASE_RETURN' : 'PURCHASE_RETURN_INTERNAL',
+    prefix: isFiscal === 1 ? 'AVF' : 'RET',
     periodKey: businessDateKey(new Date(input.date)),
     padding: 4
   });
@@ -317,6 +345,7 @@ export function createPurchaseReturn(
     db.prepare(`
       INSERT INTO purchase_returns (
         id, return_number, purchase_id, supplier_id, date, reason,
+        is_fiscal,
         supplier_name, supplier_tax_id, supplier_address,
         shop_name, shop_address, shop_phone, shop_tax_id,
         purchase_number, purchase_date,
@@ -324,7 +353,7 @@ export function createPurchaseReturn(
         recoverable_tax_amount, non_recoverable_tax_amount, total_ttc,
         tax_profile_id, tax_breakdown_json, debt_reduced, credit_added,
         notes, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       returnNumber,
@@ -332,6 +361,7 @@ export function createPurchaseReturn(
       purchase.supplier_id,
       input.date,
       reason,
+      isFiscal,
       shopSupplier.name,
       shopSupplier.taxId,
       shopSupplier.address,
@@ -348,7 +378,7 @@ export function createPurchaseReturn(
       recoverableTaxAmount,
       nonRecoverableTaxAmount,
       totalTtc,
-      purchase.tax_profile_id || null,
+      isFiscal === 1 ? (purchase.tax_profile_id || null) : null,
       headerBreakdown.length > 0 ? JSON.stringify(headerBreakdown) : null,
       debtReduced,
       creditAdded,
@@ -388,11 +418,13 @@ export function createPurchaseReturn(
         skuId: line.sku_id,
         qtyBase: -baseQuantityForLine(line),
         unitCost: Number(line.unit_cost) || 0,
+        useProvidedCost: true,
         moveType: 'PURCHASE_RETURN',
         sourceType: 'PURCHASE_RETURN',
         sourceId: id,
         skuUomId: line.uom_id || null,
         qtyEntered: -Number(line.quantity_returned),
+        stockOrigin,
         idempotencyKey: `purchase-return:${id}:${line.purchase_item_id}`
       });
     }

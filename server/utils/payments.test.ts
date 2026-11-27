@@ -8,6 +8,19 @@ describe('validateSalePayment (shared online + sync validation)', () => {
     expect(r.change_given).toBe(0);
   });
 
+  it('accepts the 25 % public-entity VAT retention as a non-cash tender', () => {
+    const r = validateSalePayment({
+      total_ttc: 1000,
+      subtotal: 1000,
+      cash_paid: 960.084,
+      cash_tendered: 960.084,
+      vat_retention_paid: 39.916
+    });
+    expect(r.ok).toBe(true);
+    expect(r.vat_retention_paid).toBe(39.916);
+    expect(r.change_given).toBe(0);
+  });
+
   it('accepts over-tender and computes change server-side', () => {
     const r = validateSalePayment({ total_ttc: 30, subtotal: 30, cash_paid: 30, cash_tendered: 50 });
     expect(r.ok).toBe(true);

@@ -41,12 +41,28 @@ export const PosSaleSuccessModal: React.FC<PosSaleSuccessProps> = ({
 
         <div className="rounded-xl bg-surface-container-low border border-surface-container-highest/60 p-3 space-y-1 font-mono text-xs">
           <div className="flex justify-between"><span>Total TTC</span><span className="font-bold">{formatMoney(sale.total_ttc)}</span></div>
+          {Number(sale.fodec_amount) > 0 && (
+            <div className="flex justify-between text-on-surface-variant"><span>FODEC</span><span>{formatMoney(sale.fodec_amount)}</span></div>
+          )}
           {Number(sale.subtotal_ht) > 0 && (
             <>
               <div className="flex justify-between text-on-surface-variant"><span>Total HT</span><span>{formatMoney(sale.subtotal_ht || 0)}</span></div>
               <div className="flex justify-between text-on-surface-variant"><span>TVA</span><span>{formatMoney(sale.tva_amount || 0)}</span></div>
             </>
           )}
+          {Number(sale.timbre_amount) > 0 && (
+            <div className="flex justify-between text-on-surface-variant"><span>Timbre fiscal</span><span>{formatMoney(sale.timbre_amount)}</span></div>
+          )}
+          {Number(sale.vat_retention_paid) > 0 && (
+            <div className="flex justify-between text-warning"><span>TVA retenue</span><span>-{formatMoney(sale.vat_retention_paid)}</span></div>
+          )}
+          <div className="flex justify-between border-t border-surface-container-highest/60 pt-1 font-bold">
+            <span>Net à payer</span>
+            <span>{formatMoney(
+              sale.amount_to_collect ??
+              ((sale.total_due ?? ((sale.total_ttc || 0) + (sale.timbre_amount || 0))) - (sale.vat_retention_paid || 0))
+            )}</span>
+          </div>
           {Number(sale.change_given) > 0 && (
             <div className="flex justify-between text-primary font-bold"><span>Rendu</span><span>{formatMoney(sale.change_given)}</span></div>
           )}
@@ -72,11 +88,19 @@ export const PosSaleSuccessModal: React.FC<PosSaleSuccessProps> = ({
 
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={onPrintReceipt} className="min-h-[44px] rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold text-xs flex items-center justify-center gap-1.5"><Printer className="w-4 h-4" /> Ticket</button>
-          <button type="button" onClick={onPrintInvoice} disabled={sale.offline} className="min-h-[44px] rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-40"><FileText className="w-4 h-4" /> Facture</button>
+          {sale.document_type === 'FACTURE' && (
+            <button type="button" onClick={onPrintInvoice} disabled={sale.offline} className="min-h-[44px] rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-40"><FileText className="w-4 h-4" /> Facture</button>
+          )}
           <button type="button" onClick={onPrintDeliveryNote} disabled={sale.offline} className="min-h-[44px] rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-40"><Truck className="w-4 h-4" /> Bon livraison</button>
           <button type="button" onClick={onStartNext} className="min-h-[44px] rounded-xl bg-primary-container text-on-primary-container font-black text-xs">Vente suivante</button>
         </div>
-        <p className="text-center text-[10px] text-on-surface-variant">La facture n’est numérotée qu’à l’impression.</p>
+        <p className="text-center text-[10px] text-on-surface-variant">
+          {sale.document_type === 'FACTURE'
+            ? 'La facture n’est numérotée qu’à l’impression.'
+            : sale.offline
+              ? 'Ticket hors-ligne : la facture différée se fait en ligne depuis le back-office.'
+              : 'Ticket comptoir : la part stock facturé est à facturer depuis le back-office.'}
+        </p>
       </div>
     </div>
   );

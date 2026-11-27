@@ -53,6 +53,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [paymentDateTouched, setPaymentDateTouched] = useState(false);
   const [supplierInvoiceNumber, setSupplierInvoiceNumber] = useState('');
+  const [hasInvoice, setHasInvoice] = useState(true);
   
   // Payment Mode & Multi-Tender States
   const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CHEQUE' | 'TRAITE' | 'VIREMENT' | 'CREDIT' | 'SPLIT'>('CASH');
@@ -112,6 +113,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       setPaymentDate(new Date().toISOString().slice(0, 10));
       setPaymentDateTouched(false);
       setSupplierInvoiceNumber('');
+      setHasInvoice(true);
       setPaymentMethod('CASH');
       setCashPaid(0);
       setCheckPaid(0);
@@ -216,6 +218,13 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   };
 
   const purchaseTax = useMemo(() => {
+    if (!hasInvoice) {
+      const subtotal = roundMoney(items.reduce(
+        (sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unit_cost) || 0),
+        0
+      ));
+      return { subtotal, tva: 0, other: 0, total: subtotal };
+    }
     const headerProfile = taxProfiles.find(item => item.id === taxProfileId);
     const headerActive = (headerProfile?.components || []).filter(
       component => component.active !== 0
@@ -256,7 +265,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       other,
       total: roundMoney(subtotal + tva + other)
     };
-  }, [items, purchaseDate, taxProfileId, taxProfiles, skus]);
+  }, [items, purchaseDate, taxProfileId, taxProfiles, skus, hasInvoice]);
 
   const totalAmount = purchaseTax.total;
 
@@ -410,10 +419,11 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         supplier_id: supplierId,
         date: purchaseDate ? new Date(purchaseDate).toISOString() : new Date().toISOString(),
         payment_date: paymentDate ? new Date(paymentDate).toISOString() : undefined,
-        supplier_invoice_number: supplierInvoiceNumber.trim() || undefined,
+        supplier_invoice_number: hasInvoice ? supplierInvoiceNumber.trim() || undefined : undefined,
+        has_invoice: hasInvoice ? 1 : 0,
         notes: '',
         payment_method: paymentMethod,
-        tax_profile_id: taxProfileId,
+        tax_profile_id: hasInvoice ? taxProfileId : null,
         cash_paid: Number(cashPaid) || 0,
         check_paid: Number(checkPaid) || 0,
         traite_paid: Number(traitePaid) || 0,
@@ -430,7 +440,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
           sku_id: it.item_id,
           quantity: Number(it.quantity),
           unit_cost: Number(it.unit_cost),
-          tax_profile_id: it.tax_profile_id || undefined
+          tax_profile_id: hasInvoice ? it.tax_profile_id || undefined : undefined
         }))
       };
 
@@ -638,12 +648,38 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
               <label className="font-bold text-on-surface-variant block mb-1">N° Facture / Référence</label>
               <input
                 type="text"
-                placeholder="ex: Facture #8841"
+                placeholder={hasInvoice ? 'ex: Facture #8841' : 'Aucune facture fournisseur'}
                 value={supplierInvoiceNumber}
                 onChange={e => setSupplierInvoiceNumber(e.target.value)}
-                className="w-full px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 rounded-xl text-xs text-on-surface focus:ring-1 focus:ring-primary focus:outline-none min-h-[44px]"
+                disabled={!hasInvoice}
+                className="w-full px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 rounded-xl text-xs text-on-surface focus:ring-1 focus:ring-primary focus:outline-none min-h-[44px] disabled:opacity-50"
               />
             </div>
+          </div>
+
+          <div className="rounded-xl border border-surface-container-highest/60 bg-surface-container-high p-3 space-y-2">
+            <div className="font-bold text-on-surface">Type d’achat</div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setHasInvoice(true)}
+                className={`min-h-[44px] px-3 rounded-xl border font-bold ${hasInvoice ? 'bg-primary/15 text-primary border-primary/30' : 'bg-surface-container-low border-surface-container-highest/60 text-on-surface-variant'}`}
+              >
+                Achat avec facture
+              </button>
+              <button
+                type="button"
+                onClick={() => setHasInvoice(false)}
+                className={`min-h-[44px] px-3 rounded-xl border font-bold ${!hasInvoice ? 'bg-warning/15 text-warning border-warning/30' : 'bg-surface-container-low border-surface-container-highest/60 text-on-surface-variant'}`}
+              >
+                Achat sans facture
+              </button>
+            </div>
+            <p className="text-[10px] text-on-surface-variant">
+              {hasInvoice
+                ? 'Stock facturé : TVA/FODEC/RS selon le profil d’achat, retour fournisseur AVF.'
+                : 'Stock libre : le prix complet est le coût, aucune TVA/FODEC/RS, retour interne RET (pas d’AVF).'}
+            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -1081,7 +1117,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                 <select
                   value={taxProfileId}
                   onChange={e => setTaxProfileId(e.target.value)}
-                  disabled={taxLoading}
+                  disabled={taxLoading || !hasInvoice}
                   className="w-full px-2.5 py-1.5 bg-surface-container-high border border-surface-container-highest/60 rounded-lg text-xs font-semibold text-on-surface focus:outline-none focus:ring-1 focus:ring-primary min-h-[40px] disabled:opacity-50"
                 >
                   <option value="">Aucun (sans taxe)</option>
@@ -1092,7 +1128,9 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                   ))}
                 </select>
                 <p className="mt-1 text-[10px] text-on-surface-variant">
-                  Les coûts saisis sont HT. Les taxes récupérables ne sont pas incorporées au coût du stock.
+                  {hasInvoice
+                    ? 'Les coûts saisis sont HT. Les taxes récupérables ne sont pas incorporées au coût du stock.'
+                    : 'Achat sans facture : le prix saisi est le coût complet, sans TVA/FODEC/RS.'}
                 </p>
               </div>
 

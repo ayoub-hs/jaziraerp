@@ -4,6 +4,7 @@ import type { Customer } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { isModuleEnabled } from '../../services/modules.js';
+import { parseTunisianMf } from '../../../shared/tunisianMf.js';
 
 interface CreateCustomerModalProps {
   isOpen: boolean;
@@ -23,6 +24,11 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [postalCode, setPostalCode] = useState('');
+  const [country, setCountry] = useState('TN');
+  const [publicEntity, setPublicEntity] = useState(false);
+  const [matriculeFiscal, setMatriculeFiscal] = useState('');
   const [type, setType] = useState<'RETAIL' | 'WHOLESALE' | 'RESELLER'>('RETAIL');
   const [resellerDiscountPercent, setResellerDiscountPercent] = useState('0');
   const [walletBalance, setWalletBalance] = useState('0.000');
@@ -44,6 +50,11 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
         setName(customerToEdit.name);
         setPhone(customerToEdit.phone || '');
         setAddress(customerToEdit.address || '');
+        setCity(customerToEdit.city || '');
+        setPostalCode(customerToEdit.postal_code || '');
+        setCountry(customerToEdit.country || 'TN');
+        setPublicEntity(Number(customerToEdit.public_entity) === 1);
+        setMatriculeFiscal(customerToEdit.matricule_fiscal || '');
         setType(customerToEdit.type || 'RETAIL');
         setResellerDiscountPercent(String(customerToEdit.reseller_discount_percent || 0));
         setWalletBalance(String(customerToEdit.wallet_balance || '0.000'));
@@ -56,6 +67,11 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
         setName('');
         setPhone('');
         setAddress('');
+        setCity('');
+        setPostalCode('');
+        setCountry('TN');
+        setPublicEntity(false);
+        setMatriculeFiscal('');
         setType('RETAIL');
         setResellerDiscountPercent('0');
         setWalletBalance('0.000');
@@ -97,6 +113,11 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
             name: finalName,
             phone: phone.trim() || null,
             address: address.trim() || null,
+            city: city.trim() || null,
+            postal_code: postalCode.trim() || null,
+            country: country.trim().toUpperCase() || 'TN',
+            public_entity: publicEntity ? 1 : 0,
+            matricule_fiscal: matriculeFiscal.trim() || null,
             type,
             reseller_discount_percent: type === 'RESELLER' ? parseFloat(resellerDiscountPercent) || 0 : 0,
             credit_limit: parsedCreditLimit
@@ -105,6 +126,11 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
             name: finalName,
             phone: phone.trim() || null,
             address: address.trim() || null,
+            city: city.trim() || null,
+            postal_code: postalCode.trim() || null,
+            country: country.trim().toUpperCase() || 'TN',
+            public_entity: publicEntity ? 1 : 0,
+            matricule_fiscal: matriculeFiscal.trim() || null,
             type,
             reseller_discount_percent: type === 'RESELLER' ? parseFloat(resellerDiscountPercent) || 0 : 0,
             wallet_balance: parseFloat(walletBalance) || 0,
@@ -223,6 +249,36 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
               className="w-full font-semibold px-3 py-2 bg-surface-container-high text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary outline-none min-h-[44px]"
             />
           </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-bold text-on-surface-variant mb-1">Ville</label>
+              <input type="text" value={city} onChange={e => setCity(e.target.value)} placeholder="Tunis" className="w-full font-semibold px-3 py-2 bg-surface-container-high text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary outline-none min-h-[44px]" />
+            </div>
+            <div>
+              <label className="block font-bold text-on-surface-variant mb-1">Code postal</label>
+              <input type="text" inputMode="numeric" maxLength={4} value={postalCode} onChange={e => setPostalCode(e.target.value.replace(/\D/g, ''))} placeholder="1000" className="w-full font-semibold px-3 py-2 bg-surface-container-high text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary outline-none min-h-[44px]" />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-bold text-on-surface-variant mb-1">Pays</label>
+              <input type="text" maxLength={3} value={country} onChange={e => setCountry(e.target.value.toUpperCase())} placeholder="TN" className="w-full font-semibold px-3 py-2 bg-surface-container-high text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary outline-none min-h-[44px]" />
+            </div>
+            <div>
+              <label className="block font-bold text-on-surface-variant mb-1">Matricule fiscal</label>
+              <input type="text" value={matriculeFiscal} onChange={e => setMatriculeFiscal(e.target.value)} placeholder="0000000/A/M/000" className="w-full font-mono font-semibold px-3 py-2 bg-surface-container-high text-on-surface border border-surface-container-highest/60 rounded-xl focus:ring-1 focus:ring-primary outline-none min-h-[44px]" />
+              {matriculeFiscal.trim() && !parseTunisianMf(matriculeFiscal).isValid && (
+                <p className="text-pos-badge text-warning mt-1">{parseTunisianMf(matriculeFiscal).issues.join(' ')}</p>
+              )}
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2 text-xs font-semibold text-on-surface">
+            <input type="checkbox" checked={publicEntity} onChange={e => setPublicEntity(e.target.checked)} className="w-4 h-4 rounded border-surface-container-highest text-primary" />
+            Client public (État, commune, établissement public)
+          </label>
 
           <div className={!customerToEdit ? "grid grid-cols-2 gap-3" : ""}>
             {type === 'RESELLER' ? (

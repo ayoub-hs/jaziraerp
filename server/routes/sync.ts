@@ -166,12 +166,21 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             }
           }
 
-        const failSale = (reason: string) => {
-          failed.push({ temp_client_id, action_type: 'SALE', reason });
+        const failSale = (reason: string, code?: string) => {
+          failed.push({ temp_client_id, action_type: 'SALE', reason, ...(code ? { code } : {}) });
           return;
         };
 
         const date = payload?.date || op.created_at || now;
+        if (String(payload?.document_type || 'TICKET').toUpperCase() === 'FACTURE') {
+          failed.push({
+            temp_client_id,
+            action_type: 'SALE',
+            reason: 'FACTURE_ONLINE_ONLY',
+            code: 'FACTURE_ONLINE_ONLY'
+          });
+          return;
+        }
         if (payload?.date !== undefined && payload?.date !== null && payload?.date !== '') {
           const parsedTime = Date.parse(String(payload.date));
           if (Number.isNaN(parsedTime)) {
@@ -203,6 +212,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
                 discount_amount: item.discount_amount,
                 loan_container: item.loan_container,
                 container_type_id: item.container_type_id,
+                stock_origin: item.stock_origin,
                 product_name_snapshot: item.product_name_snapshot,
                 size_label_snapshot: item.size_label_snapshot,
                 pack_label_snapshot: item.pack_label_snapshot,
@@ -231,7 +241,11 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
               synced_from_client_id: temp_client_id || null,
               tax_snapshot: payload.tax_snapshot || null,
               device_id: payload.device_id || null,
-              receipt_number: payload.receipt_number || null
+              receipt_number: payload.receipt_number || null,
+              document_type: payload.document_type || 'TICKET',
+              is_export: payload.is_export ? 1 : 0,
+              export_reference: payload.export_reference || null,
+              vat_retention_override: payload.vat_retention_override || 'AUTO'
             },
             {
               mode: 'SYNC',
@@ -263,7 +277,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           });
         } catch (err) {
           if (err instanceof SaleError) {
-            failSale(err.body?.error || err.message);
+            failSale(err.body?.error || err.message, err.body?.code);
             return;
           }
           throw err;

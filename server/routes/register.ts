@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { calculateSessionExpectedCash, calculateSessionReportX } from '../services/registerService.js';
+import { calculateSessionTaxSummary } from '../services/sessionTaxService.js';
 import { closeRegisterSession, RegisterCloseError } from '../services/registerCloseService.js';
 import { businessDateKey, isOnOrAfterBusinessDay } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
@@ -513,8 +514,19 @@ const handleGetSessionById = (req: Request, res: Response) => {
     variance: session.difference
   };
 
+  // A closed session keeps its frozen Z figures for a reprint. While the
+  // session is open the blind count rule forbids exposing the cash breakdown,
+  // so neither payments nor the expected-cash-derived figures are returned.
+  const closedExtras = session.status === 'OPEN'
+    ? {}
+    : {
+        tax_summary: calculateSessionTaxSummary(db, session.id),
+        payments: calculateSessionReportX(db, session.id).payments
+      };
+
   res.json({
     ...sessionData,
+    ...closedExtras,
     session: sessionData,
     live_cash_breakdown: cashBreakdown,
     movements,

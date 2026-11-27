@@ -13,9 +13,19 @@ describe('InvoicePrintModal - F16: Offline & Error States', () => {
     date: '2026-10-10T10:00:00.000Z',
     customer_id: 'cust-1',
     customer_name: 'Quincaillerie Centrale',
+    customer_tax_id: '1234567A',
+    customer_address: '12 rue de la République',
+    customer_city: 'Tunis',
+    customer_postal_code: '1000',
+    customer_country: 'TN',
+    customer_public_entity: 1,
+    shop_rib_snapshot: '12345678901234567890',
     subtotal_ht: 84.034,
     tva_rate: 0.19,
     tva_amount: 15.966,
+    tax_breakdown: [
+      { kind: 'VAT', rate: 19, base: 84.034, amount: 15.966 }
+    ],
     total_ttc: 100.000,
     total_discount: 0,
     cash_paid: 100.000,
@@ -60,6 +70,15 @@ describe('InvoicePrintModal - F16: Offline & Error States', () => {
 
     expect(screen.getByText('Quincaillerie Centrale')).toBeTruthy();
     expect(screen.getByText('Javel 5L')).toBeTruthy();
+    // Legal mentions required by Code TVA art. 18-II: customer identity and
+    // address, supplier RIB for a public client, per-line HT and the VAT rates.
+    expect(screen.getByText('12 rue de la République')).toBeTruthy();
+    expect(screen.getByText('MF: 1234567A')).toBeTruthy();
+    expect(screen.getByText('1000 Tunis')).toBeTruthy();
+    expect(screen.getByText('RIB: 12345678901234567890')).toBeTruthy();
+    expect(screen.getByText('P.U. HT (DT)')).toBeTruthy();
+    expect(screen.getByText('Détail de la TVA')).toBeTruthy();
+    expect(screen.getByText('19%')).toBeTruthy();
 
     const printBtn = screen.getByRole('button', { name: /Imprimer Facture A4/i });
     expect((printBtn as HTMLButtonElement).disabled).toBe(false);

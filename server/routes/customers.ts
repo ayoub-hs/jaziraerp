@@ -9,6 +9,7 @@ import { requireFinitePositive, requirePastTimestamp, sanitizeErrorMessage } fro
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
+import { validateMfForWrite } from '../../shared/tunisianMf.js';
 
 export const customersRouter = Router();
 
@@ -111,6 +112,10 @@ customersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
     name,
     phone = null,
     address = null,
+    city = null,
+    postal_code = null,
+    country = 'TN',
+    public_entity = 0,
     matricule_fiscal = null,
     email = null,
     type = 'RETAIL',
@@ -123,6 +128,24 @@ customersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
     res.status(400).json({ error: 'Name and type (RETAIL, WHOLESALE, RESSELER) are required.' });
     return;
   }
+
+  const mfCheck = validateMfForWrite(matricule_fiscal);
+  if (!mfCheck.ok) {
+    res.status(400).json({ error: `Matricule fiscal invalide : ${mfCheck.error}` });
+    return;
+  }
+
+  const postal = postal_code === null || postal_code === undefined ? '' : String(postal_code).trim();
+  if (postal !== '' && !/^\d{4}$/.test(postal)) {
+    res.status(400).json({ error: 'Le code postal doit comporter 4 chiffres.' });
+    return;
+  }
+  const countryCode = String(country || 'TN').trim().toUpperCase();
+  if (countryCode !== '' && !/^[A-Z]{2,3}$/.test(countryCode)) {
+    res.status(400).json({ error: 'Le pays doit être un code ISO (ex: TN).' });
+    return;
+  }
+  const isPublicEntity = public_entity === 1 || public_entity === '1' || public_entity === true ? 1 : 0;
 
   const validTypes = ['RETAIL', 'WHOLESALE', 'RESELLER'];
   if (!validTypes.includes(type)) {
@@ -148,13 +171,17 @@ customersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
 
   const createTx = db.transaction(() => {
     db.prepare(`
-      INSERT INTO customers (id, name, phone, address, matricule_fiscal, email, type, reseller_discount_percent, wallet_balance, credit_limit, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO customers (id, name, phone, address, city, postal_code, country, public_entity, matricule_fiscal, email, type, reseller_discount_percent, wallet_balance, credit_limit, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       name.trim(),
       phone ? String(phone).trim() : null,
       address ? String(address).trim() : null,
+      city ? String(city).trim() : null,
+      postal || null,
+      countryCode || 'TN',
+      isPublicEntity,
       matricule_fiscal ? String(matricule_fiscal).trim() : null,
       email ? String(email).trim() : null,
       type,
@@ -182,7 +209,7 @@ customersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
 
 // PUT /api/customers/:id - update customer info
 customersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
-  const { name, phone, address, matricule_fiscal, email, type, reseller_discount_percent, credit_limit } = req.body;
+  const { name, phone, address, city, postal_code, country, public_entity, matricule_fiscal, email, type, reseller_discount_percent, credit_limit } = req.body;
   const db = getDb();
 
   const existing: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
@@ -190,6 +217,28 @@ customersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
     res.status(404).json({ error: 'Customer not found' });
     return;
   }
+
+  if (matricule_fiscal !== undefined) {
+    const mfCheck = validateMfForWrite(matricule_fiscal);
+    if (!mfCheck.ok) {
+      res.status(400).json({ error: `Matricule fiscal invalide : ${mfCheck.error}` });
+      return;
+    }
+  }
+
+  const postal = postal_code === undefined ? undefined : String(postal_code ?? '').trim();
+  if (postal !== undefined && postal !== '' && !/^\d{4}$/.test(postal)) {
+    res.status(400).json({ error: 'Le code postal doit comporter 4 chiffres.' });
+    return;
+  }
+  const countryCode = country === undefined ? undefined : String(country || 'TN').trim().toUpperCase();
+  if (countryCode !== undefined && countryCode !== '' && !/^[A-Z]{2,3}$/.test(countryCode)) {
+    res.status(400).json({ error: 'Le pays doit être un code ISO (ex: TN).' });
+    return;
+  }
+  const isPublicEntity = public_entity === undefined
+    ? undefined
+    : (public_entity === 1 || public_entity === '1' || public_entity === true ? 1 : 0);
 
   let creditLimitVal = existing.credit_limit;
   if (credit_limit !== undefined) {
@@ -211,6 +260,10 @@ customersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
     SET name = COALESCE(?, name),
         phone = ?,
         address = ?,
+        city = ?,
+        postal_code = ?,
+        country = COALESCE(?, country),
+        public_entity = COALESCE(?, public_entity),
         matricule_fiscal = ?,
         email = ?,
         type = COALESCE(?, type),
@@ -222,6 +275,10 @@ customersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
     name !== undefined ? name.trim() : null,
     phone !== undefined ? (phone ? String(phone).trim() : null) : existing.phone,
     address !== undefined ? (address ? String(address).trim() : null) : existing.address,
+    city !== undefined ? (city ? String(city).trim() : null) : existing.city,
+    postal !== undefined ? (postal || null) : existing.postal_code,
+    countryCode,
+    isPublicEntity,
     matricule_fiscal !== undefined ? (matricule_fiscal ? String(matricule_fiscal).trim() : null) : existing.matricule_fiscal,
     email !== undefined ? (email ? String(email).trim() : null) : existing.email,
     type !== undefined ? type : null,

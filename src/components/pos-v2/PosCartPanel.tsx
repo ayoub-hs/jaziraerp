@@ -43,6 +43,19 @@ export interface PosCartPanelProps {
   mobile?: boolean;
   onCloseMobile?: () => void;
   priceApprovalEnabled: boolean;
+  documentType: 'TICKET' | 'FACTURE';
+  onDocumentTypeChange: (value: 'TICKET' | 'FACTURE') => void;
+  isExport: boolean;
+  onIsExportChange: (value: boolean) => void;
+  vatRetentionAmount: number;
+  vatRetentionRate: number;
+  vatRetentionEligible: boolean;
+  vatRetentionOverride: 'AUTO' | 'NONE';
+  onVatRetentionOverrideChange: (value: 'AUTO' | 'NONE') => void;
+  stockOriginEnabled: boolean;
+  comptoirStockPriority: 'INVOICE' | 'NO_INVOICE';
+  onLineStockOriginChange: (lineId: string, origin: 'INVOICE' | 'NO_INVOICE') => void;
+  offline: boolean;
 }
 
 export const PosCartPanel: React.FC<PosCartPanelProps> = ({
@@ -76,7 +89,20 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
   onDeliveryFeeChange,
   mobile,
   onCloseMobile,
-  priceApprovalEnabled
+  priceApprovalEnabled,
+  documentType,
+  onDocumentTypeChange,
+  isExport,
+  onIsExportChange,
+  vatRetentionAmount,
+  vatRetentionRate,
+  vatRetentionEligible,
+  vatRetentionOverride,
+  onVatRetentionOverrideChange,
+  stockOriginEnabled,
+  comptoirStockPriority,
+  onLineStockOriginChange,
+  offline
 }) => {
   const [editing, setEditing] = useState<string | null>(null);
   const [priceDraft, setPriceDraft] = useState('');
@@ -253,6 +279,27 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
                     ))}
                   </select>
                 </label>
+                {documentType === 'TICKET' && stockOriginEnabled && line.sku.track_stock === 1 && (
+                  <div className="col-span-2 flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="text-[10px] text-on-surface-variant">Stock</span>
+                    <button
+                      type="button"
+                      onClick={() => onLineStockOriginChange(line.line_id, 'NO_INVOICE')}
+                      className={`min-h-[36px] px-2 rounded-md text-[10px] font-bold border ${(line.stock_origin || comptoirStockPriority) === 'NO_INVOICE' ? 'bg-primary/15 text-primary border-primary/30' : 'bg-surface-container-low border-surface-container-highest/60 text-on-surface-variant'}`}
+                      title={`Stock libre disponible : ${(line.sku.stock_libre_quantity ?? 0).toFixed(3)}`}
+                    >
+                      Libre ({(line.sku.stock_libre_quantity ?? 0).toFixed(2)})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onLineStockOriginChange(line.line_id, 'INVOICE')}
+                      className={`min-h-[36px] px-2 rounded-md text-[10px] font-bold border ${line.stock_origin === 'INVOICE' ? 'bg-primary/15 text-primary border-primary/30' : 'bg-surface-container-low border-surface-container-highest/60 text-on-surface-variant'}`}
+                      title={`Stock facturé disponible : ${(line.sku.stock_invoice_quantity ?? line.sku.stock_quantity ?? 0).toFixed(3)}`}
+                    >
+                      Facturé ({(line.sku.stock_invoice_quantity ?? line.sku.stock_quantity ?? 0).toFixed(2)})
+                    </button>
+                  </div>
+                )}
                 {editing === line.line_id ? (
                   <div className="grid grid-cols-2 gap-1">
                     <label className="space-y-0.5">
@@ -323,6 +370,41 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
       </div>
 
       <div className="shrink-0 border-t border-surface-container-highest/60 p-3 space-y-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-on-surface-variant">Document</span>
+          <button
+            type="button"
+            onClick={() => onDocumentTypeChange('TICKET')}
+            className={`min-h-[44px] px-2.5 rounded-lg font-bold border ${documentType === 'TICKET' ? 'bg-primary/15 text-primary border-primary/30' : 'bg-surface-container-low border-surface-container-highest/60 text-on-surface-variant'}`}
+          >
+            Ticket
+          </button>
+          <button
+            type="button"
+            onClick={() => onDocumentTypeChange('FACTURE')}
+            disabled={offline}
+            title={offline ? 'La vente facturée est disponible en ligne uniquement.' : undefined}
+            className={`min-h-[44px] px-2.5 rounded-lg font-bold border disabled:opacity-40 ${documentType === 'FACTURE' ? 'bg-primary/15 text-primary border-primary/30' : 'bg-surface-container-low border-surface-container-highest/60 text-on-surface-variant'}`}
+          >
+            Facture
+          </button>
+          {offline && <span className="text-[10px] text-warning">Facture : en ligne uniquement</span>}
+          <label className="flex items-center gap-1.5 text-on-surface-variant">
+            <input type="checkbox" checked={isExport} onChange={event => onIsExportChange(event.target.checked)} className="w-4 h-4" />
+            Export
+          </label>
+        </div>
+        {vatRetentionEligible && (
+          <label className="flex items-center gap-2 rounded-lg border border-surface-container-highest/60 px-2 py-1.5 text-on-surface-variant">
+            <input
+              type="checkbox"
+              checked={vatRetentionOverride !== 'NONE'}
+              onChange={event => onVatRetentionOverrideChange(event.target.checked ? 'AUTO' : 'NONE')}
+              className="w-4 h-4"
+            />
+            TVA retenue {vatRetentionRate}% (client public)
+          </label>
+        )}
         {deliveryEnabled && (
           <div className="flex items-center gap-2">
             <label className="flex items-center gap-2 font-bold">
@@ -359,6 +441,16 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
           <div className="flex justify-between items-baseline pt-1 border-t border-surface-container-highest/60">
             <span className="font-bold text-on-surface">Total TTC</span>
             <span className="font-mono font-black text-primary text-xl">{formatMoney(totals.totalTTC)}</span>
+          </div>
+          {Number(totals.timbreAmount) > 0 && (
+            <div className="flex justify-between"><span>Timbre fiscal</span><span className="font-mono">{formatMoney(totals.timbreAmount)}</span></div>
+          )}
+          {Number(vatRetentionAmount) > 0 && (
+            <div className="flex justify-between text-warning"><span>TVA retenue {vatRetentionRate}%</span><span className="font-mono">-{formatMoney(vatRetentionAmount)}</span></div>
+          )}
+          <div className="flex justify-between items-baseline">
+            <span className="font-bold text-on-surface">Net à payer</span>
+            <span className="font-mono font-black text-primary text-xl">{formatMoney(totals.amountToCollect ?? totals.totalDue ?? totals.totalTTC)}</span>
           </div>
         </div>
         {!session && (

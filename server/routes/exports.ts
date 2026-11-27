@@ -105,6 +105,23 @@ exportsRouter.get('/legal-archive', (req: Request, res: Response) => {
         }))
     }));
 
+    // Deferred invoices are legal documents in their own right and share the
+    // FAC sequence with immediate invoices. Include items and sources so the
+    // accountant can reproduce the pending-invoice trail.
+    const fiscalInvoices = db.prepare(`
+      SELECT * FROM fiscal_invoices
+      WHERE date >= ? AND date < ?
+      ORDER BY date ASC, created_at ASC
+    `).all(start, end) as any[];
+    const fiscalInvoiceDocuments = fiscalInvoices.map(invoice => ({
+      ...invoice,
+      items: db.prepare('SELECT * FROM fiscal_invoice_items WHERE invoice_id = ? ORDER BY rowid ASC').all(invoice.id)
+        .map((item: any) => ({ ...item, tax_breakdown: parseJson(item.tax_breakdown_json) })),
+      sources: db.prepare('SELECT * FROM fiscal_invoice_sources WHERE invoice_id = ? ORDER BY rowid ASC').all(invoice.id),
+      credit_notes: (db.prepare('SELECT * FROM credit_notes WHERE fiscal_invoice_id = ? ORDER BY date ASC').all(invoice.id) as any[])
+        .map(note => ({ ...note, tax_breakdown: parseJson(note.tax_breakdown_json) }))
+    }));
+
     const withholding = db.prepare(`
       SELECT * FROM withholding_certificates
       WHERE operation_date >= ? AND operation_date < ?
@@ -139,6 +156,7 @@ exportsRouter.get('/legal-archive', (req: Request, res: Response) => {
       period: { from, to },
       sales: saleDocuments,
       purchases: purchaseDocuments,
+      fiscal_invoices: fiscalInvoiceDocuments,
       withholding_certificates: withholding,
       tej_declarations: tejDeclarations,
       fiscal_periods: fiscalPeriods,
@@ -156,6 +174,7 @@ exportsRouter.get('/legal-archive', (req: Request, res: Response) => {
       counts: {
         sales: saleDocuments.length,
         purchases: purchaseDocuments.length,
+        fiscal_invoices: fiscalInvoiceDocuments.length,
         withholding_certificates: withholding.length,
         tej_declarations: tejDeclarations.length,
         audit_entries: auditEntries.length

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalizeMfForTej, parseTunisianMf } from '../../shared/tunisianMf.js';
+import { computeMfControlKey, parseTunisianMf, normalizeMfForTej, validateMfForWrite } from '../../shared/tunisianMf.js';
 
 describe('Tunisian matricule fiscal parser', () => {
   it('decodes a personne morale from the full MF', () => {
@@ -44,6 +44,25 @@ describe('Tunisian matricule fiscal parser', () => {
   it('rejects invalid control keys and lengths', () => {
     expect(parseTunisianMf('1168830I').isValid).toBe(false);
     expect(parseTunisianMf('1168830PAM00').isValid).toBe(false);
+  });
+
+  it('computes and checks the control letter', () => {
+    expect(computeMfControlKey('1168830')).toBe('P');
+    expect(computeMfControlKey('0029548')).toBe('J');
+    expect(computeMfControlKey('1234567')).toBe('R');
+    expect(computeMfControlKey('9876543')).toBe('N');
+    expect(parseTunisianMf('1234567R').isValid).toBe(true);
+    const wrong = parseTunisianMf('1234567A');
+    expect(wrong.isValid).toBe(false);
+    expect(wrong.expectedControlKey).toBe('R');
+    expect(wrong.issues.join(' ')).toMatch(/attendu: R/);
+  });
+
+  it('validates structured MFs on write but leaves legacy free text alone', () => {
+    expect(validateMfForWrite('1234567R').ok).toBe(true);
+    expect(validateMfForWrite('1234567A').ok).toBe(false);
+    expect(validateMfForWrite('MF-FIGE').ok).toBe(true);
+    expect(validateMfForWrite('').ok).toBe(true);
   });
 
   it('normalizes the core identifier accepted by TEJ', () => {

@@ -75,6 +75,7 @@ inventoryRouter.get('/movements', (req: Request, res: Response) => {
              sm.sku_id AS item_id,
              sk.name AS item_name,
              sm.qty_base AS quantity_delta,
+             sm.stock_origin,
              COALESCE(s.receipt_number, r.refund_number, pur.purchase_number, pr.return_number, sm.move_type) AS reference,
              sk.base_uom AS unit
       FROM stock_moves sm
@@ -140,10 +141,12 @@ const handleAdjust = (req: Request, res: Response) => {
     sku_id,
     quantity_delta,
     reason,
-    date = new Date().toISOString()
+    date = new Date().toISOString(),
+    stock_origin
   } = req.body;
 
   const itemId = sku_id;
+  const stockOrigin = stock_origin === 'NO_INVOICE' ? 'NO_INVOICE' : 'INVOICE';
 
   if (!itemId || quantity_delta === undefined || !reason) {
     res.status(400).json({ error: 'sku_id, quantity_delta, and reason are required' });
@@ -197,13 +200,14 @@ const handleAdjust = (req: Request, res: Response) => {
         moveType: 'ADJUSTMENT',
         sourceType: 'INVENTORY_ADJUSTMENT',
         sourceId: adjustmentId,
+        stockOrigin,
         idempotencyKey: `adjustment:${adjustmentId}`
       });
 
       db.prepare(`
-        INSERT INTO inventory_adjustments (id, date, sku_id, quantity_delta, reason, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `).run(adjustmentId, validDate, itemId, delta, reason.trim(), now);
+        INSERT INTO inventory_adjustments (id, date, sku_id, quantity_delta, stock_origin, reason, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(adjustmentId, validDate, itemId, delta, stockOrigin, reason.trim(), now);
 
       updatedStock = getSkuStock(db, itemId);
     }
@@ -226,6 +230,7 @@ const handleAdjust = (req: Request, res: Response) => {
       quantity_delta: delta,
       reason: reason.trim(),
       date: validDate,
+      stock_origin: stockOrigin,
       new_stock: updatedStock
     }
   });
@@ -238,13 +243,86 @@ const handleAdjust = (req: Request, res: Response) => {
     reason: reason.trim(),
     new_stock: updatedStock,
     new_stock_quantity: updatedStock,
-    date: validDate
+    date: validDate,
+    stock_origin: stockOrigin
   });
 };
 
 inventoryRouter.post('/adjust', handleAdjust);
 inventoryRouter.post('/adjustment', handleAdjust);
 inventoryRouter.post('/adjustments', handleAdjust);
+
+// POST /api/inventory/opening - optional one-time initial count, split by
+// fiscal origin. Normal purchases create stock and origin automatically; this
+// endpoint exists for a shop that starts from an existing physical inventory.
+inventoryRouter.post('/opening', (req: Request, res: Response) => {
+  const db = getDb();
+  const date = req.body?.date ? String(req.body.date) : new Date().toISOString();
+  const lines = Array.isArray(req.body?.lines) ? req.body.lines : [];
+  if (lines.length === 0) {
+    res.status(400).json({ error: 'Au moins une ligne de stock d’ouverture est requise.' });
+    return;
+  }
+  try {
+    ensurePeriodOpen(db, date);
+  } catch (err) {
+    if (err instanceof FiscalPeriodError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
+  const batchId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  try {
+    const tx = db.transaction(() => {
+      for (const [index, raw] of lines.entries()) {
+        const skuId = String(raw?.sku_id || '').trim();
+        const quantity = Number(raw?.quantity);
+        const unitCost = Number(raw?.unit_cost);
+        const origin = raw?.stock_origin === 'NO_INVOICE' ? 'NO_INVOICE' : 'INVOICE';
+        if (!skuId) throw new Error(`Ligne ${index + 1}: sku_id requis.`);
+        if (!Number.isFinite(quantity) || quantity <= 0) {
+          throw new Error(`Ligne ${index + 1}: quantité strictement positive requise.`);
+        }
+        if (!Number.isFinite(unitCost) || unitCost < 0) {
+          throw new Error(`Ligne ${index + 1}: coût unitaire invalide.`);
+        }
+        recordStockMove(db, {
+          skuId,
+          qtyBase: quantity,
+          unitCost,
+          moveType: 'OPENING',
+          sourceType: 'STOCK_OPENING',
+          sourceId: batchId,
+          stockOrigin: origin,
+          actor: req.auth?.cashier_name || null,
+          idempotencyKey: `opening:${batchId}:${skuId}:${origin}`
+        });
+      }
+      db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('opening_stock_recorded', '1')").run();
+    });
+    tx();
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'STOCK_OPENING_ORIGIN',
+      entity_type: 'STOCK_OPENING',
+      entity_id: batchId,
+      metadata: {
+        date,
+        line_count: lines.length,
+        lines: lines.map((line: any) => ({
+          sku_id: line.sku_id,
+          quantity: Number(line.quantity),
+          unit_cost: Number(line.unit_cost),
+          stock_origin: line.stock_origin === 'NO_INVOICE' ? 'NO_INVOICE' : 'INVOICE'
+        }))
+      }
+    });
+    res.status(201).json({ id: batchId, date, line_count: lines.length });
+  } catch (err: any) {
+    res.status(400).json({ error: sanitizeErrorMessage(err, 'Échec du stock d’ouverture.') });
+  }
+});
 
 // DELETE /api/inventory/adjustments/:id - reverse a stock adjustment without deleting history
 inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
@@ -291,20 +369,22 @@ inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
         moveType: 'ADJUSTMENT_REVERSAL',
         sourceType: 'INVENTORY_ADJUSTMENT',
         sourceId: reversalId,
+        stockOrigin: adj.stock_origin === 'NO_INVOICE' ? 'NO_INVOICE' : 'INVOICE',
         idempotencyKey: `adjustment-reversal:${reversalId}`
       });
     }
 
     db.prepare(`
       INSERT INTO inventory_adjustments (
-        id, date, sku_id, quantity_delta, reason,
+        id, date, sku_id, quantity_delta, stock_origin, reason,
         reversal_of_id, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       reversalId,
       reversalDate,
       adj.sku_id,
       reversalDelta,
+      adj.stock_origin === 'NO_INVOICE' ? 'NO_INVOICE' : 'INVOICE',
       `[ANNULATION] ${reason}`,
       adj.id,
       now

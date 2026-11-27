@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 import { seedDevDatabase } from './seed_dev.js';
+import { recordStockMove } from '../server/services/stockLedgerService.js';
 
 /**
  * Deterministic E2E seed. Reuses the dev catalogue, then patches the shop
@@ -26,6 +27,21 @@ export function seedE2eDatabase(targetDbPath?: string): string {
     'online_ordering',
     'tej_withholding'
   ]));
+  set.run('fiscal_origin_mode', 'LEGACY');
+  set.run('comptoir_stock_priority', 'LIBRE');
+  set.run('deferred_invoice_timbre', '1');
+  set.run('deferred_invoice_require_customer', '0');
+
+  // A known stock-libre pool for the POS split/deferred E2E flow.
+  recordStockMove(db, {
+    skuId: 'prod-02',
+    qtyBase: 20,
+    unitCost: 3.1,
+    moveType: 'OPENING',
+    sourceType: 'E2E_SEED',
+    stockOrigin: 'NO_INVOICE',
+    idempotencyKey: 'seed-e2e:opening:libre:prod-02'
+  });
   db.close();
   console.log(`[E2E Seed] Ready at ${dbPath}`);
   return dbPath;

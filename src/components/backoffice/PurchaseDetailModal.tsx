@@ -33,6 +33,7 @@ interface PurchaseDetail {
   supplier_id: string;
   supplier_name: string;
   supplier_invoice_number?: string | null;
+  has_invoice?: number;
   date: string;
   payment_date?: string | null;
   total_amount: number;
@@ -196,10 +197,17 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
               </div>
               <p className="text-xs text-on-surface-variant mt-0.5">
                 {purchase?.supplier_name || 'Chargement fournisseur...'}
-                {purchase?.supplier_invoice_number
-                  ? ` · Facture ${purchase.supplier_invoice_number}`
-                  : ''}
+                {purchase?.has_invoice === 0
+                  ? ' · Achat sans facture'
+                  : purchase?.supplier_invoice_number
+                    ? ` · Facture ${purchase.supplier_invoice_number}`
+                    : ' · Achat avec facture'}
               </p>
+              {purchase?.has_invoice === 0 && (
+                <span className="inline-flex mt-1 px-2 py-0.5 rounded-full bg-warning/15 text-warning text-[10px] font-bold uppercase">
+                  Stock libre
+                </span>
+              )}
             </div>
           </div>
 

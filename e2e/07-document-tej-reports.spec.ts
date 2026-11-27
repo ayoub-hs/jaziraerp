@@ -28,6 +28,7 @@ test.describe('Document lifecycle, TEJ and reports (API E2E)', () => {
       headers: auth(admin),
       data: {
         session_id: session.id,
+        document_type: 'FACTURE',
         items: [{ sku_id: sku.id, quantity: 1, unit_price: price }],
         cash_paid: price,
         cash_tendered: price

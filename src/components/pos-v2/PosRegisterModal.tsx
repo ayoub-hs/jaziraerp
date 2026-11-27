@@ -351,6 +351,18 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
                   <h4 className="font-bold uppercase tracking-wider text-on-surface-variant">Encaissements</h4>
                   <div className="flex justify-between"><span>Ventes</span><span className="font-mono">{closeResult.payments.sales_count}</span></div>
                   <div className="flex justify-between"><span>Total TTC</span><span className="font-mono">{formatMoney(closeResult.payments.total_sales_ttc || 0)}</span></div>
+                  {Number(closeResult.payments.timbre_total) > 0 && (
+                    <div className="flex justify-between"><span>Timbre fiscal</span><span className="font-mono">{formatMoney(closeResult.payments.timbre_total)}</span></div>
+                  )}
+                  {(Number(closeResult.payments.timbre_total) > 0 || Number(closeResult.payments.vat_retention_total) > 0) && (
+                    <div className="flex justify-between font-semibold"><span>Total facture</span><span className="font-mono">{formatMoney((closeResult.payments.total_sales_ttc || 0) + (closeResult.payments.timbre_total || 0))}</span></div>
+                  )}
+                  {Number(closeResult.payments.vat_retention_total) > 0 && (
+                    <>
+                      <div className="flex justify-between"><span>TVA retenue (art. 19 bis)</span><span className="font-mono">{formatMoney(closeResult.payments.vat_retention_total)}</span></div>
+                      <div className="flex justify-between font-semibold"><span>Net à encaisser</span><span className="font-mono">{formatMoney((closeResult.payments.total_sales_ttc || 0) + (closeResult.payments.timbre_total || 0) - closeResult.payments.vat_retention_total)}</span></div>
+                    </>
+                  )}
                   <div className="flex justify-between"><span>Espèces</span><span className="font-mono">{formatMoney(closeResult.payments.cash_paid || 0)}</span></div>
                   <div className="flex justify-between"><span>Chèque</span><span className="font-mono">{formatMoney(closeResult.payments.check_paid || 0)}</span></div>
                   <div className="flex justify-between"><span>Traite</span><span className="font-mono">{formatMoney(closeResult.payments.traite_paid || 0)}</span></div>
@@ -369,6 +381,18 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
                       <span className="font-mono">base {formatMoney(row.base)} · TVA {formatMoney(row.amount)}</span>
                     </div>
                   ))}
+                  {Number(closeResult.tax_summary.fodec_amount) > 0 && (
+                    <div className="flex justify-between">
+                      <span>FODEC</span>
+                      <span className="font-mono">{formatMoney(closeResult.tax_summary.fodec_amount)}</span>
+                    </div>
+                  )}
+                  {Number(closeResult.tax_summary.timbre_amount) > 0 && (
+                    <div className="flex justify-between">
+                      <span>Timbre</span>
+                      <span className="font-mono">{formatMoney(closeResult.tax_summary.timbre_amount)}</span>
+                    </div>
+                  )}
                 </div>
               )}
               <button type="button" onClick={() => void printZ()} disabled={printing} className="w-full min-h-[48px] rounded-xl bg-primary-container text-on-primary-container font-black flex items-center justify-center gap-2 disabled:opacity-50">

@@ -26,6 +26,7 @@ export interface SeedSkuInput {
   costReference?: number;
   stockQty?: number;
   stockCost?: number;
+  stockOrigin?: 'INVOICE' | 'NO_INVOICE';
   containerTypeId?: string | null;
   taxProfileId?: string | null;
   purchaseTaxProfileId?: string | null;
@@ -137,7 +138,8 @@ export function seedSku(db: any, input: SeedSkuInput) {
       qtyBase: input.stockQty,
       unitCost: input.stockCost ?? input.costReference ?? 0,
       moveType: 'OPENING',
-      idempotencyKey: `fixture:${skuId}:opening`
+      stockOrigin: input.stockOrigin || 'INVOICE',
+      idempotencyKey: `fixture:${skuId}:opening:${input.stockOrigin || 'INVOICE'}`
     });
   }
 

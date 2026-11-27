@@ -26,19 +26,28 @@ async function main(): Promise<void> {
     VALUES ('drill-supplier', 'Fournisseur Drill', 1, ?, ?)
   `).run(now, now);
   db.prepare(`
-    INSERT INTO products (id, name, stock_quantity, low_stock_threshold, cost_reference, retail_price, wholesale_price, active, created_at, updated_at)
-    VALUES ('drill-product', 'Produit Drill', 7, 0, 1, 2, 2, 1, ?, ?)
+    INSERT INTO products (id, name, item_type, stock_role, active, created_at, updated_at)
+    VALUES ('drill-product', 'Produit Drill', 'SIMPLE', 'GOODS', 1, ?, ?)
+  `).run(now, now);
+  db.prepare(`
+    INSERT INTO skus (
+      id, product_id, code, name, variant_key, base_uom, quantity_precision,
+      retail_price, wholesale_price, cost_reference, track_stock, is_sellable,
+      stock_policy, active, created_at, updated_at
+    ) VALUES ('drill-sku', 'drill-product', 'DRILL-SKU', 'Produit Drill', 'default', 'pc', 0,
+      2, 2, 1, 1, 1, 'ALLOW_NEGATIVE', 1, ?, ?)
   `).run(now, now);
 
   const service = new BackupService(backupDir);
   const backup = await service.createBackup();
   db.prepare("UPDATE settings SET value = 'MUTATED' WHERE key = 'drill_marker'").run();
+  db.prepare("DELETE FROM skus WHERE id = 'drill-sku'").run();
   db.prepare("DELETE FROM products WHERE id = 'drill-product'").run();
 
   const restored = await service.restoreBackup({ filename: backup.filename });
   const reopened = getDb();
   const marker = reopened.prepare("SELECT value FROM settings WHERE key = 'drill_marker'").get() as any;
-  const product = reopened.prepare("SELECT id, stock_quantity FROM products WHERE id = 'drill-product'").get() as any;
+  const sku = reopened.prepare("SELECT id FROM skus WHERE id = 'drill-sku'").get() as any;
   const supplier = reopened.prepare("SELECT id FROM suppliers WHERE id = 'drill-supplier'").get() as any;
   const integrity = reopened.prepare('PRAGMA integrity_check').all() as any[];
 
@@ -46,7 +55,7 @@ async function main(): Promise<void> {
     backup_created: Boolean(backup.filename),
     restore_success: restored.success,
     marker_restored: marker?.value === 'ORIGINAL',
-    product_restored: Number(product?.stock_quantity) === 7,
+    sku_restored: Boolean(sku),
     supplier_restored: Boolean(supplier),
     integrity_ok: integrity.every(row => String((row as any).integrity_check ?? row).toLowerCase() === 'ok')
   };

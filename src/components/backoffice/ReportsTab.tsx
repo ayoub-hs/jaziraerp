@@ -51,6 +51,33 @@ export const ReportsTab: React.FC = () => {
   const [debtPaymentsData, setDebtPaymentsData] = useState<any>(null);
   const [inventoryValuationData, setInventoryValuationData] = useState<any>(null);
   const [negativeStockData, setNegativeStockData] = useState<any>(null);
+  const [originOverview, setOriginOverview] = useState<{
+    pending?: any;
+    stock?: any;
+    sales?: any;
+    purchases?: any;
+  }>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    const from = parseDateToISO(startDate);
+    const to = parseDateToISO(endDate);
+    const load = async () => {
+      try {
+        const [pending, stock, sales, purchases] = await Promise.all([
+          fetch('/api/reports/pending-invoices').then(r => r.ok ? r.json() : null),
+          fetch('/api/reports/stock-origin').then(r => r.ok ? r.json() : null),
+          from && to ? fetch(`/api/reports/sales-origin?from=${from}&to=${to}`).then(r => r.ok ? r.json() : null) : null,
+          from && to ? fetch(`/api/reports/purchases-origin?from=${from}&to=${to}`).then(r => r.ok ? r.json() : null) : null
+        ]);
+        if (!cancelled) setOriginOverview({ pending, stock, sales, purchases });
+      } catch {
+        if (!cancelled) setOriginOverview({});
+      }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, [startDate, endDate]);
 
   const fetchReportData = async () => {
     if (activeReport === 'AGING_RETURNS') return;
@@ -739,6 +766,52 @@ export const ReportsTab: React.FC = () => {
           </button>
         )}
       </div>
+
+      {/* Fiscal origin overview: stock facturé / libre and pending invoices */}
+      {(originOverview.pending || originOverview.stock || originOverview.sales) && (
+        <div className="bg-surface-container border border-surface-container-highest/60 p-4 rounded-xl space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold">
+            <Package className="w-4 h-4 text-primary" />
+            Stock facturé / stock libre — facturation différée
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div className="rounded-lg bg-surface-container-high p-2.5">
+              <div className="text-on-surface-variant">À facturer (TTC)</div>
+              <div className="font-mono font-bold text-warning">{formatMoney(originOverview.pending?.totals?.remaining_ttc || 0)}</div>
+              <div className="text-[10px] text-on-surface-variant">{originOverview.pending?.rows?.length || 0} ligne(s)</div>
+            </div>
+            <div className="rounded-lg bg-surface-container-high p-2.5">
+              <div className="text-on-surface-variant">Stock facturé</div>
+              <div className="font-mono font-bold text-success">{formatMoney(originOverview.stock?.totals?.invoice_value || 0)}</div>
+              <div className="text-[10px] text-on-surface-variant">{originOverview.stock?.totals?.invoice_quantity || 0} unité(s)</div>
+            </div>
+            <div className="rounded-lg bg-surface-container-high p-2.5">
+              <div className="text-on-surface-variant">Stock libre</div>
+              <div className="font-mono font-bold text-info">{formatMoney(originOverview.stock?.totals?.libre_value || 0)}</div>
+              <div className="text-[10px] text-on-surface-variant">{originOverview.stock?.totals?.libre_quantity || 0} unité(s)</div>
+            </div>
+            <div className="rounded-lg bg-surface-container-high p-2.5">
+              <div className="text-on-surface-variant">Ventes comptoir</div>
+              <div className="font-mono font-bold">{formatMoney(originOverview.sales?.ventes_comptoir?.total_ttc || 0)}</div>
+              <div className="text-[10px] text-on-surface-variant">
+                À facturer {formatMoney(originOverview.sales?.ventes_comptoir?.a_facturer_ttc || 0)} · hors {formatMoney(originOverview.sales?.ventes_comptoir?.hors_facturation_ttc || 0)}
+              </div>
+            </div>
+          </div>
+          {originOverview.purchases && (
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-lg bg-surface-container-high p-2.5">
+                <div className="text-on-surface-variant">Achats avec facture</div>
+                <div className="font-mono font-bold">{formatMoney(originOverview.purchases.with_invoice?.total_amount || 0)}</div>
+              </div>
+              <div className="rounded-lg bg-surface-container-high p-2.5">
+                <div className="text-on-surface-variant">Achats sans facture</div>
+                <div className="font-mono font-bold">{formatMoney(originOverview.purchases.without_invoice?.total_amount || 0)}</div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Sub-Reports Selector Tabs */}
       <div className="bg-surface-container border border-surface-container-highest/60 p-1.5 rounded-xl flex flex-wrap gap-1.5 text-xs font-semibold">

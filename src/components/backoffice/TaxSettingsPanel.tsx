@@ -1134,6 +1134,12 @@ export const TaxSettingsPanel: React.FC = () => {
                 </label>
               </div>
 
+              <p className="text-[11px] text-on-surface-variant rounded-xl bg-surface-container-low border border-surface-container-highest/60 p-3">
+                Pour une vente TTC, la TVA doit être « incluse dans le prix » avec la base <strong>LINE_GROSS</strong>.
+                Le FODEC de vente doit aussi être « inclus dans le prix » mais avec la base <strong>LINE_NET</strong> ;
+                la TVA est alors calculée sur HT + FODEC.
+              </p>
+
               <label className="block">
                 <span className="text-[11px] font-bold text-on-surface-variant uppercase">Notes</span>
                 <textarea

@@ -84,6 +84,8 @@ export interface SessionReportX {
   cash_breakdown: SessionCashBreakdown;
   payments: {
     total_sales_ttc: number;
+    timbre_total: number;
+    vat_retention_total: number;
     cash_paid: number;
     check_paid: number;
     traite_paid: number;
@@ -115,6 +117,8 @@ export function calculateSessionReportX(db: any, sessionId: string): SessionRepo
     SELECT
       COUNT(*) as sales_count,
       COALESCE(SUM(total_ttc), 0) as total_sales_ttc,
+      COALESCE(SUM(timbre_amount), 0) as timbre_total,
+      COALESCE(SUM(vat_retention_paid), 0) as vat_retention_total,
       COALESCE(SUM(cash_paid), 0) as total_cash_paid,
       COALESCE(SUM(check_paid), 0) as total_check_paid,
       COALESCE(SUM(traite_paid), 0) as total_traite_paid,
@@ -153,6 +157,8 @@ export function calculateSessionReportX(db: any, sessionId: string): SessionRepo
     cash_breakdown: cashBreakdown,
     payments: {
       total_sales_ttc: round3(Number(paymentsRow?.total_sales_ttc) || 0),
+      timbre_total: round3(Number(paymentsRow?.timbre_total) || 0),
+      vat_retention_total: round3(Number(paymentsRow?.vat_retention_total) || 0),
       cash_paid: round3(Number(paymentsRow?.total_cash_paid) || 0),
       check_paid: round3(Number(paymentsRow?.total_check_paid) || 0),
       traite_paid: round3(Number(paymentsRow?.total_traite_paid) || 0),

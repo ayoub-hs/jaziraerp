@@ -6,6 +6,7 @@ import { allocateSupplierPayment } from '../services/debtService.js';
 import { businessDateKey } from '../utils/businessDate.js';
 import { beginIdempotentRequest } from '../utils/idempotency.js';
 import { requireFinitePositive, requireFiniteNonNegative, requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
+import { validateMfForWrite } from '../../shared/tunisianMf.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { computePurchaseTax, normalizePurchaseTaxProfileId, TaxCalculationError } from '../services/taxService.js';
 import { isTejOperationCode } from '../../shared/tejOperations.js';
@@ -200,6 +201,12 @@ suppliersRouter.post('/', (req: Request, res: Response) => {
     return;
   }
 
+  const mfCheck = validateMfForWrite(matricule_fiscal);
+  if (!mfCheck.ok) {
+    res.status(400).json({ error: `Matricule fiscal invalide : ${mfCheck.error}` });
+    return;
+  }
+
   const db = getDb();
   let purchaseProfileId: string | null;
   try {
@@ -259,6 +266,14 @@ suppliersRouter.put('/:id', (req: Request, res: Response) => {
   if (!existing) {
     res.status(404).json({ error: 'Supplier not found' });
     return;
+  }
+
+  if (matricule_fiscal !== undefined) {
+    const mfCheck = validateMfForWrite(matricule_fiscal);
+    if (!mfCheck.ok) {
+      res.status(400).json({ error: `Matricule fiscal invalide : ${mfCheck.error}` });
+      return;
+    }
   }
 
   let tejFields: Record<string, any>;
@@ -468,7 +483,7 @@ suppliersRouter.get('/:id/statement', (req: Request, res: Response) => {
     }
 
     const purchases = db.prepare(`
-      SELECT id, purchase_number as reference, date, total_amount, payment_status, payment_method, created_at
+      SELECT id, purchase_number as reference, date, total_amount, has_invoice, payment_status, payment_method, created_at
       FROM purchases WHERE supplier_id = ?
     `).all(req.params.id) as any[];
     const payments = db.prepare(`
@@ -476,7 +491,7 @@ suppliersRouter.get('/:id/statement', (req: Request, res: Response) => {
       FROM supplier_payments WHERE supplier_id = ?
     `).all(req.params.id) as any[];
     const returns = db.prepare(`
-      SELECT id, return_number as reference, date, total_ttc, reason, created_at
+      SELECT id, return_number as reference, date, total_ttc, is_fiscal, reason, created_at
       FROM purchase_returns WHERE supplier_id = ?
     `).all(req.params.id) as any[];
     const withholdings = db.prepare(`
@@ -494,7 +509,7 @@ suppliersRouter.get('/:id/statement', (req: Request, res: Response) => {
         entry_type: 'PURCHASE',
         reference: row.reference,
         date: row.date,
-        description: row.payment_status === 'PAID' ? 'Achat payé' : 'Achat à crédit',
+        description: `${Number(row.has_invoice) === 0 ? 'Achat sans facture' : 'Achat avec facture'} — ${row.payment_status === 'PAID' ? 'payé' : 'à crédit'}`,
         debit: round3(Number(row.total_amount) || 0),
         credit: 0,
         created_at: row.created_at
@@ -524,7 +539,7 @@ suppliersRouter.get('/:id/statement', (req: Request, res: Response) => {
         entry_type: 'PURCHASE_RETURN',
         reference: row.reference,
         date: row.date,
-        description: row.reason || 'Retour fournisseur',
+        description: `${Number(row.is_fiscal) === 0 ? 'Retour interne' : 'Avoir fournisseur'} — ${row.reason || 'Retour fournisseur'}`,
         debit: 0,
         credit: round3(Number(row.total_ttc) || 0),
         created_at: row.created_at
@@ -573,11 +588,23 @@ suppliersRouter.get('/:id/statement', (req: Request, res: Response) => {
       entries: withRunning,
       summary: {
         purchase_total: round3(purchases.reduce((sum, row) => sum + (Number(row.total_amount) || 0), 0)),
+        purchase_with_invoice_total: round3(purchases
+          .filter(row => Number(row.has_invoice) !== 0)
+          .reduce((sum, row) => sum + (Number(row.total_amount) || 0), 0)),
+        purchase_without_invoice_total: round3(purchases
+          .filter(row => Number(row.has_invoice) === 0)
+          .reduce((sum, row) => sum + (Number(row.total_amount) || 0), 0)),
         payment_total: round3(
           payments.reduce((sum, row) => sum + (Number(row.amount) || 0), 0) +
           paidAtPurchase.reduce((sum, row) => sum + (Number(row.total_amount) || 0), 0)
         ),
         return_total: round3(returns.reduce((sum, row) => sum + (Number(row.total_ttc) || 0), 0)),
+        return_fiscal_total: round3(returns
+          .filter(row => Number(row.is_fiscal) !== 0)
+          .reduce((sum, row) => sum + (Number(row.total_ttc) || 0), 0)),
+        return_internal_total: round3(returns
+          .filter(row => Number(row.is_fiscal) === 0)
+          .reduce((sum, row) => sum + (Number(row.total_ttc) || 0), 0)),
         withholding_total: round3(
           withholdings.reduce((sum, row) => sum + (Number(row.amount) || 0), 0)
         ),
@@ -913,7 +940,7 @@ purchasesRouter.post('/:id/returns', (req: Request, res: Response) => {
       shop: getShopSettingsFromDb(db)
     });
     writeAudit(db, actorFromContext(req.auth), {
-      action: 'PURCHASE_RETURN_CREATED',
+      action: result.return.is_fiscal === 0 ? 'PURCHASE_RETURN_INTERNAL' : 'PURCHASE_RETURN_CREATED',
       entity_type: 'PURCHASE_RETURN',
       entity_id: result.return.id,
       after: result.return
@@ -933,6 +960,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
   const {
     supplier_id,
     supplier_invoice_number = null,
+    has_invoice = 1,
     date: rawDate = new Date().toISOString(),
     payment_date = null,
     notes = '',
@@ -946,6 +974,10 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     transfer_reference = null,
     transfer_bank = null
   } = req.body;
+
+  const hasInvoice = has_invoice === false || has_invoice === 0 || has_invoice === '0' ? 0 : 1;
+  const stockOrigin = hasInvoice === 1 ? 'INVOICE' : 'NO_INVOICE';
+  const effectiveSupplierInvoiceNumber = hasInvoice === 1 ? supplier_invoice_number : null;
 
   let date: string;
   try {
@@ -1024,16 +1056,19 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
 
     // Line override > item default > purchase header > supplier default > shop default.
     // The header profile is applied by computePurchaseTax when a line has no profile.
-    let itemProfileId = item.tax_profile_id !== undefined && item.tax_profile_id !== null
-      ? String(item.tax_profile_id).trim() || null
-      : null;
-    if (!itemProfileId) {
+    // An achat sans facture carries no tax profile at all: the full price is the cost.
+    let itemProfileId = hasInvoice === 0
+      ? null
+      : (item.tax_profile_id !== undefined && item.tax_profile_id !== null
+        ? String(item.tax_profile_id).trim() || null
+        : null);
+    if (hasInvoice === 1 && !itemProfileId) {
       const defaultRow: any = item.sku_id
         ? db.prepare('SELECT purchase_tax_profile_id FROM skus WHERE id = ?').get(item.sku_id)
         : null;
       itemProfileId = defaultRow?.purchase_tax_profile_id || null;
     }
-    if (!itemProfileId && req.body.tax_profile_id === undefined) {
+    if (hasInvoice === 1 && !itemProfileId && req.body.tax_profile_id === undefined) {
       itemProfileId = supplier.default_purchase_tax_profile_id || null;
     }
 
@@ -1071,10 +1106,11 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
   let purchaseTax;
   try {
     const requestedProfileId = req.body.tax_profile_id;
-    const taxProfileOverride =
-      requestedProfileId === undefined
+    const taxProfileOverride = hasInvoice === 0
+      ? null
+      : (requestedProfileId === undefined
         ? (supplier.default_purchase_tax_profile_id || undefined)
-        : String(requestedProfileId).trim() || null;
+        : String(requestedProfileId).trim() || null);
     purchaseTax = computePurchaseTax(
       db,
       processedItems,
@@ -1160,12 +1196,12 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     return;
   }
 
-  if (supplier_invoice_number && String(supplier_invoice_number).trim()) {
+  if (effectiveSupplierInvoiceNumber && String(effectiveSupplierInvoiceNumber).trim()) {
     const duplicate = db.prepare(`
       SELECT purchase_number FROM purchases
       WHERE supplier_id = ? AND supplier_invoice_number = ?
       LIMIT 1
-    `).get(supplier_id, String(supplier_invoice_number).trim()) as { purchase_number?: string } | undefined;
+    `).get(supplier_id, String(effectiveSupplierInvoiceNumber).trim()) as { purchase_number?: string } | undefined;
     if (duplicate) {
       res.status(409).json({
         error: `Facture fournisseur déjà enregistrée pour cet achat (${duplicate.purchase_number}).`,
@@ -1181,7 +1217,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     // 1. Insert purchase record with multi-tender support
     db.prepare(`
       INSERT INTO purchases (
-        id, purchase_number, supplier_id, supplier_invoice_number, date, payment_date, total_amount,
+        id, purchase_number, supplier_id, supplier_invoice_number, has_invoice, date, payment_date, total_amount,
         subtotal_ht, tva_amount, other_tax_amount, tax_amount,
         recoverable_tax_amount, non_recoverable_tax_amount,
         tax_profile_id, tax_breakdown_json,
@@ -1190,12 +1226,13 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
         check_number, check_bank, traite_number, traite_bank, traite_due_date,
         transfer_reference, transfer_bank
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       purchaseId,
       purchaseNumber,
       supplier_id,
-      supplier_invoice_number ? String(supplier_invoice_number).trim() : null,
+      effectiveSupplierInvoiceNumber ? String(effectiveSupplierInvoiceNumber).trim() : null,
+      hasInvoice,
       date,
       paymentDate,
       totalAmount,
@@ -1272,6 +1309,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
           sourceLineId: itemId,
           skuUomId: item.uom_id,
           qtyEntered: item.uom_id ? item.quantity : null,
+          stockOrigin,
           idempotencyKey: `${purchaseId}:${itemId}`
         });
         db.prepare('UPDATE skus SET cost_reference = ?, updated_at = ? WHERE id = ?')
@@ -1432,7 +1470,8 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     id: purchaseId,
     purchase_number: purchaseNumber,
     supplier_id,
-    supplier_invoice_number: supplier_invoice_number ? String(supplier_invoice_number).trim() : null,
+    supplier_invoice_number: effectiveSupplierInvoiceNumber ? String(effectiveSupplierInvoiceNumber).trim() : null,
+    has_invoice: hasInvoice,
     date,
     payment_date: paymentDate,
     total_amount: totalAmount,
@@ -1454,7 +1493,8 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       id: purchaseId,
       purchase_number: purchaseNumber,
       supplier_id,
-      supplier_invoice_number: supplier_invoice_number ? String(supplier_invoice_number).trim() : null,
+      supplier_invoice_number: effectiveSupplierInvoiceNumber ? String(effectiveSupplierInvoiceNumber).trim() : null,
+      has_invoice: hasInvoice,
       date,
       payment_date: paymentDate,
       total_amount: totalAmount,
@@ -1469,6 +1509,38 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       transfer_paid: transferPaid
     }
   };
+
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'PURCHASE_CREATED',
+    entity_type: 'PURCHASE',
+    entity_id: purchaseId,
+    after: {
+      purchase_number: purchaseNumber,
+      supplier_id,
+      supplier_invoice_number: supplier_invoice_number ? String(supplier_invoice_number).trim() : null,
+      date,
+      total_amount: totalAmount,
+      subtotal_ht: purchaseTax.subtotal_ht,
+      tva_amount: purchaseTax.tva_amount,
+      tax_amount: purchaseTax.tax_amount,
+      payment_status,
+      cash_paid: cashPaid,
+      check_paid: checkPaid,
+      traite_paid: traitePaid,
+      transfer_paid: transferPaid,
+      debt_ticket_id: createdTicket?.id ?? null
+    }
+  });
+  writeAudit(db, actorFromContext(req.auth), {
+    action: hasInvoice === 1 ? 'PURCHASE_WITH_INVOICE' : 'PURCHASE_WITHOUT_INVOICE',
+    entity_type: 'PURCHASE',
+    entity_id: purchaseId,
+    metadata: {
+      purchase_number: purchaseNumber,
+      has_invoice: hasInvoice,
+      total_amount: totalAmount
+    }
+  });
 
   res.status(201).json(responsePayload);
 });

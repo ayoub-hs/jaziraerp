@@ -11,6 +11,7 @@ import { allocateDiscount } from '../../shared/tax.js';
 import { getShopSettingsFromDb } from './settings.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 import { nextDocumentNumber, nextInvoiceNumber } from '../services/documentNumbering.js';
+import { assertDocumentNumber } from '../../shared/documentNumber.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { recordStockMove } from '../services/stockLedgerService.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
@@ -176,7 +177,7 @@ function formatTaxRateLabel(rate: unknown): string {
 salesRouter.post('/:id/invoice', (req: Request, res: Response) => {
   const db = getDb();
   const findSale = () => db.prepare(`
-    SELECT id, receipt_number, date, invoice_number, invoice_issued_at
+    SELECT id, receipt_number, date, document_type, invoice_number, invoice_issued_at
     FROM sales WHERE id = ? OR receipt_number = ?
   `).get(req.params.id, req.params.id) as any;
 
@@ -184,6 +185,21 @@ salesRouter.post('/:id/invoice', (req: Request, res: Response) => {
     let sale = findSale();
     if (!sale) {
       res.status(404).json({ error: 'Vente introuvable.' });
+      return;
+    }
+
+    // The 1.000 DT timbre is a facture duty (Code timbre art. 117-I-6°). A
+    // ticket sale has not applied it; issuing an A4 facture later would need a
+    // retroactive receivable. Fail closed instead of printing a facture whose
+    // timbre was never collected.
+    // A ticket is outside the VAT return until a deferred invoice. The old
+    // "issue an A4 invoice on the ticket" path would create a fiscal number
+    // with no fiscal_invoices row, so it is refused explicitly.
+    if (sale.document_type !== 'FACTURE') {
+      res.status(409).json({
+        error: 'Cette vente a été encaissée en mode ticket : utilisez la facture différée (Facturer le ticket) pour émettre une facture légale.',
+        code: 'INVOICE_REQUIRES_FACTURE_SALE'
+      });
       return;
     }
 
@@ -315,6 +331,12 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
   sale.customer_phone = sale.customer_phone_snapshot || sale.customer_phone || null;
   sale.customer_address = sale.customer_address_snapshot || sale.customer_address || null;
   sale.customer_tax_id = sale.customer_tax_id_snapshot || sale.customer_tax_id || null;
+  sale.customer_city = sale.customer_city_snapshot || null;
+  sale.customer_postal_code = sale.customer_postal_code_snapshot || null;
+  sale.customer_country = sale.customer_country_snapshot || 'TN';
+  sale.customer_public_entity = Number(sale.customer_public_entity_snapshot) || 0;
+  sale.total_due = round3(Number(sale.total_ttc) + Number(sale.timbre_amount || 0));
+  sale.amount_to_collect = round3(sale.total_due - (Number(sale.vat_retention_paid) || 0));
 
   const items = db.prepare(`
     SELECT si.*, p.name as catalog_product_name,
@@ -410,11 +432,18 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
     SELECT * FROM delivery_notes WHERE sale_id = ?
   `).get(sale.id);
 
+  const fiscalInvoices = db.prepare(`
+    SELECT id, invoice_number, date, status, subtotal_ht, fodec_amount, tva_amount,
+      timbre_amount, vat_retention_paid, total_ttc, net_to_collect, cancellation_reason
+    FROM fiscal_invoices WHERE source_sale_id = ? ORDER BY date ASC, created_at ASC
+  `).all(sale.id);
+
   res.json({
     ...sale,
     tax_breakdown: taxBreakdown,
     debt_ticket: debtTicket ?? null,
     delivery_note: deliveryNote ?? null,
+    fiscal_invoices: fiscalInvoices,
     items: mappedItems,
     receipt: receiptFormat
   });
@@ -573,7 +602,11 @@ salesRouter.post('/', (req: Request, res: Response) => {
     cashier_id = null,
     cashier_name = null,
     device_id = null,
-    receipt_number = null
+    receipt_number = null,
+    document_type = null,
+    is_export = 0,
+    export_reference = null,
+    vat_retention_override = null
   } = req.body;
 
   const rawSessionId = directSessionId || register_session_id || null;
@@ -644,6 +677,10 @@ salesRouter.post('/', (req: Request, res: Response) => {
       cashier_name: effectiveCashierName,
       device_id,
       receipt_number,
+      document_type,
+      is_export,
+      export_reference,
+      vat_retention_override,
       request_id: requestId
     }, {
       actorRole: auth?.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
@@ -668,7 +705,7 @@ function generateRefundNumber(db: any): string {
     SELECT COUNT(*) as cnt FROM refunds WHERE refund_number LIKE ?
   `).get(`${prefix}%`);
   const seq = ((countRow?.cnt || 0) + 1).toString().padStart(4, '0');
-  return `${prefix}${seq}`;
+  return assertDocumentNumber(`${prefix}${seq}`, 'numéro de remboursement');
 }
 
 /**
@@ -684,7 +721,7 @@ function generateCreditNoteNumber(db: any): string {
     WHERE credit_note_number LIKE ?
   `).get(prefix.length + 1, `${prefix}%`);
   const seq = ((Number(maxRow?.max_seq) || 0) + 1).toString().padStart(4, '0');
-  return `${prefix}${seq}`;
+  return assertDocumentNumber(`${prefix}${seq}`, 'numéro d’avoir');
 }
 
 // Derive a human-readable payout method from the stored split. Kept in one
@@ -753,6 +790,7 @@ export interface RefundCapacities {
   prior_cash: number;
   prior_wallet: number;
   prior_credit: number;
+  prior_retention: number;
   debt_paid_on_ticket: number;
   actual_paid: number;
   wallet_paid_remaining: number;
@@ -770,7 +808,8 @@ export function computeRefundCapacities(db: any, sale: any): RefundCapacities {
       COALESCE(SUM(total_refunded), 0) as prior_refunded,
       COALESCE(SUM(cash_refunded), 0) as prior_cash,
       COALESCE(SUM(wallet_refunded), 0) as prior_wallet,
-      COALESCE(SUM(credit_reduced), 0) as prior_credit
+      COALESCE(SUM(credit_reduced), 0) as prior_credit,
+      COALESCE(SUM(vat_retention_reversed), 0) as prior_retention
     FROM refunds
     WHERE sale_id = ?
   `).get(sale.id);
@@ -779,6 +818,7 @@ export function computeRefundCapacities(db: any, sale: any): RefundCapacities {
   const priorCash = round3(Number(priorRefundsRow?.prior_cash) || 0);
   const priorWallet = round3(Number(priorRefundsRow?.prior_wallet) || 0);
   const priorCredit = round3(Number(priorRefundsRow?.prior_credit) || 0);
+  const priorRetention = round3(Number(priorRefundsRow?.prior_retention) || 0);
 
   const targetTicket: any = db.prepare(`
     SELECT * FROM customer_debt_tickets
@@ -836,6 +876,7 @@ export function computeRefundCapacities(db: any, sale: any): RefundCapacities {
     prior_cash: priorCash,
     prior_wallet: priorWallet,
     prior_credit: priorCredit,
+    prior_retention: priorRetention,
     debt_paid_on_ticket: debtPaidOnTicket,
     actual_paid: actualPaid,
     wallet_paid_remaining: walletPaidRemaining
@@ -1018,12 +1059,14 @@ function computeRefundTax(
   processedItems: Array<{ sale_item: any; amount_refunded: number }>
 ): {
   refunded_ht: number;
+  refunded_fodec: number;
   refunded_tva: number;
   tax_breakdown: any[];
   tax_breakdown_json: string;
   error?: string;
 } {
   let refundedHt = 0;
+  let refundedFodec = 0;
   let refundedTva = 0;
   const aggregate = new Map<string, any>();
 
@@ -1043,11 +1086,12 @@ function computeRefundTax(
     ) {
       return {
         refunded_ht: 0,
+        refunded_fodec: 0,
         refunded_tva: 0,
         tax_breakdown: [],
         tax_breakdown_json: '[]',
         error:
-          'Cette vente ne contient pas de ventilation TVA et ne peut pas être remboursée. Les ventes créées avant la Phase B doivent être recréées.'
+          'Cette vente ne contient pas de ventilation TVA/FODEC et ne peut pas être remboursée. Les ventes créées avant la Phase B doivent être recréées.'
       };
     }
 
@@ -1057,18 +1101,33 @@ function computeRefundTax(
       amount: round3((Number(component.amount) || 0) * ratio)
     }));
 
-    const taxForLine = round3(
-      components.reduce((sum: number, component: any) => sum + (Number(component.amount) || 0), 0)
+    const fodecForLine = round3(
+      components
+        .filter((component: any) => component.kind === 'FODEC')
+        .reduce((sum: number, component: any) => sum + (Number(component.amount) || 0), 0)
     );
-    refundedHt = round3(refundedHt + (amount - taxForLine));
-    refundedTva = round3(refundedTva + taxForLine);
+    const tvaForLine = round3(
+      components
+        .filter((component: any) => component.kind === 'VAT')
+        .reduce((sum: number, component: any) => sum + (Number(component.amount) || 0), 0)
+    );
+    const taxForLine = round3(fodecForLine + tvaForLine);
+    const lineHt = round3(amount - taxForLine);
+    refundedHt = round3(refundedHt + lineHt);
+    refundedFodec = round3(refundedFodec + fodecForLine);
+    refundedTva = round3(refundedTva + tvaForLine);
 
     for (const component of components) {
       const key = `${component.kind}|${component.rate ?? 'fixed'}`;
+      // The VAT base of the refunded line includes its FODEC share (Code TVA
+      // art. 6-I); the FODEC component keeps the HT base.
+      const componentBase = component.kind === 'VAT'
+        ? round3(lineHt + fodecForLine)
+        : lineHt;
       const existing = aggregate.get(key);
       if (existing) {
         existing.amount = round3(existing.amount + (Number(component.amount) || 0));
-        existing.base = round3(existing.base + (amount - taxForLine));
+        existing.base = round3(existing.base + componentBase);
       } else {
         aggregate.set(key, {
           component_id: component.component_id || component.code,
@@ -1077,7 +1136,7 @@ function computeRefundTax(
           kind: component.kind,
           rate: component.rate ?? null,
           amount: round3(Number(component.amount) || 0),
-          base: round3(amount - taxForLine)
+          base: componentBase
         });
       }
     }
@@ -1086,6 +1145,7 @@ function computeRefundTax(
   const taxBreakdown = [...aggregate.values()];
   return {
     refunded_ht: refundedHt,
+    refunded_fodec: refundedFodec,
     refunded_tva: refundedTva,
     tax_breakdown: taxBreakdown,
     tax_breakdown_json: JSON.stringify(taxBreakdown)
@@ -1101,6 +1161,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     cash_refunded,
     wallet_refunded,
     credit_reduced,
+    vat_retention_reversed,
     reason = '',
     date = new Date().toISOString()
   } = req.body;
@@ -1231,15 +1292,33 @@ export function processRefund(saleId: string, req: Request, res: Response) {
   const hasExplicitPayout = (
     cash_refunded !== undefined ||
     wallet_refunded !== undefined ||
-    credit_reduced !== undefined
+    credit_reduced !== undefined ||
+    vat_retention_reversed !== undefined
   );
+
+  // A public-entity sale was collected net of the 25 % VAT retention. The
+  // refund reverses that retention (a tax receivable) instead of paying it in
+  // cash; the customer receives the net amount they actually paid.
+  const saleRetention = round3(Number(sale.vat_retention_paid) || 0);
+  const retentionRemaining = Math.max(0, round3(saleRetention - capacities.prior_retention));
+  const autoRetention = saleRetention > 0 && Number(sale.total_ttc) > 0
+    ? round3(Math.min(
+        retentionRemaining,
+        saleRetention * (totalRefunded / Number(sale.total_ttc))
+      ))
+    : 0;
 
   let cashPayout: number;
   let walletPayout: number;
   let creditReduction: number;
+  let retentionReversal: number;
 
   if (!hasExplicitPayout) {
-    const suggested = suggestRefundAllocation(totalRefunded, capacities);
+    retentionReversal = autoRetention;
+    const suggested = suggestRefundAllocation(
+      round3(totalRefunded - retentionReversal),
+      capacities
+    );
     creditReduction = suggested.credit_reduced;
     cashPayout = suggested.cash_refunded;
     walletPayout = suggested.wallet_refunded;
@@ -1247,18 +1326,27 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     cashPayout = round3(Number(cash_refunded) || 0);
     walletPayout = round3(Number(wallet_refunded) || 0);
     creditReduction = round3(Number(credit_reduced) || 0);
+    retentionReversal = vat_retention_reversed === undefined
+      ? autoRetention
+      : round3(Number(vat_retention_reversed) || 0);
   }
 
-  if (cashPayout < 0 || walletPayout < 0 || creditReduction < 0) {
+  if (cashPayout < 0 || walletPayout < 0 || creditReduction < 0 || retentionReversal < 0) {
     res.status(400).json({ error: 'Les montants de remboursement ne peuvent pas être négatifs. (Payout amounts cannot be negative)' });
     return;
   }
+  if (retentionReversal > retentionRemaining + 0.0005) {
+    res.status(400).json({
+      error: `La TVA retenue annulée (${retentionReversal.toFixed(3)} DT) dépasse la retenue encore ouverte (${retentionRemaining.toFixed(3)} DT).`
+    });
+    return;
+  }
 
-  const totalPayout = round3(cashPayout + walletPayout + creditReduction);
+  const totalPayout = round3(cashPayout + walletPayout + creditReduction + retentionReversal);
 
   if (toMillimes(totalPayout) !== toMillimes(totalRefunded)) {
     res.status(400).json({
-      error: `Le total ventilé (${totalPayout.toFixed(3)} DT) ne correspond pas au total des articles remboursés (${totalRefunded.toFixed(3)} DT). (Payout total does not equal refunded item total. Cash: ${cashPayout}, Wallet: ${walletPayout}, Credit: ${creditReduction})`
+      error: `Le total ventilé (${totalPayout.toFixed(3)} DT) ne correspond pas au total des articles remboursés (${totalRefunded.toFixed(3)} DT). (Payout total does not equal refunded item total. Cash: ${cashPayout}, Wallet: ${walletPayout}, Credit: ${creditReduction}, TVA retenue annulée: ${retentionReversal})`
     });
     return;
   }
@@ -1382,10 +1470,105 @@ export function processRefund(saleId: string, req: Request, res: Response) {
   const creditNoteId = crypto.randomUUID();
   let creditNoteNumber = generateCreditNoteNumber(db);
   const creditCustomer: any = sale.customer_id
-    ? db.prepare('SELECT name, matricule_fiscal, address FROM customers WHERE id = ?').get(sale.customer_id)
+    ? db.prepare('SELECT name, matricule_fiscal, address, city, postal_code, country, public_entity FROM customers WHERE id = ?').get(sale.customer_id)
     : null;
   const creditShop = getShopSettingsFromDb(db);
   const originalDocumentRef = sale.invoice_number || sale.receipt_number;
+
+  // A refund reverses VAT only for the part that was actually invoiced. A
+  // ticket without a deferred invoice is outside the VAT return, so its refund
+  // must not create a fiscal reversal. When the ticket has a deferred invoice,
+  // the refunded quantity is allocated to stock facturé first and the fiscal
+  // share is prorated to the invoiced quantity.
+  const immediateFiscal = sale.document_type === 'FACTURE';
+  const fiscalInvoiceRow: any = immediateFiscal
+    ? null
+    : db.prepare(`
+        SELECT id, invoice_number FROM fiscal_invoices
+        WHERE source_sale_id = ? AND status = 'ISSUED'
+        ORDER BY date DESC, created_at DESC LIMIT 1
+      `).get(sale.id);
+  const fiscalInvoiceId = fiscalInvoiceRow?.id || null;
+  const refundFiscalAllocations = new Map<string, {
+    invoiceOriginQty: number;
+    invoicedQty: number;
+    invoiceRestoreBase: number;
+    libreRestoreBase: number;
+  }>();
+  let fiscalRefundedHt = 0;
+  let fiscalRefundedFodec = 0;
+  let fiscalRefundedTva = 0;
+  let invoiceOriginQtyTotal = 0;
+  let invoicedQtyTotal = 0;
+
+  if (immediateFiscal) {
+    fiscalRefundedHt = refundTax.refunded_ht;
+    fiscalRefundedFodec = refundTax.refunded_fodec;
+    fiscalRefundedTva = refundTax.refunded_tva;
+  }
+  for (const item of processedRefundItems) {
+    const si: any = item.sale_item;
+    const qtyRefunded = Number(item.quantity_refunded) || 0;
+    const priorOrigin: any = db.prepare(`
+      SELECT COALESCE(SUM(invoice_origin_qty), 0) AS qty FROM refund_items WHERE sale_item_id = ?
+    `).get(si.id);
+    const priorInvoiced: any = db.prepare(`
+      SELECT COALESCE(SUM(invoiced_qty), 0) AS qty FROM refund_items WHERE sale_item_id = ?
+    `).get(si.id);
+    const remainingOrigin = Math.max(
+      0,
+      round3((Number(si.invoice_qty) || 0) - (Number(priorOrigin?.qty) || 0))
+    );
+    const invoiceOriginQty = immediateFiscal
+      ? qtyRefunded
+      : Math.min(qtyRefunded, remainingOrigin);
+    const availableInvoiced = Math.max(
+      0,
+      round3((Number(si.invoiced_qty) || 0) - (Number(priorInvoiced?.qty) || 0))
+    );
+    const invoicedQty = immediateFiscal
+      ? qtyRefunded
+      : Math.min(invoiceOriginQty, availableInvoiced);
+    const perUnitBase = Number(si.invoice_qty) > 0
+      ? (Number(si.invoice_qty_base) || 0) / (Number(si.invoice_qty) || 1)
+      : 0;
+    const invoiceRestoreBase = round3(Math.min(
+      Number(item.stock_to_restore) || 0,
+      invoiceOriginQty * perUnitBase
+    ));
+    const libreRestoreBase = round3((Number(item.stock_to_restore) || 0) - invoiceRestoreBase);
+    refundFiscalAllocations.set(si.id, {
+      invoiceOriginQty,
+      invoicedQty,
+      invoiceRestoreBase,
+      libreRestoreBase
+    });
+    invoiceOriginQtyTotal = round3(invoiceOriginQtyTotal + invoiceOriginQty);
+    invoicedQtyTotal = round3(invoicedQtyTotal + invoicedQty);
+
+    if (!immediateFiscal && invoicedQty > 0 && Number(si.quantity) > 0) {
+      const ratio = invoicedQty / Number(si.quantity);
+      const fiscalTtc = round3((Number(si.net_total) || 0) * ratio);
+      const fiscalFodec = round3((Number(si.fodec_amount) || 0) * ratio);
+      const fiscalTva = round3((Number(si.tva_amount) || 0) * ratio);
+      fiscalRefundedHt = round3(fiscalRefundedHt + Math.max(0, round3(fiscalTtc - fiscalFodec - fiscalTva)));
+      fiscalRefundedFodec = round3(fiscalRefundedFodec + fiscalFodec);
+      fiscalRefundedTva = round3(fiscalRefundedTva + fiscalTva);
+    }
+  }
+  const fiscalRetentionReversed = refundTax.refunded_tva > 0
+    ? round3(retentionReversal * (fiscalRefundedTva / refundTax.refunded_tva))
+    : 0;
+  const linkedFiscalInvoiceId = immediateFiscal
+    ? null
+    : (invoicedQtyTotal > 0 ? fiscalInvoiceId : null);
+  const creditNoteHt = !immediateFiscal && linkedFiscalInvoiceId ? fiscalRefundedHt : refundTax.refunded_ht;
+  const creditNoteFodec = !immediateFiscal && linkedFiscalInvoiceId ? fiscalRefundedFodec : refundTax.refunded_fodec;
+  const creditNoteTva = !immediateFiscal && linkedFiscalInvoiceId ? fiscalRefundedTva : refundTax.refunded_tva;
+  const creditNoteRetention = !immediateFiscal && linkedFiscalInvoiceId
+    ? fiscalRetentionReversed
+    : retentionReversal;
+  const creditNoteTotal = round3(creditNoteHt + creditNoteFodec + creditNoteTva);
 
   const buildRefundResult = () => ({
     id: refundId,
@@ -1394,11 +1577,17 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     date,
     total_refunded: totalRefunded,
     refunded_ht: refundTax.refunded_ht,
+    refunded_fodec: refundTax.refunded_fodec,
     refunded_tva: refundTax.refunded_tva,
+    fiscal_refunded_ht: fiscalRefundedHt,
+    fiscal_refunded_fodec: fiscalRefundedFodec,
+    fiscal_refunded_tva: fiscalRefundedTva,
+    fiscal_invoice_id: linkedFiscalInvoiceId,
     tax_breakdown: refundTax.tax_breakdown,
     cash_refunded: cashPayout,
     wallet_refunded: walletPayout,
     credit_reduced: creditReduction,
+    vat_retention_reversed: retentionReversal,
     refund_method: deriveRefundMethod(cashPayout, walletPayout, creditReduction),
     sale_status: newSaleStatus,
     target_ticket_updated: updatedTicketStatus,
@@ -1407,9 +1596,12 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       credit_note_number: creditNoteNumber,
       date,
       original_document_ref: originalDocumentRef,
-      subtotal_ht: refundTax.refunded_ht,
-      tva_amount: refundTax.refunded_tva,
-      total_ttc: totalRefunded,
+      fiscal_invoice_id: linkedFiscalInvoiceId,
+      subtotal_ht: creditNoteHt,
+      fodec_amount: creditNoteFodec,
+      tva_amount: creditNoteTva,
+      vat_retention_reversed: creditNoteRetention,
+      total_ttc: creditNoteTotal,
       tax_breakdown: refundTax.tax_breakdown
     },
     items: processedRefundItems.map(i => ({
@@ -1425,10 +1617,12 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     db.prepare(`
       INSERT INTO refunds (
         id, refund_number, sale_id, date, total_refunded,
-        cash_refunded, wallet_refunded, credit_reduced,
-        refunded_ht, refunded_tva, tax_breakdown_json,
+        cash_refunded, wallet_refunded, credit_reduced, vat_retention_reversed,
+        refunded_ht, refunded_fodec, refunded_tva, tax_breakdown_json,
+        fiscal_refunded_ht, fiscal_refunded_fodec, fiscal_refunded_tva,
+        fiscal_vat_retention_reversed, fiscal_invoice_id,
         reason, session_id, created_by_cashier_id, created_by_name, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       refundId,
       refundNumber,
@@ -1438,9 +1632,16 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       cashPayout,
       walletPayout,
       creditReduction,
+      retentionReversal,
       refundTax.refunded_ht,
+      refundTax.refunded_fodec,
       refundTax.refunded_tva,
       refundTax.tax_breakdown_json,
+      fiscalRefundedHt,
+      fiscalRefundedFodec,
+      fiscalRefundedTva,
+      fiscalRetentionReversed,
+      linkedFiscalInvoiceId,
       reason,
       session ? session.id : null,
       req.auth?.cashier_id ?? null,
@@ -1454,11 +1655,12 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       INSERT INTO credit_notes (
         id, credit_note_number, refund_id, sale_id, date,
         customer_id, customer_name, customer_tax_id, customer_address,
-        original_document_ref, subtotal_ht, tva_amount, total_ttc,
+        customer_city, customer_postal_code, customer_country, customer_public_entity,
+        original_document_ref, fiscal_invoice_id, subtotal_ht, fodec_amount, tva_amount, vat_retention_reversed, total_ttc,
         tax_breakdown_json, reason,
-        shop_name, shop_address, shop_phone, shop_tax_id,
+        shop_name, shop_address, shop_city, shop_postal_code, shop_country, shop_rib, shop_phone, shop_tax_id,
         status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ISSUED', ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ISSUED', ?)
     `).run(
       creditNoteId,
       creditNoteNumber,
@@ -1469,14 +1671,25 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       creditCustomer?.name || 'Client passager',
       creditCustomer?.matricule_fiscal || null,
       creditCustomer?.address || null,
+      creditCustomer?.city || sale.customer_city_snapshot || null,
+      creditCustomer?.postal_code || sale.customer_postal_code_snapshot || null,
+      creditCustomer?.country || sale.customer_country_snapshot || 'TN',
+      Number(creditCustomer?.public_entity ?? sale.customer_public_entity_snapshot ?? 0) ? 1 : 0,
       originalDocumentRef,
-      refundTax.refunded_ht,
-      refundTax.refunded_tva,
-      totalRefunded,
+      linkedFiscalInvoiceId,
+      creditNoteHt,
+      creditNoteFodec,
+      creditNoteTva,
+      creditNoteRetention,
+      creditNoteTotal,
       refundTax.tax_breakdown_json,
       reason || null,
       creditShop.shop_name || DEFAULT_SHOP_NAME,
       creditShop.shop_address || null,
+      creditShop.shop_city || null,
+      creditShop.shop_postal_code || null,
+      creditShop.shop_country || 'TN',
+      creditShop.shop_rib || null,
       creditShop.shop_phone || null,
       creditShop.tax_id || null,
       now
@@ -1484,38 +1697,118 @@ export function processRefund(saleId: string, req: Request, res: Response) {
 
     // B. Insert refund items, update sale_items, restore product stock
     const insertRefundItem = db.prepare(`
-      INSERT INTO refund_items (id, refund_id, sale_item_id, quantity_refunded, amount_refunded)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO refund_items (id, refund_id, sale_item_id, quantity_refunded, amount_refunded, invoiced_qty, invoice_origin_qty)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
 
     const updateSaleItem = db.prepare(`
       UPDATE sale_items
-      SET quantity_refunded = quantity_refunded + ?
+      SET quantity_refunded = quantity_refunded + ?,
+          invoice_qty_returned = invoice_qty_returned + ?,
+          invoiced_qty_returned = invoiced_qty_returned + ?
       WHERE id = ?
     `);
 
     for (const item of processedRefundItems) {
+      const allocation = refundFiscalAllocations.get(item.sale_item.id) || {
+        invoiceOriginQty: Number(item.quantity_refunded) || 0,
+        invoicedQty: 0,
+        invoiceRestoreBase: Number(item.stock_to_restore) || 0,
+        libreRestoreBase: 0
+      };
       insertRefundItem.run(
         crypto.randomUUID(),
         refundId,
         item.sale_item.id,
         item.quantity_refunded,
-        item.amount_refunded
+        item.amount_refunded,
+        allocation.invoicedQty,
+        allocation.invoiceOriginQty
       );
 
-      updateSaleItem.run(item.quantity_refunded, item.sale_item.id);
+      updateSaleItem.run(
+        item.quantity_refunded,
+        allocation.invoiceOriginQty,
+        allocation.invoicedQty,
+        item.sale_item.id
+      );
 
       if (item.stock_to_restore > 0 && item.sale_item.sku_id) {
-        recordStockMove(db, {
-          skuId: item.sale_item.sku_id,
-          qtyBase: item.stock_to_restore,
-          unitCost: 0,
-          moveType: 'REFUND',
-          sourceType: 'REFUND',
-          sourceId: refundId,
-          sourceLineId: item.sale_item.id,
-          idempotencyKey: `refund:${refundId}:${item.sale_item.id}`
-        });
+        const skuInfo: any = db.prepare(`
+          SELECT s.track_stock, p.item_type, p.bundle_mode
+          FROM skus s JOIN products p ON p.id = s.product_id WHERE s.id = ?
+        `).get(item.sale_item.sku_id);
+        const qtyToRestore = round3(Number(item.stock_to_restore));
+        const originalMoveCost = (skuId: string, moveType: string, origin: 'INVOICE' | 'NO_INVOICE' = 'INVOICE') => {
+          const move: any = db.prepare(`
+            SELECT unit_cost FROM stock_moves
+            WHERE source_type = 'SALE' AND source_id = ? AND source_line_id = ?
+              AND sku_id = ? AND move_type = ? AND stock_origin = ?
+            ORDER BY rowid ASC LIMIT 1
+          `).get(sale.id, item.sale_item.id, skuId, moveType, origin)
+            || db.prepare(`
+              SELECT unit_cost FROM stock_moves
+              WHERE source_type = 'SALE' AND source_id = ? AND source_line_id = ?
+                AND sku_id = ? AND move_type = ?
+              ORDER BY rowid ASC LIMIT 1
+            `).get(sale.id, item.sale_item.id, skuId, moveType);
+          return round3(Number(move?.unit_cost) || 0);
+        };
+
+        if (skuInfo?.item_type === 'BUNDLE' && skuInfo?.bundle_mode === 'VIRTUAL') {
+          const components: any[] = db.prepare(`
+            SELECT bi.component_sku_id, bi.qty_base, s.track_stock
+            FROM bundle_items bi JOIN skus s ON s.id = bi.component_sku_id
+            WHERE bi.bundle_sku_id = ?
+          `).all(item.sale_item.sku_id);
+          for (const component of components) {
+            if (Number(component.track_stock) !== 1) continue;
+            const componentQty = round3(qtyToRestore * Number(component.qty_base));
+            if (!(componentQty > 0)) continue;
+            recordStockMove(db, {
+              skuId: component.component_sku_id,
+              qtyBase: componentQty,
+              unitCost: originalMoveCost(component.component_sku_id, 'SALE_BUNDLE_COMPONENT', 'INVOICE'),
+              moveType: 'REFUND',
+              sourceType: 'REFUND',
+              sourceId: refundId,
+              sourceLineId: item.sale_item.id,
+              stockOrigin: 'INVOICE',
+              idempotencyKey: `refund:${refundId}:${item.sale_item.id}:${component.component_sku_id}`
+            });
+          }
+        } else if (Number(skuInfo?.track_stock) === 1) {
+          const restoreInvoice = round3(Number(allocation.invoiceRestoreBase) || 0);
+          const restoreLibre = round3(Number(allocation.libreRestoreBase) || 0);
+          if (restoreInvoice > 0) {
+            recordStockMove(db, {
+              skuId: item.sale_item.sku_id,
+              qtyBase: restoreInvoice,
+              // Goods come back at the cost they left at; a zero-cost restock
+              // would understate inventory value and drag the weighted average.
+              unitCost: originalMoveCost(item.sale_item.sku_id, 'SALE', 'INVOICE'),
+              moveType: 'REFUND',
+              sourceType: 'REFUND',
+              sourceId: refundId,
+              sourceLineId: item.sale_item.id,
+              stockOrigin: 'INVOICE',
+              idempotencyKey: `refund:${refundId}:${item.sale_item.id}:INVOICE`
+            });
+          }
+          if (restoreLibre > 0) {
+            recordStockMove(db, {
+              skuId: item.sale_item.sku_id,
+              qtyBase: restoreLibre,
+              unitCost: originalMoveCost(item.sale_item.sku_id, 'SALE', 'NO_INVOICE'),
+              moveType: 'REFUND',
+              sourceType: 'REFUND',
+              sourceId: refundId,
+              sourceLineId: item.sale_item.id,
+              stockOrigin: 'NO_INVOICE',
+              idempotencyKey: `refund:${refundId}:${item.sale_item.id}:NO_INVOICE`
+            });
+          }
+        }
       }
     }
 

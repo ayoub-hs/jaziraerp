@@ -192,7 +192,11 @@ describe('SyncManager outbox', () => {
 
     await syncMgr.voidReviewItem('t-void-sale', 'Double saisie');
 
-    expect(skuUpdate).toHaveBeenCalledWith('sku-1', { stock_quantity: 10 });
+    expect(skuUpdate).toHaveBeenCalledWith('sku-1', {
+      stock_quantity: 10,
+      stock_invoice_quantity: 10,
+      stock_libre_quantity: 0
+    });
     expect(customerUpdate).toHaveBeenCalledWith('cust-1', { wallet_balance: 10, total_debt: 0 });
     expect(deleteSpy).toHaveBeenCalledWith(9);
   });
@@ -231,7 +235,11 @@ describe('SyncManager outbox', () => {
       credit_amount: 7
     });
 
-    expect(skuUpdate).toHaveBeenCalledWith('sku-1', { stock_quantity: 8 });
+    expect(skuUpdate).toHaveBeenCalledWith('sku-1', {
+      stock_quantity: 8,
+      stock_invoice_quantity: 8,
+      stock_libre_quantity: 0
+    });
     expect(customerUpdate).toHaveBeenCalledWith('cust-1', { wallet_balance: 17, total_debt: 12 });
   });
 
@@ -337,7 +345,11 @@ describe('SyncManager outbox', () => {
     }, 'req-offline-1');
 
     expect(tempId).toBe('temp_req-offline-1');
-    expect(skuUpdate).toHaveBeenCalledWith('sku-1', { stock_quantity: 8 });
+    expect(skuUpdate).toHaveBeenCalledWith('sku-1', {
+      stock_quantity: 8,
+      stock_invoice_quantity: 8,
+      stock_libre_quantity: 0
+    });
     expect(customerUpdate).toHaveBeenCalledWith('cust-1', { wallet_balance: 8, total_debt: 13 });
     const queued = addSpy.mock.calls[0][0] as any;
     expect(queued.action_type).toBe('SALE');
@@ -437,7 +449,11 @@ describe('SyncManager outbox', () => {
       total_ttc: 52
     });
 
-    expect(skuUpdate).toHaveBeenCalledWith('sku-pack', { stock_quantity: 6 });
+    expect(skuUpdate).toHaveBeenCalledWith('sku-pack', {
+      stock_quantity: 6,
+      stock_invoice_quantity: 6,
+      stock_libre_quantity: 0
+    });
     const queued = addSpy.mock.calls[0][0] as any;
     expect(queued.payload.items[0]).toMatchObject({
       sku_id: 'sku-pack',
@@ -539,7 +555,11 @@ describe('SyncManager outbox', () => {
       total_ttc: 10
     })).rejects.toThrow('quota exceeded');
 
-    expect(skuUpdate).toHaveBeenLastCalledWith('sku-1', { stock_quantity: 10 });
+    expect(skuUpdate).toHaveBeenLastCalledWith('sku-1', {
+      stock_quantity: 10,
+      stock_invoice_quantity: 10,
+      stock_libre_quantity: 0
+    });
     expect(customerUpdate).toHaveBeenLastCalledWith('cust-1', { wallet_balance: 10, total_debt: 0 });
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
   });

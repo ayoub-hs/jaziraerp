@@ -2,9 +2,30 @@
   "kind": "VAT_RETURN",
   "status": "DRAFT",
   "period": { "from": "2026-03-15", "to": "2026-03-15" },
-  "sales": { "ht": 16.806, "vat": 3.194, "ttc": 20 },
-  "refunds": { "ht": 8.403, "vat": 1.597, "ttc": 10 },
-  "net_sales": { "ht": 8.403, "vat": 1.597, "ttc": 10 },
+  "fiscal_scope": {
+    "mode": "A",
+    "sales": "Ventes facturées (immédiates) + factures différées émises",
+    "tickets": "Hors facturation jusqu’à la facture différée ; stock libre toujours exclu",
+    "purchases": "Achats avec facture uniquement"
+  },
+  "sales": { "ht": 16.806, "fodec": 0, "vat": 3.194, "ttc": 20 },
+  "fiscal_invoices": {
+    "count": 0,
+    "ht": 0,
+    "fodec": 0,
+    "vat": 0,
+    "ttc": 0,
+    "timbre": 0,
+    "vat_retention": 0
+  },
+  "refunds": { "ht": 8.403, "fodec": 0, "vat": 1.597, "ttc": 10 },
+  "net_sales": { "ht": 8.403, "fodec": 0, "vat": 1.597, "ttc": 10 },
+  "vat_retention": {
+    "collected": 0,
+    "reversed": 0,
+    "net": 0,
+    "note": "Retenue de 25 % de la TVA par les entités publiques (Code TVA art. 19 bis). Ce n’est pas une déduction de TVA : la TVA collectée reste due, la retenue est un mode de paiement."
+  },
   "purchases": {
     "ht": 500,
     "tax": 95,

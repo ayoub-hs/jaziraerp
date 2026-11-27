@@ -7,7 +7,7 @@ import { getDb } from './db/index.js';
 import { cleanupExpiredSessions } from './services/sessionService.js';
 import { productionV2Router } from './routes/productionV2.js';
 import { customersRouter } from './routes/customers.js';
-import { suppliersRouter, purchasesRouter } from './routes/suppliers.js';
+import { purchasesRouter, suppliersRouter } from './routes/suppliers.js';
 import { containersRouter } from './routes/containers.js';
 import { registerRouter } from './routes/register.js';
 import { salesRouter, refundsRouter } from './routes/sales.js';
@@ -35,6 +35,7 @@ import { creditNotesRouter } from './routes/creditNotes.js';
 import { purchaseReturnsRouter } from './routes/purchaseReturns.js';
 import { exportsRouter } from './routes/exports.js';
 import { fiscalRouter } from './routes/fiscal.js';
+import { fiscalInvoicesRouter } from './routes/fiscalInvoices.js';
 import { swaggerRouter } from './routes/swagger.js';
 import { backupService } from './services/backupService.js';
 import { apiHeaders, lockGuard, originGuard } from './middleware/apiSecurity.js';
@@ -157,6 +158,7 @@ app.use('/api/credit-notes', creditNotesRouter);
 app.use('/api/purchase-returns', purchaseReturnsRouter);
 app.use('/api/exports', exportsRouter);
 app.use('/api/fiscal', fiscalRouter);
+app.use('/api/fiscal-invoices', fiscalInvoicesRouter);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

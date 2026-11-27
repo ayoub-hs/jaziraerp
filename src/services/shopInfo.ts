@@ -6,6 +6,10 @@ export interface ShopInfo {
   shop_name: string;
   shop_subtitle: string;
   shop_address: string;
+  shop_city?: string;
+  shop_postal_code?: string;
+  shop_country?: string;
+  shop_rib?: string;
   shop_phone: string;
   tax_id: string;
   default_retail_markup_percent?: string;
@@ -27,6 +31,14 @@ export interface ShopInfo {
   delivery_note_legal_mentions?: string;
   document_retention_years?: string;
   document_retention_note?: string;
+  sale_timbre_mode?: string;
+  large_surface_ticket_timbre?: string;
+  vat_retention_rate?: string;
+  comptoir_stock_priority?: string;
+  deferred_invoice_timbre?: string;
+  deferred_invoice_require_customer?: string;
+  comptoir_vat_treatment?: string;
+  fiscal_origin_mode?: string;
   enabled_modules?: string;
   enabled_payment_methods?: string;
   pos_price_approval_enabled?: string;
@@ -38,6 +50,10 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   shop_name: DEFAULT_SHOP_NAME,
   shop_subtitle: '',
   shop_address: '',
+  shop_city: '',
+  shop_postal_code: '',
+  shop_country: 'TN',
+  shop_rib: '',
   shop_phone: '',
   tax_id: '',
   default_retail_markup_percent: '',
@@ -57,6 +73,14 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   receipt_legal_mentions: '',
   invoice_legal_mentions: '',
   delivery_note_legal_mentions: '',
+  sale_timbre_mode: 'NONE',
+  large_surface_ticket_timbre: '0',
+  vat_retention_rate: '25',
+  comptoir_stock_priority: 'LIBRE',
+  deferred_invoice_timbre: '1',
+  deferred_invoice_require_customer: '0',
+  comptoir_vat_treatment: 'DEFERRED',
+  fiscal_origin_mode: 'LEGACY',
   enabled_modules: '',
   enabled_payment_methods: JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS),
   pos_price_approval_enabled: '0'
@@ -85,6 +109,10 @@ export function getShopInfo(): ShopInfo {
           shop_name: parsed.shop_name || EMPTY_SHOP_INFO.shop_name,
           shop_subtitle: parsed.shop_subtitle || '',
           shop_address: parsed.shop_address || '',
+          shop_city: parsed.shop_city || '',
+          shop_postal_code: parsed.shop_postal_code || '',
+          shop_country: parsed.shop_country || 'TN',
+          shop_rib: parsed.shop_rib || '',
           shop_phone: parsed.shop_phone || '',
           tax_id: parsed.tax_id || '',
           default_retail_markup_percent: parsed.default_retail_markup_percent ?? '',
@@ -104,6 +132,13 @@ export function getShopInfo(): ShopInfo {
           receipt_legal_mentions: parsed.receipt_legal_mentions ?? '',
           invoice_legal_mentions: parsed.invoice_legal_mentions ?? '',
           delivery_note_legal_mentions: parsed.delivery_note_legal_mentions ?? '',
+          sale_timbre_mode: parsed.sale_timbre_mode ?? 'NONE',
+          vat_retention_rate: parsed.vat_retention_rate ?? '25',
+          comptoir_stock_priority: parsed.comptoir_stock_priority ?? 'LIBRE',
+          deferred_invoice_timbre: parsed.deferred_invoice_timbre ?? '1',
+          deferred_invoice_require_customer: parsed.deferred_invoice_require_customer ?? '0',
+          comptoir_vat_treatment: parsed.comptoir_vat_treatment ?? 'DEFERRED',
+          fiscal_origin_mode: parsed.fiscal_origin_mode ?? 'LEGACY',
           enabled_modules: parsed.enabled_modules ?? '',
           enabled_payment_methods: parsed.enabled_payment_methods ?? JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS),
           pos_price_approval_enabled: parsed.pos_price_approval_enabled ?? '0'
@@ -125,6 +160,10 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     shop_name: info.shop_name !== undefined ? info.shop_name : current.shop_name,
     shop_subtitle: info.shop_subtitle !== undefined ? info.shop_subtitle : current.shop_subtitle,
     shop_address: info.shop_address !== undefined ? info.shop_address : current.shop_address,
+    shop_city: info.shop_city !== undefined ? info.shop_city : current.shop_city,
+    shop_postal_code: info.shop_postal_code !== undefined ? info.shop_postal_code : current.shop_postal_code,
+    shop_country: info.shop_country !== undefined ? info.shop_country : current.shop_country,
+    shop_rib: info.shop_rib !== undefined ? info.shop_rib : current.shop_rib,
     shop_phone: info.shop_phone !== undefined ? info.shop_phone : current.shop_phone,
     tax_id: info.tax_id !== undefined ? info.tax_id : current.tax_id,
     default_retail_markup_percent: info.default_retail_markup_percent !== undefined ? info.default_retail_markup_percent : current.default_retail_markup_percent,
@@ -144,6 +183,13 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     receipt_legal_mentions: info.receipt_legal_mentions !== undefined ? info.receipt_legal_mentions : current.receipt_legal_mentions,
     invoice_legal_mentions: info.invoice_legal_mentions !== undefined ? info.invoice_legal_mentions : current.invoice_legal_mentions,
     delivery_note_legal_mentions: info.delivery_note_legal_mentions !== undefined ? info.delivery_note_legal_mentions : current.delivery_note_legal_mentions,
+    sale_timbre_mode: info.sale_timbre_mode !== undefined ? info.sale_timbre_mode : current.sale_timbre_mode,
+    vat_retention_rate: info.vat_retention_rate !== undefined ? info.vat_retention_rate : current.vat_retention_rate,
+    comptoir_stock_priority: info.comptoir_stock_priority !== undefined ? info.comptoir_stock_priority : current.comptoir_stock_priority,
+    deferred_invoice_timbre: info.deferred_invoice_timbre !== undefined ? info.deferred_invoice_timbre : current.deferred_invoice_timbre,
+    deferred_invoice_require_customer: info.deferred_invoice_require_customer !== undefined ? info.deferred_invoice_require_customer : current.deferred_invoice_require_customer,
+    comptoir_vat_treatment: info.comptoir_vat_treatment !== undefined ? info.comptoir_vat_treatment : current.comptoir_vat_treatment,
+    fiscal_origin_mode: info.fiscal_origin_mode !== undefined ? info.fiscal_origin_mode : current.fiscal_origin_mode,
     enabled_modules: info.enabled_modules !== undefined ? info.enabled_modules : current.enabled_modules,
     enabled_payment_methods: info.enabled_payment_methods !== undefined ? info.enabled_payment_methods : current.enabled_payment_methods,
     pos_price_approval_enabled: info.pos_price_approval_enabled !== undefined ? info.pos_price_approval_enabled : current.pos_price_approval_enabled

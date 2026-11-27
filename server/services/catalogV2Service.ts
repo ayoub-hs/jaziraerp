@@ -3,6 +3,7 @@ import { getDb } from '../db/index.js';
 import { generateBarcode } from '../utils/barcode.js';
 import { round3 } from '../utils/money.js';
 import { recordCatalogChange } from './catalogChangeService.js';
+import { getSkuOriginStock } from './stockLedgerService.js';
 
 export class CatalogV2Error extends Error {
   status: number;
@@ -391,6 +392,8 @@ export function getSku(db: any, id: string): Row {
   return {
     ...sku,
     stock_quantity: stockQuantity,
+    stock_invoice_quantity: getSkuOriginStock(db, id, 'INVOICE'),
+    stock_libre_quantity: getSkuOriginStock(db, id, 'NO_INVOICE'),
     is_low_stock: Number(sku.track_stock) === 1 && stockQuantity <= Number(sku.min_stock || 0) ? 1 : 0,
     uoms,
     barcodes,

@@ -57,8 +57,19 @@ describe('CompanySettingsPanel', () => {
       shop_name: 'Nouvelle Société',
       shop_subtitle: 'Détergents & Hygiène',
       shop_address: 'El May, Djerba',
+      shop_city: '',
+      shop_postal_code: '',
+      shop_country: 'TN',
+      shop_rib: '',
       shop_phone: '+216 75 000 000',
-      tax_id: '1234567/A/M/000'
+      tax_id: '1234567/A/M/000',
+      sale_timbre_mode: 'NONE',
+      large_surface_ticket_timbre: '0',
+      vat_retention_rate: '25',
+      fiscal_origin_mode: 'LEGACY',
+      comptoir_stock_priority: 'LIBRE',
+      deferred_invoice_timbre: '1',
+      deferred_invoice_require_customer: '0'
     });
   });
 });

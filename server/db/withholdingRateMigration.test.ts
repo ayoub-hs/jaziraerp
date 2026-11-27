@@ -16,11 +16,11 @@ afterAll(() => {
 });
 
 describe('withholding rate CHECK migration', () => {
-  it('rebuilds an old 1.5%-only table, preserves rows and accepts 1%', () => {
+  it('rebuilds an old 1.5%-only table, preserves rows and accepts 1 %, 0.5 % and 3 %', () => {
     const schema = fs
       .readFileSync(path.join(__dirname, '../db/schema.sql'), 'utf8')
       .replace(
-        'rate_percent IN (0, 0.5, 1, 1.5, 5, 10, 15)',
+        'rate_percent IN (0, 0.5, 1, 1.5, 3, 5, 10, 15)',
         'rate_percent IN (1.5, 5, 10, 15)'
       );
 
@@ -50,7 +50,7 @@ describe('withholding rate CHECK migration', () => {
       const tableSql: any = migrated
         .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='withholding_certificates'")
         .get();
-      expect(String(tableSql.sql)).toContain('rate_percent IN (0, 0.5, 1, 1.5, 5, 10, 15)');
+      expect(String(tableSql.sql)).toContain('rate_percent IN (0, 0.5, 1, 1.5, 3, 5, 10, 15)');
 
       expect(() => {
         const insert = migrated.prepare(`
@@ -63,6 +63,7 @@ describe('withholding rate CHECK migration', () => {
         insert.run('new-cert-1', 'CRS-NEW-1', 'Fournisseur 1%', 1, 10, 990);
         insert.run('new-cert-05', 'CRS-NEW-05', 'Fournisseur 0,5%', 0.5, 5, 995);
         insert.run('new-cert-0', 'CRS-NEW-0', 'Fournisseur exonéré', 0, 0, 1000);
+        insert.run('new-cert-3', 'CRS-NEW-3', 'Fournisseur honoraires 3%', 3, 30, 970);
       }).not.toThrow();
     } finally {
       migrated.close();

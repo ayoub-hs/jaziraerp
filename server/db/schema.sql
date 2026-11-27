@@ -126,6 +126,10 @@ CREATE TABLE IF NOT EXISTS customers (
     name TEXT NOT NULL,
     phone TEXT,
     address TEXT,
+    city TEXT,
+    postal_code TEXT,
+    country TEXT NOT NULL DEFAULT 'TN',
+    public_entity INTEGER NOT NULL DEFAULT 0 CHECK (public_entity IN (0, 1)),
     matricule_fiscal TEXT,
     email TEXT,
     type TEXT NOT NULL CHECK (type IN ('RETAIL', 'WHOLESALE', 'RESELLER')),
@@ -213,6 +217,7 @@ CREATE TABLE IF NOT EXISTS purchases (
     purchase_number TEXT UNIQUE NOT NULL,
     supplier_id TEXT NOT NULL REFERENCES suppliers(id),
     supplier_invoice_number TEXT,
+    has_invoice INTEGER NOT NULL DEFAULT 1 CHECK (has_invoice IN (0, 1)),
     date TEXT NOT NULL,
     payment_date TEXT,
     total_amount REAL NOT NULL CHECK (total_amount >= 0),
@@ -282,6 +287,7 @@ CREATE TABLE IF NOT EXISTS purchase_returns (
     shop_tax_id TEXT,
     purchase_number TEXT NOT NULL,
     purchase_date TEXT NOT NULL,
+    is_fiscal INTEGER NOT NULL DEFAULT 1 CHECK (is_fiscal IN (0, 1)),
     subtotal_ht REAL NOT NULL DEFAULT 0,
     tva_amount REAL NOT NULL DEFAULT 0,
     other_tax_amount REAL NOT NULL DEFAULT 0,
@@ -476,6 +482,15 @@ CREATE TABLE IF NOT EXISTS sales (
     subtotal_ht REAL NOT NULL,
     tva_rate REAL NOT NULL DEFAULT 0.19,
     tva_amount REAL NOT NULL,
+    fodec_amount REAL NOT NULL DEFAULT 0,
+    timbre_amount REAL NOT NULL DEFAULT 0,
+    document_type TEXT NOT NULL DEFAULT 'TICKET' CHECK (document_type IN ('TICKET', 'FACTURE')),
+    is_export INTEGER NOT NULL DEFAULT 0 CHECK (is_export IN (0, 1)),
+    export_reference TEXT,
+    vat_retention_paid REAL NOT NULL DEFAULT 0,
+    vat_retention_base REAL NOT NULL DEFAULT 0,
+    vat_retention_rate REAL NOT NULL DEFAULT 0,
+    vat_retention_override TEXT NOT NULL DEFAULT 'AUTO',
     total_ttc REAL NOT NULL,
     total_discount REAL NOT NULL DEFAULT 0,
     cash_paid REAL NOT NULL DEFAULT 0,
@@ -504,10 +519,18 @@ CREATE TABLE IF NOT EXISTS sales (
     customer_name_snapshot TEXT,
     customer_tax_id_snapshot TEXT,
     customer_address_snapshot TEXT,
+    customer_city_snapshot TEXT,
+    customer_postal_code_snapshot TEXT,
+    customer_country_snapshot TEXT,
+    customer_public_entity_snapshot INTEGER NOT NULL DEFAULT 0,
     customer_phone_snapshot TEXT,
     shop_name_snapshot TEXT,
     shop_subtitle_snapshot TEXT,
     shop_address_snapshot TEXT,
+    shop_city_snapshot TEXT,
+    shop_postal_code_snapshot TEXT,
+    shop_country_snapshot TEXT,
+    shop_rib_snapshot TEXT,
     shop_phone_snapshot TEXT,
     shop_tax_id_snapshot TEXT,
     receipt_legal_mentions_snapshot TEXT,
@@ -541,6 +564,13 @@ CREATE TABLE IF NOT EXISTS sale_items (
     qty_entered REAL,
     qty_base REAL,
     quantity_refunded REAL NOT NULL DEFAULT 0,
+    invoice_qty REAL NOT NULL DEFAULT 0,
+    libre_qty REAL NOT NULL DEFAULT 0,
+    invoiced_qty REAL NOT NULL DEFAULT 0,
+    invoice_qty_returned REAL NOT NULL DEFAULT 0,
+    invoiced_qty_returned REAL NOT NULL DEFAULT 0,
+    invoice_qty_base REAL NOT NULL DEFAULT 0,
+    libre_qty_base REAL NOT NULL DEFAULT 0,
     base_stock_deducted REAL NOT NULL,
     unit_price REAL NOT NULL,
     catalog_unit_price REAL,
@@ -551,9 +581,91 @@ CREATE TABLE IF NOT EXISTS sale_items (
     discount_allocated REAL NOT NULL DEFAULT 0,
     net_total REAL,
     tax_total REAL NOT NULL DEFAULT 0,
+    fodec_amount REAL NOT NULL DEFAULT 0,
+    tva_amount REAL NOT NULL DEFAULT 0,
     tax_breakdown_json TEXT,
     CHECK (is_quick_add = 1 OR sku_id IS NOT NULL)
 );
+
+-- Deferred/partial legal invoices (facture différée). Immediate invoices keep
+-- their number on `sales`; deferred ones are immutable fiscal documents here and
+-- share the same FAC-YYYY annual sequence.
+CREATE TABLE IF NOT EXISTS fiscal_invoices (
+    id TEXT PRIMARY KEY,
+    invoice_number TEXT UNIQUE NOT NULL,
+    date TEXT NOT NULL,
+    customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
+    customer_name TEXT,
+    customer_tax_id TEXT,
+    customer_address TEXT,
+    customer_city TEXT,
+    customer_postal_code TEXT,
+    customer_country TEXT,
+    customer_public_entity INTEGER NOT NULL DEFAULT 0 CHECK (customer_public_entity IN (0, 1)),
+    source_sale_id TEXT REFERENCES sales(id),
+    is_global INTEGER NOT NULL DEFAULT 0 CHECK (is_global IN (0, 1)),
+    period_from TEXT,
+    period_to TEXT,
+    subtotal_ht REAL NOT NULL DEFAULT 0,
+    fodec_amount REAL NOT NULL DEFAULT 0,
+    tva_amount REAL NOT NULL DEFAULT 0,
+    timbre_amount REAL NOT NULL DEFAULT 0,
+    vat_retention_paid REAL NOT NULL DEFAULT 0,
+    total_ttc REAL NOT NULL DEFAULT 0,
+    net_to_collect REAL NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'ISSUED' CHECK (status IN ('ISSUED', 'CANCELLED')),
+    cancelled_at TEXT,
+    cancelled_by TEXT,
+    cancellation_reason TEXT,
+    shop_name TEXT NOT NULL,
+    shop_address TEXT,
+    shop_city TEXT,
+    shop_postal_code TEXT,
+    shop_country TEXT,
+    shop_rib TEXT,
+    shop_phone TEXT,
+    shop_tax_id TEXT,
+    invoice_legal_mentions TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_fiscal_invoices_date ON fiscal_invoices(date);
+CREATE INDEX IF NOT EXISTS idx_fiscal_invoices_sale ON fiscal_invoices(source_sale_id);
+CREATE INDEX IF NOT EXISTS idx_fiscal_invoices_status ON fiscal_invoices(status);
+
+CREATE TABLE IF NOT EXISTS fiscal_invoice_items (
+    id TEXT PRIMARY KEY,
+    invoice_id TEXT NOT NULL REFERENCES fiscal_invoices(id) ON DELETE CASCADE,
+    sale_id TEXT NOT NULL REFERENCES sales(id),
+    sale_item_id TEXT NOT NULL REFERENCES sale_items(id),
+    sku_id TEXT REFERENCES skus(id),
+    description TEXT NOT NULL,
+    quantity REAL NOT NULL,
+    qty_base REAL NOT NULL DEFAULT 0,
+    unit_price REAL NOT NULL,
+    discount_allocated REAL NOT NULL DEFAULT 0,
+    line_ht REAL NOT NULL DEFAULT 0,
+    fodec_amount REAL NOT NULL DEFAULT 0,
+    tva_amount REAL NOT NULL DEFAULT 0,
+    line_ttc REAL NOT NULL DEFAULT 0,
+    tax_rate REAL,
+    tax_breakdown_json TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_fiscal_invoice_items_invoice ON fiscal_invoice_items(invoice_id);
+CREATE INDEX IF NOT EXISTS idx_fiscal_invoice_items_sale_item ON fiscal_invoice_items(sale_item_id);
+
+CREATE TABLE IF NOT EXISTS fiscal_invoice_sources (
+    invoice_id TEXT NOT NULL REFERENCES fiscal_invoices(id) ON DELETE CASCADE,
+    sale_id TEXT NOT NULL REFERENCES sales(id),
+    sale_item_id TEXT NOT NULL REFERENCES sale_items(id),
+    quantity REAL NOT NULL,
+    qty_base REAL NOT NULL DEFAULT 0,
+    PRIMARY KEY (invoice_id, sale_item_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_fiscal_invoice_sources_sale_item ON fiscal_invoice_sources(sale_item_id);
 
 CREATE TABLE IF NOT EXISTS refunds (
     id TEXT PRIMARY KEY,
@@ -566,6 +678,13 @@ CREATE TABLE IF NOT EXISTS refunds (
     credit_reduced REAL NOT NULL DEFAULT 0,
     refunded_ht REAL NOT NULL DEFAULT 0,
     refunded_tva REAL NOT NULL DEFAULT 0,
+    refunded_fodec REAL NOT NULL DEFAULT 0,
+    fiscal_refunded_ht REAL NOT NULL DEFAULT 0,
+    fiscal_refunded_tva REAL NOT NULL DEFAULT 0,
+    fiscal_refunded_fodec REAL NOT NULL DEFAULT 0,
+    fiscal_vat_retention_reversed REAL NOT NULL DEFAULT 0,
+    fiscal_invoice_id TEXT REFERENCES fiscal_invoices(id) ON DELETE SET NULL,
+    vat_retention_reversed REAL NOT NULL DEFAULT 0,
     tax_breakdown_json TEXT,
     reason TEXT,
     session_id TEXT REFERENCES register_sessions(id),
@@ -579,7 +698,9 @@ CREATE TABLE IF NOT EXISTS refund_items (
     refund_id TEXT NOT NULL REFERENCES refunds(id) ON DELETE CASCADE,
     sale_item_id TEXT NOT NULL REFERENCES sale_items(id) ON DELETE CASCADE,
     quantity_refunded REAL NOT NULL,
-    amount_refunded REAL NOT NULL
+    amount_refunded REAL NOT NULL,
+    invoiced_qty REAL NOT NULL DEFAULT 0,
+    invoice_origin_qty REAL NOT NULL DEFAULT 0
 );
 
 -- Legal credit note (avoir) generated from a refund. Snapshots the shop and
@@ -594,14 +715,25 @@ CREATE TABLE IF NOT EXISTS credit_notes (
     customer_name TEXT,
     customer_tax_id TEXT,
     customer_address TEXT,
+    customer_city TEXT,
+    customer_postal_code TEXT,
+    customer_country TEXT,
+    customer_public_entity INTEGER NOT NULL DEFAULT 0,
     original_document_ref TEXT NOT NULL,
+    fiscal_invoice_id TEXT REFERENCES fiscal_invoices(id) ON DELETE SET NULL,
     subtotal_ht REAL NOT NULL DEFAULT 0,
     tva_amount REAL NOT NULL DEFAULT 0,
+    fodec_amount REAL NOT NULL DEFAULT 0,
+    vat_retention_reversed REAL NOT NULL DEFAULT 0,
     total_ttc REAL NOT NULL DEFAULT 0,
     tax_breakdown_json TEXT,
     reason TEXT,
     shop_name TEXT NOT NULL,
     shop_address TEXT,
+    shop_city TEXT,
+    shop_postal_code TEXT,
+    shop_country TEXT,
+    shop_rib TEXT,
     shop_phone TEXT,
     shop_tax_id TEXT,
     status TEXT NOT NULL DEFAULT 'ISSUED' CHECK (status IN ('ISSUED', 'CANCELLED')),
@@ -643,6 +775,7 @@ CREATE TABLE IF NOT EXISTS inventory_adjustments (
     date TEXT NOT NULL,
     sku_id TEXT NOT NULL REFERENCES skus(id),
     quantity_delta REAL NOT NULL,
+    stock_origin TEXT NOT NULL DEFAULT 'INVOICE' CHECK (stock_origin IN ('INVOICE', 'NO_INVOICE')),
     reason TEXT NOT NULL,
     reversal_of_id TEXT REFERENCES inventory_adjustments(id),
     reversed_at TEXT,
@@ -885,7 +1018,7 @@ CREATE TABLE IF NOT EXISTS withholding_certificates (
     invoice_reference TEXT,
     operation_date TEXT NOT NULL,
     gross_amount REAL NOT NULL CHECK (gross_amount > 0),
-    rate_percent REAL NOT NULL CHECK (rate_percent IN (0, 0.5, 1, 1.5, 5, 10, 15)),
+    rate_percent REAL NOT NULL CHECK (rate_percent IN (0, 0.5, 1, 1.5, 3, 5, 10, 15)),
     withheld_amount REAL NOT NULL CHECK (withheld_amount >= 0),
     net_amount REAL NOT NULL CHECK (net_amount >= 0),
     amount_words TEXT NOT NULL,
@@ -1204,6 +1337,7 @@ CREATE TABLE IF NOT EXISTS stock_moves (
     uom_factor REAL CHECK (uom_factor IS NULL OR uom_factor > 0),
     idempotency_key TEXT UNIQUE,
     reversal_of_id TEXT REFERENCES stock_moves(id) ON DELETE SET NULL,
+    stock_origin TEXT NOT NULL DEFAULT 'INVOICE' CHECK (stock_origin IN ('INVOICE', 'NO_INVOICE')),
     created_by TEXT,
     created_at TEXT NOT NULL
 );
@@ -1223,6 +1357,21 @@ CREATE TABLE IF NOT EXISTS stock_levels (
 );
 
 CREATE INDEX IF NOT EXISTS idx_stock_levels_sku ON stock_levels(sku_id);
+
+-- Fiscal origin split of the total stock level. Every stock move updates the
+-- total cache and exactly one origin pool in the same transaction.
+CREATE TABLE IF NOT EXISTS stock_origin_levels (
+    sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE CASCADE,
+    location_id TEXT NOT NULL REFERENCES stock_locations(id) ON DELETE CASCADE,
+    lot_id TEXT NOT NULL REFERENCES lots(id) ON DELETE CASCADE,
+    origin TEXT NOT NULL CHECK (origin IN ('INVOICE', 'NO_INVOICE')),
+    qty REAL NOT NULL DEFAULT 0,
+    value REAL NOT NULL DEFAULT 0,
+    last_move_id TEXT REFERENCES stock_moves(id) ON DELETE SET NULL,
+    PRIMARY KEY (sku_id, location_id, lot_id, origin)
+);
+
+CREATE INDEX IF NOT EXISTS idx_stock_origin_sku ON stock_origin_levels(sku_id, origin);
 
 -- Catalogue change feed for incremental offline POS sync.
 CREATE TABLE IF NOT EXISTS catalog_changes (
@@ -1285,6 +1434,7 @@ CREATE TABLE IF NOT EXISTS stock_changes (
     sku_id TEXT NOT NULL,
     location_id TEXT NOT NULL,
     lot_id TEXT NOT NULL,
+    origin TEXT NOT NULL DEFAULT 'INVOICE' CHECK (origin IN ('INVOICE', 'NO_INVOICE')),
     qty REAL NOT NULL,
     value REAL NOT NULL,
     created_at TEXT NOT NULL

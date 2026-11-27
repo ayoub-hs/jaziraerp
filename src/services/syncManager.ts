@@ -24,6 +24,9 @@ export interface OfflineSaleItemInput {
   size_label_snapshot?: string | null;
   pack_label_snapshot?: string | null;
   barcode_snapshot?: string | null;
+  stock_origin?: 'INVOICE' | 'NO_INVOICE';
+  stock_invoice_qty_base?: number;
+  stock_libre_qty_base?: number;
 }
 
 export interface OfflineSaleInput {
@@ -53,6 +56,17 @@ export interface OfflineSaleInput {
   device_id?: string | null;
   receipt_number?: string | null;
   subtotal_ht?: number;
+  fodec_amount?: number;
+  timbre_amount?: number;
+  total_due?: number;
+  document_type?: 'TICKET' | 'FACTURE';
+  is_export?: number;
+  export_reference?: string | null;
+  vat_retention_paid?: number;
+  vat_retention_override?: 'AUTO' | 'FORCE' | 'NONE';
+  fiscal_origin_mode?: 'LEGACY' | 'ENABLED';
+  comptoir_stock_priority?: 'INVOICE' | 'NO_INVOICE';
+  amount_to_collect?: number;
   tva_amount?: number;
   tva_rate?: number;
   total_ttc?: number;
@@ -84,6 +98,8 @@ export function flattenCatalogForOffline(models: any[]): LocalSku[] {
         retail_price: Number(sku.retail_price) || 0,
         wholesale_price: Number(sku.wholesale_price) || 0,
         stock_quantity: Number(sku.stock_quantity) || 0,
+        stock_invoice_quantity: Number(sku.stock_invoice_quantity) || 0,
+        stock_libre_quantity: Number(sku.stock_libre_quantity) || 0,
         min_stock: Number(sku.min_stock) || 0,
         stock_policy: sku.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE',
         track_stock: Number(sku.track_stock) === 0 ? 0 : 1,
@@ -108,6 +124,35 @@ export function flattenCatalogForOffline(models: any[]): LocalSku[] {
     }
   }
   return rows;
+}
+
+interface LocalOriginAllocation {
+  invoice: number;
+  libre: number;
+}
+
+/**
+ * Mirrors the server's vente comptoir split against the local pool mirror.
+ * LEGACY keeps the historical single-pool behaviour; ENABLED allocates the
+ * preferred pool first (stock libre by default) and the remainder to the other
+ * pool. A vente facturée is online-only and never reaches this helper.
+ */
+export function allocateLocalStockOrigin(
+  sku: LocalSku,
+  qtyBase: number,
+  preferred: 'INVOICE' | 'NO_INVOICE',
+  mode: 'LEGACY' | 'ENABLED'
+): LocalOriginAllocation {
+  const qty = Math.max(0, roundMoney(qtyBase));
+  if (mode !== 'ENABLED') return { invoice: qty, libre: 0 };
+  const availableInvoice = Math.max(0, Number(sku.stock_invoice_quantity ?? sku.stock_quantity) || 0);
+  const availableLibre = Math.max(0, Number(sku.stock_libre_quantity ?? 0) || 0);
+  const preferredAvailable = preferred === 'INVOICE' ? availableInvoice : availableLibre;
+  const allocated = roundMoney(Math.min(qty, preferredAvailable));
+  const remainder = roundMoney(qty - allocated);
+  return preferred === 'INVOICE'
+    ? { invoice: allocated, libre: remainder }
+    : { invoice: remainder, libre: allocated };
 }
 
 export class SyncManager {
@@ -278,6 +323,8 @@ export class SyncManager {
         const existing = hasPendingSales ? await clientDb.skus.get(row.id) : undefined;
         if (existing) {
           row.stock_quantity = existing.stock_quantity;
+          row.stock_invoice_quantity = existing.stock_invoice_quantity ?? row.stock_invoice_quantity;
+          row.stock_libre_quantity = existing.stock_libre_quantity ?? row.stock_libre_quantity;
         }
         await clientDb.skus.put(row);
       }
@@ -345,6 +392,15 @@ export class SyncManager {
     if (!Array.isArray(payload.items) || payload.items.length === 0) {
       throw new Error('Aucune ligne de vente à mettre en file hors-ligne.');
     }
+    if (String(payload.document_type || 'TICKET').toUpperCase() === 'FACTURE') {
+      const error: any = new Error('Une vente facturée doit être encaissée en ligne.');
+      error.code = 'FACTURE_ONLINE_ONLY';
+      throw error;
+    }
+    const originMode: 'LEGACY' | 'ENABLED' = payload.fiscal_origin_mode === 'ENABLED' ? 'ENABLED' : 'LEGACY';
+    const comptoirPriority: 'INVOICE' | 'NO_INVOICE' = payload.comptoir_stock_priority === 'INVOICE'
+      ? 'INVOICE'
+      : 'NO_INVOICE';
 
     const idempotencyKey = requestId || (payload as any).client_request_id || crypto.randomUUID();
     const tempClientId = requestId
@@ -495,8 +551,10 @@ export class SyncManager {
       skuSnapshots.set(item.sku_id, sku);
     }
 
-    const normalizedItems = items.map(item => {
+    const originByItem: Array<LocalOriginAllocation | null> = [];
+    const normalizedItems = items.map((item, index) => {
       if (item.is_quick_add) {
+        originByItem.push(null);
         const name = String(item.quick_add_name || item.name || item.description || '').trim();
         return {
           ...item,
@@ -512,9 +570,16 @@ export class SyncManager {
         };
       }
       const sku = skuSnapshots.get(item.sku_id)!;
+      const qtyBase = baseQtyOf(item, sku);
+      const preferred = item.stock_origin === 'INVOICE' ? 'INVOICE' : 'NO_INVOICE';
+      const allocation = allocateLocalStockOrigin(sku, qtyBase, preferred, originMode);
+      originByItem[index] = allocation;
       return {
         ...item,
-        qty_base: baseQtyOf(item, sku),
+        qty_base: qtyBase,
+        stock_origin: preferred,
+        stock_invoice_qty_base: allocation.invoice,
+        stock_libre_qty_base: allocation.libre,
         pack_multiplier: Number(item.pack_multiplier) || Number(sku.uoms?.find(row => row.id === item.uom_id)?.factor_to_base) || 1,
         product_name_snapshot: item.product_name_snapshot || sku.product_name || sku.name,
         size_label_snapshot: item.size_label_snapshot ?? sku.variant_label ?? null,
@@ -528,32 +593,51 @@ export class SyncManager {
       name: localCustomer.name,
       tax_id: localCustomer.matricule_fiscal ?? null,
       address: localCustomer.address ?? null,
+      city: localCustomer.city ?? null,
+      postal_code: localCustomer.postal_code ?? null,
+      country: localCustomer.country ?? 'TN',
+      public_entity: Number(localCustomer.public_entity) || 0,
       phone: localCustomer.phone ?? null
     } : null);
 
-    const originalSkus = new Map<string, number>();
+    const originalSkus = new Map<string, { stock_quantity: number; stock_invoice_quantity: number; stock_libre_quantity: number }>();
     const originalCustomer = localCustomer
       ? { wallet_balance: localCustomer.wallet_balance, total_debt: localCustomer.total_debt }
       : null;
 
     const applyQueueAndOptimisticState = async () => {
-      const reserved = new Map<string, number>();
-      for (const item of normalizedItems) {
-        if (item.is_quick_add) continue;
+      const reserved = new Map<string, { invoice: number; libre: number }>();
+      normalizedItems.forEach((item, index) => {
+        if (item.is_quick_add) return;
         const sku = skuSnapshots.get(item.sku_id)!;
-        if (sku.track_stock !== 1) continue;
-        const current = reserved.has(item.sku_id)
-          ? reserved.get(item.sku_id)!
-          : sku.stock_quantity;
-        if (!originalSkus.has(item.sku_id)) originalSkus.set(item.sku_id, sku.stock_quantity);
-        const after = current - (Number(item.qty_base) || 0);
-        if (sku.stock_policy === 'BLOCK' && after < -0.0001) {
-          throw new Error(`Stock insuffisant hors-ligne pour ${sku.name} (${current} ${sku.base_uom}).`);
+        if (sku.track_stock !== 1) return;
+        const allocation = originByItem[index] || { invoice: Number(item.qty_base) || 0, libre: 0 };
+        const current = reserved.get(item.sku_id) || { invoice: 0, libre: 0 };
+        current.invoice = roundMoney(current.invoice + allocation.invoice);
+        current.libre = roundMoney(current.libre + allocation.libre);
+        reserved.set(item.sku_id, current);
+      });
+      for (const [skuId, allocation] of reserved) {
+        const sku = await clientDb.skus.get(skuId);
+        if (!sku) continue;
+        if (!originalSkus.has(skuId)) {
+          originalSkus.set(skuId, {
+            stock_quantity: Number(sku.stock_quantity) || 0,
+            stock_invoice_quantity: Number(sku.stock_invoice_quantity ?? sku.stock_quantity) || 0,
+            stock_libre_quantity: Number(sku.stock_libre_quantity) || 0
+          });
         }
-        reserved.set(item.sku_id, after);
-      }
-      for (const [skuId, after] of reserved) {
-        await clientDb.skus.update(skuId, { stock_quantity: after });
+        const nextTotal = roundMoney((Number(sku.stock_quantity) || 0) - allocation.invoice - allocation.libre);
+        const nextInvoice = roundMoney((Number(sku.stock_invoice_quantity ?? sku.stock_quantity) || 0) - allocation.invoice);
+        const nextLibre = roundMoney((Number(sku.stock_libre_quantity) || 0) - allocation.libre);
+        if (sku.stock_policy === 'BLOCK' && nextTotal < -0.0001) {
+          throw new Error(`Stock insuffisant hors-ligne pour ${sku.name} (${sku.stock_quantity} ${sku.base_uom}).`);
+        }
+        await clientDb.skus.update(skuId, {
+          stock_quantity: nextTotal,
+          stock_invoice_quantity: nextInvoice,
+          stock_libre_quantity: nextLibre
+        });
       }
 
       if (localCustomer && (walletPaid > 0 || creditAmount > 0)) {
@@ -598,9 +682,9 @@ export class SyncManager {
       // Test/SSR fallback has no real transaction; restore the optimistic
       // rows so the caller never sees a queued sale plus a half-applied state.
       if (typeof indexedDB === 'undefined') {
-        for (const [skuId, quantity] of originalSkus) {
+        for (const [skuId, snapshot] of originalSkus) {
           try {
-            await clientDb.skus.update(skuId, { stock_quantity: quantity });
+            await clientDb.skus.update(skuId, snapshot);
           } catch {
             // Best-effort rollback only; the outbox write already failed.
           }
@@ -632,18 +716,31 @@ export class SyncManager {
    */
   public async recordCompletedSale(payload: OfflineSaleInput): Promise<void> {
     await this.runLocalTransaction(async () => {
-      const quantities = new Map<string, number>();
+      const originMode: 'LEGACY' | 'ENABLED' = payload.fiscal_origin_mode === 'ENABLED' ? 'ENABLED' : 'LEGACY';
+      const isFacture = String(payload.document_type || 'TICKET').toUpperCase() === 'FACTURE';
+      const quantities = new Map<string, { invoice: number; libre: number }>();
       for (const item of payload.items || []) {
         if (!item?.sku_id || item.is_quick_add) continue;
         const qty = Number(item.qty_base);
         const fallback = Number(item.quantity) * (Number(item.pack_multiplier) || 1);
-        quantities.set(item.sku_id, (quantities.get(item.sku_id) || 0) + (Number.isFinite(qty) && qty > 0 ? qty : fallback));
+        const qtyBase = Number.isFinite(qty) && qty > 0 ? qty : fallback;
+        const sku = await clientDb.skus.get(item.sku_id);
+        if (!sku || sku.track_stock !== 1) continue;
+        const allocation = isFacture
+          ? { invoice: qtyBase, libre: 0 }
+          : allocateLocalStockOrigin(sku, qtyBase, item.stock_origin === 'INVOICE' ? 'INVOICE' : 'NO_INVOICE', originMode);
+        const current = quantities.get(item.sku_id) || { invoice: 0, libre: 0 };
+        current.invoice = roundMoney(current.invoice + allocation.invoice);
+        current.libre = roundMoney(current.libre + allocation.libre);
+        quantities.set(item.sku_id, current);
       }
-      for (const [skuId, quantity] of quantities) {
+      for (const [skuId, allocation] of quantities) {
         const sku = await clientDb.skus.get(skuId);
         if (!sku || sku.track_stock !== 1) continue;
         await clientDb.skus.update(skuId, {
-          stock_quantity: roundMoney((Number(sku.stock_quantity) || 0) - quantity)
+          stock_quantity: roundMoney((Number(sku.stock_quantity) || 0) - allocation.invoice - allocation.libre),
+          stock_invoice_quantity: roundMoney((Number(sku.stock_invoice_quantity ?? sku.stock_quantity) || 0) - allocation.invoice),
+          stock_libre_quantity: roundMoney((Number(sku.stock_libre_quantity) || 0) - allocation.libre)
         });
       }
       const walletPaid = roundMoney(Number(payload.wallet_paid) || 0);
@@ -670,8 +767,16 @@ export class SyncManager {
         if (sku) {
           const qty = Number(item.qty_base);
           const fallback = Number(item.quantity) * (Number(item.pack_multiplier) || 1);
+          const qtyBase = Number.isFinite(qty) && qty > 0 ? qty : fallback;
+          const invoiceQty = Number(item.stock_invoice_qty_base);
+          const libreQty = Number(item.stock_libre_qty_base);
+          const hasSplit = item.stock_invoice_qty_base !== undefined || item.stock_libre_qty_base !== undefined;
+          const invoiceRestore = hasSplit ? (Number(invoiceQty) || 0) : qtyBase;
+          const libreRestore = hasSplit ? (Number(libreQty) || 0) : 0;
           await clientDb.skus.update(item.sku_id, {
-            stock_quantity: roundMoney((Number(sku.stock_quantity) || 0) + (Number.isFinite(qty) && qty > 0 ? qty : fallback))
+            stock_quantity: roundMoney((Number(sku.stock_quantity) || 0) + qtyBase),
+            stock_invoice_quantity: roundMoney((Number(sku.stock_invoice_quantity ?? sku.stock_quantity) || 0) + invoiceRestore),
+            stock_libre_quantity: roundMoney((Number(sku.stock_libre_quantity) || 0) + libreRestore)
           });
         }
       }

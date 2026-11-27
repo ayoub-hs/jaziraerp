@@ -25,6 +25,10 @@ describe('TND Money Utilities & 3-Decimal Precision', () => {
     expect(round3(0.1 + 0.2)).toBe(0.3);
     expect(round3(10.1234)).toBe(10.123);
     expect(round3(10.1236)).toBe(10.124);
+    // A computed half millime must round half-up, not down on a binary ulp:
+    // 1801.944 / 464 = 3.8835 exactly (see docs/testing/DEFECTS.md D-05).
+    expect(toMillimes(1801.944 / 464)).toBe(3884);
+    expect(round3(1801.944 / 464)).toBe(3.884);
   });
 
   it('adds and subtracts money amounts cleanly', () => {

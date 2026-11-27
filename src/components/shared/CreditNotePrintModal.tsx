@@ -126,6 +126,13 @@ export const CreditNotePrintModal: React.FC<CreditNotePrintModalProps> = ({
               <div className="space-y-0.5">
                 <h1 className="text-lg font-black uppercase tracking-wide">{note.shop_name}</h1>
                 {note.shop_address && <div>{note.shop_address}</div>}
+                {(note.shop_postal_code || note.shop_city) && (
+                  <div>
+                    {[note.shop_postal_code, note.shop_city, note.shop_country && note.shop_country !== 'TN' ? note.shop_country : '']
+                      .filter(Boolean)
+                      .join(' ')}
+                  </div>
+                )}
                 {note.shop_phone && <div>Tél : {note.shop_phone}</div>}
                 {note.shop_tax_id && <div>MF : {note.shop_tax_id}</div>}
               </div>
@@ -148,6 +155,13 @@ export const CreditNotePrintModal: React.FC<CreditNotePrintModalProps> = ({
                 <div className="font-bold uppercase underline mb-1">Client</div>
                 <div className="font-bold">{note.customer_name || 'Client passager'}</div>
                 {note.customer_address && <div>{note.customer_address}</div>}
+                {(note.customer_postal_code || note.customer_city) && (
+                  <div>
+                    {[note.customer_postal_code, note.customer_city, note.customer_country && note.customer_country !== 'TN' ? note.customer_country : '']
+                      .filter(Boolean)
+                      .join(' ')}
+                  </div>
+                )}
                 {note.customer_tax_id && <div>MF : {note.customer_tax_id}</div>}
               </div>
               <div>
@@ -191,6 +205,12 @@ export const CreditNotePrintModal: React.FC<CreditNotePrintModalProps> = ({
                     <td className="py-1 pr-4 text-right">Sous-total HT</td>
                     <td className="py-1 text-right font-mono">{formatMoney(note.subtotal_ht)}</td>
                   </tr>
+                  {Number(note.fodec_amount) > 0 && (
+                    <tr>
+                      <td className="py-1 pr-4 text-right">FODEC</td>
+                      <td className="py-1 text-right font-mono">{formatMoney(note.fodec_amount)}</td>
+                    </tr>
+                  )}
                   {taxLines.map((tax, index) => (
                     <tr key={`${tax.code || 'vat'}-${index}`}>
                       <td className="py-1 pr-4 text-right">TVA {tax.rate != null ? `(${tax.rate}%)` : ''}</td>
@@ -201,6 +221,12 @@ export const CreditNotePrintModal: React.FC<CreditNotePrintModalProps> = ({
                     <tr>
                       <td className="py-1 pr-4 text-right">TVA</td>
                       <td className="py-1 text-right font-mono">{formatMoney(note.tva_amount)}</td>
+                    </tr>
+                  )}
+                  {Number(note.vat_retention_reversed) > 0 && (
+                    <tr>
+                      <td className="py-1 pr-4 text-right">TVA retenue annulée</td>
+                      <td className="py-1 text-right font-mono">{formatMoney(note.vat_retention_reversed)}</td>
                     </tr>
                   )}
                   <tr className="border-t border-slate-800 font-black">

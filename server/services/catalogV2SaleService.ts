@@ -5,9 +5,10 @@ import { businessDateKey } from '../utils/businessDate.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { calculateContainersNeeded } from '../utils/container.js';
 import { round3 } from '../utils/money.js';
+import { assertDocumentNumber } from '../../shared/documentNumber.js';
 import { computeSaleTax } from './taxService.js';
 import { getSku } from './catalogV2Service.js';
-import { recordStockMove } from './stockLedgerService.js';
+import { recordStockMove, getSkuOriginStock } from './stockLedgerService.js';
 import { ensurePeriodOpen, FiscalPeriodError } from './fiscalPeriodService.js';
 import { writeAudit } from './auditLog.js';
 
@@ -24,7 +25,7 @@ export class CatalogV2SaleError extends Error {
 function acceptsClientReceipt(db: any, value: unknown, deviceId: unknown, date: string): string | null {
   if (typeof value !== 'string' || !value.trim()) return null;
   const normalized = value.trim().toUpperCase();
-  const match = /^REC-([A-Z0-9]{4,12})-(\d{8})-(\d{4,6})$/.exec(normalized);
+  const match = /^REC-([A-Z0-9]{4,10})-(\d{8})-(\d{4,6})$/.exec(normalized);
   if (!match) return null;
   if (deviceId && String(deviceId).toUpperCase() !== match[1]) return null;
   if (match[2] !== businessDateKey(new Date(date))) return null;
@@ -38,7 +39,9 @@ function receiptNumber(db: any, date: string): string {
   for (let i = 0; i < 50; i += 1) {
     const count: any = db.prepare('SELECT COUNT(*) AS c FROM sales WHERE receipt_number LIKE ?').get(`${prefix}%`);
     const value = `${prefix}${String(Number(count?.c || 0) + 1 + i).padStart(4, '0')}`;
-    if (!db.prepare('SELECT id FROM sales WHERE receipt_number = ?').get(value)) return value;
+    if (!db.prepare('SELECT id FROM sales WHERE receipt_number = ?').get(value)) {
+      return assertDocumentNumber(value, 'numéro de ticket');
+    }
   }
   throw new CatalogV2SaleError(500, 'Impossible de générer un numéro de ticket.');
 }
@@ -93,6 +96,7 @@ export interface CatalogV2SaleInput {
   receipt_number?: string;
   cashier_name?: string;
   actor_role?: 'ADMIN' | 'CASHIER';
+  document_type?: 'TICKET' | 'FACTURE';
 }
 
 interface SaleLine {
@@ -129,6 +133,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
   }
 
   const date = input.date || new Date().toISOString();
+  const documentType = String(input.document_type || 'TICKET').toUpperCase() === 'FACTURE' ? 'FACTURE' : 'TICKET';
   try {
     ensurePeriodOpen(db, date);
   } catch (err) {
@@ -253,19 +258,38 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
   const now = new Date().toISOString();
 
   const negativeStock: string[] = [];
+  if (documentType === 'FACTURE') {
+    for (const line of lines) {
+      if (Number(line.sku.track_stock) !== 1) continue;
+      if (line.sku.item_type === 'BUNDLE') {
+        throw new CatalogV2SaleError(409, 'Une vente facturée de pack n’est pas prise en charge.', 'BUNDLE_ORIGIN_UNSUPPORTED');
+      }
+      if (db.prepare('SELECT 1 FROM boms WHERE output_sku_id = ? AND active = 1 LIMIT 1').get(line.sku.id)) {
+        throw new CatalogV2SaleError(409, 'Une vente facturée d’un produit fabriqué n’est pas prise en charge.', 'BUNDLE_ORIGIN_UNSUPPORTED');
+      }
+      const available = getSkuOriginStock(db, line.sku.id, 'INVOICE');
+      if (available + 0.0005 < line.qtyBase) {
+        throw new CatalogV2SaleError(
+          409,
+          `Stock facturé insuffisant pour ${line.sku.code} : ${available.toFixed(3)} disponible(s), ${line.qtyBase.toFixed(3)} demandé(s).`,
+          'STOCK_FACTURE_INSUFFICIENT'
+        );
+      }
+    }
+  }
   const tx = db.transaction(() => {
     db.prepare(`
       INSERT INTO sales (
         id, receipt_number, session_id, date, customer_id,
-        subtotal_ht, tva_rate, tva_amount, total_ttc, total_discount,
+        subtotal_ht, tva_rate, tva_amount, fodec_amount, total_ttc, total_discount,
         cash_paid, card_paid, wallet_paid, check_paid, traite_paid, transfer_paid, credit_amount, change_given,
         check_number, check_bank, traite_number, traite_bank, traite_due_date,
         transfer_reference, transfer_bank,
-        cashier_name, status, synced_from_client_id, tax_breakdown_json, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?)
+        cashier_name, status, synced_from_client_id, tax_breakdown_json, document_type, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?)
     `).run(
       saleId, receipt, input.session_id || null, date, input.customer_id || null,
-      tax.subtotal_ht, tax.tva_rate, tax.tva_amount, tax.total_ttc, globalDiscount,
+      tax.subtotal_ht, tax.tva_rate, tax.tva_amount, tax.fodec_amount, tax.total_ttc, globalDiscount,
       appliedCash, card, wallet, check, traite, transfer, credit, change,
       input.check_number ? String(input.check_number).trim() : null,
       input.check_bank ? String(input.check_bank).trim() : null,
@@ -275,7 +299,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
       input.transfer_reference ? String(input.transfer_reference).trim() : null,
       input.transfer_bank ? String(input.transfer_bank).trim() : null,
       input.cashier_name || 'Caisse v2', input.client_request_id || null,
-      tax.tax_breakdown_json, now
+      tax.tax_breakdown_json, documentType, now
     );
 
     const insertItem = db.prepare(`
@@ -284,9 +308,10 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
         product_name_snapshot, size_label_snapshot, pack_label_snapshot, barcode_snapshot,
         sku_code_snapshot, variant_label_snapshot, pack_multiplier,
         quantity, qty_entered, qty_base, base_stock_deducted,
+        invoice_qty, libre_qty, invoiced_qty, invoice_qty_base, libre_qty_base,
         unit_price, catalog_unit_price, overridden, discount_amount,
-        line_total, tax_profile_id, discount_allocated, net_total, tax_total, tax_breakdown_json
-      ) VALUES (?, ?, ?, ?, 0, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        line_total, tax_profile_id, discount_allocated, net_total, tax_total, fodec_amount, tva_amount, tax_breakdown_json
+      ) VALUES (?, ?, ?, ?, 0, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const line of lines) {
@@ -297,9 +322,11 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
         (line.sku.barcodes || [])[0]?.barcode || null,
         line.sku.code, line.sku.variant_label,
         line.factor, line.quantity, line.quantity, line.qtyBase, line.qtyBase,
+        line.quantity, 0, documentType === 'FACTURE' ? line.quantity : 0, line.qtyBase, 0,
         line.unitPrice, line.unitPrice,
         line.overridden ? 1 : 0, line.discount, line.lineTotal, line.taxLine.tax_profile_id, line.taxLine.discount_allocated,
-        line.taxLine.net_total, line.taxLine.tax_total, line.taxLine.tax_breakdown_json
+        line.taxLine.net_total, line.taxLine.tax_total, line.taxLine.fodec_amount, line.taxLine.tva_amount,
+        line.taxLine.tax_breakdown_json
       );
 
       if (line.loanContainer) {
@@ -349,6 +376,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
             sourceType: 'SALE',
             sourceId: saleId,
             sourceLineId: itemId,
+            stockOrigin: 'INVOICE',
             idempotencyKey: `catalog-v2-sale:${saleId}:${component.component_sku_id}`,
             actor: input.cashier_name || null
           });
@@ -366,6 +394,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
           sourceLineId: itemId,
           skuUomId: line.uom.id,
           qtyEntered: -line.quantity,
+          stockOrigin: 'INVOICE',
           idempotencyKey: `catalog-v2-sale:${saleId}:${itemId}`,
           actor: input.cashier_name || null
         });

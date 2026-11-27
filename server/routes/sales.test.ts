@@ -964,7 +964,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
     expect(count.count).toBe(0);
   });
 
-  it('refuse une vente dont le profil contient une taxe non-TVA au lieu de deviner', async () => {
+  it('accepte une vente FODEC + TVA et fige la ventilation', async () => {
     const db = getDb();
     const now = new Date().toISOString();
     db.prepare(`
@@ -974,7 +974,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         legal_reference, verification_status, verified_by, verified_at,
         effective_from, effective_to, active, notes, created_at, updated_at
       ) VALUES ('tax-comp-fodec-sale-test', 'FODEC_SALE_TEST', 'FODEC vente test', 'FODEC', 'PERCENT', 1,
-        NULL, 'LINE_NET', 0, 1, 0, 'SALE', 'Test', 'DRAFT', NULL, NULL,
+        NULL, 'LINE_NET', 1, 1, 0, 'SALE', 'Test', 'DRAFT', NULL, NULL,
         NULL, NULL, 1, NULL, ?, ?)
     `).run(now, now);
     db.prepare(`
@@ -985,7 +985,57 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       INSERT INTO tax_profile_components (profile_id, component_id, sort_order)
       VALUES ('tax-profile-fodec-sale-test', 'tax-comp-fodec-sale-test', 10)
     `).run();
+    db.prepare(`
+      INSERT INTO tax_profile_components (profile_id, component_id, sort_order)
+      VALUES ('tax-profile-fodec-sale-test', 'tax-component-tva-19', 20)
+    `).run();
     db.prepare("UPDATE skus SET tax_profile_id = 'tax-profile-fodec-sale-test' WHERE id = 'prod-clean-1l'").run();
+
+    // 3.000 TTC = 2.496 HT + 0.025 FODEC (1 % of HT) + 0.479 TVA (19 % of
+    // HT + FODEC). The line and the sale must freeze this breakdown.
+    const res = await request(app)
+      .post('/api/sales')
+      .send({
+        session_id: 'ses-01',
+        items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
+        cash_paid: 3.000,
+        cash_tendered: 3.000
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.fodec_amount).toBe(0.025);
+    expect(res.body.tva_amount).toBe(0.479);
+    expect(res.body.subtotal_ht).toBe(2.496);
+    expect(res.body.total_ttc).toBe(3.000);
+    expect(res.body.subtotal_ht + res.body.fodec_amount + res.body.tva_amount).toBe(3.000);
+    const item: any = db.prepare('SELECT fodec_amount, tva_amount, tax_breakdown_json FROM sale_items WHERE sale_id = ?').get(res.body.id);
+    expect(item.fodec_amount).toBe(0.025);
+    expect(item.tva_amount).toBe(0.479);
+    expect(JSON.parse(item.tax_breakdown_json).map((row: any) => row.kind)).toEqual(['FODEC', 'VAT']);
+  });
+
+  it('refuse une vente dont le profil contient une taxe hors TVA/FODEC', async () => {
+    const db = getDb();
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO tax_components (
+        id, code, label, kind, calc_type, rate, fixed_amount, base,
+        price_includes, in_vat_base, recoverable, applies_to,
+        legal_reference, verification_status, verified_by, verified_at,
+        effective_from, effective_to, active, notes, created_at, updated_at
+      ) VALUES ('tax-comp-excise-sale-test', 'EXCISE_SALE_TEST', 'Excise vente test', 'EXCISE', 'PERCENT', 1,
+        NULL, 'LINE_NET', 1, 1, 0, 'SALE', 'Test', 'DRAFT', NULL, NULL,
+        NULL, NULL, 1, NULL, ?, ?)
+    `).run(now, now);
+    db.prepare(`
+      INSERT INTO tax_profiles (id, code, label, applies_to, active, notes, created_at, updated_at)
+      VALUES ('tax-profile-excise-sale-test', 'SALE_EXCISE_TEST', 'Ventes excise test', 'SALE', 1, NULL, ?, ?)
+    `).run(now, now);
+    db.prepare(`
+      INSERT INTO tax_profile_components (profile_id, component_id, sort_order)
+      VALUES ('tax-profile-excise-sale-test', 'tax-comp-excise-sale-test', 10)
+    `).run();
+    db.prepare("UPDATE skus SET tax_profile_id = 'tax-profile-excise-sale-test' WHERE id = 'prod-clean-1l'").run();
 
     const res = await request(app)
       .post('/api/sales')
@@ -997,7 +1047,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       });
 
     expect(res.status).toBe(422);
-    expect(res.body.error).toMatch(/autres que la TVA/i);
+    expect(res.body.error).toMatch(/TVA et le FODEC/i);
     const count: any = db.prepare('SELECT COUNT(*) as count FROM sales').get();
     expect(count.count).toBe(0);
   });
@@ -1123,6 +1173,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .post('/api/sales')
       .send({
         session_id: 'ses-01',
+        document_type: 'FACTURE',
         items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
         cash_paid: 3.000,
         cash_tendered: 3.000
@@ -1142,6 +1193,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       .post('/api/sales')
       .send({
         session_id: 'ses-01',
+        document_type: 'FACTURE',
         items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
         cash_paid: 3.000,
         cash_tendered: 3.000

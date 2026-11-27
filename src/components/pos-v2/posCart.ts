@@ -52,7 +52,7 @@ export function createCartLine(
   sku: PosSku,
   uom: PosUom,
   customer: PosCustomer | null,
-  options: { quantity?: number; loanContainer?: boolean; idPrefix?: string } = {}
+  options: { quantity?: number; loanContainer?: boolean; idPrefix?: string; stockOrigin?: 'INVOICE' | 'NO_INVOICE' } = {}
 ): SkuCartLine {
   const quantity = Math.max(0, Number(options.quantity ?? 1) || 0);
   const priced = resolveLinePrice(sku, uom, customer);
@@ -68,7 +68,8 @@ export function createCartLine(
     discount_amount: 0,
     overridden: false,
     loan_container: Boolean(options.loanContainer && customer && sku.container_type_id),
-    container_type_id: sku.container_type_id || null
+    container_type_id: sku.container_type_id || null,
+    stock_origin: options.stockOrigin || 'NO_INVOICE'
   };
 }
 
@@ -76,7 +77,8 @@ export function addSkuToCart(
   cart: SkuCartLine[],
   sku: PosSku,
   uom: PosUom,
-  customer: PosCustomer | null
+  customer: PosCustomer | null,
+  options: { stockOrigin?: 'INVOICE' | 'NO_INVOICE' } = {}
 ): SkuCartLine[] {
   const existing = cart.find(line =>
     !line.is_quick_add
@@ -84,13 +86,17 @@ export function addSkuToCart(
     && line.uom.id === uom.id
     && !line.overridden
     && line.discount_amount === 0
+    && (line.stock_origin || 'NO_INVOICE') === (options.stockOrigin || line.stock_origin || 'NO_INVOICE')
   );
   if (existing) {
     return cart.map(line => line === existing
       ? { ...line, quantity: line.quantity + 1, qty_base: qtyBaseFor(line.uom, line.quantity + 1) }
       : line);
   }
-  return [...cart, createCartLine(sku, uom, customer, { loanContainer: Boolean(customer) })];
+  return [...cart, createCartLine(sku, uom, customer, {
+    loanContainer: Boolean(customer),
+    stockOrigin: options.stockOrigin
+  })];
 }
 
 export function addQuickAddLine(

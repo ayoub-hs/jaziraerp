@@ -4,6 +4,7 @@ import { round3 } from '../utils/money.js';
 import {
   allocateDiscount,
   computeLineTax,
+  computeSaleLineTax,
   TaxCalculationError,
   type TaxComponentLike,
   type TaxLineComponentResult
@@ -274,12 +275,15 @@ export interface SaleTaxLineResult extends SaleTaxLineInput {
   discount_allocated: number;
   net_total: number;
   tax_total: number;
+  fodec_amount: number;
+  tva_amount: number;
   tax_breakdown_json: string;
 }
 
 export interface SaleTaxSummary {
   lines: SaleTaxLineResult[];
   subtotal_ht: number;
+  fodec_amount: number;
   tva_amount: number;
   total_ttc: number;
   tva_rate: number;
@@ -311,31 +315,30 @@ function saleComponentsForProfile(
   }
 
   const active = profile.components.filter(component => isEffectiveOn(component, date));
-  const nonVat = active.filter(component => component.kind !== 'VAT');
-  if (nonVat.length > 0) {
+  const other = active.find(component => component.kind !== 'VAT' && component.kind !== 'FODEC');
+  if (other) {
     throw new TaxCalculationError(
       422,
-      `Les taxes autres que la TVA ne sont pas encore activées à la caisse (${nonVat
-        .map(component => component.code)
-        .join(', ')}). Configurez uniquement des composants TVA pour les profils de vente.`
+      `Les taxes ${other.kind} ne sont pas encore activées à la caisse (${other.code}). ` +
+      'Seuls la TVA et le FODEC sont pris en charge sur une vente.'
     );
   }
 
   const vat = active.filter(component => component.kind === 'VAT');
+  const fodec = active.filter(component => component.kind === 'FODEC');
   if (vat.length > 1) {
     throw new TaxCalculationError(
       422,
       'Un profil de vente ne peut contenir qu’un seul taux de TVA par ligne pour le moment.'
     );
   }
+  if (fodec.length > 1) {
+    throw new TaxCalculationError(422, 'Un profil de vente ne peut contenir qu’un seul FODEC par ligne.');
+  }
 
-  if (vat.length === 1) {
-    const component = vat[0];
+  for (const component of vat) {
     if (component.calc_type !== 'PERCENT') {
-      throw new TaxCalculationError(
-        422,
-        `La TVA ${component.code} doit être un pourcentage, pas un montant fixe.`
-      );
+      throw new TaxCalculationError(422, `La TVA ${component.code} doit être un pourcentage, pas un montant fixe.`);
     }
     if (component.price_includes !== 1 || component.base !== 'LINE_GROSS') {
       throw new TaxCalculationError(
@@ -344,8 +347,19 @@ function saleComponentsForProfile(
       );
     }
   }
+  for (const component of fodec) {
+    if (component.calc_type !== 'PERCENT') {
+      throw new TaxCalculationError(422, `Le FODEC ${component.code} doit être un pourcentage.`);
+    }
+    if (component.price_includes !== 1 || component.base !== 'LINE_NET') {
+      throw new TaxCalculationError(
+        422,
+        `Le FODEC ${component.code} doit être inclus dans le prix TTC avec la base LINE_NET.`
+      );
+    }
+  }
 
-  return { components: vat, profileCode: profile.code };
+  return { components: active, profileCode: profile.code };
 }
 
 /**
@@ -374,19 +388,25 @@ export function computeSaleTax(
     const discountedTotal = round3(totals[index] - discounts[index]);
     const resolved = resolveSaleTaxProfile(db, item.product_id || null, item.tax_profile_id || null);
     const { components, profileCode } = saleComponentsForProfile(resolved.profile, date);
-    const line = computeLineTax(discountedTotal, components, date);
+    const line = computeSaleLineTax(discountedTotal, components, date);
 
     for (const component of line.components) {
       const key = `${component.kind}|${component.rate ?? 'fixed'}`;
+      // Code TVA art. 6-I: the VAT base is the price plus every tax and fee
+      // except VAT itself, so FODEC is part of the VAT base. The FODEC
+      // component keeps the HT base.
+      const componentBase = component.kind === 'VAT'
+        ? round3(line.net + line.fodec_amount)
+        : round3(line.net);
       const existing = aggregate.get(key);
       if (existing) {
         existing.amount = round3(existing.amount + component.amount);
-        existing.base = round3(existing.base + (line.net));
+        existing.base = round3(existing.base + componentBase);
       } else {
         aggregate.set(key, {
           ...component,
           amount: round3(component.amount),
-          base: round3(line.net)
+          base: componentBase
         });
       }
     }
@@ -398,6 +418,8 @@ export function computeSaleTax(
       discount_allocated: discounts[index],
       net_total: discountedTotal,
       tax_total: line.tax_total,
+      fodec_amount: line.fodec_amount,
+      tva_amount: line.tva_amount,
       tax_breakdown_json: JSON.stringify(line.components)
     });
   }
@@ -408,9 +430,10 @@ export function computeSaleTax(
     base: round3(component.base)
   }));
   const subtotalHt = round3(
-    lines.reduce((sum, line) => sum + (line.net_total - line.tax_total), 0)
+    lines.reduce((sum, line) => sum + (line.net_total - line.fodec_amount - line.tva_amount), 0)
   );
-  const tvaAmount = round3(lines.reduce((sum, line) => sum + line.tax_total, 0));
+  const fodecAmount = round3(lines.reduce((sum, line) => sum + line.fodec_amount, 0));
+  const tvaAmount = round3(lines.reduce((sum, line) => sum + line.tva_amount, 0));
   const totalTtc = round3(lines.reduce((sum, line) => sum + line.net_total, 0));
 
   const expectedTotal = Math.max(
@@ -422,14 +445,22 @@ export function computeSaleTax(
       `Incohérence de ventilation TVA: total ${totalTtc.toFixed(3)} DT, attendu ${expectedTotal.toFixed(3)} DT.`
     );
   }
+  if (Math.abs(round3(subtotalHt + fodecAmount + tvaAmount) - totalTtc) > 0.001) {
+    throw new Error(
+      `Incohérence de ventilation HT/FODEC/TVA: ${subtotalHt.toFixed(3)} + ${fodecAmount.toFixed(3)} + ${tvaAmount.toFixed(3)} != ${totalTtc.toFixed(3)} DT.`
+    );
+  }
 
-  const rates = [...new Set(taxBreakdown.map(component => component.rate))];
+  const rates = [...new Set(
+    taxBreakdown.filter(component => component.kind === 'VAT').map(component => component.rate)
+  )];
   const tvaRate =
     rates.length === 1 && rates[0] !== null ? Number(rates[0]) / 100 : 0;
 
   return {
     lines,
     subtotal_ht: subtotalHt,
+    fodec_amount: fodecAmount,
     tva_amount: tvaAmount,
     total_ttc: totalTtc,
     tva_rate: tvaRate,
@@ -602,14 +633,31 @@ export function computePurchaseTax(
     }
 
     const percent = lineProfile?.percent || [];
-    const componentById = new Map(percent.map(component => [component.id, component]));
-    const line = computeLineTax(item.line_total, percent, date);
+    // VAT is computed last because its base is HT + the taxes that enter the
+    // VAT base (FODEC, excise). A profile stored in the wrong sort order must
+    // not silently compute VAT on HT alone.
+    const orderedPercent = [
+      ...percent.filter(component => component.kind !== 'VAT' && component.in_vat_base === 1),
+      ...percent.filter(component => component.kind !== 'VAT' && component.in_vat_base !== 1),
+      ...percent.filter(component => component.kind === 'VAT')
+    ];
+    const componentById = new Map(orderedPercent.map(component => [component.id, component]));
+    const line = computeLineTax(item.line_total, orderedPercent, date);
     let tvaAmount = 0;
     let nonRecoverable = 0;
+    let runningBase = line.net;
+    const componentBases = new Map<string, number>();
 
     for (const component of line.components) {
       const source = componentById.get(component.component_id);
-      const recoverable = source?.recoverable === 0 ? 0 : 1;
+      // Only VAT is deductible. FODEC, excise and the timbre remain costs even
+      // if a legacy component row says they are recoverable.
+      const recoverable = component.kind === 'VAT' && source?.recoverable !== 0 ? 1 : 0;
+      const componentBase = runningBase;
+      componentBases.set(component.component_id, componentBase);
+      if (source?.in_vat_base === 1) {
+        runningBase = round3(runningBase + component.amount);
+      }
       if (component.kind === 'VAT') tvaAmount = round3(tvaAmount + component.amount);
       if (recoverable === 0) {
         nonRecoverable = round3(nonRecoverable + component.amount);
@@ -619,12 +667,12 @@ export function computePurchaseTax(
       const existing = aggregate.get(key);
       if (existing) {
         existing.amount = round3(existing.amount + component.amount);
-        existing.base = round3(existing.base + line.net);
+        existing.base = round3(existing.base + componentBase);
       } else {
         aggregate.set(key, {
           ...component,
           amount: round3(component.amount),
-          base: round3(line.net),
+          base: componentBase,
           recoverable
         });
       }
@@ -643,7 +691,7 @@ export function computePurchaseTax(
       tax_breakdown_json: JSON.stringify(
         line.components.map(component => ({
           ...component,
-          base: round3(line.net)
+          base: componentBases.get(component.component_id) ?? line.net
         }))
       )
     });
@@ -657,6 +705,9 @@ export function computePurchaseTax(
   for (const component of documentFixed) {
     const amount = round3(Number(component.fixed_amount) || 0);
     const key = `${component.kind}|fixed|${component.id}`;
+    // A document duty (timbre) is never deductible, even if the component row
+    // was saved with the recoverable flag on.
+    const recoverable = component.kind === 'VAT' && component.recoverable !== 0 ? 1 : 0;
     aggregate.set(key, {
       component_id: component.id,
       code: component.code,
@@ -665,7 +716,7 @@ export function computePurchaseTax(
       rate: null,
       amount,
       base: subtotalHt,
-      recoverable: component.recoverable === 0 ? 0 : 1
+      recoverable
     });
   }
 

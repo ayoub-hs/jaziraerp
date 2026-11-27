@@ -32,6 +32,8 @@ export interface PosSku {
   wholesale_price: number;
   cost_reference?: number;
   stock_quantity: number;
+  stock_invoice_quantity?: number;
+  stock_libre_quantity?: number;
   min_stock: number;
   stock_policy: 'ALLOW_NEGATIVE' | 'BLOCK';
   is_sellable: number;
@@ -103,6 +105,8 @@ export interface SkuCartLine {
   container_type_id: string | null;
   is_quick_add?: boolean;
   quick_add_name?: string | null;
+  /** Preferred fiscal pool for a vente comptoir line. */
+  stock_origin?: 'INVOICE' | 'NO_INVOICE';
 }
 
 export type PosTaxComponent = TaxComponentLike;
@@ -126,6 +130,10 @@ export interface PosTotals {
   tvaRate: number;
   tvaAmount: number;
   totalTTC: number;
+  timbreAmount?: number;
+  totalDue?: number;
+  vatRetentionAmount?: number;
+  amountToCollect?: number;
   rawTotalTTC: number;
   totalDiscount: number;
   itemCount: number;
@@ -179,6 +187,12 @@ export interface PosCompletedSale {
   sale_id?: string;
   receipt_number: string;
   total_ttc: number;
+  document_type?: 'TICKET' | 'FACTURE';
+  fodec_amount?: number;
+  timbre_amount?: number;
+  total_due?: number;
+  vat_retention_paid?: number;
+  amount_to_collect?: number;
   change_given: number;
   subtotal_ht?: number;
   tva_amount?: number;
@@ -299,6 +313,8 @@ export function cachedSkuToPos(sku: LocalSku): PosSku {
     retail_price: Number(sku.retail_price) || 0,
     wholesale_price: Number(sku.wholesale_price) || 0,
     stock_quantity: Number(sku.stock_quantity) || 0,
+    stock_invoice_quantity: Number((sku as any).stock_invoice_quantity) || 0,
+    stock_libre_quantity: Number((sku as any).stock_libre_quantity) || 0,
     min_stock: Number(sku.min_stock) || 0,
     stock_policy: sku.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE',
     is_sellable: Number(sku.is_sellable) === 0 ? 0 : 1,

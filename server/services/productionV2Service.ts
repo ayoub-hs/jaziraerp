@@ -97,7 +97,11 @@ export function produce(db: any = getDb(), input: { bom_id: string; qty_planned:
       const level: any = db.prepare('SELECT COALESCE(SUM(qty),0) AS qty, COALESCE(SUM(value),0) AS value FROM stock_levels WHERE sku_id = ?').get(line.component_sku_id);
       const available = Number(level?.qty) || 0;
       const avg = available > 0 ? (Number(level?.value) || 0) / available : 0;
-      totalInputCost = round3(totalInputCost + qty * avg);
+      // The ledger values an outbound move at the rounded average it stores;
+      // production must use that same millime-precision cost, otherwise the
+      // finished-goods value silently drifts away from the consumed value.
+      const ledgerAvg = round3(avg);
+      totalInputCost = round3(totalInputCost + qty * ledgerAvg);
       recordStockMove(db, {
         skuId: line.component_sku_id,
         qtyBase: -qty,

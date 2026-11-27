@@ -11,6 +11,7 @@ import { seedSku } from '../../tests/fixtures/catalogV2.js';
 async function seedSale(sessionId = 'ses-report'): Promise<any> {
   const res = await request(app).post('/api/sales').send({
     session_id: sessionId,
+    document_type: 'FACTURE',
     items: [{ sku_id: 'prod-report', quantity: 1, unit_price: 10 }],
     cash_paid: 10,
     cash_tendered: 10

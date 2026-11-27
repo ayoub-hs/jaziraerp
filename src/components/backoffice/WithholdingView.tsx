@@ -1713,12 +1713,13 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
                     className="w-full p-2 border border-surface-container-highest/60 rounded-xl font-bold bg-surface-container-high text-on-surface focus:outline-none"
                   >
                     <option value={0}>0% — Fournisseur exonéré (RS7_000006)</option>
-                    <option value={0.5}>0.5% — IS 10% ou déduction 2/3 (RS7_000003)</option>
-                    <option value={1}>1% — IS 15% (RS7_000002)</option>
-                    <option value={1.5}>1.5% — IS autre que 15% et 10% (RS7_000001)</option>
-                    <option value={5.0}>5.0% — Honoraires & Commissions (Non soumis TVA)</option>
-                    <option value={10.0}>10.0% — Loyers commerciaux & résidents</option>
-                    <option value={15.0}>15.0% — Honoraires professions libérales</option>
+                    <option value={0.5}>0.5% — IS 10 % ou déduction des 2/3 (RS7_000003)</option>
+                    <option value={1}>1% — IS 20 % (RS7_000002)</option>
+                    <option value={1.5}>1.5% — Taux général (RS7_000001)</option>
+                    <option value={3}>3% — Honoraires versés à une société IS ou régime réel (art. 52-I-a)</option>
+                    <option value={5}>5% — Loyers d’hôtels / artistes (art. 52-I-a)</option>
+                    <option value={10}>10% — Honoraires, commissions, courtages, loyers (art. 52-I-a)</option>
+                    <option value={15}>15% — Non-résidents / plus-values immobilières (art. 52-I-b et b bis)</option>
                   </select>
                 </div>
               </div>

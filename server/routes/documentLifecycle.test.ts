@@ -32,6 +32,7 @@ function seedSaleFixture(): { saleId: string; saleItemId: string } {
 async function createSale(): Promise<{ sale: any; saleItemId: string }> {
   const saleRes = await request(app).post('/api/sales').send({
     session_id: 'ses-doc',
+    document_type: 'FACTURE',
     items: [{ sku_id: 'prod-doc', quantity: 2, unit_price: 10 }],
     cash_paid: 20,
     cash_tendered: 20

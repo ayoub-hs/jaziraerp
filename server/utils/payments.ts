@@ -12,6 +12,8 @@ export interface SalePaymentInput {
   credit_amount?: number | null;
   traite_paid?: number | null;
   transfer_paid?: number | null;
+  /** VAT withheld by a public entity (Code TVA art. 19 bis); a non-cash tender. */
+  vat_retention_paid?: number | null;
 }
 
 export interface SalePaymentResult {
@@ -25,6 +27,7 @@ export interface SalePaymentResult {
   credit_amount: number;
   traite_paid: number;
   transfer_paid: number;
+  vat_retention_paid: number;
   change_given: number;
 }
 
@@ -59,6 +62,7 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     credit_amount: 0,
     traite_paid: 0,
     transfer_paid: 0,
+    vat_retention_paid: 0,
     change_given: 0
   });
 
@@ -82,6 +86,8 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
   if (!traiteRes.ok) return fail(traiteRes.error!);
   const transferRes = toFiniteNumber(input.transfer_paid ?? 0, 'transfer_paid');
   if (!transferRes.ok) return fail(transferRes.error!);
+  const retentionRes = toFiniteNumber(input.vat_retention_paid ?? 0, 'vat_retention_paid');
+  if (!retentionRes.ok) return fail(retentionRes.error!);
 
   // Absent cash_tendered means exact tender (back-compat with exact-pay payloads).
   const tenderedRaw: unknown = input.cash_tendered;
@@ -103,6 +109,7 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
   const creditAmount = round3(creditRes.value);
   const traitePaid = round3(traiteRes.value);
   const transferPaid = round3(transferRes.value);
+  const vatRetentionPaid = round3(retentionRes.value);
   const cashTendered = round3(tenderedRes.value);
 
   for (const [name, amount] of [
@@ -116,7 +123,8 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     ['wallet_paid', walletPaid],
     ['credit_amount', creditAmount],
     ['traite_paid', traitePaid],
-    ['transfer_paid', transferPaid]
+    ['transfer_paid', transferPaid],
+    ['vat_retention_paid', vatRetentionPaid]
   ] as const) {
     if (amount < 0) return fail(`${name} must be non-negative`);
   }
@@ -125,10 +133,10 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     return fail(`total_discount (${totalDiscount} DT) cannot exceed subtotal (${subtotal} DT)`);
   }
 
-  const paidSum = round3(cashPaid + checkPaid + cardPaid + walletPaid + creditAmount + traitePaid + transferPaid);
+  const paidSum = round3(cashPaid + checkPaid + cardPaid + walletPaid + creditAmount + traitePaid + transferPaid + vatRetentionPaid);
   if (Math.abs(paidSum - total) > 0.0005) {
     return fail(
-      `Payment total (${paidSum} DT) does not equal sale total (${total} DT). Cash: ${cashPaid}, Chèque: ${checkPaid}, Carte: ${cardPaid}, Wallet: ${walletPaid}, Credit: ${creditAmount}, Traite: ${traitePaid}, Virement: ${transferPaid}`
+      `Payment total (${paidSum} DT) does not equal sale total (${total} DT). Cash: ${cashPaid}, Chèque: ${checkPaid}, Carte: ${cardPaid}, Wallet: ${walletPaid}, Credit: ${creditAmount}, Traite: ${traitePaid}, Virement: ${transferPaid}, TVA retenue: ${vatRetentionPaid}`
     );
   }
 
@@ -151,6 +159,7 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     credit_amount: creditAmount,
     traite_paid: traitePaid,
     transfer_paid: transferPaid,
+    vat_retention_paid: vatRetentionPaid,
     change_given: round3(cashTendered - cashPaid)
   };
 }

@@ -2,6 +2,8 @@ import crypto from 'crypto';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 import { isUniqueViolation } from '../db/index.js';
 import { round3, addMoney, multiplyMoney } from '../utils/money.js';
+import { computeSaleTimbre, type SaleDocumentType, type SaleTimbreMode } from '../../shared/tax.js';
+import { assertDocumentNumber } from '../../shared/documentNumber.js';
 import { computeSaleTax, TaxCalculationError, type SaleTaxSummary } from './taxService.js';
 import { allocateDiscount } from '../../shared/tax.js';
 import { ensurePeriodOpen, FiscalPeriodError } from './fiscalPeriodService.js';
@@ -11,7 +13,7 @@ import { validateSalePayment } from '../utils/payments.js';
 import { disabledPaymentMethodError } from './paymentSettingsService.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { completeRequest } from './idempotencyService.js';
-import { getSkuStock, recordStockMove } from './stockLedgerService.js';
+import { getSkuStock, getSkuOriginStock, recordStockMove } from './stockLedgerService.js';
 import { resolvePrice } from '../../shared/pricing.js';
 import { writeAudit } from './auditLog.js';
 import type { NegativeStockItem, StockPolicy } from '../../shared/stock.js';
@@ -41,6 +43,10 @@ interface ShopDocumentSnapshot {
   shop_name: string;
   shop_subtitle: string;
   shop_address: string;
+  shop_city: string;
+  shop_postal_code: string;
+  shop_country: string;
+  shop_rib: string;
   shop_phone: string;
   shop_tax_id: string;
   receipt_legal_mentions: string;
@@ -52,11 +58,15 @@ interface ShopDocumentSnapshot {
  * Copies the shop identity and legal mentions onto the sale at issuance so a
  * later settings change cannot rewrite a reprinted ticket, invoice or BL.
  */
-function getShopDocumentSnapshot(db: any, nameOverride?: string | null): ShopDocumentSnapshot {
+export function getShopDocumentSnapshot(db: any, nameOverride?: string | null): ShopDocumentSnapshot {
   const keys = [
     'shop_name',
     'shop_subtitle',
     'shop_address',
+    'shop_city',
+    'shop_postal_code',
+    'shop_country',
+    'shop_rib',
     'shop_phone',
     'tax_id',
     'receipt_legal_mentions',
@@ -74,6 +84,10 @@ function getShopDocumentSnapshot(db: any, nameOverride?: string | null): ShopDoc
     shop_name: String(nameOverride || values.get('shop_name') || DEFAULT_SHOP_NAME),
     shop_subtitle: values.get('shop_subtitle') || '',
     shop_address: values.get('shop_address') || '',
+    shop_city: values.get('shop_city') || '',
+    shop_postal_code: values.get('shop_postal_code') || '',
+    shop_country: values.get('shop_country') || 'TN',
+    shop_rib: values.get('shop_rib') || '',
     shop_phone: values.get('shop_phone') || '',
     shop_tax_id: values.get('tax_id') || '',
     receipt_legal_mentions: values.get('receipt_legal_mentions') || '',
@@ -85,7 +99,7 @@ function getShopDocumentSnapshot(db: any, nameOverride?: string | null): ShopDoc
 export function normalizeDeviceId(value: unknown): string | null {
   if (value === undefined || value === null || value === '') return null;
   const normalized = String(value).trim().toUpperCase();
-  return /^[A-Z0-9]{4,12}$/.test(normalized) ? normalized : null;
+  return /^[A-Z0-9]{4,10}$/.test(normalized) ? normalized : null;
 }
 
 /**
@@ -102,7 +116,7 @@ export function generateReceiptNumber(db: any, deviceId?: string | null): string
     WHERE receipt_number LIKE ?
   `).get(prefix.length + 1, `${prefix}%`);
   const seq = ((Number(maxRow?.max_seq) || 0) + 1).toString().padStart(4, '0');
-  return `${prefix}${seq}`;
+  return assertDocumentNumber(`${prefix}${seq}`, 'numéro de ticket');
 }
 
 export function generateTicketNumber(db: any): string {
@@ -114,7 +128,7 @@ export function generateTicketNumber(db: any): string {
     WHERE ticket_number LIKE ?
   `).get(prefix.length + 1, `${prefix}%`);
   const seq = ((Number(maxRow?.max_seq) || 0) + 1).toString().padStart(4, '0');
-  return `${prefix}${seq}`;
+  return assertDocumentNumber(`${prefix}${seq}`, 'numéro de ticket de dette');
 }
 
 export interface CreateSaleItemInput {
@@ -130,16 +144,20 @@ export interface CreateSaleItemInput {
   discount_amount?: number | string;
   loan_container?: boolean;
   container_type_id?: string | null;
-  /** Frozen identity captured by the POS before an offline sale. */
+  /** Documents snapshot fields ... */
   product_name_snapshot?: string | null;
   size_label_snapshot?: string | null;
   pack_label_snapshot?: string | null;
   barcode_snapshot?: string | null;
+  /** Fiscal stock origin for a vente comptoir line: INVOICE, NO_INVOICE or AUTO. */
+  stock_origin?: 'INVOICE' | 'NO_INVOICE' | 'AUTO' | string | null;
 }
 
 export interface SaleTaxSnapshotLine {
   net_total: number;
   tax_total: number;
+  fodec_amount?: number;
+  tva_amount?: number;
   tax_profile_id?: string | null;
   tax_profile_code?: string | null;
   tax_breakdown?: Array<{
@@ -154,6 +172,7 @@ export interface SaleTaxSnapshotLine {
 
 export interface SaleTaxSnapshot {
   subtotal_ht: number;
+  fodec_amount?: number;
   tva_amount: number;
   total_ttc: number;
   tax_breakdown?: unknown[];
@@ -184,6 +203,13 @@ export interface CreateSaleInput {
   transfer_bank?: string | null;
   cashier_id?: string | null;
   cashier_name?: string | null;
+  /** Document actually issued: a facture carries the 1.000 DT timbre, a ticket does not. */
+  document_type?: SaleDocumentType | string | null;
+  /** Export sale: timbre exempt (Code timbre art. 118-29). */
+  is_export?: number | boolean | string | null;
+  export_reference?: string | null;
+  /** 25 % VAT retention for public entities: AUTO, FORCE or NONE. */
+  vat_retention_override?: 'AUTO' | 'FORCE' | 'NONE' | string | null;
   /** Optional online idempotency claim, already inserted by the HTTP route. */
   request_id?: string | null;
   /** Offline queue identity, persisted on the sale for replay detection. */
@@ -199,12 +225,20 @@ export interface CreateSaleInput {
     name?: string | null;
     tax_id?: string | null;
     address?: string | null;
+    city?: string | null;
+    postal_code?: string | null;
+    country?: string | null;
+    public_entity?: number | null;
     phone?: string | null;
   } | null;
   shop_snapshot?: {
     shop_name?: string | null;
     shop_subtitle?: string | null;
     shop_address?: string | null;
+    shop_city?: string | null;
+    shop_postal_code?: string | null;
+    shop_country?: string | null;
+    shop_rib?: string | null;
     shop_phone?: string | null;
     shop_tax_id?: string | null;
     receipt_legal_mentions?: string | null;
@@ -242,9 +276,19 @@ export interface CreateSaleResult {
   date: string;
   customer_id: string | null;
   subtotal_ht: number;
+  fodec_amount: number;
   tva_rate: number;
   tva_amount: number;
+  timbre_amount: number;
+  document_type: SaleDocumentType;
+  is_export: number;
+  export_reference: string | null;
+  vat_retention_paid: number;
+  vat_retention_base: number;
+  vat_retention_rate: number;
+  amount_to_collect: number;
   total_ttc: number;
+  total_due: number;
   tax_breakdown: Array<{
     component_id: string;
     code: string;
@@ -311,6 +355,7 @@ function buildTaxSummaryFromSnapshot(
   const discounts = allocateDiscount(lineTotals, globalDiscount);
   const aggregate = new Map<string, any>();
   let subtotalHt = 0;
+  let fodecAmount = 0;
   let tvaAmount = 0;
   let totalTtc = 0;
 
@@ -337,34 +382,53 @@ function buildTaxSummaryFromSnapshot(
         }))
       : [];
     if (components.length === 0 && taxTotal > 0.0001) {
-      invalid(`ligne ${index + 1}: ventilation TVA absente.`);
+      invalid(`ligne ${index + 1}: ventilation TVA/FODEC absente.`);
     }
-    if (components.some(component => component.kind !== 'VAT')) {
-      invalid(`ligne ${index + 1}: seules les composantes TVA sont autorisées à la caisse.`);
+    if (components.some(component => component.kind !== 'VAT' && component.kind !== 'FODEC')) {
+      invalid(`ligne ${index + 1}: seules les composantes TVA et FODEC sont autorisées à la caisse.`);
     }
     const componentTotal = round3(components.reduce((sum, component) => sum + component.amount, 0));
     if (Math.abs(componentTotal - taxTotal) > 0.001) {
-      invalid(`ligne ${index + 1}: la somme des composantes TVA ne correspond pas à la taxe.`);
+      invalid(`ligne ${index + 1}: la somme des composantes TVA/FODEC ne correspond pas à la taxe.`);
+    }
+
+    const lineFodec = round3(
+      components
+        .filter(component => component.kind === 'FODEC')
+        .reduce((sum, component) => sum + component.amount, 0)
+    );
+    const lineTva = round3(
+      components
+        .filter(component => component.kind === 'VAT')
+        .reduce((sum, component) => sum + component.amount, 0)
+    );
+    if (Math.abs(round3(lineFodec + lineTva) - taxTotal) > 0.001) {
+      invalid(`ligne ${index + 1}: la TVA et le FODEC ne totalisent pas la taxe.`);
     }
 
     const profileId = source.tax_profile_id
       ? (db.prepare('SELECT id FROM tax_profiles WHERE id = ?').get(String(source.tax_profile_id)) ? String(source.tax_profile_id) : null)
       : null;
-    const lineNet = round3(net - taxTotal);
+    const lineNet = round3(net - lineFodec - lineTva);
     subtotalHt = round3(subtotalHt + lineNet);
-    tvaAmount = round3(tvaAmount + taxTotal);
+    fodecAmount = round3(fodecAmount + lineFodec);
+    tvaAmount = round3(tvaAmount + lineTva);
     totalTtc = round3(totalTtc + net);
 
     for (const component of components) {
       const key = `${component.kind}|${component.rate ?? 'fixed'}`;
+      // Code TVA art. 6-I: FODEC belongs to the VAT base, not to its own base.
+      const componentBase = component.kind === 'VAT'
+        ? round3(lineNet + lineFodec)
+        : round3(lineNet);
       const existing = aggregate.get(key);
       if (existing) {
         existing.amount = round3(existing.amount + component.amount);
-        existing.base = round3(existing.base + lineNet);
+        existing.base = round3(existing.base + componentBase);
       } else {
         aggregate.set(key, {
           ...component,
-          base: lineNet
+          base: componentBase
         });
       }
     }
@@ -376,12 +440,16 @@ function buildTaxSummaryFromSnapshot(
       discount_allocated: discounts[index],
       net_total: net,
       tax_total: taxTotal,
+      fodec_amount: lineFodec,
+      tva_amount: lineTva,
       tax_breakdown_json: JSON.stringify(components)
     };
   });
 
   if (
     Math.abs(round3(Number(snapshot.subtotal_ht)) - subtotalHt) > 0.001 ||
+    (snapshot.fodec_amount !== undefined &&
+      Math.abs(round3(Number(snapshot.fodec_amount)) - fodecAmount) > 0.001) ||
     Math.abs(round3(Number(snapshot.tva_amount)) - tvaAmount) > 0.001 ||
     Math.abs(round3(Number(snapshot.total_ttc)) - totalTtc) > 0.001
   ) {
@@ -389,7 +457,9 @@ function buildTaxSummaryFromSnapshot(
   }
 
   const taxBreakdown = [...aggregate.values()];
-  const rates = [...new Set(taxBreakdown.map(component => component.rate))];
+  const rates = [...new Set(
+    taxBreakdown.filter(component => component.kind === 'VAT').map(component => component.rate)
+  )];
   const tvaRate =
     rates.length === 1 && rates[0] !== null ? Number(rates[0]) / 100 : 0;
   const taxBreakdownJson = JSON.stringify(taxBreakdown);
@@ -397,6 +467,7 @@ function buildTaxSummaryFromSnapshot(
   return {
     lines,
     subtotal_ht: subtotalHt,
+    fodec_amount: fodecAmount,
     tva_amount: tvaAmount,
     total_ttc: totalTtc,
     tva_rate: tvaRate,
@@ -528,6 +599,29 @@ export function createSale(
     resolvedCashierName = cashier.name;
   }
 
+  // Document type and fiscal-origin policy are needed before the line loop:
+  // a vente facturée can only consume stock facturé, and a vente comptoir may
+  // split each line between the stock libre and stock facturé pools.
+  const documentType: SaleDocumentType = String(input.document_type || 'TICKET').toUpperCase() === 'FACTURE'
+    ? 'FACTURE'
+    : 'TICKET';
+  const originModeRow: any = db
+    .prepare("SELECT value FROM settings WHERE key = 'fiscal_origin_mode'")
+    .get();
+  const splitEnabled = String(originModeRow?.value || 'LEGACY').toUpperCase() === 'ENABLED';
+  const priorityRow: any = db
+    .prepare("SELECT value FROM settings WHERE key = 'comptoir_stock_priority'")
+    .get();
+  const comptoirPriority: 'INVOICE' | 'NO_INVOICE' = String(priorityRow?.value || 'LIBRE').toUpperCase() === 'FACTURE'
+    ? 'INVOICE'
+    : 'NO_INVOICE';
+  if (documentType === 'FACTURE' && syncMode) {
+    throw new SaleError(409, {
+      error: 'Une vente facturée ne peut pas être rejouée depuis la file hors-ligne : elle doit être encaissée en ligne.',
+      code: 'FACTURE_ONLINE_ONLY'
+    });
+  }
+
   // 1. Validate and calculate line items
   let computedSubtotal = 0;
   const processedItems: any[] = [];
@@ -586,7 +680,7 @@ export function createSale(
         throw new SaleError(400, { error: 'sku_id is required for catalog items' });
       }
       sku = db.prepare(`
-        SELECT s.*, pm.name as product_name, pm.item_type, pm.stock_role
+        SELECT s.*, pm.name as product_name, pm.item_type, pm.stock_role, pm.bundle_mode
         FROM skus s JOIN products pm ON pm.id = s.product_id
         WHERE s.id = ?
       `).get(item.sku_id);
@@ -631,7 +725,14 @@ export function createSale(
       barcodeSnapshot = barcodeRow?.barcode ? String(barcodeRow.barcode) : null;
       stockPolicy = sku.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE';
 
-      if (sku.track_stock !== 1 || sku.item_type === 'SERVICE') {
+      if (sku.item_type === 'SERVICE') {
+        baseStockDeducted = 0;
+      } else if (sku.item_type === 'BUNDLE' && sku.bundle_mode === 'VIRTUAL') {
+        // A virtual bundle has no stock of its own but the sale deducts its
+        // components. Keep the kit quantity on the line; the stock loop below
+        // turns it into one component move per component.
+        baseStockDeducted = round3(qty * packMultiplier);
+      } else if (sku.track_stock !== 1) {
         baseStockDeducted = 0;
       } else {
         baseStockDeducted = round3(qty * packMultiplier);
@@ -649,6 +750,86 @@ export function createSale(
     const loanContainer = Boolean(item.loan_container);
     if (loanContainer && !customer_id) {
       throw new SaleError(400, { error: 'Loaning a container requires selecting a customer.' });
+    }
+
+    // Fiscal stock split for this line. The sale line always stores both pools
+    // and the quantity already invoiced, so a later deferred invoice can only
+    // consume the stock-facturé part and never deduct stock a second time.
+    let invoiceQty = 0;
+    let libreQty = 0;
+    let invoicedQty = 0;
+    let invoiceQtyBase = 0;
+    let libreQtyBase = 0;
+    if (item.is_quick_add) {
+      invoiceQty = qty;
+      invoicedQty = documentType === 'FACTURE' ? qty : 0;
+    } else if (documentType === 'FACTURE') {
+      const hasBom = db.prepare('SELECT 1 FROM boms WHERE output_sku_id = ? AND active = 1 LIMIT 1').get(sku.id);
+      if (sku.item_type === 'BUNDLE' || hasBom) {
+        throw new SaleError(409, {
+          error: 'Une vente facturée de pack/production n’est pas prise en charge : le stock facturé et le stock libre ne peuvent pas être mélangés silencieusement.',
+          code: 'BUNDLE_ORIGIN_UNSUPPORTED'
+        });
+      }
+      if (sku.track_stock === 1) {
+        const availableInvoice = getSkuOriginStock(db, sku.id, 'INVOICE');
+        if (availableInvoice + 0.0005 < baseStockDeducted) {
+          throw new SaleError(409, {
+            error: `Stock facturé insuffisant pour ${productName || sku.code} : ${availableInvoice.toFixed(3)} disponible(s), ${baseStockDeducted.toFixed(3)} demandé(s). Une vente facturée ne peut pas utiliser le stock libre.`,
+            code: 'STOCK_FACTURE_INSUFFICIENT',
+            sku_id: sku.id,
+            available: availableInvoice,
+            requested: baseStockDeducted
+          });
+        }
+      }
+      invoiceQty = qty;
+      invoiceQtyBase = baseStockDeducted;
+      invoicedQty = qty;
+    } else if (!splitEnabled || !sku || sku.track_stock !== 1 || sku.item_type === 'SERVICE') {
+      // Legacy rollout mode keeps the historical behaviour: the ticket consumes
+      // the document-backed pool. A service/quick-add line has no stock pool.
+      invoiceQty = qty;
+      invoiceQtyBase = baseStockDeducted;
+    } else if (sku.item_type === 'BUNDLE') {
+      throw new SaleError(409, {
+        error: 'Une vente comptoir de pack/production en mode stock facturé/libre n’est pas prise en charge : le pack doit être vendu sans mélange d’origines.',
+        code: 'BUNDLE_ORIGIN_UNSUPPORTED'
+      });
+    } else if (db.prepare('SELECT 1 FROM boms WHERE output_sku_id = ? AND active = 1 LIMIT 1').get(sku.id)) {
+      throw new SaleError(409, {
+        error: 'Une vente comptoir de production en mode stock facturé/libre n’est pas prise en charge : l’origine de la production doit être définie avant activation.',
+        code: 'BUNDLE_ORIGIN_UNSUPPORTED'
+      });
+    } else {
+      const requestedOrigin = String(item.stock_origin || 'AUTO').toUpperCase();
+      const preferred: 'INVOICE' | 'NO_INVOICE' = requestedOrigin === 'INVOICE'
+        ? 'INVOICE'
+        : requestedOrigin === 'NO_INVOICE'
+          ? 'NO_INVOICE'
+          : comptoirPriority;
+      const availablePreferred = Math.max(0, getSkuOriginStock(db, sku.id, preferred));
+      const allocatedBase = round3(Math.min(baseStockDeducted, availablePreferred));
+      let allocatedQty = allocatedBase >= baseStockDeducted - 0.0005
+        ? qty
+        : round3(allocatedBase / packMultiplier);
+      allocatedQty = Math.max(0, Math.min(qty, allocatedQty));
+      const remainingQty = round3(qty - allocatedQty);
+      const allocatedBaseFinal = remainingQty === 0
+        ? baseStockDeducted
+        : round3(allocatedQty * packMultiplier);
+      const remainingBase = round3(baseStockDeducted - allocatedBaseFinal);
+      if (preferred === 'INVOICE') {
+        invoiceQty = allocatedQty;
+        libreQty = remainingQty;
+        invoiceQtyBase = allocatedBaseFinal;
+        libreQtyBase = remainingBase;
+      } else {
+        libreQty = allocatedQty;
+        invoiceQty = remainingQty;
+        libreQtyBase = allocatedBaseFinal;
+        invoiceQtyBase = remainingBase;
+      }
     }
 
     const isOverridden = (catalogUnitPrice !== null && catalogUnitPrice !== undefined)
@@ -681,6 +862,11 @@ export function createSale(
       pack_multiplier: packMultiplier,
       quantity: qty,
       quantity_refunded: 0,
+      invoice_qty: invoiceQty,
+      libre_qty: libreQty,
+      invoiced_qty: invoicedQty,
+      invoice_qty_base: invoiceQtyBase,
+      libre_qty_base: libreQtyBase,
       base_stock_deducted: baseStockDeducted,
       unit_price: unitPrice,
       catalog_unit_price: catalogUnitPrice,
@@ -690,6 +876,8 @@ export function createSale(
       loan_container: loanContainer,
       // Transient fields used by the stock guard/report; not inserted into sale_items.
       product_name: productName,
+      item_type: sku?.item_type || null,
+      bundle_mode: sku?.bundle_mode || null,
       stock_policy: stockPolicy
     });
   }
@@ -724,6 +912,53 @@ export function createSale(
     }
   }
   const totalTTC = taxSummary.total_ttc;
+  const timbreRow: any = db
+    .prepare("SELECT value FROM settings WHERE key = 'sale_timbre_mode'")
+    .get();
+  const ticketTimbreRow: any = db
+    .prepare("SELECT value FROM settings WHERE key = 'large_surface_ticket_timbre'")
+    .get();
+  const timbreMode = String(timbreRow?.value || 'NONE').toUpperCase() as SaleTimbreMode;
+  const isExport = input.is_export === true || input.is_export === 1 || input.is_export === '1';
+  const exportReference = isExport ? (String(input.export_reference || '').trim() || null) : null;
+  if (isExport && taxSummary.tax_breakdown.some(component => component.kind === 'VAT' && Number(component.rate) > 0)) {
+    throw new SaleError(422, {
+      error: 'Une vente à l’exportation doit utiliser un profil TVA à 0 %.'
+    });
+  }
+  const timbreAmount = computeSaleTimbre(totalTTC, timbreMode, {
+    documentType,
+    largeSurfaceTicket: String(ticketTimbreRow?.value || '0') === '1',
+    isExport
+  });
+  const totalDue = round3(totalTTC + timbreAmount);
+  // Code TVA art. 19 bis: public entities withhold 25 % of the VAT on amounts
+  // of 1.000 DT or more (including VAT). The retention is a non-cash tender,
+  // not a discount: the invoice still carries the full VAT and the customer
+  // pays the rest; the withheld part is a receivable from the administration.
+  const retentionRateRow: any = db
+    .prepare("SELECT value FROM settings WHERE key = 'vat_retention_rate'")
+    .get();
+  const retentionRate = Math.max(0, Math.min(100, Number(retentionRateRow?.value ?? 25) || 0));
+  const retentionOverrideRaw = String(input.vat_retention_override || 'AUTO').toUpperCase();
+  const retentionOverride = retentionOverrideRaw === 'FORCE' || retentionOverrideRaw === 'NONE'
+    ? retentionOverrideRaw
+    : 'AUTO';
+  const publicEntity = syncMode && input.customer_snapshot?.public_entity !== undefined
+    ? Number(input.customer_snapshot.public_entity) === 1
+    : customer
+      ? Number(customer.public_entity) === 1
+      : Number(input.customer_snapshot?.public_entity) === 1;
+  const vatRetention = (
+    retentionRate > 0 &&
+    retentionOverride !== 'NONE' &&
+    (publicEntity || retentionOverride === 'FORCE') &&
+    totalTTC >= 1000 &&
+    taxSummary.tva_amount > 0.0005
+  )
+    ? round3(taxSummary.tva_amount * retentionRate / 100)
+    : 0;
+  const amountToCollect = round3(totalDue - vatRetention);
   for (let index = 0; index < processedItems.length; index++) {
     const line = taxSummary.lines[index];
     processedItems[index] = {
@@ -733,13 +968,15 @@ export function createSale(
       discount_allocated: line.discount_allocated,
       net_total: line.net_total,
       tax_total: line.tax_total,
+      fodec_amount: line.fodec_amount,
+      tva_amount: line.tva_amount,
       tax_breakdown_json: line.tax_breakdown_json
     };
   }
 
   // 2. Validate Payment Breakdown (shared with offline sync flush)
   const payment = validateSalePayment({
-    total_ttc: totalTTC,
+    total_ttc: totalDue,
     subtotal: computedSubtotal,
     total_discount: globalDiscount,
     cash_paid: cash_paid as any,
@@ -749,7 +986,8 @@ export function createSale(
     wallet_paid: wallet_paid as any,
     credit_amount: credit_amount as any,
     traite_paid: traite_paid as any,
-    transfer_paid: transfer_paid as any
+    transfer_paid: transfer_paid as any,
+    vat_retention_paid: vatRetention
   });
 
   if (!payment.ok) {
@@ -899,9 +1137,19 @@ export function createSale(
     date,
     customer_id,
     subtotal_ht: taxSummary.subtotal_ht,
+    fodec_amount: taxSummary.fodec_amount,
     tva_rate: taxSummary.tva_rate,
     tva_amount: taxSummary.tva_amount,
+    timbre_amount: timbreAmount,
+    document_type: documentType,
+    is_export: isExport ? 1 : 0,
+    export_reference: exportReference,
+    vat_retention_paid: vatRetention,
+    vat_retention_base: taxSummary.tva_amount,
+    vat_retention_rate: vatRetention > 0 ? retentionRate : 0,
+    amount_to_collect: amountToCollect,
     total_ttc: taxSummary.total_ttc,
+    total_due: totalDue,
     tax_breakdown: taxSummary.tax_breakdown,
     cash_paid: cashAmount,
     check_paid: checkAmount,
@@ -936,9 +1184,19 @@ export function createSale(
       date,
       customer_id,
       subtotal_ht: taxSummary.subtotal_ht,
+      fodec_amount: taxSummary.fodec_amount,
       tva_rate: taxSummary.tva_rate,
       tva_amount: taxSummary.tva_amount,
+      timbre_amount: timbreAmount,
+      document_type: documentType,
+      is_export: isExport ? 1 : 0,
+      export_reference: exportReference,
+      vat_retention_paid: vatRetention,
+      vat_retention_base: taxSummary.tva_amount,
+      vat_retention_rate: vatRetention > 0 ? retentionRate : 0,
+      amount_to_collect: amountToCollect,
       total_ttc: taxSummary.total_ttc,
+      total_due: totalDue,
       tax_breakdown: taxSummary.tax_breakdown,
       cash_paid: cashAmount,
       check_paid: checkAmount,
@@ -977,48 +1235,124 @@ export function createSale(
     // checked before the move: a BLOCK SKU can never be taken negative by an
     // online sale.
     for (const item of processedItems) {
-      if (item.base_stock_deducted > 0 && item.sku_id) {
-        const skuRow: any = db.prepare('SELECT * FROM skus WHERE id = ?').get(item.sku_id);
-        if (!skuRow || skuRow.track_stock !== 1) continue;
-        const available = getSkuStock(db, item.sku_id);
-        if (!syncMode && item.stock_policy === 'BLOCK' && available < item.base_stock_deducted) {
-          const current: any = db.prepare(`
-            SELECT s.code, s.variant_label, p.name
-            FROM skus s JOIN products p ON p.id = s.product_id WHERE s.id = ?
-          `).get(item.sku_id);
-          const label = current?.variant_label ? `${current.name} (${current.variant_label})` : (current?.name || item.sku_id);
-          throw new SaleError(409, {
-            error: `Stock insuffisant pour ${label} : ${available.toFixed(3)} disponible(s), ${Number(item.base_stock_deducted).toFixed(3)} demandé(s). Cet article est configuré en « bloquer si stock insuffisant ».`,
-            code: 'STOCK_BLOCKED',
-            sku_id: item.sku_id,
-            available,
-            requested: round3(Number(item.base_stock_deducted))
+      if (!(item.base_stock_deducted > 0) || !item.sku_id) continue;
+
+      const skuRow: any = db.prepare('SELECT * FROM skus WHERE id = ?').get(item.sku_id);
+      if (!skuRow) continue;
+
+      if (item.item_type === 'BUNDLE' && item.bundle_mode === 'VIRTUAL') {
+        const components: any[] = db.prepare(`
+          SELECT bi.component_sku_id, bi.qty_base,
+                 s.track_stock, s.stock_policy,
+                 p.name AS product_name, s.variant_label
+          FROM bundle_items bi
+          JOIN skus s ON s.id = bi.component_sku_id
+          JOIN products p ON p.id = s.product_id
+          WHERE bi.bundle_sku_id = ?
+        `).all(item.sku_id);
+        if (components.length === 0) {
+          throw new SaleError(400, {
+            error: `Ce pack virtuel n’a aucun composant: ${item.product_name || item.sku_id}`,
+            code: 'BUNDLE_EMPTY'
           });
         }
+        for (const component of components) {
+          if (Number(component.track_stock) !== 1) continue;
+          const componentQty = round3(Number(item.base_stock_deducted) * Number(component.qty_base));
+          if (!(componentQty > 0)) continue;
+          const available = getSkuStock(db, component.component_sku_id);
+          if (!syncMode && component.stock_policy === 'BLOCK' && available < componentQty) {
+            const label = component.variant_label
+              ? `${component.product_name} (${component.variant_label})`
+              : component.product_name;
+            throw new SaleError(409, {
+              error: `Stock insuffisant pour ${label} : ${available.toFixed(3)} disponible(s), ${componentQty.toFixed(3)} demandé(s). Cet article est configuré en « bloquer si stock insuffisant ».`,
+              code: 'STOCK_BLOCKED',
+              sku_id: component.component_sku_id,
+              available,
+              requested: componentQty
+            });
+          }
+          recordStockMove(db, {
+            skuId: component.component_sku_id,
+            qtyBase: -componentQty,
+            moveType: 'SALE_BUNDLE_COMPONENT',
+            sourceType: 'SALE',
+            sourceId: saleId,
+            sourceLineId: item.id,
+            stockOrigin: 'INVOICE',
+            idempotencyKey: `${saleId}:${item.id}:${component.component_sku_id}`
+          });
+          const componentStockAfter = getSkuStock(db, component.component_sku_id);
+          if (componentStockAfter < 0) {
+            negativeStockItems.push({
+              product_id: null,
+              sku_id: component.component_sku_id,
+              name: component.product_name || String(component.component_sku_id),
+              quantity: componentQty,
+              stock_before: round3(componentStockAfter + componentQty),
+              stock_after: componentStockAfter
+            });
+          }
+        }
+        continue;
+      }
 
+      if (skuRow.track_stock !== 1) continue;
+      const available = getSkuStock(db, item.sku_id);
+      if (!syncMode && item.stock_policy === 'BLOCK' && available < item.base_stock_deducted) {
+        const current: any = db.prepare(`
+          SELECT s.code, s.variant_label, p.name
+          FROM skus s JOIN products p ON p.id = s.product_id WHERE s.id = ?
+        `).get(item.sku_id);
+        const label = current?.variant_label ? `${current.name} (${current.variant_label})` : (current?.name || item.sku_id);
+        throw new SaleError(409, {
+          error: `Stock insuffisant pour ${label} : ${available.toFixed(3)} disponible(s), ${Number(item.base_stock_deducted).toFixed(3)} demandé(s). Cet article est configuré en « bloquer si stock insuffisant ».`,
+          code: 'STOCK_BLOCKED',
+          sku_id: item.sku_id,
+          available,
+          requested: round3(Number(item.base_stock_deducted))
+        });
+      }
+
+      const lineMoves: Array<{ origin: 'INVOICE' | 'NO_INVOICE'; qtyBase: number }> = [];
+      if (documentType === 'FACTURE' || !splitEnabled) {
+        if (item.base_stock_deducted > 0) lineMoves.push({ origin: 'INVOICE', qtyBase: item.base_stock_deducted });
+      } else {
+        if (Number(item.invoice_qty_base) > 0) {
+          lineMoves.push({ origin: 'INVOICE', qtyBase: Number(item.invoice_qty_base) });
+        }
+        if (Number(item.libre_qty_base) > 0) {
+          lineMoves.push({ origin: 'NO_INVOICE', qtyBase: Number(item.libre_qty_base) });
+        }
+      }
+      for (const move of lineMoves) {
         recordStockMove(db, {
           skuId: item.sku_id,
-          qtyBase: -item.base_stock_deducted,
+          qtyBase: -move.qtyBase,
           moveType: 'SALE',
           sourceType: 'SALE',
           sourceId: saleId,
           sourceLineId: item.id,
           skuUomId: item.uom_id,
-          qtyEntered: item.uom_id ? -item.quantity : null,
-          idempotencyKey: `${saleId}:${item.id}`
+          qtyEntered: move.origin === 'INVOICE' && Number(item.invoice_qty) > 0
+            ? -Number(item.invoice_qty)
+            : (Number(item.libre_qty) > 0 ? -Number(item.libre_qty) : null),
+          stockOrigin: move.origin,
+          idempotencyKey: `${saleId}:${item.id}:${move.origin}`
         });
+      }
 
-        const stockAfter = getSkuStock(db, item.sku_id);
-        if (stockAfter < 0) {
-          negativeStockItems.push({
-            product_id: null,
-            sku_id: item.sku_id,
-            name: item.product_name || String(item.sku_id),
-            quantity: round3(Number(item.base_stock_deducted)),
-            stock_before: round3(stockAfter + Number(item.base_stock_deducted)),
-            stock_after: stockAfter
-          });
-        }
+      const stockAfter = getSkuStock(db, item.sku_id);
+      if (stockAfter < 0) {
+        negativeStockItems.push({
+          product_id: null,
+          sku_id: item.sku_id,
+          name: item.product_name || String(item.sku_id),
+          quantity: round3(Number(item.base_stock_deducted)),
+          stock_before: round3(stockAfter + Number(item.base_stock_deducted)),
+          stock_after: stockAfter
+        });
       }
     }
 
@@ -1028,6 +1362,10 @@ export function createSale(
           shop_name: input.shop_snapshot.shop_name ?? shopSnapshot.shop_name,
           shop_subtitle: input.shop_snapshot.shop_subtitle ?? shopSnapshot.shop_subtitle,
           shop_address: input.shop_snapshot.shop_address ?? shopSnapshot.shop_address,
+          shop_city: input.shop_snapshot.shop_city ?? shopSnapshot.shop_city,
+          shop_postal_code: input.shop_snapshot.shop_postal_code ?? shopSnapshot.shop_postal_code,
+          shop_country: input.shop_snapshot.shop_country ?? shopSnapshot.shop_country,
+          shop_rib: input.shop_snapshot.shop_rib ?? shopSnapshot.shop_rib,
           shop_phone: input.shop_snapshot.shop_phone ?? shopSnapshot.shop_phone,
           shop_tax_id: input.shop_snapshot.shop_tax_id ?? shopSnapshot.shop_tax_id,
           receipt_legal_mentions: input.shop_snapshot.receipt_legal_mentions ?? shopSnapshot.receipt_legal_mentions,
@@ -1041,6 +1379,10 @@ export function createSale(
           name: customer?.name ?? null,
           tax_id: customer?.matricule_fiscal ?? null,
           address: customer?.address ?? null,
+          city: customer?.city ?? null,
+          postal_code: customer?.postal_code ?? null,
+          country: customer?.country ?? 'TN',
+          public_entity: customer?.public_entity ?? 0,
           phone: customer?.phone ?? null
         };
     const snapshotSource = syncMode
@@ -1050,7 +1392,7 @@ export function createSale(
     db.prepare(`
       INSERT INTO sales (
         id, receipt_number, session_id, date, customer_id,
-        subtotal_ht, tva_rate, tva_amount, total_ttc, total_discount,
+        subtotal_ht, tva_rate, tva_amount, fodec_amount, timbre_amount, total_ttc, total_discount,
         cash_paid, check_paid, card_paid, wallet_paid, credit_amount,
         traite_paid, transfer_paid, change_given,
         check_number, check_bank, card_reference,
@@ -1058,12 +1400,17 @@ export function createSale(
         transfer_reference, transfer_bank, transfer_status,
         cashier_id, cashier_name,
         status, synced_from_client_id, tax_breakdown_json, late_offline,
-        customer_name_snapshot, customer_tax_id_snapshot, customer_address_snapshot, customer_phone_snapshot,
-        shop_name_snapshot, shop_subtitle_snapshot, shop_address_snapshot, shop_phone_snapshot, shop_tax_id_snapshot,
+        customer_name_snapshot, customer_tax_id_snapshot, customer_address_snapshot,
+        customer_city_snapshot, customer_postal_code_snapshot, customer_country_snapshot,
+        customer_public_entity_snapshot, customer_phone_snapshot,
+        shop_name_snapshot, shop_subtitle_snapshot, shop_address_snapshot,
+        shop_city_snapshot, shop_postal_code_snapshot, shop_country_snapshot, shop_rib_snapshot,
+        shop_phone_snapshot, shop_tax_id_snapshot,
         receipt_legal_mentions_snapshot, invoice_legal_mentions_snapshot, delivery_note_legal_mentions_snapshot,
-        snapshot_source, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+        snapshot_source, document_type, is_export, export_reference,
+        vat_retention_paid, vat_retention_base, vat_retention_rate, vat_retention_override,
+        created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) `).run(
       saleId,
       receiptNumber,
       session?.id ?? null,
@@ -1072,6 +1419,8 @@ export function createSale(
       taxSummary.subtotal_ht,
       taxSummary.tva_rate,
       taxSummary.tva_amount,
+      taxSummary.fodec_amount,
+      timbreAmount,
       taxSummary.total_ttc,
       globalDiscount,
       cashAmount,
@@ -1099,19 +1448,121 @@ export function createSale(
       effectiveCustomerSnapshot.name ?? null,
       effectiveCustomerSnapshot.tax_id ?? null,
       effectiveCustomerSnapshot.address ?? null,
+      effectiveCustomerSnapshot.city ?? null,
+      effectiveCustomerSnapshot.postal_code ?? null,
+      effectiveCustomerSnapshot.country ?? 'TN',
+      effectiveCustomerSnapshot.public_entity ? 1 : 0,
       effectiveCustomerSnapshot.phone ?? null,
       effectiveShopSnapshot.shop_name,
       effectiveShopSnapshot.shop_subtitle,
       effectiveShopSnapshot.shop_address,
+      effectiveShopSnapshot.shop_city,
+      effectiveShopSnapshot.shop_postal_code,
+      effectiveShopSnapshot.shop_country,
+      effectiveShopSnapshot.shop_rib,
       effectiveShopSnapshot.shop_phone,
       effectiveShopSnapshot.shop_tax_id,
       effectiveShopSnapshot.receipt_legal_mentions,
       effectiveShopSnapshot.invoice_legal_mentions,
       effectiveShopSnapshot.delivery_note_legal_mentions,
       snapshotSource,
+      documentType,
+      isExport ? 1 : 0,
+      exportReference,
+      vatRetention,
+      taxSummary.tva_amount,
+      vatRetention > 0 ? retentionRate : 0,
+      retentionOverride,
       now
     );
 
+    // Every sale is a money/stock write: keep the hash-chained audit trail
+    // even when no price override or negative stock applies. The catalog-v2
+    // sale path already did this; the POS path must not be the exception.
+    writeAudit(
+      db,
+      {
+        session_id: options.actorSessionId ?? session?.id ?? null,
+        cashier_id: options.actorCashierId ?? resolvedCashierId,
+        cashier_name: options.actorName || resolvedCashierName || 'Système',
+        role: options.actorRole || (resolvedCashierId ? 'CASHIER' : 'SYSTEM')
+      },
+      {
+        action: 'SALE_CREATED',
+        entity_type: 'SALE',
+        entity_id: saleId,
+        metadata: {
+          receipt_number: receiptNumber,
+          total_ttc: taxSummary.total_ttc,
+          item_count: processedItems.length,
+          customer_id: customer_id || null,
+          late_offline: Boolean(lateOfflinePeriod),
+          tenders: {
+            cash: cashAmount,
+            cheque: checkAmount,
+            card: cardAmount,
+            wallet: walletAmount,
+            credit: creditAmount,
+            traite: traiteAmount,
+            transfer: transferAmount
+          }
+        }
+      }
+    );
+    writeAudit(
+      db,
+      {
+        session_id: options.actorSessionId ?? session?.id ?? null,
+        cashier_id: options.actorCashierId ?? resolvedCashierId,
+        cashier_name: options.actorName || resolvedCashierName || 'Système',
+        role: options.actorRole || (resolvedCashierId ? 'CASHIER' : 'SYSTEM')
+      },
+      {
+        action: documentType === 'FACTURE' ? 'SALE_FACTURE' : 'SALE_COMPTOIR',
+        entity_type: 'SALE',
+        entity_id: saleId,
+        metadata: {
+          receipt_number: receiptNumber,
+          document_type: documentType,
+          lines: processedItems.map(item => ({
+            sku_id: item.sku_id,
+            quantity: item.quantity,
+            invoice_qty: item.invoice_qty,
+            libre_qty: item.libre_qty,
+            invoiced_qty: item.invoiced_qty
+          })),
+          origin_override: processedItems.some(item =>
+            items.some(inputItem => inputItem.sku_id === item.sku_id && inputItem.stock_origin)
+          )
+        }
+      }
+    );
+    if (documentType === 'TICKET' && processedItems.some(item =>
+      items.some(inputItem => inputItem.sku_id === item.sku_id && inputItem.stock_origin)
+    )) {
+      writeAudit(
+        db,
+        {
+          session_id: options.actorSessionId ?? session?.id ?? null,
+          cashier_id: options.actorCashierId ?? resolvedCashierId,
+          cashier_name: options.actorName || resolvedCashierName || 'Système',
+          role: options.actorRole || (resolvedCashierId ? 'CASHIER' : 'SYSTEM')
+        },
+        {
+          action: 'STOCK_ORIGIN_OVERRIDE',
+          entity_type: 'SALE',
+          entity_id: saleId,
+          metadata: {
+            receipt_number: receiptNumber,
+            lines: processedItems.map(item => ({
+              sku_id: item.sku_id,
+              invoice_qty: item.invoice_qty,
+              libre_qty: item.libre_qty
+            }))
+          }
+        }
+      );
+    }
     // B2. If check was used, record into commercial_paper
     if (checkAmount > 0) {
       const paperNum = check_number ? String(check_number).trim() : `CHQ-${receiptNumber}`;
@@ -1196,10 +1647,11 @@ export function createSale(
         product_name_snapshot, size_label_snapshot, pack_label_snapshot, barcode_snapshot,
         sku_code_snapshot, variant_label_snapshot,
         pack_multiplier, quantity, qty_entered, qty_base, quantity_refunded,
+        invoice_qty, libre_qty, invoiced_qty, invoice_qty_base, libre_qty_base,
         base_stock_deducted, unit_price, catalog_unit_price, overridden,
         discount_amount, line_total,
-        tax_profile_id, discount_allocated, net_total, tax_total, tax_breakdown_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        tax_profile_id, discount_allocated, net_total, tax_total, fodec_amount, tva_amount, tax_breakdown_json
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
@@ -1221,6 +1673,11 @@ export function createSale(
         item.quantity,
         item.base_stock_deducted,
         0,
+        item.invoice_qty,
+        item.libre_qty,
+        item.invoiced_qty,
+        item.invoice_qty_base,
+        item.libre_qty_base,
         item.base_stock_deducted,
         item.unit_price,
         item.catalog_unit_price,
@@ -1231,6 +1688,8 @@ export function createSale(
         item.discount_allocated,
         item.net_total,
         item.tax_total,
+        item.fodec_amount,
+        item.tva_amount,
         item.tax_breakdown_json
       );
     }

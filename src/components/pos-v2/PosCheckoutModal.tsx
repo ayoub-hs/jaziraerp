@@ -55,6 +55,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
 }) => {
   useModalScanPause(isOpen);
   const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+  const amountDue = totals.amountToCollect ?? totals.totalDue ?? totals.totalTTC;
   const has = (method: PaymentMethod) => enabledMethods.includes(method);
   const splitEnabled = enabledMethods.length > 1;
 
@@ -85,7 +86,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
   useEffect(() => {
     if (!isOpen) return;
     setMode('CASH');
-    setCash(totals.totalTTC.toFixed(3));
+    setCash(amountDue.toFixed(3));
     setCard('0.000');
     setCheck('0.000');
     setTraite('0.000');
@@ -107,7 +108,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
     setApprovalRequired(false);
     setApprovalPassword('');
     setApprovalError(null);
-  }, [isOpen, totals.totalTTC]);
+  }, [isOpen, amountDue]);
 
   const tender = useMemo<Partial<PosTenderInput>>(() => ({
     cash: parse(cash),
@@ -127,7 +128,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
     cardReference
   }), [cash, card, check, traite, transfer, wallet, credit, checkNumber, checkBank, traiteNumber, traiteBank, traiteDueDate, transferReference, transferBank, cardReference]);
 
-  const validation = validateSplitTender(totals.totalTTC, tender, customer, {
+  const validation = validateSplitTender(amountDue, tender, customer, {
     rawCashString: cash,
     highChangeConfirmed
   });
@@ -145,15 +146,15 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
     setTransfer('0.000');
     setWallet('0.000');
     setCredit('0.000');
-    if (next === 'CASH') setCash(totals.totalTTC.toFixed(3));
-    if (next === 'CARD') setCard(totals.totalTTC.toFixed(3));
-    if (next === 'CHECK') setCheck(totals.totalTTC.toFixed(3));
-    if (next === 'TRAITE') setTraite(totals.totalTTC.toFixed(3));
-    if (next === 'TRANSFER') setTransfer(totals.totalTTC.toFixed(3));
+    if (next === 'CASH') setCash(amountDue.toFixed(3));
+    if (next === 'CARD') setCard(amountDue.toFixed(3));
+    if (next === 'CHECK') setCheck(amountDue.toFixed(3));
+    if (next === 'TRAITE') setTraite(amountDue.toFixed(3));
+    if (next === 'TRANSFER') setTransfer(amountDue.toFixed(3));
   };
 
   const nonCash = roundMoney(parse(card) + parse(check) + parse(traite) + parse(transfer) + parse(wallet) + parse(credit));
-  const cashRemaining = roundMoney(Math.max(0, totals.totalTTC - nonCash));
+  const cashRemaining = roundMoney(Math.max(0, amountDue - nonCash));
   const quickCash = useMemo(() => {
     if (cashRemaining <= 0) return [];
     const candidates = new Set<number>();
@@ -255,7 +256,13 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
           <div className="flex items-center gap-2">
             <div className="text-right">
               <span className="block text-[9px] uppercase tracking-wider text-on-surface-variant font-bold">Total à payer</span>
-              <span className="font-mono font-black text-primary text-2xl">{formatMoney(totals.totalTTC)}</span>
+              <span className="font-mono font-black text-primary text-2xl">{formatMoney(amountDue)}</span>
+              {Number(totals.timbreAmount) > 0 && (
+                <span className="block text-[10px] text-on-surface-variant">dont timbre {formatMoney(totals.timbreAmount)}</span>
+              )}
+              {Number(totals.vatRetentionAmount) > 0 && (
+                <span className="block text-[10px] text-warning">dont TVA retenue {formatMoney(totals.vatRetentionAmount)}</span>
+              )}
             </div>
             <button type="button" onClick={onClose} aria-label="Fermer" className="min-w-[44px] min-h-[44px] rounded-xl hover:bg-surface-container-high flex items-center justify-center text-on-surface-variant">
               <X className="w-5 h-5" />
@@ -406,9 +413,9 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          const max = Math.min(totals.totalTTC, roundMoney(customer.wallet_balance || 0));
+                          const max = Math.min(amountDue, roundMoney(customer.wallet_balance || 0));
                           setWallet(max.toFixed(3));
-                          setCash(Math.max(0, roundMoney(totals.totalTTC - max)).toFixed(3));
+                          setCash(Math.max(0, roundMoney(amountDue - max)).toFixed(3));
                         }}
                         className="flex-1 min-h-[44px] rounded-lg bg-surface-container-high text-[11px] font-bold"
                       >
@@ -420,7 +427,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
                         type="button"
                         onClick={() => {
                           const other = roundMoney(parse(wallet) + parse(check) + parse(card) + parse(traite) + parse(transfer));
-                          setCredit(Math.max(0, roundMoney(totals.totalTTC - other)).toFixed(3));
+                          setCredit(Math.max(0, roundMoney(amountDue - other)).toFixed(3));
                           setCash('0.000');
                         }}
                         className="flex-1 min-h-[44px] rounded-lg bg-surface-container-high text-[11px] font-bold"

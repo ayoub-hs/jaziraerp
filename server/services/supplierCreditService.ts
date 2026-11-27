@@ -179,7 +179,7 @@ export function applySupplierCredit(
 
     db.prepare(`
       UPDATE suppliers
-      SET credit_balance = credit_balance - ?, updated_at = ?
+      SET credit_balance = MAX(0, ROUND(credit_balance - ?, 3)), updated_at = ?
       WHERE id = ?
     `).run(appliedAmount, now, input.supplierId);
 

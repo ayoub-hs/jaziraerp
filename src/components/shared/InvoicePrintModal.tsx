@@ -29,12 +29,16 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
   const liveShop = getShopInfo();
   const shop = {
     ...liveShop,
-    shop_name: (sale as any)?.shop_name_snapshot || liveShop.shop_name,
-    shop_subtitle: (sale as any)?.shop_subtitle_snapshot || liveShop.shop_subtitle,
-    shop_address: (sale as any)?.shop_address_snapshot || liveShop.shop_address,
-    shop_phone: (sale as any)?.shop_phone_snapshot || liveShop.shop_phone,
-    tax_id: (sale as any)?.shop_tax_id_snapshot || liveShop.tax_id,
-    invoice_legal_mentions: (sale as any)?.invoice_legal_mentions_snapshot || liveShop.invoice_legal_mentions
+    shop_name: sale?.shop_name_snapshot || liveShop.shop_name,
+    shop_subtitle: sale?.shop_subtitle_snapshot || liveShop.shop_subtitle,
+    shop_address: sale?.shop_address_snapshot || liveShop.shop_address,
+    shop_city: sale?.shop_city_snapshot || liveShop.shop_city,
+    shop_postal_code: sale?.shop_postal_code_snapshot || liveShop.shop_postal_code,
+    shop_country: sale?.shop_country_snapshot || liveShop.shop_country,
+    shop_rib: sale?.shop_rib_snapshot || liveShop.shop_rib,
+    shop_phone: sale?.shop_phone_snapshot || liveShop.shop_phone,
+    tax_id: sale?.shop_tax_id_snapshot || liveShop.tax_id,
+    invoice_legal_mentions: sale?.invoice_legal_mentions_snapshot || liveShop.invoice_legal_mentions
   };
 
   useBackButton(() => {
@@ -80,7 +84,16 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
             customer_name: p.customer_name || 'Passager',
             subtotal_ht: subtotalHT,
             tva_rate: Number(p.tva_rate) || 0,
+            fodec_amount: Number(p.fodec_amount) || 0,
             tva_amount: tvaAmount,
+            timbre_amount: Number(p.timbre_amount) || 0,
+            document_type: p.document_type || 'TICKET',
+            is_export: Number(p.is_export) || 0,
+            vat_retention_paid: Number(p.vat_retention_paid) || 0,
+            amount_to_collect: Number(p.amount_to_collect) || (
+              (Number(p.total_due) || (totalTTC + (Number(p.timbre_amount) || 0))) - (Number(p.vat_retention_paid) || 0)
+            ),
+            total_due: Number(p.total_due) || (totalTTC + (Number(p.timbre_amount) || 0)),
             tax_breakdown: Array.isArray(p.tax_breakdown) ? p.tax_breakdown : undefined,
             total_ttc: totalTTC,
             total_discount: p.total_discount || 0,
@@ -246,6 +259,13 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
                     ) : null}
                     <div className="text-xs text-slate-600 mt-2 space-y-0.5">
                       {shop.shop_address ? <div>{shop.shop_address}</div> : null}
+                      {(shop.shop_postal_code || shop.shop_city) ? (
+                        <div>
+                          {[shop.shop_postal_code, shop.shop_city, shop.shop_country && shop.shop_country !== 'TN' ? shop.shop_country : '']
+                            .filter(Boolean)
+                            .join(' ')}
+                        </div>
+                      ) : null}
                       {shop.shop_phone ? <div>Tél: {shop.shop_phone}</div> : null}
                       {shop.tax_id ? (
                         <div>Matricule Fiscal: <span className="font-semibold">{shop.tax_id}</span></div>
@@ -275,6 +295,12 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
                   </div>
                 )}
 
+                {Number(sale.is_export) === 1 && (
+                  <div className="border border-sky-300 bg-sky-50 text-sky-800 p-2 text-center text-[11px] font-bold mb-6">
+                    Vente à l’exportation — timbre fiscal non applicable (Code timbre art. 118-29).
+                  </div>
+                )}
+
                 {/* Client Box */}
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-6">
                   <span className="text-xs font-bold text-slate-600 uppercase tracking-wider block mb-1">
@@ -283,25 +309,56 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
                   <div className="font-bold text-sm text-slate-900">
                     {sale.customer_name || 'Client Passager'}
                   </div>
-                  <div className="text-xs text-slate-600 mt-0.5">
-                    Client au comptant / Grossiste
+                  <div className="text-xs text-slate-600 mt-0.5 space-y-0.5">
+                    {sale.customer_address ? <div>{sale.customer_address}</div> : null}
+                    {(sale.customer_postal_code || sale.customer_city) ? (
+                      <div>
+                        {[sale.customer_postal_code, sale.customer_city, sale.customer_country && sale.customer_country !== 'TN' ? sale.customer_country : '']
+                          .filter(Boolean)
+                          .join(' ')}
+                      </div>
+                    ) : null}
+                    {sale.customer_tax_id ? <div>MF: {sale.customer_tax_id}</div> : null}
+                    {Number(sale.customer_public_entity) === 1 && shop.shop_rib ? (
+                      <div>RIB: {shop.shop_rib}</div>
+                    ) : null}
                   </div>
                 </div>
 
                 {/* Items Table */}
                 <table className="w-full text-left border-collapse mb-6">
                   <thead>
-                    <tr className="border-b-2 border-slate-300 text-slate-600 text-xs uppercase">
+                    <tr className="border-b-2 border-slate-300 text-slate-600 text-[10px] uppercase">
                       <th className="py-2 px-2">Désignation</th>
                       <th className="py-2 px-2 text-center">Qté</th>
-                      <th className="py-2 px-2 text-right">P.U. (DT)</th>
-                      <th className="py-2 px-2 text-right">Total (DT)</th>
+                      <th className="py-2 px-2 text-right">P.U. HT (DT)</th>
+                      <th className="py-2 px-2 text-right">TVA</th>
+                      <th className="py-2 px-2 text-right">Total HT (DT)</th>
+                      <th className="py-2 px-2 text-right">Total TTC (DT)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {sale.items?.map(item => {
                       const name = item.description || item.name || (item as any).catalog_product_name || (item as any).quick_add_name || 'Article';
-                      const lineTotal = item.total_line ?? (item as any).line_total ?? (item.quantity * item.unit_price);
+                      const lineTtc = Number(item.net_total ?? item.total_line ?? item.line_total ?? (item.quantity * item.unit_price)) || 0;
+                      const lineFodec = Number(item.fodec_amount) || 0;
+                      const lineTva = Number(item.tva_amount) || 0;
+                      const lineHt = Math.max(0, lineTtc - lineFodec - lineTva);
+                      const unitHt = item.quantity > 0 ? lineHt / item.quantity : lineHt;
+                      let vatRate: number | null = null;
+                      if (typeof item.tax_breakdown_json === 'string') {
+                        try {
+                          const components = JSON.parse(item.tax_breakdown_json);
+                          const vat = Array.isArray(components)
+                            ? components.find((component: any) => component?.kind === 'VAT')
+                            : null;
+                          if (vat && vat.rate !== null && vat.rate !== undefined) {
+                            vatRate = Number(vat.rate);
+                          }
+                        } catch {
+                          // Historical malformed JSON: the global VAT table still shows the rates.
+                        }
+                      }
                       return (
                         <tr key={item.id} className="text-xs">
                           <td className="py-2 px-2 font-medium text-slate-900">
@@ -313,9 +370,11 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
                             )}
                           </td>
                           <td className="py-2 px-2 text-center font-mono">{item.quantity}</td>
-                          <td className="py-2 px-2 text-right font-mono">{formatMoney(item.unit_price)}</td>
+                          <td className="py-2 px-2 text-right font-mono">{formatMoney(unitHt)}</td>
+                          <td className="py-2 px-2 text-right font-mono">{vatRate !== null ? `${vatRate}%` : '—'}</td>
+                          <td className="py-2 px-2 text-right font-mono">{formatMoney(lineHt)}</td>
                           <td className="py-2 px-2 text-right font-mono font-bold text-slate-900">
-                            {formatMoney(lineTotal)}
+                            {formatMoney(lineTtc)}
                           </td>
                         </tr>
                       );
@@ -323,6 +382,37 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
                   </tbody>
                 </table>
               </div>
+
+              {(() => {
+                const vatRows = (sale.tax_breakdown || []).filter(component => component.kind === 'VAT');
+                if (vatRows.length === 0) return null;
+                return (
+                  <div className="mb-4">
+                    <div className="text-[10px] font-bold uppercase text-slate-600 mb-1">Détail de la TVA</div>
+                    <table className="w-full text-[10px] border border-slate-200">
+                      <thead>
+                        <tr className="bg-slate-50 text-slate-600 uppercase">
+                          <th className="text-left p-1">Base TVA</th>
+                          <th className="text-right p-1">Taux</th>
+                          <th className="text-right p-1">Montant</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {vatRows.map((row, index) => (
+                          <tr key={`${row.rate}-${index}`}>
+                            <td className="p-1 font-mono">{formatMoney(row.base || 0)}</td>
+                            <td className="p-1 text-right font-mono">{row.rate}%</td>
+                            <td className="p-1 text-right font-mono">{formatMoney(row.amount)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    <p className="text-[9px] text-slate-500 mt-1">
+                      Base TVA = HT + FODEC. Le timbre fiscal reste hors base TVA.
+                    </p>
+                  </div>
+                );
+              })()}
 
               {shop.invoice_legal_mentions ? (
                 <div className="mb-4 pt-3 border-t border-slate-200 text-[10px] leading-relaxed text-slate-600 whitespace-pre-line">
@@ -349,10 +439,43 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
                         <span className="font-mono">-{formatMoney(sale.total_discount || 0)}</span>
                       </div>
                     )}
+                    <div className="flex justify-between text-xs">
+                      <span>Sous-total HT:</span>
+                      <span className="font-mono">{formatMoney(sale.subtotal_ht || 0)}</span>
+                    </div>
+                    {(sale.fodec_amount || 0) > 0 && (
+                      <div className="flex justify-between text-xs">
+                        <span>FODEC:</span>
+                        <span className="font-mono">{formatMoney(sale.fodec_amount)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-xs">
+                      <span>TVA:</span>
+                      <span className="font-mono">{formatMoney(sale.tva_amount || 0)}</span>
+                    </div>
+                    <div className="flex justify-between text-xs font-semibold">
+                      <span>Total TTC:</span>
+                      <span className="font-mono">{formatMoney(sale.total_ttc)}</span>
+                    </div>
+                    {(sale.timbre_amount || 0) > 0 && (
+                      <div className="flex justify-between text-xs">
+                        <span>Timbre fiscal:</span>
+                        <span className="font-mono">{formatMoney(sale.timbre_amount)}</span>
+                      </div>
+                    )}
+                    {(sale.vat_retention_paid || 0) > 0 && (
+                      <div className="flex justify-between text-xs text-amber-800">
+                        <span>TVA retenue {sale.vat_retention_rate || 25} % (art. 19 bis):</span>
+                        <span className="font-mono">-{formatMoney(sale.vat_retention_paid)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between text-sm font-black text-slate-900 pt-2 border-t-2 border-slate-800">
                       <span>NET À PAYER :</span>
                       <span className="font-mono text-base text-blue-700">
-                        {formatMoney(sale.total_ttc)}
+                        {formatMoney(
+                          sale.amount_to_collect ??
+                          ((sale.total_due ?? ((sale.total_ttc || 0) + (sale.timbre_amount || 0))) - (sale.vat_retention_paid || 0))
+                        )}
                       </span>
                     </div>
                   </div>

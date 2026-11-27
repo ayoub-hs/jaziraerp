@@ -1,4 +1,5 @@
 import type { Database as DatabaseType } from 'better-sqlite3';
+import { assertDocumentNumber } from '../../shared/documentNumber.js';
 
 export interface DocumentNumberOptions {
   documentType: string;
@@ -27,7 +28,10 @@ export function nextDocumentNumber(
     RETURNING last_number
   `).get(options.documentType, options.periodKey, now) as { last_number: number };
 
-  return `${options.prefix}-${options.periodKey}-${String(row.last_number).padStart(padding, '0')}`;
+  return assertDocumentNumber(
+    `${options.prefix}-${options.periodKey}-${String(row.last_number).padStart(padding, '0')}`,
+    `${options.documentType} number`
+  );
 }
 
 /** Annual invoice sequence: FAC-YYYY-0001. Provisional pending legal sign-off. */
