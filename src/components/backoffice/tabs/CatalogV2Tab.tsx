@@ -66,6 +66,9 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const pageSize = 50;
   const [isOpen, setIsOpen] = useState(false);
   const [form, setForm] = useState({
     name: '',
@@ -81,24 +84,36 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
     options: 'Taille:1L,5L'
   });
 
-  const fetchProducts = useCallback(async () => {
+  const fetchProducts = useCallback(async (nextOffset = 0, append = false, term = search) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/catalog-v2/products?active=all&limit=10000');
+      const params = new URLSearchParams({
+        active: 'all',
+        limit: String(pageSize),
+        offset: String(nextOffset)
+      });
+      if (term.trim()) params.set('search', term.trim());
+      const res = await fetch(`/api/catalog-v2/products?${params.toString()}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Échec du chargement du catalogue v2');
-      setProducts(Array.isArray(data) ? data.filter((product: any) => product && Array.isArray(product.skus)) : []);
+      const rows = Array.isArray(data) ? data.filter((product: any) => product && Array.isArray(product.skus)) : [];
+      setProducts(prev => append ? [...prev, ...rows] : rows);
+      setOffset(nextOffset);
+      setHasMore(rows.length === pageSize);
     } catch (err: any) {
       setError(err.message || 'Échec du chargement');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [pageSize, search]);
 
   useEffect(() => {
-    void fetchProducts();
-  }, [fetchProducts]);
+    const timer = setTimeout(() => {
+      void fetchProducts(0, false, search);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [fetchProducts, search]);
 
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -143,7 +158,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
       return;
     }
     setIsOpen(false);
-    await fetchProducts();
+    await fetchProducts(0, false, search);
   };
 
   const duplicateProduct = async (product: ProductModel) => {
@@ -157,7 +172,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
       setError(data.error || 'Échec de la duplication');
       return;
     }
-    await fetchProducts();
+    await fetchProducts(0, false, search);
   };
 
   const deactivateProduct = async (product: ProductModel) => {
@@ -172,21 +187,13 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
       setError(data.error || 'Échec de la désactivation');
       return;
     }
-    await fetchProducts();
+    await fetchProducts(0, false, search);
   };
 
   const modeProducts = products.filter(product =>
     mode === 'MATERIALS' ? product.stock_role === 'RAW_MATERIAL' : product.stock_role !== 'RAW_MATERIAL'
   );
-  const filtered = modeProducts.filter(product =>
-    !search.trim()
-    || product.name.toLowerCase().includes(search.toLowerCase())
-    || (Array.isArray(product.skus) ? product.skus : []).some(sku =>
-      sku.code.toLowerCase().includes(search.toLowerCase())
-      || (sku.barcodes || []).some(barcode => barcode.barcode.toLowerCase().includes(search.toLowerCase()))
-      || (sku.variant_label || '').toLowerCase().includes(search.toLowerCase())
-    )
-  );
+  const filtered = modeProducts;
 
   return (
     <div className="space-y-5">
@@ -227,7 +234,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
           </a>
           <button
             type="button"
-            onClick={() => void fetchProducts()}
+            onClick={() => void fetchProducts(0, false, search)}
             className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 text-on-surface text-xs font-semibold inline-flex items-center gap-1.5"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -329,7 +336,15 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
                   )}
                 </tr>
               )))}
-              {filtered.length === 0 && (
+              {loading && filtered.length === 0 && (
+                <tr>
+                  <td colSpan={isAdmin ? 10 : 9} className="p-10 text-center text-on-surface-variant">
+                    <RefreshCw className="w-6 h-6 mx-auto mb-2 animate-spin text-primary" />
+                    Chargement du catalogue…
+                  </td>
+                </tr>
+              )}
+              {filtered.length === 0 && !loading && (
                 <tr>
                   <td colSpan={isAdmin ? 10 : 9} className="p-10 text-center text-on-surface-variant">
                     <Boxes className="w-8 h-8 mx-auto mb-2 opacity-40" />
@@ -340,6 +355,18 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
             </tbody>
           </table>
         </div>
+        {hasMore && (
+          <div className="p-3 text-center border-t border-surface-container-highest/60">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void fetchProducts(offset + pageSize, true, search)}
+              className="min-h-[44px] px-4 rounded-xl bg-surface-container-high border border-surface-container-highest/60 text-xs font-bold disabled:opacity-50"
+            >
+              {loading ? 'Chargement…' : 'Plus de produits'}
+            </button>
+          </div>
+        )}
       </div>
 
       {isOpen && (
@@ -436,7 +463,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
           product_name: product.name
         })))}
         onClose={() => setOpeningOpen(false)}
-        onCreated={() => { void fetchProducts(); }}
+        onCreated={() => { void fetchProducts(0, false, search); }}
       />
     </div>
   );
