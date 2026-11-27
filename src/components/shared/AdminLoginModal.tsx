@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { AlertCircle, KeyRound, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import { AlertCircle, KeyRound, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
   loginWithMasterPassword,
   type AdminSessionInfo
 } from '../../services/adminSession.js';
+import { Modal } from './Modal.js';
 
 interface AdminLoginModalProps {
   isOpen: boolean;
@@ -19,8 +20,6 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,42 +40,19 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[250] flex items-center justify-center bg-surface-container-lowest/80 p-4 backdrop-blur-sm print:hidden"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="admin-login-title"
-    >
-      <form
-        onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-2xl border border-surface-container-highest/60 bg-surface-container p-5 shadow-2xl space-y-4"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 id="admin-login-title" className="text-sm font-black text-on-surface">
-                Connexion administrateur
-              </h2>
-              <p className="text-[11px] text-on-surface-variant mt-0.5">
-                Mot de passe principal requis pour les paramètres, sauvegardes et la gestion des caissiers.
-              </p>
-            </div>
+    <Modal isOpen={isOpen} onClose={onClose} title="Connexion administrateur" size="sm">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-primary/10 border border-primary/20 flex items-center justify-center text-primary shrink-0">
+            <ShieldCheck className="w-5 h-5" />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <p className="text-[11px] text-on-surface-variant">
+            Mot de passe principal requis pour les paramètres, sauvegardes et la gestion des caissiers.
+          </p>
         </div>
 
         {error && (
-          <div className="p-3 rounded-xl border border-error/30 bg-error-container/20 text-error text-xs font-semibold flex items-center gap-2">
+          <div role="alert" className="p-3 rounded-xl border border-error/30 bg-error-container/20 text-error text-xs font-semibold flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
@@ -125,6 +101,6 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 };

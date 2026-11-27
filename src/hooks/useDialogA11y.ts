@@ -1,10 +1,13 @@
 import { useEffect, useRef } from 'react';
 
+const dialogStack: HTMLElement[] = [];
+
 /**
  * Shared dialog behavior for modals that render a fixed overlay:
- * - moves focus into the dialog,
- * - keeps Tab/Shift+Tab inside it,
- * - closes on Escape when an onClose handler is supplied,
+ * - marks the node as a modal dialog,
+ * - moves focus into it and keeps Tab/Shift+Tab inside,
+ * - closes the topmost dialog on Escape,
+ * - hides lower dialogs from assistive technology while a nested one is open,
  * - restores the previous focus on unmount.
  *
  * The returned ref must be placed on the dialog card, not the backdrop.
@@ -22,6 +25,13 @@ export function useDialogA11y<T extends HTMLElement = HTMLDivElement>(
     const node = dialogRef.current;
     if (!node) return;
     const previousFocus = document.activeElement as HTMLElement | null;
+    const previousDialog = dialogStack[dialogStack.length - 1] || null;
+    dialogStack.push(node);
+    node.setAttribute('role', node.getAttribute('role') || 'dialog');
+    node.setAttribute('aria-modal', 'true');
+    if (previousDialog && previousDialog !== node) {
+      previousDialog.setAttribute('aria-hidden', 'true');
+    }
 
     const focusables = (): HTMLElement[] => Array.from(
       node.querySelectorAll<HTMLElement>(
@@ -35,6 +45,7 @@ export function useDialogA11y<T extends HTMLElement = HTMLDivElement>(
     (firstInput || focusables()[0] || node).focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (dialogStack[dialogStack.length - 1] !== node) return;
       if (event.key === 'Escape' && closeRef.current) {
         event.preventDefault();
         closeRef.current();
@@ -57,6 +68,11 @@ export function useDialogA11y<T extends HTMLElement = HTMLDivElement>(
     document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
+      const index = dialogStack.lastIndexOf(node);
+      if (index >= 0) dialogStack.splice(index, 1);
+      if (previousDialog && previousDialog !== node) {
+        previousDialog.removeAttribute('aria-hidden');
+      }
       previousFocus?.focus?.();
     };
   }, [isOpen]);
