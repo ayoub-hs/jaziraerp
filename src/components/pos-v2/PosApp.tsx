@@ -11,7 +11,7 @@ import { computeSaleTimbre } from '../../../shared/tax.js';
 import { playBeep, playErrorBeep } from '../../utils/audio.js';
 import { getDeviceId, reserveReceiptNumber } from '../../services/deviceIdentity.js';
 import { newRequestId } from '../../services/idempotency.js';
-import { isAdminAuthenticated, requestApprovalGrant, subscribeAdminSession, type AdminSessionInfo, type ApprovalGrant, getCashierSession } from '../../services/adminSession.js';
+import { getAdminSession, isAdminAuthenticated, requestApprovalGrant, subscribeAdminSession, type AdminSessionInfo, type ApprovalGrant, getCashierSession } from '../../services/adminSession.js';
 import {
   CHECKOUT_INTENT_UNKNOWN_MESSAGE,
   clearCheckoutIntent,
@@ -124,7 +124,9 @@ export const PosApp: React.FC = () => {
   // The server is idempotent only per client_request_id, which is generated
   // inside completeSale, so guard the whole in-flight window here.
   const saleInFlight = useRef(false);
-  const [cashier, setCashier] = useState<AdminSessionInfo | null>(() => getCashierSession());
+  const [cashier, setCashier] = useState<AdminSessionInfo | null>(() => getAdminSession() || getCashierSession());
+  const cashierIdRef = useRef<string | null>(cashier?.cashier_id || null);
+  const cashierSessionSeenRef = useRef(false);
   const [heldCount, setHeldCount] = useState(0);
   const [undoSnapshot, setUndoSnapshot] = useState<{ items: SkuCartLine[]; customer: PosCustomer | null; discount: string } | null>(null);
   const [deliveryFee, setDeliveryFee] = useState(0);
@@ -260,6 +262,26 @@ export const PosApp: React.FC = () => {
     const unsubscribe = subscribeAdminSession(setCashier);
     return unsubscribe;
   }, []);
+
+  // Switching to another cashier must not leave the previous cashier's cart
+  // and customer attached to the new identity.
+  useEffect(() => {
+    const next = cashier?.cashier_id || null;
+    const previous = cashierIdRef.current;
+    cashierIdRef.current = next;
+    if (!cashierSessionSeenRef.current) {
+      cashierSessionSeenRef.current = true;
+      return;
+    }
+    if (previous === next) return;
+    setCart([]);
+    setCustomerId('');
+    setCustomerSnapshot(null);
+    setSaleDiscountInput('');
+    setUndoSnapshot(null);
+    clearDraft(deviceId, session?.id || null);
+    setNotice('Panier vidé après changement de caissier.');
+  }, [cashier?.cashier_id, deviceId, session?.id]);
 
   useEffect(() => {
     setHeldCount(getHeldCarts().length);

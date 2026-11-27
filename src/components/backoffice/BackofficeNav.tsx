@@ -19,6 +19,7 @@ import {
   Users
 } from 'lucide-react';
 import { isModuleEnabled } from '../../services/modules.js';
+import type { Capabilities } from '../../services/capabilities.js';
 import type { BackofficeTab } from '../../utils/backofficeRoute.js';
 
 interface BackofficeNavProps {
@@ -27,6 +28,7 @@ interface BackofficeNavProps {
   activeTab: BackofficeTab;
   onSelectTab: (tab: BackofficeTab) => void;
   isAdmin: boolean;
+  capabilities: Capabilities;
   canManageOrders: boolean;
   adminName?: string;
   onLogout: () => void | Promise<void>;
@@ -39,6 +41,7 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
   activeTab,
   onSelectTab,
   isAdmin,
+  capabilities,
   canManageOrders,
   adminName,
   onLogout,
@@ -86,7 +89,7 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
             <Package className="w-4 h-4" />
             <span>Catalogue & Articles</span>
           </button>
-          {isModuleEnabled('manufacturing') && (
+          {isAdmin && isModuleEnabled('manufacturing') && (
             <>
               <button
                 onClick={() => onSelectTab('MATERIALS')}
@@ -111,14 +114,16 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
             <Users className="w-4 h-4" />
             <span>Clients & Créances</span>
           </button>
-          <button
-            onClick={() => onSelectTab('SUPPLIERS')}
-            className={getNavTabClass('SUPPLIERS')}
-          >
-            <Truck className="w-4 h-4" />
-            <span>Fournisseurs & Achats</span>
-          </button>
-          {isModuleEnabled('manufacturing') && (
+          {capabilities.manage_purchases && (
+            <button
+              onClick={() => onSelectTab('SUPPLIERS')}
+              className={getNavTabClass('SUPPLIERS')}
+            >
+              <Truck className="w-4 h-4" />
+              <span>Fournisseurs & Achats</span>
+            </button>
+          )}
+          {isAdmin && isModuleEnabled('manufacturing') && (
             <button
               onClick={() => onSelectTab('CONTAINERS')}
               className={getNavTabClass('CONTAINERS')}
@@ -127,13 +132,15 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
               <span>Consignes</span>
             </button>
           )}
-          <button
-            onClick={() => onSelectTab('COMMERCIAL_PAPER')}
-            className={getNavTabClass('COMMERCIAL_PAPER')}
-          >
-            <Landmark className="w-4 h-4" />
-            <span>Effets (Chèques/Traites)</span>
-          </button>
+          {isAdmin && (
+            <button
+              onClick={() => onSelectTab('COMMERCIAL_PAPER')}
+              className={getNavTabClass('COMMERCIAL_PAPER')}
+            >
+              <Landmark className="w-4 h-4" />
+              <span>Effets (Chèques/Traites)</span>
+            </button>
+          )}
           {isAdmin && (
             <button
               onClick={() => onSelectTab('WITHHOLDING')}
@@ -145,13 +152,15 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
           )}
           {isAdmin && (
             <>
-              <button
-                onClick={() => onSelectTab('CASHIERS')}
-                className={getNavTabClass('CASHIERS')}
-              >
-                <UserCheck className="w-4 h-4" />
-                <span>Caissiers</span>
-              </button>
+              {capabilities.manage_cashiers && (
+                <button
+                  onClick={() => onSelectTab('CASHIERS')}
+                  className={getNavTabClass('CASHIERS')}
+                >
+                  <UserCheck className="w-4 h-4" />
+                  <span>Caissiers</span>
+                </button>
+              )}
               <button
                 onClick={() => onSelectTab('SESSIONS')}
                 className={getNavTabClass('SESSIONS')}
@@ -161,7 +170,7 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
               </button>
             </>
           )}
-          {isModuleEnabled('management_reporting') && (
+          {isAdmin && isModuleEnabled('management_reporting') && (
             <button
               onClick={() => onSelectTab('ACCOUNTING')}
               className={getNavTabClass('ACCOUNTING')}
@@ -179,7 +188,7 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
               <span>Archives Modules</span>
             </button>
           )}
-          {isAdmin && (
+          {capabilities.view_reports && (
             <button
               onClick={() => onSelectTab('REPORTS')}
               className={getNavTabClass('REPORTS')}
@@ -190,20 +199,24 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
           )}
           {isAdmin && (
             <>
-              <button
-                onClick={() => onSelectTab('BACKUPS')}
-                className={getNavTabClass('BACKUPS')}
-              >
-                <Database className="w-4 h-4" />
-                <span>Sauvegardes</span>
-              </button>
-              <button
-                onClick={() => onSelectTab('SETTINGS')}
-                className={getNavTabClass('SETTINGS')}
-              >
-                <Settings className="w-4 h-4" />
-                <span>Paramètres</span>
-              </button>
+              {capabilities.restore_backup && (
+                <button
+                  onClick={() => onSelectTab('BACKUPS')}
+                  className={getNavTabClass('BACKUPS')}
+                >
+                  <Database className="w-4 h-4" />
+                  <span>Sauvegardes</span>
+                </button>
+              )}
+              {capabilities.manage_settings && (
+                <button
+                  onClick={() => onSelectTab('SETTINGS')}
+                  className={getNavTabClass('SETTINGS')}
+                >
+                  <Settings className="w-4 h-4" />
+                  <span>Paramètres</span>
+                </button>
+              )}
             </>
           )}
           <button

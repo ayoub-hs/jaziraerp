@@ -181,12 +181,17 @@ export function usePosData(): PosDataState {
   const refresh = useCallback(async (options: { silent?: boolean; keepSession?: boolean } = {}) => {
     if (!options.silent) setLoading(true);
     try {
+      // One authenticated bootstrap replaces the two full catalogue pulls. If
+      // the server predates the endpoint, fall back to the legacy pair.
+      const bootstrapRes = await fetch('/api/pos/bootstrap').catch(() => null);
+      const bootstrap = bootstrapRes?.ok ? await bootstrapRes.json() : null;
+
       const [catalogRes, activeRes, pullRes, taxRes, containersRes, settingsRes, countersRes] = await Promise.all([
-        fetch('/api/catalog-v2/bootstrap').catch(() => null),
+        bootstrap ? Promise.resolve(null) : fetch('/api/catalog-v2/bootstrap').catch(() => null),
         fetch('/api/register/active').catch(() => null),
-        fetch('/api/sync/pull').catch(() => null),
+        bootstrap ? Promise.resolve(null) : fetch('/api/sync/pull').catch(() => null),
         fetch('/api/tax/catalog').catch(() => null),
-        fetch('/api/containers').catch(() => null),
+        bootstrap ? Promise.resolve(null) : fetch('/api/containers').catch(() => null),
         fetch('/api/settings').catch(() => null),
         fetch('/api/register/counters').catch(() => null)
       ]);
@@ -196,11 +201,16 @@ export function usePosData(): PosDataState {
       const active = activeRes?.ok ? await activeRes.json() : null;
       const pull = pullRes?.ok ? await pullRes.json() : null;
       const serverTax = taxRes?.ok ? await taxRes.json() : null;
-      const containerRows = containersRes?.ok ? await containersRes.json() : null;
+      const containerRows = bootstrap?.container_types
+        ?? (containersRes?.ok ? await containersRes.json() : null);
       const settingsRows = settingsRes?.ok ? await settingsRes.json() : null;
       const counterRows = countersRes?.ok ? await countersRes.json() : null;
 
-      const rawModels = Array.isArray(pull?.products) ? pull.products : catalog?.products;
+      const rawModels = Array.isArray(bootstrap?.products)
+        ? bootstrap.products
+        : Array.isArray(pull?.products)
+          ? pull.products
+          : catalog?.products;
       if (!Array.isArray(rawModels)) {
         await loadCached(false);
         return;
@@ -214,9 +224,11 @@ export function usePosData(): PosDataState {
       }
 
       setGroups(normalized);
-      const serverCustomers = Array.isArray(pull?.customers)
-        ? pull.customers
-        : await syncManager.getCachedCustomers();
+      const serverCustomers = Array.isArray(bootstrap?.customers)
+        ? bootstrap.customers
+        : Array.isArray(pull?.customers)
+          ? pull.customers
+          : await syncManager.getCachedCustomers();
       setCustomers(serverCustomers);
       if (containerRows) setContainers(Array.isArray(containerRows) ? containerRows : []);
       if (settingsRows) setSettings(parseSettings(settingsRows));
@@ -237,7 +249,11 @@ export function usePosData(): PosDataState {
       setOffline(false);
       setError(null);
       if (!options.keepSession) {
-        const openSessions = Array.isArray(pull?.open_sessions) ? pull.open_sessions : [];
+        const openSessions = Array.isArray(bootstrap?.open_sessions)
+          ? bootstrap.open_sessions
+          : Array.isArray(pull?.open_sessions)
+            ? pull.open_sessions
+            : [];
         const activeSession = normalizeSession(active?.active_session || active)
           || normalizeSession(openSessions[0])
           || null;

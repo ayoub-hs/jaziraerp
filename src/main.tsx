@@ -4,6 +4,7 @@ const BackofficeApp = React.lazy(() => import('./components/backoffice/Backoffic
 const PosV2 = React.lazy(() => import('./components/pos-v2/PosV2.js').then(module => ({ default: module.PosV2 })));
 import { AppErrorBoundary } from './components/shared/AppErrorBoundary.js';
 import { SecuritySetupGate } from './components/shared/SecuritySetupGate.js';
+import { BackofficeAuthGate } from './components/backoffice/BackofficeAuthGate.js';
 import './index.css';
 import { initPwa } from './pwa';
 import { installApiUrlPatch, isNativeApp } from './services/serverUrl.js';
@@ -74,7 +75,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <SecuritySetupGate>
         {window.location.pathname.startsWith('/backoffice') ? (
           <React.Suspense fallback={<div className="p-8 text-sm text-on-surface-variant">Chargement du back-office…</div>}>
-            <BackofficeApp />
+            <BackofficeAuthGate>
+              <BackofficeApp />
+            </BackofficeAuthGate>
           </React.Suspense>
         ) : (
           <React.Suspense fallback={<div className="p-8 text-sm text-on-surface-variant">Chargement de la caisse v2…</div>}>

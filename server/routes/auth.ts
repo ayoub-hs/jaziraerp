@@ -730,6 +730,39 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
   });
 });
 
+/** Capabilities are UX hints; the API still enforces every role check. */
+export function capabilitiesForRole(role: string | null | undefined): Record<string, boolean> {
+  const admin = role === 'ADMIN';
+  return {
+    pos_sell: true,
+    price_override: admin,
+    refund_cash: true,
+    refund_over_cash: admin,
+    view_all_sales: true,
+    manage_catalog: admin,
+    manage_purchases: admin,
+    view_reports: admin,
+    manage_settings: admin,
+    manage_cashiers: admin,
+    restore_backup: admin
+  };
+}
+
+/** GET /api/auth/me - session identity plus capability hints. */
+authRouter.get('/me', requireSession, (req: Request, res: Response) => {
+  const auth = req.auth!;
+  res.json({
+    authenticated: true,
+    session: {
+      session_id: auth.session_id,
+      role: auth.role,
+      cashier_id: auth.cashier_id,
+      name: auth.cashier_name
+    },
+    capabilities: capabilitiesForRole(auth.role)
+  });
+});
+
 /** GET /api/auth/session - current bearer session. */
 authRouter.get('/session', requireSession, (req: Request, res: Response) => {
   const auth = req.auth!;

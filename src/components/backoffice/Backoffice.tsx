@@ -23,6 +23,7 @@ import {
   subscribeAdminSession,
   type AdminSessionInfo
 } from '../../services/adminSession.js';
+import { capabilitiesForAdmin, type Capabilities } from '../../services/capabilities.js';
 import { AdminLoginModal } from '../shared/AdminLoginModal.js';
 import {
   backofficeTabPath,
@@ -85,10 +86,27 @@ interface BackofficeProps {
   containerTypes: ContainerType[];
   onRefreshData: () => void;
   activeSession?: RegisterSession | null;
+  capabilities?: Capabilities | null;
   onPrintReceipt?: (saleId: string) => void;
   onPrintInvoice?: (saleId: string) => void;
   onPrintDeliveryNote?: (saleId: string) => void;
 }
+
+const ADMIN_ONLY_TABS = new Set<BackofficeTab>([
+  'SUPPLIERS',
+  'COMMERCIAL_PAPER',
+  'ACCOUNTING',
+  'MATERIALS',
+  'PRODUCTION',
+  'CONTAINERS',
+  'WITHHOLDING',
+  'CASHIERS',
+  'SESSIONS',
+  'REPORTS',
+  'BACKUPS',
+  'SETTINGS',
+  'ARCHIVES'
+]);
 
 
 export const Backoffice: React.FC<BackofficeProps> = ({
@@ -97,6 +115,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   containerTypes,
   onRefreshData,
   activeSession,
+  capabilities,
   onPrintReceipt,
   onPrintInvoice,
   onPrintDeliveryNote
@@ -146,6 +165,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   const [adminSession, setAdminSession] = useState<AdminSessionInfo | null>(() => getAdminSession());
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
   const isAdmin = adminSession?.role === 'ADMIN';
+  const caps = capabilities || capabilitiesForAdmin(isAdmin);
   const canManageOrders = Boolean(adminSession);
 
   useEffect(() => {
@@ -163,21 +183,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     window.addEventListener(ADMIN_LOGIN_REQUIRED_EVENT, openLogin);
     return () => window.removeEventListener(ADMIN_LOGIN_REQUIRED_EVENT, openLogin);
   }, []);
-
-  useEffect(() => {
-    if (
-      !isAdmin &&
-      (activeTab === 'ARCHIVES' ||
-        activeTab === 'CASHIERS' ||
-        activeTab === 'SESSIONS' ||
-        activeTab === 'SETTINGS' ||
-        activeTab === 'BACKUPS' ||
-        activeTab === 'REPORTS' ||
-        activeTab === 'WITHHOLDING')
-    ) {
-      setActiveTab('CATALOG');
-    }
-  }, [isAdmin, activeTab]);
 
   useEffect(() => {
     return subscribeShopInfo(() => {
@@ -218,8 +223,10 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     loadBackofficeData();
   }, [activeTab]);
 
-  // Initial preload of reference data for modal pickers
+  // Initial preload of reference data for modal pickers. A cashier has no
+  // purchasing read access, so do not fire a forbidden request.
   useEffect(() => {
+    if (!isAdmin) return;
     const fetchCommon = async () => {
       try {
         const supRes = await fetch('/api/suppliers');
@@ -229,7 +236,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
       }
     };
     fetchCommon();
-  }, []);
+  }, [isAdmin]);
 
   const loadBackofficeData = async () => {
     try {
@@ -242,6 +249,33 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     }
   };
 
+  if (!isAdmin && ADMIN_ONLY_TABS.has(activeTab)) {
+    return (
+      <div className="min-h-screen bg-surface text-on-surface flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-2xl border border-warning/30 bg-warning/10 p-5 space-y-3">
+          <h1 className="text-lg font-black">Accès administrateur requis</h1>
+          <p className="text-sm text-on-surface-variant">
+            Cette section est réservée à un administrateur. Votre session caissier reste active.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href="/backoffice/sales"
+              className="min-h-[44px] px-4 rounded-xl bg-primary-container text-on-primary-container font-bold flex items-center"
+            >
+              Retour aux ventes
+            </a>
+            <a
+              href="/"
+              className="min-h-[44px] px-4 rounded-xl border border-surface-container-highest/60 font-bold flex items-center"
+            >
+              Retour à la caisse
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 flex flex-col md:flex-row bg-surface overflow-hidden">
       <BackofficeNav
@@ -250,12 +284,14 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         activeTab={activeTab}
         onSelectTab={selectTab}
         isAdmin={isAdmin}
+        capabilities={caps}
         canManageOrders={canManageOrders}
         adminName={adminSession?.name}
         onLogout={async () => {
           await logoutAdmin();
           setAdminSession(null);
           if (
+            activeTab === 'SALES' ||
             activeTab === 'ORDERS' ||
             activeTab === 'CASHIERS' ||
             activeTab === 'SESSIONS' ||

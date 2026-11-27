@@ -214,6 +214,45 @@ describe('bearer sessions, admin role and audit', () => {
     expect(right.body.session.name).toBe('Premier');
   });
 
+  it('exposes role capabilities for UI gating without widening the API', async () => {
+    await setupCredentials();
+    const cashierToken = await cashierSessionToken();
+
+    const cashierMe = await unauthenticatedRequest(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${cashierToken}`);
+    expect(cashierMe.status).toBe(200);
+    expect(cashierMe.body.session.role).toBe('CASHIER');
+    expect(cashierMe.body.capabilities).toMatchObject({
+      pos_sell: true,
+      manage_catalog: false,
+      manage_purchases: false,
+      view_reports: false,
+      manage_settings: false,
+      manage_cashiers: false,
+      restore_backup: false
+    });
+
+    const adminToken = await adminSessionToken();
+    const adminMe = await unauthenticatedRequest(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminMe.status).toBe(200);
+    expect(adminMe.body.session.role).toBe('ADMIN');
+    expect(adminMe.body.capabilities).toMatchObject({
+      pos_sell: true,
+      manage_catalog: true,
+      manage_purchases: true,
+      view_reports: true,
+      manage_settings: true,
+      manage_cashiers: true,
+      restore_backup: true
+    });
+
+    const anonymous = await unauthenticatedRequest(app).get('/api/auth/me');
+    expect(anonymous.status).toBe(401);
+  });
+
   it('keeps a cashier PIN session read-only for admin areas', async () => {
     await setupCredentials();
     const token = await cashierSessionToken();

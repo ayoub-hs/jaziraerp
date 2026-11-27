@@ -25,6 +25,12 @@ const DEVICE_SESSION_KEY = 'aljazira_device_session';
 const FETCH_PATCH_FLAG = '__erpAdminAuthFetchInstalled';
 
 export const ADMIN_LOGIN_REQUIRED_EVENT = 'erp:admin-login-required';
+export const SESSION_EXPIRED_EVENT = 'erp:session-expired';
+
+export function requestSessionExpired(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+}
 
 export function requestAdminLogin(): void {
   if (typeof window === 'undefined') return;
@@ -311,7 +317,7 @@ export function installAdminAuthFetch(): void {
   w[FETCH_PATCH_FLAG] = true;
 
   const originalFetch = window.fetch.bind(window);
-  window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+  window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const token = getAdminToken();
     const device = getDeviceToken();
     if (!token && !device) return originalFetch(input, init);
@@ -336,6 +342,16 @@ export function installAdminAuthFetch(): void {
       headers.set('X-Device-Token', device);
     }
 
-    return originalFetch(input, { ...init, headers });
+    const response = await originalFetch(input, { ...init, headers });
+    // A 401 on a business request means the stored session is no longer valid.
+    // Auth endpoints return 401 for a wrong PIN, which must not clear the
+    // current cashier identity.
+    if (
+      response.status === 401
+      && !/\/api\/auth\/(session|status|setup|unlock|approve|change)/.test(url)
+    ) {
+      requestSessionExpired();
+    }
+    return response;
   }) as typeof window.fetch;
 }

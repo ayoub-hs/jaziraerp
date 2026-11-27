@@ -3,6 +3,7 @@ import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { BackofficeNav } from './BackofficeNav.js';
+import { capabilitiesForAdmin } from '../../services/capabilities.js';
 
 function props(overrides: Record<string, unknown> = {}) {
   return {
@@ -11,6 +12,7 @@ function props(overrides: Record<string, unknown> = {}) {
     activeTab: 'CATALOG' as const,
     onSelectTab: vi.fn(),
     isAdmin: false,
+    capabilities: capabilitiesForAdmin(false),
     canManageOrders: false,
     adminName: undefined,
     onLogout: vi.fn(),
@@ -28,9 +30,10 @@ describe('BackofficeNav', () => {
 
     expect(screen.getByText('Catalogue & Articles')).toBeTruthy();
     expect(screen.getByText('Clients & Créances')).toBeTruthy();
-    expect(screen.getByText('Fournisseurs & Achats')).toBeTruthy();
+    expect(screen.queryByText('Fournisseurs & Achats')).toBeNull();
     expect(screen.queryByText('Caissiers')).toBeNull();
     expect(screen.queryByText('Paramètres')).toBeNull();
+    expect(screen.queryByText('Rapports')).toBeNull();
     expect(screen.queryByText('Commandes')).toBeNull();
 
     fireEvent.click(screen.getByText('Clients & Créances'));
@@ -45,6 +48,7 @@ describe('BackofficeNav', () => {
       <BackofficeNav
         {...props({
           isAdmin: true,
+          capabilities: capabilitiesForAdmin(true),
           canManageOrders: true,
           adminName: 'Administrateur',
           onSelectTab,

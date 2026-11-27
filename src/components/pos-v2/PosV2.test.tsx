@@ -127,6 +127,13 @@ function installFetch(options: { saleFails?: boolean } = {}) {
 describe('PosV2 SKU/UoM shell', () => {
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem('aljazira_admin_token', 'test-token');
+    localStorage.setItem('aljazira_admin_session', JSON.stringify({
+      role: 'ADMIN',
+      cashier_id: 'cashier-admin',
+      name: 'Administrateur Test',
+      expires_at: new Date(Date.now() + 60 * 60_000).toISOString()
+    }));
     queueOfflineSale.mockReset().mockResolvedValue('temp_offline_1');
     cacheCatalog.mockReset().mockResolvedValue(undefined);
     recordCompletedSale.mockReset().mockResolvedValue(undefined);

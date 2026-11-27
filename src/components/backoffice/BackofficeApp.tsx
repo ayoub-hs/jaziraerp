@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { ContainerType, Customer, RegisterSession, SkuCatalogItem } from '../../types/index.js';
 import { mapCatalogSkus } from '../../utils/catalogV2.js';
 import { setCachedShopInfo } from '../../services/shopInfo.js';
+import { fetchCapabilities, type Capabilities } from '../../services/capabilities.js';
 import { ReceiptPrintModal } from '../shared/ReceiptPrintModal.js';
 import { InvoicePrintModal } from '../shared/InvoicePrintModal.js';
 import { DeliveryNotePrintModal } from '../shared/DeliveryNotePrintModal.js';
@@ -19,6 +20,17 @@ export const BackofficeApp: React.FC = () => {
   const [printInvoiceSaleId, setPrintInvoiceSaleId] = useState<string | null>(null);
   const [printDeliveryNoteSaleId, setPrintDeliveryNoteSaleId] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchCapabilities().then(next => {
+      if (alive && next) setCapabilities(next);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const loadAllData = useCallback(async () => {
     setLoadError(null);
@@ -69,6 +81,7 @@ export const BackofficeApp: React.FC = () => {
         customers={customers}
         containerTypes={containerTypes}
         activeSession={activeSession}
+        capabilities={capabilities}
         onRefreshData={loadAllData}
         onPrintReceipt={(saleId: string) => setPrintReceiptSaleId(saleId)}
         onPrintInvoice={(saleId: string) => setPrintInvoiceSaleId(saleId)}
