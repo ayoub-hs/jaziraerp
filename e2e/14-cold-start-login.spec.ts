@@ -57,7 +57,21 @@ test.describe('Authenticated back-office lifecycle', () => {
     expect(token).not.toBe('expired-token');
   });
 
-  test('logout from sales leaves no customer or sale text in the DOM', async ({ page }) => {
+  test('logout from sales leaves no customer or sale text in the DOM', async ({ page, request }) => {
+    // Use a dedicated session: logging out revokes it, so it must not be the
+    // shared storage-state token other specs still need.
+    const token = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
+    await page.goto('/');
+    await page.evaluate(([adminToken]) => {
+      localStorage.setItem('aljazira_admin_token', String(adminToken));
+      localStorage.setItem('aljazira_admin_session', JSON.stringify({
+        role: 'ADMIN',
+        cashier_id: 'cashier-admin',
+        name: 'Administrateur',
+        expires_at: new Date(Date.now() + 60 * 60_000).toISOString()
+      }));
+    }, [token]);
+
     await page.goto('/backoffice/sales');
     await expect(page.getByRole('heading', { name: 'Historique des Ventes' })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('Mme Amel Trabelsi').first()).toBeVisible({ timeout: 15000 });
