@@ -41,7 +41,7 @@ test.describe('Gate 1 accessibility', () => {
 
   test('register close dialog has no serious/critical violations', async ({ page }) => {
     await page.goto('/');
-    const sessionButton = page.getByRole('button', { name: /SESS-/ }).first();
+    const sessionButton = page.getByRole('button', { name: /^(SES|SESS)-/ }).first();
     await expect(sessionButton).toBeVisible({ timeout: 15000 });
     await sessionButton.click();
     await expect(page.getByRole('dialog', { name: 'Caisse & clôture' })).toBeVisible();

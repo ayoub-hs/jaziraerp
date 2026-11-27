@@ -5,7 +5,7 @@ const PRODUCT = 'Eau de Javel Désinfectante Concentrée';
 
 async function addProduct(page: Page) {
   await page.getByPlaceholder(/Rechercher/).fill(PRODUCT);
-  const card = page.getByTestId('pos-product-card').first();
+  const card = page.getByTestId('pos-product-card').filter({ hasText: PRODUCT }).first();
   await expect(card).toBeVisible();
   await card.click();
   await expect(page.getByTestId('pos-cart-line').first()).toBeVisible();

@@ -16,7 +16,7 @@ test.describe('POS offline queue & customer wallet', () => {
 
     await context.setOffline(true);
     await page.getByPlaceholder(/Rechercher/).fill('Eau de Javel Désinfectante Concentrée');
-    await page.getByTestId('pos-product-card').first().click();
+    await page.getByTestId('pos-product-card').filter({ hasText: 'Eau de Javel Désinfectante Concentrée' }).first().click();
     await expect(page.getByTestId('pos-cart-line').first()).toBeVisible();
     await page.getByRole('button', { name: /Encaisser/ }).click();
     await page.getByLabel('Montant espèces').fill('100');
@@ -64,7 +64,7 @@ test.describe('POS offline queue & customer wallet', () => {
     await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
 
     await page.getByPlaceholder(/Rechercher/).fill('Savon Liquide Mains Aloe');
-    await page.getByTestId('pos-product-card').first().click();
+    await page.getByTestId('pos-product-card').filter({ hasText: 'Savon Liquide Mains Aloe' }).first().click();
     await expect(page.getByTestId('pos-cart-line').first()).toBeVisible();
 
     await page.getByRole('button', { name: /Client passager/ }).click();

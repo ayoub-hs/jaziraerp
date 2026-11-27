@@ -3,7 +3,7 @@ import { API, auth, login } from './helpers.js';
 
 async function addProduct(page: Page, name: string) {
   await page.getByPlaceholder(/Rechercher/).fill(name);
-  const card = page.getByTestId('pos-product-card').first();
+  const card = page.getByTestId('pos-product-card').filter({ hasText: name }).first();
   await expect(card).toBeVisible({ timeout: 15000 });
   await card.click();
   await expect(page.getByTestId('pos-cart-line').first()).toBeVisible();

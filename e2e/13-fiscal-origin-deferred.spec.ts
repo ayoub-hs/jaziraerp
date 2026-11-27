@@ -44,14 +44,14 @@ test.describe('Fiscal origin — vente comptoir split and deferred invoice', () 
     await expect(composer.getByLabel(/Quantité à facturer/).first()).toHaveValue('2');
     await composer.getByRole('button', { name: 'Émettre la facture' }).click();
 
-    await expect(composer.getByText(/Facture FAC-\d{4}-\d{4} émise/)).toBeVisible({ timeout: 15000 });
-    const invoiceNumber = (await composer.getByText(/Facture FAC-\d{4}-\d{4} émise/).innerText())
-      .match(/FAC-\d{4}-\d{4}/)?.[0];
-    expect(invoiceNumber).toBeTruthy();
-
+    // The A4 print modal opens on top; the composer is intentionally hidden
+    // from assistive technology while the topmost dialog is active.
     const printDialog = page.getByRole('dialog', { name: 'Facture différée' });
-    await expect(printDialog).toBeVisible();
-    await expect(printDialog.getByText(invoiceNumber!, { exact: true })).toBeVisible();
+    await expect(printDialog).toBeVisible({ timeout: 15000 });
+    const invoiceNumberText = printDialog.getByText(/^FAC-\d{4}-\d{4}$/).first();
+    await expect(invoiceNumberText).toBeVisible({ timeout: 15000 });
+    const invoiceNumber = (await invoiceNumberText.innerText()).trim();
+    expect(invoiceNumber).toMatch(/^FAC-\d{4}-\d{4}$/);
     await expect(printDialog.getByText('Client Passager')).toBeVisible();
     await printDialog.getByRole('button', { name: 'Fermer' }).click();
 
@@ -76,7 +76,7 @@ test.describe('Fiscal origin — vente comptoir split and deferred invoice', () 
     await expect(page.getByRole('button', { name: 'Facture', exact: true })).toBeDisabled();
     await page.context().setOffline(false);
 
-    expect(consoleErrors).toEqual([]);
+    expect(consoleErrors.filter(text => !text.includes('ERR_INTERNET_DISCONNECTED'))).toEqual([]);
   });
 
   test('shows AUTO/Facturé/Libre and the 20 libre + invoice split only in ENABLED mode', async ({ page, request }) => {
