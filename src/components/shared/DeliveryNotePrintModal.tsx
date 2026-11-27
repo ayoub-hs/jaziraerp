@@ -23,6 +23,7 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
   const [sale, setSale] = useState<SaleSummary | null>(null);
   const [deliveryNote, setDeliveryNote] = useState<DeliveryNote | null>(null);
   const [loading, setLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPrices, setShowPrices] = useState(true);
   const liveShop = getShopInfo();
@@ -35,6 +36,8 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
     tax_id: (sale as any)?.shop_tax_id_snapshot || liveShop.tax_id,
     delivery_note_legal_mentions: (sale as any)?.delivery_note_legal_mentions_snapshot || liveShop.delivery_note_legal_mentions
   };
+  const isDraft = Boolean(sale) && !deliveryNote && !error && !loading;
+  const canCreate = Boolean(sale) && !deliveryNote && !loading;
 
   useBackButton(() => {
     onClose();
@@ -73,27 +76,18 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
       const saleData = await saleRes.json();
       setSale(saleData);
 
-      // If delivery note already attached, use it; otherwise create or fetch via POST
-      if (saleData.delivery_note && saleData.delivery_note.number) {
-        setDeliveryNote(saleData.delivery_note);
+      // Read-only check. A missing BL is a draft, not a reason to create one:
+      // the legal number is issued only by the explicit create button.
+      const blRes = await fetch(`/api/sales/${id}/delivery-note`);
+      if (blRes.ok) {
+        setDeliveryNote(await blRes.json());
+        setError(null);
+      } else if (blRes.status === 404) {
+        setDeliveryNote(null);
         setError(null);
       } else {
-        try {
-          const blRes = await fetch(`/api/sales/${id}/delivery-note`, {
-            method: 'POST'
-          });
-          if (blRes.ok) {
-            const blData = await blRes.json();
-            setDeliveryNote(blData);
-            setError(null);
-          } else {
-            setError('Serveur indisponible, réessayer');
-            setDeliveryNote(null);
-          }
-        } catch {
-          setError('Serveur indisponible, réessayer');
-          setDeliveryNote(null);
-        }
+        setDeliveryNote(null);
+        setError('Serveur indisponible, réessayer');
       }
     } catch (err) {
       console.warn('Failed to load delivery note:', err);
@@ -101,6 +95,24 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
       setDeliveryNote(null);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const createDeliveryNote = async () => {
+    if (!saleId || !sale || creating) return;
+    setCreating(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/sales/${saleId}/delivery-note`, { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Création du bon de livraison impossible.');
+      }
+      setDeliveryNote(data);
+    } catch (err: any) {
+      setError(err?.message || 'Création du bon de livraison impossible.');
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -177,6 +189,11 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
           ) : (
             <div className="printable-delivery-note bg-white p-4 sm:p-8 shadow-md border border-slate-300 w-full max-w-2xl text-slate-800 text-xs flex flex-col justify-between min-h-[700px] print:w-full print:max-w-none print:shadow-none print:border-none print:p-0">
               <div>
+                {isDraft && (
+                  <div className="mb-4 border border-amber-300 bg-amber-50 text-amber-900 px-3 py-2 rounded-lg font-bold text-xs print:hidden">
+                    Aucun BL émis — brouillon sans numéro. Vérifiez le client, la date et les quantités ci-dessous, puis créez le bon de livraison.
+                  </div>
+                )}
                 {/* Header */}
                 <div className="flex justify-between items-start border-b border-slate-200 pb-6 mb-6">
                   <div>
@@ -347,6 +364,17 @@ export const DeliveryNotePrintModal: React.FC<DeliveryNotePrintModalProps> = ({
             >
               Fermer
             </button>
+            {canCreate && (
+              <button
+                type="button"
+                onClick={() => void createDeliveryNote()}
+                disabled={creating}
+                className="min-h-[44px] py-2.5 px-5 bg-tertiary text-on-tertiary font-bold rounded-xl text-xs sm:text-sm shadow transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                <Truck className="w-4 h-4" />
+                {creating ? 'Création…' : 'Créer le bon de livraison'}
+              </button>
+            )}
             <button
               type="button"
               onClick={handlePrint}

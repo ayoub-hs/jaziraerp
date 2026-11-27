@@ -80,7 +80,9 @@ salesRouter.get('/', (req: Request, res: Response) => {
   let query = `
     SELECT s.*, c.name as customer_name, c.type as customer_type,
       rs.session_number, rs.counter_name,
-      (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) as item_count
+      (SELECT COUNT(*) FROM sale_items si WHERE si.sale_id = s.id) as item_count,
+      (SELECT dn.number FROM delivery_notes dn WHERE dn.sale_id = s.id ORDER BY dn.created_at DESC LIMIT 1) as delivery_note_number,
+      (SELECT dn.status FROM delivery_notes dn WHERE dn.sale_id = s.id ORDER BY dn.created_at DESC LIMIT 1) as delivery_note_status
     FROM sales s
     LEFT JOIN customers c ON s.customer_id = c.id
     LEFT JOIN register_sessions rs ON s.session_id = rs.id

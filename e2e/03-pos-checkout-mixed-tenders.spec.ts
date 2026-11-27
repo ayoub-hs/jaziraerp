@@ -112,4 +112,10 @@ test('opens the receipt, invoice and delivery-note print previews after a sale',
 
   await receipt.getByRole('button', { name: 'Bon livraison' }).click();
   await expect(page.getByRole('heading', { name: 'Bon de Livraison (BL)' })).toBeVisible();
+  await expect(page.getByText(/Aucun BL émis/i)).toBeVisible();
+  await expect(page.getByText(/BL-\d{8}-\d{4}/)).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Créer le bon de livraison' }).click();
+  const blNumber = await page.getByText(/BL-\d{8}-\d{4}/).first().innerText();
+  expect(blNumber).toMatch(/BL-\d{8}-\d{4}/);
 });

@@ -70,6 +70,7 @@ describe('SalesHistoryTab settlement surfaces', () => {
       <SalesHistoryTab
         onPrintReceipt={vi.fn()}
         onPrintInvoice={vi.fn()}
+        onPrintDeliveryNote={vi.fn()}
       />
     );
     await waitFor(() => expect(screen.getByText('REC-DEV-0100')).toBeTruthy());
@@ -91,6 +92,26 @@ describe('SalesHistoryTab settlement surfaces', () => {
     }
     expect(screen.getByText('Partiel')).toBeTruthy();
     expect(screen.queryByText('Payé')).toBeNull();
+    expect(screen.getByLabelText('Créer un BL')).toBeTruthy();
+  });
+
+  it('labels an existing delivery note with its number', async () => {
+    const withNote = { ...sale, delivery_note_number: 'BL-20261127-0001' };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/sales?')) return { ok: true, status: 200, json: async () => [withNote] };
+      return { ok: false, status: 404, json: async () => ({}) };
+    }) as any);
+
+    render(
+      <SalesHistoryTab
+        onPrintReceipt={vi.fn()}
+        onPrintInvoice={vi.fn()}
+        onPrintDeliveryNote={vi.fn()}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('REC-DEV-0100')).toBeTruthy());
+    expect(screen.getByLabelText('BL BL-20261127-0001')).toBeTruthy();
   });
 
   it('shows the full breakdown in the sale detail', async () => {
@@ -98,6 +119,7 @@ describe('SalesHistoryTab settlement surfaces', () => {
       <SalesHistoryTab
         onPrintReceipt={vi.fn()}
         onPrintInvoice={vi.fn()}
+        onPrintDeliveryNote={vi.fn()}
       />
     );
     const receipt = await screen.findByText('REC-DEV-0100');

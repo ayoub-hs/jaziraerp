@@ -319,7 +319,8 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                           <button
                             type="button"
                             onClick={() => onPrintDeliveryNote(s.id)}
-                            title="Bon de Livraison (BL)"
+                            title={s.delivery_note_number ? `BL ${s.delivery_note_number}` : 'Créer un BL'}
+                            aria-label={s.delivery_note_number ? `BL ${s.delivery_note_number}` : 'Créer un BL'}
                             className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-success hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
                           >
                             <Truck className="w-3.5 h-3.5" />
@@ -616,7 +617,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                     className="min-h-[44px] px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
                   >
                     <Truck className="w-3.5 h-3.5" />
-                    <span>Bon de Livraison</span>
+                    <span>{saleDetail?.delivery_note?.number ? `BL ${saleDetail.delivery_note.number}` : 'Créer un BL'}</span>
                   </button>
                 )}
                 {isAdminAuthenticated() && saleDetail?.invoice_number && saleDetail.invoice_status !== 'CANCELLED' && (
