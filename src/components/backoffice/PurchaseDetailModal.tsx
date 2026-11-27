@@ -6,6 +6,7 @@ import { isModuleEnabled } from '../../services/modules.js';
 import type { PurchaseReturn } from '../../types/index.js';
 import { PurchaseReturnModal } from './PurchaseReturnModal.js';
 import { PurchaseReturnPrintModal } from '../shared/PurchaseReturnPrintModal.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface PurchaseItem {
   id: string;
@@ -173,6 +174,8 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
     }
   };
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen || !purchaseId) return null;
 
   const isPaid = purchase?.payment_status === 'PAID';
@@ -210,7 +213,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div
+      <div ref={dialogRef} role="dialog" aria-modal="true"
         className="bg-surface-container rounded-2xl shadow-2xl max-w-3xl w-full flex flex-col border border-surface-container-highest/60 max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden"
         onClick={e => e.stopPropagation()}
       >

@@ -6,6 +6,7 @@ import { getShopInfo } from '../../services/shopInfo.js';
 import { DEFAULT_SHOP_NAME } from '../../../shared/branding.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface PreparationSlipModalProps {
   isOpen: boolean;
@@ -23,6 +24,8 @@ export const PreparationSlipModal: React.FC<PreparationSlipModalProps> = ({
     onClose();
     return true;
   }, isOpen);
+
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
 
   if (!isOpen || !order) return null;
 
@@ -45,7 +48,7 @@ export const PreparationSlipModal: React.FC<PreparationSlipModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:static print:overflow-visible">
-      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-3xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface animate-in fade-in zoom-in-95 duration-150 print:bg-white print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container rounded-2xl shadow-2xl max-w-3xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface animate-in fade-in zoom-in-95 duration-150 print:bg-white print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none">
         {/* Modal Controls (Hidden in Print) */}
         <div className="shrink-0 flex items-center justify-between px-5 py-3 border-b border-surface-container-highest/60 bg-surface-container-high print:hidden">
           <div className="flex items-center gap-2">

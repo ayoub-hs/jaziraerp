@@ -36,4 +36,23 @@ describe('useDialogA11y', () => {
     fireEvent.keyDown(document, { key: 'Tab' });
     expect(document.activeElement).toBe(first);
   });
+
+  it('can bind by selector and derives the accessible name from the heading', () => {
+    function SelectorHarness({ onClose }: { onClose: () => void }) {
+      useDialogA11y<HTMLDivElement>(true, onClose, '[data-dialog="selector-test"]');
+      return (
+        <div data-dialog="selector-test">
+          <h3>Dialogue par sélecteur</h3>
+          <input aria-label="Champ sélecteur" />
+        </div>
+      );
+    }
+
+    const onClose = vi.fn();
+    render(<SelectorHarness onClose={onClose} />);
+    expect(screen.getByRole('dialog', { name: 'Dialogue par sélecteur' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText('Champ sélecteur'));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

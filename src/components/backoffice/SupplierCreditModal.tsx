@@ -6,6 +6,7 @@ import { formatMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface SupplierCreditModalProps {
   isOpen: boolean;
@@ -55,6 +56,8 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
     setError(null);
     setSuccess(null);
   }, [isOpen, supplier?.id, defaultApplicable]);
+
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
 
   if (!isOpen || !supplier) return null;
 
@@ -112,7 +115,7 @@ export const SupplierCreditModal: React.FC<SupplierCreditModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3">
-      <div className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4 border border-surface-container-highest/60">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4 border border-surface-container-highest/60">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Wallet className="w-5 h-5 text-success" />

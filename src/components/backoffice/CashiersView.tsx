@@ -19,6 +19,7 @@ import {
 import type { Cashier } from '../../types/index.js';
 import { formatMoney, formatDate, formatDateTime } from '../../utils/formatters.js';
 import { DateInput } from '../shared/DateInput.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export const CashiersView: React.FC = () => {
   const [cashiers, setCashiers] = useState<Cashier[]>([]);
@@ -36,6 +37,7 @@ export const CashiersView: React.FC = () => {
 
   // Modals
   const [isModalOpen, setIsModalOpen] = useState(false);
+  useDialogA11y<HTMLDivElement>(isModalOpen, () => setIsModalOpen(false), '[data-dialog="cashier-form"]');
   const [editingCashier, setEditingCashier] = useState<Cashier | null>(null);
   const [formName, setFormName] = useState('');
   const [formPin, setFormPin] = useState('');
@@ -48,6 +50,7 @@ export const CashiersView: React.FC = () => {
 
   // History modal state
   const [historyCashier, setHistoryCashier] = useState<Cashier | null>(null);
+  useDialogA11y<HTMLDivElement>(Boolean(historyCashier), () => setHistoryCashier(null), '[data-dialog="cashier-history"]');
   const [historyData, setHistoryData] = useState<any | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [historyTab, setHistoryTab] = useState<'SESSIONS' | 'SALES'>('SESSIONS');
@@ -352,7 +355,7 @@ export const CashiersView: React.FC = () => {
       {/* Create / Edit Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
-          <div className="bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+          <div data-dialog="cashier-form" className="bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-surface-container-highest/60">
               <h3 className="text-sm font-bold text-on-surface">
                 {editingCashier ? 'Modifier Profil Caissier' : 'Nouveau Profil Caissier'}
@@ -492,7 +495,7 @@ export const CashiersView: React.FC = () => {
       {/* Detailed Cashier History Modal */}
       {historyCashier && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-3 sm:p-4 animate-in fade-in duration-150">
-          <div className="bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+          <div data-dialog="cashier-history" className="bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-2xl shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden">
             {/* Header */}
             <div className="shrink-0 p-4 sm:p-5 border-b border-surface-container-highest/60 flex items-center justify-between bg-surface-container-low">
               <div className="flex items-center gap-3">

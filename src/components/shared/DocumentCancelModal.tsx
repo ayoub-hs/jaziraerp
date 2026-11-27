@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface DocumentCancelModalProps {
   isOpen: boolean;
@@ -42,6 +43,8 @@ export const DocumentCancelModal: React.FC<DocumentCancelModalProps> = ({
     }
   }, [isOpen, documentNumber]);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const submit = async (event: React.FormEvent) => {
@@ -64,7 +67,7 @@ export const DocumentCancelModal: React.FC<DocumentCancelModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 backdrop-blur-sm p-3">
-      <div className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4 border border-surface-container-highest/60">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4 border border-surface-container-highest/60">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-black flex items-center gap-2">
             <AlertTriangle className="w-5 h-5 text-error" />

@@ -7,6 +7,7 @@ import { syncManager } from '../../services/syncManager.js';
 import { isFetchNetworkError } from '../../utils/networkError.js';
 import { NumericInput } from '../shared/NumericInput.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface ContainerTransactionModalProps {
   isOpen: boolean;
@@ -57,6 +58,8 @@ export const ContainerTransactionModal: React.FC<ContainerTransactionModalProps>
       setError(null);
     }
   }, [isOpen, initialAction, initialCustomerId, initialContainerTypeId, customers, containerTypes]);
+
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -149,7 +152,7 @@ export const ContainerTransactionModal: React.FC<ContainerTransactionModalProps>
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200">
-      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container rounded-2xl shadow-2xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface">
         {/* Header */}
         <div className="bg-surface-container-low text-on-surface px-5 py-4 flex items-center justify-between shrink-0 border-b border-surface-container-highest/60">
           <div className="flex items-center gap-2.5">

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface OpeningSku {
   id: string;
@@ -65,6 +66,8 @@ export const OpeningStockModal: React.FC<OpeningStockModalProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const submit = async () => {
@@ -98,7 +101,7 @@ export const OpeningStockModal: React.FC<OpeningStockModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-2 sm:p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Stock d’ouverture">
+    <div ref={dialogRef} className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-2 sm:p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Stock d’ouverture">
       <div className="bg-surface text-on-surface rounded-2xl shadow-xl w-full max-w-3xl max-h-[95dvh] flex flex-col">
         <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-surface-container-highest/60">
           <div>

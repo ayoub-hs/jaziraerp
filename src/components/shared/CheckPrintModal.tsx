@@ -6,6 +6,7 @@ import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { NumericInput } from './NumericInput.js';
 import { TUNISIAN_BANKS } from './TraitePrintModal.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface CheckPrintModalProps {
   isOpen: boolean;
@@ -55,6 +56,8 @@ export const CheckPrintModal: React.FC<CheckPrintModalProps> = ({
     }
   }, [isOpen, paper]);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen || !paper) return null;
 
   const handleSaveCalibration = async () => {
@@ -87,7 +90,7 @@ export const CheckPrintModal: React.FC<CheckPrintModalProps> = ({
   // In screen preview, scale 1mm = 3.78px approx (or proportional CSS)
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-md p-4 overflow-y-auto animate-in fade-in duration-200">
-      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-4xl w-full p-6 space-y-4 my-auto border border-surface-container-highest/60 text-on-surface">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container rounded-2xl shadow-2xl max-w-4xl w-full p-6 space-y-4 my-auto border border-surface-container-highest/60 text-on-surface">
         {/* Modal Header */}
         <div className="flex items-center justify-between pb-3 border-b border-surface-container-highest/60">
           <div>

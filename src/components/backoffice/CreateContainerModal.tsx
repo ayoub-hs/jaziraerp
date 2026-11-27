@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, Box, AlertCircle } from 'lucide-react';
 import type { ContainerType } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface CreateContainerModalProps {
   isOpen: boolean;
@@ -42,6 +43,8 @@ export const CreateContainerModal: React.FC<CreateContainerModalProps> = ({
       }
     }
   }, [isOpen, containerTypeToEdit]);
+
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -86,7 +89,7 @@ export const CreateContainerModal: React.FC<CreateContainerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-surface-container rounded-2xl shadow-xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container rounded-2xl shadow-xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60">
         {/* Header */}
         <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-low">
           <div className="flex items-center gap-2.5">

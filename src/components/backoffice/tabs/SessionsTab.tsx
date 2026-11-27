@@ -4,6 +4,7 @@ import type { RegisterSession } from '../../../types/index.js';
 import { formatMoney, formatDateTime } from '../../../utils/formatters.js';
 import { ZReportPrintModal } from '../../shared/ZReportPrintModal.js';
 import { useConfirmDelete } from '../../../hooks/useConfirmDelete.js';
+import { useDialogA11y } from '../../../hooks/useDialogA11y.js';
 
 interface CounterRow {
   id: string;
@@ -17,9 +18,11 @@ export const SessionsTab: React.FC = () => {
   const [sessions, setSessions] = useState<RegisterSession[]>([]);
   const [selectedSessionDetail, setSelectedSessionDetail] = useState<any | null>(null);
   const [isSessionDetailOpen, setIsSessionDetailOpen] = useState(false);
+  useDialogA11y<HTMLDivElement>(isSessionDetailOpen, () => setIsSessionDetailOpen(false), '[data-dialog="session-detail"]');
   const [loadingSessionDetail, setLoadingSessionDetail] = useState(false);
   const [counters, setCounters] = useState<CounterRow[]>([]);
   const [isCountersModalOpen, setIsCountersModalOpen] = useState(false);
+  useDialogA11y<HTMLDivElement>(isCountersModalOpen, () => setIsCountersModalOpen(false), '[data-dialog="counters"]');
   const [newCounterName, setNewCounterName] = useState('');
   const [counterError, setCounterError] = useState<string | null>(null);
   const [zReportData, setZReportData] = useState<any | null>(null);
@@ -223,7 +226,7 @@ export const SessionsTab: React.FC = () => {
       {/* Session Drill-down Modal */}
       {isSessionDetailOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-3xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[85vh] overflow-hidden flex flex-col border border-surface-container-highest/60">
+          <div data-dialog="session-detail" className="bg-surface-container rounded-2xl shadow-2xl max-w-3xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[85vh] overflow-hidden flex flex-col border border-surface-container-highest/60">
             <div className="p-3 sm:p-4 border-b border-surface-container-highest/60 bg-surface-container-high flex items-center justify-between shrink-0">
               <div>
                 <h3 className="text-sm font-black text-on-surface">
@@ -390,7 +393,7 @@ export const SessionsTab: React.FC = () => {
       {/* Counters Management Modal */}
       {isCountersModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4">
-          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-lg w-full max-h-[calc(100dvh-1rem)] sm:max-h-[85vh] overflow-hidden flex flex-col border border-surface-container-highest/60 animate-in fade-in zoom-in-95 duration-150">
+          <div data-dialog="counters" className="bg-surface-container rounded-2xl shadow-2xl max-w-lg w-full max-h-[calc(100dvh-1rem)] sm:max-h-[85vh] overflow-hidden flex flex-col border border-surface-container-highest/60 animate-in fade-in zoom-in-95 duration-150">
             <div className="p-3 sm:p-4 border-b border-surface-container-highest/60 bg-surface-container-high flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
                 <div className="w-8 h-8 rounded-xl bg-surface-container-highest text-on-surface flex items-center justify-center">

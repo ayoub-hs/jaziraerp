@@ -12,6 +12,7 @@ import { computeSaleTimbre } from '../../../shared/tax.js';
 import { playBeep, playErrorBeep } from '../../utils/audio.js';
 import { getDeviceId, reserveReceiptNumber } from '../../services/deviceIdentity.js';
 import { getShopInfo } from '../../services/shopInfo.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { newRequestId } from '../../services/idempotency.js';
 import { getAdminSession, isAdminAuthenticated, requestApprovalGrant, subscribeAdminSession, type AdminSessionInfo, type ApprovalGrant, getCashierSession } from '../../services/adminSession.js';
 import {
@@ -101,6 +102,7 @@ export const PosApp: React.FC = () => {
   const [pickerGroup, setPickerGroup] = useState<PosProductGroup | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  useDialogA11y<HTMLDivElement>(mobileToolsOpen, () => setMobileToolsOpen(false), '[data-dialog="pos-mobile-tools"]');
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [registerOpen, setRegisterOpen] = useState(false);
   const [heldOpen, setHeldOpen] = useState(false);
@@ -980,7 +982,7 @@ export const PosApp: React.FC = () => {
 
       {mobileToolsOpen && (
         <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" role="presentation" onClick={() => setMobileToolsOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-label="Outils de caisse" className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-surface-container border border-surface-container-highest/60 p-4 space-y-2" onClick={event => event.stopPropagation()}>
+          <div data-dialog="pos-mobile-tools" role="dialog" aria-modal="true" aria-label="Outils de caisse" className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-surface-container border border-surface-container-highest/60 p-4 space-y-2" onClick={event => event.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h2 className="font-bold text-sm">Outils</h2>
               <button type="button" onClick={() => setMobileToolsOpen(false)} className="min-w-[44px] min-h-[44px] rounded-xl bg-surface-container-high text-xs font-bold">Fermer</button>

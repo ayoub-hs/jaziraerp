@@ -23,6 +23,7 @@ import { TEJ_OPERATION_CODES, expectedTejOperationRate } from '../../../shared/t
 import { parseTunisianMf } from '../../../shared/tunisianMf.js';
 import { getShopInfo } from '../../services/shopInfo.js';
 import { DEFAULT_SHOP_NAME } from '../../../shared/branding.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface WithholdingViewProps {
   customers: Customer[];
@@ -116,11 +117,13 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
   const [search, setSearch] = useState('');
   const [selectedDirection, setSelectedDirection] = useState<'ALL' | 'CLIENT' | 'FOURNISSEUR'>('ALL');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  useDialogA11y<HTMLDivElement>(isCreateModalOpen, () => setIsCreateModalOpen(false), '[data-dialog="withholding-create"]');
   const [exportMonth, setExportMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [actionFeedback, setActionFeedback] = useState<{ message: string; isError?: boolean } | null>(null);
 
   // Print view state
   const [printCert, setPrintCert] = useState<WithholdingCertificate | null>(null);
+  useDialogA11y<HTMLDivElement>(Boolean(printCert), () => setPrintCert(null), '[data-dialog="withholding-print"]');
 
   // Create form state
   const [formDirection, setFormDirection] = useState<'CLIENT' | 'FOURNISSEUR'>('CLIENT');
@@ -154,10 +157,12 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
 
   // Edit / cancel lifecycle state
   const [editCert, setEditCert] = useState<WithholdingCertificate | null>(null);
+  useDialogA11y<HTMLDivElement>(Boolean(editCert), () => setEditCert(null), '[data-dialog="withholding-edit"]');
   const [editForm, setEditForm] = useState<TejEditForm | null>(null);
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [cancelCert, setCancelCert] = useState<WithholdingCertificate | null>(null);
+  useDialogA11y<HTMLDivElement>(Boolean(cancelCert), () => setCancelCert(null), '[data-dialog="withholding-cancel"]');
   const [cancelReason, setCancelReason] = useState('');
   const [cancelSaving, setCancelSaving] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -574,6 +579,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
     declaration: TejDeclaration;
     status: 'FILED' | 'ACCEPTED' | 'REJECTED';
   } | null>(null);
+  useDialogA11y<HTMLDivElement>(Boolean(declarationAction), () => setDeclarationAction(null), '[data-dialog="withholding-declaration"]');
   const [declarationReference, setDeclarationReference] = useState('');
   const [declarationReason, setDeclarationReason] = useState('');
 
@@ -998,7 +1004,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
       {/* Printable Certificate Modal */}
       {printCert && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
-          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto border border-surface-container-highest/60 text-on-surface">
+          <div data-dialog="withholding-print" className="bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto border border-surface-container-highest/60 text-on-surface">
             <div className="flex items-center justify-between pb-3 border-b border-surface-container-highest/60">
               <h3 className="text-base font-bold text-on-surface">
                 Certificat de Retenue à la Source (Aperçu Officiel)
@@ -1093,7 +1099,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
       {/* TEJ declaration status dialog */}
       {declarationAction && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-surface-container-highest/60 text-on-surface">
+          <div data-dialog="withholding-declaration" className="bg-surface-container rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 border border-surface-container-highest/60 text-on-surface">
             <div className="flex items-center justify-between pb-3 border-b border-surface-container-highest/60">
               <h3 className="text-base font-bold text-on-surface">
                 Déclaration {declarationAction.declaration.year}-{String(declarationAction.declaration.month).padStart(2, '0')}
@@ -1166,7 +1172,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
       {/* TEJ certificate edit modal */}
       {editCert && editForm && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3">
-          <div className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col border border-surface-container-highest/60">
+          <div data-dialog="withholding-edit" className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col border border-surface-container-highest/60">
             <div className="px-5 py-4 border-b border-surface-container-highest/60 flex items-center justify-between">
               <div>
                 <h2 className="text-base font-black">Modifier le certificat</h2>
@@ -1437,7 +1443,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
       {/* TEJ certificate cancellation modal */}
       {cancelCert && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3">
-          <div className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4 border border-surface-container-highest/60">
+          <div data-dialog="withholding-cancel" className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4 border border-surface-container-highest/60">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-black">Annuler le certificat</h2>
               <button
@@ -1499,7 +1505,7 @@ export const WithholdingView: React.FC<WithholdingViewProps> = ({
       {/* Create Certificate Modal */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto border border-surface-container-highest/60 text-on-surface">
+          <div data-dialog="withholding-create" className="bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto border border-surface-container-highest/60 text-on-surface">
             <div className="flex items-center justify-between pb-3 border-b border-surface-container-highest/60">
               <h3 className="text-base font-bold text-on-surface">
                 Créer un Certificat de Retenue à la Source

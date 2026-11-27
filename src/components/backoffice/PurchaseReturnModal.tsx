@@ -5,6 +5,7 @@ import { formatMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface PurchaseReturnItemLine {
   id: string;
@@ -120,6 +121,8 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
   const selectedLines = lines.filter(line => line.requested > 0);
   const estimatedTotal = selectedLines.reduce((sum, line) => sum + line.estimated_ttc, 0);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const submit = async (event: React.FormEvent) => {
@@ -183,7 +186,7 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-3">
-      <div className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col border border-surface-container-highest/60">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container text-on-surface rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col border border-surface-container-highest/60">
         <div className="px-5 py-4 border-b border-surface-container-highest/60 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-warning/10 border border-warning/20 text-warning flex items-center justify-center">

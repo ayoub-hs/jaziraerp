@@ -23,6 +23,7 @@ import type {
 import { getShopInfo, setCachedShopInfo, type ShopInfo } from '../../services/shopInfo.js';
 import { refreshTaxCatalog } from '../../services/taxCatalog.js';
 import { formatMoney } from '../../utils/formatters.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 const KIND_LABELS: Record<TaxKind, string> = {
   VAT: 'TVA',
@@ -152,11 +153,13 @@ export const TaxSettingsPanel: React.FC = () => {
   const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [componentModalOpen, setComponentModalOpen] = useState(false);
+  useDialogA11y<HTMLDivElement>(componentModalOpen, () => setComponentModalOpen(false), '[data-dialog="tax-component"]');
   const [editingComponentId, setEditingComponentId] = useState<string | null>(null);
   const [componentForm, setComponentForm] = useState<ComponentFormState>(EMPTY_COMPONENT);
   const [savingComponent, setSavingComponent] = useState(false);
 
   const [profileModalOpen, setProfileModalOpen] = useState(false);
+  useDialogA11y<HTMLDivElement>(profileModalOpen, () => setProfileModalOpen(false), '[data-dialog="tax-profile"]');
   const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
   const [profileForm, setProfileForm] = useState<ProfileFormState>(EMPTY_PROFILE);
   const [savingTaxProfile, setSavingTaxProfile] = useState(false);
@@ -912,7 +915,7 @@ export const TaxSettingsPanel: React.FC = () => {
 
       {componentModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-md p-4">
-          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto border border-surface-container-highest/60 text-on-surface">
+          <div data-dialog="tax-component" className="bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto border border-surface-container-highest/60 text-on-surface">
             <div className="flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60">
               <h2 className="text-base font-black">
                 {editingComponentId ? 'Modifier la taxe' : 'Nouveau composant de taxe'}
@@ -1173,7 +1176,7 @@ export const TaxSettingsPanel: React.FC = () => {
 
       {profileModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-md p-4">
-          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto border border-surface-container-highest/60 text-on-surface">
+          <div data-dialog="tax-profile" className="bg-surface-container rounded-2xl shadow-2xl max-w-xl w-full max-h-[92vh] overflow-y-auto border border-surface-container-highest/60 text-on-surface">
             <div className="flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60">
               <h2 className="text-base font-black">
                 {editingProfileId ? 'Modifier le profil fiscal' : 'Nouveau profil fiscal'}

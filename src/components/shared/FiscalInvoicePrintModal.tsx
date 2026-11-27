@@ -4,6 +4,7 @@ import { formatDate, formatMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import type { FiscalInvoice } from '../../types/fiscalInvoice.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface FiscalInvoicePrintModalProps {
   isOpen: boolean;
@@ -56,6 +57,8 @@ export const FiscalInvoicePrintModal: React.FC<FiscalInvoicePrintModalProps> = (
     };
   }, [isOpen, invoiceId]);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const print = () => window.print();
@@ -66,7 +69,7 @@ export const FiscalInvoicePrintModal: React.FC<FiscalInvoicePrintModalProps> = (
   ].filter(Boolean).join(' ');
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4" role="dialog" aria-modal="true" aria-label="Facture différée">
+    <div ref={dialogRef} className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-2 sm:p-4" role="dialog" aria-modal="true" aria-label="Facture différée">
       <div className="bg-surface text-on-surface rounded-2xl shadow-xl w-full max-w-4xl max-h-[95dvh] flex flex-col">
         <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-surface-container-highest/60 print:hidden">
           <h2 className="font-bold flex items-center gap-2"><FileText className="w-4 h-4" /> Facture différée</h2>

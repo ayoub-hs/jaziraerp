@@ -21,6 +21,7 @@ import { TUNISIAN_BANKS } from '../shared/TraitePrintModal.js';
 import { computeLineTax } from '../../../shared/tax.js';
 import { roundMoney } from '../../utils/formatters.js';
 import { isModuleEnabled } from '../../services/modules.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export interface PurchaseLineItem {
   id: string;
@@ -325,6 +326,8 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
     return suppliers.find(s => s.id === supplierId);
   }, [suppliers, supplierId]);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const handleAddItem = () => {
@@ -496,7 +499,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-3xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container rounded-2xl shadow-2xl max-w-3xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 text-on-surface">
         {/* Header */}
         <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-high/50">
           <div className="flex items-center gap-2.5">

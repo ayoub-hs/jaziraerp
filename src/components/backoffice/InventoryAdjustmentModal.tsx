@@ -3,6 +3,7 @@ import { X, Scale, AlertCircle } from 'lucide-react';
 import type { SkuCatalogItem } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface InventoryAdjustmentModalProps {
   isOpen: boolean;
@@ -53,6 +54,8 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
     const delta = parseFloat(quantityDelta) || 0;
     return currentItemInfo.currentStock + delta;
   }, [currentItemInfo.currentStock, quantityDelta]);
+
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -108,7 +111,7 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-surface-container rounded-2xl shadow-xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden border border-surface-container-highest/60 flex flex-col">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container rounded-2xl shadow-xl max-w-md w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden border border-surface-container-highest/60 flex flex-col">
         {/* Header */}
         <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-low">
           <div className="flex items-center gap-2.5">

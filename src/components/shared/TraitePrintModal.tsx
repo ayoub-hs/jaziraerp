@@ -5,6 +5,7 @@ import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { NumericInput } from './NumericInput.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export const TUNISIAN_BANKS = [
   { id: 'BIAT', name: 'BIAT (Banque Internationale Arabe de Tunisie)', defaultOffsetX: 0, defaultOffsetY: 0 },
@@ -63,6 +64,8 @@ export const TraitePrintModal: React.FC<TraitePrintModalProps> = ({
     }
   }, [isOpen, paper]);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen || !paper) return null;
 
   const handleBankChange = (bankId: string) => {
@@ -80,7 +83,7 @@ export const TraitePrintModal: React.FC<TraitePrintModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200 print:p-0 print:bg-white print:static print:overflow-visible">
-      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-4xl w-full p-4 sm:p-6 space-y-4 my-auto border border-surface-container-highest/60 text-on-surface print:border-none print:shadow-none print:w-auto print:max-w-none print:p-0 print:m-0 print:bg-white">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container rounded-2xl shadow-2xl max-w-4xl w-full p-4 sm:p-6 space-y-4 my-auto border border-surface-container-highest/60 text-on-surface print:border-none print:shadow-none print:w-auto print:max-w-none print:p-0 print:m-0 print:bg-white">
         
         {/* Modal Header */}
         <div className="flex items-center justify-between pb-3 border-b border-surface-container-highest/60 print:hidden">

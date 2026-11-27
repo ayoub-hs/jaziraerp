@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Camera, Flashlight, X } from 'lucide-react';
 import { playBeep } from '../../utils/audio.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface PosCameraScannerProps {
   isOpen: boolean;
@@ -91,11 +92,13 @@ export const PosCameraScanner: React.FC<PosCameraScannerProps> = ({ isOpen, onCl
     }
   };
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-2 sm:p-4">
-      <div role="dialog" aria-modal="true" aria-label="Scanner le code-barres" className="bg-surface-container text-on-surface rounded-2xl max-w-sm w-full max-h-[95dvh] overflow-hidden flex flex-col border border-surface-container-highest/60">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Scanner le code-barres" className="bg-surface-container text-on-surface rounded-2xl max-w-sm w-full max-h-[95dvh] overflow-hidden flex flex-col border border-surface-container-highest/60">
         <div className="p-3 flex items-center justify-between border-b border-surface-container-highest/60">
           <span className="flex items-center gap-2 font-bold text-sm"><Camera className="w-5 h-5 text-primary" /> Scanner le code-barres</span>
           <div className="flex items-center gap-1">

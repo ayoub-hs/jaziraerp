@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface ConfirmDeleteModalProps {
   isOpen: boolean;
@@ -32,6 +33,8 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
     return true;
   }, isOpen);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const handleConfirm = async () => {
@@ -49,7 +52,7 @@ export const ConfirmDeleteModal: React.FC<ConfirmDeleteModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-surface-container-highest/60 text-on-surface animate-in fade-in zoom-in-95 duration-100">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden border border-surface-container-highest/60 text-on-surface animate-in fade-in zoom-in-95 duration-100">
         <div className="p-5 space-y-4">
           <div className="flex items-start justify-between gap-3">
             <div className="w-10 h-10 rounded-xl bg-error/40 border border-error/30 text-error flex items-center justify-center shrink-0">

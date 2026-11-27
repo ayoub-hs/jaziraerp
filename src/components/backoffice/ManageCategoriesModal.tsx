@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Layers, Plus, Edit2, Check, Trash2, AlertCircle } from 'lucide-react';
 import { useBackButton } from '../../utils/backButton.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface CategoryItem {
   id: string;
@@ -69,6 +70,8 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
       loadCategories();
     }
   }, [isOpen]);
+
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -167,7 +170,7 @@ export const ManageCategoriesModal: React.FC<ManageCategoriesModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div className="bg-surface-container rounded-2xl shadow-xl max-w-xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden border border-surface-container-highest/60 flex flex-col">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container rounded-2xl shadow-xl max-w-xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-hidden border border-surface-container-highest/60 flex flex-col">
         {/* Header */}
         <div className="px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-low flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">

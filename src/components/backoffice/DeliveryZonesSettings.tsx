@@ -3,6 +3,7 @@ import { Truck, Plus, Edit2, Trash2, CheckCircle2, AlertCircle, RefreshCw, X, Po
 import type { DeliveryZone } from '../../types/index.js';
 import { formatMoney } from '../../utils/formatters.js';
 import { describeApiError, readApiError } from '../../utils/apiError.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export const DeliveryZonesSettings: React.FC = () => {
   const [zones, setZones] = useState<DeliveryZone[]>([]);
@@ -12,6 +13,7 @@ export const DeliveryZonesSettings: React.FC = () => {
 
   // Modal / Form state
   const [isFormOpen, setIsFormOpen] = useState(false);
+  useDialogA11y<HTMLDivElement>(isFormOpen, () => setIsFormOpen(false), '[data-dialog="zone-form"]');
   const [editingZone, setEditingZone] = useState<DeliveryZone | null>(null);
   const [zoneName, setZoneName] = useState('');
   const [zoneFee, setZoneFee] = useState('0.000');
@@ -21,6 +23,7 @@ export const DeliveryZonesSettings: React.FC = () => {
 
   // Delete confirmation
   const [zoneToDelete, setZoneToDelete] = useState<DeliveryZone | null>(null);
+  useDialogA11y<HTMLDivElement>(Boolean(zoneToDelete), () => setZoneToDelete(null), '[data-dialog="zone-delete"]');
 
   useEffect(() => {
     loadZones();
@@ -324,7 +327,7 @@ export const DeliveryZonesSettings: React.FC = () => {
       {/* Add / Edit Form Modal */}
       {isFormOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-surface-container-highest/60 animate-in fade-in zoom-in-95 duration-150">
+          <div data-dialog="zone-form" className="bg-surface-container rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-surface-container-highest/60 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-high/50">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-primary/20 text-primary flex items-center justify-center">
@@ -430,7 +433,7 @@ export const DeliveryZonesSettings: React.FC = () => {
       {/* Delete Confirmation Modal */}
       {zoneToDelete && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4 border border-surface-container-highest/60">
+          <div data-dialog="zone-delete" className="bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4 border border-surface-container-highest/60">
             <div className="flex items-center gap-3 text-error">
               <div className="w-10 h-10 rounded-xl bg-error/40 border border-error/30 flex items-center justify-center">
                 <AlertCircle className="w-6 h-6" />

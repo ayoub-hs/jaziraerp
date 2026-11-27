@@ -10,6 +10,7 @@ import { getShopInfo } from '../../services/shopInfo.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { PaymentBreakdown } from './PaymentBreakdown.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface ReceiptPrintModalProps {
   isOpen: boolean;
@@ -172,11 +173,13 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
     window.print();
   };
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto animate-in fade-in duration-200 print:p-0 print:bg-white print:static print:overflow-visible">
-      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full max-h-[calc(100dvh-1rem)] overflow-hidden flex flex-col border border-surface-container-highest/60 text-on-surface print:border-none print:shadow-none print:w-auto print:max-w-none print:overflow-visible print:h-auto print:max-h-none">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full max-h-[calc(100dvh-1rem)] overflow-hidden flex flex-col border border-surface-container-highest/60 text-on-surface print:border-none print:shadow-none print:w-auto print:max-w-none print:overflow-visible print:h-auto print:max-h-none">
         {/* Header */}
         <div className="shrink-0 bg-surface-container-low text-on-surface px-4 py-3 flex items-center justify-between border-b border-surface-container-highest/60 print:hidden">
           <div className="flex items-center gap-2">

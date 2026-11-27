@@ -3,6 +3,7 @@ import { AlertCircle, FileText, Printer, X } from 'lucide-react';
 import { formatDate, formatMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface SupplierStatementEntry {
   id: string;
@@ -96,11 +97,13 @@ export const SupplierStatementModal: React.FC<SupplierStatementModalProps> = ({
     };
   }, [isOpen, supplierId]);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 print:static print:block print:bg-white print:p-0">
-      <div className="bg-surface-container text-on-surface rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto border border-surface-container-highest/60 print:max-w-none print:max-h-none print:overflow-visible print:border-0 print:shadow-none print:bg-white">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container text-on-surface rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto border border-surface-container-highest/60 print:max-w-none print:max-h-none print:overflow-visible print:border-0 print:shadow-none print:bg-white">
         <div className="flex items-center justify-between px-5 py-3 border-b border-surface-container-highest/60 print:hidden">
           <h2 className="text-sm font-black flex items-center gap-2">
             <FileText className="w-4 h-4 text-emerald-400" />

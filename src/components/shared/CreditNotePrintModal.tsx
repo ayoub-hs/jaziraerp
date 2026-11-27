@@ -6,6 +6,7 @@ import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { DocumentCancelModal } from './DocumentCancelModal.js';
 import { isAdminAuthenticated } from '../../services/adminSession.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface CreditNotePrintModalProps {
   isOpen: boolean;
@@ -61,6 +62,8 @@ export const CreditNotePrintModal: React.FC<CreditNotePrintModalProps> = ({
     };
   }, [isOpen, creditNoteId, refreshKey]);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const taxLines = (note?.tax_breakdown || []).filter(component => component.kind === 'VAT');
@@ -68,7 +71,7 @@ export const CreditNotePrintModal: React.FC<CreditNotePrintModalProps> = ({
   return (
     <>
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 print:static print:block print:bg-white print:p-0">
-      <div className="bg-surface-container text-on-surface rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto border border-surface-container-highest/60 print:max-w-none print:max-h-none print:overflow-visible print:border-0 print:shadow-none print:bg-white">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="bg-surface-container text-on-surface rounded-2xl shadow-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto border border-surface-container-highest/60 print:max-w-none print:max-h-none print:overflow-visible print:border-0 print:shadow-none print:bg-white">
         <div className="flex items-center justify-between px-5 py-3 border-b border-surface-container-highest/60 print:hidden">
           <h2 className="text-sm font-black flex items-center gap-2">
             <FileText className="w-4 h-4 text-emerald-400" />

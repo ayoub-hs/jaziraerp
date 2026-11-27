@@ -7,6 +7,7 @@ import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { getShopInfo } from '../../services/shopInfo.js';
 import { DEFAULT_SHOP_NAME, APP_NAME } from '../../../shared/branding.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export interface StatementEntry {
   id: string;
@@ -155,6 +156,8 @@ export const CustomerStatementModal: React.FC<CustomerStatementModalProps> = ({
     exportToCsv(`releve_${sanitizedName}_${dateStr}.csv`, headers, rows);
   };
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen || !customer) return null;
 
   const totalEntries = debt.entries.length + wallet.entries.length;
@@ -253,7 +256,7 @@ export const CustomerStatementModal: React.FC<CustomerStatementModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div 
+      <div ref={dialogRef} role="dialog" aria-modal="true" 
         className="relative w-full max-w-4xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] my-auto flex flex-col bg-surface-container rounded-xl shadow-2xl border border-surface-container-highest/60 overflow-hidden print:bg-white print:border-none print:shadow-none print:w-full print:max-w-none print:max-h-none print:overflow-visible text-on-surface"
         onClick={e => e.stopPropagation()}
       >

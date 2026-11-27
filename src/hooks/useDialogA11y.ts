@@ -14,7 +14,8 @@ const dialogStack: HTMLElement[] = [];
  */
 export function useDialogA11y<T extends HTMLElement = HTMLDivElement>(
   isOpen: boolean,
-  onClose?: () => void
+  onClose?: () => void,
+  selector?: string
 ) {
   const dialogRef = useRef<T>(null);
   const closeRef = useRef(onClose);
@@ -22,13 +23,23 @@ export function useDialogA11y<T extends HTMLElement = HTMLDivElement>(
 
   useEffect(() => {
     if (!isOpen) return;
-    const node = dialogRef.current;
+    const node = selector
+      ? document.querySelector<T>(selector)
+      : dialogRef.current;
     if (!node) return;
     const previousFocus = document.activeElement as HTMLElement | null;
     const previousDialog = dialogStack[dialogStack.length - 1] || null;
     dialogStack.push(node);
     node.setAttribute('role', node.getAttribute('role') || 'dialog');
     node.setAttribute('aria-modal', 'true');
+    if (!node.hasAttribute('tabindex')) node.setAttribute('tabindex', '-1');
+    if (!node.hasAttribute('aria-label') && !node.hasAttribute('aria-labelledby')) {
+      const heading = node.querySelector<HTMLElement>('h1, h2, h3, [data-dialog-title]');
+      if (heading) {
+        if (!heading.id) heading.id = `dialog-title-${Math.random().toString(36).slice(2, 10)}`;
+        node.setAttribute('aria-labelledby', heading.id);
+      }
+    }
     if (previousDialog && previousDialog !== node) {
       previousDialog.setAttribute('aria-hidden', 'true');
     }
@@ -75,7 +86,7 @@ export function useDialogA11y<T extends HTMLElement = HTMLDivElement>(
       }
       previousFocus?.focus?.();
     };
-  }, [isOpen]);
+  }, [isOpen, selector]);
 
   return dialogRef;
 }

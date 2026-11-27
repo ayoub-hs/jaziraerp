@@ -19,6 +19,7 @@ import type { CommercialPaper, Customer, Supplier } from '../../types/index.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { CheckPrintModal } from '../shared/CheckPrintModal.js';
 import { DateInput } from '../shared/DateInput.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface CommercialPaperViewProps {
   customers: Customer[];
@@ -44,11 +45,13 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
 
   // Modals
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  useDialogA11y<HTMLDivElement>(isCreateModalOpen, () => setIsCreateModalOpen(false), '[data-dialog="paper-create"]');
   const [selectedPaperForPrint, setSelectedPaperForPrint] = useState<CommercialPaper | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
   // Status transition modal
   const [paperToTransition, setPaperToTransition] = useState<CommercialPaper | null>(null);
+  useDialogA11y<HTMLDivElement>(Boolean(paperToTransition), () => setPaperToTransition(null), '[data-dialog="paper-transition"]');
   const [targetStatus, setTargetStatus] = useState<string>('DEPOSE');
   const [transitionBank, setTransitionBank] = useState('');
   const [transitionDate, setTransitionDate] = useState(() => new Date().toISOString().split('T')[0]);
@@ -424,7 +427,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
       {/* Status Transition Modal */}
       {paperToTransition && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
-          <div className="bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
+          <div data-dialog="paper-transition" className="bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4">
             <div className="flex items-center justify-between pb-2 border-b border-surface-container-highest/60">
               <h3 className="text-sm font-bold text-on-surface">
                 Changer le statut — {paperToTransition.paper_number}
@@ -502,7 +505,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
       {/* Create Paper Modal */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4">
-          <div className="bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+          <div data-dialog="paper-create" className="bg-surface-container border border-surface-container-highest/60 text-on-surface rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-surface-container-highest/60">
               <h3 className="text-base font-bold text-on-surface">
                 Enregistrer un Effet de Commerce

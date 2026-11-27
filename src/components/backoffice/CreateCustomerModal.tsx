@@ -5,6 +5,7 @@ import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { isModuleEnabled } from '../../services/modules.js';
 import { parseTunisianMf } from '../../../shared/tunisianMf.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface CreateCustomerModalProps {
   isOpen: boolean;
@@ -79,6 +80,8 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
       }
     }
   }, [isOpen, customerToEdit]);
+
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -159,7 +162,7 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-      <div
+      <div ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-customer-title"

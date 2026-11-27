@@ -35,6 +35,7 @@ import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
 import { DateInput } from '../shared/DateInput.js';
 import { describeApiError, readApiError } from '../../utils/apiError.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface OrdersTabProps {
   skus: SkuCatalogItem[];
@@ -81,6 +82,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
 
   // Modal: Create / Edit
   const [isModalOpen, setIsModalOpen] = useState(false);
+  useDialogA11y<HTMLDivElement>(isModalOpen, () => setIsModalOpen(false), '[data-dialog="order-form"]');
   const [editingOrder, setEditingOrder] = useState<ClientOrder | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -99,6 +101,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
 
   // Modal: Cancel
   const [cancellingOrder, setCancellingOrder] = useState<ClientOrder | null>(null);
+  useDialogA11y<HTMLDivElement>(Boolean(cancellingOrder), () => setCancellingOrder(null), '[data-dialog="order-cancel"]');
   const [cancellationReason, setCancellationReason] = useState('');
   const [isCancelling, setIsCancelling] = useState(false);
 
@@ -805,7 +808,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       {/* Create / Edit Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 animate-in fade-in zoom-in-95 duration-150">
+          <div data-dialog="order-form" className="bg-surface-container rounded-2xl shadow-2xl max-w-2xl w-full max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-surface-container-highest/60 animate-in fade-in zoom-in-95 duration-150">
             <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-surface-container-highest/60 bg-surface-container-high/50">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-warning/10 text-warning border border-warning/20 flex items-center justify-center">
@@ -1087,7 +1090,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
       {/* Cancel Order Modal */}
       {cancellingOrder && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4 border border-surface-container-highest/60 animate-in fade-in zoom-in-95 duration-150">
+          <div data-dialog="order-cancel" className="bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full p-5 space-y-4 border border-surface-container-highest/60 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center gap-3 text-error">
               <div className="w-10 h-10 rounded-xl bg-error/10 flex items-center justify-center">
                 <XCircle className="w-6 h-6" />

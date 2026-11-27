@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Boxes, Copy, Package, PauseCircle, Plus, RefreshCw, Search } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import { OpeningStockModal } from '../OpeningStockModal.js';
+import { useDialogA11y } from '../../../hooks/useDialogA11y.js';
 
 interface Sku {
   id: string;
@@ -70,6 +71,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const [hasMore, setHasMore] = useState(false);
   const pageSize = 50;
   const [isOpen, setIsOpen] = useState(false);
+  useDialogA11y<HTMLDivElement>(isOpen, () => setIsOpen(false), '[data-dialog="catalog-create"]');
   const [form, setForm] = useState({
     name: '',
     item_type: 'SIMPLE',
@@ -371,7 +373,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
 
       {isOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
-          <form onSubmit={handleCreate} className="w-full max-w-lg rounded-2xl bg-surface-container border border-surface-container-highest/60 p-5 space-y-4 text-xs">
+          <form data-dialog="catalog-create" onSubmit={handleCreate} className="w-full max-w-lg rounded-2xl bg-surface-container border border-surface-container-highest/60 p-5 space-y-4 text-xs">
             <div className="flex items-center justify-between">
               <h2 className="font-headline text-lg font-bold text-on-surface">Nouveau produit v2</h2>
               <button type="button" onClick={() => setIsOpen(false)} className="text-on-surface-variant">✕</button>

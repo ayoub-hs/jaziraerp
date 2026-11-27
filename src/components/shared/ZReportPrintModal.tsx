@@ -6,6 +6,7 @@ import { printZReportThermal } from '../../services/hardware/zReportPrinter.js';
 import type { ZReportSessionData } from '../../services/hardware/escpos.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 export interface ZReportData {
   session_number: string;
@@ -157,6 +158,8 @@ export const ZReportPrintModal: React.FC<ZReportPrintModalProps> = ({
     };
   }, [isOpen, width]);
 
+  const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const handlePrint = async () => {
@@ -189,7 +192,7 @@ export const ZReportPrintModal: React.FC<ZReportPrintModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-start sm:items-center justify-center bg-background/80 backdrop-blur-md p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white print:static print:overflow-visible">
-      <div className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full max-h-[calc(100dvh-1rem)] overflow-hidden flex flex-col border border-surface-container-highest/60 text-on-surface print:border-none print:shadow-none print:w-auto print:max-w-none print:overflow-visible print:h-auto print:max-h-none">
+      <div ref={dialogRef} role="dialog" aria-modal="true" className="my-auto bg-surface-container rounded-2xl shadow-2xl max-w-sm w-full max-h-[calc(100dvh-1rem)] overflow-hidden flex flex-col border border-surface-container-highest/60 text-on-surface print:border-none print:shadow-none print:w-auto print:max-w-none print:overflow-visible print:h-auto print:max-h-none">
         <div className="shrink-0 bg-surface-container-low px-4 py-3 flex items-center justify-between border-b border-surface-container-highest/60 print:hidden">
           <div className="flex items-center gap-2">
             <Printer className="w-4 h-4 text-primary" />

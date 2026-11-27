@@ -23,6 +23,7 @@ import { FiscalInvoicePrintModal } from '../shared/FiscalInvoicePrintModal.js';
 import { getCashierSession, isAdminAuthenticated } from '../../services/adminSession.js';
 import { PaymentBreakdown, SettlementBadge } from '../shared/PaymentBreakdown.js';
 import { DateInput } from '../shared/DateInput.js';
+import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface SalesHistoryTabProps {
   onPrintReceipt: (saleId: string) => void;
@@ -67,6 +68,12 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
     type: 'INVOICE' | 'DELIVERY_NOTE';
     number: string;
   } | null>(null);
+
+  useDialogA11y<HTMLDivElement>(
+    Boolean(selectedSaleId),
+    () => setSelectedSaleId(null),
+    '[data-dialog="sale-detail"]'
+  );
 
   const fetchSales = async (currentOffset = 0, append = false) => {
     if (isFetchingRef.current) return;
@@ -382,7 +389,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
       {/* Sale Detail Modal */}
       {selectedSaleId && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-          <div className="bg-surface-container rounded-2xl shadow-xl border border-surface-container-highest/60 w-full max-w-2xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden text-on-surface">
+          <div data-dialog="sale-detail" className="bg-surface-container rounded-2xl shadow-xl border border-surface-container-highest/60 w-full max-w-2xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden text-on-surface">
             <div className="shrink-0 px-5 py-4 border-b border-surface-container-highest/60 flex items-center justify-between bg-surface-container-high/50">
               <div className="flex items-center gap-2">
                 <FileText className="w-4 h-4 text-primary" />
