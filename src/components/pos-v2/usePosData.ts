@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { syncManager, type SyncState } from '../../services/syncManager.js';
-import { groupCachedSkus, normalizePosCatalogue } from './posCatalog.js';
+import { groupCachedSkus, applySaleStockToGroups, normalizePosCatalogue } from './posCatalog.js';
 import type {
   PosContainerType,
   PosCounter,
@@ -105,6 +105,7 @@ export interface PosDataState {
   pendingSync: number;
   reviewSync: number;
   refresh: (options?: { silent?: boolean; keepSession?: boolean }) => Promise<void>;
+  applyCompletedSale: (sale: any) => void;
   setSession: (session: PosSession | null) => void;
   clearError: () => void;
 }
@@ -158,6 +159,25 @@ export function usePosData(): PosDataState {
   const setSession = useCallback((next: PosSession | null) => {
     setSessionState(next);
     cacheSession(next);
+  }, []);
+
+  const applyCompletedSale = useCallback((sale: any) => {
+    if (!sale) return;
+    setGroups(prev => applySaleStockToGroups(prev, sale.items || []));
+    if (sale.customer_id) {
+      const walletPaid = Number(sale.wallet_paid) || 0;
+      const credit = Number(sale.credit_amount) || 0;
+      if (walletPaid > 0 || credit > 0) {
+        setCustomers(prev => prev.map(customer => {
+          if (customer.id !== sale.customer_id) return customer;
+          return {
+            ...customer,
+            wallet_balance: Math.max(0, Number(customer.wallet_balance || 0) - walletPaid),
+            total_debt: Number(customer.total_debt || 0) + credit
+          };
+        }));
+      }
+    }
   }, []);
 
   const loadCached = useCallback(async (preserveError: boolean) => {
@@ -287,6 +307,7 @@ export function usePosData(): PosDataState {
     pendingSync,
     reviewSync,
     refresh,
+    applyCompletedSale,
     setSession,
     clearError: () => setError(null)
   };

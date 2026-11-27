@@ -203,6 +203,34 @@ function normalizeCode(value: unknown): string {
   return String(value || '').replace(/[-\s]/g, '').toLowerCase();
 }
 
+export interface PosSearchIndex {
+  byBarcode: Map<string, PosBarcodeMatch>;
+  bySkuCode: Map<string, PosBarcodeMatch>;
+}
+
+export function normalizePosCode(value: unknown): string {
+  return normalizeCode(value);
+}
+
+/** Exact barcode/SKU-code lookup built once per catalogue load. */
+export function buildPosSearchIndex(groups: PosProductGroup[]): PosSearchIndex {
+  const byBarcode = new Map<string, PosBarcodeMatch>();
+  const bySkuCode = new Map<string, PosBarcodeMatch>();
+  for (const group of Array.isArray(groups) ? groups : []) {
+    for (const sku of sellableSkus(group)) {
+      for (const row of sku.barcodes) {
+        const barcode = row.barcode.trim();
+        if (!barcode) continue;
+        const uom = sku.uoms.find(candidate => candidate.id === row.sku_uom_id) || baseUom(sku);
+        byBarcode.set(normalizeCode(barcode), { group, sku, uom, barcode });
+      }
+      const code = sku.code?.trim();
+      if (code) bySkuCode.set(normalizeCode(code), { group, sku, uom: baseUom(sku), barcode: code });
+    }
+  }
+  return { byBarcode, bySkuCode };
+}
+
 /**
  * Resolves a scanned code to exactly one SKU + UoM. The barcode -> UoM link is
  * the v2 replacement for v1 pack sizes, so scanning a carton code adds a carton
@@ -249,4 +277,36 @@ export function lowStockLabel(sku: PosSku): string | null {
   if (sku.stock_quantity <= 0) return 'Rupture';
   if (sku.min_stock > 0 && sku.stock_quantity <= sku.min_stock) return 'Stock bas';
   return null;
+}
+
+/**
+ * Applies a completed sale response to the in-memory catalogue without a full
+ * re-fetch. The server response carries the invoice/libre split per line.
+ */
+export function applySaleStockToGroups(groups: PosProductGroup[], items: any[]): PosProductGroup[] {
+  const deductions = new Map<string, { invoice: number; libre: number }>();
+  for (const item of Array.isArray(items) ? items : []) {
+    if (!item?.sku_id) continue;
+    const invoice = Number(item.invoice_qty_base) || 0;
+    const libre = Number(item.libre_qty_base) || 0;
+    if (invoice <= 0 && libre <= 0) continue;
+    const current = deductions.get(item.sku_id) || { invoice: 0, libre: 0 };
+    current.invoice += invoice;
+    current.libre += libre;
+    deductions.set(item.sku_id, current);
+  }
+  if (deductions.size === 0) return groups;
+  return groups.map(group => ({
+    ...group,
+    skus: group.skus.map(sku => {
+      const delta = deductions.get(sku.id);
+      if (!delta) return sku;
+      return {
+        ...sku,
+        stock_quantity: Math.round(((Number(sku.stock_quantity) || 0) - delta.invoice - delta.libre) * 1_000_000) / 1_000_000,
+        stock_invoice_quantity: Math.round(((Number(sku.stock_invoice_quantity ?? 0) || 0) - delta.invoice) * 1_000_000) / 1_000_000,
+        stock_libre_quantity: Math.round(((Number(sku.stock_libre_quantity ?? 0) || 0) - delta.libre) * 1_000_000) / 1_000_000
+      };
+    })
+  }));
 }

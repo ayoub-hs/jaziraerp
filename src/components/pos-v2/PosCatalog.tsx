@@ -23,6 +23,8 @@ interface PosCatalogProps {
   onOpenLookup: () => void;
   customer: PosCustomer | null;
   offline: boolean;
+  remaining?: number;
+  onShowMore?: () => void;
 }
 
 function groupPrice(group: PosProductGroup, customer: PosCustomer | null) {
@@ -45,7 +47,9 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
   onOpenQuickAdd,
   onOpenLookup,
   customer,
-  offline
+  offline,
+  remaining = 0,
+  onShowMore
 }) => (
   <section className="min-h-0 flex flex-col overflow-hidden" aria-label="Catalogue produits">
     <div className="shrink-0 px-3 sm:px-4 pt-3 pb-2 space-y-2">
@@ -54,6 +58,7 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
           <input
             ref={searchRef}
+            data-scanner-input="true"
             value={search}
             onChange={event => onSearchChange(event.target.value)}
             onKeyDown={onSearchKeyDown}
@@ -156,6 +161,17 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
           </div>
         )}
       </div>
+      {remaining > 0 && onShowMore && (
+        <div className="pt-3 pb-2 text-center">
+          <button
+            type="button"
+            onClick={onShowMore}
+            className="min-h-[44px] px-4 rounded-xl bg-surface-container border border-surface-container-highest/60 text-xs font-bold"
+          >
+            Voir plus de produits ({remaining} restants)
+          </button>
+        </div>
+      )}
     </div>
   </section>
 );

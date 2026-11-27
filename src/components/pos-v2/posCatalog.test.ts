@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applySaleStockToGroups,
+  buildPosSearchIndex,
   categoriesOf,
   filterPosGroups,
   findBarcodeMatch,
   findSearchMatch,
   groupCachedSkus,
-  normalizePosCatalogue
+  normalizePosCatalogue,
+  normalizePosCode
 } from './posCatalog.js';
 import type { LocalSku } from '../../db/clientDb.js';
 
@@ -127,5 +130,27 @@ describe('posCatalog', () => {
     const groups = groupCachedSkus(cached);
     expect(groups[0].skus[0].uoms[0].barcodes).toEqual(['619100000001']);
     expect(findBarcodeMatch(groups, '619100000001')?.sku.id).toBe('sku-1');
+  });
+
+  it('builds an exact barcode and SKU-code index once per catalogue', () => {
+    const groups = normalizePosCatalogue(models);
+    const index = buildPosSearchIndex(groups);
+    expect(index.byBarcode.get(normalizePosCode('619100000001-12'))?.uom.id).toBe('uom-12');
+    expect(index.bySkuCode.get('skujavel')?.sku.id).toBe('sku-1');
+  });
+
+  it('patches the in-memory catalogue from a completed sale split', () => {
+    const groups = normalizePosCatalogue([{
+      ...models[0],
+      skus: [{ ...models[0].skus[0], stock_quantity: 25, stock_invoice_quantity: 5, stock_libre_quantity: 20 }]
+    }]);
+    const patched = applySaleStockToGroups(groups, [{
+      sku_id: 'sku-1',
+      invoice_qty_base: 5,
+      libre_qty_base: 20
+    }]);
+    expect(patched[0].skus[0].stock_quantity).toBe(0);
+    expect(patched[0].skus[0].stock_invoice_quantity).toBe(0);
+    expect(patched[0].skus[0].stock_libre_quantity).toBe(0);
   });
 });

@@ -68,7 +68,7 @@ import {
   refreshCartAgainstCatalogue,
   saveDraft
 } from './posDraft.js';
-import { findBarcodeMatch, findSearchMatch, filterPosGroups, categoriesOf, sellableSkus } from './posCatalog.js';
+import { findBarcodeMatch, findSearchMatch, filterPosGroups, categoriesOf, sellableSkus, buildPosSearchIndex, normalizePosCode } from './posCatalog.js';
 import { PosSaleError, mapCompletedSale, submitPosSale } from './posSale.js';
 import {
   baseUom,
@@ -90,6 +90,8 @@ export const PosApp: React.FC = () => {
   const data = usePosData();
   const hardware = usePosHardware();
   const [search, setSearch] = useState('');
+  const [searchDebounced, setSearchDebounced] = useState('');
+  const [displayLimit, setDisplayLimit] = useState(100);
   const [category, setCategory] = useState('ALL');
   const [cart, setCart] = useState<SkuCartLine[]>([]);
   const [customerId, setCustomerId] = useState('');
@@ -186,11 +188,17 @@ export const PosApp: React.FC = () => {
     vatRetentionOverride,
     selectedCustomer
   ]);
-  const visibleGroups = useMemo(
-    () => filterPosGroups(data.groups, search, category),
-    [data.groups, search, category]
+  const filteredGroups = useMemo(
+    () => filterPosGroups(data.groups, searchDebounced, category),
+    [data.groups, searchDebounced, category]
   );
+  const visibleGroups = useMemo(
+    () => filteredGroups.slice(0, displayLimit),
+    [filteredGroups, displayLimit]
+  );
+  const remainingGroups = Math.max(0, filteredGroups.length - visibleGroups.length);
   const categories = useMemo(() => categoriesOf(data.groups), [data.groups]);
+  const posSearchIndex = useMemo(() => buildPosSearchIndex(data.groups), [data.groups]);
   const deliveryLine = cart.find(isDeliveryLine);
   const deliveryActive = Boolean(deliveryLine);
   const factureStockError = useMemo(() => {
@@ -274,6 +282,15 @@ export const PosApp: React.FC = () => {
     const unsubscribe = subscribeAdminSession(setCashier);
     return unsubscribe;
   }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchDebounced(search), 150);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
+    setDisplayLimit(100);
+  }, [searchDebounced, category]);
 
   // Switching to another cashier must not leave the previous cashier's cart
   // and customer attached to the new identity.
@@ -420,14 +437,17 @@ export const PosApp: React.FC = () => {
   }, [cart, selectedCustomer]);
 
   const handleBarcode = useCallback((code: string) => {
-    const match = findBarcodeMatch(data.groups, code);
+    const normalized = normalizePosCode(code);
+    const match = posSearchIndex.byBarcode.get(normalized)
+      || posSearchIndex.bySkuCode.get(normalized)
+      || findBarcodeMatch(data.groups, code);
     if (!match) {
       flashError(`Code-barres introuvable : ${code}`);
       return;
     }
     addSku(match.sku, match.uom);
     setNotice(`Ajouté : ${match.sku.name}${match.uom.factor_to_base !== 1 ? ` (${match.uom.uom})` : ''}`);
-  }, [data.groups, addSku]);
+  }, [data.groups, posSearchIndex, addSku]);
 
   usePosScanner({
     onScan: handleBarcode,
@@ -438,7 +458,10 @@ export const PosApp: React.FC = () => {
     if (event.key !== 'Enter') return;
     const term = search.trim();
     if (!term) return;
-    const exact = findBarcodeMatch(data.groups, term);
+    const normalizedTerm = normalizePosCode(term);
+    const exact = posSearchIndex.byBarcode.get(normalizedTerm)
+      || posSearchIndex.bySkuCode.get(normalizedTerm)
+      || findBarcodeMatch(data.groups, term);
     if (exact) {
       event.preventDefault();
       addSku(exact.sku, exact.uom);
@@ -633,7 +656,7 @@ export const PosApp: React.FC = () => {
     if (Number(result.change_given) > 0) {
       setNotice(`Vente ${result.receipt_number} enregistrée · Rendu ${formatMoney(result.change_given)}.${approvalNote}`);
     }
-    await data.refresh({ silent: true, keepSession: true });
+    data.applyCompletedSale(result);
     if (Number(tender.cash) > 0 || Number(result.change_given) > 0) {
       fetch('/api/hardware/drawer/kick', { method: 'POST' }).catch(() => {});
     }
@@ -747,7 +770,7 @@ export const PosApp: React.FC = () => {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  });
+  }, [openCheckout, fastCash]);
 
   const cartPanel = (
     <PosCartPanel
@@ -877,6 +900,8 @@ export const PosApp: React.FC = () => {
               onOpenLookup={() => setLookupOpen(true)}
               customer={selectedCustomer}
               offline={data.offline}
+              remaining={remainingGroups}
+              onShowMore={() => setDisplayLimit(limit => limit + 100)}
             />
           </div>
           <div className="hidden lg:block h-full min-h-0">{cartPanel}</div>
