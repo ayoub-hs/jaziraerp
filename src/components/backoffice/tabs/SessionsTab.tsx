@@ -150,7 +150,7 @@ export const SessionsTab: React.FC = () => {
               <th className="py-2.5 px-3 text-right">Espèces Comptées</th>
               <th className="py-2.5 px-3 text-right">Écart</th>
               <th className="py-2.5 px-3 text-center">Statut</th>
-              <th className="py-2.5 px-3 text-right">Actions</th>
+              <th className="py-2.5 px-3 text-right sticky right-0 bg-surface-container-high z-20">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-surface-container-highest/40">
@@ -184,7 +184,7 @@ export const SessionsTab: React.FC = () => {
                     {s.status === 'OPEN' ? 'Ouverte' : 'Clôturée'}
                   </span>
                 </td>
-                <td className="py-2 px-3 text-right">
+                <td className="py-2 px-3 text-right sticky right-0 bg-surface-container">
                   <div className="flex items-center justify-end gap-1.5">
                     {s.status === 'CLOSED' && (
                       <button

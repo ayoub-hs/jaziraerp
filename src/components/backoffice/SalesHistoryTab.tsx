@@ -264,7 +264,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                 <th className="py-2.5 px-3 text-right">Total TTC</th>
                 <th className="py-2.5 px-3 text-right">Règlement</th>
                 <th className="py-2.5 px-3 text-center">Statut</th>
-                <th className="py-2.5 px-3 text-right">Actions</th>
+                <th className="py-2.5 px-3 text-right sticky right-0 bg-surface-container-high z-20">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-container-highest/40">
@@ -297,7 +297,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                     <td className="py-2 px-3 text-center">
                       <SettlementBadge sale={s} />
                     </td>
-                    <td className="py-2 px-3 text-right" onClick={e => e.stopPropagation()}>
+                    <td className="py-2 px-3 text-right sticky right-0 bg-surface-container group-hover:bg-surface-container-high" onClick={e => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
                         <button
                           type="button"
