@@ -432,6 +432,44 @@ salesRouter.get('/resolve', (req: Request, res: Response) => {
   });
 });
 
+// GET /api/sales/refundable?search=&limit=20&offset=0 - server-side refund
+// search. Fully refunded sales are excluded; rows are keyboard targets.
+salesRouter.get('/refundable', (req: Request, res: Response) => {
+  const db = getDb();
+  const search = String(req.query.search || '').trim();
+  const rawLimit = Number(req.query.limit);
+  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 50) : 20;
+  const rawOffset = Number(req.query.offset);
+  const offset = Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : 0;
+  const params: any[] = [];
+  let where = "s.status != 'FULLY_REFUNDED'";
+  if (search) {
+    where += ' AND (s.receipt_number LIKE ? OR c.name LIKE ?)';
+    const term = `%${search}%`;
+    params.push(term, term);
+  }
+  const rows = db.prepare(`
+    SELECT s.id, s.receipt_number, s.date, s.customer_id, s.customer_name_snapshot AS customer_snapshot_name,
+      COALESCE(c.name, s.customer_name_snapshot) AS customer_name,
+      s.total_ttc, s.cash_paid, s.card_paid, s.check_paid, s.traite_paid,
+      s.transfer_paid, s.wallet_paid, s.credit_amount, s.change_given,
+      s.vat_retention_paid, s.timbre_amount, s.document_type, s.status,
+      c.type AS customer_type
+    FROM sales s
+    LEFT JOIN customers c ON c.id = s.customer_id
+    WHERE ${where}
+    ORDER BY s.date DESC, s.created_at DESC
+    LIMIT ? OFFSET ?
+  `).all(...params, limit + 1, offset) as any[];
+  const hasMore = rows.length > limit;
+  res.json({
+    rows: rows.slice(0, limit),
+    has_more: hasMore,
+    limit,
+    offset
+  });
+});
+
 salesRouter.get('/:id', (req: Request, res: Response) => {
   const db = getDb();
   const sale: any = db.prepare(`

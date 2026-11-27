@@ -105,7 +105,7 @@ describe('RefundModal Component — F6 Field Names & Split-Payout UI', () => {
     await waitFor(() => {
       expect(screen.getByText(/2 bidons endommagés/i)).toBeTruthy();
     });
-    expect(screen.getByText(/20\.000\s*DT/i)).toBeTruthy();
+    expect(screen.getAllByText(/20\.000\s*DT/i).length).toBeGreaterThan(0);
 
     // 2. Select dropdown option shows correct remaining quantity (5 - 2 = 3 restant)
     const select = screen.getByRole('combobox');
@@ -155,6 +155,88 @@ describe('RefundModal Component — F6 Field Names & Split-Payout UI', () => {
       const creditInput = screen.getByLabelText(/Réduction de dette/i) as HTMLInputElement;
       expect(Number(creditInput.value)).toBe(10);
     });
+  });
+
+  it('requires a scoped approval grant for an over-cash refund and offers the avoir print', async () => {
+    const overCashSale = {
+      ...mockSale,
+      cash_paid: 0,
+      card_paid: 50,
+      credit_amount: 0,
+      items: [{ ...mockSale.items[0], quantity: 1, quantity_refunded: 0 }]
+    };
+    const overCashPreview = {
+      ...mockPreview,
+      total_refunded: 50,
+      capacities: { open_debt: 0, max_cash: 0, max_wallet: 0, prior_refunded: 0, prior_cash: 0, prior_wallet: 0, prior_credit: 0 },
+      suggested_allocation: { credit_reduced: 0, cash_refunded: 50, wallet_refunded: 0 }
+    };
+    let refundBody: any = null;
+    let approvalBody: any = null;
+    global.fetch = vi.fn().mockImplementation((url: string, init?: any) => {
+      if (url.includes('/api/register/open-sessions')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'ses-1', session_number: 'SES-001', counter_name: 'Caisse 1' }]) });
+      }
+      if (url.includes('/api/sales/sale-test-123/refunds')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+      }
+      if (url.includes('/api/sales/sale-test-123/refund/preview')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(overCashPreview) });
+      }
+      if (url.includes('/api/auth/approve')) {
+        approvalBody = JSON.parse(init.body);
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            approval_token: 'a'.repeat(64),
+            approver_name: 'Administrateur',
+            approver_role: 'ADMIN',
+            expires_at: new Date(Date.now() + 60_000).toISOString()
+          })
+        });
+      }
+      if (url.includes('/api/sales/sale-test-123/refund')) {
+        refundBody = JSON.parse(init.body);
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            id: 'ref-over-1',
+            total_refunded: 50,
+            credit_note: { id: 'cn-over-1', credit_note_number: 'AV-TEST-0001' }
+          })
+        });
+      }
+      if (url.includes('/api/sales/sale-test-123')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(overCashSale) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+    });
+
+    render(
+      <RefundModal
+        isOpen={true}
+        onClose={() => {}}
+        onRefundCompleted={() => {}}
+        initialSaleId="sale-test-123"
+        activeSessionId="ses-1"
+      />
+    );
+
+    await waitFor(() => {
+      expect((screen.getByLabelText(/Espèces/i) as HTMLInputElement).value).toBe('50.000');
+    });
+    expect(screen.getByText(/approbation administrateur est requise/i)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('PIN administrateur'), { target: { value: '0000' } });
+    fireEvent.click(screen.getByRole('button', { name: /Confirmer le Remboursement/i }));
+
+    await waitFor(() => expect(approvalBody).toBeTruthy());
+    expect(approvalBody.scope).toBe('REFUND_OVER_CASH');
+    expect(approvalBody.entity_hash).toBeTruthy();
+    await waitFor(() => expect(refundBody).toBeTruthy());
+    expect(refundBody.approval_token).toBe('a'.repeat(64));
+    expect(refundBody.client_request_id).toBe(approvalBody.entity_hash);
+    await waitFor(() => expect(screen.getByRole('button', { name: /Imprimer l'avoir/i })).toBeTruthy());
+    expect(screen.getByRole('button', { name: /Voir l'avoir/i })).toBeTruthy();
   });
 
   it('submits split-payout amounts to the backend refund endpoint', async () => {

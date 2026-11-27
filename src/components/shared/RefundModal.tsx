@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, RotateCcw, Search, AlertCircle, CheckCircle, ArrowRight } from 'lucide-react';
 import type { SaleSummary } from '../../types/index.js';
 import { formatMoney, formatDateTime } from '../../utils/formatters.js';
@@ -6,7 +6,9 @@ import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { useRequestKey } from '../../hooks/useRequestKey.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
+import { getCashierSession, requestApprovalGrant } from '../../services/adminSession.js';
 import { PaymentBreakdown } from './PaymentBreakdown.js';
+import { CreditNotePrintModal } from './CreditNotePrintModal.js';
 
 interface RefundModalProps {
   isOpen: boolean;
@@ -31,8 +33,14 @@ export const RefundModal: React.FC<RefundModalProps> = ({
   const [selectedSale, setSelectedSale] = useState<SaleSummary | null>(null);
   const [saleRefunds, setSaleRefunds] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [refundableHasMore, setRefundableHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [creditNoteId, setCreditNoteId] = useState<string | null>(null);
+  const [creditNoteOpen, setCreditNoteOpen] = useState(false);
+  const [approvalPassword, setApprovalPassword] = useState('');
+  const [approvalError, setApprovalError] = useState<string | null>(null);
 
   // Refund form state
   const [selectedItemId, setSelectedItemId] = useState<string>('');
@@ -51,6 +59,8 @@ export const RefundModal: React.FC<RefundModalProps> = ({
   const [openSessions, setOpenSessions] = useState<any[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string>('');
   const [sessionTouched, setSessionTouched] = useState(false);
+  const searchInitializedRef = useRef(false);
+  const refundableOffsetRef = useRef(0);
 
   useBackButton(() => {
     onClose();
@@ -62,13 +72,18 @@ export const RefundModal: React.FC<RefundModalProps> = ({
       if (initialSaleId) {
         handleSelectSale({ id: initialSaleId } as any);
       } else {
-        fetchRecentSales();
+        void loadRefundableSales('', 0, false);
         setSelectedSale(null);
         setSaleRefunds([]);
       }
       setError(null);
       setSuccess(null);
+      setCreditNoteId(null);
+      setCreditNoteOpen(false);
+      setApprovalPassword('');
+      setApprovalError(null);
       setSearchReceipt('');
+      searchInitializedRef.current = false;
       setSelectedSessionId('');
       setSessionTouched(false);
       setPreviewData(null);
@@ -147,20 +162,38 @@ export const RefundModal: React.FC<RefundModalProps> = ({
     }
   }, [isOpen, initialSaleId, openSessions, selectedSale?.session_id, activeSessionId, sessionTouched]);
 
-  const fetchRecentSales = async () => {
+  const loadRefundableSales = async (search: string, offset: number, append: boolean) => {
     try {
-      setLoading(true);
-      const res = await fetch('/api/sales?limit=10');
-      if (res.ok) {
-        const data = await res.json();
-        setRecentSales(data);
-      }
-    } catch (err) {
-      console.warn('Failed to load recent sales:', err);
+      setSearchLoading(true);
+      const params = new URLSearchParams({ limit: '20', offset: String(offset) });
+      if (search.trim()) params.set('search', search.trim());
+      const res = await fetch(`/api/sales/refundable?${params.toString()}`);
+      if (!res.ok) throw new Error(`Recherche des ventes impossible (${res.status}).`);
+      const data = await res.json();
+      const rows = Array.isArray(data?.rows) ? data.rows : [];
+      setRecentSales(prev => append ? [...prev, ...rows] : rows);
+      refundableOffsetRef.current = offset + rows.length;
+      setRefundableHasMore(Boolean(data?.has_more));
+      setError(null);
+    } catch (err: any) {
+      setError(err?.message || 'Recherche des ventes impossible.');
+      if (!append) setRecentSales([]);
     } finally {
-      setLoading(false);
+      setSearchLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!isOpen || initialSaleId) return;
+    if (!searchInitializedRef.current) {
+      searchInitializedRef.current = true;
+      return;
+    }
+    const timer = setTimeout(() => {
+      void loadRefundableSales(searchReceipt, 0, false);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [isOpen, searchReceipt, initialSaleId]);
 
   const handleSelectSale = async (sale: SaleSummary) => {
     try {
@@ -215,6 +248,7 @@ export const RefundModal: React.FC<RefundModalProps> = ({
   const isCreditOverCap = numCredit > maxDebtCap + 0.0001;
   const isCashWithNoSession = numCash > 0 && openSessions.length === 0;
   const isMultipleSessionsUnselected = numCash > 0 && openSessions.length > 1 && !selectedSessionId;
+  const isAdmin = getCashierSession()?.role === 'ADMIN';
 
   const currentItem = selectedSale?.items?.find(i => i.id === selectedItemId);
   const currentRemaining = currentItem ? (currentItem.quantity || 0) - (currentItem.quantity_refunded ?? currentItem.refunded_quantity ?? 0) : 0;
@@ -226,7 +260,6 @@ export const RefundModal: React.FC<RefundModalProps> = ({
     !refundQuantity ||
     parseFloat(refundQuantity) <= 0 ||
     !isTotalBalanced ||
-    isCashOverCap ||
     isCreditOverCap ||
     isCashWithNoSession ||
     isMultipleSessionsUnselected
@@ -271,12 +304,32 @@ export const RefundModal: React.FC<RefundModalProps> = ({
         ]
       };
       const clientRequestId = keyFor(JSON.stringify(refundBase));
+      let approvalToken: string | undefined;
+      if (isCashOverCap && !isAdmin) {
+        if (!approvalPassword.trim()) {
+          setApprovalError('Saisissez le PIN administrateur pour ce dépassement d’espèces.');
+          return;
+        }
+        setApprovalError(null);
+        try {
+          const grant = await requestApprovalGrant(
+            approvalPassword.trim(),
+            'REFUND_OVER_CASH',
+            clientRequestId
+          );
+          approvalToken = grant.approval_token;
+        } catch (err: any) {
+          setApprovalError(err?.message || 'Approbation administrateur refusée.');
+          return;
+        }
+      }
       const res = await fetch(`/api/sales/${selectedSale.id}/refund`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...refundBase,
-          client_request_id: clientRequestId
+          client_request_id: clientRequestId,
+          ...(approvalToken ? { approval_token: approvalToken } : {})
         })
       });
 
@@ -291,10 +344,8 @@ export const RefundModal: React.FC<RefundModalProps> = ({
         ? ` Avoir ${data.credit_note.credit_note_number} généré.`
         : '';
       setSuccess(`Remboursement validé avec succès pour ${qty} x ${item.description}.${avoir}`);
+      setCreditNoteId(data?.credit_note?.id || null);
       onRefundCompleted();
-      setTimeout(() => {
-        onClose();
-      }, 1500);
     } catch (err: any) {
       setError(err.message || 'Erreur lors de l\'enregistrement du remboursement');
     } finally {
@@ -339,7 +390,25 @@ export const RefundModal: React.FC<RefundModalProps> = ({
               <h3 className="text-lg font-headline font-bold text-on-surface">Remboursement Validé</h3>
               <p className="text-sm text-on-surface-variant">{success}</p>
             </div>
-            <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex justify-end">
+            <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex flex-wrap justify-end gap-2">
+              {creditNoteId && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setCreditNoteOpen(true)}
+                    className="min-h-[44px] py-2.5 px-4 bg-surface-container-high text-on-surface border border-surface-container-highest/60 font-bold rounded-xl text-sm flex items-center gap-1.5"
+                  >
+                    Voir l'avoir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreditNoteOpen(true)}
+                    className="min-h-[44px] py-2.5 px-4 bg-primary text-on-primary font-bold rounded-xl text-sm flex items-center gap-1.5"
+                  >
+                    Imprimer l'avoir
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={onClose}
@@ -368,45 +437,54 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                   Sélectionner une vente récente à rembourser
                 </h3>
                 <div className="divide-y divide-surface-container-highest/50 border border-surface-container-highest/60 rounded-xl max-h-60 overflow-y-auto bg-surface-container-low">
-                  {recentSales
-                    .filter(s =>
-                      s.receipt_number.toLowerCase().includes(searchReceipt.toLowerCase()) ||
-                      (s.customer_name && s.customer_name.toLowerCase().includes(searchReceipt.toLowerCase()))
-                    )
-                    .map(sale => (
-                      <div
-                        key={sale.id}
-                        onClick={() => handleSelectSale(sale)}
-                        className="p-3 hover:bg-surface-container-high/60 cursor-pointer flex items-center justify-between transition-colors"
-                      >
-                        <div>
-                          <div className="font-bold text-sm text-on-surface font-mono">
-                            {sale.receipt_number}
-                          </div>
-                          <div className="text-xs text-on-surface-variant">
-                            {sale.customer_name || 'Passager'} • {formatDateTime(sale.date)}
-                          </div>
+                  {searchLoading && recentSales.length === 0 && (
+                    <div className="p-4 text-center text-xs text-on-surface-variant">Recherche…</div>
+                  )}
+                  {recentSales.map(sale => (
+                    <button
+                      key={sale.id}
+                      type="button"
+                      onClick={() => handleSelectSale(sale)}
+                      className="w-full text-left p-3 hover:bg-surface-container-high/60 cursor-pointer flex items-center justify-between transition-colors focus:outline-none focus:ring-1 focus:ring-primary"
+                    >
+                      <div>
+                        <div className="font-bold text-sm text-on-surface font-mono">
+                          {sale.receipt_number}
                         </div>
-                        <div className="text-right">
-                          <div className="font-bold text-sm text-primary font-mono">
-                            {formatMoney(sale.total_ttc)}
-                          </div>
-                          <span className={`text-xs font-bold px-2 py-0.5 rounded border ${
-                            sale.status === 'COMPLETED'
-                              ? 'bg-primary/15 text-primary border-primary/30'
-                              : 'bg-tertiary/15 text-tertiary border-tertiary/30'
-                          }`}>
-                            {sale.status}
-                          </span>
+                        <div className="text-xs text-on-surface-variant">
+                          {sale.customer_name || 'Passager'} • {formatDateTime(sale.date)}
                         </div>
                       </div>
-                    ))}
-                  {recentSales.length === 0 && (
+                      <div className="text-right">
+                        <div className="font-bold text-sm text-primary font-mono">
+                          {formatMoney(sale.total_ttc)}
+                        </div>
+                        <span className={`text-xs font-bold px-2 py-0.5 rounded border ${
+                          sale.status === 'PARTIALLY_REFUNDED'
+                            ? 'bg-warning/15 text-warning border-warning/30'
+                            : 'bg-primary/15 text-primary border-primary/30'
+                        }`}>
+                          {sale.status === 'PARTIALLY_REFUNDED' ? 'Partiel' : 'À rembourser'}
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                  {recentSales.length === 0 && !searchLoading && (
                     <div className="p-4 text-center text-xs text-on-surface-variant">
-                      Aucune vente récente trouvée
+                      Aucune vente remboursable trouvée
                     </div>
                   )}
                 </div>
+                {refundableHasMore && (
+                  <button
+                    type="button"
+                    onClick={() => void loadRefundableSales(searchReceipt, refundableOffsetRef.current, true)}
+                    disabled={searchLoading}
+                    className="mt-2 w-full min-h-[40px] rounded-lg border border-surface-container-highest/60 bg-surface-container-high text-xs font-bold disabled:opacity-50"
+                  >
+                    {searchLoading ? 'Chargement…' : 'Charger plus de ventes'}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -631,9 +709,26 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                 )}
 
                 {isCashOverCap && (
-                  <p className="text-xs text-error font-semibold">
-                    Le montant en espèces ({numCash.toFixed(3)} DT) dépasse la capacité d'espèces de la vente ({maxCashCap.toFixed(3)} DT).
-                  </p>
+                  <div className="rounded-xl border border-warning/30 bg-warning/10 p-3 space-y-2">
+                    <p className="text-xs font-bold text-warning">
+                      Ce remboursement dépasse la capacité d'espèces ({maxCashCap.toFixed(3)} DT).
+                      {isAdmin ? ' Votre session administrateur autorise ce dépassement.' : ' Une approbation administrateur est requise.'}
+                    </p>
+                    {!isAdmin && (
+                      <>
+                        <input
+                          aria-label="PIN administrateur"
+                          type="password"
+                          inputMode="numeric"
+                          value={approvalPassword}
+                          onChange={e => { setApprovalPassword(e.target.value); setApprovalError(null); }}
+                          placeholder="PIN administrateur ou mot de passe maître"
+                          className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60 text-on-surface font-mono"
+                        />
+                        {approvalError && <p role="alert" className="text-xs font-bold text-error">{approvalError}</p>}
+                      </>
+                    )}
+                  </div>
                 )}
                 {isCreditOverCap && (
                   <p className="text-xs text-error font-semibold">
@@ -722,6 +817,11 @@ export const RefundModal: React.FC<RefundModalProps> = ({
           </form>
         )}
       </div>
+      <CreditNotePrintModal
+        isOpen={creditNoteOpen}
+        creditNoteId={creditNoteId}
+        onClose={() => setCreditNoteOpen(false)}
+      />
     </div>
   );
 };

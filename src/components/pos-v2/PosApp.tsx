@@ -3,6 +3,7 @@ import {
   AlertCircle,
   BadgeCheck,
   CircleUserRound,
+  RotateCcw,
   WifiOff,
   Wrench
 } from 'lucide-react';
@@ -844,6 +845,10 @@ export const PosApp: React.FC = () => {
               {data.reviewSync > 0 ? `${data.reviewSync} revue` : data.pendingSync > 0 ? `${data.pendingSync}` : 'Hors-ligne'}
             </button>
           )}
+          <button type="button" onClick={() => setRefundOpen(true)} className="hidden md:flex min-h-[36px] items-center gap-1.5 rounded-lg bg-surface-container px-2.5 text-[11px] font-bold text-on-surface-variant" aria-label="Remboursement">
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Remboursement</span>
+          </button>
           <button type="button" onClick={() => setHardwareOpen(true)} aria-label="Périphériques" className="hidden sm:flex min-w-[36px] min-h-[36px] rounded-lg bg-surface-container items-center justify-center text-on-surface-variant">
             <Wrench className="w-4 h-4" />
           </button>
