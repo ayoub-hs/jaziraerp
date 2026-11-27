@@ -513,6 +513,7 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
         isOpen={Boolean(purchaseDetailId)}
         onClose={() => setPurchaseDetailId(null)}
         purchaseId={purchaseDetailId}
+        onVoided={() => { void loadPurchases(); onRefresh(); onRefreshData(); }}
       />
       {confirmDeleteModal}
 

@@ -61,6 +61,9 @@ interface PurchaseDetail {
   withholding_amount?: number;
   returned_total?: number;
   notes?: string | null;
+  voided_at?: string | null;
+  voided_by?: string | null;
+  void_reason?: string | null;
   created_at: string;
   items: PurchaseItem[];
   returns?: PurchaseReturn[];
@@ -70,14 +73,20 @@ interface PurchaseDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   purchaseId: string | null;
+  onVoided?: () => void;
 }
 
 export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
   isOpen,
   onClose,
-  purchaseId
+  purchaseId,
+  onVoided
 }) => {
   const [purchase, setPurchase] = useState<PurchaseDetail | null>(null);
+  const [isVoidOpen, setIsVoidOpen] = useState(false);
+  const [voidReason, setVoidReason] = useState('');
+  const [voidError, setVoidError] = useState<string | null>(null);
+  const [voidBusy, setVoidBusy] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
@@ -123,7 +132,6 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
     if (!purchaseId) return;
     setIsLoading(true);
     setError(null);
-
     try {
       const res = await fetch(`/api/purchases/${purchaseId}`);
       if (!res.ok) {
@@ -136,6 +144,32 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
       setError(err.message || 'Impossible de charger cet achat');
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleVoid = async () => {
+    if (!purchaseId || voidReason.trim().length < 3) {
+      setVoidError('Le motif d’annulation est obligatoire (3 caractères minimum).');
+      return;
+    }
+    setVoidBusy(true);
+    setVoidError(null);
+    try {
+      const res = await fetch(`/api/purchases/${purchaseId}/void`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: voidReason.trim() })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Annulation impossible.');
+      setIsVoidOpen(false);
+      setVoidReason('');
+      await loadPurchaseDetail();
+      onVoided?.();
+    } catch (err: any) {
+      setVoidError(err?.message || 'Annulation impossible.');
+    } finally {
+      setVoidBusy(false);
     }
   };
 
@@ -505,16 +539,52 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
           )}
         </div>
 
+        {/* Void purchase (admin, reason, full supplier return, audited) */}
+        {isVoidOpen && (
+          <div className="border-t border-error/30 bg-error/5 px-6 py-3 space-y-2 shrink-0">
+            <p className="text-xs font-bold text-error">
+              Annuler cet achat crée un retour fournisseur AVF complet et conserve la trace d’audit.
+            </p>
+            <input
+              aria-label="Motif d’annulation de l’achat"
+              value={voidReason}
+              onChange={event => setVoidReason(event.target.value)}
+              placeholder="Motif obligatoire"
+              className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 text-on-surface text-xs"
+            />
+            {voidError && <p role="alert" className="text-xs font-bold text-error">{voidError}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setIsVoidOpen(false)} className="min-h-[40px] px-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60 text-xs font-bold">Retour</button>
+              <button type="button" disabled={voidBusy} onClick={() => void handleVoid()} className="min-h-[40px] px-3 rounded-xl bg-error text-on-error text-xs font-bold disabled:opacity-50">
+                {voidBusy ? 'Annulation…' : 'Confirmer l’annulation'}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Footer */}
         <div className="bg-surface-container-high border-t border-surface-container-highest/60 px-6 py-3 flex items-center justify-between text-xs text-on-surface-variant shrink-0">
           <span>{purchase?.items?.length || 0} ligne(s) d'achat</span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 bg-surface-container hover:bg-surface-container-highest text-on-surface font-bold rounded-xl border border-surface-container-highest/60 shadow-2xs transition-colors min-h-[44px]"
-          >
-            Fermer
-          </button>
+          <div className="flex items-center gap-2">
+            {purchase?.voided_at ? (
+              <span className="px-2 py-0.5 rounded bg-error/15 text-error border border-error/30 font-bold">Achat annulé</span>
+            ) : purchase ? (
+              <button
+                type="button"
+                onClick={() => { setVoidError(null); setVoidReason(''); setIsVoidOpen(true); }}
+                className="px-3 py-2 bg-error/10 text-error border border-error/30 font-bold rounded-xl min-h-[44px]"
+              >
+                Annuler l’achat
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 bg-surface-container hover:bg-surface-container-highest text-on-surface font-bold rounded-xl border border-surface-container-highest/60 shadow-2xs transition-colors min-h-[44px]"
+            >
+              Fermer
+            </button>
+          </div>
         </div>
       </div>
     </div>

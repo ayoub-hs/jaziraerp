@@ -17,6 +17,7 @@ function props(overrides: Record<string, unknown> = {}) {
     adminName: undefined,
     onLogout: vi.fn(),
     onOpenAdminLogin: vi.fn(),
+    onOpenSupport: vi.fn(),
     ...overrides
   };
 }

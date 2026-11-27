@@ -39,7 +39,7 @@ export const BackofficeApp: React.FC = () => {
         fetch('/api/catalog-v2/products?active=all&limit=10000'),
         fetch('/api/customers'),
         fetch('/api/containers'),
-        fetch('/api/register/current?counter_name=Countertop'),
+        fetch('/api/register/active'),
         fetch('/api/settings/shop')
       ]);
       if (catalogueRes.ok) setSkus(mapCatalogSkus(await catalogueRes.json()));

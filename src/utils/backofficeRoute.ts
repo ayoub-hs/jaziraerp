@@ -1,4 +1,5 @@
 export const BACKOFFICE_TABS = [
+  'DASHBOARD',
   'SALES',
   'ORDERS',
   'CATALOG',

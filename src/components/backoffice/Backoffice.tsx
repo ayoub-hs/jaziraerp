@@ -25,6 +25,7 @@ import {
 } from '../../services/adminSession.js';
 import { capabilitiesForAdmin, type Capabilities } from '../../services/capabilities.js';
 import { AdminLoginModal } from '../shared/AdminLoginModal.js';
+import { SupportModal } from './SupportModal.js';
 import {
   backofficeTabPath,
   readBackofficeTabFromPath,
@@ -33,6 +34,9 @@ import {
 
 const CatalogV2Tab = React.lazy(() =>
   import('./tabs/CatalogV2Tab.js').then(module => ({ default: module.CatalogV2Tab }))
+);
+const DashboardTab = React.lazy(() =>
+  import('./tabs/DashboardTab.js').then(module => ({ default: module.DashboardTab }))
 );
 const ProductionV2Tab = React.lazy(() =>
   import('./tabs/ProductionV2Tab.js').then(module => ({ default: module.ProductionV2Tab }))
@@ -93,6 +97,7 @@ interface BackofficeProps {
 }
 
 const ADMIN_ONLY_TABS = new Set<BackofficeTab>([
+  'DASHBOARD',
   'SUPPLIERS',
   'COMMERCIAL_PAPER',
   'ACCOUNTING',
@@ -127,9 +132,9 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   const brandInitial = shopInitial(shopName);
   const [activeTab, setActiveTab] = useState<BackofficeTab>(() => {
     if (typeof window !== 'undefined') {
-      return readBackofficeTabFromPath(window.location.pathname) || 'CATALOG';
+      return readBackofficeTabFromPath(window.location.pathname) || 'DASHBOARD';
     }
-    return 'CATALOG';
+    return 'DASHBOARD';
   });
 
   const selectTab = (tab: BackofficeTab) => {
@@ -164,6 +169,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
   const [adminSession, setAdminSession] = useState<AdminSessionInfo | null>(() => getAdminSession());
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
+  const [isSupportOpen, setIsSupportOpen] = useState(false);
   const isAdmin = adminSession?.role === 'ADMIN';
   const caps = capabilities || capabilitiesForAdmin(isAdmin);
   const canManageOrders = Boolean(adminSession);
@@ -183,6 +189,10 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     window.addEventListener(ADMIN_LOGIN_REQUIRED_EVENT, openLogin);
     return () => window.removeEventListener(ADMIN_LOGIN_REQUIRED_EVENT, openLogin);
   }, []);
+
+  useEffect(() => {
+    if (!isAdmin && activeTab === 'DASHBOARD') setActiveTab('SALES');
+  }, [isAdmin, activeTab]);
 
   useEffect(() => {
     return subscribeShopInfo(() => {
@@ -304,6 +314,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           }
         }}
         onOpenAdminLogin={() => setIsAdminLoginOpen(true)}
+        onOpenSupport={() => setIsSupportOpen(true)}
       />
 
       {/* Main Content Pane */}
@@ -315,6 +326,9 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             </div>
           }
         >
+        {/* Dashboard */}
+        {activeTab === 'DASHBOARD' && <DashboardTab />}
+
         {/* 0. SALES TAB */}
         {activeTab === 'SALES' && (
           <SalesHistoryTab
@@ -444,6 +458,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           setIsAdminLoginOpen(false);
         }}
       />
+      <SupportModal isOpen={isSupportOpen} onClose={() => setIsSupportOpen(false)} />
 
       {/* 7. Inventory Stock Adjustment Modal */}
       <InventoryAdjustmentModal

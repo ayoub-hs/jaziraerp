@@ -6,6 +6,7 @@ import {
   Database,
   FlaskConical,
   History,
+  Info,
   Landmark,
   Layers,
   Package,
@@ -33,6 +34,7 @@ interface BackofficeNavProps {
   adminName?: string;
   onLogout: () => void | Promise<void>;
   onOpenAdminLogin: () => void;
+  onOpenSupport: () => void;
 }
 
 export const BackofficeNav: React.FC<BackofficeNavProps> = ({
@@ -45,7 +47,8 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
   canManageOrders,
   adminName,
   onLogout,
-  onOpenAdminLogin
+  onOpenAdminLogin,
+  onOpenSupport
 }) => {
   const getNavTabClass = (tab: BackofficeTab) =>
     `flex items-center gap-2.5 px-3 py-2 rounded-xl transition-all whitespace-nowrap text-xs font-semibold ${
@@ -66,6 +69,15 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
           </div>
         </div>
         <nav className="flex md:flex-col p-2 gap-1 text-xs font-semibold">
+          {isAdmin && (
+            <button
+              onClick={() => onSelectTab('DASHBOARD')}
+              className={getNavTabClass('DASHBOARD')}
+            >
+              <TrendingUp className="w-4 h-4" />
+              <span>Tableau de bord</span>
+            </button>
+          )}
           <button
             onClick={() => onSelectTab('SALES')}
             className={getNavTabClass('SALES')}
@@ -218,6 +230,16 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
                 </button>
               )}
             </>
+          )}
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={onOpenSupport}
+              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
+            >
+              <Info className="w-4 h-4" />
+              <span>À propos / Support</span>
+            </button>
           )}
           <button
             type="button"
