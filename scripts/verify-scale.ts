@@ -151,22 +151,29 @@ console.log(`sales rows: ${sales.c}, M1 failures: ${salesCheck.c}`);
 await time('bootstrap', '/api/catalog-v2/bootstrap');
 const posBootstrap = await time('pos bootstrap', '/api/pos/bootstrap');
 await time('sync pull', '/api/sync/pull');
+const budgetFailures: string[] = [];
 if (posBootstrap.ok) {
   const rawBytes = Buffer.byteLength(JSON.stringify(posBootstrap.body));
   const compressed = await request(app)
     .get('/api/pos/bootstrap')
     .set('Accept-Encoding', 'gzip');
-  console.log(`pos bootstrap bytes: ${rawBytes}, gzip: ${compressed.headers['content-length'] || 'n/a'}`);
+  const gzipBytes = Number(compressed.headers['content-length']) || 0;
+  console.log(`pos bootstrap bytes: ${rawBytes}, gzip: ${gzipBytes}`);
+  console.log(`pos bootstrap gzip budget (<300 KB): ${gzipBytes > 0 && gzipBytes < 300 * 1024 ? 'PASS' : 'FAIL'}`);
+  if (!(gzipBytes > 0 && gzipBytes < 300 * 1024)) budgetFailures.push('pos bootstrap gzip');
 }
 await time('sync delta', '/api/sync/delta?since=2026-01-01T00:00:00.000Z');
 await time('vat return', '/api/reports/vat-return?from=2026-01-01&to=2026-12-31');
 await time('stock valuation', '/api/accounting/stock-valuation');
 
-const ok = stockFailures === 0 && rebuild.differences.length === 0 && Number(salesCheck.c) === 0;
+const ok = stockFailures === 0
+  && rebuild.differences.length === 0
+  && Number(salesCheck.c) === 0
+  && budgetFailures.length === 0;
 db.close();
 fs.rmSync(root, { recursive: true, force: true });
 if (!ok) {
-  console.error('Scale invariants failed.');
+  console.error(`Scale checks failed: invariants or budgets (${budgetFailures.join(', ') || 'invariants'}).`);
   process.exit(1);
 }
 console.log('Scale invariants passed.');
