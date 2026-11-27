@@ -133,6 +133,9 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   useEffect(() => subscribeShopInfo(info => {
     setShopName(info.shop_name || DEFAULT_SHOP_NAME);
   }), []);
+  useEffect(() => {
+    document.title = `${shopName} — Back-office`;
+  }, [shopName]);
   const brandInitial = shopInitial(shopName);
   const [activeTab, setActiveTab] = useState<BackofficeTab>(() => {
     if (typeof window !== 'undefined') {

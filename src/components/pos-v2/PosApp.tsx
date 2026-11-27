@@ -102,6 +102,7 @@ export const PosApp: React.FC = () => {
   const [saleDiscountInput, setSaleDiscountInput] = useState('');
   const [pickerGroup, setPickerGroup] = useState<PosProductGroup | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  useDialogA11y<HTMLDivElement>(mobileCartOpen, () => setMobileCartOpen(false), '[data-dialog="pos-mobile-cart"]');
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   useDialogA11y<HTMLDivElement>(mobileToolsOpen, () => setMobileToolsOpen(false), '[data-dialog="pos-mobile-tools"]');
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -150,6 +151,9 @@ export const PosApp: React.FC = () => {
 
   const deviceId = getDeviceId();
   const shopName = getShopInfo().shop_name;
+  useEffect(() => {
+    document.title = `${shopName || 'Caisse'} — Caisse`;
+  }, [shopName]);
   const session = data.session;
   const selectedCustomer = customerId
     ? data.customers.find(customer => customer.id === customerId) || customerSnapshot
@@ -976,7 +980,7 @@ export const PosApp: React.FC = () => {
       {/* Mobile cart drawer */}
       {mobileCartOpen && (
         <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" role="presentation" onClick={() => setMobileCartOpen(false)}>
-          <div data-testid="pos-mobile-cart-drawer" className="absolute inset-x-0 bottom-0 top-12 max-h-[calc(100dvh-3rem)] rounded-t-2xl overflow-hidden bg-surface-container-low" onClick={event => event.stopPropagation()}>
+          <div data-dialog="pos-mobile-cart" role="dialog" aria-modal="true" aria-label="Panier" data-testid="pos-mobile-cart-drawer" className="absolute inset-x-0 bottom-0 top-12 max-h-[calc(100dvh-3rem)] rounded-t-2xl overflow-hidden bg-surface-container-low" onClick={event => event.stopPropagation()}>
             {cartPanel}
           </div>
         </div>

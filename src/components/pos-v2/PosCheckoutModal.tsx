@@ -223,12 +223,36 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
     }
   };
 
+  const onPaymentTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, id: TenderMode) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const enabled = (['CASH', 'CARD', 'CHECK', 'TRAITE', 'TRANSFER', 'SPLIT'] as TenderMode[])
+      .filter(tab => tab === 'SPLIT' ? splitEnabled : tab === 'CASH' || has(tab));
+    if (enabled.length === 0) return;
+    event.preventDefault();
+    const current = Math.max(0, enabled.indexOf(id));
+    const nextIndex =
+      event.key === 'Home' ? 0 :
+      event.key === 'End' ? enabled.length - 1 :
+      event.key === 'ArrowRight' ? (current + 1) % enabled.length :
+      (current - 1 + enabled.length) % enabled.length;
+    const target = enabled[nextIndex];
+    selectMode(target);
+    requestAnimationFrame(() => {
+      event.currentTarget.parentElement
+        ?.querySelector<HTMLElement>(`[data-tender="${target}"]`)
+        ?.focus();
+    });
+  };
+
   const paymentTab = (id: TenderMode, label: string, Icon: React.ComponentType<{ className?: string }>) => (
     <button
       key={id}
       type="button"
       role="tab"
+      data-tender={id}
       aria-selected={mode === id}
+      tabIndex={mode === id ? 0 : -1}
+      onKeyDown={event => onPaymentTabKeyDown(event, id)}
       onClick={() => selectMode(id)}
       disabled={id === 'SPLIT' ? !splitEnabled : id !== 'CASH' && !has(id)}
       className={`shrink-0 min-h-[44px] px-3 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-35 ${
