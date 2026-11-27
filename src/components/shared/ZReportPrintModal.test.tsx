@@ -63,6 +63,7 @@ describe('ZReportPrintModal', () => {
     render(<ZReportPrintModal isOpen onClose={vi.fn()} sessionData={closedSession} />);
     const z = screen.getByTestId('z-report');
     expect(z.getAttribute('data-provisional')).toBe('false');
+    expect(z.className).toContain('z-report-58');
     expect(screen.getByText('RAPPORT Z')).toBeTruthy();
     expect(screen.getByText('SES-Z-001')).toBeTruthy();
     expect(screen.getByText('Comptoir Z')).toBeTruthy();
