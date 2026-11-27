@@ -123,7 +123,7 @@ export const PosApp: React.FC = () => {
   const [checkoutBusy, setCheckoutBusy] = useState(false);
   const [checkoutRecovery, setCheckoutRecovery] = useState<LocalCheckoutIntent | null>(null);
   const [checkoutRecoveryBusy, setCheckoutRecoveryBusy] = useState(false);
-  // A double click / double F12 / double Enter must not create two receipts.
+  // A double click / double shortcut / double Enter must not create two receipts.
   // The server is idempotent only per client_request_id, which is generated
   // inside completeSale, so guard the whole in-flight window here.
   const saleInFlight = useRef(false);
@@ -741,6 +741,9 @@ export const PosApp: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Never fire POS shortcuts behind an open dialog (F-keys belong to the
+      // browser when the cashier is not in the catalogue).
+      if (document.querySelector('[role="dialog"]')) return;
       if (event.key === 'F1') {
         event.preventDefault();
         searchRef.current?.focus();
@@ -754,15 +757,10 @@ export const PosApp: React.FC = () => {
       } else if (event.key === 'F4') {
         event.preventDefault();
         setCustomerPickerOpen(true);
-      } else if (event.key === 'F5') {
+      } else if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
         event.preventDefault();
-        setRefundOpen(true);
-      } else if (event.key === 'F11') {
-        event.preventDefault();
-        openCheckout();
-      } else if (event.key === 'F12') {
-        event.preventDefault();
-        void fastCash();
+        if (event.shiftKey) void fastCash();
+        else openCheckout();
       } else if (event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement as HTMLElement)?.tagName || '')) {
         event.preventDefault();
         searchRef.current?.focus();

@@ -520,13 +520,13 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
             className="min-h-[48px] rounded-xl bg-primary-container text-on-primary-container font-black disabled:opacity-40 flex items-center justify-center gap-2"
           >
             <CreditCard className="w-4 h-4" />
-            {checkoutBusy ? 'Encaissement…' : 'Encaisser (F11)'}
+            {checkoutBusy ? 'Encaissement…' : 'Encaisser'}
           </button>
           <button
             type="button"
             onClick={onFastCash}
             disabled={!canCheckout || cart.length === 0 || checkoutBusy}
-            aria-label="Encaissement rapide en espèces (F12)"
+            aria-label="Encaissement rapide en espèces"
             className="min-w-[48px] min-h-[48px] rounded-xl bg-surface-container-high border border-surface-container-highest/60 text-on-surface disabled:opacity-40 flex items-center justify-center"
           >
             <HandCoins className="w-5 h-5" />

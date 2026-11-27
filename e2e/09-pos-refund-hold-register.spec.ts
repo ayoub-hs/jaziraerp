@@ -31,7 +31,7 @@ test.describe('POS secondary workflows', () => {
     const receiptNumber = await cashSale(page);
     await page.getByRole('dialog', { name: /Vente enregistrée/ }).getByRole('button', { name: 'Vente suivante' }).click();
 
-    await page.keyboard.press('F5');
+    await page.getByRole('button', { name: 'Remboursement', exact: true }).click();
     const refund = page.getByRole('dialog', { name: /Retours & Remboursements/ });
     await expect(refund).toBeVisible();
     await refund.getByPlaceholder('Filtrer les reçus récents...').fill(receiptNumber);

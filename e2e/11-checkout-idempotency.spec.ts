@@ -86,7 +86,7 @@ test.describe('Checkout idempotency under double submit, reload and flaky networ
     await page.getByRole('dialog', { name: /Vente enregistrée/ }).getByRole('button', { name: 'Vente suivante' }).click();
     expect(await countSales(request, token, session.id)).toBe(1);
 
-    // 2. Double-click the fast-cash button (same fastCash path as F12).
+    // 2. Double-click the fast-cash button (same fastCash path).
     await addProduct(page);
     const fast = page.getByRole('button', { name: /Encaissement rapide/ });
     await expect(fast).toBeEnabled();

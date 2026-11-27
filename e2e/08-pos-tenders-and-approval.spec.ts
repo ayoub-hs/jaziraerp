@@ -183,11 +183,11 @@ test.describe('POS tenders, discounts and approval', () => {
 });
 
 test.describe('POS speed and attribution', () => {
-  test('F12 fast-cash completes an exact-cash sale without opening the tender modal', async ({ page }) => {
+  test('fast-cash completes an exact-cash sale without opening the tender modal', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
     await addProduct(page);
-    await page.keyboard.press('F12');
+    await page.getByRole('button', { name: /Encaissement rapide/ }).click();
     const receipt = page.getByRole('dialog', { name: /Vente enregistrée/ });
     await expect(receipt).toBeVisible({ timeout: 15000 });
     await expect(receipt).toContainText('5.800 DT');
@@ -204,7 +204,7 @@ test.describe('POS speed and attribution', () => {
     await expect(page.getByRole('banner').getByText('Caissier Principal')).toBeVisible();
 
     await addProduct(page);
-    await page.keyboard.press('F12');
+    await page.getByRole('button', { name: /Encaissement rapide/ }).click();
     const receipt = page.getByRole('dialog', { name: /Vente enregistrée/ });
     await expect(receipt).toBeVisible({ timeout: 15000 });
     const receiptNumber = (await receipt.innerText()).match(/REC-[A-Z0-9]+-\d{8}-\d{4,6}/)?.[0];
