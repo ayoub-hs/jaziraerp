@@ -85,7 +85,7 @@ export const SettingsSectionCard: React.FC<SettingsSectionCardProps> = ({
       <button
         type="submit"
         disabled={isLoading || isSaving}
-        className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-container hover:brightness-95 disabled:opacity-50 text-on-primary-container font-bold text-sm shadow-sm transition-all active:scale-95 cursor-pointer min-h-[44px]"
+        className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-container hover:brightness-95 disabled:bg-surface-container-high disabled:text-on-surface-variant disabled:shadow-none disabled:cursor-not-allowed text-on-primary-container font-bold text-sm shadow-sm transition-all active:scale-95 cursor-pointer min-h-[44px]"
       >
         {isSaving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
         <span>{isSaving ? 'Enregistrement...' : submitLabel}</span>
