@@ -84,6 +84,8 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('sales', 'card_reference', 'TEXT');
   ensureColumn('sales', 'cashier_id', 'TEXT');
   ensureColumn('sales', 'cashier_name', 'TEXT');
+  ensureColumn('sales', 'approved_by', 'TEXT');
+  ensureColumn('sales', 'approval_id', 'TEXT');
   ensureColumn('sales', 'traite_paid', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('sales', 'transfer_paid', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('sales', 'traite_number', 'TEXT');

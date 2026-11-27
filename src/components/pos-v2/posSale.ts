@@ -32,6 +32,7 @@ export interface PosSaleRequest {
   vat_retention_override?: 'AUTO' | 'FORCE' | 'NONE';
   fiscal_origin_mode?: 'LEGACY' | 'ENABLED';
   comptoir_stock_priority?: 'INVOICE' | 'NO_INVOICE';
+  approval_token?: string;
 }
 
 export interface PosSaleErrorShape {
@@ -147,7 +148,8 @@ export function buildSaleRequest(request: PosSaleRequest): OfflineSaleInput {
     transfer_reference: request.tender.transferReference?.trim() || null,
     transfer_bank: request.tender.transferBank?.trim() || null,
     card_reference: request.tender.cardReference?.trim() || null,
-    cashier_id: request.cashier_id || null
+    cashier_id: request.cashier_id || null,
+    approval_token: request.approval_token
   };
 }
 
@@ -233,7 +235,10 @@ async function queueOffline(payload: OfflineSaleInput, clientRequestId: string, 
     });
   }
   const effectiveTax = taxCatalog ?? await syncManager.getCachedTaxCatalog();
-  const withTax = attachOfflineTaxSnapshot(payload, effectiveTax);
+  // A grant is short-lived and single-use; an offline replay carries the
+  // completed sale, never a stale approval token.
+  const { approval_token: _approvalToken, ...offlinePayload } = payload;
+  const withTax = attachOfflineTaxSnapshot(offlinePayload, effectiveTax);
   const tempId = await syncManager.queueOfflineSale(withTax, clientRequestId);
   return {
     id: tempId,

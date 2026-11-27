@@ -132,7 +132,12 @@ test.describe('POS tenders, discounts and approval', () => {
       await cashierDialog.getByLabel('Caissier', { exact: true }).selectOption('cashier-1');
       await cashierDialog.getByLabel('PIN caissier').fill('1234');
       await cashierDialog.getByRole('button', { name: /Ouvrir la session caissier/ }).click();
-      await expect(page.getByRole('button', { name: /SESS-/ })).toBeVisible();
+      await expect(page.getByRole('banner').getByText('Caissier Principal')).toBeVisible();
+
+      const identityBefore = await page.evaluate(() => ({
+        token: localStorage.getItem('aljazira_admin_token'),
+        session: JSON.parse(localStorage.getItem('aljazira_admin_session') || 'null')
+      }));
 
       await addProduct(page);
       const line = page.getByTestId('pos-cart-line').first();
@@ -149,6 +154,25 @@ test.describe('POS tenders, discounts and approval', () => {
       const receipt = page.getByRole('dialog', { name: /Vente enregistrée/ });
       await expect(receipt).toBeVisible({ timeout: 15000 });
       await expect(receipt).toContainText('5.000 DT');
+
+      const identityAfter = await page.evaluate(() => ({
+        token: localStorage.getItem('aljazira_admin_token'),
+        session: JSON.parse(localStorage.getItem('aljazira_admin_session') || 'null')
+      }));
+      expect(identityAfter.token).toBe(identityBefore.token);
+      expect(identityAfter.session.role).toBe('CASHIER');
+      expect(identityAfter.session.cashier_id).toBe(identityBefore.session.cashier_id);
+
+      const receiptNumber = (await receipt.innerText()).match(/REC-[A-Z0-9]+-\d{8}-\d{4,6}/)?.[0];
+      expect(receiptNumber).toBeTruthy();
+      const salesRes = await request.get(`${API}/sales?search=${encodeURIComponent(receiptNumber!)}`, {
+        headers: auth(token)
+      });
+      expect(salesRes.ok()).toBeTruthy();
+      const sale = (await salesRes.json()).find((row: any) => row.receipt_number === receiptNumber);
+      expect(sale?.cashier_id).toBe('cashier-1');
+      expect(sale?.approved_by).toBe('Administrateur');
+      expect(sale?.approval_id).toBeTruthy();
     } finally {
       await request.put(`${API}/settings`, {
         headers: auth(token),

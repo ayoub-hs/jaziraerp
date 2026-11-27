@@ -11,7 +11,7 @@ import { computeSaleTimbre } from '../../../shared/tax.js';
 import { playBeep, playErrorBeep } from '../../utils/audio.js';
 import { getDeviceId, reserveReceiptNumber } from '../../services/deviceIdentity.js';
 import { newRequestId } from '../../services/idempotency.js';
-import { isAdminAuthenticated, loginWithCashierPin, loginWithMasterPassword, subscribeAdminSession, type AdminSessionInfo, getCashierSession } from '../../services/adminSession.js';
+import { isAdminAuthenticated, requestApprovalGrant, subscribeAdminSession, type AdminSessionInfo, type ApprovalGrant, getCashierSession } from '../../services/adminSession.js';
 import { syncManager } from '../../services/syncManager.js';
 import { RefundModal } from '../shared/RefundModal.js';
 import { ReceiptPrintModal } from '../shared/ReceiptPrintModal.js';
@@ -424,28 +424,28 @@ export const PosApp: React.FC = () => {
     }
   };
 
-  const authenticateApproval = async (secret: string): Promise<AdminSessionInfo> => {
-    try {
-      return await loginWithCashierPin(secret);
-    } catch {
-      return await loginWithMasterPassword(secret);
-    }
-  };
-
   const completeSaleInner = async (tender: Partial<PosTenderInput>, approvalPassword?: string) => {
     if (!session || session.status !== 'OPEN') {
       throw new PosSaleError({ message: 'La caisse est fermée. Ouvrez une session avant d’encaisser.' });
     }
-    let actor = cashier;
-    if (approvalPassword) {
-      actor = await authenticateApproval(approvalPassword);
-      setCashier(actor);
+    const cashierIsAdmin = cashier?.role === 'ADMIN';
+    const needsApproval = data.settings.priceApprovalEnabled && cartHasPriceOverride(cart, saleDiscount) && !cashierIsAdmin;
+    const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (needsApproval && offlineNow) {
+      throw new PosSaleError({
+        message: 'Une remise ou une modification de prix hors-ligne requiert une session administrateur. Reconnectez-vous pour faire approuver cette vente.',
+        code: 'APPROVAL_OFFLINE'
+      });
     }
-    if (
-      data.settings.priceApprovalEnabled
-      && cartHasPriceOverride(cart, saleDiscount)
-      && actor?.role !== 'ADMIN'
-    ) {
+
+    // Approval is a scoped grant, not a login: the cashier identity never
+    // changes and the server records the approver separately.
+    const clientRequestId = newRequestId();
+    let approvalGrant: ApprovalGrant | null = null;
+    if (approvalPassword && !cashierIsAdmin) {
+      approvalGrant = await requestApprovalGrant(approvalPassword, 'PRICE_OVERRIDE', clientRequestId);
+    }
+    if (needsApproval && !approvalGrant) {
       throw new PosSaleError({
         message: 'Une remise ou une modification de prix requiert l’approbation d’un administrateur.',
         code: 'APPROVAL_REQUIRED',
@@ -454,7 +454,6 @@ export const PosApp: React.FC = () => {
     }
 
     const receiptNumber = await reserveReceiptNumber();
-    const clientRequestId = newRequestId();
     const result = await submitPosSale({
       session_id: session.id,
       customer: selectedCustomer,
@@ -466,7 +465,7 @@ export const PosApp: React.FC = () => {
       device_id: deviceId,
       receipt_number: receiptNumber,
       client_request_id: clientRequestId,
-      cashier_id: actor?.cashier_id || null,
+      cashier_id: cashier?.cashier_id || null,
       timbre_amount: totalsWithTimbre.timbreAmount || 0,
       total_due: totalsWithTimbre.amountToCollect ?? totalsWithTimbre.totalDue ?? totalsWithTimbre.totalTTC,
       document_type: documentType,
@@ -474,7 +473,8 @@ export const PosApp: React.FC = () => {
       comptoir_stock_priority: data.settings.comptoirStockPriority,
       is_export: isExport,
       vat_retention_paid: totalsWithTimbre.vatRetentionAmount || 0,
-      vat_retention_override: vatRetentionOverride
+      vat_retention_override: vatRetentionOverride,
+      approval_token: approvalGrant?.approval_token
     });
 
     playBeep();
@@ -490,11 +490,12 @@ export const PosApp: React.FC = () => {
     setCheckoutOpen(false);
     setMobileCartOpen(false);
     setReceiptSale(result);
+    const approvalNote = approvalGrant ? ` · Approuvé par ${approvalGrant.approver_name}` : '';
     setNotice(result.offline
-      ? `Vente ${result.receipt_number} enregistrée hors-ligne.`
-      : `Vente ${result.receipt_number} enregistrée.`);
+      ? `Vente ${result.receipt_number} enregistrée hors-ligne.${approvalNote}`
+      : `Vente ${result.receipt_number} enregistrée.${approvalNote}`);
     if (Number(result.change_given) > 0) {
-      setNotice(`Vente ${result.receipt_number} enregistrée · Rendu ${formatMoney(result.change_given)}.`);
+      setNotice(`Vente ${result.receipt_number} enregistrée · Rendu ${formatMoney(result.change_given)}.${approvalNote}`);
     }
     await data.refresh({ silent: true, keepSession: true });
     if (Number(tender.cash) > 0 || Number(result.change_given) > 0) {

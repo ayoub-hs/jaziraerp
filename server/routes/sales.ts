@@ -21,6 +21,12 @@ import {
   generateReceiptNumber,
   generateTicketNumber
 } from '../services/saleService.js';
+import {
+  ApprovalError,
+  consumeApprovalGrant,
+  type ApprovalGrant,
+  type ApprovalScope
+} from '../services/approvalService.js';
 
 export {
   SaleError,
@@ -606,7 +612,9 @@ salesRouter.post('/', (req: Request, res: Response) => {
     document_type = null,
     is_export = 0,
     export_reference = null,
-    vat_retention_override = null
+    vat_retention_override = null,
+    approval_token = null,
+    client_request_id = null
   } = req.body;
 
   const rawSessionId = directSessionId || register_session_id || null;
@@ -686,10 +694,21 @@ salesRouter.post('/', (req: Request, res: Response) => {
       actorRole: auth?.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
       actorName: auth?.cashier_name,
       actorSessionId: auth?.session_id,
-      actorCashierId: auth?.cashier_id
+      actorCashierId: auth?.cashier_id,
+      approval: approval_token
+        ? {
+            token: String(approval_token),
+            entityHash: String(client_request_id || '').trim(),
+            scopes: ['PRICE_OVERRIDE', 'DISCOUNT'] as const satisfies readonly ApprovalScope[]
+          }
+        : undefined
     });
     res.status(201).json(result);
   } catch (err: any) {
+    if (err instanceof ApprovalError) {
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
     if (err instanceof SaleError) {
       res.status(err.status).json(err.body);
       return;
@@ -1163,7 +1182,9 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     credit_reduced,
     vat_retention_reversed,
     reason = '',
-    date = new Date().toISOString()
+    date = new Date().toISOString(),
+    approval_token = null,
+    client_request_id = null
   } = req.body;
 
   const db = getDb();
@@ -1365,7 +1386,9 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     0,
     round3((Number(sale.cash_paid) || 0) - capacities.prior_cash)
   );
-  if (cashPayout > cashTenderedRemaining && req.auth?.role !== 'ADMIN') {
+  const needsRefundApproval = cashPayout > cashTenderedRemaining && req.auth?.role !== 'ADMIN';
+  const refundApprovalEntityHash = String(client_request_id || sale.id).trim();
+  if (needsRefundApproval && !approval_token) {
     res.status(403).json({
       error: `Un remboursement en espèces supérieur aux espèces encaissées (${cashTenderedRemaining.toFixed(3)} DT) requiert l'approbation d'un administrateur.`,
       code: 'ADMIN_REQUIRED'
@@ -1612,7 +1635,25 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     }))
   });
 
+  const refundApprovalRef: { value: ApprovalGrant | null } = { value: null };
   const refundTx = db.transaction(() => {
+    refundApprovalRef.value = null;
+    if (needsRefundApproval) {
+      if (!approval_token) {
+        throw new ApprovalError(
+          403,
+          'Approbation administrateur requise pour ce remboursement.',
+          'APPROVAL_REQUIRED'
+        );
+      }
+      refundApprovalRef.value = consumeApprovalGrant(db, {
+        token: String(approval_token),
+        scopes: ['REFUND_OVER_CASH'],
+        entityHash: refundApprovalEntityHash,
+        cashierId: req.auth?.cashier_id ?? null
+      });
+    }
+
     // A. Insert refund record
     db.prepare(`
       INSERT INTO refunds (
@@ -1916,6 +1957,10 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       refundTx();
       break;
     } catch (err: any) {
+      if (err instanceof ApprovalError) {
+        res.status(err.status).json({ error: err.message, code: err.code });
+        return;
+      }
       if (isUniqueViolation(err) && attempt < 2) {
         // Tx aborted: reset tx-assigned outputs (processedRefundItems is only
         // read inside the tx, so it stays intact for the retry).
@@ -1943,6 +1988,30 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     });
   } catch (auditErr) {
     console.error('[refunds:audit]', auditErr);
+  }
+
+  if (refundApprovalRef.value) {
+    try {
+      writeAudit(getDb(), {
+        session_id: req.auth?.session_id ?? null,
+        cashier_id: refundApprovalRef.value.approver_id,
+        cashier_name: refundApprovalRef.value.approver_name,
+        role: 'ADMIN'
+      }, {
+        action: 'REFUND_APPROVED',
+        entity_type: 'REFUND',
+        entity_id: refundId,
+        metadata: {
+          sale_id: sale.id,
+          approval_id: refundApprovalRef.value.id,
+          scope: refundApprovalRef.value.scope,
+          cashier_id: req.auth?.cashier_id ?? null,
+          cashier_name: req.auth?.cashier_name ?? null
+        }
+      });
+    } catch (auditErr) {
+      console.error('[refunds:approval-audit]', auditErr);
+    }
   }
 
   res.status(201).json(buildRefundResult());

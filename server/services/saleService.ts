@@ -16,6 +16,7 @@ import { completeRequest } from './idempotencyService.js';
 import { getSkuStock, getSkuOriginStock, recordStockMove } from './stockLedgerService.js';
 import { resolvePrice } from '../../shared/pricing.js';
 import { writeAudit } from './auditLog.js';
+import { consumeApprovalGrant, type ApprovalGrant, type ApprovalScope } from './approvalService.js';
 import type { NegativeStockItem, StockPolicy } from '../../shared/stock.js';
 
 /**
@@ -266,6 +267,15 @@ export interface CreateSaleOptions {
   actorName?: string | null;
   actorSessionId?: string | null;
   actorCashierId?: string | null;
+  /**
+   * Scoped supervisor grant. When the price/discount approval policy applies,
+   * the grant is consumed in the same transaction as the sale.
+   */
+  approval?: {
+    token: string;
+    entityHash: string;
+    scopes: readonly ApprovalScope[];
+  };
 }
 
 export interface CreateSaleResult {
@@ -317,6 +327,8 @@ export interface CreateSaleResult {
   transfer_status: string;
   cashier_id: string | null;
   cashier_name: string | null;
+  approved_by: string | null;
+  approval_id: string | null;
   open_cash_drawer: boolean;
   should_kick_drawer: boolean;
   debt_ticket: any;
@@ -891,8 +903,15 @@ export function createSale(
     Boolean(item.overridden) || round3(Number(item.discount_amount) || 0) > 0
   );
   const hasPriceOverride = overrideItems.length > 0 || globalDiscount > 0;
-  const priceApproved = options.actorRole === 'ADMIN';
-  if (priceApprovalEnabled && hasPriceOverride && !priceApproved && options.mode !== 'SYNC') {
+  let priceApproved = options.actorRole === 'ADMIN';
+  let approvalGrant: ApprovalGrant | null = null;
+  if (
+    priceApprovalEnabled
+    && hasPriceOverride
+    && !priceApproved
+    && options.mode !== 'SYNC'
+    && !options.approval
+  ) {
     throw new SaleError(403, {
       error: 'Un remise ou une modification de prix requiert l’approbation d’un administrateur.',
       code: 'APPROVAL_REQUIRED'
@@ -1170,6 +1189,8 @@ export function createSale(
     transfer_status: 'EN_ATTENTE',
     cashier_id: resolvedCashierId,
     cashier_name: resolvedCashierName,
+    approved_by: approvalGrant?.approver_name ?? null,
+    approval_id: approvalGrant?.id ?? null,
     open_cash_drawer: openCashDrawer,
     should_kick_drawer: openCashDrawer,
     debt_ticket: createdTicket,
@@ -1230,6 +1251,26 @@ export function createSale(
     // from the rolled-back attempt.
     negativeStockItems.length = 0;
     containerLoansCreated.length = 0;
+    approvalGrant = null;
+
+    // The supervisor grant is burned by the same transaction that writes the
+    // sale: an aborted sale/insert leaves it unused, and one token can never
+    // back two sales.
+    if (priceApprovalEnabled && hasPriceOverride && !priceApproved && !syncMode) {
+      if (!options.approval) {
+        throw new SaleError(403, {
+          error: 'Un remise ou une modification de prix requiert l’approbation d’un administrateur.',
+          code: 'APPROVAL_REQUIRED'
+        });
+      }
+      approvalGrant = consumeApprovalGrant(db, {
+        token: options.approval.token,
+        scopes: options.approval.scopes,
+        entityHash: options.approval.entityHash,
+        cashierId: options.actorCashierId ?? resolvedCashierId
+      });
+      priceApproved = true;
+    }
 
     // A. Deduct stock through the append-only SKU ledger. The policy gate is
     // checked before the move: a BLOCK SKU can never be taken negative by an
@@ -1409,8 +1450,9 @@ export function createSale(
         receipt_legal_mentions_snapshot, invoice_legal_mentions_snapshot, delivery_note_legal_mentions_snapshot,
         snapshot_source, document_type, is_export, export_reference,
         vat_retention_paid, vat_retention_base, vat_retention_rate, vat_retention_override,
+        approved_by, approval_id,
         created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) `).run(
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) `).run(
       saleId,
       receiptNumber,
       session?.id ?? null,
@@ -1473,6 +1515,8 @@ export function createSale(
       taxSummary.tva_amount,
       vatRetention > 0 ? retentionRate : 0,
       retentionOverride,
+      approvalGrant?.approver_name ?? null,
+      approvalGrant?.id ?? null,
       now
     );
 
@@ -1831,6 +1875,8 @@ export function createSale(
             receipt_number: receiptNumber,
             approval_enabled: priceApprovalEnabled,
             approved: priceApproved,
+            approved_by: approvalGrant?.approver_name ?? null,
+            approval_id: approvalGrant?.id ?? null,
             global_discount: globalDiscount,
             items: overrideItems.map(item => ({
               sku_id: item.sku_id,
@@ -1838,6 +1884,32 @@ export function createSale(
               catalog_unit_price: item.catalog_unit_price,
               discount_amount: item.discount_amount
             }))
+          }
+        }
+      );
+    }
+
+    // F3. A scoped supervisor grant approved this sale. Record the approver
+    // separately from the cashier who owns the sale.
+    if (approvalGrant) {
+      writeAudit(
+        db,
+        {
+          session_id: options.actorSessionId ?? session?.id ?? null,
+          cashier_id: approvalGrant.approver_id,
+          cashier_name: approvalGrant.approver_name,
+          role: 'ADMIN'
+        },
+        {
+          action: 'SALE_APPROVED',
+          entity_type: 'SALE',
+          entity_id: saleId,
+          metadata: {
+            receipt_number: receiptNumber,
+            approval_id: approvalGrant.id,
+            scope: approvalGrant.scope,
+            cashier_id: resolvedCashierId,
+            cashier_name: resolvedCashierName
           }
         }
       );

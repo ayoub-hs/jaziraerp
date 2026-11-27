@@ -1,5 +1,15 @@
 export type AdminRole = 'ADMIN' | 'CASHIER';
 
+export type ApprovalScope = 'PRICE_OVERRIDE' | 'DISCOUNT' | 'REFUND_OVER_CASH';
+
+export interface ApprovalGrant {
+  approval_token: string;
+  approver_id?: string;
+  approver_name: string;
+  approver_role: 'ADMIN';
+  expires_at: string;
+}
+
 export interface AdminSessionInfo {
   session_id?: string;
   role: AdminRole;
@@ -227,6 +237,43 @@ export async function loginWithCashierPin(
     device_id: getDeviceId(),
     ...(cashierId ? { cashier_id: cashierId } : {})
   });
+}
+
+/**
+ * Verifies a supervisor and returns a scoped, single-use token. This is not a
+ * login: it never writes the token/session keys, so the cashier stays the
+ * cashier and the server records the approver on the sale/refund.
+ */
+export async function requestApprovalGrant(
+  secret: string,
+  scope: ApprovalScope,
+  entityHash: string
+): Promise<ApprovalGrant> {
+  let res: Response;
+  try {
+    res = await fetch('/api/auth/approve', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ secret, scope, entity_hash: entityHash })
+    });
+  } catch {
+    throw new Error('Approbation impossible : serveur injoignable. Une session administrateur est requise hors-ligne.');
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data?.approval_token) {
+    throw new Error(data.error || 'Approbation administrateur refusée.');
+  }
+  if (data.approver_role !== 'ADMIN') {
+    throw new Error('Approbation administrateur refusée.');
+  }
+  return {
+    approval_token: String(data.approval_token),
+    approver_id: data.approver_id ? String(data.approver_id) : undefined,
+    approver_name: String(data.approver_name || 'Administrateur'),
+    approver_role: 'ADMIN',
+    expires_at: String(data.expires_at || '')
+  };
 }
 
 export async function logoutAdmin(): Promise<void> {

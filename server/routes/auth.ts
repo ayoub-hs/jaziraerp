@@ -5,6 +5,7 @@ import { hashPin, verifyPinHash } from '../services/cashierPin.js';
 import { createSession, createDeviceToken, revokeSession, revokeDeviceToken, revokeAllDeviceTokens } from '../services/sessionService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { bearerToken, deviceToken, requireSession } from '../middleware/adminGuard.js';
+import { createApprovalGrant, isApprovalScope, type ApprovalScope } from '../services/approvalService.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 
 export const authRouter = Router();
@@ -605,6 +606,127 @@ authRouter.post('/session', (req: Request, res: Response) => {
       name: created.session.cashier_name,
       expires_at: created.session.expires_at
     }
+  });
+});
+
+/**
+ * POST /api/auth/approve
+ * Verifies a supervisor (ADMIN PIN or master password) and returns a scoped,
+ * single-use approval token. It deliberately does not create or modify a
+ * bearer session: the cashier keeps their identity and the sale/refund records
+ * the approver separately.
+ */
+authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
+  const secret = String(req.body?.secret || '').trim();
+  const rawScope = String(req.body?.scope || '').trim().toUpperCase();
+  const entityHash = String(req.body?.entity_hash || '').trim();
+
+  if (!secret) {
+    res.status(400).json({ error: 'PIN administrateur ou mot de passe maître requis.', code: 'SECRET_REQUIRED' });
+    return;
+  }
+  if (!isApprovalScope(rawScope)) {
+    res.status(400).json({ error: 'Périmètre d’approbation invalide.', code: 'INVALID_APPROVAL_SCOPE' });
+    return;
+  }
+  if (!entityHash || entityHash.length > 200) {
+    res.status(400).json({ error: 'Référence de l’opération à approuver requise.', code: 'ENTITY_HASH_REQUIRED' });
+    return;
+  }
+
+  const db = getDb();
+  const lock = checkAuthLockout(db);
+  if (lock.isLocked) {
+    res.status(429).json({
+      error: `Trop de tentatives échouées. Réessayez dans ${lock.retryAfterSeconds} secondes.`,
+      retry_after_seconds: lock.retryAfterSeconds
+    });
+    return;
+  }
+
+  const cashiers = db.prepare(
+    "SELECT id, name, role, pin FROM cashiers WHERE active = 1 AND pin IS NOT NULL AND pin != ''"
+  ).all() as Array<{ id: string; name: string; role: string; pin: string }>;
+
+  let matched: { id: string; name: string; role: string; needsRehash: boolean } | null = null;
+  for (const candidate of cashiers) {
+    const result = verifyPinHash(secret, candidate.pin);
+    if (result.ok) {
+      matched = {
+        id: candidate.id,
+        name: candidate.name,
+        role: candidate.role,
+        needsRehash: result.needsRehash
+      };
+      break;
+    }
+  }
+
+  let approver: { id: string; name: string; role: string } | null = null;
+  if (matched) {
+    if (matched.role !== 'ADMIN') {
+      res.status(403).json({
+        error: 'Seul un administrateur peut approuver cette action.',
+        code: 'NOT_AUTHORIZED'
+      });
+      return;
+    }
+    if (matched.needsRehash) {
+      db.prepare('UPDATE cashiers SET pin = ? WHERE id = ?').run(hashPin(secret), matched.id);
+    }
+    approver = { id: matched.id, name: matched.name, role: 'ADMIN' };
+  } else {
+    const masterRow = db.prepare("SELECT value FROM settings WHERE key = 'master_password_hash'").get() as
+      | { value?: string }
+      | undefined;
+    if (masterRow?.value && verifySecret(secret, masterRow.value)) {
+      approver = { id: 'master', name: 'Administrateur', role: 'ADMIN' };
+    }
+  }
+
+  if (!approver) {
+    const failure = recordAuthFailure(db);
+    if (failure.locked) {
+      res.status(429).json({
+        error: `Trop de tentatives échouées. Réessayez dans ${failure.retryAfterSeconds} secondes.`,
+        retry_after_seconds: failure.retryAfterSeconds
+      });
+      return;
+    }
+    res.status(401).json({ error: 'PIN administrateur invalide.', code: 'APPROVAL_DENIED' });
+    return;
+  }
+
+  clearAuthFailure(db);
+  const grant = createApprovalGrant(db, {
+    scope: rawScope as ApprovalScope,
+    entityHash,
+    sessionId: req.auth?.session_id ?? null,
+    cashierId: req.auth?.cashier_id ?? null,
+    approverId: approver.id,
+    approverName: approver.name,
+    approverRole: 'ADMIN'
+  });
+
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'APPROVAL_GRANTED',
+    entity_type: 'APPROVAL',
+    entity_id: grant.approval_id,
+    metadata: {
+      scope: rawScope,
+      entity_hash: entityHash,
+      approver_id: approver.id,
+      approver_name: approver.name,
+      expires_at: grant.expires_at
+    }
+  });
+
+  res.json({
+    approval_token: grant.approval_token,
+    approver_id: approver.id,
+    approver_name: grant.approver_name,
+    approver_role: grant.approver_role,
+    expires_at: grant.expires_at
   });
 });
 

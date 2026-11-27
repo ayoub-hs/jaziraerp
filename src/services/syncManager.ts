@@ -66,6 +66,7 @@ export interface OfflineSaleInput {
   vat_retention_override?: 'AUTO' | 'FORCE' | 'NONE';
   fiscal_origin_mode?: 'LEGACY' | 'ENABLED';
   comptoir_stock_priority?: 'INVOICE' | 'NO_INVOICE';
+  approval_token?: string;
   amount_to_collect?: number;
   tva_amount?: number;
   tva_rate?: number;

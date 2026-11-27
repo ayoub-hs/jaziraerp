@@ -512,6 +512,8 @@ CREATE TABLE IF NOT EXISTS sales (
     card_reference TEXT,
     cashier_id TEXT,
     cashier_name TEXT,
+    approved_by TEXT,
+    approval_id TEXT,
     status TEXT NOT NULL CHECK (status IN ('COMPLETED', 'PARTIALLY_REFUNDED', 'FULLY_REFUNDED')),
     synced_from_client_id TEXT,
     tax_breakdown_json TEXT,
@@ -1110,6 +1112,27 @@ CREATE TABLE IF NOT EXISTS device_tokens (
 
 CREATE INDEX IF NOT EXISTS idx_device_tokens_hash ON device_tokens(token_hash);
 CREATE INDEX IF NOT EXISTS idx_device_tokens_cashier ON device_tokens(cashier_id, device_id);
+
+-- Short-lived, single-use supervisor approval. The POS cashier keeps their own
+-- identity; the grant only records who approved one priced/over-cash action.
+-- Only the token hash is stored.
+CREATE TABLE IF NOT EXISTS approval_grants (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    scope TEXT NOT NULL,
+    session_id TEXT,
+    cashier_id TEXT,
+    approver_id TEXT NOT NULL,
+    approver_name TEXT NOT NULL,
+    approver_role TEXT NOT NULL,
+    entity_hash TEXT,
+    expires_at TEXT NOT NULL,
+    used_at TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_approval_grants_expiry ON approval_grants(expires_at);
+CREATE INDEX IF NOT EXISTS idx_approval_grants_cashier ON approval_grants(cashier_id, created_at);
 
 CREATE TABLE IF NOT EXISTS audit_log (
     id TEXT PRIMARY KEY,
