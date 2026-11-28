@@ -187,6 +187,7 @@ export interface PosTenderInput {
 export interface PosCompletedSale {
   id: string;
   sale_id?: string;
+  client_request_id?: string;
   receipt_number: string;
   total_ttc: number;
   document_type?: 'TICKET' | 'FACTURE';

@@ -12,6 +12,7 @@ const markCheckoutIntent = vi.fn();
 const clearCheckoutIntent = vi.fn();
 const resolveCheckoutSale = vi.fn();
 const isCheckoutIntentQueued = vi.fn();
+const completeResolvedCheckoutIntent = vi.fn();
 
 vi.mock('../../services/syncManager.js', () => ({
   syncManager: {
@@ -30,7 +31,8 @@ vi.mock('../../services/checkoutIntent.js', () => ({
   markCheckoutIntent: (...args: any[]) => markCheckoutIntent(...args),
   clearCheckoutIntent: (...args: any[]) => clearCheckoutIntent(...args),
   resolveCheckoutSale: (...args: any[]) => resolveCheckoutSale(...args),
-  isCheckoutIntentQueued: (...args: any[]) => isCheckoutIntentQueued(...args)
+  isCheckoutIntentQueued: (...args: any[]) => isCheckoutIntentQueued(...args),
+  completeResolvedCheckoutIntent: (...args: any[]) => completeResolvedCheckoutIntent(...args)
 }));
 
 const taxCatalog: PosTaxCatalog = {
@@ -120,13 +122,14 @@ describe('posSale checkout intent', () => {
     markCheckoutIntent.mockReset().mockResolvedValue(undefined);
     clearCheckoutIntent.mockReset().mockResolvedValue(undefined);
     resolveCheckoutSale.mockReset();
+    completeResolvedCheckoutIntent.mockReset().mockResolvedValue(1);
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it('persists the intent before a successful online sale and clears it', async () => {
+  it('persists the intent before a successful online sale and leaves it IN_FLIGHT for the local patch', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({
       id: 'sale-1',
       sale_id: 'sale-1',
@@ -137,14 +140,18 @@ describe('posSale checkout intent', () => {
 
     const result = await submitPosSale(request());
     expect(result.sale_id).toBe('sale-1');
+    expect(result.client_request_id).toBe('req-intent-1');
     expect(saveCheckoutIntent).toHaveBeenCalledWith(expect.objectContaining({
       clientRequestId: 'req-intent-1',
       deviceId: 'DEV-1',
       receiptNumber: 'REC-DEV-1',
       documentType: 'TICKET'
     }));
-    expect(markCheckoutIntent).toHaveBeenCalledWith('req-intent-1', 'COMPLETED', 'sale-1');
-    expect(clearCheckoutIntent).toHaveBeenCalledWith('req-intent-1');
+    // applyCompletedSale() patches stock, records applied_sales and bumps the
+    // sequence before it marks COMPLETED and clears the intent.
+    expect(recordCompletedSale).not.toHaveBeenCalled();
+    expect(markCheckoutIntent).not.toHaveBeenCalled();
+    expect(clearCheckoutIntent).not.toHaveBeenCalled();
     expect(queueOfflineSale).not.toHaveBeenCalled();
   });
 
@@ -176,8 +183,8 @@ describe('posSale checkout intent', () => {
     expect(result.sale_id).toBe('sale-fac-1');
     expect(queueOfflineSale).not.toHaveBeenCalled();
     expect(resolveCheckoutSale).toHaveBeenCalledWith('req-intent-1', 'DEV-1');
-    expect(markCheckoutIntent).toHaveBeenCalledWith('req-intent-1', 'COMPLETED', 'sale-fac-1');
-    expect(clearCheckoutIntent).toHaveBeenCalledWith('req-intent-1');
+    expect(completeResolvedCheckoutIntent).toHaveBeenCalledWith('req-intent-1', 'sale-fac-1');
+    expect(markCheckoutIntent).not.toHaveBeenCalledWith('req-intent-1', 'COMPLETED', expect.anything());
   });
 
   it('locks a FACTURE with no committed sale as UNKNOWN and keeps the intent', async () => {

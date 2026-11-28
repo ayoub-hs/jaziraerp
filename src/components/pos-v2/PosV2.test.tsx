@@ -17,6 +17,8 @@ vi.mock('../../services/syncManager.js', () => ({
   syncManager: {
     subscribe: () => () => {},
     cacheCatalog: (...args: any[]) => cacheCatalog(...args),
+    applyCatalogueOnly: vi.fn(async () => {}),
+    applyCompletedSale: vi.fn(async () => ({ applied: true, seq: 1 })),
     getCachedCatalog: () => getCachedCatalog(),
     getCachedCustomers: () => getCachedCustomers(),
     getCachedTaxCatalog: () => getCachedTaxCatalog(),
@@ -27,7 +29,8 @@ vi.mock('../../services/syncManager.js', () => ({
     retryReviewItems: async () => {},
     voidReviewItem: async () => {},
     flushSyncQueue: (...args: any[]) => flushSyncQueue(...args)
-  }
+  },
+  withSyncFlushLock: async (fn: () => Promise<unknown>) => fn()
 }));
 
 vi.mock('../../services/deviceIdentity.js', () => ({
@@ -193,6 +196,55 @@ describe('PosV2 SKU/UoM shell', () => {
     expect(payload.tax_snapshot.total_ttc).toBe(10);
     expect(payload.tax_snapshot.lines[0].tax_breakdown[0].rate).toBe(19);
     expect(await screen.findByText('Vente enregistrée hors-ligne')).toBeTruthy();
+  });
+
+  it('paints the IndexedDB cache before the network and before the bulk cache write', async () => {
+    getCachedCatalog.mockResolvedValue([{
+      id: 'cached-sku',
+      model_id: 'cached-model',
+      product_name: 'Savon Cache',
+      category_name: 'Hygiène',
+      item_type: 'SIMPLE',
+      code: 'CACHED-1',
+      name: 'Savon Cache',
+      variant_label: null,
+      base_uom: 'pc',
+      retail_price: 10,
+      wholesale_price: 8,
+      stock_quantity: 3,
+      min_stock: 0,
+      stock_policy: 'ALLOW_NEGATIVE',
+      track_stock: 1,
+      is_sellable: 1,
+      active: 1
+    }]);
+
+    let releaseBootstrap: (value: any) => void = () => {};
+    const bootstrapPending = new Promise(resolve => { releaseBootstrap = resolve; });
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/pos/bootstrap')) return bootstrapPending;
+      if (url.includes('/api/register/active')) return Promise.resolve(response({ active_session: session }));
+      if (url.includes('/api/tax/catalog')) return Promise.resolve(response(taxCatalog));
+      if (url.includes('/api/settings')) return Promise.resolve(response({}));
+      if (url.includes('/api/register/counters')) return Promise.resolve(response([]));
+      if (url.includes('/api/hardware/')) return Promise.resolve(response({ connected: false, detected: false }));
+      return Promise.resolve(response({}));
+    }));
+
+    render(<PosV2 />);
+    expect(await screen.findByText('Savon Cache')).toBeTruthy();
+    // The cached catalogue is interactive while the snapshot is still in flight.
+    expect(cacheCatalog).not.toHaveBeenCalled();
+
+    releaseBootstrap(response({
+      products: catalog.products,
+      customers: [],
+      open_sessions: [session],
+      container_types: []
+    }));
+    await waitFor(() => expect(cacheCatalog).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Savon Test')).toBeTruthy();
   });
 
   it('shows a server-update error instead of crashing on the pre-v2 flat product payload', async () => {

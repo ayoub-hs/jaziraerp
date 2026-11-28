@@ -1,8 +1,16 @@
-import { clientDb, type LocalCustomer, type LocalSku, type LocalTaxCatalog, type PendingSyncItem } from '../db/clientDb.js';
+import { clientDb, type LocalCustomer, type LocalSku, type LocalTaxCatalog, type LocalCheckoutIntent, type PendingSyncItem } from '../db/clientDb.js';
 import { getShopInfo } from './shopInfo.js';
 import { roundMoney } from '../utils/formatters.js';
 import { rememberReceiptNumber } from './deviceIdentity.js';
 import { allocateStockOrigin, resolvePreferredOrigin } from '../../shared/stockOrigin.js';
+import {
+  broadcastCatalogueApplied,
+  broadcastFlushGeneration,
+  broadcastLocalSaleSeq,
+  bumpFlushGeneration,
+  bumpLocalSaleSeq,
+  bumpSyncMetaNumber
+} from './syncMeta.js';
 
 export type SyncState = 'ONLINE_SYNCED' | 'OFFLINE_PENDING' | 'SYNCING';
 
@@ -159,8 +167,50 @@ export function allocateLocalStockOrigin(
   return { invoice: allocation.invoice_qty_base, libre: allocation.libre_qty_base };
 }
 
-export class SyncManager {
-  private state: SyncState = 'ONLINE_SYNCED';
+/**
+ * Serializes outbox flushes and catalogue snapshot applies across tabs. The
+ * lock is never held across a network fetch: callers fetch first, then wrap
+ * only the generation check + local apply.
+ */
+export async function withSyncFlushLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? (navigator as any).locks : undefined;
+  if (locks?.request) {
+    return locks.request('jazira-sync-flush', fn);
+  }
+  return fn();
+}
+
+/**
+ * SKUs whose optimistic local stock must survive a server snapshot:
+ * - every SALE still in the outbox (review/failed/uncertain/queued);
+ * - an UNKNOWN intent that the server proved absent after the 60 s timeout.
+ *
+ * A pending sale keeps only its own SKUs, never the whole 5k mirror.
+ */
+export function collectStuckReferences(
+  queueItems: PendingSyncItem[],
+  intents: LocalCheckoutIntent[]
+): { skuIds: Set<string>; customerIds: Set<string> } {
+  const skuIds = new Set<string>();
+  const customerIds = new Set<string>();
+  for (const item of Array.isArray(queueItems) ? queueItems : []) {
+    if (item.action_type !== 'SALE' || !item.payload) continue;
+    for (const line of Array.isArray(item.payload.items) ? item.payload.items : []) {
+      if (line?.sku_id && !line.is_quick_add) skuIds.add(String(line.sku_id));
+    }
+    if (item.payload.customer_id) customerIds.add(String(item.payload.customer_id));
+  }
+  for (const intent of Array.isArray(intents) ? intents : []) {
+    if (intent.status === 'UNKNOWN' && intent.not_found_after_timeout) {
+      for (const line of intent.stock_items || []) {
+        if (line?.sku_id) skuIds.add(String(line.sku_id));
+      }
+    }
+  }
+  return { skuIds, customerIds };
+}
+
+export class SyncManager {  private state: SyncState = 'ONLINE_SYNCED';
   private listeners: Array<(state: SyncState, pendingCount: number, reviewCount: number) => void> = [];
   private isFlushing = false;
   private flushPromise: Promise<{ processed: number }> | null = null;
@@ -278,34 +328,35 @@ export class SyncManager {
     }
   }
 
-  private async pendingSaleCount(): Promise<number> {
-    try {
-      return await clientDb.pending_sync_queue
-        .filter(item => item.action_type === 'SALE' && !item.needs_review)
-        .count();
-    } catch {
-      return 0;
-    }
-  }
-
   private async runLocalTransaction<T>(fn: () => Promise<T>): Promise<T> {
     // Node/Vitest has no IndexedDB. Production always takes the real Dexie
-    // transaction so wallet, stock and outbox commit or roll back together.
+    // transaction so wallet, stock, outbox and integrity counters commit or
+    // roll back together.
     if (typeof indexedDB === 'undefined') {
       return fn();
     }
     return clientDb.transaction(
       'rw',
-      clientDb.skus,
-      clientDb.customers,
-      clientDb.pending_sync_queue,
+      [
+        clientDb.skus,
+        clientDb.customers,
+        clientDb.pending_sync_queue,
+        clientDb.checkout_intent,
+        clientDb.sync_meta,
+        clientDb.applied_sales
+      ],
       fn
     );
   }
 
   /**
-   * Replicates the server catalogue into IndexedDB. While a sale is pending,
-   * local optimistic stock and wallet values win over the server snapshot.
+   * Replicates the server catalogue into IndexedDB in one bulk transaction.
+   *
+   * The server snapshot is authoritative except for SKUs still represented in
+   * the outbox (or an UNKNOWN intent proven absent after 60 s). Those keep
+   * their current local stock; every unrelated SKU takes server stock. Rows
+   * that disappeared from the server are deleted in the same pass unless they
+   * are stuck, so deactivated SKUs do not linger in the offline mirror.
    */
   public async cacheCatalog(models: any[], customers?: LocalCustomer[]): Promise<void> {
     const rows = flattenCatalogForOffline(models);
@@ -315,39 +366,92 @@ export class SyncManager {
       console.warn('[SyncManager] Catalogue cache skipped: server returned no SKU rows.');
       return;
     }
-    const hasPendingSales = (await this.pendingSaleCount()) > 0;
 
     await this.runLocalTransaction(async () => {
-      if (!hasPendingSales) {
-        await clientDb.skus.clear();
-        if (Array.isArray(customers)) await clientDb.customers.clear();
-      }
+      const queueItems = await clientDb.pending_sync_queue.toArray();
+      const intents = await clientDb.checkout_intent.toArray();
+      const stuck = collectStuckReferences(queueItems, intents);
 
-      for (const row of rows) {
-        const existing = hasPendingSales ? await clientDb.skus.get(row.id) : undefined;
-        if (existing) {
-          row.stock_quantity = existing.stock_quantity;
-          row.stock_invoice_quantity = existing.stock_invoice_quantity ?? row.stock_invoice_quantity;
-          row.stock_libre_quantity = existing.stock_libre_quantity ?? row.stock_libre_quantity;
+      const existing = await clientDb.skus.bulkGet(rows.map(row => row.id));
+      const existingById = new Map(
+        existing.filter((row): row is LocalSku => Boolean(row)).map(row => [row.id, row])
+      );
+      const merged = rows.map(row => {
+        const local = existingById.get(row.id);
+        if (local && stuck.skuIds.has(row.id)) {
+          return {
+            ...row,
+            stock_quantity: Number(local.stock_quantity) || 0,
+            stock_invoice_quantity: Number(local.stock_invoice_quantity ?? local.stock_quantity) || 0,
+            stock_libre_quantity: Number(local.stock_libre_quantity) || 0
+          };
         }
-        await clientDb.skus.put(row);
-      }
+        return row;
+      });
+      await clientDb.skus.bulkPut(merged);
+
+      const nextIds = new Set(rows.map(row => row.id));
+      const removed = (await clientDb.skus.toArray())
+        .filter(row => !nextIds.has(row.id) && !stuck.skuIds.has(row.id))
+        .map(row => row.id);
+      if (removed.length > 0) await clientDb.skus.bulkDelete(removed);
 
       if (Array.isArray(customers)) {
-        for (const customer of customers) {
-          const existing = hasPendingSales ? await clientDb.customers.get(customer.id) : undefined;
-          if (existing) {
-            customer.wallet_balance = existing.wallet_balance;
-            customer.total_debt = existing.total_debt;
-          }
-          await clientDb.customers.put({
+        const existingCustomers = await clientDb.customers.bulkGet(customers.map(customer => customer.id));
+        const existingCustomersById = new Map(
+          existingCustomers.filter((row): row is LocalCustomer => Boolean(row)).map(row => [row.id, row])
+        );
+        const mergedCustomers = customers.map(customer => {
+          const local = existingCustomersById.get(customer.id);
+          const keepLocal = local && stuck.customerIds.has(customer.id);
+          return {
             ...customer,
-            wallet_balance: Number(customer.wallet_balance) || 0,
-            total_debt: Number(customer.total_debt) || 0
-          });
-        }
+            wallet_balance: keepLocal ? Number(local!.wallet_balance) || 0 : Number(customer.wallet_balance) || 0,
+            total_debt: keepLocal ? Number(local!.total_debt) || 0 : Number(customer.total_debt) || 0
+          };
+        });
+        await clientDb.customers.bulkPut(mergedCustomers);
+
+        const nextCustomerIds = new Set(customers.map(customer => customer.id));
+        const removedCustomers = (await clientDb.customers.toArray())
+          .filter(customer => !nextCustomerIds.has(customer.id) && !stuck.customerIds.has(customer.id))
+          .map(customer => customer.id);
+        if (removedCustomers.length > 0) await clientDb.customers.bulkDelete(removedCustomers);
       }
+
+      await bumpSyncMetaNumber('catalog_rev');
+      await bumpSyncMetaNumber('stock_rev');
     });
+    broadcastCatalogueApplied();
+  }
+
+  /**
+   * Fallback after two failed stock reconciliations: apply names, prices,
+   * barcodes, UoMs, categories and tax links while preserving every current
+   * stock quantity. New SKUs have no local stock to keep and take server stock.
+   */
+  public async applyCatalogueOnly(models: any[]): Promise<void> {
+    const rows = flattenCatalogForOffline(models);
+    if (rows.length === 0) return;
+    await this.runLocalTransaction(async () => {
+      const existing = await clientDb.skus.bulkGet(rows.map(row => row.id));
+      const existingById = new Map(
+        existing.filter((row): row is LocalSku => Boolean(row)).map(row => [row.id, row])
+      );
+      const merged = rows.map(row => {
+        const local = existingById.get(row.id);
+        if (!local) return row;
+        return {
+          ...row,
+          stock_quantity: Number(local.stock_quantity) || 0,
+          stock_invoice_quantity: Number(local.stock_invoice_quantity ?? local.stock_quantity) || 0,
+          stock_libre_quantity: Number(local.stock_libre_quantity) || 0
+        };
+      });
+      await clientDb.skus.bulkPut(merged);
+      await bumpSyncMetaNumber('catalog_rev');
+    });
+    broadcastCatalogueApplied();
   }
 
   public async getCachedCatalog(): Promise<LocalSku[]> {
@@ -683,8 +787,13 @@ export class SyncManager {
       });
     };
 
+    let completionSeq = 0;
     try {
-      await this.runLocalTransaction(applyQueueAndOptimisticState);
+      await this.runLocalTransaction(async () => {
+        await applyQueueAndOptimisticState();
+        // The queued sale's local stock/wallet patch is complete.
+        completionSeq = await bumpLocalSaleSeq();
+      });
     } catch (err) {
       // Test/SSR fallback has no real transaction; restore the optimistic
       // rows so the caller never sees a queued sale plus a half-applied state.
@@ -709,12 +818,93 @@ export class SyncManager {
 
     this.state = 'OFFLINE_PENDING';
     await this.notify();
+    if (completionSeq > 0) broadcastLocalSaleSeq(completionSeq);
 
     if (typeof navigator !== 'undefined' && navigator.onLine) {
       this.flushSyncQueue().catch(err => console.error('[SyncManager] Background flush error:', err));
     }
 
     return tempClientId;
+  }
+
+  /**
+   * Applies a committed online sale to the local mirror exactly once.
+   *
+   * Idempotent by `client_request_id`: the stock/customer patch, the
+   * `applied_sales` marker, the `local_sale_seq` bump and the intent
+   * COMPLETED+clear all commit in one IndexedDB transaction. A retry, a second
+   * tab or a late recovery response therefore cannot decrement stock twice.
+   */
+  public async applyCompletedSale(
+    sale: any,
+    clientRequestId?: string | null
+  ): Promise<{ applied: boolean; seq: number }> {
+    const requestId = String(clientRequestId || sale?.client_request_id || '').trim();
+    const saleId = String(sale?.id || sale?.sale_id || '');
+    if (!requestId) return { applied: false, seq: 0 };
+    let applied = false;
+    let seq = 0;
+
+    await this.runLocalTransaction(async () => {
+      if (await clientDb.applied_sales.get(requestId)) return;
+
+      for (const item of Array.isArray(sale?.items) ? sale.items : []) {
+        if (!item?.sku_id || Number(item.is_quick_add) === 1) continue;
+        const sku = await clientDb.skus.get(String(item.sku_id));
+        if (!sku || Number(sku.track_stock) !== 1) continue;
+        const invoiceRaw = Number(item.invoice_qty_base);
+        const libreRaw = Number(item.libre_qty_base);
+        const hasSplit = Number.isFinite(invoiceRaw) || Number.isFinite(libreRaw);
+        const qtyBaseRaw = Number(item.qty_base ?? item.base_stock_deducted);
+        const fallbackQty = Number(item.quantity) * (Number(item.pack_multiplier) || 1);
+        const qtyBase = Number.isFinite(qtyBaseRaw) && qtyBaseRaw > 0
+          ? qtyBaseRaw
+          : (Number.isFinite(fallbackQty) ? fallbackQty : 0);
+        const invoiceQty = hasSplit ? (Number(invoiceRaw) || 0) : qtyBase;
+        const libreQty = hasSplit ? (Number(libreRaw) || 0) : 0;
+        if (Math.abs(invoiceQty) < 0.0000001 && Math.abs(libreQty) < 0.0000001) continue;
+        await clientDb.skus.update(String(item.sku_id), {
+          stock_quantity: roundMoney((Number(sku.stock_quantity) || 0) - invoiceQty - libreQty),
+          stock_invoice_quantity: roundMoney((Number(sku.stock_invoice_quantity ?? sku.stock_quantity) || 0) - invoiceQty),
+          stock_libre_quantity: roundMoney((Number(sku.stock_libre_quantity) || 0) - libreQty)
+        });
+      }
+
+      const customerId = sale?.customer_id ? String(sale.customer_id) : '';
+      const walletPaid = roundMoney(Number(sale?.wallet_paid) || 0);
+      const creditAmount = roundMoney(Number(sale?.credit_amount) || 0);
+      if (customerId && (walletPaid > 0 || creditAmount > 0)) {
+        const customer = await clientDb.customers.get(customerId);
+        if (customer) {
+          await clientDb.customers.update(customerId, {
+            wallet_balance: roundMoney((Number(customer.wallet_balance) || 0) - walletPaid),
+            total_debt: roundMoney((Number(customer.total_debt) || 0) + creditAmount)
+          });
+        }
+      }
+
+      await clientDb.applied_sales.put({
+        client_request_id: requestId,
+        sale_id: saleId || null,
+        applied_at: new Date().toISOString()
+      });
+      seq = await bumpLocalSaleSeq();
+
+      const intent = await clientDb.checkout_intent.get(requestId);
+      if (intent) {
+        await clientDb.checkout_intent.put({
+          ...intent,
+          status: 'COMPLETED',
+          server_sale_id: saleId || intent.server_sale_id || null,
+          updated_at: new Date().toISOString()
+        });
+        await clientDb.checkout_intent.delete(requestId);
+      }
+      applied = true;
+    });
+
+    if (applied) broadcastLocalSaleSeq(seq);
+    return { applied, seq };
   }
 
   /**
@@ -770,6 +960,7 @@ export class SyncManager {
   /** Restores the optimistic stock/wallet/debt of a sale removed from review. */
   public async restoreQueuedSale(payload: any): Promise<void> {
     if (!payload) return;
+    let seq = 0;
     await this.runLocalTransaction(async () => {
       for (const item of payload.items || []) {
         if (!item?.sku_id || item.is_quick_add) continue;
@@ -799,7 +990,9 @@ export class SyncManager {
           });
         }
       }
+      seq = await bumpLocalSaleSeq();
     });
+    if (seq > 0) broadcastLocalSaleSeq(seq);
   }
 
   /**
@@ -872,32 +1065,40 @@ export class SyncManager {
 
         const data = await res.json();
 
-        if (Array.isArray(data.failed) && data.failed.length > 0) {
-          for (const f of data.failed) {
-            const item = itemsToFlush.find(i => i.temp_client_id === f.temp_client_id);
-            if (item && item.queue_id) {
-              await clientDb.pending_sync_queue.update(item.queue_id, {
-                error: f.reason || 'FAILED',
-                needs_review: true
-              });
+        let generation = 0;
+        await this.runLocalTransaction(async () => {
+          if (Array.isArray(data.failed) && data.failed.length > 0) {
+            for (const f of data.failed) {
+              const item = itemsToFlush.find(i => i.temp_client_id === f.temp_client_id);
+              if (item && item.queue_id) {
+                await clientDb.pending_sync_queue.update(item.queue_id, {
+                  error: f.reason || 'FAILED',
+                  needs_review: true
+                });
+              }
             }
           }
-        }
+
+          const reconciledClientIds = new Set((data.reconciled || []).map((r: any) => r.temp_client_id));
+          const queueIdsToDelete = itemsToFlush
+            .filter(i => reconciledClientIds.has(i.temp_client_id) && i.queue_id)
+            .map(i => i.queue_id!);
+
+          if (queueIdsToDelete.length > 0) {
+            await clientDb.pending_sync_queue.bulkDelete(queueIdsToDelete);
+          }
+
+          // Same transaction as the queue deletes: a snapshot fetched before
+          // this flush must refetch, never apply stale post-sale stock.
+          generation = await bumpFlushGeneration();
+        });
 
         for (const row of data.reconciled || []) {
           if (row.action_type === 'SALE' && row.receipt_number) {
             rememberReceiptNumber(row.receipt_number);
           }
         }
-
-        const reconciledClientIds = new Set((data.reconciled || []).map((r: any) => r.temp_client_id));
-        const queueIdsToDelete = itemsToFlush
-          .filter(i => reconciledClientIds.has(i.temp_client_id) && i.queue_id)
-          .map(i => i.queue_id!);
-
-        if (queueIdsToDelete.length > 0) {
-          await clientDb.pending_sync_queue.bulkDelete(queueIdsToDelete);
-        }
+        if (generation > 0) broadcastFlushGeneration(generation);
 
         const remainingCount = await this.getPendingCount();
         this.state = remainingCount > 0 ? 'OFFLINE_PENDING' : 'ONLINE_SYNCED';
@@ -911,18 +1112,10 @@ export class SyncManager {
       }
     };
 
-    // Two tabs share one IndexedDB outbox. A Web Lock serializes the flush so
-    // the same sale is not posted twice; the server's idempotency keys remain
-    // the second line of defence.
-    const flushWithLock = async () => {
-      const locks = typeof navigator !== 'undefined' ? (navigator as any).locks : undefined;
-      if (locks?.request) {
-        return locks.request('jazira-sync-flush', runFlush);
-      }
-      return runFlush();
-    };
-
-    this.flushPromise = flushWithLock().finally(() => {
+    // Two tabs share one IndexedDB outbox. A Web Lock serializes the flush (and
+    // is reused by the snapshot apply) so the same sale is not posted twice;
+    // the server's idempotency keys remain the second line of defence.
+    this.flushPromise = withSyncFlushLock(runFlush).finally(() => {
       this.isFlushing = false;
       this.flushPromise = null;
     });

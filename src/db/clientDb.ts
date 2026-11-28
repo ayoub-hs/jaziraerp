@@ -96,6 +96,20 @@ export interface LocalReceiptCounter {
   next_seq: number;
 }
 
+/** Cross-tab monotonic counters for cache/stock reconciliation. */
+export interface LocalSyncMeta {
+  key: 'flush_generation' | 'local_sale_seq' | 'catalog_rev' | 'stock_rev';
+  value: number;
+  updated_at: string;
+}
+
+/** Permanent local idempotency record for a patched completed sale. */
+export interface LocalAppliedSale {
+  client_request_id: string;
+  sale_id?: string | null;
+  applied_at: string;
+}
+
 export type CheckoutIntentStatus = 'IN_FLIGHT' | 'QUEUED' | 'UNKNOWN' | 'COMPLETED';
 
 /**
@@ -112,6 +126,14 @@ export interface LocalCheckoutIntent {
   total_due: number;
   status: CheckoutIntentStatus;
   server_sale_id?: string | null;
+  /** SKUs this attempt could still affect; lets a timed-out intent stay stuck. */
+  stock_items: Array<{
+    sku_id: string;
+    qty_base: number;
+    stock_origin: 'INVOICE' | 'NO_INVOICE';
+  }>;
+  not_found_after_timeout?: boolean;
+  last_resolve_at?: string;
   created_at: string;
   updated_at: string;
 }
@@ -123,6 +145,8 @@ export class AppClientDatabase extends Dexie {
   pending_sync_queue!: Table<PendingSyncItem, number>;
   receipt_counter!: Table<LocalReceiptCounter, string>;
   checkout_intent!: Table<LocalCheckoutIntent, string>;
+  sync_meta!: Table<LocalSyncMeta, string>;
+  applied_sales!: Table<LocalAppliedSale, string>;
 
   constructor() {
     super('AlJaziraERP_ClientDB');
@@ -180,6 +204,15 @@ export class AppClientDatabase extends Dexie {
     // once the sale is committed/queued, or kept as UNKNOWN for verification.
     this.version(7).stores({
       checkout_intent: 'client_request_id, device_id, status, created_at'
+    });
+
+    // v8 adds cross-tab reconciliation counters and a permanent local
+    // idempotency record. `applied_sales` stops a completed online sale from
+    // being decremented twice when the response is retried or a second tab
+    // applies the same checkout intent.
+    this.version(8).stores({
+      sync_meta: 'key',
+      applied_sales: 'client_request_id'
     });
   }
 }

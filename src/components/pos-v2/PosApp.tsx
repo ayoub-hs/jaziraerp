@@ -19,6 +19,7 @@ import { getAdminSession, isAdminAuthenticated, requestApprovalGrant, subscribeA
 import {
   CHECKOUT_INTENT_UNKNOWN_MESSAGE,
   clearCheckoutIntent,
+  completeResolvedCheckoutIntent,
   getOpenCheckoutIntent,
   isCheckoutIntentQueued,
   markCheckoutIntent,
@@ -248,8 +249,10 @@ export const PosApp: React.FC = () => {
 
       const sale = await resolveCheckoutSale(intent.client_request_id, intent.device_id);
       if (sale) {
-        await markCheckoutIntent(intent.client_request_id, 'COMPLETED', sale.id || sale.sale_id || null);
-        await clearCheckoutIntent(intent.client_request_id);
+        await completeResolvedCheckoutIntent(
+          intent.client_request_id,
+          sale.id || sale.sale_id || null
+        );
         setCheckoutRecovery(null);
         setCart([]);
         setSaleDiscountInput('');
@@ -269,6 +272,7 @@ export const PosApp: React.FC = () => {
           document_type: intent.document_type
         }));
         setNotice(`Vente ${sale.receipt_number || intent.receipt_number} retrouvée et vérifiée.`);
+        void data.refresh({ silent: true, keepSession: true });
         return;
       }
 
@@ -281,7 +285,7 @@ export const PosApp: React.FC = () => {
     } finally {
       setCheckoutRecoveryBusy(false);
     }
-  }, [deviceId, session?.id, data.settings.deliveryFee]);
+  }, [deviceId, session?.id, data.settings.deliveryFee, data.refresh]);
 
   useEffect(() => {
     if (checkoutRecoveryStartedRef.current) return;
@@ -675,7 +679,7 @@ export const PosApp: React.FC = () => {
     if (Number(result.change_given) > 0) {
       setNotice(`Vente ${result.receipt_number} enregistrée · Rendu ${formatMoney(result.change_given)}.${approvalNote}`);
     }
-    data.applyCompletedSale(result);
+    await data.applyCompletedSale(result, clientRequestId);
     if (Number(tender.cash) > 0 || Number(result.change_given) > 0) {
       fetch('/api/hardware/drawer/kick', { method: 'POST' }).catch(() => {});
     }

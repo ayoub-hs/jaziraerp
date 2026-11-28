@@ -4,6 +4,7 @@ import { syncManager, type OfflineSaleInput, type OfflineSaleItemInput } from '.
 import {
   CHECKOUT_INTENT_UNKNOWN_MESSAGE,
   clearCheckoutIntent,
+  completeResolvedCheckoutIntent,
   markCheckoutIntent,
   resolveCheckoutSale,
   saveCheckoutIntent
@@ -202,6 +203,7 @@ export function mapCompletedSale(data: any, payload: Partial<OfflineSaleInput> =
     id,
     sale_id: id,
     receipt_number: String(data.receipt_number || payload.receipt_number || ''),
+    client_request_id: String(data.client_request_id || payload.client_request_id || ''),
     total_ttc: Number(data.total_ttc) || 0,
     fodec_amount: Number(data.fodec_amount) || 0,
     timbre_amount: Number(data.timbre_amount) || 0,
@@ -308,8 +310,10 @@ async function resolveFactureIntent(payload: OfflineSaleInput): Promise<PosCompl
       status: 409
     });
   }
-  await markCheckoutIntent(clientRequestId, 'COMPLETED', sale.id || sale.sale_id || null);
-  await clearCheckoutIntent(clientRequestId);
+  // The server has the sale but the local response is lost: there is no local
+  // patch to run, so bump the sequence before closing the intent. The next
+  // catalogue snapshot carries the committed stock.
+  await completeResolvedCheckoutIntent(clientRequestId, sale.id || sale.sale_id || null);
   return mapCompletedSale(sale, payload);
 }
 
@@ -359,9 +363,9 @@ export async function submitPosSale(
   try {
     const result = await postOnline(payload);
     rememberReceiptNumber(result.receipt_number);
-    await syncManager.recordCompletedSale(payload).catch(() => {});
-    await markCheckoutIntent(request.client_request_id, 'COMPLETED', result.id);
-    await clearCheckoutIntent(request.client_request_id);
+    // Intentionally leave the intent IN_FLIGHT. PosApp applies the local
+    // stock/customer patch through applyCompletedSale(), which records
+    // applied_sales, bumps local_sale_seq and only then clears the intent.
     return result;
   } catch (err) {
     if (err instanceof PosSaleError && err.retryable) {

@@ -10,6 +10,9 @@ import type {
   PosTaxCatalog
 } from './posTypes.js';
 import { normalizeStoredPaymentMethods, type PaymentMethod } from '../../../shared/paymentMethods.js';
+import { runCheckoutIntentWatchdog } from '../../services/checkoutIntent.js';
+import { getLocalSaleSeq, subscribeSyncBroadcast } from '../../services/syncMeta.js';
+import { runPosSnapshotCycle } from '../../services/posSnapshot.js';
 
 export type { PosSession, PosCounter } from './posTypes.js';
 
@@ -26,6 +29,8 @@ export interface PosSettings {
 }
 
 const SESSION_CACHE_KEY = 'jazira_pos_active_session';
+const SERVER_OUTDATED_MESSAGE =
+  'Le serveur ERP n’est pas à jour : l’API catalogue SKU v2 est indisponible. Redémarrez le serveur puis rechargez.';
 
 function readCachedSession(): PosSession | null {
   if (typeof localStorage === 'undefined') return null;
@@ -90,6 +95,125 @@ function parseSettings(raw: any): PosSettings {
   };
 }
 
+interface PosSnapshotPayload {
+  products: any[];
+  groups: PosProductGroup[];
+  customers: PosCustomer[] | null;
+  containerTypes: PosContainerType[];
+  openSessions: any[];
+  activeSessionRaw: any | null;
+  activeOk: boolean;
+  taxCatalog: PosTaxCatalog | null;
+  settingsRows: Record<string, unknown> | null;
+  counters: PosCounter[] | null;
+}
+
+/**
+ * One network read. It is deliberately outside the sync lock; the apply step
+ * in `runPosSnapshotCycle` revalidates generations before writing.
+ */
+async function fetchPosSnapshot(): Promise<PosSnapshotPayload> {
+  // One authenticated bootstrap replaces the two full catalogue pulls. If
+  // the server predates the endpoint, fall back to the legacy pair.
+  const bootstrapRes = await fetch('/api/pos/bootstrap').catch(() => null);
+  const bootstrap = bootstrapRes?.ok ? await bootstrapRes.json() : null;
+
+  const [catalogRes, activeRes, pullRes, taxRes, containersRes, settingsRes, countersRes] = await Promise.all([
+    bootstrap ? Promise.resolve(null) : fetch('/api/catalog-v2/bootstrap').catch(() => null),
+    fetch('/api/register/active').catch(() => null),
+    bootstrap ? Promise.resolve(null) : fetch('/api/sync/pull').catch(() => null),
+    fetch('/api/tax/catalog').catch(() => null),
+    bootstrap ? Promise.resolve(null) : fetch('/api/containers').catch(() => null),
+    fetch('/api/settings').catch(() => null),
+    fetch('/api/register/counters').catch(() => null)
+  ]);
+
+  const catalog = catalogRes?.ok ? await catalogRes.json() : null;
+  const active = activeRes?.ok ? await activeRes.json() : null;
+  const pull = pullRes?.ok ? await pullRes.json() : null;
+  const serverTax = taxRes?.ok ? await taxRes.json() : null;
+  const containerRows = bootstrap?.container_types
+    ?? (containersRes?.ok ? await containersRes.json() : null);
+  const settingsRows = settingsRes?.ok ? await settingsRes.json() : null;
+  const counterRows = countersRes?.ok ? await countersRes.json() : null;
+
+  const rawModels = Array.isArray(bootstrap?.products)
+    ? bootstrap.products
+    : Array.isArray(pull?.products)
+      ? pull.products
+      : catalog?.products;
+  if (!Array.isArray(rawModels)) {
+    throw new Error('CATALOGUE_UNAVAILABLE');
+  }
+
+  const groups = normalizePosCatalogue(rawModels);
+  if (rawModels.length > 0 && groups.every(group => group.skus.length === 0)) {
+    throw new Error('SERVER_OUTDATED');
+  }
+
+  return {
+    products: rawModels,
+    groups,
+    customers: Array.isArray(bootstrap?.customers)
+      ? bootstrap.customers
+      : Array.isArray(pull?.customers)
+        ? pull.customers
+        : null,
+    containerTypes: Array.isArray(containerRows) ? containerRows : [],
+    openSessions: Array.isArray(bootstrap?.open_sessions)
+      ? bootstrap.open_sessions
+      : Array.isArray(pull?.open_sessions)
+        ? pull.open_sessions
+        : [],
+    activeSessionRaw: active?.active_session || active || null,
+    activeOk: Boolean(activeRes?.ok),
+    taxCatalog: serverTax && Array.isArray(serverTax.profiles)
+      ? {
+          default_sale_tax_profile_id: serverTax.default_sale_tax_profile_id ?? null,
+          profiles: serverTax.profiles
+        }
+      : null,
+    settingsRows: settingsRows && typeof settingsRows === 'object'
+      ? settingsRows as Record<string, unknown>
+      : null,
+    counters: Array.isArray(counterRows) ? counterRows : null
+  };
+}
+
+/** Catalogue-only fallback keeps every locally known stock value. */
+function mergeCatalogueKeepingStock(
+  current: PosProductGroup[],
+  next: PosProductGroup[]
+): PosProductGroup[] {
+  const localStock = new Map<string, {
+    stock_quantity: number;
+    stock_invoice_quantity?: number;
+    stock_libre_quantity?: number;
+  }>();
+  for (const group of current) {
+    for (const sku of group.skus) {
+      localStock.set(sku.id, {
+        stock_quantity: sku.stock_quantity,
+        stock_invoice_quantity: sku.stock_invoice_quantity,
+        stock_libre_quantity: sku.stock_libre_quantity
+      });
+    }
+  }
+  return next.map(group => ({
+    ...group,
+    skus: group.skus.map(sku => {
+      const local = localStock.get(sku.id);
+      if (!local) return sku;
+      return {
+        ...sku,
+        stock_quantity: local.stock_quantity,
+        stock_invoice_quantity: local.stock_invoice_quantity,
+        stock_libre_quantity: local.stock_libre_quantity
+      };
+    })
+  }));
+}
+
 export interface PosDataState {
   groups: PosProductGroup[];
   customers: PosCustomer[];
@@ -105,15 +229,15 @@ export interface PosDataState {
   pendingSync: number;
   reviewSync: number;
   refresh: (options?: { silent?: boolean; keepSession?: boolean }) => Promise<void>;
-  applyCompletedSale: (sale: any) => void;
+  applyCompletedSale: (sale: any, clientRequestId?: string) => Promise<void>;
   setSession: (session: PosSession | null) => void;
   clearError: () => void;
 }
 
 /**
- * Owns the POS catalogue/session/settings load. Online it refreshes the v2
- * bootstrap + sync pull and mirrors them into IndexedDB; offline it hydrates the
- * same SKU/UoM/tax/customer cache so checkout keeps working.
+ * Owns the POS catalogue/session/settings load. The cached IndexedDB mirror is
+ * painted first; the network snapshot is a background reconciliation guarded by
+ * flush generation, local sale sequence and the in-flight checkout intent.
  */
 export function usePosData(): PosDataState {
   const [groups, setGroups] = useState<PosProductGroup[]>([]);
@@ -130,6 +254,12 @@ export function usePosData(): PosDataState {
   const [pendingSync, setPendingSync] = useState(0);
   const [reviewSync, setReviewSync] = useState(0);
   const alive = useRef(true);
+  const hasPainted = useRef(false);
+  const refreshRef = useRef<(options?: { silent?: boolean; keepSession?: boolean }) => Promise<void>>(
+    async () => {}
+  );
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryDelay = useRef(3000);
 
   useEffect(() => {
     alive.current = true;
@@ -161,8 +291,22 @@ export function usePosData(): PosDataState {
     cacheSession(next);
   }, []);
 
-  const applyCompletedSale = useCallback((sale: any) => {
+  const applyCompletedSale = useCallback(async (sale: any, clientRequestId?: string) => {
     if (!sale) return;
+    let patchUi = true;
+    if (!sale.offline) {
+      try {
+        const outcome = await syncManager.applyCompletedSale(
+          sale,
+          clientRequestId || sale.client_request_id || ''
+        );
+        patchUi = outcome.applied;
+      } catch {
+        // Local bookkeeping must never hide a server-confirmed sale.
+        patchUi = true;
+      }
+    }
+    if (!patchUi) return;
     setGroups(prev => applySaleStockToGroups(prev, sale.items || []));
     if (sale.customer_id) {
       const walletPaid = Number(sale.wallet_paid) || 0;
@@ -180,117 +324,163 @@ export function usePosData(): PosDataState {
     }
   }, []);
 
-  const loadCached = useCallback(async (preserveError: boolean) => {
+  const loadCached = useCallback(async (preserveError: boolean): Promise<boolean> => {
     const [skus, cachedCustomers, cachedTax] = await Promise.all([
       syncManager.getCachedCatalog(),
       syncManager.getCachedCustomers(),
       syncManager.getCachedTaxCatalog()
     ]);
-    if (!alive.current) return;
+    if (!alive.current) return false;
+    if (cachedTax) setTaxCatalog(cachedTax);
+    if (cachedCustomers.length > 0) setCustomers(cachedCustomers);
     if (skus.length > 0) {
       setGroups(groupCachedSkus(skus));
-      setCustomers(cachedCustomers);
-      if (cachedTax) setTaxCatalog(cachedTax);
-      setOffline(true);
+      hasPainted.current = true;
+      setOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
       setError(null);
-    } else if (!preserveError) {
+      return true;
+    }
+    if (!preserveError) {
       setError('Catalogue indisponible hors-ligne : aucune copie locale.');
+    }
+    return false;
+  }, []);
+
+  const clearRetry = useCallback(() => {
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
     }
   }, []);
 
-  const refresh = useCallback(async (options: { silent?: boolean; keepSession?: boolean } = {}) => {
-    if (!options.silent) setLoading(true);
-    try {
-      // One authenticated bootstrap replaces the two full catalogue pulls. If
-      // the server predates the endpoint, fall back to the legacy pair.
-      const bootstrapRes = await fetch('/api/pos/bootstrap').catch(() => null);
-      const bootstrap = bootstrapRes?.ok ? await bootstrapRes.json() : null;
+  const scheduleRetry = useCallback(() => {
+    if (!alive.current || retryTimer.current) return;
+    const delay = retryDelay.current;
+    retryDelay.current = Math.min(30_000, Math.round(delay * 1.6));
+    retryTimer.current = setTimeout(() => {
+      retryTimer.current = null;
+      void refreshRef.current({ silent: true, keepSession: true });
+    }, delay);
+  }, []);
 
-      const [catalogRes, activeRes, pullRes, taxRes, containersRes, settingsRes, countersRes] = await Promise.all([
-        bootstrap ? Promise.resolve(null) : fetch('/api/catalog-v2/bootstrap').catch(() => null),
-        fetch('/api/register/active').catch(() => null),
-        bootstrap ? Promise.resolve(null) : fetch('/api/sync/pull').catch(() => null),
-        fetch('/api/tax/catalog').catch(() => null),
-        bootstrap ? Promise.resolve(null) : fetch('/api/containers').catch(() => null),
-        fetch('/api/settings').catch(() => null),
-        fetch('/api/register/counters').catch(() => null)
-      ]);
+  const refresh = useCallback(async (options: { silent?: boolean; keepSession?: boolean } = {}) => {
+    if (!options.silent && !hasPainted.current) setLoading(true);
+    try {
+      // Startup order: stale-intent watchdog, outbox flush, then snapshot read.
+      await runCheckoutIntentWatchdog().catch(() => null);
+      await syncManager.flushSyncQueue().catch(() => null);
       if (!alive.current) return;
 
-      const catalog = catalogRes?.ok ? await catalogRes.json() : null;
-      const active = activeRes?.ok ? await activeRes.json() : null;
-      const pull = pullRes?.ok ? await pullRes.json() : null;
-      const serverTax = taxRes?.ok ? await taxRes.json() : null;
-      const containerRows = bootstrap?.container_types
-        ?? (containersRes?.ok ? await containersRes.json() : null);
-      const settingsRows = settingsRes?.ok ? await settingsRes.json() : null;
-      const counterRows = countersRes?.ok ? await countersRes.json() : null;
+      const cycle = await runPosSnapshotCycle<PosSnapshotPayload>({
+        load: fetchPosSnapshot,
+        apply: snapshot => syncManager.cacheCatalog(snapshot.products, snapshot.customers ?? undefined),
+        applyCatalogueOnly: snapshot => syncManager.applyCatalogueOnly(snapshot.products),
+        maxAttempts: 2,
+        isAlive: () => alive.current
+      });
+      if (!alive.current || !cycle.snapshot) return;
+      const snapshot = cycle.snapshot;
 
-      const rawModels = Array.isArray(bootstrap?.products)
-        ? bootstrap.products
-        : Array.isArray(pull?.products)
-          ? pull.products
-          : catalog?.products;
-      if (!Array.isArray(rawModels)) {
-        await loadCached(false);
-        return;
+      if (cycle.outcome === 'APPLIED') {
+        const seqNow = await getLocalSaleSeq();
+        if (!alive.current) return;
+        if (cycle.seqAtApply !== null && seqNow !== cycle.seqAtApply) {
+          // A sale completed between the guarded cache write and this render.
+          // Do not overwrite its in-memory stock; fetch again shortly.
+          scheduleRetry();
+          return;
+        }
+        setGroups(snapshot.groups);
+        if (snapshot.customers !== null) setCustomers(snapshot.customers);
+        setContainers(snapshot.containerTypes);
+        if (snapshot.settingsRows) setSettings(parseSettings(snapshot.settingsRows));
+        if (snapshot.counters) setCounters(snapshot.counters);
+        if (snapshot.taxCatalog) {
+          setTaxCatalog(snapshot.taxCatalog);
+          await syncManager.cacheTaxCatalog(snapshot.taxCatalog).catch(() => {});
+        }
+        if (!options.keepSession) {
+          const activeSession = normalizeSession(snapshot.activeSessionRaw)
+            || normalizeSession(snapshot.openSessions[0])
+            || null;
+          if (activeSession) setSession(activeSession);
+          else if (snapshot.activeOk) setSession(null);
+        }
+        setOffline(false);
+        setError(null);
+        hasPainted.current = true;
+        retryDelay.current = 3000;
+        clearRetry();
+      } else if (cycle.outcome === 'CATALOGUE_ONLY') {
+        setGroups(prev => mergeCatalogueKeepingStock(prev, snapshot.groups));
+        if (snapshot.settingsRows) setSettings(parseSettings(snapshot.settingsRows));
+        setOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
+        hasPainted.current = true;
+        scheduleRetry();
       }
-
-      const normalized = normalizePosCatalogue(rawModels);
-      if (rawModels.length > 0 && normalized.every(group => group.skus.length === 0)) {
-        setError('Le serveur ERP n’est pas à jour : l’API catalogue SKU v2 est indisponible. Redémarrez le serveur puis rechargez.');
-        await loadCached(true);
-        return;
+    } catch (err: any) {
+      const cacheLoaded = await loadCached(true).catch(() => false);
+      if (err?.message === 'SERVER_OUTDATED') {
+        setError(SERVER_OUTDATED_MESSAGE);
+      } else if (!cacheLoaded && !hasPainted.current) {
+        setError('Catalogue indisponible hors-ligne : aucune copie locale.');
       }
-
-      setGroups(normalized);
-      const serverCustomers = Array.isArray(bootstrap?.customers)
-        ? bootstrap.customers
-        : Array.isArray(pull?.customers)
-          ? pull.customers
-          : await syncManager.getCachedCustomers();
-      setCustomers(serverCustomers);
-      if (containerRows) setContainers(Array.isArray(containerRows) ? containerRows : []);
-      if (settingsRows) setSettings(parseSettings(settingsRows));
-      if (Array.isArray(counterRows)) setCounters(counterRows);
-
-      if (serverTax && Array.isArray(serverTax.profiles)) {
-        const cachedTax: PosTaxCatalog = {
-          default_sale_tax_profile_id: serverTax.default_sale_tax_profile_id ?? null,
-          profiles: serverTax.profiles
-        };
-        setTaxCatalog(cachedTax);
-        await syncManager.cacheTaxCatalog(serverTax);
-      } else {
-        const cachedTax = await syncManager.getCachedTaxCatalog();
-        if (cachedTax) setTaxCatalog(cachedTax);
-      }
-
-      setOffline(false);
-      setError(null);
-      if (!options.keepSession) {
-        const openSessions = Array.isArray(bootstrap?.open_sessions)
-          ? bootstrap.open_sessions
-          : Array.isArray(pull?.open_sessions)
-            ? pull.open_sessions
-            : [];
-        const activeSession = normalizeSession(active?.active_session || active)
-          || normalizeSession(openSessions[0])
-          || null;
-        if (activeSession) setSession(activeSession);
-        else if (activeRes?.ok) setSession(null);
-      }
-      await syncManager.cacheCatalog(rawModels, serverCustomers);
-    } catch {
-      await loadCached(false);
     } finally {
       if (alive.current) setLoading(false);
     }
-  }, [loadCached, setSession]);
+  }, [clearRetry, loadCached, scheduleRetry, setSession]);
 
+  refreshRef.current = refresh;
+
+  // Cache-first startup: paint the IndexedDB mirror, release loading, then run
+  // the guarded network cycle in the background.
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let cancelled = false;
+    void (async () => {
+      const hasCache = await loadCached(true).catch(() => false);
+      if (cancelled || !alive.current) return;
+      if (hasCache) setLoading(false);
+      void refreshRef.current({ silent: true });
+    })();
+    return () => {
+      cancelled = true;
+      clearRetry();
+    };
+  }, [clearRetry, loadCached]);
+
+  // Another tab's sale or flush invalidates this tab's background snapshot.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeSyncBroadcast(event => {
+      if (event.type !== 'local_sale_seq' && event.type !== 'flush_generation') return;
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = null;
+        void refreshRef.current({ silent: true, keepSession: true });
+      }, 800);
+    });
+    return () => {
+      unsubscribe();
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
+
+  // Periodic watchdog: resolves a lost checkout without resubmitting it.
+  useEffect(() => {
+    let stopped = false;
+    const tick = async () => {
+      const outcome = await runCheckoutIntentWatchdog().catch(() => null);
+      if (stopped || !outcome) return;
+      if (outcome.resolved.length > 0 || outcome.timedOut.length > 0 || outcome.queued.length > 0) {
+        void refreshRef.current({ silent: true, keepSession: true });
+      }
+    };
+    const timer = setInterval(() => { void tick(); }, 15_000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, []);
 
   return {
     groups,

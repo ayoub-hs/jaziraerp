@@ -243,9 +243,18 @@ describe('SyncManager outbox', () => {
     expect(customerUpdate).toHaveBeenCalledWith('cust-1', { wallet_balance: 17, total_debt: 12 });
   });
 
-  it('keeps the SKU/customer/tax mirrors, outbox and receipt counter', () => {
+  it('keeps the SKU/customer/tax mirrors, outbox, intents and integrity counters', () => {
     const stores = clientDb.tables.map(table => table.name).sort();
-    expect(stores).toEqual(['checkout_intent', 'customers', 'pending_sync_queue', 'receipt_counter', 'skus', 'tax_catalog']);
+    expect(stores).toEqual([
+      'applied_sales',
+      'checkout_intent',
+      'customers',
+      'pending_sync_queue',
+      'receipt_counter',
+      'skus',
+      'sync_meta',
+      'tax_catalog'
+    ]);
   });
 
   it('flattens product models into SKU-native offline rows', () => {
@@ -283,35 +292,113 @@ describe('SyncManager outbox', () => {
     });
   });
 
-  it('preserves optimistic stock and wallet while a sale is pending', async () => {
-    vi.spyOn(clientDb.pending_sync_queue, 'filter').mockReturnValue({ count: async () => 1 } as any);
-    vi.spyOn(clientDb.skus, 'get').mockResolvedValue({ id: 'sku-1', stock_quantity: 7 } as any);
-    const skuPut = vi.spyOn(clientDb.skus, 'put').mockResolvedValue('sku-1' as any);
-    vi.spyOn(clientDb.customers, 'get').mockResolvedValue({
-      id: 'cust-1', wallet_balance: 2, total_debt: 3
-    } as any);
-    const customerPut = vi.spyOn(clientDb.customers, 'put').mockResolvedValue('cust-1' as any);
+  it('keeps local stock only for SKUs stuck in the outbox and takes server stock for the rest', async () => {
+    vi.spyOn(clientDb.pending_sync_queue, 'toArray').mockResolvedValue([{
+      queue_id: 1,
+      temp_client_id: 'temp_sale-1',
+      action_type: 'SALE',
+      payload: {
+        client_request_id: 'sale-1',
+        customer_id: 'cust-1',
+        items: [{ sku_id: 'sku-stuck', quantity: 2, qty_base: 2 }]
+      },
+      created_at: '2026-11-28T10:00:00.000Z'
+    }] as any);
+    vi.spyOn(clientDb.checkout_intent, 'toArray').mockResolvedValue([] as any);
+    vi.spyOn(clientDb.skus, 'bulkGet').mockResolvedValue([
+      { id: 'sku-stuck', stock_quantity: 7, stock_invoice_quantity: 4, stock_libre_quantity: 3 },
+      { id: 'sku-free', stock_quantity: 5, stock_invoice_quantity: 5, stock_libre_quantity: 0 }
+    ] as any);
+    const skuBulkPut = vi.spyOn(clientDb.skus, 'bulkPut').mockResolvedValue(undefined as any);
+    const skuBulkDelete = vi.spyOn(clientDb.skus, 'bulkDelete').mockResolvedValue(undefined as any);
+    vi.spyOn(clientDb.skus, 'toArray').mockResolvedValue([
+      { id: 'sku-stuck' },
+      { id: 'sku-free' },
+      { id: 'sku-removed' }
+    ] as any);
+    vi.spyOn(clientDb.customers, 'bulkGet').mockResolvedValue([
+      { id: 'cust-1', wallet_balance: 2, total_debt: 3 },
+      { id: 'cust-2', wallet_balance: 1, total_debt: 1 }
+    ] as any);
+    const customerBulkPut = vi.spyOn(clientDb.customers, 'bulkPut').mockResolvedValue(undefined as any);
+    vi.spyOn(clientDb.customers, 'toArray').mockResolvedValue([
+      { id: 'cust-1' },
+      { id: 'cust-2' }
+    ] as any);
+    vi.spyOn(clientDb.customers, 'bulkDelete').mockResolvedValue(undefined as any);
 
     await syncMgr.cacheCatalog([{
-      id: 'model-1', name: 'Lavender', item_type: 'SIMPLE',
-      skus: [{ id: 'sku-1', code: 'SKU-1', name: 'Lavender', base_uom: 'pc', stock_quantity: 100, retail_price: 10, active: 1 }]
-    }], [{
-      id: 'cust-1', name: 'Client', type: 'RETAIL', wallet_balance: 100, total_debt: 0
-    } as any]);
+      id: 'model-1',
+      name: 'Lavender',
+      item_type: 'SIMPLE',
+      skus: [
+        { id: 'sku-stuck', code: 'SKU-1', name: 'Lavender', base_uom: 'pc', stock_quantity: 100, retail_price: 10, active: 1 },
+        { id: 'sku-free', code: 'SKU-2', name: 'Savon', base_uom: 'pc', stock_quantity: 100, retail_price: 5, active: 1 }
+      ]
+    }], [
+      { id: 'cust-1', name: 'Client', type: 'RETAIL', wallet_balance: 100, total_debt: 0 } as any,
+      { id: 'cust-2', name: 'Autre', type: 'RETAIL', wallet_balance: 100, total_debt: 0 } as any
+    ]);
 
-    expect((skuPut.mock.calls[0][0] as any).stock_quantity).toBe(7);
-    expect((customerPut.mock.calls[0][0] as any).wallet_balance).toBe(2);
-    expect((customerPut.mock.calls[0][0] as any).total_debt).toBe(3);
+    const putRows = skuBulkPut.mock.calls[0][0] as any[];
+    const stuck = putRows.find(row => row.id === 'sku-stuck');
+    const free = putRows.find(row => row.id === 'sku-free');
+    expect(stuck).toMatchObject({ stock_quantity: 7, stock_invoice_quantity: 4, stock_libre_quantity: 3 });
+    expect(free).toMatchObject({ stock_quantity: 100 });
+    // A row absent from the server is removed unless its SKU is stuck.
+    expect(skuBulkDelete).toHaveBeenCalledWith(['sku-removed']);
+
+    const customerRows = customerBulkPut.mock.calls[0][0] as any[];
+    expect(customerRows.find(row => row.id === 'cust-1')).toMatchObject({ wallet_balance: 2, total_debt: 3 });
+    expect(customerRows.find(row => row.id === 'cust-2')).toMatchObject({ wallet_balance: 100, total_debt: 0 });
+  });
+
+  it('treats a timed-out UNKNOWN intent stock as stuck while its SKU stays in recovery', async () => {
+    vi.spyOn(clientDb.pending_sync_queue, 'toArray').mockResolvedValue([] as any);
+    vi.spyOn(clientDb.checkout_intent, 'toArray').mockResolvedValue([{
+      client_request_id: 'req-timeout',
+      device_id: 'DEV-1',
+      receipt_number: 'REC-1',
+      document_type: 'TICKET',
+      cart_hash: 'x',
+      total_due: 10,
+      status: 'UNKNOWN',
+      not_found_after_timeout: true,
+      stock_items: [{ sku_id: 'sku-timeout', qty_base: 1, stock_origin: 'NO_INVOICE' }],
+      created_at: '2026-11-28T10:00:00.000Z',
+      updated_at: '2026-11-28T10:01:00.000Z'
+    }] as any);
+    vi.spyOn(clientDb.skus, 'bulkGet').mockResolvedValue([
+      { id: 'sku-timeout', stock_quantity: 3, stock_invoice_quantity: 0, stock_libre_quantity: 3 }
+    ] as any);
+    const skuBulkPut = vi.spyOn(clientDb.skus, 'bulkPut').mockResolvedValue(undefined as any);
+    vi.spyOn(clientDb.skus, 'toArray').mockResolvedValue([{ id: 'sku-timeout' }] as any);
+    vi.spyOn(clientDb.skus, 'bulkDelete').mockResolvedValue(undefined as any);
+
+    await syncMgr.cacheCatalog([{
+      id: 'model-1',
+      name: 'Lavender',
+      item_type: 'SIMPLE',
+      skus: [{ id: 'sku-timeout', code: 'SKU-1', name: 'Lavender', base_uom: 'pc', stock_quantity: 99, retail_price: 10, active: 1 }]
+    }]);
+
+    expect((skuBulkPut.mock.calls[0][0] as any[])[0]).toMatchObject({
+      stock_quantity: 3,
+      stock_invoice_quantity: 0,
+      stock_libre_quantity: 3
+    });
   });
 
   it('does not wipe the local SKU mirror for a pre-v2 flat product payload', async () => {
     const clearSkus = vi.spyOn(clientDb.skus, 'clear').mockResolvedValue(undefined as any);
     const putSkus = vi.spyOn(clientDb.skus, 'put').mockResolvedValue('x' as any);
+    const bulkPutSkus = vi.spyOn(clientDb.skus, 'bulkPut').mockResolvedValue(undefined as any);
 
     await syncMgr.cacheCatalog([{ id: 'prod-01', name: 'Legacy flat product', family_id: 'fam-1' }]);
 
     expect(clearSkus).not.toHaveBeenCalled();
     expect(putSkus).not.toHaveBeenCalled();
+    expect(bulkPutSkus).not.toHaveBeenCalled();
   });
 
   it('queues a SKU sale and writes stock, wallet, debt and outbox together', async () => {
@@ -562,5 +649,157 @@ describe('SyncManager outbox', () => {
     });
     expect(customerUpdate).toHaveBeenLastCalledWith('cust-1', { wallet_balance: 10, total_debt: 0 });
     Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  });
+
+  it('applies a completed online sale once and clears the intent after the local patch', async () => {
+    let applied: any = undefined;
+    vi.spyOn(clientDb.applied_sales, 'get').mockImplementation((async () => applied) as any);
+    const appliedPut = vi.spyOn(clientDb.applied_sales, 'put').mockImplementation((async (row: any) => {
+      applied = row;
+      return row.client_request_id;
+    }) as any);
+    vi.spyOn(clientDb.skus, 'get').mockResolvedValue({
+      id: 'sku-1', track_stock: 1, stock_quantity: 10,
+      stock_invoice_quantity: 10, stock_libre_quantity: 0
+    } as any);
+    const skuUpdate = vi.spyOn(clientDb.skus, 'update').mockResolvedValue(1 as any);
+    vi.spyOn(clientDb.customers, 'get').mockResolvedValue({
+      id: 'cust-1', wallet_balance: 20, total_debt: 5
+    } as any);
+    const customerUpdate = vi.spyOn(clientDb.customers, 'update').mockResolvedValue(1 as any);
+    vi.spyOn(clientDb.checkout_intent, 'get').mockResolvedValue({
+      client_request_id: 'req-1', status: 'IN_FLIGHT'
+    } as any);
+    const intentPut = vi.spyOn(clientDb.checkout_intent, 'put').mockResolvedValue('req-1' as any);
+    const intentDelete = vi.spyOn(clientDb.checkout_intent, 'delete').mockResolvedValue(undefined as any);
+    vi.spyOn(clientDb.sync_meta, 'get').mockResolvedValue({ key: 'local_sale_seq', value: 3 } as any);
+    const metaPut = vi.spyOn(clientDb.sync_meta, 'put').mockResolvedValue('local_sale_seq' as any);
+
+    const sale = {
+      id: 'sale-1',
+      sale_id: 'sale-1',
+      customer_id: 'cust-1',
+      wallet_paid: 3,
+      credit_amount: 7,
+      items: [{ sku_id: 'sku-1', invoice_qty_base: 2, libre_qty_base: 0, is_quick_add: 0 }]
+    };
+
+    const first = await syncMgr.applyCompletedSale(sale, 'req-1');
+    const second = await syncMgr.applyCompletedSale(sale, 'req-1');
+
+    expect(first.applied).toBe(true);
+    expect(second.applied).toBe(false);
+    expect(skuUpdate).toHaveBeenCalledTimes(1);
+    expect(skuUpdate).toHaveBeenCalledWith('sku-1', {
+      stock_quantity: 8,
+      stock_invoice_quantity: 8,
+      stock_libre_quantity: 0
+    });
+    expect(customerUpdate).toHaveBeenCalledTimes(1);
+    expect(customerUpdate).toHaveBeenCalledWith('cust-1', { wallet_balance: 17, total_debt: 12 });
+    expect(appliedPut).toHaveBeenCalledTimes(1);
+    expect(intentPut).toHaveBeenCalledWith(expect.objectContaining({ status: 'COMPLETED' }));
+    expect(intentDelete).toHaveBeenCalledWith('req-1');
+    expect(metaPut).toHaveBeenCalledWith(expect.objectContaining({ key: 'local_sale_seq' }));
+  });
+
+  it('writes a 5k catalogue with one bulk put, not per-row awaits', async () => {
+    vi.spyOn(clientDb.pending_sync_queue, 'toArray').mockResolvedValue([] as any);
+    vi.spyOn(clientDb.checkout_intent, 'toArray').mockResolvedValue([] as any);
+    vi.spyOn(clientDb.skus, 'bulkGet').mockResolvedValue([] as any);
+    const bulkPut = vi.spyOn(clientDb.skus, 'bulkPut').mockResolvedValue(undefined as any);
+    const put = vi.spyOn(clientDb.skus, 'put').mockResolvedValue('x' as any);
+    vi.spyOn(clientDb.skus, 'toArray').mockResolvedValue([] as any);
+    vi.spyOn(clientDb.skus, 'bulkDelete').mockResolvedValue(undefined as any);
+
+    const models = [{
+      id: 'model-bulk',
+      name: 'Bulk',
+      item_type: 'SIMPLE',
+      skus: Array.from({ length: 5000 }, (_, index) => ({
+        id: `bulk-sku-${index}`,
+        code: `BULK-${index}`,
+        name: `Bulk ${index}`,
+        base_uom: 'pc',
+        retail_price: 1,
+        stock_quantity: 100,
+        active: 1
+      }))
+    }];
+
+    await syncMgr.cacheCatalog(models);
+
+    expect(bulkPut).toHaveBeenCalledTimes(1);
+    expect((bulkPut.mock.calls[0][0] as any[]).length).toBe(5000);
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('applies catalogue fields only after failed reconciliations, preserving local stock', async () => {
+    vi.spyOn(clientDb.skus, 'bulkGet').mockResolvedValue([
+      { id: 'sku-existing', stock_quantity: 3, stock_invoice_quantity: 0, stock_libre_quantity: 3 }
+    ] as any);
+    const bulkPut = vi.spyOn(clientDb.skus, 'bulkPut').mockResolvedValue(undefined as any);
+    vi.spyOn(clientDb.sync_meta, 'get').mockResolvedValue(undefined as any);
+    vi.spyOn(clientDb.sync_meta, 'put').mockResolvedValue('catalog_rev' as any);
+
+    await syncMgr.applyCatalogueOnly([{
+      id: 'model-1',
+      name: 'Nouveau nom',
+      item_type: 'SIMPLE',
+      skus: [
+        {
+          id: 'sku-existing',
+          code: 'SKU-1',
+          name: 'Nouveau nom SKU',
+          base_uom: 'pc',
+          retail_price: 99,
+          stock_quantity: 500,
+          active: 1
+        },
+        {
+          id: 'sku-new',
+          code: 'SKU-2',
+          name: 'Nouveau SKU',
+          base_uom: 'pc',
+          retail_price: 5,
+          stock_quantity: 7,
+          active: 1
+        }
+      ]
+    }]);
+
+    const rows = bulkPut.mock.calls[0][0] as any[];
+    expect(rows.find(row => row.id === 'sku-existing')).toMatchObject({
+      name: 'Nouveau nom SKU',
+      retail_price: 99,
+      stock_quantity: 3,
+      stock_invoice_quantity: 0,
+      stock_libre_quantity: 3
+    });
+    // A genuinely new SKU has no local stock to preserve.
+    expect(rows.find(row => row.id === 'sku-new')).toMatchObject({ stock_quantity: 7 });
+  });
+
+  it('bumps flush_generation after the server reconciles the outbox', async () => {
+    const mockItems = [
+      { queue_id: 1, temp_client_id: 't-reconciled', action_type: 'CONTAINER_TRANSACTION', payload: {}, created_at: 'now' }
+    ];
+    vi.spyOn(clientDb.pending_sync_queue, 'toArray').mockResolvedValue(mockItems as any);
+    vi.spyOn(clientDb.pending_sync_queue, 'bulkDelete').mockResolvedValue(undefined as any);
+    vi.spyOn(syncMgr, 'getPendingCount').mockResolvedValue(0);
+    vi.spyOn(clientDb.sync_meta, 'get').mockResolvedValue({ key: 'flush_generation', value: 2 } as any);
+    const metaPut = vi.spyOn(clientDb.sync_meta, 'put').mockResolvedValue('flush_generation' as any);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        reconciled: [{ temp_client_id: 't-reconciled', status: 'SYNCED' }],
+        failed: []
+      })
+    }));
+
+    await syncMgr.flushSyncQueue();
+
+    expect(metaPut).toHaveBeenCalledWith(expect.objectContaining({ key: 'flush_generation', value: 3 }));
   });
 });
