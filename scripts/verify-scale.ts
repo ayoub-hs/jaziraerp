@@ -3,9 +3,10 @@
  *
  *   npx tsx scripts/verify-scale.ts
  *
- * Seeds 5,000 SKUs, 20,000 sales, 500 refunds, 500 adjustments and 200
+ * Seeds 5,000 UUID SKUs, 20,000 sales, 500 refunds, 500 adjustments and 200
  * purchases on a throwaway database, then checks the ledger invariants and
  * records bootstrap/sync/sale/report timings. Never touches `data/erp.sqlite`.
+ * Gzip is printed as information only (WP9E7); no wire-size budget is enforced.
  */
 import fs from 'fs';
 import os from 'os';
@@ -44,15 +45,17 @@ db.prepare(`
 
 const SKU_COUNT = 5000;
 const SALES = 20000;
+const skuIds = Array.from({ length: SKU_COUNT }, () => crypto.randomUUID());
 const seedStart = performance.now();
 for (let index = 1; index <= SKU_COUNT; index += 1) {
   seedSku(db, {
-    skuId: `scale-sku-${index}`,
-    productName: `Scale product ${index}`,
+    skuId: skuIds[index - 1],
+    productName: `Scale product ${String(index).padStart(4, '0')}`,
     retailPrice: 10,
     wholesalePrice: 8,
     stockQty: 500,
-    stockCost: 4
+    stockCost: 4,
+    barcodes: [{ barcode: `619${String(9_000_000_000 + index)}`, isPrimary: true }]
   });
 }
 const seedMs = performance.now() - seedStart;
@@ -68,7 +71,7 @@ for (let index = 0; index < SALES; index += 1) {
   createSale(db, {
     session_id: session.body.id,
     items: [{
-      sku_id: `scale-sku-${1 + Math.floor(rng() * SKU_COUNT)}`,
+      sku_id: skuIds[Math.floor(rng() * SKU_COUNT)],
       quantity: 1,
       unit_price: 10
     }],
@@ -90,7 +93,7 @@ const refundMs = performance.now() - refundStart;
 const adjustStart = performance.now();
 for (let index = 0; index < 500; index += 1) {
   const adj = await request(app).post('/api/inventory/adjust').send({
-    sku_id: `scale-sku-${1 + Math.floor(rng() * SKU_COUNT)}`,
+    sku_id: skuIds[Math.floor(rng() * SKU_COUNT)],
     quantity_delta: index % 2 === 0 ? 1 : -1,
     reason: 'Scale adjustment'
   });
@@ -105,7 +108,7 @@ for (let index = 0; index < 200; index += 1) {
   const bought = await request(app).post('/api/purchases').send({
     supplier_id: supplier.body.id,
     payment_status: 'CREDIT',
-    items: [{ sku_id: `scale-sku-${1 + Math.floor(rng() * SKU_COUNT)}`, quantity: 1, unit_cost: 2 }]
+    items: [{ sku_id: skuIds[Math.floor(rng() * SKU_COUNT)], quantity: 1, unit_cost: 2 }]
   });
   if (bought.status !== 201) throw new Error(`purchase ${bought.status} ${JSON.stringify(bought.body)}`);
 }
@@ -151,16 +154,15 @@ console.log(`sales rows: ${sales.c}, M1 failures: ${salesCheck.c}`);
 await time('bootstrap', '/api/catalog-v2/bootstrap');
 const posBootstrap = await time('pos bootstrap', '/api/pos/bootstrap');
 await time('sync pull', '/api/sync/pull');
-const budgetFailures: string[] = [];
 if (posBootstrap.ok) {
-  const rawBytes = Buffer.byteLength(JSON.stringify(posBootstrap.body));
+  const raw = JSON.stringify(posBootstrap.body);
+  const rawBytes = Buffer.byteLength(raw);
   const compressed = await request(app)
     .get('/api/pos/bootstrap')
     .set('Accept-Encoding', 'gzip');
   const gzipBytes = Number(compressed.headers['content-length']) || 0;
-  console.log(`pos bootstrap bytes: ${rawBytes}, gzip: ${gzipBytes}`);
-  console.log(`pos bootstrap gzip budget (<300 KB): ${gzipBytes > 0 && gzipBytes < 300 * 1024 ? 'PASS' : 'FAIL'}`);
-  if (!(gzipBytes > 0 && gzipBytes < 300 * 1024)) budgetFailures.push('pos bootstrap gzip');
+  console.log(`pos bootstrap bytes: ${rawBytes}, gzip: ${gzipBytes} (information only)`);
+  console.log('pos bootstrap raw/gzip budgets are not enforced; see docs/testing/performance-budgets.md.');
 }
 await time('sync delta', '/api/sync/delta?since=2026-01-01T00:00:00.000Z');
 await time('vat return', '/api/reports/vat-return?from=2026-01-01&to=2026-12-31');
@@ -168,12 +170,11 @@ await time('stock valuation', '/api/accounting/stock-valuation');
 
 const ok = stockFailures === 0
   && rebuild.differences.length === 0
-  && Number(salesCheck.c) === 0
-  && budgetFailures.length === 0;
+  && Number(salesCheck.c) === 0;
 db.close();
 fs.rmSync(root, { recursive: true, force: true });
 if (!ok) {
-  console.error(`Scale checks failed: invariants or budgets (${budgetFailures.join(', ') || 'invariants'}).`);
+  console.error('Scale checks failed: invariants (stock ledger, rebuild or sales totals).');
   process.exit(1);
 }
 console.log('Scale invariants passed.');

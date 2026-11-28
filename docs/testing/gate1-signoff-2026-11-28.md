@@ -38,6 +38,13 @@ Reason: the authenticated bootstrap still delivers the full offline catalogue; m
 
 Risk: slower first sync on low-bandwidth links and a larger transient memory/DOM payload. Mitigated by gzip, ETag, catalogue pagination and `/api/sync/delta`; not eliminated for the first authenticated load.
 
+> **Superseded 2026-11-28 by WP9E7.** This 3,248,906-byte measurement is
+> historical. The current UUID baseline is **4,185,548 bytes raw / 259,005
+> bytes gzip (HTTP actual)**, and `scripts/verify-scale.ts` no longer enforces
+> either a 2 MB raw or a 300 KB gzip budget. No raw/gzip budget is claimed; a
+> compact wire contract or stock/catalogue split remains required before one
+> can be. See `docs/testing/performance-budgets.md`.
+
 ## Waiver 2 — FE-018 deferred to Gate 2
 
 **Owner decision: ACCEPTED on 2026-11-28 — deferred to Gate 2.**
