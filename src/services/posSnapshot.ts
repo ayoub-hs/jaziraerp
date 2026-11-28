@@ -23,6 +23,12 @@ export interface PosSnapshotCycleOptions<T> {
   load: () => Promise<T>;
   /** Full apply (stock + catalogue); must be the cache/stuck-SKU merge. */
   apply: (snapshot: T) => Promise<void>;
+  /**
+   * Called under the lock after the guards pass and before the bulk cache
+   * write. The UI paints the validated snapshot immediately; the cache write
+   * continues in the background without holding the first paint.
+   */
+  onValidated?: (snapshot: T) => void;
   /** Catalogue-only apply that preserves every current stock value. */
   applyCatalogueOnly: (snapshot: T) => Promise<void>;
   maxAttempts?: number;
@@ -74,6 +80,7 @@ export async function runPosSnapshotCycle<T>(
       if ((await getFlushGeneration()) !== generationBefore) return 'REFETCH';
       if ((await getLocalSaleSeq()) !== seqBefore) return 'STOCK_STALE';
       if (await hasBlockingCheckoutIntents()) return 'STOCK_STALE';
+      options.onValidated?.(loaded);
       await options.apply(loaded);
       seqAtApply = await getLocalSaleSeq();
       return 'APPLIED';

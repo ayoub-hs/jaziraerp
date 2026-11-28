@@ -113,6 +113,9 @@ interface PosSnapshotPayload {
  * in `runPosSnapshotCycle` revalidates generations before writing.
  */
 async function fetchPosSnapshot(): Promise<PosSnapshotPayload> {
+  if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+    performance.mark('pos-snapshot-fetch-start');
+  }
   // One authenticated bootstrap replaces the two full catalogue pulls. If
   // the server predates the endpoint, fall back to the legacy pair.
   const bootstrapRes = await fetch('/api/pos/bootstrap').catch(() => null);
@@ -151,6 +154,9 @@ async function fetchPosSnapshot(): Promise<PosSnapshotPayload> {
     throw new Error('SERVER_OUTDATED');
   }
 
+  if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+    performance.mark('pos-snapshot-fetch-end');
+  }
   return {
     products: rawModels,
     groups,
@@ -325,6 +331,9 @@ export function usePosData(): PosDataState {
   }, []);
 
   const loadCached = useCallback(async (preserveError: boolean): Promise<boolean> => {
+    if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+      performance.mark('pos-cache-read-start');
+    }
     const [skus, cachedCustomers, cachedTax] = await Promise.all([
       syncManager.getCachedCatalog(),
       syncManager.getCachedCustomers(),
@@ -334,7 +343,17 @@ export function usePosData(): PosDataState {
     if (cachedTax) setTaxCatalog(cachedTax);
     if (cachedCustomers.length > 0) setCustomers(cachedCustomers);
     if (skus.length > 0) {
-      setGroups(groupCachedSkus(skus));
+      if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+        performance.mark('pos-cache-read');
+      }
+      const cachedGroups = groupCachedSkus(skus);
+      if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+        performance.mark('pos-cache-grouped');
+      }
+      setGroups(cachedGroups);
+      if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+        performance.mark('pos-cache-ready');
+      }
       hasPainted.current = true;
       setOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
       setError(null);
@@ -373,6 +392,17 @@ export function usePosData(): PosDataState {
 
       const cycle = await runPosSnapshotCycle<PosSnapshotPayload>({
         load: fetchPosSnapshot,
+        onValidated: snapshot => {
+          // Release the first paint before the 5k bulk cache write. The guards
+          // already passed under the same lock.
+          if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+            performance.mark('pos-snapshot-validated');
+          }
+          setGroups(snapshot.groups);
+          if (snapshot.customers !== null) setCustomers(snapshot.customers);
+          setLoading(false);
+          hasPainted.current = true;
+        },
         apply: snapshot => syncManager.cacheCatalog(snapshot.products, snapshot.customers ?? undefined),
         applyCatalogueOnly: snapshot => syncManager.applyCatalogueOnly(snapshot.products),
         maxAttempts: 2,

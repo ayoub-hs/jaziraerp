@@ -18,6 +18,7 @@
     "ops:migrate-fiscal-origin": "tsx scripts/ops-migrate-fiscal-origin.ts",
     "test:e2e": "playwright test",
     "test:scale": "tsx scripts/verify-scale.ts",
+    "test:5k:measure": "tsx scripts/measure-pos-5k.ts",
     "test:cypress": "cypress run",
     "test:invariants": "NODE_ENV=test tsx tests/invariants.ts"
   },

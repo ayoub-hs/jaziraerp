@@ -311,20 +311,17 @@ describe('SyncManager outbox', () => {
     ] as any);
     const skuBulkPut = vi.spyOn(clientDb.skus, 'bulkPut').mockResolvedValue(undefined as any);
     const skuBulkDelete = vi.spyOn(clientDb.skus, 'bulkDelete').mockResolvedValue(undefined as any);
-    vi.spyOn(clientDb.skus, 'toArray').mockResolvedValue([
-      { id: 'sku-stuck' },
-      { id: 'sku-free' },
-      { id: 'sku-removed' }
-    ] as any);
+    vi.spyOn(clientDb.skus, 'toCollection').mockReturnValue({
+      primaryKeys: async () => ['sku-stuck', 'sku-free', 'sku-removed']
+    } as any);
     vi.spyOn(clientDb.customers, 'bulkGet').mockResolvedValue([
       { id: 'cust-1', wallet_balance: 2, total_debt: 3 },
       { id: 'cust-2', wallet_balance: 1, total_debt: 1 }
     ] as any);
     const customerBulkPut = vi.spyOn(clientDb.customers, 'bulkPut').mockResolvedValue(undefined as any);
-    vi.spyOn(clientDb.customers, 'toArray').mockResolvedValue([
-      { id: 'cust-1' },
-      { id: 'cust-2' }
-    ] as any);
+    vi.spyOn(clientDb.customers, 'toCollection').mockReturnValue({
+      primaryKeys: async () => ['cust-1', 'cust-2']
+    } as any);
     vi.spyOn(clientDb.customers, 'bulkDelete').mockResolvedValue(undefined as any);
 
     await syncMgr.cacheCatalog([{
@@ -372,7 +369,9 @@ describe('SyncManager outbox', () => {
       { id: 'sku-timeout', stock_quantity: 3, stock_invoice_quantity: 0, stock_libre_quantity: 3 }
     ] as any);
     const skuBulkPut = vi.spyOn(clientDb.skus, 'bulkPut').mockResolvedValue(undefined as any);
-    vi.spyOn(clientDb.skus, 'toArray').mockResolvedValue([{ id: 'sku-timeout' }] as any);
+    vi.spyOn(clientDb.skus, 'toCollection').mockReturnValue({
+      primaryKeys: async () => ['sku-timeout']
+    } as any);
     vi.spyOn(clientDb.skus, 'bulkDelete').mockResolvedValue(undefined as any);
 
     await syncMgr.cacheCatalog([{
@@ -709,7 +708,7 @@ describe('SyncManager outbox', () => {
     vi.spyOn(clientDb.skus, 'bulkGet').mockResolvedValue([] as any);
     const bulkPut = vi.spyOn(clientDb.skus, 'bulkPut').mockResolvedValue(undefined as any);
     const put = vi.spyOn(clientDb.skus, 'put').mockResolvedValue('x' as any);
-    vi.spyOn(clientDb.skus, 'toArray').mockResolvedValue([] as any);
+    vi.spyOn(clientDb.skus, 'toCollection').mockReturnValue({ primaryKeys: async () => [] } as any);
     vi.spyOn(clientDb.skus, 'bulkDelete').mockResolvedValue(undefined as any);
 
     const models = [{

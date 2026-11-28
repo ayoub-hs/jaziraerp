@@ -213,7 +213,24 @@ export const PosApp: React.FC = () => {
   );
   const remainingGroups = Math.max(0, filteredGroups.length - visibleGroups.length);
   const categories = useMemo(() => categoriesOf(data.groups), [data.groups]);
-  const posSearchIndex = useMemo(() => buildPosSearchIndex(data.groups), [data.groups]);
+  const firstCardMarkedRef = useRef(false);
+  useEffect(() => {
+    if (firstCardMarkedRef.current || visibleGroups.length === 0) return;
+    firstCardMarkedRef.current = true;
+    if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+      performance.mark('pos-first-card');
+    }
+  }, [visibleGroups.length]);
+  const posSearchIndexRef = useRef<ReturnType<typeof buildPosSearchIndex> | null>(null);
+  const getPosSearchIndex = useCallback(() => {
+    if (!posSearchIndexRef.current) {
+      posSearchIndexRef.current = buildPosSearchIndex(data.groups);
+    }
+    return posSearchIndexRef.current;
+  }, [data.groups]);
+  useEffect(() => {
+    posSearchIndexRef.current = null;
+  }, [data.groups]);
   const deliveryLine = cart.find(isDeliveryLine);
   const deliveryActive = Boolean(deliveryLine);
   const exportVatError = isExport && totals.taxBreakdown.some(
@@ -459,8 +476,9 @@ export const PosApp: React.FC = () => {
 
   const handleBarcode = useCallback((code: string) => {
     const normalized = normalizePosCode(code);
-    const match = posSearchIndex.byBarcode.get(normalized)
-      || posSearchIndex.bySkuCode.get(normalized)
+    const searchIndex = getPosSearchIndex();
+    const match = searchIndex.byBarcode.get(normalized)
+      || searchIndex.bySkuCode.get(normalized)
       || findBarcodeMatch(data.groups, code);
     if (!match) {
       flashError(`Code-barres introuvable : ${code}`);
@@ -468,7 +486,7 @@ export const PosApp: React.FC = () => {
     }
     addSku(match.sku, match.uom);
     setNotice(`Ajouté : ${match.sku.name}${match.uom.factor_to_base !== 1 ? ` (${match.uom.uom})` : ''}`);
-  }, [data.groups, posSearchIndex, addSku]);
+  }, [addSku, getPosSearchIndex]);
 
   usePosScanner({
     onScan: handleBarcode,
@@ -480,8 +498,9 @@ export const PosApp: React.FC = () => {
     const term = search.trim();
     if (!term) return;
     const normalizedTerm = normalizePosCode(term);
-    const exact = posSearchIndex.byBarcode.get(normalizedTerm)
-      || posSearchIndex.bySkuCode.get(normalizedTerm)
+    const searchIndex = getPosSearchIndex();
+    const exact = searchIndex.byBarcode.get(normalizedTerm)
+      || searchIndex.bySkuCode.get(normalizedTerm)
       || findBarcodeMatch(data.groups, term);
     if (exact) {
       event.preventDefault();

@@ -210,7 +210,8 @@ export function collectStuckReferences(
   return { skuIds, customerIds };
 }
 
-export class SyncManager {  private state: SyncState = 'ONLINE_SYNCED';
+export class SyncManager {
+  private state: SyncState = 'ONLINE_SYNCED';
   private listeners: Array<(state: SyncState, pendingCount: number, reviewCount: number) => void> = [];
   private isFlushing = false;
   private flushPromise: Promise<{ processed: number }> | null = null;
@@ -367,61 +368,74 @@ export class SyncManager {  private state: SyncState = 'ONLINE_SYNCED';
       return;
     }
 
-    await this.runLocalTransaction(async () => {
-      const queueItems = await clientDb.pending_sync_queue.toArray();
-      const intents = await clientDb.checkout_intent.toArray();
-      const stuck = collectStuckReferences(queueItems, intents);
+    const perf = typeof performance !== 'undefined' ? performance : null;
+    perf?.mark?.('pos-cache-write-start');
+    try {
+      await this.runLocalTransaction(async () => {
+        const queueItems = await clientDb.pending_sync_queue.toArray();
+        const intents = await clientDb.checkout_intent.toArray();
+        const stuck = collectStuckReferences(queueItems, intents);
 
-      const existing = await clientDb.skus.bulkGet(rows.map(row => row.id));
-      const existingById = new Map(
-        existing.filter((row): row is LocalSku => Boolean(row)).map(row => [row.id, row])
-      );
-      const merged = rows.map(row => {
-        const local = existingById.get(row.id);
-        if (local && stuck.skuIds.has(row.id)) {
-          return {
-            ...row,
-            stock_quantity: Number(local.stock_quantity) || 0,
-            stock_invoice_quantity: Number(local.stock_invoice_quantity ?? local.stock_quantity) || 0,
-            stock_libre_quantity: Number(local.stock_libre_quantity) || 0
-          };
-        }
-        return row;
-      });
-      await clientDb.skus.bulkPut(merged);
-
-      const nextIds = new Set(rows.map(row => row.id));
-      const removed = (await clientDb.skus.toArray())
-        .filter(row => !nextIds.has(row.id) && !stuck.skuIds.has(row.id))
-        .map(row => row.id);
-      if (removed.length > 0) await clientDb.skus.bulkDelete(removed);
-
-      if (Array.isArray(customers)) {
-        const existingCustomers = await clientDb.customers.bulkGet(customers.map(customer => customer.id));
-        const existingCustomersById = new Map(
-          existingCustomers.filter((row): row is LocalCustomer => Boolean(row)).map(row => [row.id, row])
+        const existing = stuck.skuIds.size > 0
+          ? await clientDb.skus.bulkGet([...stuck.skuIds])
+          : [];
+        const existingById = new Map(
+          existing.filter((row): row is LocalSku => Boolean(row)).map(row => [row.id, row])
         );
-        const mergedCustomers = customers.map(customer => {
-          const local = existingCustomersById.get(customer.id);
-          const keepLocal = local && stuck.customerIds.has(customer.id);
-          return {
-            ...customer,
-            wallet_balance: keepLocal ? Number(local!.wallet_balance) || 0 : Number(customer.wallet_balance) || 0,
-            total_debt: keepLocal ? Number(local!.total_debt) || 0 : Number(customer.total_debt) || 0
-          };
+        const merged = rows.map(row => {
+          const local = existingById.get(row.id);
+          if (local && stuck.skuIds.has(row.id)) {
+            return {
+              ...row,
+              stock_quantity: Number(local.stock_quantity) || 0,
+              stock_invoice_quantity: Number(local.stock_invoice_quantity ?? local.stock_quantity) || 0,
+              stock_libre_quantity: Number(local.stock_libre_quantity) || 0
+            };
+          }
+          return row;
         });
-        await clientDb.customers.bulkPut(mergedCustomers);
+        await clientDb.skus.bulkPut(merged);
 
-        const nextCustomerIds = new Set(customers.map(customer => customer.id));
-        const removedCustomers = (await clientDb.customers.toArray())
-          .filter(customer => !nextCustomerIds.has(customer.id) && !stuck.customerIds.has(customer.id))
-          .map(customer => customer.id);
-        if (removedCustomers.length > 0) await clientDb.customers.bulkDelete(removedCustomers);
+        const nextIds = new Set(rows.map(row => row.id));
+        const removed = (await clientDb.skus.toCollection().primaryKeys())
+          .map(id => String(id))
+          .filter(id => !nextIds.has(id) && !stuck.skuIds.has(id));
+        if (removed.length > 0) await clientDb.skus.bulkDelete(removed);
+
+        if (Array.isArray(customers)) {
+          const existingCustomers = await clientDb.customers.bulkGet(customers.map(customer => customer.id));
+          const existingCustomersById = new Map(
+            existingCustomers.filter((row): row is LocalCustomer => Boolean(row)).map(row => [row.id, row])
+          );
+          const mergedCustomers = customers.map(customer => {
+            const local = existingCustomersById.get(customer.id);
+            const keepLocal = local && stuck.customerIds.has(customer.id);
+            return {
+              ...customer,
+              wallet_balance: keepLocal ? Number(local!.wallet_balance) || 0 : Number(customer.wallet_balance) || 0,
+              total_debt: keepLocal ? Number(local!.total_debt) || 0 : Number(customer.total_debt) || 0
+            };
+          });
+          await clientDb.customers.bulkPut(mergedCustomers);
+
+          const nextCustomerIds = new Set(customers.map(customer => customer.id));
+          const removedCustomers = (await clientDb.customers.toCollection().primaryKeys())
+            .map(id => String(id))
+            .filter(id => !nextCustomerIds.has(id) && !stuck.customerIds.has(id));
+          if (removedCustomers.length > 0) await clientDb.customers.bulkDelete(removedCustomers);
+        }
+
+        await bumpSyncMetaNumber('catalog_rev');
+        await bumpSyncMetaNumber('stock_rev');
+      });
+    } finally {
+      perf?.mark?.('pos-cache-write-end');
+      try {
+        perf?.measure?.('pos-cache-write', 'pos-cache-write-start', 'pos-cache-write-end');
+      } catch {
+        // Measurement marks are diagnostic only.
       }
-
-      await bumpSyncMetaNumber('catalog_rev');
-      await bumpSyncMetaNumber('stock_rev');
-    });
+    }
     broadcastCatalogueApplied();
   }
 
