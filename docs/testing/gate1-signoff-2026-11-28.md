@@ -1,16 +1,12 @@
 # Gate 1 sign-off — 2026-11-28
 
-> **WITHDRAWN — NOT APPROVED.** The recorded approval was a mistaken UI click
-> by the owner. Gate 1 is **not** signed off. Treat this document as the
-> prepared decision record, not as an approval. The two waivers below still
-> require an explicit written owner decision.
-
-Status: **WITHDRAWN — pending owner decision**
+Status: **APPROVED WITH TWO OWNER WAIVERS**
 
 - Branch: `inventory-v2`
 - Gate 1 code state: `dfa8fc9` (last functional/test change; docs-only commits may follow)
 - Plan: `/home/admin/.opencode/plan/jazira-frontend-remediation.md`
 - Live database: not opened, migrated or reseeded during Gate 1 verification.
+- Approval: explicit owner decision on 2026-11-28 (the earlier mistaken click was withdrawn in `6c386f9`).
 
 ## Evidence
 
@@ -31,7 +27,7 @@ Status: **WITHDRAWN — pending owner decision**
 
 ## Waiver 1 — raw POS bootstrap budget
 
-**Owner decision: PENDING — proposed waiver, not accepted.**
+**Owner decision: ACCEPTED on 2026-11-28.**
 
 Measured with `npm run test:scale` on a throwaway 5,000-SKU / 20,000-sale database:
 
@@ -44,7 +40,7 @@ Risk: slower first sync on low-bandwidth links and a larger transient memory/DOM
 
 ## Waiver 2 — FE-018 deferred to Gate 2
 
-**Owner decision: PENDING — proposed deferral, not accepted.**
+**Owner decision: ACCEPTED on 2026-11-28 — deferred to Gate 2.**
 
 FE-018 (deferred-invoice cancel UI and fiscal document completion) is WP6c, which the plan assigns to Gate 2. It is not claimed as closed.
 
@@ -52,9 +48,24 @@ A partial WP6c start is preserved only in the local Git stash `wp6c-wip-gate2-un
 
 Risk: the deferred-invoice cancellation path remains without its dedicated UI until WP6c. Existing server cancellation, period guards, avoir blocking and audit remain in place.
 
+## Gate 2 authorisation
+
+**Owner decision: WP6c and WP12 are authorised to start on 2026-11-28.**
+This authorises implementation work only. The Gate 2 criteria still apply:
+accountant sign-off on the D4/D5 matrix, hardware-matrix verification, and the
+Arabic/RTL decision. Do not change a legal or fiscal rule, print-time numbering
+or a compliance claim without that sign-off.
+
+## Process and dependency decisions
+
+- **WP11 commit split accepted.** WP11 was delivered as `3c5195d` +
+  `2cdaedd`; the first slice was incomplete and history was not rewritten.
+- **`@axe-core/playwright` accepted as a dev-only dependency.** It is used by
+  the Gate 1 axe checks and is not part of the runtime bundle.
+
 ## Gate 1 result
 
-Gate 1 is **not** signed off. The two waivers above remain open. The branch
-remains stopped here. WP6c and WP12 are not authorised by this document.
+Gate 1 is signed off for the pilot scope with the two waivers above. Work may
+proceed to Gate 2 (WP6c/WP12) under the constraints in this document.
 
 No legal, fiscal, numbering or compliance policy was changed. No legal-compliance claim is made.
