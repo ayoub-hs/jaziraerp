@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import { BackofficeApp } from './BackofficeApp.js';
+import { capabilitiesForAdmin } from '../../services/capabilities.js';
+
+function response(body: any): Response {
+  return { ok: true, status: 200, json: async () => body } as Response;
+}
+
+function setAdminSession() {
+  localStorage.clear();
+  localStorage.setItem('aljazira_admin_token', 'test-token');
+  localStorage.setItem('aljazira_admin_session', JSON.stringify({
+    role: 'ADMIN',
+    cashier_id: null,
+    name: 'Admin Test',
+    expires_at: new Date(Date.now() + 60_000).toISOString()
+  }));
+}
+
+function installFetch() {
+  const calls: string[] = [];
+  const spy = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.includes('/api/auth/me')) return response({ capabilities: capabilitiesForAdmin(true) });
+    if (url.includes('/api/customers')) return response([]);
+    if (url.includes('/api/containers')) return response([]);
+    if (url.includes('/api/register/active')) return response({ active_session: null });
+    if (url.includes('/api/settings/shop')) return response({ shop_name: 'Test Shop' });
+    if (url.includes('/api/register/counters')) return response([]);
+    if (url.includes('/api/sales')) return response({ rows: [], has_more: false });
+    if (url.includes('/api/orders')) return response([]);
+    if (url.includes('/api/suppliers')) return response([]);
+    return response({});
+  });
+  vi.stubGlobal('fetch', spy);
+  return calls;
+}
+
+describe('BackofficeApp lazy catalogue', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    setAdminSession();
+  });
+
+  it('mounts the sales tab without requesting the 10k catalogue', async () => {
+    window.history.pushState({}, '', '/backoffice/sales');
+    const calls = installFetch();
+    render(<BackofficeApp />);
+    await waitFor(() => expect(screen.queryByText('Chargement du back-office…')).toBeNull());
+    expect(calls.some(url => url.includes('/api/catalog-v2/products'))).toBe(false);
+    expect(calls.some(url => url.includes('limit=10000'))).toBe(false);
+    expect(calls.some(url => url.includes('/api/customers'))).toBe(true);
+  });
+
+  it('mounts settings without requesting the 10k catalogue', async () => {
+    window.history.pushState({}, '', '/backoffice/settings');
+    const calls = installFetch();
+    render(<BackofficeApp />);
+    await waitFor(() => expect(screen.queryByText('Chargement du back-office…')).toBeNull());
+    expect(calls.some(url => url.includes('/api/catalog-v2/products'))).toBe(false);
+    expect(calls.some(url => url.includes('limit=10000'))).toBe(false);
+  });
+});

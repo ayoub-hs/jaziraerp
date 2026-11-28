@@ -3,32 +3,12 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { OrdersTab } from './OrdersTab';
-import type { ClientOrder, SkuCatalogItem, DeliveryZone, Customer } from '../../types';
+import type { ClientOrder, DeliveryZone, Customer } from '../../types';
 
 describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
-
-  const mockSkus: SkuCatalogItem[] = [
-    {
-      id: 'prod-1',
-      product_model_id: 'model-1',
-      product_name: 'Eau de Javel 5L',
-      code: 'SKU-JAVEL-5L',
-      variant_label: '5L',
-      base_uom: 'L',
-      stock_quantity: 100,
-      min_stock: 10,
-      cost_reference: 2.0,
-      retail_price: 4.0,
-      wholesale_price: 3.0,
-      is_sellable: 1,
-      track_stock: 1,
-      item_type: 'SIMPLE',
-      active: 1
-    }
-  ];
 
   const mockZones: DeliveryZone[] = [
     {
@@ -115,6 +95,39 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
     }
   ];
 
+  const searchModel = [{
+    id: 'model-1',
+    name: 'Eau de Javel 5L',
+    item_type: 'SIMPLE',
+    stock_role: 'GOODS',
+    active: 1,
+    skus: [{
+      id: 'prod-1',
+      code: 'SKU-JAVEL-5L',
+      name: 'Eau de Javel 5L',
+      variant_label: '5L',
+      base_uom: 'L',
+      stock_quantity: 100,
+      min_stock: 10,
+      cost_reference: 2,
+      retail_price: 4,
+      wholesale_price: 3,
+      is_sellable: 1,
+      track_stock: 1,
+      active: 1,
+      purchase_tax_profile_id: null,
+      uoms: [],
+      barcodes: []
+    }]
+  }];
+
+  async function pickOrderSku(index = 0) {
+    const input = screen.getByLabelText(`Article de la commande ${index + 1}`);
+    fireEvent.focus(input);
+    const option = await screen.findByRole('option', { name: /Eau de Javel 5L/i });
+    fireEvent.click(option);
+  }
+
   it('renders orders list, status filters, and pending badge', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation((url: any) => {
       if (String(url).includes('/api/orders')) {
@@ -134,7 +147,6 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
 
     render(
       <OrdersTab
-        skus={mockSkus}
         customers={mockCustomers}
         containerTypes={[]}
       />
@@ -192,12 +204,20 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
           json: async () => mockZones
         } as any);
       }
+      if (u.includes('/api/catalog-v2/products')) {
+        return Promise.resolve({ ok: true, json: async () => searchModel } as any);
+      }
+      if (u.includes('/api/catalog-v2/skus/')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ ...searchModel[0].skus[0], product_id: 'model-1', product_name: 'Eau de Javel 5L' })
+        } as any);
+      }
       return Promise.reject(new Error(`Unhandled URL: ${url}`));
     });
 
     render(
       <OrdersTab
-        skus={mockSkus}
         customers={mockCustomers}
         containerTypes={[]}
       />
@@ -215,8 +235,8 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
     // Choose zone
     fireEvent.change(screen.getByLabelText(/zone de livraison/i), { target: { value: 'zone-1' } });
 
-    // Add item
-    fireEvent.click(screen.getByRole('button', { name: /ajouter un article/i }));
+    // The modal opens with one empty line; choose its SKU.
+    await pickOrderSku(0);
 
     // First submit: fails with 500
     const submitBtn = screen.getByRole('button', { name: /créer la commande/i });
@@ -267,7 +287,6 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
 
     render(
       <OrdersTab
-        skus={mockSkus}
         customers={mockCustomers}
         containerTypes={[]}
       />
@@ -329,7 +348,6 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
 
     render(
       <OrdersTab
-        skus={mockSkus}
         customers={mockCustomers}
         containerTypes={[]}
       />
@@ -388,12 +406,20 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
           json: async () => mockZones
         } as any);
       }
+      if (u.includes('/api/catalog-v2/products')) {
+        return Promise.resolve({ ok: true, json: async () => searchModel } as any);
+      }
+      if (u.includes('/api/catalog-v2/skus/')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ ...searchModel[0].skus[0], product_id: 'model-1', product_name: 'Eau de Javel 5L' })
+        } as any);
+      }
       return Promise.reject(new Error(`Unhandled URL: ${url}`));
     });
 
     render(
       <OrdersTab
-        skus={mockSkus}
         customers={mockCustomers}
         containerTypes={[]}
       />
@@ -453,6 +479,7 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
       expect(screen.getByRole('button', { name: /créer la commande/i })).toBeDefined();
     });
 
+    await pickOrderSku(0);
     fireEvent.click(screen.getByRole('button', { name: /créer la commande/i }));
 
     await waitFor(() => {
@@ -501,7 +528,6 @@ describe('OrdersTab — Orders Management (Phase 1a Step 5c)', () => {
 
     render(
       <OrdersTab
-        skus={mockSkus}
         customers={mockCustomers}
         containerTypes={[]}
         canManagePortalToken={true}

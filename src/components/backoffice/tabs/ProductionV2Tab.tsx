@@ -1,15 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Factory, Package, Plus, Trash2 } from 'lucide-react';
-
-interface SkuOption {
-  id: string;
-  code: string;
-  name: string;
-  variant_label?: string | null;
-  base_uom: string;
-  stock_quantity?: number;
-  stock_role?: string | null;
-}
+import { SkuSearchSelect } from '../SkuSearchSelect.js';
 
 interface Bom {
   id: string;
@@ -43,7 +34,6 @@ interface LineForm {
 }
 
 export const ProductionV2Tab: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => {
-  const [skus, setSkus] = useState<SkuOption[]>([]);
   const [boms, setBoms] = useState<Bom[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -57,27 +47,10 @@ export const ProductionV2Tab: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => 
   const loadAll = useCallback(async () => {
     setError(null);
     try {
-      const [catalogueRes, bomsRes, batchesRes] = await Promise.all([
-        fetch('/api/catalog-v2/products?active=all&limit=10000'),
+      const [bomsRes, batchesRes] = await Promise.all([
         fetch('/api/production/boms'),
         fetch('/api/production/batches')
       ]);
-      const catalogue = await catalogueRes.json().catch(() => []);
-      const flat: SkuOption[] = [];
-      for (const model of Array.isArray(catalogue) ? catalogue : []) {
-        for (const sku of model.skus || []) {
-          flat.push({
-            id: sku.id,
-            code: sku.code,
-            name: model.name,
-            variant_label: sku.variant_label,
-            base_uom: sku.base_uom,
-            stock_quantity: sku.stock_quantity,
-            stock_role: model.stock_role
-          });
-        }
-      }
-      setSkus(flat);
       setBoms(bomsRes.ok ? await bomsRes.json() : []);
       setBatches(batchesRes.ok ? await batchesRes.json() : []);
     } catch (err: any) {
@@ -88,8 +61,6 @@ export const ProductionV2Tab: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => 
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
-
-  const componentSkus = skus.filter(sku => sku.id !== outputSkuId);
 
   const createBom = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -181,12 +152,13 @@ export const ProductionV2Tab: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => 
           </h2>
           <label className="block space-y-1">
             <span className="font-bold">SKU de sortie</span>
-            <select value={outputSkuId} onChange={e => setOutputSkuId(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60">
-              <option value="">— Sélectionner —</option>
-              {skus.filter(sku => sku.stock_role !== 'RAW_MATERIAL').map(sku => (
-                <option key={sku.id} value={sku.id}>{sku.name}{sku.variant_label ? ` · ${sku.variant_label}` : ''} ({sku.code})</option>
-              ))}
-            </select>
+            <SkuSearchSelect
+              value={outputSkuId}
+              ariaLabel="SKU de sortie"
+              placeholder="Rechercher le SKU de sortie…"
+              onChange={sku => setOutputSkuId(sku?.id || '')}
+              filter={sku => sku.stock_role !== 'RAW_MATERIAL'}
+            />
           </label>
           <label className="block space-y-1">
             <span className="font-bold">Quantité produite par nomenclature</span>
@@ -196,16 +168,14 @@ export const ProductionV2Tab: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => 
             <span className="font-bold">Composants</span>
             {lines.map((line, index) => (
               <div key={index} className="flex gap-2">
-                <select
+                <SkuSearchSelect
                   value={line.component_sku_id}
-                  onChange={e => setLines(prev => prev.map((item, i) => i === index ? { ...item, component_sku_id: e.target.value } : item))}
-                  className="flex-1 px-2 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60"
-                >
-                  <option value="">— Composant —</option>
-                  {componentSkus.map(sku => (
-                    <option key={sku.id} value={sku.id}>{sku.name}{sku.variant_label ? ` · ${sku.variant_label}` : ''} ({sku.stock_quantity ?? 0} {sku.base_uom})</option>
-                  ))}
-                </select>
+                  ariaLabel={`Composant ${index + 1}`}
+                  placeholder="Rechercher un composant…"
+                  className="flex-1"
+                  onChange={sku => setLines(prev => prev.map((item, i) => i === index ? { ...item, component_sku_id: sku?.id || '' } : item))}
+                  filter={sku => sku.id !== outputSkuId}
+                />
                 <input
                   value={line.qty_base}
                   onChange={e => setLines(prev => prev.map((item, i) => i === index ? { ...item, qty_base: e.target.value } : item))}

@@ -105,6 +105,32 @@ describe('CreatePurchaseModal purchase tax', () => {
           json: async () => ({ default_purchase_tax_profile_id: 'pp1' })
         };
       }
+      if (url.includes('/api/catalog-v2/products')) {
+        return {
+          ok: true,
+          json: async () => [{
+            id: 'model-p1',
+            name: 'Produit Test',
+            item_type: 'SIMPLE',
+            stock_role: 'GOODS',
+            active: 1,
+            skus: [{ ...product, active: 1, purchase_tax_profile_id: null, uoms: [], barcodes: [] }]
+          }]
+        };
+      }
+      if (url.includes('/api/catalog-v2/skus/')) {
+        return {
+          ok: true,
+          json: async () => ({
+            ...product,
+            product_id: 'model-p1',
+            product_name: 'Produit Test',
+            active: 1,
+            uoms: [],
+            barcodes: []
+          })
+        };
+      }
       if (url === '/api/purchases' && options?.method === 'POST') {
         return {
           ok: true,
@@ -137,7 +163,6 @@ describe('CreatePurchaseModal purchase tax', () => {
         onClose={vi.fn()}
         onSuccess={vi.fn()}
         suppliers={[supplier]}
-        skus={[product]}
         initialSupplierId="s1"
       />
     );
@@ -146,17 +171,12 @@ describe('CreatePurchaseModal purchase tax', () => {
       expect(screen.getAllByRole('option', { name: /Achats 19%/i }).length).toBeGreaterThan(0);
     });
 
-    await waitFor(() => {
-      expect(screen.getByRole('option', { name: /Produit Test/i })).toBeTruthy();
-    });
-    fireEvent.change(screen.getAllByRole('combobox')[1], {
-      target: { value: 'p1' }
-    });
+    const productInput = screen.getByLabelText('Article de la ligne 1');
+    fireEvent.focus(productInput);
+    const productOption = await screen.findByRole('option', { name: /Produit Test/i });
+    fireEvent.click(productOption);
 
-    const row = container.querySelector('tbody tr');
-    expect(row).toBeTruthy();
-    const inputs = row!.querySelectorAll('input');
-    fireEvent.change(inputs[0], { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Quantité ligne 1'), { target: { value: '2' } });
 
     await waitFor(() => {
       expect(screen.getAllByText('23.800').length).toBeGreaterThan(0);
@@ -196,20 +216,17 @@ describe('CreatePurchaseModal purchase tax', () => {
         onClose={vi.fn()}
         onSuccess={vi.fn()}
         suppliers={[supplier]}
-        skus={[product]}
         initialSupplierId="s1"
       />
     );
 
-    await waitFor(() => {
-      expect(screen.getAllByRole('option', { name: /Produit Test/i }).length).toBeGreaterThan(0);
-    });
+    const productInput = screen.getByLabelText('Article de la ligne 1');
+    fireEvent.focus(productInput);
+    const productOption = await screen.findByRole('option', { name: /Produit Test/i });
+    fireEvent.click(productOption);
     fireEvent.click(screen.getByRole('button', { name: 'Achat sans facture' }));
 
-    const row = container.querySelector('tbody tr');
-    expect(row).toBeTruthy();
-    const inputs = row!.querySelectorAll('input');
-    fireEvent.change(inputs[0], { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText('Quantité ligne 1'), { target: { value: '2' } });
 
     await waitFor(() => {
       expect(screen.getAllByText('20.000').length).toBeGreaterThan(0);
@@ -236,7 +253,6 @@ describe('CreatePurchaseModal purchase tax', () => {
         onClose={vi.fn()}
         onSuccess={vi.fn()}
         suppliers={[supplier]}
-        skus={[product]}
         initialSupplierId="s1"
       />
     );
@@ -245,16 +261,14 @@ describe('CreatePurchaseModal purchase tax', () => {
       expect(screen.getAllByRole('option', { name: /Achats 19%/i }).length).toBeGreaterThan(0);
     });
 
-    await waitFor(() => {
-      expect(screen.getByRole('option', { name: /Produit Test/i })).toBeTruthy();
-    });
-    fireEvent.change(screen.getAllByRole('combobox')[1], {
-      target: { value: 'p1' }
-    });
+    const productInput = screen.getByLabelText('Article de la ligne 1');
+    fireEvent.focus(productInput);
+    const productOption = await screen.findByRole('option', { name: /Produit Test/i });
+    fireEvent.click(productOption);
 
     const row = container.querySelector('tbody tr');
-    const inputs = row!.querySelectorAll('input');
-    fireEvent.change(inputs[0], { target: { value: '2' } });
+    expect(row).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Quantité ligne 1'), { target: { value: '2' } });
 
     const lineProfile = screen.getByLabelText(/Profil fiscal de la ligne/i);
     fireEvent.change(lineProfile, { target: { value: 'pp2' } });

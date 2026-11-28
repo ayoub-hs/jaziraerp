@@ -1,20 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, X } from 'lucide-react';
+import { SkuSearchSelect } from './SkuSearchSelect.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
-interface OpeningSku {
-  id: string;
-  product_name: string;
-  variant_label?: string | null;
-  base_uom: string;
-  reference_cost?: number;
-}
-
 interface OpeningStockModalProps {
   isOpen: boolean;
-  skus: OpeningSku[];
   onClose: () => void;
   onCreated?: () => void;
 }
@@ -40,7 +32,6 @@ function newLine(skuId = ''): OpeningLine {
 /** Optional one-time physical opening count, split stock facturé / stock libre. */
 export const OpeningStockModal: React.FC<OpeningStockModalProps> = ({
   isOpen,
-  skus,
   onClose,
   onCreated
 }) => {
@@ -57,13 +48,11 @@ export const OpeningStockModal: React.FC<OpeningStockModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setLines([newLine(skus[0]?.id || '')]);
+      setLines([newLine()]);
       setDate(new Date().toISOString().slice(0, 10));
       setError(null);
       setSubmitting(false);
     }
-    // Reset only when the modal opens; the parent rebuilds the skus array.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
@@ -133,16 +122,11 @@ export const OpeningStockModal: React.FC<OpeningStockModalProps> = ({
                   </button>
                 )}
               </div>
-              <select
+              <SkuSearchSelect
                 value={line.sku_id}
-                onChange={event => setLines(prev => prev.map(row => row.id === line.id ? { ...row, sku_id: event.target.value } : row))}
-                className="w-full min-h-[44px] px-2 rounded-lg bg-surface-container-low border border-surface-container-highest/60"
-              >
-                <option value="">-- Article --</option>
-                {skus.map(sku => (
-                  <option key={sku.id} value={sku.id}>{sku.product_name} {sku.variant_label ? `(${sku.variant_label})` : ''}</option>
-                ))}
-              </select>
+                ariaLabel={`Article de la ligne ${index + 1}`}
+                onChange={sku => setLines(prev => prev.map(row => row.id === line.id ? { ...row, sku_id: sku?.id || '' } : row))}
+              />
               <div className="grid grid-cols-3 gap-2">
                 <label>
                   <span className="text-[10px] text-on-surface-variant">Quantité</span>
@@ -176,7 +160,7 @@ export const OpeningStockModal: React.FC<OpeningStockModalProps> = ({
               </div>
             </div>
           ))}
-          <button type="button" onClick={() => setLines(prev => [...prev, newLine(skus[0]?.id || '')])} className="min-h-[44px] px-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold flex items-center gap-1.5">
+          <button type="button" onClick={() => setLines(prev => [...prev, newLine()])} className="min-h-[44px] px-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold flex items-center gap-1.5">
             <Plus className="w-4 h-4" /> Ajouter une ligne
           </button>
         </div>

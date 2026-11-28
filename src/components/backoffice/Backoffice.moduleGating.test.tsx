@@ -29,7 +29,6 @@ function setAdminSession() {
 function renderBackoffice() {
   return render(
     <Backoffice
-      skus={[]}
       customers={[]}
       containerTypes={[]}
       onRefreshData={vi.fn()}

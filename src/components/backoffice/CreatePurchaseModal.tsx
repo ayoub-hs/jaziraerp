@@ -22,6 +22,7 @@ import { computeLineTax } from '../../../shared/tax.js';
 import { roundMoney } from '../../utils/formatters.js';
 import { isModuleEnabled } from '../../services/modules.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
+import { SkuSearchSelect } from './SkuSearchSelect.js';
 
 export interface PurchaseLineItem {
   id: string;
@@ -30,6 +31,8 @@ export interface PurchaseLineItem {
   unit_cost: number;
   /** Explicit line override. Empty means item default, then the purchase profile. */
   tax_profile_id?: string | null;
+  /** Selected server-search row; keeps the SKU default tax profile without a full preload. */
+  sku?: SkuCatalogItem | null;
 }
 
 interface CreatePurchaseModalProps {
@@ -37,7 +40,6 @@ interface CreatePurchaseModalProps {
   onClose: () => void;
   onSuccess: () => void;
   suppliers: Supplier[];
-  skus: SkuCatalogItem[];
   initialSupplierId?: string | null;
 }
 
@@ -46,7 +48,6 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   onClose,
   onSuccess,
   suppliers,
-  skus,
   initialSupplierId
 }) => {
   const [supplierId, setSupplierId] = useState('');
@@ -131,19 +132,19 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       setTransferReference('');
       setTransferBank('BIAT');
 
-      // Default first row
-      const firstProduct = skus.length > 0 ? skus[0] : null;
+      // Picker rows start empty: the catalogue is searched, never preloaded.
       setItems([
         {
           id: Math.random().toString(),
-          item_id: firstProduct ? firstProduct.id : '',
+          item_id: '',
           quantity: 1,
-          unit_cost: firstProduct ? (firstProduct.cost_reference || 0) : 0,
-          tax_profile_id: ''
+          unit_cost: 0,
+          tax_profile_id: '',
+          sku: null
         }
       ]);
     }
-  }, [isOpen, initialSupplierId, suppliers, skus]);
+  }, [isOpen, initialSupplierId, suppliers]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -209,8 +210,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       const explicit = taxProfiles.find(profile => profile.id === item.tax_profile_id);
       if (explicit) return explicit;
     }
-    const master = skus.find(sku => sku.id === item.item_id);
-    const masterProfileId = master?.purchase_tax_profile_id;
+    const masterProfileId = item.sku?.purchase_tax_profile_id;
     if (masterProfileId) {
       const masterProfile = taxProfiles.find(profile => profile.id === masterProfileId);
       if (masterProfile) return masterProfile;
@@ -266,7 +266,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
       other,
       total: roundMoney(subtotal + tva + other)
     };
-  }, [items, purchaseDate, taxProfileId, taxProfiles, skus, hasInvoice]);
+  }, [items, purchaseDate, taxProfileId, taxProfiles, hasInvoice]);
 
   const totalAmount = purchaseTax.total;
 
@@ -331,15 +331,15 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   if (!isOpen) return null;
 
   const handleAddItem = () => {
-    const firstProduct = skus.length > 0 ? skus[0] : null;
     setItems(prev => [
       ...prev,
       {
         id: Math.random().toString(),
-        item_id: firstProduct ? firstProduct.id : '',
+        item_id: '',
         quantity: 1,
-        unit_cost: firstProduct ? (firstProduct.cost_reference || 0) : 0,
-        tax_profile_id: ''
+        unit_cost: 0,
+        tax_profile_id: '',
+        sku: null
       }
     ]);
   };
@@ -349,19 +349,18 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
     setItems(prev => prev.filter(item => item.id !== id));
   };
 
-  const handleItemSelect = (id: string, selectedItemId: string) => {
+  const handleItemSelect = (id: string, selectedSku: SkuCatalogItem | null) => {
     setItems(prev => prev.map(item => {
       if (item.id !== id) return item;
-      let defaultCost = item.unit_cost;
-      const found = skus.find(s => s.id === selectedItemId);
-      if (found && (found.cost_reference || 0) > 0) {
-        defaultCost = found.cost_reference || 0;
-      }
+      const defaultCost = selectedSku && (selectedSku.cost_reference || 0) > 0
+        ? (selectedSku.cost_reference || 0)
+        : item.unit_cost;
       return {
         ...item,
-        item_id: selectedItemId,
+        item_id: selectedSku?.id || '',
         unit_cost: defaultCost,
-        tax_profile_id: ''
+        tax_profile_id: '',
+        sku: selectedSku
       };
     }));
   };
@@ -740,18 +739,11 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                       return (
                         <tr key={item.id} className="hover:bg-surface-container-high/50 transition-colors">
                           <td className="p-2">
-                            <select
+                            <SkuSearchSelect
                               value={item.item_id}
-                              onChange={e => handleItemSelect(item.id, e.target.value)}
-                              className="w-full px-2 py-1.5 border border-surface-container-highest/60 rounded-lg text-xs font-medium text-on-surface bg-surface-container-high"
-                            >
-                              <option value="">-- Choisir un article --</option>
-                              {skus.map(p => (
-                                <option key={p.id} value={p.id}>
-                                  {p.product_name} {p.variant_label ? `(${p.variant_label})` : ''} — stock: {p.stock_quantity}
-                                </option>
-                              ))}
-                            </select>
+                              ariaLabel={`Article de la ligne ${itemIndex + 1}`}
+                              onChange={sku => handleItemSelect(item.id, sku)}
+                            />
                             <select
                               aria-label={`Profil fiscal de la ligne ${itemIndex + 1}`}
                               value={item.tax_profile_id || ''}
@@ -772,6 +764,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                               min={0.001}
                               step="any"
                               required
+                              aria-label={`Quantité ligne ${itemIndex + 1}`}
                               value={item.quantity}
                               onValueChange={n => handleQuantityChange(item.id, n)}
                               className="w-full px-2 py-1.5 border border-surface-container-highest/60 rounded-lg text-xs font-mono text-right bg-surface-container-high text-on-surface"
@@ -783,6 +776,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                               min={0}
                               step="0.001"
                               required
+                              aria-label={`Coût unitaire ligne ${itemIndex + 1}`}
                               value={item.unit_cost}
                               onValueChange={n => handleUnitCostChange(item.id, n)}
                               className="w-full px-2 py-1.5 border border-surface-container-highest/60 rounded-lg text-xs font-mono text-right bg-surface-container-high text-on-surface"

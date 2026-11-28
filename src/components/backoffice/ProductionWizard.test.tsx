@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { ProductionV2Tab } from './tabs/ProductionV2Tab.js';
 
 const catalogue = [
@@ -94,10 +94,18 @@ describe('Production v2 UI', () => {
     render(<ProductionV2Tab isAdmin />);
     await screen.findByText(/Nouvelle nomenclature/i);
 
-    const outputSelect = screen.getAllByRole('combobox')[0] as HTMLSelectElement;
-    fireEvent.change(outputSelect, { target: { value: 'sku-dish-15l' } });
-    const componentSelect = screen.getAllByRole('combobox')[1] as HTMLSelectElement;
-    fireEvent.change(componentSelect, { target: { value: 'sku-chem' } });
+    const outputInput = screen.getByRole('combobox', { name: 'SKU de sortie' });
+    fireEvent.focus(outputInput);
+    const outputList = await screen.findByRole('listbox', { name: 'SKU de sortie' });
+    fireEvent.click(await within(outputList).findByRole('option', { name: /Vaisselle Citron/i }));
+
+    const componentInput = screen.getByRole('combobox', { name: 'Composant 1' });
+    fireEvent.focus(componentInput);
+    const componentList = await screen.findByRole('listbox', { name: 'Composant 1' });
+    fireEvent.click(await within(componentList).findByRole('option', { name: /Tensioactif/i }));
+
+    expect((screen.getByRole('combobox', { name: 'SKU de sortie' }) as HTMLInputElement).value).toContain('Vaisselle Citron');
+    expect((screen.getByRole('combobox', { name: 'Composant 1' }) as HTMLInputElement).value).toContain('Tensioactif');
     fireEvent.click(screen.getByRole('button', { name: /Créer la nomenclature/i }));
 
     await waitFor(() => {

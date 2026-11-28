@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { ContainerType, Customer, RegisterSession, SkuCatalogItem } from '../../types/index.js';
-import { mapCatalogSkus } from '../../utils/catalogV2.js';
+import type { ContainerType, Customer, RegisterSession } from '../../types/index.js';
 import { setCachedShopInfo } from '../../services/shopInfo.js';
 import { fetchCapabilities, type Capabilities } from '../../services/capabilities.js';
 import { ReceiptPrintModal } from '../shared/ReceiptPrintModal.js';
@@ -12,7 +11,6 @@ const Backoffice = React.lazy(() =>
 );
 
 export const BackofficeApp: React.FC = () => {
-  const [skus, setSkus] = useState<SkuCatalogItem[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [containerTypes, setContainerTypes] = useState<ContainerType[]>([]);
   const [activeSession, setActiveSession] = useState<RegisterSession | null>(null);
@@ -35,14 +33,12 @@ export const BackofficeApp: React.FC = () => {
   const loadAllData = useCallback(async () => {
     setLoadError(null);
     try {
-      const [catalogueRes, customersRes, containersRes, sessionRes, shopRes] = await Promise.all([
-        fetch('/api/catalog-v2/products?active=all&limit=10000'),
+      const [customersRes, containersRes, sessionRes, shopRes] = await Promise.all([
         fetch('/api/customers'),
         fetch('/api/containers'),
         fetch('/api/register/active'),
         fetch('/api/settings/shop')
       ]);
-      if (catalogueRes.ok) setSkus(mapCatalogSkus(await catalogueRes.json()));
       if (customersRes.ok) setCustomers(await customersRes.json());
       if (containersRes.ok) setContainerTypes(await containersRes.json());
       if (sessionRes.ok) {
@@ -77,7 +73,6 @@ export const BackofficeApp: React.FC = () => {
       }
     >
       <Backoffice
-        skus={skus}
         customers={customers}
         containerTypes={containerTypes}
         activeSession={activeSession}

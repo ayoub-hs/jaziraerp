@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { X, Scale, AlertCircle } from 'lucide-react';
 import type { SkuCatalogItem } from '../../types/index.js';
+import { SkuSearchSelect } from './SkuSearchSelect.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
@@ -9,18 +10,17 @@ interface InventoryAdjustmentModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
-  skus: SkuCatalogItem[];
 }
 
 export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> = ({
   isOpen,
   onClose,
-  onSuccess,
-  skus
+  onSuccess
 }) => {
   useModalScanPause(isOpen);
 
   const [selectedItemId, setSelectedItemId] = useState('');
+  const [selectedSku, setSelectedSku] = useState<SkuCatalogItem | null>(null);
   const [quantityDelta, setQuantityDelta] = useState('-1');
   const [reason, setReason] = useState('');
   const [stockOrigin, setStockOrigin] = useState<'INVOICE' | 'NO_INVOICE'>('INVOICE');
@@ -33,22 +33,14 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
     return true;
   }, isOpen);
 
-  // Set default selected item
-  React.useEffect(() => {
-    if (skus.length > 0 && (!selectedItemId || !skus.some(p => p.id === selectedItemId))) {
-      setSelectedItemId(skus[0].id);
-    }
-  }, [skus, selectedItemId]);
-
   // Current item info & projected stock calculation
   const currentItemInfo = useMemo(() => {
-    const prod = skus.find(p => p.id === selectedItemId);
     return {
-      name: prod ? `${prod.product_name} (${prod.variant_label || 'Piece'})` : '',
-      unit: prod?.base_uom || 'pcs',
-      currentStock: prod?.stock_quantity ?? 0
+      name: selectedSku ? `${selectedSku.product_name} (${selectedSku.variant_label || 'Piece'})` : '',
+      unit: selectedSku?.base_uom || 'pcs',
+      currentStock: selectedSku?.stock_quantity ?? 0
     };
-  }, [selectedItemId, skus]);
+  }, [selectedSku]);
 
   const projectedStock = useMemo(() => {
     const delta = parseFloat(quantityDelta) || 0;
@@ -144,17 +136,19 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
 
           <div>
             <label className="block font-bold text-on-surface-variant mb-1">Sélectionner l'article *</label>
-            <select
+            <SkuSearchSelect
               value={selectedItemId}
-              onChange={e => setSelectedItemId(e.target.value)}
-              className="w-full font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
-            >
-              {skus.map(p => (
-                <option key={p.id} value={p.id} className="bg-surface-container text-on-surface">
-                  {p.product_name} ({p.variant_label || 'Piece'}) — Stock : {p.stock_quantity}
-                </option>
-              ))}
-            </select>
+              ariaLabel="Article à ajuster"
+              onChange={sku => {
+                setSelectedSku(sku);
+                setSelectedItemId(sku?.id || '');
+              }}
+            />
+            {selectedSku && (
+              <p className="mt-1 text-[10px] text-on-surface-variant">
+                {currentItemInfo.name} · stock actuel {currentItemInfo.currentStock} {currentItemInfo.unit}
+              </p>
+            )}
           </div>
 
           <div>

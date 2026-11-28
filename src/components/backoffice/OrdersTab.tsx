@@ -36,9 +36,9 @@ import { useRequestKey } from '../../hooks/useRequestKey.js';
 import { DateInput } from '../shared/DateInput.js';
 import { describeApiError, readApiError } from '../../utils/apiError.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
+import { SkuSearchSelect } from './SkuSearchSelect.js';
 
 interface OrdersTabProps {
-  skus: SkuCatalogItem[];
   customers: Customer[];
   containerTypes: ContainerType[];
   onConvertOrder?: (order: ClientOrder) => void;
@@ -52,7 +52,6 @@ interface OrdersTabProps {
 }
 
 export const OrdersTab: React.FC<OrdersTabProps> = ({
-  skus,
   customers,
   containerTypes,
   onConvertOrder,
@@ -96,7 +95,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState('');
   const [paymentPreference, setPaymentPreference] = useState('CASH');
   const [notes, setNotes] = useState('');
-  const [orderItems, setOrderItems] = useState<Array<{ sku_id: string; quantity: number }>>([]);
+  const [orderItems, setOrderItems] = useState<Array<{ sku_id: string; quantity: number; sku?: SkuCatalogItem | null }>>([]);
   const [containersReq, setContainersReq] = useState<Array<{ container_type_id: string; quantity: number }>>([]);
 
   // Modal: Cancel
@@ -220,7 +219,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
     setExpectedDeliveryDate('');
     setPaymentPreference('CASH');
     setNotes('');
-    setOrderItems(skus.length > 0 ? [{ sku_id: skus[0].id, quantity: 1 }] : []);
+    setOrderItems([{ sku_id: '', quantity: 1, sku: null }]);
     setContainersReq([]);
     setIsModalOpen(true);
     setError(null);
@@ -238,7 +237,7 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
     setExpectedDeliveryDate(order.expected_delivery_date || '');
     setPaymentPreference(order.payment_preference || 'CASH');
     setNotes(order.notes || '');
-    setOrderItems(order.items?.map(i => ({ sku_id: i.sku_id || '', quantity: i.ordered_quantity })) || []);
+    setOrderItems(order.items?.map(i => ({ sku_id: i.sku_id || '', quantity: i.ordered_quantity, sku: null })) || []);
     
     let parsedContainers: any[] = [];
     if (order.containers_requested) {
@@ -264,18 +263,25 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
   };
 
   const handleAddItem = () => {
-    if (skus.length === 0) return;
-    setOrderItems(prev => [...prev, { sku_id: skus[0].id, quantity: 1 }]);
+    setOrderItems(prev => [...prev, { sku_id: '', quantity: 1, sku: null }]);
   };
 
   const handleRemoveItem = (idx: number) => {
     setOrderItems(prev => prev.filter((_, i) => i !== idx));
   };
 
-  const handleItemChange = (idx: number, field: 'sku_id' | 'quantity', val: any) => {
+  const handleItemChange = (idx: number, field: 'quantity', val: any) => {
     setOrderItems(prev => {
       const copy = [...prev];
       copy[idx] = { ...copy[idx], [field]: val };
+      return copy;
+    });
+  };
+
+  const handleSkuSelect = (idx: number, sku: SkuCatalogItem | null) => {
+    setOrderItems(prev => {
+      const copy = [...prev];
+      copy[idx] = { ...copy[idx], sku_id: sku?.id || '', sku };
       return copy;
     });
   };
@@ -284,6 +290,10 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
     e.preventDefault();
     if (orderItems.length === 0) {
       setError('La commande doit contenir au moins un article.');
+      return;
+    }
+    if (orderItems.some(item => !item.sku_id)) {
+      setError('Chaque ligne doit avoir un article.');
       return;
     }
 
@@ -1002,20 +1012,15 @@ export const OrdersTab: React.FC<OrdersTabProps> = ({
 
                   <div className="space-y-2">
                     {orderItems.map((item, idx) => {
-                      const prod = skus.find(s => s.id === item.sku_id);
+                      const prod = item.sku;
                       return (
                         <div key={idx} className="flex items-center gap-2 bg-surface-container-high p-2 rounded-xl border border-surface-container-highest/60">
-                          <select
+                          <SkuSearchSelect
                             value={item.sku_id}
-                            onChange={e => handleItemChange(idx, 'sku_id', e.target.value)}
-                            className="flex-1 font-semibold px-2 py-2 border border-surface-container-highest/60 rounded-lg text-xs bg-surface-container text-on-surface"
-                          >
-                            {skus.map(p => (
-                              <option key={p.id} value={p.id}>
-                                {p.product_name} {p.variant_label ? `(${p.variant_label})` : ''} — {formatMoney(p.retail_price)}
-                              </option>
-                            ))}
-                          </select>
+                            ariaLabel={`Article de la commande ${idx + 1}`}
+                            onChange={sku => handleSkuSelect(idx, sku)}
+                            className="flex-1"
+                          />
 
                           <div className="flex items-center gap-1">
                             <input

@@ -460,10 +460,6 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
 
       <OpeningStockModal
         isOpen={openingOpen}
-        skus={products.flatMap(product => (product.skus || []).map(sku => ({
-          ...sku,
-          product_name: product.name
-        })))}
         onClose={() => setOpeningOpen(false)}
         onCreated={() => { void fetchProducts(0, false, search); }}
       />
