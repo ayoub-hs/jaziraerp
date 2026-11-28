@@ -8,6 +8,7 @@ import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { clientDb } from '../../db/clientDb.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
+import { parseTunisianMf } from '../../../shared/tunisianMf.js';
 
 interface InvoicePrintModalProps {
   isOpen: boolean;
@@ -41,6 +42,18 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
     tax_id: sale?.shop_tax_id_snapshot || liveShop.tax_id,
     invoice_legal_mentions: sale?.invoice_legal_mentions_snapshot || liveShop.invoice_legal_mentions
   };
+  const fiscalIdentity = parseTunisianMf(shop.tax_id);
+  const paidOnSale = sale
+    ? (Number(sale.cash_paid) || 0) + (Number(sale.card_paid) || 0) +
+      (Number(sale.check_paid) || 0) + (Number(sale.traite_paid) || 0) +
+      (Number(sale.transfer_paid) || 0) + (Number(sale.wallet_paid) || 0)
+    : 0;
+  const saleDue = Number(sale?.credit_amount) || 0;
+  const paymentStatusLabel = saleDue <= 0.0005
+    ? 'Payée'
+    : paidOnSale > 0.0005
+      ? 'Partiellement payée'
+      : 'À crédit';
 
   useBackButton(() => {
     onClose();
@@ -139,6 +152,9 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
 
       const data = await res.json();
       setSale(data);
+      if (data.document_type !== 'FACTURE') {
+        setError('Cette vente est un ticket. Utilisez la facture différée depuis Ventes pour émettre une facture légale.');
+      }
     } catch (err: any) {
       console.warn('Failed to load invoice sale:', err);
       setSale(null);
@@ -209,10 +225,14 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
 
         {/* Invoice Page (A4 Aspect) */}
         <div className="flex-1 min-h-0 p-4 sm:p-8 overflow-y-auto bg-surface-container-lowest flex flex-col items-center print:p-0 print:bg-white print:overflow-visible">
-          {!shop.tax_id && !loading && !error && (
+          {!fiscalIdentity.isValid && !loading && !error && (
             <div className="w-full max-w-2xl print:hidden mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center gap-2 shadow-sm">
               <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
-              <span>Matricule fiscal non renseigné — voir Paramètres</span>
+              <span>
+                {shop.tax_id
+                  ? `Matricule fiscal invalide : ${fiscalIdentity.issues.join(' ')}`
+                  : 'Matricule fiscal non renseigné — voir Paramètres'}
+              </span>
             </div>
           )}
 
@@ -247,6 +267,10 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
           ) : !sale ? (
             <div className="py-16 text-center text-sm text-slate-600 italic">
               Aucun détail de facture disponible.
+            </div>
+          ) : !isOfflineDraft && sale.document_type !== 'FACTURE' && !sale.invoice_number ? (
+            <div className="py-16 text-center text-sm text-slate-600 italic">
+              Cette vente est un ticket. Utilisez la facture différée depuis Ventes.
             </div>
           ) : (
             <div className="printable-invoice bg-white p-4 sm:p-8 shadow-md border border-slate-300 w-full max-w-2xl text-slate-800 text-xs flex flex-col justify-between min-h-[700px] print:w-full print:max-w-none print:shadow-none print:border-none print:p-0">
@@ -481,6 +505,18 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
                         )}
                       </span>
                     </div>
+                    <div className="pt-2 mt-1 border-t border-slate-200 text-[10px] space-y-0.5">
+                      <div className="flex justify-between">
+                        <span>Règlement</span>
+                        <span className="font-semibold">{paymentStatusLabel}</span>
+                      </div>
+                      {saleDue > 0.0005 && (
+                        <div className="flex justify-between text-amber-800">
+                          <span>Reste dû</span>
+                          <span className="font-mono">{formatMoney(saleDue)}</span>
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
@@ -500,7 +536,8 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
           <button
             type="button"
             onClick={handlePrint}
-            disabled={!sale || loading || isIssuingInvoice || isOfflineDraft}
+            disabled={!sale || loading || isIssuingInvoice || isOfflineDraft || (sale.document_type !== 'FACTURE' && !sale.invoice_number) || (!sale.invoice_number && !fiscalIdentity.isValid)}
+            title={!sale?.invoice_number && !fiscalIdentity.isValid ? 'Corrigez le matricule fiscal avant d’émettre la facture' : undefined}
             className="min-h-[44px] py-2.5 px-5 bg-secondary hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-on-secondary font-bold rounded-xl text-xs sm:text-sm shadow transition-colors flex items-center gap-2"
           >
             <Printer className="w-4 h-4" />

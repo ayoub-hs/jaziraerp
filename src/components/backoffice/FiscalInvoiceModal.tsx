@@ -4,6 +4,8 @@ import { formatMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import type { FiscalInvoice } from '../../types/fiscalInvoice.js';
+import { getShopInfo } from '../../services/shopInfo.js';
+import { parseTunisianMf } from '../../../shared/tunisianMf.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
 interface FiscalInvoiceModalProps {
@@ -116,6 +118,8 @@ export const FiscalInvoiceModal: React.FC<FiscalInvoiceModalProps> = ({
     const item = (sale?.items || []).find((row: any) => row.id === entry.line.sale_item_id);
     return sum + (Number(item?.net_total) || 0) * ratio;
   }, 0);
+  const shopTaxId = sale?.shop_tax_id_snapshot || getShopInfo().tax_id;
+  const fiscalIdentity = parseTunisianMf(shopTaxId);
 
   const submit = async () => {
     if (!sale || selected.length === 0) {
@@ -164,6 +168,14 @@ export const FiscalInvoiceModal: React.FC<FiscalInvoiceModalProps> = ({
         <div className="p-4 overflow-y-auto space-y-3 text-xs">
           {loading && <div className="text-on-surface-variant">Chargement…</div>}
           {error && <div className="p-2 rounded-lg bg-error-container/40 text-error flex items-center gap-2"><AlertTriangle className="w-4 h-4" /> {error}</div>}
+          {!fiscalIdentity.isValid && sale && !created && (
+            <div role="alert" className="p-2 rounded-lg bg-warning/15 border border-warning/30 text-warning text-[11px] font-semibold">
+              {sale.shop_tax_id_snapshot || shopTaxId
+                ? `Matricule fiscal invalide : ${fiscalIdentity.issues.join(' ')}`
+                : 'Matricule fiscal de l’entreprise non renseigné.'}
+              {' '}Corrigez Paramètres → Entreprise avant d’émettre la facture.
+            </div>
+          )}
           {sale && !created && (
             <>
               <div className="text-on-surface-variant">
@@ -242,7 +254,8 @@ export const FiscalInvoiceModal: React.FC<FiscalInvoiceModalProps> = ({
               <button
                 type="button"
                 onClick={submit}
-                disabled={submitting || selected.length === 0}
+                disabled={submitting || selected.length === 0 || !fiscalIdentity.isValid}
+                title={!fiscalIdentity.isValid ? 'Corrigez le matricule fiscal avant d’émettre la facture' : undefined}
                 className="min-h-[44px] px-4 rounded-xl bg-primary text-on-primary font-bold text-xs disabled:opacity-40"
               >
                 {submitting ? 'Émission…' : 'Émettre la facture'}

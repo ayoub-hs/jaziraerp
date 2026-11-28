@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { API, auth, login } from './helpers.js';
+import { API, auth, login, gotoPos } from './helpers.js';
 
 test.describe('Fiscal origin — vente comptoir split and deferred invoice', () => {
   test('ticket → facture différée → pending zero → A4 print', async ({ page, request }) => {
@@ -76,7 +76,56 @@ test.describe('Fiscal origin — vente comptoir split and deferred invoice', () 
     await expect(page.getByRole('button', { name: 'Facture', exact: true })).toBeDisabled();
     await page.context().setOffline(false);
 
-    expect(consoleErrors.filter(text => !text.includes('ERR_INTERNET_DISCONNECTED'))).toEqual([]);
+    expect(consoleErrors.filter(text =>
+      !text.includes('ERR_INTERNET_DISCONNECTED') && !text.includes('ERR_NETWORK_CHANGED')
+    )).toEqual([]);
+  });
+
+  test('cancels a deferred invoice from the sale detail with a reason', async ({ page, request }) => {
+    const token = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
+    const counter = `E2E Cancel ${Date.now()}`;
+    const openRes = await request.post(`${API}/register/open`, {
+      headers: auth(token),
+      data: { counter_name: counter, opening_cash: 0 }
+    });
+    expect(openRes.ok()).toBeTruthy();
+    const session = await openRes.json();
+
+    const saleRes = await request.post(`${API}/sales`, {
+      headers: auth(token),
+      data: {
+        session_id: session.id,
+        items: [{ sku_id: 'prod-02', quantity: 1, unit_price: 5.8, stock_origin: 'INVOICE' }],
+        cash_paid: 5.8,
+        cash_tendered: 5.8
+      }
+    });
+    expect(saleRes.status(), await saleRes.text()).toBe(201);
+    const sale = await saleRes.json();
+
+    const invoiceRes = await request.post(`${API}/fiscal-invoices`, {
+      headers: auth(token),
+      data: {
+        sale_id: sale.sale_id,
+        date: new Date().toISOString(),
+        items: [{ sale_item_id: sale.items[0].id, quantity: 1 }]
+      }
+    });
+    expect(invoiceRes.status(), await invoiceRes.text()).toBe(201);
+    const invoice = await invoiceRes.json();
+
+    await page.goto('/backoffice/sales');
+    await page.getByText(sale.receipt_number).first().click();
+    const row = page.getByTestId('fiscal-invoice-row').filter({ hasText: invoice.invoice_number });
+    await expect(row).toBeVisible({ timeout: 15000 });
+    await row.getByRole('button', { name: 'Annuler' }).click();
+
+    const dialog = page.getByRole('dialog', { name: 'Annuler la facture différée' });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole('textbox').fill('Erreur de client');
+    await dialog.getByRole('button', { name: 'Confirmer l’annulation' }).click();
+
+    await expect(row.getByText('Annulée')).toBeVisible({ timeout: 15000 });
   });
 
   test('shows AUTO/Facturé/Libre and the 20 libre + invoice split only in ENABLED mode', async ({ page, request }) => {
@@ -91,8 +140,7 @@ test.describe('Fiscal origin — vente comptoir split and deferred invoice', () 
 
     try {
       await setMode('LEGACY');
-      await page.goto('/');
-      await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+      await gotoPos(page);
       await page.getByPlaceholder(/Rechercher/).fill('Eau de Javel Désinfectante Concentrée');
       await page.getByTestId('pos-product-card').first().click();
       await expect(page.getByTestId('pos-cart-line').first()).toBeVisible();

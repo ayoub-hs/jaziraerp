@@ -20,6 +20,8 @@ describe('InvoicePrintModal - F16: Offline & Error States', () => {
     customer_country: 'TN',
     customer_public_entity: 1,
     shop_rib_snapshot: '12345678901234567890',
+    shop_tax_id_snapshot: '1168830P',
+    document_type: 'FACTURE',
     subtotal_ht: 84.034,
     tva_rate: 0.19,
     tva_amount: 15.966,

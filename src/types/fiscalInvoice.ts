@@ -30,6 +30,16 @@ export interface FiscalInvoice {
   customer_public_entity: number;
   source_sale_id?: string | null;
   source_receipt_number?: string | null;
+  source_document_type?: string | null;
+  source_sale_date?: string | null;
+  source_sale_status?: string | null;
+  source_credit_amount?: number | null;
+  source_cash_paid?: number | null;
+  source_card_paid?: number | null;
+  source_check_paid?: number | null;
+  source_traite_paid?: number | null;
+  source_transfer_paid?: number | null;
+  source_wallet_paid?: number | null;
   is_global: number;
   subtotal_ht: number;
   fodec_amount: number;

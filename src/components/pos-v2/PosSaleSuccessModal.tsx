@@ -12,6 +12,7 @@ interface PosSaleSuccessProps {
   onPrintInvoice: () => void;
   onPrintDeliveryNote: () => void;
   onStartNext: () => void;
+  onDeferredInvoice?: () => void;
   fiscalOriginMode?: 'LEGACY' | 'ENABLED';
 }
 
@@ -22,6 +23,7 @@ export const PosSaleSuccessModal: React.FC<PosSaleSuccessProps> = ({
   onPrintInvoice,
   onPrintDeliveryNote,
   onStartNext,
+  onDeferredInvoice,
   fiscalOriginMode = 'LEGACY'
 }) => {
   const dialogRef = useDialogA11y<HTMLDivElement>(Boolean(sale), onClose);
@@ -92,6 +94,9 @@ export const PosSaleSuccessModal: React.FC<PosSaleSuccessProps> = ({
           <button type="button" onClick={onPrintReceipt} className="min-h-[44px] rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold text-xs flex items-center justify-center gap-1.5"><Printer className="w-4 h-4" /> Ticket</button>
           {sale.document_type === 'FACTURE' && (
             <button type="button" onClick={onPrintInvoice} disabled={sale.offline} className="min-h-[44px] rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-40"><FileText className="w-4 h-4" /> Facture</button>
+          )}
+          {sale.document_type !== 'FACTURE' && fiscalOriginMode === 'ENABLED' && onDeferredInvoice && !sale.offline && (
+            <button type="button" onClick={onDeferredInvoice} className="min-h-[44px] rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold text-xs flex items-center justify-center gap-1.5"><FileText className="w-4 h-4" /> Facture différée</button>
           )}
           <button type="button" onClick={onPrintDeliveryNote} disabled={sale.offline} className="min-h-[44px] rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold text-xs flex items-center justify-center gap-1.5 disabled:opacity-40"><Truck className="w-4 h-4" /> Bon livraison</button>
           <button type="button" onClick={onStartNext} className="min-h-[44px] rounded-xl bg-primary-container text-on-primary-container font-black text-xs">Vente suivante</button>

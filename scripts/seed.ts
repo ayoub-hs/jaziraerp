@@ -27,7 +27,7 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
     setShopSetting.run('shop_subtitle', 'Fabrication & Distribution de Produits d\'Entretien & Hygiène');
     setShopSetting.run('shop_address', 'Route El May - Midoun Km 1.5, El May, Djerba');
     setShopSetting.run('shop_phone', '+216 75 000 000');
-    setShopSetting.run('tax_id', '1234567/A/M/000');
+    setShopSetting.run('tax_id', '1234567/R/A/M/000');
     setShopSetting.run('business_preset', 'MANUFACTURING');
     setShopSetting.run('modules_configured', '1');
     setShopSetting.run(

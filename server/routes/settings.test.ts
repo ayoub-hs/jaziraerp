@@ -16,6 +16,9 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
   });
 
   it('a) GET /api/settings/shop returns name default and blank others', async () => {
+    // The shared test fixture seeds a valid MF so invoice tests can issue
+    // numbers. This case explicitly exercises the blank first-run identity.
+    getDb().prepare("UPDATE settings SET value = '' WHERE key = 'tax_id'").run();
     const res = await request(app).get('/api/settings/shop');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({

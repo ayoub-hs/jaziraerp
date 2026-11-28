@@ -16,7 +16,7 @@ export function seedE2eDatabase(targetDbPath?: string): string {
     INSERT INTO settings (key, value) VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
   `);
-  set.run('tax_id', '1234567A');
+  set.run('tax_id', '1234567R');
   set.run('taxpayer_category', 'PM');
   set.run('shop_address', 'Tunis');
   set.run('shop_phone', '+216 71 000 000');

@@ -166,6 +166,48 @@ export const FiscalInvoicePrintModal: React.FC<FiscalInvoicePrintModalProps> = (
               {invoice.invoice_legal_mentions && (
                 <div className="mt-5 text-[10px] whitespace-pre-line border-t border-black/20 pt-2">{invoice.invoice_legal_mentions}</div>
               )}
+
+              <div className="mt-5 flex flex-col sm:flex-row justify-between gap-5 border-t border-black/20 pt-4">
+                <div className="w-full sm:w-1/2 border border-dashed border-black/30 rounded-lg p-4 h-24 flex flex-col justify-between text-center">
+                  <span className="text-[10px] font-bold uppercase">Cachet & Signature Société</span>
+                  <span className="text-[10px] italic">Merci de votre confiance</span>
+                </div>
+                <div className="w-full sm:w-1/2 text-[11px] space-y-1">
+                  <div className="font-bold uppercase">Règlement</div>
+                  <div className="flex justify-between">
+                    <span>Statut facture</span>
+                    <span className="font-semibold">{invoice.status === 'CANCELLED' ? 'Annulée' : 'Émise'}</span>
+                  </div>
+                  {invoice.source_receipt_number && (
+                    <>
+                      <div className="flex justify-between">
+                        <span>Vente source</span>
+                        <span className="font-mono">{invoice.source_receipt_number}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>Règlement vente</span>
+                        <span className="font-semibold">
+                          {!invoice.source_sale_status
+                            ? '—'
+                            : Number(invoice.source_credit_amount) > 0.0005
+                              ? 'À crédit / échéance'
+                              : 'Réglée'}
+                        </span>
+                      </div>
+                      {Number(invoice.source_credit_amount) > 0.0005 && (
+                        <div className="flex justify-between">
+                          <span>Reste dû vente</span>
+                          <span className="font-mono">{formatMoney(Number(invoice.source_credit_amount))}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  <div className="flex justify-between font-black border-t border-black/30 pt-1">
+                    <span>Net à payer</span>
+                    <span className="font-mono">{formatMoney(invoice.net_to_collect)}</span>
+                  </div>
+                </div>
+              </div>
             </article>
           )}
         </div>

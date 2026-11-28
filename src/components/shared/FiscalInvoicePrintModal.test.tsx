@@ -77,7 +77,9 @@ describe('FiscalInvoicePrintModal', () => {
     expect(screen.getByText('MF : 1168830P')).toBeTruthy();
     expect(screen.getAllByText(/101\.000 DT/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Timbre/)).toBeTruthy();
-    expect(screen.getByText(/Net à payer/)).toBeTruthy();
+    expect(screen.getAllByText(/Net à payer/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Cachet & Signature Société')).toBeTruthy();
+    expect(screen.getByText('Règlement')).toBeTruthy();
 
     screen.getByRole('button', { name: /Imprimer/i }).click();
     expect(printSpy).toHaveBeenCalled();

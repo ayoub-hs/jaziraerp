@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react';
 import { SalesHistoryTab } from './SalesHistoryTab.js';
 
 const sale = {
@@ -28,6 +28,8 @@ const sale = {
   settlement_status: 'PARTIALLY_PAID',
   amount_paid: 9,
   amount_receivable: 1,
+  document_type: 'FACTURE',
+  invoice_number: 'FAC-2026-0001',
   items: [{
     id: 'line-1',
     name: 'Savon Test',
@@ -129,5 +131,70 @@ describe('SalesHistoryTab settlement surfaces', () => {
     expect(screen.getAllByText('Espèces remises').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Crédit').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Reste dû').length).toBeGreaterThan(0);
+  });
+
+  it('routes the A4 action on a ticket to the deferred invoice composer', async () => {
+    const ticket = { ...sale, document_type: 'TICKET', invoice_number: null };
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/sales?')) return { ok: true, status: 200, json: async () => [ticket] };
+      if (url.includes('/api/sales/sale-1')) return { ok: true, status: 200, json: async () => ticket };
+      return { ok: false, status: 404, json: async () => ({}) };
+    }) as any);
+
+    render(
+      <SalesHistoryTab
+        onPrintReceipt={vi.fn()}
+        onPrintInvoice={vi.fn()}
+        onPrintDeliveryNote={vi.fn()}
+      />
+    );
+    await waitFor(() => expect(screen.getByText('REC-DEV-0100')).toBeTruthy());
+    fireEvent.click(screen.getByTitle('Facturer le ticket (facture différée)'));
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Facturer le ticket' })).toBeTruthy());
+  });
+
+  it('cancels a deferred invoice with a reason and reloads the sale', async () => {
+    const fiscalInvoice = {
+      id: 'fi-1',
+      invoice_number: 'FAC-2026-0001',
+      status: 'ISSUED',
+      total_ttc: 10,
+      timbre_amount: 1,
+      vat_retention_paid: 0
+    };
+    const detail = { ...sale, fiscal_invoices: [fiscalInvoice] };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/api/fiscal-invoices/fi-1/cancel')) {
+        expect(init?.method).toBe('POST');
+        expect(JSON.parse(String(init?.body))).toEqual({ reason: 'Erreur de client' });
+        return { ok: true, status: 200, json: async () => ({ ...fiscalInvoice, status: 'CANCELLED' }) };
+      }
+      if (url.includes('/refunds')) return { ok: true, status: 200, json: async () => [] };
+      if (url.includes('/api/sales/sale-1')) return { ok: true, status: 200, json: async () => detail };
+      if (url.includes('/api/sales?')) return { ok: true, status: 200, json: async () => [detail] };
+      return { ok: false, status: 404, json: async () => ({}) };
+    });
+    vi.stubGlobal('fetch', fetchMock as any);
+
+    render(
+      <SalesHistoryTab
+        onPrintReceipt={vi.fn()}
+        onPrintInvoice={vi.fn()}
+        onPrintDeliveryNote={vi.fn()}
+      />
+    );
+    fireEvent.click(await screen.findByText('REC-DEV-0100'));
+    await waitFor(() => expect(screen.getByText('FAC-2026-0001')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Annuler la facture différée' });
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Erreur de client' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmer l’annulation' }));
+
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/fiscal-invoices/fi-1/cancel'))).toBe(true);
+    });
   });
 });

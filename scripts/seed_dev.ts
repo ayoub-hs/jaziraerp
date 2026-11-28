@@ -42,7 +42,7 @@ export function seedDevDatabase(targetDbPath?: string) {
     ('shop_name', 'Mon Entreprise'),
     ('shop_address', 'Zone Industrielle Charguia II, Tunis'),
     ('shop_phone', '+216 71 234 567'),
-    ('tax_id', '1234567/A/M/000'),
+    ('tax_id', '1234567/R/A/M/000'),
     ('business_preset', 'MANUFACTURING'),
     ('modules_configured', '1'),
     ('enabled_modules', '["manufacturing","management_reporting","commercial_paper","online_ordering","tej_withholding"]'),

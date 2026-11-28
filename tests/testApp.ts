@@ -43,6 +43,8 @@ export function resetTestDb(): DatabaseType {
   // this row per case; a missing row is core-only.
   db.prepare("INSERT INTO settings (key, value) VALUES ('enabled_modules', ?)")
     .run(JSON.stringify(SHIPPED_MODULES));
+  db.prepare("INSERT INTO settings (key, value) VALUES ('tax_id', '1234567R') ON CONFLICT(key) DO UPDATE SET value = '1234567R'")
+    .run();
 
   const now = new Date().toISOString();
   const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();

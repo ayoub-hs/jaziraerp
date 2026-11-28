@@ -65,8 +65,9 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
   const [fiscalInvoiceSaleId, setFiscalInvoiceSaleId] = useState<string | null>(null);
   const [fiscalInvoicePrintId, setFiscalInvoicePrintId] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<{
-    type: 'INVOICE' | 'DELIVERY_NOTE';
+    type: 'INVOICE' | 'DELIVERY_NOTE' | 'FISCAL_INVOICE';
     number: string;
+    id?: string;
   } | null>(null);
 
   useDialogA11y<HTMLDivElement>(
@@ -161,9 +162,11 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
 
   const handleCancelDocument = async (reason: string) => {
     if (!saleDetail || !cancelTarget) return;
-    const endpoint = cancelTarget.type === 'INVOICE'
-      ? `/api/sales/${saleDetail.id}/invoice/cancel`
-      : `/api/sales/${saleDetail.id}/delivery-note/cancel`;
+    const endpoint = cancelTarget.type === 'FISCAL_INVOICE'
+      ? `/api/fiscal-invoices/${cancelTarget.id}/cancel`
+      : cancelTarget.type === 'INVOICE'
+        ? `/api/sales/${saleDetail.id}/invoice/cancel`
+        : `/api/sales/${saleDetail.id}/delivery-note/cancel`;
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -317,8 +320,20 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onPrintInvoice(s.id)}
-                          title="Facture A4 professionnelle"
+                          onClick={() => {
+                            if (s.document_type === 'FACTURE' || s.invoice_number) {
+                              onPrintInvoice(s.id);
+                              return;
+                            }
+                            if (isAdminAuthenticated()) {
+                              setFiscalInvoiceSaleId(s.id);
+                              return;
+                            }
+                            void handleOpenDetail(s);
+                          }}
+                          title={s.document_type === 'FACTURE' || s.invoice_number
+                            ? 'Facture A4 professionnelle'
+                            : 'Facturer le ticket (facture différée)'}
                           className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-sky-400 hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
                         >
                           <FileText className="w-3.5 h-3.5" />
@@ -512,7 +527,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                       <h4 className="font-bold text-on-surface mb-2">Factures différées</h4>
                       <div className="space-y-2">
                         {saleDetail.fiscal_invoices.map((fi: any) => (
-                          <div key={fi.id} className="p-2.5 bg-surface-container-high border border-surface-container-highest/60 rounded-xl flex flex-wrap items-center justify-between gap-2">
+                          <div key={fi.id} data-testid="fiscal-invoice-row" className="p-2.5 bg-surface-container-high border border-surface-container-highest/60 rounded-xl flex flex-wrap items-center justify-between gap-2">
                             <div>
                               <div className="font-mono font-bold text-on-surface">{fi.invoice_number}</div>
                               <div className="text-pos-badge text-on-surface-variant">
@@ -528,6 +543,19 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                             >
                               <FileText className="w-3.5 h-3.5" /> Imprimer
                             </button>
+                            {isAdminAuthenticated() && fi.status === 'ISSUED' && (
+                              <button
+                                type="button"
+                                onClick={() => setCancelTarget({
+                                  type: 'FISCAL_INVOICE',
+                                  number: fi.invoice_number,
+                                  id: fi.id
+                                })}
+                                className="min-h-[36px] px-2.5 rounded-lg bg-error/10 border border-error/30 text-error font-bold text-pos-badge flex items-center gap-1"
+                              >
+                                <Ban className="w-3.5 h-3.5" /> Annuler
+                              </button>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -705,12 +733,20 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
 
       <DocumentCancelModal
         isOpen={Boolean(cancelTarget)}
-        title={cancelTarget?.type === 'INVOICE' ? 'Annuler la facture' : 'Annuler le bon de livraison'}
+        title={
+          cancelTarget?.type === 'INVOICE'
+            ? 'Annuler la facture'
+            : cancelTarget?.type === 'FISCAL_INVOICE'
+              ? 'Annuler la facture différée'
+              : 'Annuler le bon de livraison'
+        }
         documentNumber={cancelTarget?.number || ''}
         warning={
-          cancelTarget?.type === 'INVOICE'
-            ? 'La facture reste archivée avec son numéro. Une correction ultérieure doit passer par un avoir/remboursement ; le numéro ne sera jamais réutilisé.'
-            : 'Le bon de livraison reste archivé avec son numéro. Aucun nouveau BL ne sera réémis automatiquement pour cette vente.'
+          cancelTarget?.type === 'FISCAL_INVOICE'
+            ? 'La facture différée reste archivée avec son numéro. L’annulation est refusée si un avoir existe déjà ou si la période est verrouillée.'
+            : cancelTarget?.type === 'INVOICE'
+              ? 'La facture reste archivée avec son numéro. Une correction ultérieure doit passer par un avoir/remboursement ; le numéro ne sera jamais réutilisé.'
+              : 'Le bon de livraison reste archivé avec son numéro. Aucun nouveau BL ne sera réémis automatiquement pour cette vente.'
         }
         onClose={() => setCancelTarget(null)}
         onConfirm={handleCancelDocument}

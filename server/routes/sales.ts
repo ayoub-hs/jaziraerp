@@ -13,6 +13,7 @@ import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 import { nextDocumentNumber, nextInvoiceNumber } from '../services/documentNumbering.js';
 import { assertDocumentNumber } from '../../shared/documentNumber.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { fiscalIdentityErrorMessage, getFiscalIdentity } from '../services/fiscalIdentity.js';
 import { recordStockMove } from '../services/stockLedgerService.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import {
@@ -298,6 +299,16 @@ salesRouter.post('/:id/invoice', (req: Request, res: Response) => {
     }
 
     if (!sale.invoice_number) {
+      const identity = getFiscalIdentity(db);
+      if (!identity.isValid) {
+        res.status(409).json({
+          error: fiscalIdentityErrorMessage(identity),
+          code: 'FISCAL_IDENTITY_INVALID',
+          status: identity.status,
+          issues: identity.issues
+        });
+        return;
+      }
       const year = Number(businessDateISO().slice(0, 4)) || new Date().getFullYear();
       try {
         const issueTx = db.transaction(() => {

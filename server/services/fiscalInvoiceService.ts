@@ -6,6 +6,7 @@ import { computeSaleTimbre, type SaleTimbreMode } from '../../shared/tax.js';
 import { nextInvoiceNumber } from './documentNumbering.js';
 import { ensurePeriodOpen } from './fiscalPeriodService.js';
 import { FiscalPeriodError } from './fiscalPeriodService.js';
+import { fiscalIdentityErrorMessage, getFiscalIdentity } from './fiscalIdentity.js';
 import { getShopDocumentSnapshot } from './saleService.js';
 import { writeAudit } from './auditLog.js';
 import { completeRequest } from './idempotencyService.js';
@@ -113,6 +114,10 @@ export function createFiscalInvoice(
   }
   if (sale.status === 'FULLY_REFUNDED') {
     throw new FiscalInvoiceError(409, 'Cette vente est entièrement remboursée.', 'SALE_REFUNDED');
+  }
+  const identity = getFiscalIdentity(db);
+  if (!identity.isValid) {
+    throw new FiscalInvoiceError(409, fiscalIdentityErrorMessage(identity), 'FISCAL_IDENTITY_INVALID');
   }
 
   const date = input.date ? String(input.date) : new Date().toISOString();
@@ -407,7 +412,12 @@ export function listFiscalInvoices(db: DatabaseType, filters: FiscalInvoiceFilte
 export function getFiscalInvoice(db: DatabaseType, id: string): any {
   const invoice: any = db.prepare(`
     SELECT fi.*, s.receipt_number AS source_receipt_number,
-      s.document_type AS source_document_type, s.date AS source_sale_date
+      s.document_type AS source_document_type, s.date AS source_sale_date,
+      s.status AS source_sale_status,
+      s.credit_amount AS source_credit_amount,
+      s.cash_paid AS source_cash_paid, s.card_paid AS source_card_paid,
+      s.check_paid AS source_check_paid, s.traite_paid AS source_traite_paid,
+      s.transfer_paid AS source_transfer_paid, s.wallet_paid AS source_wallet_paid
     FROM fiscal_invoices fi
     LEFT JOIN sales s ON s.id = fi.source_sale_id
     WHERE fi.id = ? OR fi.invoice_number = ?

@@ -300,7 +300,8 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
       cash_paid: 10.000
     };
 
-    // 1. With blank settings in DB (default after resetTestDb)
+    // 1. With blank settings in DB (explicitly clear the fixture MF)
+    db.prepare("UPDATE settings SET value = '' WHERE key = 'tax_id'").run();
     const blankBuffer = buildReceiptEscPosBuffer(sale, undefined, db);
     const blankText = blankBuffer.toString('utf-8');
     expect(blankText).toContain('Mon Entreprise');

@@ -30,6 +30,8 @@ import { RefundModal } from '../shared/RefundModal.js';
 import { ReceiptPrintModal } from '../shared/ReceiptPrintModal.js';
 import { InvoicePrintModal } from '../shared/InvoicePrintModal.js';
 import { DeliveryNotePrintModal } from '../shared/DeliveryNotePrintModal.js';
+import { FiscalInvoiceModal } from '../backoffice/FiscalInvoiceModal.js';
+import { FiscalInvoicePrintModal } from '../shared/FiscalInvoicePrintModal.js';
 import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
 import { ContainerTransactionModal } from '../backoffice/ContainerTransactionModal.js';
 import { PosCatalog, PosProductPicker } from './PosCatalog.js';
@@ -122,6 +124,8 @@ export const PosApp: React.FC = () => {
   const [printReceiptId, setPrintReceiptId] = useState<string | null>(null);
   const [printInvoiceId, setPrintInvoiceId] = useState<string | null>(null);
   const [printDeliveryId, setPrintDeliveryId] = useState<string | null>(null);
+  const [deferredInvoiceSaleId, setDeferredInvoiceSaleId] = useState<string | null>(null);
+  const [deferredInvoicePrintId, setDeferredInvoicePrintId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [priceWarning, setPriceWarning] = useState<string | null>(null);
@@ -1072,6 +1076,7 @@ export const PosApp: React.FC = () => {
         onPrintReceipt={() => setPrintReceiptId(receiptSale?.id || receiptSale?.receipt_number || null)}
         onPrintInvoice={() => setPrintInvoiceId(receiptSale?.id || null)}
         onPrintDeliveryNote={() => setPrintDeliveryId(receiptSale?.id || null)}
+        onDeferredInvoice={isAdminAuthenticated() ? () => setDeferredInvoiceSaleId(receiptSale?.id || null) : undefined}
         onStartNext={() => { setReceiptSale(null); setTimeout(() => searchRef.current?.focus(), 40); }}
         fiscalOriginMode={data.settings.fiscalOriginMode}
       />
@@ -1097,6 +1102,21 @@ export const PosApp: React.FC = () => {
       <ReceiptPrintModal isOpen={Boolean(printReceiptId)} onClose={() => setPrintReceiptId(null)} saleId={printReceiptId} />
       <InvoicePrintModal isOpen={Boolean(printInvoiceId)} onClose={() => setPrintInvoiceId(null)} saleId={printInvoiceId} />
       <DeliveryNotePrintModal isOpen={Boolean(printDeliveryId)} onClose={() => setPrintDeliveryId(null)} saleId={printDeliveryId} />
+      <FiscalInvoiceModal
+        isOpen={Boolean(deferredInvoiceSaleId)}
+        saleId={deferredInvoiceSaleId}
+        onClose={() => setDeferredInvoiceSaleId(null)}
+        onPrint={invoice => setDeferredInvoicePrintId(invoice.id)}
+      />
+      <FiscalInvoicePrintModal
+        isOpen={Boolean(deferredInvoicePrintId)}
+        invoiceId={deferredInvoicePrintId}
+        onClose={() => {
+          setDeferredInvoicePrintId(null);
+          setDeferredInvoiceSaleId(null);
+          setReceiptSale(null);
+        }}
+      />
     </div>
   );
 };
