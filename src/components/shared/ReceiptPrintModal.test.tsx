@@ -3,6 +3,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, cleanup } from '@testing-library/react';
 import { ReceiptPrintModal } from './ReceiptPrintModal.js';
+import { setCachedShopInfo } from '../../services/shopInfo.js';
 
 const sale = {
   id: 'sale-receipt',
@@ -51,6 +52,15 @@ describe('ReceiptPrintModal payment breakdown', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    setCachedShopInfo({ printer_width: '58' });
+  });
+
+  it('uses the configured 80 mm print width', async () => {
+    setCachedShopInfo({ printer_width: '80' });
+    render(<ReceiptPrintModal isOpen onClose={vi.fn()} saleId={sale.id} />);
+    await waitFor(() => expect(screen.getByText('REC-DEV-0001')).toBeTruthy());
+    expect(screen.getByText('Ticket Thermique 80mm')).toBeTruthy();
+    expect(screen.getByText('REC-DEV-0001').closest('.printable-receipt')?.className).toContain('print:w-[80mm]');
   });
 
   it('prints every tender, the change and a non-Payé status for a credit sale', async () => {
