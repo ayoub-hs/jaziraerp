@@ -395,15 +395,26 @@ export const PosApp: React.FC = () => {
       return;
     }
     if (draftKeyRef.current === key) return;
-    // A different register session must never inherit the previous cart.
+    const previousKey = draftKeyRef.current;
     draftKeyRef.current = key;
+    // Cache-first can paint before the active session is known. A cart started
+    // under the temporary no-session key belongs to the session that appears
+    // right after; keep it instead of clearing the cashier's first line.
+    const adoptUnknownSession = String(previousKey || '').endsWith(':no-session')
+      && !key.endsWith(':no-session')
+      && cart.length > 0;
+    if (adoptUnknownSession) {
+      skipSaveRef.current = false;
+      return;
+    }
+    // A different register session must never inherit the previous cart.
     skipSaveRef.current = true;
     const draft = loadDraft(deviceId, session?.id || null);
     setCart(draft?.items || []);
     setCustomerId(draft?.customer?.id || '');
     setCustomerSnapshot(draft?.customer || null);
     setSaleDiscountInput(draft?.sale_discount ? String(draft.sale_discount) : '');
-  }, [data.loading, session?.id, deviceId]);
+  }, [data.loading, session?.id, deviceId, cart]);
 
   useEffect(() => {
     if (!draftKeyRef.current) return;
@@ -495,7 +506,9 @@ export const PosApp: React.FC = () => {
 
   const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter') return;
-    const term = search.trim();
+    // Read the DOM value: a scanner can press Enter in the same tick as the
+    // input change, before React's debounced state update reaches this closure.
+    const term = String(event.currentTarget.value ?? search).trim();
     if (!term) return;
     const normalizedTerm = normalizePosCode(term);
     const searchIndex = getPosSearchIndex();

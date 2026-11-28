@@ -48,6 +48,8 @@ export async function gotoPos(page: Page): Promise<void> {
 
 /** Reads a Dexie/IndexedDB store used by the offline POS. */
 export async function readClientStore(page: Page, storeName: string): Promise<any[]> {
+  // Do not open a raw connection while Dexie may still be upgrading the DB.
+  await page.waitForFunction(() => (window as any).__jaziraPosCacheReady === true, null, { timeout: 5000 }).catch(() => {});
   return page.evaluate(async name => {
     return await new Promise<any[]>((resolve, reject) => {
       const request = indexedDB.open('AlJaziraERP_ClientDB');
@@ -55,13 +57,14 @@ export async function readClientStore(page: Page, storeName: string): Promise<an
       request.onsuccess = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains(name)) {
+          db.close();
           resolve([]);
           return;
         }
         const tx = db.transaction(name, 'readonly');
         const getAll = tx.objectStore(name).getAll();
-        getAll.onsuccess = () => resolve(getAll.result);
-        getAll.onerror = () => reject(getAll.error);
+        getAll.onsuccess = () => { db.close(); resolve(getAll.result); };
+        getAll.onerror = () => { db.close(); reject(getAll.error); };
       };
     });
   }, storeName);
@@ -69,6 +72,7 @@ export async function readClientStore(page: Page, storeName: string): Promise<an
 
 /** Waits until the local outbox is empty (sync flush reconciled everything). */
 export async function waitForEmptyOutbox(page: Page, timeout = 20000): Promise<void> {
+  await page.waitForFunction(() => (window as any).__jaziraPosCacheReady === true, null, { timeout: 5000 }).catch(() => {});
   await page.waitForFunction(async () => {
     return await new Promise<boolean>(resolve => {
       const request = indexedDB.open('AlJaziraERP_ClientDB');
@@ -76,19 +80,23 @@ export async function waitForEmptyOutbox(page: Page, timeout = 20000): Promise<v
       request.onsuccess = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains('pending_sync_queue')) {
+          db.close();
           resolve(true);
           return;
         }
         const tx = db.transaction('pending_sync_queue', 'readonly');
         const count = tx.objectStore('pending_sync_queue').count();
-        count.onsuccess = () => resolve(count.result === 0);
-        count.onerror = () => resolve(false);
+        count.onsuccess = () => { db.close(); resolve(count.result === 0); };
+        count.onerror = () => { db.close(); resolve(false); };
       };
     });
   }, null, { timeout });
 }
 
 export async function waitForCachedPosData(page: Page, timeout = 15000): Promise<void> {
+  // The app signals this only after the guarded cache write. Opening the raw
+  // DB before the v8 upgrade completes blocks the upgrade and the cache write.
+  await page.waitForFunction(() => (window as any).__jaziraPosCacheReady === true, null, { timeout });
   await page.waitForFunction(async () => {
     return await new Promise<boolean>(resolve => {
       const request = indexedDB.open('AlJaziraERP_ClientDB');
@@ -96,6 +104,7 @@ export async function waitForCachedPosData(page: Page, timeout = 15000): Promise
       request.onsuccess = () => {
         const db = request.result;
         if (!db.objectStoreNames.contains('tax_catalog') || !db.objectStoreNames.contains('skus')) {
+          db.close();
           resolve(false);
           return;
         }
@@ -104,11 +113,12 @@ export async function waitForCachedPosData(page: Page, timeout = 15000): Promise
         const skus = tx.objectStore('skus').count();
         let taxCount = 0;
         let skuCount = 0;
-        const done = () => resolve(taxCount > 0 && skuCount > 0);
+        const done = () => { db.close(); resolve(taxCount > 0 && skuCount > 0); };
+        const fail = () => { db.close(); resolve(false); };
         tax.onsuccess = () => { taxCount = tax.result; if (skuCount) done(); };
         skus.onsuccess = () => { skuCount = skus.result; if (taxCount) done(); };
-        tax.onerror = () => resolve(false);
-        skus.onerror = () => resolve(false);
+        tax.onerror = fail;
+        skus.onerror = fail;
       };
     });
   }, null, { timeout });

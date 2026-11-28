@@ -355,6 +355,7 @@ export function usePosData(): PosDataState {
         performance.mark('pos-cache-ready');
       }
       hasPainted.current = true;
+      if (typeof window !== 'undefined') (window as any).__jaziraPosCacheReady = true;
       setOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
       setError(null);
       return true;
@@ -412,6 +413,7 @@ export function usePosData(): PosDataState {
       const snapshot = cycle.snapshot;
 
       if (cycle.outcome === 'APPLIED') {
+        if (typeof window !== 'undefined') (window as any).__jaziraPosCacheReady = true;
         const seqNow = await getLocalSaleSeq();
         if (!alive.current) return;
         if (cycle.seqAtApply !== null && seqNow !== cycle.seqAtApply) {
@@ -442,6 +444,7 @@ export function usePosData(): PosDataState {
         retryDelay.current = 3000;
         clearRetry();
       } else if (cycle.outcome === 'CATALOGUE_ONLY') {
+        if (typeof window !== 'undefined') (window as any).__jaziraPosCacheReady = true;
         setGroups(prev => mergeCatalogueKeepingStock(prev, snapshot.groups));
         if (snapshot.settingsRows) setSettings(parseSettings(snapshot.settingsRows));
         setOffline(typeof navigator !== 'undefined' && navigator.onLine === false);

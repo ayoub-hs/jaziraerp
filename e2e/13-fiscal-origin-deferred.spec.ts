@@ -141,16 +141,23 @@ test.describe('Fiscal origin — vente comptoir split and deferred invoice', () 
     try {
       await setMode('LEGACY');
       await gotoPos(page);
-      await page.getByPlaceholder(/Rechercher/).fill('Eau de Javel Désinfectante Concentrée');
-      await page.getByTestId('pos-product-card').first().click();
+      const addJavelBidon = async () => {
+        await page.getByPlaceholder(/Rechercher/).fill('Eau de Javel Désinfectante Concentrée');
+        const card = page.getByTestId('pos-product-card').filter({ hasText: 'Bidon 5L' }).first();
+        await expect(card).toBeVisible();
+        await card.click();
+      };
+      await addJavelBidon();
       await expect(page.getByTestId('pos-cart-line').first()).toBeVisible();
       await expect(page.getByTestId('stock-origin-summary')).toHaveCount(0);
+      // A reload restores the active cart draft by design; clear it so the
+      // ENABLED-mode half starts from a known single line.
+      await page.getByLabel('Vider le panier').click();
 
       await setMode('ENABLED');
       await page.goto('/');
       await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
-      await page.getByPlaceholder(/Rechercher/).fill('Eau de Javel Désinfectante Concentrée');
-      await page.getByTestId('pos-product-card').first().click();
+      await addJavelBidon();
       await expect(page.getByTestId('pos-cart-line').first()).toBeVisible();
 
       const summary = page.getByTestId('stock-origin-summary');
