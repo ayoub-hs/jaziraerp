@@ -1,6 +1,11 @@
 # Gate 1 sign-off — 2026-11-28
 
-Status: **APPROVED WITH TWO OWNER WAIVERS**
+> **WITHDRAWN — NOT APPROVED.** The recorded approval was a mistaken UI click
+> by the owner. Gate 1 is **not** signed off. Treat this document as the
+> prepared decision record, not as an approval. The two waivers below still
+> require an explicit written owner decision.
+
+Status: **WITHDRAWN — pending owner decision**
 
 - Branch: `inventory-v2`
 - Gate 1 code state: `dfa8fc9` (last functional/test change; docs-only commits may follow)
@@ -26,7 +31,7 @@ Status: **APPROVED WITH TWO OWNER WAIVERS**
 
 ## Waiver 1 — raw POS bootstrap budget
 
-**Owner decision (2026-11-28): accepted for Gate 1.**
+**Owner decision: PENDING — proposed waiver, not accepted.**
 
 Measured with `npm run test:scale` on a throwaway 5,000-SKU / 20,000-sale database:
 
@@ -39,7 +44,7 @@ Risk: slower first sync on low-bandwidth links and a larger transient memory/DOM
 
 ## Waiver 2 — FE-018 deferred to Gate 2
 
-**Owner decision (2026-11-28): accepted for Gate 1.**
+**Owner decision: PENDING — proposed deferral, not accepted.**
 
 FE-018 (deferred-invoice cancel UI and fiscal document completion) is WP6c, which the plan assigns to Gate 2. It is not claimed as closed.
 
@@ -49,6 +54,7 @@ Risk: the deferred-invoice cancellation path remains without its dedicated UI un
 
 ## Gate 1 result
 
-Gate 1 is signed off for the pilot scope with the two waivers above. The branch remains stopped here. WP6c and WP12 are not authorised by this document.
+Gate 1 is **not** signed off. The two waivers above remain open. The branch
+remains stopped here. WP6c and WP12 are not authorised by this document.
 
 No legal, fiscal, numbering or compliance policy was changed. No legal-compliance claim is made.
