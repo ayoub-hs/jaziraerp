@@ -157,6 +157,54 @@ describe('posCart UoM and pricing', () => {
 });
 
 describe('posCart totals', () => {
+  it('previews FODEC and VAT separately for a FODEC sale profile', () => {
+    const fodecCatalog: PosTaxCatalog = {
+      default_sale_tax_profile_id: 'tp-fodec',
+      profiles: [{
+        id: 'tp-fodec',
+        code: 'SALE_FODEC',
+        label: 'TVA 19% + FODEC 1%',
+        applies_to: 'SALE',
+        active: 1,
+        components: [
+          {
+            id: 'fodec-1',
+            code: 'FODEC_1',
+            label: 'FODEC 1%',
+            kind: 'FODEC',
+            calc_type: 'PERCENT',
+            rate: 1,
+            fixed_amount: null,
+            base: 'LINE_NET',
+            price_includes: 1,
+            active: 1
+          },
+          {
+            id: 'vat-19',
+            code: 'TVA_19',
+            label: 'TVA 19%',
+            kind: 'VAT',
+            calc_type: 'PERCENT',
+            rate: 19,
+            fixed_amount: null,
+            base: 'LINE_GROSS',
+            price_includes: 1,
+            active: 1
+          }
+        ]
+      }]
+    };
+    const product = sku({ tax_profile_id: 'tp-fodec', retail_price: 10 });
+    const cart = addSkuToCart([], product, product.uoms[0], null);
+    const totals = calculateCartTotals(cart, 0, fodecCatalog);
+    expect(totals.totalTTC).toBe(10);
+    expect(totals.subtotalHT).toBe(8.320);
+    expect(totals.fodecAmount).toBe(0.083);
+    expect(totals.tvaAmount).toBe(1.597);
+    expect(totals.subtotalHT + totals.fodecAmount + totals.tvaAmount).toBeCloseTo(10, 3);
+    expect(totals.tvaRate).toBe(0.19);
+  });
+
   it('extracts VAT from TTC prices and applies a global discount pro rata', () => {
     const product = sku();
     let cart = addSkuToCart([], product, product.uoms[0], null);

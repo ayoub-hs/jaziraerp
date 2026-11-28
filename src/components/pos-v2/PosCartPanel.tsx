@@ -48,6 +48,9 @@ export interface PosCartPanelProps {
   onDocumentTypeChange: (value: 'TICKET' | 'FACTURE') => void;
   isExport: boolean;
   onIsExportChange: (value: boolean) => void;
+  exportReference: string;
+  onExportReferenceChange: (value: string) => void;
+  exportVatError: boolean;
   vatRetentionAmount: number;
   vatRetentionRate: number;
   vatRetentionEligible: boolean;
@@ -96,6 +99,9 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
   onDocumentTypeChange,
   isExport,
   onIsExportChange,
+  exportReference,
+  onExportReferenceChange,
+  exportVatError,
   vatRetentionAmount,
   vatRetentionRate,
   vatRetentionEligible,
@@ -437,6 +443,23 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
             Export
           </label>
         </div>
+        {isExport && (
+          <label className="block space-y-1">
+            <span className="text-[10px] font-bold uppercase text-on-surface-variant">Référence export</span>
+            <input
+              aria-label="Référence export"
+              value={exportReference}
+              onChange={event => onExportReferenceChange(event.target.value)}
+              placeholder="N° facture export, connaissement…"
+              className="w-full min-h-[40px] px-2.5 rounded-lg bg-surface-container-lowest border border-surface-container-highest/60 text-xs text-on-surface"
+            />
+          </label>
+        )}
+        {exportVatError && (
+          <p role="alert" className="text-[10px] font-bold text-error">
+            Une vente à l’exportation doit utiliser un profil TVA à 0 %.
+          </p>
+        )}
         {factureStockError && (
           <p role="alert" className="text-[10px] font-bold text-error">{factureStockError}</p>
         )}
@@ -480,6 +503,12 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
         </label>
         <div className="space-y-1 text-on-surface-variant">
           <div className="flex justify-between"><span>Sous-total HT</span><span className="font-mono">{formatMoney(totals.subtotalHT)}</span></div>
+          {totals.fodecAmount > 0 && (
+            <div className="flex justify-between"><span>FODEC</span><span className="font-mono">{formatMoney(totals.fodecAmount)}</span></div>
+          )}
+          {totals.otherTaxAmount > 0 && (
+            <div className="flex justify-between"><span>Autres taxes</span><span className="font-mono">{formatMoney(totals.otherTaxAmount)}</span></div>
+          )}
           <div className="flex justify-between"><span>TVA {totals.tvaRate > 0 ? `${(totals.tvaRate * 100).toFixed(2).replace(/\.00$/, '')}%` : ''}</span><span className="font-mono">{formatMoney(totals.tvaAmount)}</span></div>
           {totals.totalDiscount > 0 && (
             <div className="flex justify-between text-warning"><span>Remises</span><span className="font-mono">-{formatMoney(totals.totalDiscount)}</span></div>

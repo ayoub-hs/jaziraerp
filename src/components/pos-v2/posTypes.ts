@@ -129,6 +129,8 @@ export interface PosTotals {
   subtotalHT: number;
   tvaRate: number;
   tvaAmount: number;
+  fodecAmount: number;
+  otherTaxAmount: number;
   totalTTC: number;
   timbreAmount?: number;
   totalDue?: number;

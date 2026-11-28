@@ -10,7 +10,8 @@ const shop = {
   invoice_legal_mentions: 'SARL au capital de 10 000 DT',
   delivery_note_legal_mentions: 'Réserves à signaler',
   document_retention_years: '10',
-  document_retention_note: 'À confirmer'
+  document_retention_note: 'À confirmer',
+  printer_width: '80'
 };
 
 describe('DocumentsSettingsPanel', () => {
@@ -35,6 +36,7 @@ describe('DocumentsSettingsPanel', () => {
       expect(screen.getByDisplayValue('RC 12345')).toBeTruthy();
       expect(screen.getByDisplayValue('SARL au capital de 10 000 DT')).toBeTruthy();
       expect(screen.getByDisplayValue('10')).toBeTruthy();
+      expect((screen.getByLabelText('Largeur du ticket thermique') as HTMLSelectElement).value).toBe('80');
     });
 
     fireEvent.change(screen.getByDisplayValue('RC 12345'), {
@@ -52,7 +54,8 @@ describe('DocumentsSettingsPanel', () => {
       invoice_legal_mentions: 'SARL au capital de 10 000 DT',
       delivery_note_legal_mentions: 'Réserves à signaler',
       document_retention_years: '10',
-      document_retention_note: 'À confirmer'
+      document_retention_note: 'À confirmer',
+      printer_width: '80'
     });
   });
 });

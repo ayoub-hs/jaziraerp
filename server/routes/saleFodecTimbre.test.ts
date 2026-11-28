@@ -169,10 +169,12 @@ describe('sale-side FODEC and timbre', () => {
       session_id: sessionId,
       document_type: 'FACTURE',
       is_export: 1,
+      export_reference: 'EXP-2026-001',
       items: [{ sku_id: 'sku-export', quantity: 1, unit_price: 100 }],
       cash_paid: 100
     });
     expect(exportSale.status, JSON.stringify(exportSale.body)).toBe(201);
+    expect(exportSale.body.export_reference).toBe('EXP-2026-001');
     expect(m(exportSale.body.timbre_amount)).toBe(0);
     expect(m(exportSale.body.tva_amount)).toBe(0);
 
@@ -193,6 +195,7 @@ describe('sale-side FODEC and timbre', () => {
       cash_paid: 10
     });
     expect(taxedExport.status).toBe(422);
+    expect(taxedExport.body.code).toBe('EXPORT_REQUIRES_ZERO_VAT');
     expect(String(taxedExport.body.error)).toMatch(/exportation.*0 %/i);
   });
 

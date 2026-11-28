@@ -95,7 +95,8 @@ const WHITELIST_KEYS = [
   'comptoir_vat_treatment',
   'fiscal_origin_mode',
   'enabled_modules',
-  'enabled_payment_methods'
+  'enabled_payment_methods',
+  'printer_width'
 ] as const;
 
 export interface ShopSettings {
@@ -433,6 +434,12 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
           return;
         }
         updates[key] = JSON.stringify(parsed.methods);
+      } else if (key === 'printer_width') {
+        if (val !== '58' && val !== '80') {
+          res.status(400).json({ error: 'Field "printer_width" must be "58" or "80"' });
+          return;
+        }
+        updates[key] = val;
       } else if (key === 'business_preset') {
         if (typeof val !== 'string') {
           res.status(400).json({ error: 'Field "business_preset" must be a string' });

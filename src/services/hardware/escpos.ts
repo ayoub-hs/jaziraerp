@@ -139,16 +139,20 @@ export interface EscPosShopInfo {
   address?: string;
   phone?: string;
   taxId?: string;
+  printerWidth?: 58 | 80;
 }
 
 /**
- * Builds full 58mm thermal receipt binary payload formatted for ESC/POS printers.
+ * Builds a thermal receipt binary payload formatted for the configured
+ * 58 mm (32 columns) or 80 mm (48 columns) ESC/POS printer.
  */
 export function buildReceiptEscPos(
   sale: SaleSummary,
   shopInfo?: EscPosShopInfo
 ): Uint8Array {
   const currentShop = getShopInfo();
+  const width = shopInfo?.printerWidth
+    ?? (String(currentShop.printer_width) === '80' ? 80 : 58);
   const info = {
     name: shopInfo?.name !== undefined ? shopInfo.name : currentShop.shop_name,
     subtitle: shopInfo?.subtitle !== undefined ? shopInfo.subtitle : currentShop.shop_subtitle,
@@ -157,7 +161,7 @@ export function buildReceiptEscPos(
     taxId: shopInfo?.taxId !== undefined ? shopInfo.taxId : currentShop.tax_id
   };
 
-  const builder = new EscPosBuilder();
+  const builder = new EscPosBuilder(width);
 
   // Shop Header
   builder.alignCenter();
@@ -198,7 +202,7 @@ export function buildReceiptEscPos(
   // Items
   for (const item of sale.items || []) {
     const rawName = item.description || item.name || (item as any).catalog_product_name || (item as any).quick_add_name || 'Article';
-    const name = rawName.length > 32 ? rawName.slice(0, 31) : rawName;
+    const name = rawName.length > width ? rawName.slice(0, width - 1) : rawName;
     builder.line(name);
     const detail = `  ${item.quantity} x ${formatMoney(item.unit_price)}${item.pack_multiplier > 1 ? ` (x${item.pack_multiplier})` : ''}`;
     const discount = Number(item.discount_amount) || 0;

@@ -9,7 +9,8 @@ const selectDocuments = (info: ShopInfo) => ({
   invoice_legal_mentions: info.invoice_legal_mentions || '',
   delivery_note_legal_mentions: info.delivery_note_legal_mentions || '',
   document_retention_years: info.document_retention_years || '',
-  document_retention_note: info.document_retention_note || ''
+  document_retention_note: info.document_retention_note || '',
+  printer_width: info.printer_width === '80' ? '80' : '58'
 });
 
 type DocumentsForm = ReturnType<typeof selectDocuments>;
@@ -97,6 +98,25 @@ export const DocumentsSettingsPanel: React.FC<DocumentsSettingsPanelProps> = ({ 
           disabled={isLoading || isSaving}
           className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-xs font-medium text-on-surface bg-surface-container-high disabled:opacity-50"
         />
+      </div>
+
+      <div>
+        <label className="block text-xs font-bold text-on-surface-variant mb-1">
+          Largeur du ticket thermique
+        </label>
+        <select
+          aria-label="Largeur du ticket thermique"
+          value={form.printer_width}
+          onChange={e => update('printer_width', e.target.value)}
+          disabled={isLoading || isSaving}
+          className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-xs font-medium text-on-surface bg-surface-container-high disabled:opacity-50"
+        >
+          <option value="58">58 mm</option>
+          <option value="80">80 mm</option>
+        </select>
+        <p className="text-pos-badge text-on-surface-variant mt-1">
+          Le rapport Z et le ticket utilisent cette largeur ; le format A4 reste inchangé.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

@@ -1,4 +1,4 @@
-import { allocateDiscount, computeLineTax } from '../../../shared/tax.js';
+import { allocateDiscount, computeSaleLineTax } from '../../../shared/tax.js';
 import { resolvePrice } from '../../../shared/pricing.js';
 import { roundMoney } from '../../utils/formatters.js';
 import {
@@ -254,7 +254,7 @@ export function findSaleProfile(
     if (component.active === 0) return false;
     if (component.effective_from && date < component.effective_from) return false;
     if (component.effective_to && date > component.effective_to) return false;
-    return component.kind === 'VAT';
+    return component.kind === 'VAT' || component.kind === 'FODEC';
   });
   return { ...chosen, components };
 }
@@ -289,7 +289,9 @@ export function calculateCartTotals(
   const allocated = allocateDiscount(netLineTotals, cleanSaleDiscount);
 
   let subtotalHT = 0;
-  let tvaAmount = 0;
+  let vatAmount = 0;
+  let fodecAmount = 0;
+  let otherTaxAmount = 0;
   let totalTTC = 0;
   const rates = new Set<number>();
   const taxLines: PosTotals['taxLines'] = [];
@@ -299,11 +301,13 @@ export function calculateCartTotals(
     const discountedTotal = roundMoney(netLineTotals[index] - allocated[index]);
     const profile = findSaleProfile(taxCatalog, line.sku.tax_profile_id, date);
     const components = profile ? profile.components : [];
-    const computed = computeLineTax(discountedTotal, components, date);
+    const computed = computeSaleLineTax(discountedTotal, components, date);
 
     subtotalHT = roundMoney(subtotalHT + computed.net);
-    tvaAmount = roundMoney(tvaAmount + computed.tax_total);
     totalTTC = roundMoney(totalTTC + discountedTotal);
+    vatAmount = roundMoney(vatAmount + computed.tva_amount);
+    fodecAmount = roundMoney(fodecAmount + computed.fodec_amount);
+    otherTaxAmount = roundMoney(otherTaxAmount + (computed.tax_total - computed.tva_amount - computed.fodec_amount));
     taxLines.push({
       net_total: discountedTotal,
       tax_total: computed.tax_total,
@@ -313,11 +317,12 @@ export function calculateCartTotals(
     });
 
     for (const component of computed.components) {
-      if (component.rate !== null) rates.add(component.rate);
+      const amount = roundMoney(component.amount);
+      if (component.kind === 'VAT' && component.rate !== null) rates.add(component.rate);
       const key = `${component.kind}|${component.rate ?? 'fixed'}`;
       const existing = aggregate.get(key);
       if (existing) {
-        existing.amount = roundMoney(existing.amount + component.amount);
+        existing.amount = roundMoney(existing.amount + amount);
         existing.base = roundMoney(existing.base + computed.net);
       } else {
         aggregate.set(key, {
@@ -326,7 +331,7 @@ export function calculateCartTotals(
           label: component.label,
           kind: component.kind,
           rate: component.rate,
-          amount: roundMoney(component.amount),
+          amount,
           base: roundMoney(computed.net)
         });
       }
@@ -336,7 +341,9 @@ export function calculateCartTotals(
   return {
     subtotalHT,
     tvaRate: rates.size === 1 ? [...rates][0] / 100 : 0,
-    tvaAmount,
+    tvaAmount: vatAmount,
+    fodecAmount,
+    otherTaxAmount,
     totalTTC,
     rawTotalTTC,
     totalDiscount,

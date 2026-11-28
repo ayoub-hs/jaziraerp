@@ -275,6 +275,7 @@ export function buildReceiptEscPosBuffer(sale: any, storeName?: string, customDb
     };
   }
   const effectiveName = storeName || shopSettings.shop_name || DEFAULT_SHOP_NAME;
+  const width = shopSettings.printer_width === '80' ? 48 : 32;
 
   const push = (...b: number[]) => bytes.push(...b);
   const text = (str: string) => {
@@ -289,8 +290,8 @@ export function buildReceiptEscPosBuffer(sale: any, storeName?: string, customDb
     text(str);
     lf(1);
   };
-  const divider = (ch = '-') => line(ch.repeat(32));
-  const twoCol = (left: string, right: string, maxLen = 32) => {
+  const divider = (ch = '-') => line(ch.repeat(width));
+  const twoCol = (left: string, right: string, maxLen = width) => {
     const cleanLeft = cleanAscii(left);
     const cleanRight = cleanAscii(right);
     const space = maxLen - cleanLeft.length - cleanRight.length;
@@ -308,22 +309,22 @@ export function buildReceiptEscPosBuffer(sale: any, storeName?: string, customDb
   push(0x1b, 0x61, 0x01); // Center
   if (effectiveName && effectiveName.trim()) {
     push(0x1b, 0x45, 0x01); // Bold on
-    line(cleanAscii(effectiveName.trim()).slice(0, 32));
+    line(cleanAscii(effectiveName.trim()).slice(0, width));
     push(0x1b, 0x45, 0x00); // Bold off
   }
   if (shopSettings.shop_subtitle && shopSettings.shop_subtitle.trim()) {
-    line(cleanAscii(shopSettings.shop_subtitle.trim()).slice(0, 32));
+    line(cleanAscii(shopSettings.shop_subtitle.trim()).slice(0, width));
   }
   if (shopSettings.shop_address && shopSettings.shop_address.trim()) {
-    line(cleanAscii(shopSettings.shop_address.trim()).slice(0, 32));
+    line(cleanAscii(shopSettings.shop_address.trim()).slice(0, width));
   }
   if (shopSettings.shop_phone && shopSettings.shop_phone.trim()) {
-    line(cleanAscii(`Tel: ${shopSettings.shop_phone.trim()}`).slice(0, 32));
+    line(cleanAscii(`Tel: ${shopSettings.shop_phone.trim()}`).slice(0, width));
   }
   if (shopSettings.tax_id && shopSettings.tax_id.trim()) {
     const rawTax = shopSettings.tax_id.trim();
     const taxLine = rawTax.startsWith('MF:') ? rawTax : `MF: ${rawTax}`;
-    line(cleanAscii(taxLine).slice(0, 32));
+    line(cleanAscii(taxLine).slice(0, width));
   }
   divider('=');
 
@@ -339,7 +340,7 @@ export function buildReceiptEscPosBuffer(sale: any, storeName?: string, customDb
   if (Array.isArray(items)) {
     for (const item of items) {
       const rawName = item.catalog_product_name || item.quick_add_name || item.description || item.name || 'Article';
-      const cleanName = cleanAscii(rawName).slice(0, 32);
+      const cleanName = cleanAscii(rawName).slice(0, width);
       line(cleanName);
 
       const qty = item.quantity || 1;
@@ -391,8 +392,8 @@ export function buildReceiptEscPosBuffer(sale: any, storeName?: string, customDb
   const receiptFooter = String(shopSettings.receipt_legal_mentions || 'Merci de votre visite!');
   for (const rawLine of receiptFooter.split(/\r?\n/)) {
     const clean = cleanAscii(rawLine);
-    for (let offset = 0; offset < clean.length; offset += 32) {
-      line(clean.slice(offset, offset + 32));
+    for (let offset = 0; offset < clean.length; offset += width) {
+      line(clean.slice(offset, offset + width));
     }
   }
   lf(4);

@@ -41,6 +41,7 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
     tax_id: sale?.shop_tax_id_snapshot || liveShop.tax_id,
     receipt_legal_mentions: sale?.receipt_legal_mentions_snapshot || liveShop.receipt_legal_mentions
   };
+  const printerWidth = String(shop.printer_width || '58') === '80' ? 80 : 58;
 
   useBackButton(() => {
     onClose();
@@ -186,7 +187,7 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
             <div className="w-7 h-7 rounded-lg bg-primary/15 border border-primary/30 flex items-center justify-center text-primary">
               <Printer className="w-3.5 h-3.5" />
             </div>
-            <span className="text-sm font-headline font-bold text-on-surface">Ticket Thermique 58mm</span>
+            <span className="text-sm font-headline font-bold text-on-surface">Ticket Thermique {printerWidth}mm</span>
           </div>
           <button
             onClick={onClose}
@@ -204,7 +205,11 @@ export const ReceiptPrintModal: React.FC<ReceiptPrintModalProps> = ({
           ) : (
             <div
               ref={printRef}
-              className="printable-receipt bg-white p-4 shadow-sm border border-slate-300 w-[240px] text-xs font-mono leading-tight text-black print:w-[58mm] print:max-w-[58mm] print:shadow-none print:border-none print:m-0 print:p-1"
+              className={`printable-receipt bg-white p-4 shadow-sm border border-slate-300 text-xs font-mono leading-tight text-black print:shadow-none print:border-none print:m-0 print:p-1 ${
+                printerWidth === 80
+                  ? 'w-[300px] print:w-[80mm] print:max-w-[80mm]'
+                  : 'w-[240px] print:w-[58mm] print:max-w-[58mm]'
+              }`}
               style={{ fontFamily: 'Courier, monospace' }}
             >
               {/* Shop Header */}

@@ -933,7 +933,8 @@ export function createSale(
   const exportReference = isExport ? (String(input.export_reference || '').trim() || null) : null;
   if (isExport && taxSummary.tax_breakdown.some(component => component.kind === 'VAT' && Number(component.rate) > 0)) {
     throw new SaleError(422, {
-      error: 'Une vente à l’exportation doit utiliser un profil TVA à 0 %.'
+      error: 'Une vente à l’exportation doit utiliser un profil TVA à 0 %.',
+      code: 'EXPORT_REQUIRES_ZERO_VAT'
     });
   }
   const timbreAmount = computeSaleTimbre(totalTTC, timbreMode, {

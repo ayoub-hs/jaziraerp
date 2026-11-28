@@ -144,6 +144,7 @@ export const PosApp: React.FC = () => {
   const [deliveryFee, setDeliveryFee] = useState(0);
   const [documentType, setDocumentType] = useState<'TICKET' | 'FACTURE'>('TICKET');
   const [isExport, setIsExport] = useState(false);
+  const [exportReference, setExportReference] = useState('');
   const [vatRetentionOverride, setVatRetentionOverride] = useState<'AUTO' | 'NONE'>('AUTO');
   const searchRef = useRef<HTMLInputElement>(null);
   const undoTimer = useRef<number | null>(null);
@@ -214,6 +215,9 @@ export const PosApp: React.FC = () => {
   const posSearchIndex = useMemo(() => buildPosSearchIndex(data.groups), [data.groups]);
   const deliveryLine = cart.find(isDeliveryLine);
   const deliveryActive = Boolean(deliveryLine);
+  const exportVatError = isExport && totals.taxBreakdown.some(
+    component => component.kind === 'VAT' && Number(component.rate) > 0
+  );
   const factureStockError = useMemo(() => {
     if (documentType !== 'FACTURE') return null;
     for (const line of cart) {
@@ -635,6 +639,7 @@ export const PosApp: React.FC = () => {
         fiscal_origin_mode: data.settings.fiscalOriginMode,
         comptoir_stock_priority: data.settings.comptoirStockPriority,
         is_export: isExport,
+        export_reference: isExport ? (exportReference.trim() || null) : null,
         vat_retention_paid: totalsWithTimbre.vatRetentionAmount || 0,
         vat_retention_override: vatRetentionOverride,
         approval_token: approvalGrant?.approval_token
@@ -656,6 +661,7 @@ export const PosApp: React.FC = () => {
     setCustomerSnapshot(null);
     setDocumentType('TICKET');
     setIsExport(false);
+    setExportReference('');
     setVatRetentionOverride('AUTO');
     setDeliveryFee(data.settings.deliveryFee);
     clearDraft(deviceId, session.id);
@@ -692,6 +698,10 @@ export const PosApp: React.FC = () => {
       flashError(factureStockError);
       return;
     }
+    if (exportVatError) {
+      flashError('Une vente à l’exportation doit utiliser un profil TVA à 0 %.');
+      return;
+    }
     if (checkoutRecovery) {
       flashError(CHECKOUT_INTENT_UNKNOWN_MESSAGE);
       return;
@@ -707,6 +717,10 @@ export const PosApp: React.FC = () => {
     if (!cart.length) return;
     if (factureStockError) {
       flashError(factureStockError);
+      return;
+    }
+    if (exportVatError) {
+      flashError('Une vente à l’exportation doit utiliser un profil TVA à 0 %.');
       return;
     }
     if (checkoutRecovery) {
@@ -806,7 +820,7 @@ export const PosApp: React.FC = () => {
       onOpenContainers={() => setContainerOpen(true)}
       onCheckout={openCheckout}
       onFastCash={() => void fastCash()}
-      canCheckout={Boolean(session) && !factureStockError}
+      canCheckout={Boolean(session) && !factureStockError && !exportVatError}
       checkoutBusy={checkoutBusy}
       deliveryEnabled={data.settings.deliveryEnabled}
       isDeliveryActive={deliveryActive}
@@ -827,6 +841,9 @@ export const PosApp: React.FC = () => {
       offline={data.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)}
       isExport={isExport}
       onIsExportChange={setIsExport}
+      exportReference={exportReference}
+      onExportReferenceChange={setExportReference}
+      exportVatError={exportVatError}
       vatRetentionAmount={totalsWithTimbre.vatRetentionAmount || 0}
       vatRetentionRate={data.settings.vatRetentionRate}
       vatRetentionEligible={Number(selectedCustomer?.public_entity) === 1 && totals.totalTTC >= 1000}
