@@ -11,15 +11,13 @@ import { requirePastTimestamp } from '../utils/validation.js';
 import { findCompletedRequest } from '../services/idempotencyService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
-import { getProductModel } from '../services/catalogV2Service.js';
 import { readGeneralSettings } from './settings.js';
 import {
   listOpenSessionSummaries,
   listPosContainerTypes,
-  listPosCustomers,
-  listPublicCatalogue,
-  projectPublicProduct
+  listPosCustomers
 } from '../services/posBootstrapService.js';
+import { listPosCatalogueProducts, listPosCatalogueSnapshot } from '../services/posCatalogueService.js';
 
 export const syncRouter = Router();
 
@@ -31,7 +29,7 @@ syncRouter.get('/pull', (req: Request, res: Response) => {
   const db = getDb();
 
   const payload: Record<string, unknown> = {
-    products: listPublicCatalogue(db),
+    products: listPosCatalogueSnapshot(db),
     server_time: new Date().toISOString()
   };
 
@@ -60,14 +58,13 @@ syncRouter.get('/delta', requireSession, (req: Request, res: Response) => {
   }
 
   const products = since
-    ? (db.prepare(`
+    ? listPosCatalogueProducts(db, (db.prepare(`
         SELECT DISTINCT pm.id
         FROM products pm
         LEFT JOIN skus s ON s.product_id = pm.id
         WHERE pm.updated_at > ? OR s.updated_at > ?
-      `).all(since, since) as Array<{ id: string }>)
-        .map(row => projectPublicProduct(getProductModel(db, row.id)))
-    : listPublicCatalogue(db);
+      `).all(since, since) as Array<{ id: string }>).map(row => row.id))
+    : listPosCatalogueSnapshot(db);
 
   const customerIds = since
     ? new Set((db.prepare('SELECT id FROM customers WHERE updated_at > ?').all(since) as Array<{ id: string }>).map(row => row.id))

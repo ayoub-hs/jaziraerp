@@ -1,67 +1,16 @@
-import { listProductModels } from './catalogV2Service.js';
 import { round3 } from '../utils/money.js';
 
 type Row = Record<string, any>;
 
 /**
- * Public POS catalogue projection.
+ * Authenticated POS bootstrap helpers other than the catalogue.
  *
  * `/api/sync/pull` is reachable without a session so a fresh device can load a
- * catalogue while it is being paired. Everything in this projection is
- * sellable-catalogue data only: no cost, supplier, purchase or internal
- * attributes. The authenticated payload adds customers, container types and an
- * open-session summary through the other projectors below.
+ * catalogue while it is being paired; the catalogue projection itself lives in
+ * `posCatalogueService.ts` (set-based reader) and never includes cost, supplier,
+ * purchase or internal attributes. The authenticated payload adds customers,
+ * container types and an open-session summary through these projectors.
  */
-export function projectPublicSku(sku: Row): Row {
-  return {
-    id: sku.id,
-    code: sku.code,
-    name: sku.name,
-    variant_label: sku.variant_label ?? null,
-    base_uom: sku.base_uom,
-    retail_price: Number(sku.retail_price) || 0,
-    wholesale_price: Number(sku.wholesale_price) || 0,
-    stock_quantity: Number(sku.stock_quantity) || 0,
-    stock_invoice_quantity: Number(sku.stock_invoice_quantity) || 0,
-    stock_libre_quantity: Number(sku.stock_libre_quantity) || 0,
-    min_stock: Number(sku.min_stock) || 0,
-    stock_policy: sku.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE',
-    track_stock: Number(sku.track_stock) === 0 ? 0 : 1,
-    is_sellable: Number(sku.is_sellable) === 0 ? 0 : 1,
-    tax_profile_id: sku.tax_profile_id ?? null,
-    container_type_id: sku.container_type_id ?? null,
-    active: Number(sku.active) === 0 ? 0 : 1,
-    uoms: (Array.isArray(sku.uoms) ? sku.uoms : []).map((uom: Row) => ({
-      id: uom.id,
-      uom: uom.uom,
-      factor_to_base: Number(uom.factor_to_base) || 1,
-      use_for_sale: uom.use_for_sale === undefined ? 1 : Number(uom.use_for_sale),
-      retail_price_override: uom.retail_price_override ?? null,
-      wholesale_price_override: uom.wholesale_price_override ?? null
-    })),
-    barcodes: (Array.isArray(sku.barcodes) ? sku.barcodes : []).map((barcode: Row) => ({
-      barcode: barcode.barcode,
-      sku_uom_id: barcode.sku_uom_id ?? null,
-      is_primary: Number(barcode.is_primary) === 1 ? 1 : 0
-    }))
-  };
-}
-
-export function projectPublicProduct(model: Row): Row {
-  return {
-    id: model.id,
-    name: model.name,
-    category: model.category_name ?? null,
-    category_name: model.category_name ?? null,
-    item_type: model.item_type || 'SIMPLE',
-    active: Number(model.active) === 0 ? 0 : 1,
-    skus: (Array.isArray(model.skus) ? model.skus : []).map(projectPublicSku)
-  };
-}
-
-export function listPublicCatalogue(db: any): Row[] {
-  return listProductModels(db, { active: 'all', limit: 10000 }).map(projectPublicProduct);
-}
 
 /**
  * Authenticated POS customer projection. Address/phone/MF are needed for the

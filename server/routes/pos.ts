@@ -4,9 +4,9 @@ import { requireSession } from '../middleware/adminGuard.js';
 import {
   listOpenSessionSummaries,
   listPosContainerTypes,
-  listPosCustomers,
-  listPublicCatalogue
+  listPosCustomers
 } from '../services/posBootstrapService.js';
+import { listPosCatalogueSnapshot } from '../services/posCatalogueService.js';
 
 export const posRouter = Router();
 
@@ -20,7 +20,7 @@ posRouter.use(requireSession);
 posRouter.get('/bootstrap', (_req: Request, res: Response) => {
   const db = getDb();
   res.json({
-    products: listPublicCatalogue(db),
+    products: listPosCatalogueSnapshot(db),
     customers: listPosCustomers(db),
     container_types: listPosContainerTypes(db),
     open_sessions: listOpenSessionSummaries(db),

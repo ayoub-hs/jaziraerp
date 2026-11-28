@@ -299,7 +299,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     expect(badFlush.body.reconciled[0].temp_client_id).toBe('temp-sync-return-fix');
   });
 
-  it('excludes deactivated SKUs from GET /api/sync/pull', async () => {
+  it('excludes deactivated and non-sellable SKUs from GET /api/sync/pull', async () => {
     seedSku(getDb(), {
       skuId: 'sku-pull-active',
       productName: 'Pull Active',
@@ -314,6 +314,14 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
       stockQty: 5,
       stockCost: 5
     });
+    seedSku(getDb(), {
+      skuId: 'sku-pull-not-sellable',
+      productName: 'Pull Not Sellable',
+      retailPrice: 10,
+      isSellable: false,
+      stockQty: 5,
+      stockCost: 5
+    });
 
     expect((await request(app).put('/api/catalog-v2/skus/sku-pull-gone').send({ active: 0 })).status).toBe(200);
 
@@ -321,8 +329,11 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     expect(pull.status).toBe(200);
     const productIds = pull.body.products.map((p: any) => p.id);
     expect(productIds).toContain('sku-pull-active');
-    const gone = pull.body.products.find((p: any) => p.id === 'sku-pull-gone');
-    expect(gone?.skus?.every((sku: any) => sku.active === 0) || false).toBe(true);
+    // The POS snapshot is sellable-only: a deactivated or non-sellable SKU must
+    // not linger in the offline mirror. cacheCatalog() bulk-deletes rows that
+    // are absent from the snapshot.
+    expect(productIds).not.toContain('sku-pull-gone');
+    expect(productIds).not.toContain('sku-pull-not-sellable');
   });
 
   it('idempotently skips and reconciles duplicate SALE op with existing synced_from_client_id', async () => {
