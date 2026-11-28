@@ -52,6 +52,37 @@ The measurement marks are diagnostic only (`pos-cache-ready`,
 `pos-cache-grouped`, `pos-first-card`, `pos-cache-write`,
 `pos-snapshot-fetch-*`). Run the measurement after a fresh `npm run build`.
 
+## SQLite durability and read tuning (WP9E6)
+
+`getDb()` sets these pragmas explicitly on **every** connection (they are
+per-connection in SQLite, not persisted in the file):
+
+| Pragma | Value | Reason |
+|---|---|---|
+| `journal_mode` | `WAL` | Concurrent reads, crash-safe WAL |
+| `synchronous` | `FULL` | Fiscal durability: a committed sale/stock/tax row survives power loss |
+| `cache_size` | `-32000` (32 MB) | Catalogue/report reads |
+| `mmap_size` | `268435456` (256 MB) | Read-only memory map |
+| `foreign_keys` | `ON` | Existing invariant |
+| `busy_timeout` | `10000` | Existing wait policy |
+
+Decision: **FULL**, not NORMAL. Do not lower `synchronous` without written
+owner acceptance; a NORMAL rollback trades fiscal durability for a small write
+gain.
+
+Benchmark on a throwaway 5k-SKU DB (copy of the scale DB; never the live DB):
+
+| Metric | NORMAL / 16 MB / mmap 0 | FULL / 32 MB / 256 MB |
+|---|---:|---:|
+| `listPosCatalogueSnapshot` median | 159.1 ms | 174.9 ms (noisy: min 131.8, max 227.6) |
+| 100 sales (`createSale`) | 342 ms (3.42 ms/sale) | 466 ms (4.66 ms/sale) |
+
+The ~36% write cost is the expected WAL fsync for FULL and is acceptable for
+counter throughput. The read figures are within run-to-run noise; the larger
+cache/mmap is retained for cold catalogue/report reads. Raw `better-sqlite3`
+connections outside `getDb()` (seed/backfill scripts) do not inherit these
+pragmas and must not be used by the running app.
+
 `scripts/verify-scale.ts` now fails the run when the POS bootstrap gzip exceeds
 300 KB. The raw 2 MB target is recorded but not enforced: the authenticated
 bootstrap still carries the full offline catalogue, and a compact wire format

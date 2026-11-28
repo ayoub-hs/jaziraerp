@@ -123,3 +123,16 @@ describe('DB boot reconciliation of duplicate OPEN sessions', () => {
     memoryDb.close();
   });
 });
+
+describe('SQLite durability and read tuning (WP9E6)', () => {
+  it('pins synchronous=FULL, a 32 MB cache and a 256 MB mmap window per connection', () => {
+    const db = getDb();
+    expect(String(db.pragma('journal_mode', { simple: true })).toLowerCase()).toBe('wal');
+    // SQLite: 0=OFF, 1=NORMAL, 2=FULL, 3=EXTRA.
+    expect(Number(db.pragma('synchronous', { simple: true }))).toBe(2);
+    expect(Number(db.pragma('cache_size', { simple: true }))).toBe(-32000);
+    expect(Number(db.pragma('mmap_size', { simple: true }))).toBe(268435456);
+    expect(Number(db.pragma('foreign_keys', { simple: true }))).toBe(1);
+    expect(Number(db.pragma('busy_timeout', { simple: true }))).toBe(10000);
+  });
+});

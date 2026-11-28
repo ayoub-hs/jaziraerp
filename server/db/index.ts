@@ -25,10 +25,17 @@ export function getDb(customPath?: string): DatabaseType {
 
   const db = new Database(dbPath);
 
-  // Enable WAL mode and foreign key constraints
+  // Durability/read tuning is per SQLite connection; every getDb() connection
+  // sets it explicitly. WAL + synchronous=FULL is the fiscal durability
+  // decision (WP9E6): a committed sale/stock/tax row survives power loss.
+  // Do not lower synchronous to NORMAL without written owner acceptance.
   db.pragma('journal_mode = WAL');
+  db.pragma('synchronous = FULL');
   db.pragma('foreign_keys = ON');
   db.pragma('busy_timeout = 10000');
+  // 32 MB page cache and a 256 MB read-only mmap window (benchmarked).
+  db.pragma('cache_size = -32000');
+  db.pragma('mmap_size = 268435456');
 
   // Auto-migrate columns for existing databases before executing schemaSql (which may create indexes on them)
   const ensureColumn = (table: string, column: string, def: string) => {
