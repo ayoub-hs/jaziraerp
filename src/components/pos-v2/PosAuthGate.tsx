@@ -3,6 +3,7 @@ import { AlertCircle, KeyRound, Loader2, ShieldCheck } from 'lucide-react';
 import {
   SESSION_EXPIRED_EVENT,
   getAdminSession,
+  getCashierSession,
   loginWithCashierPin,
   loginWithMasterPassword,
   subscribeAdminSession,
@@ -20,7 +21,9 @@ interface PosAuthGateProps {
  * blocking re-login overlay.
  */
 export const PosAuthGate: React.FC<PosAuthGateProps> = ({ children }) => {
-  const [session, setSession] = useState<AdminSessionInfo | null>(() => getAdminSession());
+  const [session, setSession] = useState<AdminSessionInfo | null>(
+    () => getAdminSession() || getCashierSession()
+  );
   const [expired, setExpired] = useState(false);
   const [mode, setMode] = useState<'PIN' | 'MASTER'>('PIN');
   const [secret, setSecret] = useState('');
@@ -28,7 +31,11 @@ export const PosAuthGate: React.FC<PosAuthGateProps> = ({ children }) => {
   const [error, setError] = useState<string | null>(null);
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
 
-  useEffect(() => subscribeAdminSession(setSession), []);
+  useEffect(() => subscribeAdminSession(next => {
+    // A valid device token keeps the cashier identity after the short bearer
+    // expires, so an offline reload can still mount the POS.
+    setSession(next || getCashierSession());
+  }), []);
 
   useEffect(() => {
     const onExpired = () => setExpired(true);
