@@ -212,6 +212,22 @@ export function clearHeldCarts(store: StorageLike | null = storage()): void {
 }
 
 /** Replaces stale SKU/UoM snapshots with the live catalogue after a reload. */
+/**
+ * Cache-first can start a cart before the active register session is known.
+ * Only that temporary `no-session` key may adopt an in-progress cart; a real
+ * session A -> B change (or a cashier switch) must still clear it.
+ */
+export function shouldAdoptDraftForDiscoveredSession(
+  previousKey: string | null,
+  nextKey: string,
+  cartLength: number
+): boolean {
+  const previous = String(previousKey || '');
+  return previous.endsWith(':no-session')
+    && !String(nextKey || '').endsWith(':no-session')
+    && cartLength > 0;
+}
+
 export function refreshCartAgainstCatalogue(
   cart: SkuCartLine[],
   groups: PosProductGroup[]

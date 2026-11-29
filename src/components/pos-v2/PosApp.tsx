@@ -72,6 +72,7 @@ import {
   holdCart,
   loadDraft,
   refreshCartAgainstCatalogue,
+  shouldAdoptDraftForDiscoveredSession,
   saveDraft
 } from './posDraft.js';
 import { findBarcodeMatch, findSearchMatch, filterPosGroups, categoriesOf, sellableSkus, buildPosSearchIndex, normalizePosCode } from './posCatalog.js';
@@ -94,6 +95,11 @@ function isDeliveryLine(line: SkuCartLine): boolean {
 
 export const PosApp: React.FC = () => {
   const data = usePosData();
+  useEffect(() => {
+    if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+      performance.mark('pos-react-mounted');
+    }
+  }, []);
   const hardware = usePosHardware();
   const [search, setSearch] = useState('');
   const [searchDebounced, setSearchDebounced] = useState('');
@@ -400,9 +406,7 @@ export const PosApp: React.FC = () => {
     // Cache-first can paint before the active session is known. A cart started
     // under the temporary no-session key belongs to the session that appears
     // right after; keep it instead of clearing the cashier's first line.
-    const adoptUnknownSession = String(previousKey || '').endsWith(':no-session')
-      && !key.endsWith(':no-session')
-      && cart.length > 0;
+    const adoptUnknownSession = shouldAdoptDraftForDiscoveredSession(previousKey, key, cart.length);
     if (adoptUnknownSession) {
       skipSaveRef.current = false;
       return;

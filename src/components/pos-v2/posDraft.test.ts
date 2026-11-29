@@ -9,6 +9,7 @@ import {
   loadDraft,
   refreshCartAgainstCatalogue,
   resumeHeldCart,
+  shouldAdoptDraftForDiscoveredSession,
   saveDraft
 } from './posDraft.js';
 import { addSkuToCart, createCartLine } from './posCart.js';
@@ -110,6 +111,15 @@ describe('POS active-cart draft', () => {
     const again = holdCart(cart, null, 0, {}, store);
     expect(deleteHeldCart(again.id, store)).toBe(true);
     expect(getHeldCarts(store)).toHaveLength(0);
+  });
+
+  it('adopts a cart only from the temporary no-session key into a discovered session', () => {
+    expect(shouldAdoptDraftForDiscoveredSession('DEV:no-session', 'DEV:SES-1', 1)).toBe(true);
+    expect(shouldAdoptDraftForDiscoveredSession('DEV:no-session', 'DEV:SES-1', 0)).toBe(false);
+    expect(shouldAdoptDraftForDiscoveredSession('DEV:SES-1', 'DEV:SES-2', 1)).toBe(false);
+    expect(shouldAdoptDraftForDiscoveredSession('DEV:SES-1', 'DEV:no-session', 1)).toBe(false);
+    expect(shouldAdoptDraftForDiscoveredSession(null, 'DEV:SES-1', 1)).toBe(false);
+    expect(shouldAdoptDraftForDiscoveredSession('DEV:no-session', 'DEV:no-session', 1)).toBe(false);
   });
 
   it('refreshes stale lines against the live catalogue and warns on price drift', () => {
