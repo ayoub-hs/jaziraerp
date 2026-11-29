@@ -170,6 +170,21 @@ test.describe('POS cache and stock integrity', () => {
     expect(after).toBe(before);
   });
 
+  test('loads the self-hosted fonts without an external font request', async ({ page }) => {
+    const externalFontRequests: string[] = [];
+    page.on('request', request => {
+      const url = request.url();
+      if (/fonts\.(googleapis|gstatic)\.com/.test(url)) externalFontRequests.push(url);
+    });
+
+    await page.goto('/');
+    await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 20000 });
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.evaluate(() => document.fonts.check('16px Inter'))).toBe(true);
+    expect(await page.evaluate(() => document.fonts.check('16px "Plus Jakarta Sans"'))).toBe(true);
+    expect(externalFontRequests).toEqual([]);
+  });
+
   test('the cached catalogue paints while the snapshot request is still in flight', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 20000 });

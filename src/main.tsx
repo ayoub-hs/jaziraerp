@@ -1,7 +1,21 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+const isBackofficeRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/backoffice');
+const posChunkPromise = !isBackofficeRoute
+  ? (() => {
+      if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+        performance.mark('pos-pos-chunk-start');
+      }
+      return import('./components/pos-v2/PosV2.js').then(module => {
+        if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+          performance.mark('pos-pos-chunk-loaded');
+        }
+        return module;
+      });
+    })()
+  : null;
 const BackofficeApp = React.lazy(() => import('./components/backoffice/BackofficeApp.js').then(module => ({ default: module.BackofficeApp })));
-const PosV2 = React.lazy(() => import('./components/pos-v2/PosV2.js').then(module => ({ default: module.PosV2 })));
+const PosV2 = React.lazy(() => (posChunkPromise ?? import('./components/pos-v2/PosV2.js')).then(module => ({ default: module.PosV2 })));
 import { AppErrorBoundary } from './components/shared/AppErrorBoundary.js';
 import { SecuritySetupGate } from './components/shared/SecuritySetupGate.js';
 import { BackofficeAuthGate } from './components/backoffice/BackofficeAuthGate.js';

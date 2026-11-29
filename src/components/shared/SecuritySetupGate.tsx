@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AuthCredentialsModal } from './AuthCredentialsModal.js';
+import { getAdminSession } from '../../services/adminSession.js';
+import { startPosBootstrapPrefetch } from '../../services/posPrefetch.js';
 
 type GateState = 'loading' | 'setup' | 'ready';
 
@@ -16,6 +18,12 @@ export const SecuritySetupGate: React.FC<{ children: React.ReactNode }> = ({ chi
     if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
       performance.mark('pos-auth-status-start');
     }
+    const prefetchCatalogue = () => {
+      if (typeof window === 'undefined' || window.location.pathname.startsWith('/backoffice')) return;
+      // A cold start has no token yet; a prefetched 401 must not be consumed
+      // after the cashier logs in. Wait for an existing session.
+      if (getAdminSession()) startPosBootstrapPrefetch();
+    };
     fetch('/api/auth/status')
       .then(res => res.ok ? res.json() : null)
       .then(data => {
@@ -23,6 +31,7 @@ export const SecuritySetupGate: React.FC<{ children: React.ReactNode }> = ({ chi
         if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
           performance.mark('pos-auth-status-end');
         }
+        if (data && data.configured !== false) prefetchCatalogue();
         setState(data && data.configured === false ? 'setup' : 'ready');
       })
       .catch(() => {
@@ -30,6 +39,7 @@ export const SecuritySetupGate: React.FC<{ children: React.ReactNode }> = ({ chi
         if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
           performance.mark('pos-auth-status-end');
         }
+        prefetchCatalogue();
         setState('ready');
       });
     return () => { alive = false; };

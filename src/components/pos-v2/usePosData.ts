@@ -14,6 +14,11 @@ import { runCheckoutIntentWatchdog } from '../../services/checkoutIntent.js';
 import { getLocalSaleSeq, subscribeSyncBroadcast } from '../../services/syncMeta.js';
 import { runPosSnapshotCycle } from '../../services/posSnapshot.js';
 import { clientDb } from '../../db/clientDb.js';
+import {
+  readCatalogEtag,
+  takePosBootstrapPrefetch,
+  writeCatalogEtag
+} from '../../services/posPrefetch.js';
 
 export type { PosSession, PosCounter } from './posTypes.js';
 
@@ -113,26 +118,6 @@ interface PosSnapshotPayload {
   etag: string | null;
 }
 
-const CATALOG_ETAG_KEY = 'jazira_pos_catalog_etag';
-
-function readCatalogEtag(): string | null {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage.getItem(CATALOG_ETAG_KEY) : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeCatalogEtag(etag: string | null): void {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    if (etag) localStorage.setItem(CATALOG_ETAG_KEY, etag);
-    else localStorage.removeItem(CATALOG_ETAG_KEY);
-  } catch {
-    // Storage failure only costs a conditional-request optimisation.
-  }
-}
-
 /**
  * One network read. It is deliberately outside the sync lock; the apply step
  * in `runPosSnapshotCycle` revalidates generations before writing.
@@ -143,13 +128,26 @@ async function fetchPosSnapshot(options: { force?: boolean } = {}): Promise<PosS
   }
   // One authenticated bootstrap replaces the two full catalogue pulls. The
   // content-hash ETag lets an unchanged warm start skip the 5k writes entirely.
-  const etag = options.force ? null : readCatalogEtag();
-  if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
-    performance.mark('pos-bootstrap-fetch-start');
+  const prefetched = takePosBootstrapPrefetch();
+  const etag = readCatalogEtag();
+  let bootstrapRes: Response | null = prefetched ? await prefetched : null;
+  // A prefetch made before login can be a 401. Ignore any non-200/304 response
+  // and retry with the session that exists when the POS actually mounts.
+  if (bootstrapRes && !bootstrapRes.ok && bootstrapRes.status !== 304) {
+    bootstrapRes = null;
   }
-  const bootstrapRes = await fetch('/api/pos/bootstrap', {
-    headers: etag ? { 'If-None-Match': etag } : undefined
-  }).catch(() => null);
+  if (!bootstrapRes) {
+    const conditional = options.force ? null : etag;
+    if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+      performance.mark('pos-bootstrap-fetch-start');
+    }
+    bootstrapRes = await fetch('/api/pos/bootstrap', {
+      headers: conditional ? { 'If-None-Match': conditional } : undefined
+    }).catch(() => null);
+    if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+      performance.mark('pos-bootstrap-fetch-end');
+    }
+  }
   const notModified = bootstrapRes?.status === 304;
   if (notModified) {
     // A cleared local mirror must not accept a 304 from a stale stored ETag.
@@ -165,9 +163,6 @@ async function fetchPosSnapshot(options: { force?: boolean } = {}): Promise<PosS
     }
   }
   const bootstrap = bootstrapRes?.ok ? await bootstrapRes.json() : null;
-  if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
-    performance.mark('pos-bootstrap-fetch-end');
-  }
   const nextEtag = bootstrapRes?.ok ? (bootstrapRes.headers?.get?.('etag') ?? null) : etag;
   const skipFallback = Boolean(bootstrap) || notModified;
 
@@ -337,6 +332,7 @@ export function usePosData(): PosDataState {
   const [reviewSync, setReviewSync] = useState(0);
   const alive = useRef(true);
   const hasPainted = useRef(false);
+  const networkApplied = useRef(false);
   const refreshRef = useRef<(options?: { silent?: boolean; keepSession?: boolean }) => Promise<void>>(
     async () => {}
   );
@@ -416,6 +412,7 @@ export function usePosData(): PosDataState {
       syncManager.getCachedTaxCatalog()
     ]);
     if (!alive.current) return false;
+    if (networkApplied.current) return true;
     if (cachedTax) setTaxCatalog(cachedTax);
     if (cachedCustomers.length > 0) setCustomers(cachedCustomers);
     if (skus.length > 0) {
@@ -426,6 +423,7 @@ export function usePosData(): PosDataState {
       if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
         performance.mark('pos-cache-grouped');
       }
+      if (networkApplied.current) return true;
       setGroups(cachedGroups);
       if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
         performance.mark('pos-cache-ready');
@@ -482,6 +480,7 @@ export function usePosData(): PosDataState {
             performance.mark('pos-snapshot-validated');
           }
           if (!snapshot.groups) return;
+          networkApplied.current = true;
           setGroups(snapshot.groups);
           if (snapshot.customers !== null) setCustomers(snapshot.customers);
           setLoading(false);
@@ -556,6 +555,7 @@ export function usePosData(): PosDataState {
         clearRetry();
       } else if (cycle.outcome === 'CATALOGUE_ONLY') {
         if (!snapshot.groups) return;
+        networkApplied.current = true;
         if (import.meta.env.DEV && typeof window !== 'undefined') (window as any).__jaziraPosCacheReady = true;
         setGroups(prev => mergeCatalogueKeepingStock(prev, snapshot.groups!));
         if (snapshot.settingsRows) setSettings(parseSettings(snapshot.settingsRows));
@@ -577,15 +577,19 @@ export function usePosData(): PosDataState {
 
   refreshRef.current = refresh;
 
-  // Cache-first startup: paint the IndexedDB mirror, release loading, then run
-  // the guarded network cycle in the background.
+  // Cache-first startup: start the guarded network cycle and the IndexedDB
+  // read together; whichever paints first wins, and a network snapshot that
+  // wins makes the cache read skip its stale write.
   useEffect(() => {
     let cancelled = false;
+    // Start the background flush/fetch and the cached read in parallel. The
+    // cached mirror paints first; a network snapshot that wins the race keeps
+    // its groups and loadCached skips the stale write.
+    void refreshRef.current({ silent: true });
     void (async () => {
       const hasCache = await loadCached(true).catch(() => false);
       if (cancelled || !alive.current) return;
       if (hasCache) setLoading(false);
-      void refreshRef.current({ silent: true });
     })();
     return () => {
       cancelled = true;
