@@ -9,6 +9,7 @@ import {
   loadDraft,
   refreshCartAgainstCatalogue,
   resumeHeldCart,
+  isDiscoveredSessionTransition,
   shouldAdoptDraftForDiscoveredSession,
   saveDraft
 } from './posDraft.js';
@@ -114,6 +115,10 @@ describe('POS active-cart draft', () => {
   });
 
   it('adopts a cart only from the temporary no-session key into a discovered session', () => {
+    expect(isDiscoveredSessionTransition('DEV:no-session', 'DEV:SES-1')).toBe(true);
+    expect(isDiscoveredSessionTransition('DEV:SES-1', 'DEV:SES-2')).toBe(false);
+    expect(isDiscoveredSessionTransition('DEV:SES-1', 'DEV:no-session')).toBe(false);
+    expect(isDiscoveredSessionTransition(null, 'DEV:SES-1')).toBe(false);
     expect(shouldAdoptDraftForDiscoveredSession('DEV:no-session', 'DEV:SES-1', 1)).toBe(true);
     expect(shouldAdoptDraftForDiscoveredSession('DEV:no-session', 'DEV:SES-1', 0)).toBe(false);
     expect(shouldAdoptDraftForDiscoveredSession('DEV:SES-1', 'DEV:SES-2', 1)).toBe(false);

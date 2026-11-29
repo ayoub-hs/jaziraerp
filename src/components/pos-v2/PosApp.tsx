@@ -72,8 +72,8 @@ import {
   getHeldCarts,
   holdCart,
   loadDraft,
+  isDiscoveredSessionTransition,
   refreshCartAgainstCatalogue,
-  shouldAdoptDraftForDiscoveredSession,
   saveDraft
 } from './posDraft.js';
 import { findBarcodeMatch, findSearchMatch, filterPosGroups, categoriesOf, sellableSkus, buildPosSearchIndex, normalizePosCode } from './posCatalog.js';
@@ -406,10 +406,15 @@ export const PosApp: React.FC = () => {
     draftKeyRef.current = key;
     // Cache-first can paint before the active session is known. A cart started
     // under the temporary no-session key belongs to the session that appears
-    // right after; keep it instead of clearing the cashier's first line.
-    const adoptUnknownSession = shouldAdoptDraftForDiscoveredSession(previousKey, key, cart.length);
-    if (adoptUnknownSession) {
+    // right after; never replace a non-empty in-progress cart with an empty
+    // session draft, and never clear it in the session-change render.
+    if (isDiscoveredSessionTransition(previousKey, key)) {
       skipSaveRef.current = false;
+      const draft = loadDraft(deviceId, session?.id || null);
+      setCart(prev => prev.length > 0 ? prev : (draft?.items || []));
+      setCustomerId(prev => prev || draft?.customer?.id || '');
+      setCustomerSnapshot(prev => prev || draft?.customer || null);
+      setSaleDiscountInput(prev => prev || (draft?.sale_discount ? String(draft.sale_discount) : ''));
       return;
     }
     // A different register session must never inherit the previous cart.

@@ -217,15 +217,20 @@ export function clearHeldCarts(store: StorageLike | null = storage()): void {
  * Only that temporary `no-session` key may adopt an in-progress cart; a real
  * session A -> B change (or a cashier switch) must still clear it.
  */
+export function isDiscoveredSessionTransition(
+  previousKey: string | null,
+  nextKey: string
+): boolean {
+  return String(previousKey || '').endsWith(':no-session')
+    && !String(nextKey || '').endsWith(':no-session');
+}
+
 export function shouldAdoptDraftForDiscoveredSession(
   previousKey: string | null,
   nextKey: string,
   cartLength: number
 ): boolean {
-  const previous = String(previousKey || '');
-  return previous.endsWith(':no-session')
-    && !String(nextKey || '').endsWith(':no-session')
-    && cartLength > 0;
+  return isDiscoveredSessionTransition(previousKey, nextKey) && cartLength > 0;
 }
 
 export function refreshCartAgainstCatalogue(
