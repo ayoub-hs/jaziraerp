@@ -5,13 +5,15 @@
  *   npx tsx scripts/measure-pos-5k.ts
  *
  * Seeds 5,000 UUID SKUs into /tmp/opencode/pos-5k-measure, starts the built
- * server on a free port, drives the real POS with Playwright (no Vite), and
- * prints:
- *   - cold/warm first card, cache-write duration, DOM cards
- *   - search total + post-debounce, add-to-cart, checkout
- *   - raw/gzip bootstrap sizes (gzip is information only)
+ * server on a free port, and drives the real POS with Playwright (no Vite).
  *
- * It never opens data/erp.sqlite and removes the throwaway database on success.
+ * Primary metrics are navigation-start → first card (desktop and a 4× CPU
+ * throttled tablet profile). Secondary marks break the boot path into bundle/
+ * React, IndexedDB open/read/grouping, watchdog+flush, bootstrap fetch and
+ * paint. A warm 304 skips the catalogue cache write entirely.
+ *
+ * It never opens data/erp.sqlite. The throwaway database is deleted unless
+ * MEASURE_KEEP_DB=1.
  */
 import fs from 'fs';
 import path from 'path';
@@ -24,9 +26,11 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const WORK_DIR = '/tmp/opencode/pos-5k-measure';
 const DB_PATH = process.env.MEASURE_DB || path.join(WORK_DIR, `erp-5k-uuid-${Date.now()}.sqlite`);
 const SKIP_SEED = process.env.MEASURE_SKIP_SEED === '1';
+const KEEP_DB = process.env.MEASURE_KEEP_DB === '1';
 const PORT = Number(process.env.MEASURE_PORT || 3107);
 const BASE = `http://127.0.0.1:${PORT}`;
 const SKU_COUNT = 5000;
+const THROTTLE_RATE = Number(process.env.MEASURE_CPU_THROTTLE || 4);
 
 process.env.DATABASE_PATH = DB_PATH;
 process.env.HARDWARE_DISABLED = '1';
@@ -54,20 +58,118 @@ async function waitForHealth(timeoutMs = 60_000): Promise<void> {
   throw new Error('Server did not become healthy.');
 }
 
-function readMark(page: any, name: string): Promise<Array<{ startTime: number; duration: number }>> {
-  return page.evaluate((markName: string) =>
-    performance.getEntriesByName(markName, 'mark').map(entry => ({
-      startTime: entry.startTime,
-      duration: entry.duration
-    })), name);
+function initAuth({ authToken, cashierSession }: { authToken: string; cashierSession: any }) {
+  try {
+    localStorage.setItem('aljazira_admin_token', authToken);
+    localStorage.setItem('aljazira_admin_session', JSON.stringify(cashierSession));
+  } catch {
+    // about:blank and restricted origins ignore storage.
+  }
+  (window as any).__posBoot = performance.now();
 }
 
-function readMeasure(page: any, name: string): Promise<Array<{ startTime: number; duration: number }>> {
-  return page.evaluate((measureName: string) =>
-    performance.getEntriesByName(measureName, 'measure').map(entry => ({
-      startTime: entry.startTime,
-      duration: entry.duration
-    })), name);
+async function readMark(page: any, name: string): Promise<number | null> {
+  return page.evaluate((markName: string) => {
+    const entry = performance.getEntriesByName(markName, 'mark').at(-1);
+    return entry ? entry.startTime : null;
+  }, name);
+}
+
+async function readMeasure(page: any, name: string): Promise<number | null> {
+  return page.evaluate((measureName: string) => {
+    const entry = performance.getEntriesByName(measureName, 'measure').at(-1);
+    return entry ? entry.duration : null;
+  }, name);
+}
+
+async function readMarks(page: any) {
+  const boot = await page.evaluate(() => (window as any).__posBoot || 0);
+  const names = [
+    'pos-first-card',
+    'pos-react-boot',
+    'pos-react-mounted',
+    'pos-db-open-start',
+    'pos-db-open-end',
+    'pos-cache-read-start',
+    'pos-cache-read',
+    'pos-cache-grouped',
+    'pos-cache-ready',
+    'pos-auth-status-start',
+    'pos-auth-status-end',
+    'pos-pos-chunk-evaluated',
+    'pos-background-sync-start',
+    'pos-background-sync-end',
+    'pos-bootstrap-fetch-start',
+    'pos-bootstrap-fetch-end',
+    'pos-aux-fetch-start',
+    'pos-aux-fetch-end',
+    'pos-snapshot-fetch-start',
+    'pos-snapshot-fetch-end',
+    'pos-snapshot-validated',
+    'pos-snapshot-not-modified'
+  ];
+  const marks: Record<string, number | null> = { boot };
+  for (const name of names) marks[name] = await readMark(page, name);
+  return {
+    marks,
+    cacheWrite: await readMeasure(page, 'pos-cache-write')
+  };
+}
+
+function span(marks: Record<string, number | null>, from: string, to: string): number | null {
+  const start = marks[from];
+  const end = marks[to];
+  if (start === null || end === null) return null;
+  return Math.max(0, Math.round(end - start));
+}
+
+function until(marks: Record<string, number | null>, name: string): number | null {
+  const end = marks[name];
+  if (end === null) return null;
+  return Math.max(0, Math.round(end - marks.boot));
+}
+
+async function waitForFirstCard(page: any, timeout = 45_000) {
+  await page.locator('[data-testid="pos-product-card"]').first().waitFor({ state: 'visible', timeout });
+}
+
+async function waitForSnapshotSettled(page: any) {
+  await page.waitForFunction(() => {
+    const writes = performance.getEntriesByName('pos-cache-write', 'measure');
+    const notModified = performance.getEntriesByName('pos-snapshot-not-modified', 'mark');
+    return writes.length > 0 || notModified.length > 0;
+  }, null, { timeout: 45_000 });
+}
+
+function desktopProfile(label: string, data: {
+  boot: Record<string, number | null>;
+  cacheWrite: number | null;
+  wall: number;
+  firstCard: number | null;
+}) {
+  const m = data.boot;
+  return {
+    [`${label}_wall_ms`]: data.wall,
+    [`${label}_navigation_to_first_card_ms`]: data.firstCard ?? data.wall,
+    [`${label}_boot_to_react_ms`]: until(m, 'pos-react-boot'),
+    [`${label}_react_to_mount_ms`]: span(m, 'pos-react-boot', 'pos-react-mounted'),
+    [`${label}_react_to_auth_status_ms`]: span(m, 'pos-react-boot', 'pos-auth-status-start'),
+    [`${label}_auth_status_ms`]: span(m, 'pos-auth-status-start', 'pos-auth-status-end'),
+    [`${label}_auth_status_to_chunk_ms`]: span(m, 'pos-auth-status-end', 'pos-pos-chunk-evaluated'),
+    [`${label}_chunk_to_mount_ms`]: span(m, 'pos-pos-chunk-evaluated', 'pos-react-mounted'),
+    [`${label}_db_open_ms`]: span(m, 'pos-db-open-start', 'pos-db-open-end'),
+    [`${label}_cache_read_ms`]: span(m, 'pos-cache-read-start', 'pos-cache-read'),
+    [`${label}_cache_group_ms`]: span(m, 'pos-cache-read', 'pos-cache-grouped'),
+    [`${label}_background_sync_ms`]: span(m, 'pos-background-sync-start', 'pos-background-sync-end'),
+    [`${label}_bootstrap_fetch_ms`]: span(m, 'pos-bootstrap-fetch-start', 'pos-bootstrap-fetch-end'),
+    [`${label}_aux_fetch_ms`]: span(m, 'pos-aux-fetch-start', 'pos-aux-fetch-end'),
+    [`${label}_snapshot_fetch_ms`]: span(m, 'pos-snapshot-fetch-start', 'pos-snapshot-fetch-end'),
+    [`${label}_fetch_to_validated_ms`]: span(m, 'pos-snapshot-fetch-end', 'pos-snapshot-validated'),
+    [`${label}_validated_to_first_ms`]: span(m, 'pos-snapshot-validated', 'pos-first-card'),
+    [`${label}_cache_ready_to_first_ms`]: span(m, 'pos-cache-ready', 'pos-first-card'),
+    [`${label}_cache_write_ms`]: data.cacheWrite,
+    [`${label}_not_modified`]: m['pos-snapshot-not-modified'] !== null
+  };
 }
 
 async function main() {
@@ -81,11 +183,9 @@ async function main() {
     const seedStarted = performance.now();
     const db = getDb(DB_PATH);
     for (let index = 1; index <= SKU_COUNT; index += 1) {
-      const productId = crypto.randomUUID();
-      const skuId = crypto.randomUUID();
       seedSku(db, {
-        productId,
-        skuId,
+        productId: crypto.randomUUID(),
+        skuId: crypto.randomUUID(),
         productName: `Produit UUID ${String(index).padStart(4, '0')}`,
         variantLabel: null,
         retailPrice: 10,
@@ -146,7 +246,6 @@ async function main() {
       throw new Error(`Register open failed: ${sessionRes.status} ${await sessionRes.text()}`);
     }
 
-    // Bootstrap sizes (gzip is information only).
     const bootstrapRes = await fetch(`${BASE}/api/pos/bootstrap`, {
       headers: { Authorization: `Bearer ${token}`, 'Accept-Encoding': 'gzip' }
     });
@@ -156,65 +255,34 @@ async function main() {
     const gzipBytes = zlib.gzipSync(bootstrapJson).length;
 
     browser = await chromium.launch({ headless: true });
+    const credentials = { authToken: token, cashierSession: login.session };
     const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
-    await context.addInitScript(({ authToken, cashierSession }) => {
-      try {
-        localStorage.setItem('aljazira_admin_token', authToken);
-        localStorage.setItem('aljazira_admin_session', JSON.stringify(cashierSession));
-      } catch {
-        // about:blank and restricted origins ignore storage.
-      }
-      (window as any).__posBoot = performance.now();
-    }, { authToken: token, cashierSession: login.session });
+    await context.addInitScript(initAuth, credentials);
     const page = await context.newPage();
     page.on('console', (message: any) => {
       if (message.type() === 'error') console.error(`[browser] ${message.text()}`);
     });
 
-    log('cold load');
+    log('desktop cold load');
     const coldStarted = Date.now();
     await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
-    await page.locator('[data-testid="pos-product-card"]').first().waitFor({ state: 'visible', timeout: 30_000 });
+    await waitForFirstCard(page);
     const coldWallMs = Date.now() - coldStarted;
-    await page.waitForFunction(() => performance.getEntriesByName('pos-cache-write').length > 0, null, { timeout: 30_000 });
-
-    const coldMarks = {
-      boot: await page.evaluate(() => (window as any).__posBoot || 0),
-      first: await readMark(page, 'pos-first-card'),
-      cacheReady: await readMark(page, 'pos-cache-ready'),
-      cacheWrite: await readMeasure(page, 'pos-cache-write'),
-      fetchStart: await readMark(page, 'pos-snapshot-fetch-start'),
-      fetchEnd: await readMark(page, 'pos-snapshot-fetch-end'),
-      validated: await readMark(page, 'pos-snapshot-validated')
-    };
-    const coldFirstCardMs = coldMarks.first[0]
-      ? Math.max(0, coldMarks.first[0].startTime - coldMarks.boot)
-      : coldWallMs;
-    const coldCacheWriteMs = coldMarks.cacheWrite.at(-1)?.duration ?? null;
+    await page.waitForFunction(() => performance.getEntriesByName('pos-cache-write').length > 0, null, { timeout: 45_000 });
+    const cold = await readMarks(page);
     const coldDomCards = await page.locator('[data-testid="pos-product-card"]').count();
-    log(`cold first card ${Math.round(coldFirstCardMs)} ms (wall ${coldWallMs} ms), cache write ${coldCacheWriteMs?.toFixed?.(0) ?? '?'} ms, cards ${coldDomCards}`);
+    log(`desktop cold first card ${until(cold.marks, 'pos-first-card')} ms (wall ${coldWallMs} ms), cache write ${cold.cacheWrite} ms, cards ${coldDomCards}`);
 
-    log('warm load');
+    log('desktop warm load');
     const warmStarted = Date.now();
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.locator('[data-testid="pos-product-card"]').first().waitFor({ state: 'visible', timeout: 30_000 });
+    await waitForFirstCard(page);
     const warmWallMs = Date.now() - warmStarted;
-    await page.waitForFunction(() => performance.getEntriesByName('pos-first-card').length > 0, null, { timeout: 30_000 });
-    const warmMarks = {
-      first: await readMark(page, 'pos-first-card'),
-      cacheReady: await readMark(page, 'pos-cache-ready'),
-      cacheReadStart: await readMark(page, 'pos-cache-read-start'),
-      cacheRead: await readMark(page, 'pos-cache-read'),
-      cacheGrouped: await readMark(page, 'pos-cache-grouped')
-    };
-    const warmFirstCardMs = warmMarks.first[0] && warmMarks.cacheReady[0]
-      ? Math.max(0, warmMarks.first[0].startTime - warmMarks.cacheReady[0].startTime)
-      : null;
-    await page.waitForFunction(() => performance.getEntriesByName('pos-cache-write').length > 0, null, { timeout: 30_000 });
-    const warmCacheWriteMs = (await readMeasure(page, 'pos-cache-write')).at(-1)?.duration ?? null;
-    log(`warm first card ${warmFirstCardMs === null ? '?' : Math.round(warmFirstCardMs)} ms (wall ${warmWallMs} ms), cache write ${warmCacheWriteMs === null ? '?' : Math.round(warmCacheWriteMs)} ms`);
+    await waitForSnapshotSettled(page);
+    const warm = await readMarks(page);
+    log(`desktop warm nav→first ${until(warm.marks, 'pos-first-card')} ms (wall ${warmWallMs} ms), cache write ${warm.cacheWrite ?? 'skipped (304)'}`);
 
-    log('search');
+    log('desktop search');
     const searchInput = page.getByPlaceholder(/Rechercher/);
     const searchStarted = Date.now();
     await searchInput.fill('Produit UUID 4999');
@@ -223,19 +291,16 @@ async function main() {
     const searchTotalMs = Date.now() - searchStarted;
     const searchAfterDebounceMs = Math.max(0, searchTotalMs - 150);
     const searchDomCards = await page.locator('[data-testid="pos-product-card"]').count();
-    log(`search ${searchTotalMs} ms total, ${searchAfterDebounceMs} ms after debounce, cards ${searchDomCards}`);
+    log(`desktop search ${searchTotalMs} ms total, ${searchAfterDebounceMs} ms after debounce, cards ${searchDomCards}`);
 
     await searchInput.fill('');
     await page.locator('[data-testid="pos-product-card"]').first().waitFor({ state: 'visible' });
 
-    log('add to cart');
+    log('desktop add to cart / checkout');
     const addStarted = Date.now();
     await page.locator('[data-testid="pos-product-card"]').first().click();
     await page.getByTestId('pos-cart-line').first().waitFor({ state: 'visible', timeout: 5_000 });
     const addToCartMs = Date.now() - addStarted;
-    log(`add to cart ${addToCartMs} ms`);
-
-    log('checkout');
     const checkoutStarted = Date.now();
     await page.getByTestId('pos-cart-checkout').click();
     await page.getByRole('dialog', { name: 'Encaisser la vente' }).waitFor({ state: 'visible', timeout: 5_000 });
@@ -245,43 +310,61 @@ async function main() {
     await page.getByRole('button', { name: 'Valider et ouvrir le tiroir' }).click();
     await page.getByRole('dialog', { name: /Vente enregistrée/ }).waitFor({ state: 'visible', timeout: 20_000 });
     const checkoutCompleteMs = Date.now() - saleStarted;
-    log(`checkout open ${checkoutOpenMs} ms, complete ${checkoutCompleteMs} ms`);
+
+    log(`throttled ${THROTTLE_RATE}x cold/warm load`);
+    const throttledContext = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+    await throttledContext.addInitScript(initAuth, credentials);
+    const throttledPage = await throttledContext.newPage();
+    const cdp = await throttledContext.newCDPSession(throttledPage);
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: THROTTLE_RATE });
+
+    const throttledColdStarted = Date.now();
+    await throttledPage.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+    await waitForFirstCard(throttledPage);
+    const throttledColdWallMs = Date.now() - throttledColdStarted;
+    await throttledPage.waitForFunction(() => performance.getEntriesByName('pos-cache-write').length > 0, null, { timeout: 60_000 });
+    const throttledCold = await readMarks(throttledPage);
+
+    const throttledWarmStarted = Date.now();
+    await throttledPage.reload({ waitUntil: 'domcontentloaded' });
+    await waitForFirstCard(throttledPage);
+    const throttledWarmWallMs = Date.now() - throttledWarmStarted;
+    await waitForSnapshotSettled(throttledPage);
+    const throttledWarm = await readMarks(throttledPage);
+    log(`throttled cold nav→first ${until(throttledCold.marks, 'pos-first-card')} ms`);
+    log(`throttled warm nav→first ${until(throttledWarm.marks, 'pos-first-card')} ms`);
+    await throttledContext.close();
 
     const results = {
       measured_at: new Date().toISOString(),
       database: DB_PATH,
       skus: SKU_COUNT,
-      cold_wall_ms: coldWallMs,
-      cold_first_card_ms: Math.round(coldFirstCardMs),
-      cold_cache_write_ms: coldCacheWriteMs === null ? null : Math.round(coldCacheWriteMs),
-      cold_boot_to_fetch_ms: coldMarks.fetchStart[0]
-        ? Math.round(coldMarks.fetchStart[0].startTime - coldMarks.boot)
-        : null,
-      cold_fetch_ms: coldMarks.fetchStart[0] && coldMarks.fetchEnd[0]
-        ? Math.round(coldMarks.fetchEnd[0].startTime - coldMarks.fetchStart[0].startTime)
-        : null,
-      cold_fetch_to_validated_ms: coldMarks.fetchEnd[0] && coldMarks.validated[0]
-        ? Math.round(coldMarks.validated[0].startTime - coldMarks.fetchEnd[0].startTime)
-        : null,
-      cold_validated_to_first_ms: coldMarks.validated[0] && coldMarks.first[0]
-        ? Math.round(coldMarks.first[0].startTime - coldMarks.validated[0].startTime)
-        : null,
-      cold_cache_write_start_after_validated_ms: coldMarks.validated[0] && coldMarks.cacheWrite[0]
-        ? Math.round(coldMarks.cacheWrite[0].startTime - coldMarks.validated[0].startTime)
-        : null,
+      cpu_throttle: THROTTLE_RATE,
+      ...desktopProfile('cold', {
+        boot: cold.marks,
+        cacheWrite: cold.cacheWrite,
+        wall: coldWallMs,
+        firstCard: until(cold.marks, 'pos-first-card')
+      }),
+      ...desktopProfile('warm', {
+        boot: warm.marks,
+        cacheWrite: warm.cacheWrite,
+        wall: warmWallMs,
+        firstCard: until(warm.marks, 'pos-first-card')
+      }),
+      ...desktopProfile('throttled_cold', {
+        boot: throttledCold.marks,
+        cacheWrite: throttledCold.cacheWrite,
+        wall: throttledColdWallMs,
+        firstCard: until(throttledCold.marks, 'pos-first-card')
+      }),
+      ...desktopProfile('throttled_warm', {
+        boot: throttledWarm.marks,
+        cacheWrite: throttledWarm.cacheWrite,
+        wall: throttledWarmWallMs,
+        firstCard: until(throttledWarm.marks, 'pos-first-card')
+      }),
       cold_dom_cards: coldDomCards,
-      warm_wall_ms: warmWallMs,
-      warm_first_card_ms: warmFirstCardMs === null ? null : Math.round(warmFirstCardMs),
-      warm_cache_read_ms: warmMarks.cacheReadStart[0] && warmMarks.cacheRead[0]
-        ? Math.round(warmMarks.cacheRead[0].startTime - warmMarks.cacheReadStart[0].startTime)
-        : null,
-      warm_cache_group_ms: warmMarks.cacheRead[0] && warmMarks.cacheGrouped[0]
-        ? Math.round(warmMarks.cacheGrouped[0].startTime - warmMarks.cacheRead[0].startTime)
-        : null,
-      warm_render_ms: warmMarks.cacheReady[0] && warmMarks.first[0]
-        ? Math.round(warmMarks.first[0].startTime - warmMarks.cacheReady[0].startTime)
-        : null,
-      warm_cache_write_ms: warmCacheWriteMs === null ? null : Math.round(warmCacheWriteMs),
       search_total_ms: searchTotalMs,
       search_after_debounce_ms: searchAfterDebounceMs,
       search_dom_cards: searchDomCards,
@@ -299,10 +382,17 @@ async function main() {
     fs.writeFileSync(outPath, JSON.stringify(results, null, 2));
 
     const failures: string[] = [];
-    if (results.warm_first_card_ms === null || results.warm_first_card_ms >= 100) failures.push('warm first card >= 100 ms');
+    if (results.warm_navigation_to_first_card_ms >= 100) failures.push('warm navigation→first >= 100 ms');
+    if (results.throttled_warm_navigation_to_first_card_ms >= 100) failures.push('throttled warm navigation→first >= 100 ms');
+    if (results.cold_navigation_to_first_card_ms >= 1500) failures.push('cold navigation→first >= 1500 ms');
+    if (results.throttled_cold_navigation_to_first_card_ms >= 1500) failures.push('throttled cold navigation→first >= 1500 ms');
     if (results.search_after_debounce_ms >= 150) failures.push('search after debounce >= 150 ms');
     if (results.cold_dom_cards > 100 || results.search_dom_cards > 100) failures.push('DOM cards > 100');
-    if (results.cold_cache_write_ms === null) failures.push('cache write was not measured');
+    if (results.cold_cache_write_ms === null) failures.push('cold cache write was not measured');
+    if (
+      results.warm_cache_write_ms !== null
+      && results.warm_cache_write_ms > 300
+    ) failures.push('warm cache write > 300 ms');
     if (failures.length > 0) {
       console.error(`\nBudget failures (reported, not waived): ${failures.join(', ')}`);
       process.exitCode = 1;
@@ -314,12 +404,12 @@ async function main() {
     server.kill('SIGTERM');
     await new Promise(resolve => setTimeout(resolve, 500));
     try { server.kill('SIGKILL'); } catch {}
-    if (!process.exitCode && !SKIP_SEED) {
+    if (!SKIP_SEED && !KEEP_DB) {
       try { fs.unlinkSync(DB_PATH); } catch {}
       try { fs.unlinkSync(`${DB_PATH}-wal`); } catch {}
       try { fs.unlinkSync(`${DB_PATH}-shm`); } catch {}
     } else {
-      log(`measurement failed; throwaway DB kept at ${DB_PATH}`);
+      log(`throwaway DB kept at ${DB_PATH}`);
     }
   }
 }

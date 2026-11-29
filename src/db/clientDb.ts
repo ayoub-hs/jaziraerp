@@ -218,3 +218,13 @@ export class AppClientDatabase extends Dexie {
 }
 
 export const clientDb = new AppClientDatabase();
+
+// Start the IndexedDB open/upgrade while the POS modules and React boot,
+// instead of paying it serially in the first effect. Errors still surface
+// through the normal getCached*/cache* catch paths.
+if (typeof indexedDB !== 'undefined' && typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+  performance.mark('pos-db-open-start');
+  void clientDb.open()
+    .then(() => performance.mark('pos-db-open-end'))
+    .catch(() => performance.mark('pos-db-open-end'));
+}

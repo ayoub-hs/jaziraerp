@@ -13,14 +13,24 @@ export const SecuritySetupGate: React.FC<{ children: React.ReactNode }> = ({ chi
 
   useEffect(() => {
     let alive = true;
+    if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+      performance.mark('pos-auth-status-start');
+    }
     fetch('/api/auth/status')
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (!alive) return;
+        if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+          performance.mark('pos-auth-status-end');
+        }
         setState(data && data.configured === false ? 'setup' : 'ready');
       })
       .catch(() => {
-        if (alive) setState('ready');
+        if (!alive) return;
+        if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+          performance.mark('pos-auth-status-end');
+        }
+        setState('ready');
       });
     return () => { alive = false; };
   }, []);

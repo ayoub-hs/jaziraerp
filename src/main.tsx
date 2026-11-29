@@ -69,6 +69,9 @@ if (isNativeApp()) {
   });
 }
 
+if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+  performance.mark('pos-react-boot');
+}
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <AppErrorBoundary>

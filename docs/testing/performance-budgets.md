@@ -10,14 +10,18 @@ These are the budgets the verification scripts actually gate:
 
 | Budget | Gate |
 |---|---|
-| Warm first card (cached SKUs hydrated → first card paint) | **< 100 ms** (WP9E4 harness) |
-| Search after the 150 ms debounce | **< 150 ms** (WP9E4 harness) |
-| POS DOM cards | **≤ 100** (WP9E4 harness and E2E) |
-| Catalogue cache apply | **one bulk Dexie transaction**, no per-row writes (unit test) |
+| Warm navigation start → first card | **< 100 ms — MISS** (478 ms desktop, 803 ms 4× CPU) |
+| Warm paint after cache hydration (diagnostic only) | 34 ms desktop, 142 ms 4× CPU |
+| Cold navigation start → first card | **< 1.5 s — MISS** (1,665 ms desktop, 2,027 ms 4× CPU) |
+| Search after the 150 ms debounce | **59 ms — PASS** (< 150 ms) |
+| POS DOM cards | **100 — PASS** (≤ 100) |
+| Catalogue cache apply | one bulk Dexie transaction; a 304 warm refresh skips it entirely |
 | Barcode lookup | `idx_barcodes_sku`, no `SCAN barcodes` (query-plan test) |
 
-Cold (< 1.5 s LAN), cache-write (< 300 ms), raw payload and gzip are
-**recorded but not enforced**. They are reported, not waived.
+The former “62 ms warm first card” was the paint phase after cache hydration,
+not what the user feels. It is retained only as a diagnostic. The harness now
+reports navigation-start → first card as the primary metric and exits non-zero
+on the misses above. Raw and gzip remain recorded but not enforced.
 
 ## UUID scale baseline (WP9E7)
 
@@ -45,54 +49,66 @@ The synchronous=FULL cost is visible in the 12.61 ms/sale harness number; the
 WP9E6 micro-benchmark measured 4.66 ms/sale with FULL vs 3.42 ms/sale with
 NORMAL on a small isolated DB. Neither is a throughput gate.
 
-## WP9E4 — 5k UUID browser measurement (2026-11-28)
+## WP9E4 — 5k UUID browser measurement (2026-11-29)
 
 Measured with `npm run test:5k:measure` against a throwaway
-5,000-UUID-SKU database served by the built app (`dist/`) on localhost,
-headless Chromium 1600×900. The script never opens `data/erp.sqlite`.
+5,000-UUID-SKU database served by the built app (`dist/`) on localhost.
+Desktop is 1600×900; the tablet profile is 1024×768 with 4× CPU throttling.
+The script never opens `data/erp.sqlite`. Values vary run to run; the
+breakdown below is one recorded run.
 
-| Metric | Result | Budget |
-|---|---:|---|
-| Cold first card (document start → first card) | 2,259 ms | target < 1.5 s LAN — **MISS** |
-| — boot/bundle/IndexedDB open before fetch | 1,473 ms | recorded |
-| — POS snapshot fetch | 609 ms | recorded |
-| — validated snapshot → first card paint | 174 ms | recorded |
-| Warm first card (cached SKUs hydrated → first card paint) | **62 ms** | **< 100 ms: PASS** |
-| — cached IndexedDB read | 130 ms | recorded separately |
-| — cached grouping (`groupCachedSkus`) | 30 ms | recorded |
-| Warm full reload wall time | 941 ms | recorded |
-| Search total (keystroke → result card) | 242 ms | recorded |
-| Search after the 150 ms debounce | **92 ms** | **< 150 ms: PASS** |
-| POS DOM cards | **100** | **≤ 100: PASS** |
-| Cache write (one Dexie bulk transaction) | 893 ms cold / 987 ms warm | target < 300 ms — **MISS** |
-| Add to cart | 125 ms | recorded |
-| Checkout modal open / completed sale | 150 ms / 238 ms | recorded |
-| Bootstrap raw / local zlib gzip | 4,210,996 / 359,765 bytes | gzip information only |
+| Metric | Desktop | 4× CPU |
+|---|---:|---:|
+| Cold navigation → first card | 1,665 ms (observed 1,297–1,725) | 2,027 ms (observed 1,901–2,027) |
+| Warm navigation → first card | 478 ms (observed 471–478) | 803 ms (observed 795–805) |
+| Warm paint after cache hydration | 34 ms | 142 ms |
+| Search after 150 ms debounce | 59 ms | — |
+| DOM cards | 100 | 100 |
+| Cold cache write (one bulk transaction) | 446 ms | 1,118 ms |
+| Warm cache write | **skipped by 304** | **skipped by 304** |
+| Add to cart / checkout open / sale | 74 / 45 / 96 ms | — |
+| Bootstrap raw / local zlib gzip | 4,211,362 / 359,879 bytes | — |
 
-The 359,765-byte figure is `zlib.gzipSync` in the measurement harness; the
-`test:scale` HTTP response measured 259,005 bytes for the same UUID catalogue
-shape. Both are informational; no gzip gate remains.
+Boot/load breakdown (desktop):
 
-The warm-first-card budget is the paint phase after the cached mirror is
-hydrated (62 ms). Including the IndexedDB read and grouping, the cache-to-paint
-path is ~222 ms; the read is reported separately rather than hidden.
+| Phase | Cold | Warm |
+|---|---:|---:|
+| Navigation → React boot (`pos-react-boot`) | 960 ms | 22 ms |
+| React boot → PosV2 chunk evaluated | 341 ms | 314 ms |
+| — `/api/auth/status` | 17 ms | 7 ms |
+| — auth ready → chunk evaluated | 77 ms | 75 ms |
+| — chunk evaluated → PosApp mount | 236 ms | 230 ms |
+| IndexedDB eager open (`pos-db-open`) | 15 ms | 4 ms |
+| Cached read / grouping | — | 89 / 20 ms |
+| Watchdog + flush | 8 ms | 60 ms |
+| Bootstrap fetch (`/api/pos/bootstrap`) | 243 ms | 161 ms (304) |
+| Cache-ready → first card paint | — | 34 ms |
 
-The cold and cache-write targets remain open. Boot/bundle/IndexedDB creation
-(1.47 s) dominates the cold path, not the 609 ms snapshot fetch or the 174 ms
-paint. The conditional WP9E5 stock/catalogue split would trim roughly the stock
-fields from that fetch (about 10% of the payload) and would not address the
-boot or bulk-write costs; it was therefore not used. A future cold-start and
-IndexedDB-schema optimisation is required to claim the 1.5 s / 300 ms targets.
-This is reported, not waived.
+Cold desktop varied between 1,297 and 1,725 ms across runs; treat the <1.5 s
+target as **borderline, not passed** (the latest run missed). Warm was stable
+at 471–478 ms desktop and 795–805 ms under 4× CPU.
 
-Background stock refresh currently fetches the same full POS snapshot: there
-is no stock-only feed. The measured background refresh is the 609 ms fetch /
-987 ms warm cache write above. This is an open risk; a stock-only refresh is
-the WP9E5 follow-up if the owner wants that separate size budget enforced.
+The POS route is code-split from the back office, but the `PosV2` lazy chunk
+is still evaluated inside the auth-gate render and costs ~230 ms to mount even
+on a warm start. The auth status round trip is only 7–17 ms; it is not the
+bottleneck. The cold path is dominated by the 960 ms main-bundle/module boot.
 
-The measurement marks are diagnostic only (`pos-cache-ready`,
-`pos-cache-grouped`, `pos-first-card`, `pos-cache-write`,
-`pos-snapshot-fetch-*`). Run the measurement after a fresh `npm run build`.
+The warm <100 ms and cold <1.5 s targets remain **MISS**. A warm 304 now skips
+the 5k catalogue write entirely; a 200 writes only rows whose full record
+changed, so a sale no longer rewrites all 5,000. The first cold cache write is
+still ~446 ms (5k rows with nested UoMs/barcodes), above the 300 ms target and
+off the first-paint path.
+
+The conditional WP9E5 stock/catalogue split would not fix these numbers: the
+fetch is 243 ms cold and the dominant costs are bundle/React mount (~1.3 s) and
+the first IndexedDB write. It was not used. Background stock refresh still
+fetches the full snapshot; no stock-only size budget is claimed.
+
+The measurement marks are diagnostic only (`pos-react-boot`,
+`pos-auth-status-*`, `pos-pos-chunk-evaluated`, `pos-cache-*`,
+`pos-background-sync-*`, `pos-snapshot-*`, `pos-first-card`). Run the
+measurement after a fresh `npm run build`; set `MEASURE_KEEP_DB=1` to keep the
+throwaway DB.
 
 ## Query-plan evidence (WP9E0/WP9E1)
 
@@ -137,13 +153,18 @@ Benchmark on a throwaway 5k-SKU DB (copy of the scale DB; never the live DB):
 | Metric | NORMAL / 16 MB / mmap 0 | FULL / 32 MB / 256 MB |
 |---|---:|---:|
 | `listPosCatalogueSnapshot` median | 159.1 ms | 174.9 ms (noisy: min 131.8, max 227.6) |
-| 100 sales (`createSale`) | 342 ms (3.42 ms/sale) | 466 ms (4.66 ms/sale) |
+| 100 sales (`createSale`), sandbox | 224 ms (2.24 ms/sale) | 330 ms (3.30 ms/sale) |
 
-The ~36% write cost is the expected WAL fsync for FULL and is acceptable for
-counter throughput. The read figures are within run-to-run noise; the larger
-cache/mmap is retained for cold catalogue/report reads. Raw `better-sqlite3`
-connections outside `getDb()` (seed/backfill scripts) do not inherit these
-pragmas and must not be used by the running app.
+The write delta is the expected WAL fsync for FULL and is acceptable for one
+counter. **These are sandbox numbers.** `npm run test:sqlite:durability` is the
+pilot check: run it once on the actual counter machine (SD card or old HDD)
+before the pilot; a slow disk can widen the FULL/NORMAL gap substantially. FULL
+remains the decision regardless.
+
+The read figures are within run-to-run noise; the larger cache/mmap is retained
+for cold catalogue/report reads. Raw `better-sqlite3` connections outside
+`getDb()` (seed/backfill scripts) do not inherit these pragmas and must not be
+used by the running app.
 
 ## Raw and gzip waiver status (WP9E7)
 
@@ -159,7 +180,11 @@ a 2 MB raw target requires that contract change, not a measurement tweak.
 ## Reproduce
 
 ```bash
-npm run test:scale          # 5k UUID invariants + server endpoint timings
+npm run test:scale              # 5k UUID invariants + server endpoint timings
 npm run build
-npm run test:5k:measure     # real-browser cold/warm/search/cache (throwaway DB)
+npm run test:5k:measure         # cold/warm/search/cache, desktop + 4x CPU (exits 1 on the recorded misses)
+npm run test:sqlite:durability  # run on the counter machine before the pilot
 ```
+
+`test:5k:measure` writes `test-results/pos-5k-measurement.json` and keeps the
+throwaway DB when `MEASURE_KEEP_DB=1`.

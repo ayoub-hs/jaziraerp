@@ -2,6 +2,10 @@ import React from 'react';
 import { PosApp } from './PosApp.js';
 import { PosAuthGate } from './PosAuthGate.js';
 
+if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+  performance.mark('pos-pos-chunk-evaluated');
+}
+
 /**
  * The single production POS mounted at `/`.
  *
