@@ -43,6 +43,7 @@ import { backupService } from './services/backupService.js';
 import { apiHeaders, lockGuard, originGuard } from './middleware/apiSecurity.js';
 import { requireWriteSession } from './middleware/apiAuth.js';
 import { compressJson } from './middleware/compression.js';
+import { precompressedStatic } from './middleware/precompressedStatic.js';
 import { requireModule } from './middleware/moduleGuard.js';
 import { optionalSession, requireAdmin, requireAdminForWrites } from './middleware/adminGuard.js';
 
@@ -82,8 +83,8 @@ app.use((req, res, next) => {
     [
       "default-src 'self'",
       "script-src 'self'",
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "font-src 'self' data: https://fonts.gstatic.com",
+      "style-src 'self' 'unsafe-inline'",
+      "font-src 'self' data:",
       "img-src 'self' data: blob: https:",
       "connect-src 'self' https: http: ws: wss:",
       "worker-src 'self' blob:",
@@ -263,6 +264,7 @@ app.all('/api/*', (req, res) => {
 // offline shell or an old service worker after a new deploy.
 const distPath = path.join(__dirname, '../dist');
 if (fs.existsSync(distPath)) {
+  app.use(precompressedStatic(distPath));
   app.use(express.static(distPath, {
     setHeaders: (res, filePath) => {
       const base = path.basename(filePath);

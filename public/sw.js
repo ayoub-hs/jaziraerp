@@ -2,14 +2,16 @@
  * Rules: same-origin GET only, never touch /api/*, no automatic skipWaiting. */
 // Bump this version on every release so `activate` deletes the previous
 // shell cache instead of accumulating stale hashed assets forever.
-const SHELL_CACHE = 'erp-shell-v2';
+const SHELL_CACHE = 'erp-shell-v3';
 
 const PRECACHE_URLS = [
   '/',
   '/theme-boot.js',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
-  '/icons/icon-512.png'
+  '/icons/icon-512.png',
+  '/fonts/inter-variable.woff2',
+  '/fonts/plus-jakarta-sans-variable.woff2'
 ];
 
 self.addEventListener('install', event => {
