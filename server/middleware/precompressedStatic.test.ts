@@ -16,6 +16,14 @@ function fixture() {
   fs.writeFileSync(path.join(dir, 'app.js.gz'), zlib.gzipSync(original));
   fs.writeFileSync(path.join(dir, 'sw.js'), original);
   fs.writeFileSync(path.join(dir, 'sw.js.br'), zlib.brotliCompressSync(original));
+  fs.writeFileSync(path.join(dir, 'index.html'), original);
+  fs.writeFileSync(path.join(dir, 'index.html.br'), zlib.brotliCompressSync(original));
+  fs.writeFileSync(path.join(dir, 'manifest.webmanifest'), original);
+  fs.writeFileSync(path.join(dir, 'manifest.webmanifest.br'), zlib.brotliCompressSync(original));
+  fs.writeFileSync(path.join(dir, 'icon.png'), original);
+  fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'assets', 'app.js'), original);
+  fs.writeFileSync(path.join(dir, 'assets', 'app.js.br'), zlib.brotliCompressSync(original));
   const app = express();
   app.use(precompressedStatic(dir));
   app.use(express.static(dir));
@@ -78,6 +86,28 @@ describe('precompressed static assets', () => {
     expect(identity.status).toBe(200);
     expect(identity.headers['content-encoding']).toBeUndefined();
     expect(identity.body.toString()).toBe(original);
+  });
+
+  it('never gives index, manifest or sw.js immutable caching', async () => {
+    const { dir, server, port } = fixture();
+    cleanup = () => {
+      server.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    };
+
+    const index = await get(port, '/index.html', 'br');
+    expect(index.headers['content-encoding']).toBe('br');
+    expect(String(index.headers['cache-control'])).toContain('no-cache');
+    expect(String(index.headers['cache-control'])).not.toContain('immutable');
+
+    const manifest = await get(port, '/manifest.webmanifest', 'br');
+    expect(manifest.headers['content-encoding']).toBe('br');
+    expect(String(manifest.headers['cache-control'])).toContain('no-cache');
+    expect(String(manifest.headers['cache-control'])).not.toContain('immutable');
+
+    const asset = await get(port, '/assets/app.js', 'br');
+    expect(asset.headers['content-encoding']).toBe('br');
+    expect(String(asset.headers['cache-control'])).toContain('immutable');
   });
 
   it('never compresses the service worker script', async () => {

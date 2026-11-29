@@ -37,6 +37,10 @@ const testDbPath = path.join(
 process.env.ERP_TEST_DB_PATH = testDbPath;
 
 export default defineConfig({
+  build: {
+    // Stale hashed assets / precompressed siblings must never survive a build.
+    emptyOutDir: true
+  },
   define: {
     'import.meta.env.VITE_BUILD_ID': JSON.stringify(currentBuildId)
   },
