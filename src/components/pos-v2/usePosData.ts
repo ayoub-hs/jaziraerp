@@ -13,6 +13,7 @@ import { normalizeStoredPaymentMethods, type PaymentMethod } from '../../../shar
 import { runCheckoutIntentWatchdog } from '../../services/checkoutIntent.js';
 import { getLocalSaleSeq, subscribeSyncBroadcast } from '../../services/syncMeta.js';
 import { runPosSnapshotCycle } from '../../services/posSnapshot.js';
+import { clientDb } from '../../db/clientDb.js';
 
 export type { PosSession, PosCounter } from './posTypes.js';
 
@@ -96,8 +97,10 @@ function parseSettings(raw: any): PosSettings {
 }
 
 interface PosSnapshotPayload {
-  products: any[];
-  groups: PosProductGroup[];
+  /** True when the server answered 304: the local catalogue/customers are current. */
+  notModified: boolean;
+  products: any[] | null;
+  groups: PosProductGroup[] | null;
   customers: PosCustomer[] | null;
   containerTypes: PosContainerType[];
   openSessions: any[];
@@ -106,30 +109,83 @@ interface PosSnapshotPayload {
   taxCatalog: PosTaxCatalog | null;
   settingsRows: Record<string, unknown> | null;
   counters: PosCounter[] | null;
+  /** Content-hash ETag from the bootstrap response, stored only after a successful apply. */
+  etag: string | null;
+}
+
+const CATALOG_ETAG_KEY = 'jazira_pos_catalog_etag';
+
+function readCatalogEtag(): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(CATALOG_ETAG_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCatalogEtag(etag: string | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (etag) localStorage.setItem(CATALOG_ETAG_KEY, etag);
+    else localStorage.removeItem(CATALOG_ETAG_KEY);
+  } catch {
+    // Storage failure only costs a conditional-request optimisation.
+  }
 }
 
 /**
  * One network read. It is deliberately outside the sync lock; the apply step
  * in `runPosSnapshotCycle` revalidates generations before writing.
  */
-async function fetchPosSnapshot(): Promise<PosSnapshotPayload> {
+async function fetchPosSnapshot(options: { force?: boolean } = {}): Promise<PosSnapshotPayload> {
   if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
     performance.mark('pos-snapshot-fetch-start');
   }
-  // One authenticated bootstrap replaces the two full catalogue pulls. If
-  // the server predates the endpoint, fall back to the legacy pair.
-  const bootstrapRes = await fetch('/api/pos/bootstrap').catch(() => null);
+  // One authenticated bootstrap replaces the two full catalogue pulls. The
+  // content-hash ETag lets an unchanged warm start skip the 5k writes entirely.
+  const etag = options.force ? null : readCatalogEtag();
+  if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+    performance.mark('pos-bootstrap-fetch-start');
+  }
+  const bootstrapRes = await fetch('/api/pos/bootstrap', {
+    headers: etag ? { 'If-None-Match': etag } : undefined
+  }).catch(() => null);
+  const notModified = bootstrapRes?.status === 304;
+  if (notModified) {
+    // A cleared local mirror must not accept a 304 from a stale stored ETag.
+    let hasCache = false;
+    try {
+      hasCache = (await clientDb.skus.count()) > 0;
+    } catch {
+      hasCache = false;
+    }
+    if (!hasCache) {
+      writeCatalogEtag(null);
+      return fetchPosSnapshot({ force: true });
+    }
+  }
   const bootstrap = bootstrapRes?.ok ? await bootstrapRes.json() : null;
+  if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+    performance.mark('pos-bootstrap-fetch-end');
+  }
+  const nextEtag = bootstrapRes?.ok ? (bootstrapRes.headers?.get?.('etag') ?? null) : etag;
+  const skipFallback = Boolean(bootstrap) || notModified;
 
+  if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+    performance.mark('pos-aux-fetch-start');
+  }
   const [catalogRes, activeRes, pullRes, taxRes, containersRes, settingsRes, countersRes] = await Promise.all([
-    bootstrap ? Promise.resolve(null) : fetch('/api/catalog-v2/bootstrap').catch(() => null),
+    skipFallback ? Promise.resolve(null) : fetch('/api/catalog-v2/bootstrap').catch(() => null),
     fetch('/api/register/active').catch(() => null),
-    bootstrap ? Promise.resolve(null) : fetch('/api/sync/pull').catch(() => null),
+    skipFallback ? Promise.resolve(null) : fetch('/api/sync/pull').catch(() => null),
     fetch('/api/tax/catalog').catch(() => null),
-    bootstrap ? Promise.resolve(null) : fetch('/api/containers').catch(() => null),
+    skipFallback ? Promise.resolve(null) : fetch('/api/containers').catch(() => null),
     fetch('/api/settings').catch(() => null),
     fetch('/api/register/counters').catch(() => null)
   ]);
+  if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+    performance.mark('pos-aux-fetch-end');
+  }
 
   const catalog = catalogRes?.ok ? await catalogRes.json() : null;
   const active = activeRes?.ok ? await activeRes.json() : null;
@@ -139,6 +195,36 @@ async function fetchPosSnapshot(): Promise<PosSnapshotPayload> {
     ?? (containersRes?.ok ? await containersRes.json() : null);
   const settingsRows = settingsRes?.ok ? await settingsRes.json() : null;
   const counterRows = countersRes?.ok ? await countersRes.json() : null;
+  const shared = {
+    activeSessionRaw: active?.active_session || active || null,
+    activeOk: Boolean(activeRes?.ok),
+    taxCatalog: serverTax && Array.isArray(serverTax.profiles)
+      ? {
+          default_sale_tax_profile_id: serverTax.default_sale_tax_profile_id ?? null,
+          profiles: serverTax.profiles
+        }
+      : null,
+    settingsRows: settingsRows && typeof settingsRows === 'object'
+      ? settingsRows as Record<string, unknown>
+      : null,
+    counters: Array.isArray(counterRows) ? counterRows : null,
+    etag: nextEtag
+  };
+
+  if (notModified) {
+    if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+      performance.mark('pos-snapshot-fetch-end');
+    }
+    return {
+      notModified: true,
+      products: null,
+      groups: null,
+      customers: null,
+      containerTypes: [],
+      openSessions: [],
+      ...shared
+    };
+  }
 
   const rawModels = Array.isArray(bootstrap?.products)
     ? bootstrap.products
@@ -158,6 +244,7 @@ async function fetchPosSnapshot(): Promise<PosSnapshotPayload> {
     performance.mark('pos-snapshot-fetch-end');
   }
   return {
+    notModified: false,
     products: rawModels,
     groups,
     customers: Array.isArray(bootstrap?.customers)
@@ -171,18 +258,7 @@ async function fetchPosSnapshot(): Promise<PosSnapshotPayload> {
       : Array.isArray(pull?.open_sessions)
         ? pull.open_sessions
         : [],
-    activeSessionRaw: active?.active_session || active || null,
-    activeOk: Boolean(activeRes?.ok),
-    taxCatalog: serverTax && Array.isArray(serverTax.profiles)
-      ? {
-          default_sale_tax_profile_id: serverTax.default_sale_tax_profile_id ?? null,
-          profiles: serverTax.profiles
-        }
-      : null,
-    settingsRows: settingsRows && typeof settingsRows === 'object'
-      ? settingsRows as Record<string, unknown>
-      : null,
-    counters: Array.isArray(counterRows) ? counterRows : null
+    ...shared
   };
 }
 
@@ -355,7 +431,7 @@ export function usePosData(): PosDataState {
         performance.mark('pos-cache-ready');
       }
       hasPainted.current = true;
-      if (typeof window !== 'undefined') (window as any).__jaziraPosCacheReady = true;
+      if (import.meta.env.DEV && typeof window !== 'undefined') (window as any).__jaziraPosCacheReady = true;
       setOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
       setError(null);
       return true;
@@ -387,8 +463,14 @@ export function usePosData(): PosDataState {
     if (!options.silent && !hasPainted.current) setLoading(true);
     try {
       // Startup order: stale-intent watchdog, outbox flush, then snapshot read.
+      if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+        performance.mark('pos-background-sync-start');
+      }
       await runCheckoutIntentWatchdog().catch(() => null);
       await syncManager.flushSyncQueue().catch(() => null);
+      if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+        performance.mark('pos-background-sync-end');
+      }
       if (!alive.current) return;
 
       const cycle = await runPosSnapshotCycle<PosSnapshotPayload>({
@@ -399,13 +481,19 @@ export function usePosData(): PosDataState {
           if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
             performance.mark('pos-snapshot-validated');
           }
+          if (!snapshot.groups) return;
           setGroups(snapshot.groups);
           if (snapshot.customers !== null) setCustomers(snapshot.customers);
           setLoading(false);
           hasPainted.current = true;
         },
-        apply: snapshot => syncManager.cacheCatalog(snapshot.products, snapshot.customers ?? undefined),
-        applyCatalogueOnly: snapshot => syncManager.applyCatalogueOnly(snapshot.products),
+        apply: snapshot => snapshot.products
+          ? syncManager.cacheCatalog(snapshot.products, snapshot.customers ?? undefined)
+          : Promise.resolve(),
+        applyCatalogueOnly: snapshot => snapshot.products
+          ? syncManager.applyCatalogueOnly(snapshot.products)
+          : Promise.resolve(),
+        isUnchanged: snapshot => snapshot.notModified,
         maxAttempts: 2,
         isAlive: () => alive.current
       });
@@ -413,7 +501,8 @@ export function usePosData(): PosDataState {
       const snapshot = cycle.snapshot;
 
       if (cycle.outcome === 'APPLIED') {
-        if (typeof window !== 'undefined') (window as any).__jaziraPosCacheReady = true;
+        if (!snapshot.groups) return;
+        if (import.meta.env.DEV && typeof window !== 'undefined') (window as any).__jaziraPosCacheReady = true;
         const seqNow = await getLocalSaleSeq();
         if (!alive.current) return;
         if (cycle.seqAtApply !== null && seqNow !== cycle.seqAtApply) {
@@ -438,14 +527,37 @@ export function usePosData(): PosDataState {
           if (activeSession) setSession(activeSession);
           else if (snapshot.activeOk) setSession(null);
         }
+        writeCatalogEtag(snapshot.etag);
         setOffline(false);
         setError(null);
         hasPainted.current = true;
         retryDelay.current = 3000;
         clearRetry();
+      } else if (cycle.outcome === 'UNCHANGED') {
+        if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
+          performance.mark('pos-snapshot-not-modified');
+        }
+        // 304: no catalogue/customer/stock write. Session, settings, tax and
+        // counters are small independent reads and still refresh.
+        if (snapshot.settingsRows) setSettings(parseSettings(snapshot.settingsRows));
+        if (snapshot.counters) setCounters(snapshot.counters);
+        if (snapshot.taxCatalog) {
+          setTaxCatalog(snapshot.taxCatalog);
+          await syncManager.cacheTaxCatalog(snapshot.taxCatalog).catch(() => {});
+        }
+        if (!options.keepSession) {
+          const activeSession = normalizeSession(snapshot.activeSessionRaw) || null;
+          if (activeSession) setSession(activeSession);
+          else if (snapshot.activeOk) setSession(null);
+        }
+        setOffline(false);
+        setError(null);
+        retryDelay.current = 3000;
+        clearRetry();
       } else if (cycle.outcome === 'CATALOGUE_ONLY') {
-        if (typeof window !== 'undefined') (window as any).__jaziraPosCacheReady = true;
-        setGroups(prev => mergeCatalogueKeepingStock(prev, snapshot.groups));
+        if (!snapshot.groups) return;
+        if (import.meta.env.DEV && typeof window !== 'undefined') (window as any).__jaziraPosCacheReady = true;
+        setGroups(prev => mergeCatalogueKeepingStock(prev, snapshot.groups!));
         if (snapshot.settingsRows) setSettings(parseSettings(snapshot.settingsRows));
         setOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
         hasPainted.current = true;

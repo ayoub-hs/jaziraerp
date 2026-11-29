@@ -376,8 +376,12 @@ export class SyncManager {
         const intents = await clientDb.checkout_intent.toArray();
         const stuck = collectStuckReferences(queueItems, intents);
 
-        const existing = stuck.skuIds.size > 0
-          ? await clientDb.skus.bulkGet([...stuck.skuIds])
+        // A 304 skips this method entirely. On a 200, read the current rows
+        // and write only those whose full record changed; a single sale then
+        // touches one SKU instead of rewriting all 5,000.
+        const existingCount = await clientDb.skus.count();
+        const existing = existingCount > 0
+          ? await clientDb.skus.bulkGet(rows.map(row => row.id))
           : [];
         const existingById = new Map(
           existing.filter((row): row is LocalSku => Boolean(row)).map(row => [row.id, row])
@@ -394,7 +398,11 @@ export class SyncManager {
           }
           return row;
         });
-        await clientDb.skus.bulkPut(merged);
+        const changed = merged.filter(row => {
+          const local = existingById.get(row.id);
+          return !local || JSON.stringify(local) !== JSON.stringify(row);
+        });
+        if (changed.length > 0) await clientDb.skus.bulkPut(changed);
 
         const nextIds = new Set(rows.map(row => row.id));
         const removed = (await clientDb.skus.toCollection().primaryKeys())
@@ -403,7 +411,10 @@ export class SyncManager {
         if (removed.length > 0) await clientDb.skus.bulkDelete(removed);
 
         if (Array.isArray(customers)) {
-          const existingCustomers = await clientDb.customers.bulkGet(customers.map(customer => customer.id));
+          const existingCustomerCount = await clientDb.customers.count();
+          const existingCustomers = existingCustomerCount > 0
+            ? await clientDb.customers.bulkGet(customers.map(customer => customer.id))
+            : [];
           const existingCustomersById = new Map(
             existingCustomers.filter((row): row is LocalCustomer => Boolean(row)).map(row => [row.id, row])
           );
@@ -416,7 +427,11 @@ export class SyncManager {
               total_debt: keepLocal ? Number(local!.total_debt) || 0 : Number(customer.total_debt) || 0
             };
           });
-          await clientDb.customers.bulkPut(mergedCustomers);
+          const changedCustomers = mergedCustomers.filter(customer => {
+            const local = existingCustomersById.get(customer.id);
+            return !local || JSON.stringify(local) !== JSON.stringify(customer);
+          });
+          if (changedCustomers.length > 0) await clientDb.customers.bulkPut(changedCustomers);
 
           const nextCustomerIds = new Set(customers.map(customer => customer.id));
           const removedCustomers = (await clientDb.customers.toCollection().primaryKeys())

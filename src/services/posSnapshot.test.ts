@@ -147,6 +147,28 @@ describe('POS snapshot apply guards', () => {
     expect(applyCatalogueOnly).toHaveBeenCalledTimes(1);
   });
 
+  it('returns UNCHANGED for a 304 without locking or writing the cache', async () => {
+    getFlushGeneration.mockResolvedValue(3);
+    getLocalSaleSeq.mockResolvedValue(7);
+    const apply = vi.fn(async () => {});
+    const applyCatalogueOnly = vi.fn(async () => {});
+    const onValidated = vi.fn();
+
+    const result = await runPosSnapshotCycle({
+      load: async () => snapshot,
+      apply,
+      applyCatalogueOnly,
+      onValidated,
+      isUnchanged: () => true
+    });
+
+    expect(result.outcome).toBe('UNCHANGED');
+    expect(lockHeld).toBe(false);
+    expect(apply).not.toHaveBeenCalled();
+    expect(applyCatalogueOnly).not.toHaveBeenCalled();
+    expect(onValidated).not.toHaveBeenCalled();
+  });
+
   it('aborts without a network apply when the component unmounted', async () => {
     getFlushGeneration.mockResolvedValue(0);
     getLocalSaleSeq.mockResolvedValue(0);

@@ -31,12 +31,17 @@ export interface PosSnapshotCycleOptions<T> {
   onValidated?: (snapshot: T) => void;
   /** Catalogue-only apply that preserves every current stock value. */
   applyCatalogueOnly: (snapshot: T) => Promise<void>;
+  /**
+   * The server answered 304 / the payload is unchanged. No cache or stock
+   * write is attempted; the caller still applies settings/session/tax.
+   */
+  isUnchanged?: (snapshot: T) => boolean;
   maxAttempts?: number;
   isAlive?: () => boolean;
 }
 
 export interface PosSnapshotCycleResult<T> {
-  outcome: 'APPLIED' | 'CATALOGUE_ONLY' | 'ABORTED';
+  outcome: 'APPLIED' | 'UNCHANGED' | 'CATALOGUE_ONLY' | 'ABORTED';
   attempts: number;
   lastStatus: SnapshotApplyStatus | null;
   snapshot: T | null;
@@ -73,6 +78,16 @@ export async function runPosSnapshotCycle<T>(
     snapshot = loaded;
     if (!alive()) {
       return { outcome: 'ABORTED', attempts, lastStatus, snapshot, seqAtApply: null, generationAtApply: null };
+    }
+    if (options.isUnchanged?.(loaded)) {
+      return {
+        outcome: 'UNCHANGED',
+        attempts,
+        lastStatus: null,
+        snapshot,
+        seqAtApply: null,
+        generationAtApply: null
+      };
     }
 
     let seqAtApply: number | null = null;

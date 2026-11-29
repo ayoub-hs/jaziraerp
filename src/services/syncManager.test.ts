@@ -312,6 +312,7 @@ describe('SyncManager outbox', () => {
     const skuBulkPut = vi.spyOn(clientDb.skus, 'bulkPut').mockResolvedValue(undefined as any);
     const skuBulkDelete = vi.spyOn(clientDb.skus, 'bulkDelete').mockResolvedValue(undefined as any);
     vi.spyOn(clientDb.skus, 'toCollection').mockReturnValue({
+      count: async () => 2,
       primaryKeys: async () => ['sku-stuck', 'sku-free', 'sku-removed']
     } as any);
     vi.spyOn(clientDb.customers, 'bulkGet').mockResolvedValue([
@@ -320,6 +321,7 @@ describe('SyncManager outbox', () => {
     ] as any);
     const customerBulkPut = vi.spyOn(clientDb.customers, 'bulkPut').mockResolvedValue(undefined as any);
     vi.spyOn(clientDb.customers, 'toCollection').mockReturnValue({
+      count: async () => 2,
       primaryKeys: async () => ['cust-1', 'cust-2']
     } as any);
     vi.spyOn(clientDb.customers, 'bulkDelete').mockResolvedValue(undefined as any);
@@ -370,6 +372,7 @@ describe('SyncManager outbox', () => {
     ] as any);
     const skuBulkPut = vi.spyOn(clientDb.skus, 'bulkPut').mockResolvedValue(undefined as any);
     vi.spyOn(clientDb.skus, 'toCollection').mockReturnValue({
+      count: async () => 1,
       primaryKeys: async () => ['sku-timeout']
     } as any);
     vi.spyOn(clientDb.skus, 'bulkDelete').mockResolvedValue(undefined as any);
@@ -708,7 +711,7 @@ describe('SyncManager outbox', () => {
     vi.spyOn(clientDb.skus, 'bulkGet').mockResolvedValue([] as any);
     const bulkPut = vi.spyOn(clientDb.skus, 'bulkPut').mockResolvedValue(undefined as any);
     const put = vi.spyOn(clientDb.skus, 'put').mockResolvedValue('x' as any);
-    vi.spyOn(clientDb.skus, 'toCollection').mockReturnValue({ primaryKeys: async () => [] } as any);
+    vi.spyOn(clientDb.skus, 'toCollection').mockReturnValue({ count: async () => 0, primaryKeys: async () => [] } as any);
     vi.spyOn(clientDb.skus, 'bulkDelete').mockResolvedValue(undefined as any);
 
     const models = [{
@@ -777,6 +780,45 @@ describe('SyncManager outbox', () => {
     });
     // A genuinely new SKU has no local stock to preserve.
     expect(rows.find(row => row.id === 'sku-new')).toMatchObject({ stock_quantity: 7 });
+  });
+
+  it('skips the bulk write when the server snapshot is unchanged', async () => {
+    const models = [{
+      id: 'model-same',
+      name: 'Same',
+      item_type: 'SIMPLE',
+      skus: [{
+        id: 'sku-same',
+        code: 'SAME-1',
+        name: 'Same',
+        base_uom: 'pc',
+        retail_price: 10,
+        wholesale_price: 8,
+        stock_quantity: 12,
+        min_stock: 0,
+        stock_policy: 'ALLOW_NEGATIVE',
+        track_stock: 1,
+        is_sellable: 1,
+        active: 1,
+        uoms: [],
+        barcodes: []
+      }]
+    }];
+    const existing = flattenCatalogForOffline(models);
+    vi.spyOn(clientDb.pending_sync_queue, 'toArray').mockResolvedValue([] as any);
+    vi.spyOn(clientDb.checkout_intent, 'toArray').mockResolvedValue([] as any);
+    vi.spyOn(clientDb.skus, 'bulkGet').mockResolvedValue(existing as any);
+    vi.spyOn(clientDb.skus, 'toCollection').mockReturnValue({
+      count: async () => 1,
+      primaryKeys: async () => ['sku-same']
+    } as any);
+    const bulkPut = vi.spyOn(clientDb.skus, 'bulkPut').mockResolvedValue(undefined as any);
+    const bulkDelete = vi.spyOn(clientDb.skus, 'bulkDelete').mockResolvedValue(undefined as any);
+
+    await syncMgr.cacheCatalog(models);
+
+    expect(bulkPut).not.toHaveBeenCalled();
+    expect(bulkDelete).not.toHaveBeenCalled();
   });
 
   it('bumps flush_generation after the server reconciles the outbox', async () => {

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { API, auth, login, readClientStore, waitForEmptyOutbox } from './helpers.js';
+import { API, auth, login, readClientStore, waitForCachedPosData, waitForEmptyOutbox } from './helpers.js';
 
 const PRODUCT = 'Eau de Javel Désinfectante Concentrée';
 
@@ -136,6 +136,38 @@ test.describe('POS cache and stock integrity', () => {
     await expect.poll(() => localStock(page, sku.id), { timeout: 20000 }).toBe(beforeServer - 1);
     const intents = await readClientStore(page, 'checkout_intent');
     expect(intents).toHaveLength(0);
+  });
+
+  test('a 304 warm refresh skips the catalogue cache write', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 20000 });
+    await waitForCachedPosData(page);
+    await expect.poll(
+      () => page.evaluate(() => localStorage.getItem('jazira_pos_catalog_etag')),
+      { timeout: 10000 }
+    ).toBeTruthy();
+
+    const revBefore = await readClientStore(page, 'sync_meta');
+    const before = Number(revBefore.find((row: any) => row.key === 'catalog_rev')?.value || 0);
+    expect(before).toBeGreaterThan(0);
+
+    const etagRequest = page.waitForRequest(request =>
+      request.url().includes('/api/pos/bootstrap') && Boolean(request.headers()['if-none-match'])
+    );
+    const notModified = page.waitForResponse(response =>
+      response.url().includes('/api/pos/bootstrap') && response.status() === 304,
+      { timeout: 20000 }
+    );
+
+    await page.reload();
+    await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 20000 });
+    expect((await etagRequest).headers()['if-none-match']).toBeTruthy();
+    await notModified;
+    await page.waitForTimeout(500);
+
+    const revAfter = await readClientStore(page, 'sync_meta');
+    const after = Number(revAfter.find((row: any) => row.key === 'catalog_rev')?.value || 0);
+    expect(after).toBe(before);
   });
 
   test('the cached catalogue paints while the snapshot request is still in flight', async ({ page }) => {
