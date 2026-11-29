@@ -94,7 +94,7 @@ describe('SuppliersTab', () => {
     expect(screen.queryByText('ACH-051')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Page suivante des achats' }));
-    expect(screen.getByText('ACH-051')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('ACH-051')).toBeTruthy());
     expect(screen.getByText('ACH-060')).toBeTruthy();
     expect(screen.queryByText('ACH-001')).toBeNull();
   });
