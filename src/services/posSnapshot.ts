@@ -36,6 +36,11 @@ export interface PosSnapshotCycleOptions<T> {
    * write is attempted; the caller still applies settings/session/tax.
    */
   isUnchanged?: (snapshot: T) => boolean;
+  /**
+   * Counters captured before a prefetch request. If they predate the mount
+   * capture, the prefetched body is stale even if no flush happens after mount.
+   */
+  baselineOf?: (snapshot: T) => { generation: number; seq: number } | null;
   maxAttempts?: number;
   isAlive?: () => boolean;
 }
@@ -88,6 +93,17 @@ export async function runPosSnapshotCycle<T>(
         seqAtApply: null,
         generationAtApply: null
       };
+    }
+    const prefetchBaseline = options.baselineOf?.(loaded);
+    if (
+      prefetchBaseline
+      && (prefetchBaseline.generation !== generationBefore || prefetchBaseline.seq !== seqBefore)
+    ) {
+      // The prefetch started before a flush/sale that completed before the
+      // mount capture. Discard this body and fetch again; the next load has
+      // no prefetch baseline and is captured fresh.
+      lastStatus = prefetchBaseline.generation !== generationBefore ? 'REFETCH' : 'STOCK_STALE';
+      continue;
     }
 
     let seqAtApply: number | null = null;

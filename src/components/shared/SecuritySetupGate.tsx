@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AuthCredentialsModal } from './AuthCredentialsModal.js';
 import { getAdminSession } from '../../services/adminSession.js';
-import { startPosBootstrapPrefetch } from '../../services/posPrefetch.js';
 
 type GateState = 'loading' | 'setup' | 'ready';
 
@@ -18,28 +17,37 @@ export const SecuritySetupGate: React.FC<{ children: React.ReactNode }> = ({ chi
     if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
       performance.mark('pos-auth-status-start');
     }
-    const prefetchCatalogue = () => {
+    const prefetchCatalogue = async () => {
       if (typeof window === 'undefined' || window.location.pathname.startsWith('/backoffice')) return;
       // A cold start has no token yet; a prefetched 401 must not be consumed
       // after the cashier logs in. Wait for an existing session.
-      if (getAdminSession()) startPosBootstrapPrefetch();
+      if (!getAdminSession()) return;
+      try {
+        // Dynamic import keeps Dexie/syncMeta out of the main bundle.
+        const { startPosBootstrapPrefetch } = await import('../../services/posPrefetch.js');
+        startPosBootstrapPrefetch();
+      } catch {
+        // A failed prefetch only costs a fresh request at POS mount.
+      }
     };
     fetch('/api/auth/status')
       .then(res => res.ok ? res.json() : null)
-      .then(data => {
+      .then(async data => {
         if (!alive) return;
         if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
           performance.mark('pos-auth-status-end');
         }
-        if (data && data.configured !== false) prefetchCatalogue();
+        if (data && data.configured !== false) await prefetchCatalogue();
+        if (!alive) return;
         setState(data && data.configured === false ? 'setup' : 'ready');
       })
-      .catch(() => {
+      .catch(async () => {
         if (!alive) return;
         if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
           performance.mark('pos-auth-status-end');
         }
-        prefetchCatalogue();
+        await prefetchCatalogue();
+        if (!alive) return;
         setState('ready');
       });
     return () => { alive = false; };

@@ -56,6 +56,7 @@ test.describe('POS cache and stock integrity', () => {
     expect(sku?.id).toBeTruthy();
     const beforeServer = await serverStock(request, token, sku.id);
     await expect.poll(() => localStock(page, sku.id), { timeout: 20000 }).toBe(beforeServer);
+    await expect(page.getByTestId('pos-offline-ready')).toBeVisible();
 
     await addProduct(page);
     await page.getByRole('button', { name: /Encaisser/ }).click();

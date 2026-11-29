@@ -86,13 +86,21 @@ Boot/load breakdown (latest run, desktop):
 | Bootstrap prefetch (after auth) | 220 ms | 156 ms (304) |
 | Cache-ready → first card paint | — | 32 ms |
 
+A header badge `Prêt hors-ligne` (`pos-offline-ready`) appears once the
+catalogue and tax cache are available for an offline sale; it is not tied to a
+successful network fetch. E2E asserts it after the first cache write.
+
 The external Google Fonts stylesheet was removed; Inter and Plus Jakarta Sans
 are self-hosted variable woff2 files with `font-display: swap`. That removes
 the slow-to-fail external request on an offline/Tailscale-only shop (cold boot
 is now 57 ms navigation → React boot on localhost).
 
 The POS chunk is imported at boot, and the conditional bootstrap request starts
-as soon as `/api/auth/status` says the install is ready. Cold first card dropped
+as soon as `/api/auth/status` says the install is ready. The prefetch captures
+`flush_generation` and `local_sale_seq` **before** the request starts; the
+snapshot cycle compares those to the mount-time capture and refetches if a
+queued flush or a sale changed either counter. Unit tests cover both a flush
+and a sale starting between prefetch and mount. Cold first card dropped
 from 1,665 ms to 610 ms (4×: 2,027 → 1,169 ms). Warm steady state is ~480 ms because the
 cost is the React mount of the POS shell (~330 ms) and the cached read (~82 ms),
 not the network or the chunk. The earlier 478 ms warm path was not improved by
@@ -102,9 +110,11 @@ the overlap; that is reported rather than claimed.
 
 - The external Google Fonts stylesheet is gone. Inter and Plus Jakarta Sans are
   self-hosted variable woff2 files (`public/fonts/`, 48 KB + 27 KB) with
-  `font-display: swap`; the two OFL license files are kept beside them. The CSP
-  no longer allows fonts.googleapis.com/fonts.gstatic.com, the service worker
-  precaches the fonts (shell cache v3), and `index.html` preloads both.
+  `font-display: swap`; the two OFL license files are kept beside them. These
+  are latin subsets only: French accents are covered, Arabic is not (relevant
+  only if the Arabic/RTL decision is enabled later). The CSP no longer allows
+  fonts.googleapis.com/fonts.gstatic.com, the service worker precaches the
+  fonts (shell cache v3), and `index.html` preloads both.
 - The build writes `.br`/`.gz` siblings for text assets
   (`scripts/precompress-dist.js`): 76 files, ~2,358 KB saved. Examples: the
   main bundle 278 KB raw / 73 KB brotli, the POS chunk 177 KB / 43 KB.

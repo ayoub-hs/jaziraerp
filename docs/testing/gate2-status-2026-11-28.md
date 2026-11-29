@@ -49,7 +49,10 @@ Status: **implementation in progress; Gate 2 not signed.**
 
 - Accountant written sign-off on the D4/D5 matrix and FODEC rules.
 - Physical hardware verification with make/model/OS/browser/result.
-- Arabic/RTL decision (D7) if the market requires it.
+- Arabic/RTL decision (D7) if the market requires it. The self-hosted Inter
+  and Plus Jakarta Sans files are **latin subsets only**; enabling Arabic/RTL
+  requires self-hosted Arabic subsets, RTL layout verification and a fresh
+  accessibility pass.
 - Installer/appliance, release-signed Android build, EULA/LICENSE, first CI.
 - One-counter pilot with no P0/P1 recurrence.
 

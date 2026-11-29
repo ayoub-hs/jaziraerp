@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   BadgeCheck,
+  CheckCircle2,
   CircleUserRound,
   RotateCcw,
   WifiOff,
@@ -930,6 +931,17 @@ export const PosApp: React.FC = () => {
             <button type="button" onClick={() => setRegisterOpen(true)} className="min-h-[44px] px-2.5 rounded-lg bg-warning text-on-warning text-[11px] font-bold">
               Ouvrir la caisse
             </button>
+          )}
+          {data.offlineReady && (
+            <span
+              data-testid="pos-offline-ready"
+              title="Catalogue et fiscalité disponibles hors-ligne"
+              aria-label="Prêt hors-ligne"
+              className="flex min-h-[36px] items-center gap-1 rounded-lg bg-success/10 border border-success/30 px-1.5 sm:px-2 text-[10px] font-bold text-success"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Prêt hors-ligne</span>
+            </span>
           )}
           {(data.offline || data.pendingSync > 0 || data.reviewSync > 0) && (
             <button type="button" onClick={() => setOfflineReviewOpen(true)} className="min-h-[44px] px-2 rounded-lg bg-warning/15 text-warning border border-warning/30 text-[10px] font-bold flex items-center gap-1" data-testid="pos-offline-badge">

@@ -116,6 +116,8 @@ interface PosSnapshotPayload {
   counters: PosCounter[] | null;
   /** Content-hash ETag from the bootstrap response, stored only after a successful apply. */
   etag: string | null;
+  /** Prefetch counters captured before the request; null for a fresh fetch. */
+  baseline: { generation: number; seq: number } | null;
 }
 
 /**
@@ -130,11 +132,18 @@ async function fetchPosSnapshot(options: { force?: boolean } = {}): Promise<PosS
   // content-hash ETag lets an unchanged warm start skip the 5k writes entirely.
   const prefetched = takePosBootstrapPrefetch();
   const etag = readCatalogEtag();
-  let bootstrapRes: Response | null = prefetched ? await prefetched : null;
+  let bootstrapRes: Response | null = null;
+  let prefetchBaseline: { generation: number; seq: number } | null = null;
+  if (prefetched) {
+    const pref = await prefetched;
+    bootstrapRes = pref.response;
+    prefetchBaseline = { generation: pref.generation, seq: pref.seq };
+  }
   // A prefetch made before login can be a 401. Ignore any non-200/304 response
   // and retry with the session that exists when the POS actually mounts.
   if (bootstrapRes && !bootstrapRes.ok && bootstrapRes.status !== 304) {
     bootstrapRes = null;
+    prefetchBaseline = null;
   }
   if (!bootstrapRes) {
     const conditional = options.force ? null : etag;
@@ -203,7 +212,8 @@ async function fetchPosSnapshot(options: { force?: boolean } = {}): Promise<PosS
       ? settingsRows as Record<string, unknown>
       : null,
     counters: Array.isArray(counterRows) ? counterRows : null,
-    etag: nextEtag
+    etag: nextEtag,
+    baseline: prefetchBaseline
   };
 
   if (notModified) {
@@ -300,6 +310,7 @@ export interface PosDataState {
   counters: PosCounter[];
   settings: PosSettings;
   offline: boolean;
+  offlineReady: boolean;
   loading: boolean;
   error: string | null;
   syncState: SyncState;
@@ -325,6 +336,7 @@ export function usePosData(): PosDataState {
   const [counters, setCounters] = useState<PosCounter[]>([]);
   const [settings, setSettings] = useState<PosSettings>(() => parseSettings({}));
   const [offline, setOffline] = useState(false);
+  const [offlineReady, setOfflineReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [syncState, setSyncState] = useState<SyncState>('ONLINE_SYNCED');
@@ -425,6 +437,7 @@ export function usePosData(): PosDataState {
       }
       if (networkApplied.current) return true;
       setGroups(cachedGroups);
+      if (cachedTax) setOfflineReady(true);
       if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
         performance.mark('pos-cache-ready');
       }
@@ -493,6 +506,7 @@ export function usePosData(): PosDataState {
           ? syncManager.applyCatalogueOnly(snapshot.products)
           : Promise.resolve(),
         isUnchanged: snapshot => snapshot.notModified,
+        baselineOf: snapshot => snapshot.baseline,
         maxAttempts: 2,
         isAlive: () => alive.current
       });
@@ -518,6 +532,10 @@ export function usePosData(): PosDataState {
         if (snapshot.taxCatalog) {
           setTaxCatalog(snapshot.taxCatalog);
           await syncManager.cacheTaxCatalog(snapshot.taxCatalog).catch(() => {});
+          setOfflineReady(true);
+        } else {
+          const cachedTax = await syncManager.getCachedTaxCatalog().catch(() => null);
+          if (cachedTax) setOfflineReady(true);
         }
         if (!options.keepSession) {
           const activeSession = normalizeSession(snapshot.activeSessionRaw)
@@ -543,6 +561,10 @@ export function usePosData(): PosDataState {
         if (snapshot.taxCatalog) {
           setTaxCatalog(snapshot.taxCatalog);
           await syncManager.cacheTaxCatalog(snapshot.taxCatalog).catch(() => {});
+          setOfflineReady(true);
+        } else {
+          const cachedTax = await syncManager.getCachedTaxCatalog().catch(() => null);
+          if (cachedTax) setOfflineReady(true);
         }
         if (!options.keepSession) {
           const activeSession = normalizeSession(snapshot.activeSessionRaw) || null;
@@ -640,6 +662,7 @@ export function usePosData(): PosDataState {
     counters,
     settings,
     offline,
+    offlineReady,
     loading,
     error,
     syncState,

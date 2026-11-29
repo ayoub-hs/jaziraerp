@@ -147,6 +147,51 @@ describe('POS snapshot apply guards', () => {
     expect(applyCatalogueOnly).toHaveBeenCalledTimes(1);
   });
 
+  it('discards a prefetched snapshot whose baseline predates a flush and refetches', async () => {
+    getFlushGeneration.mockResolvedValue(2);
+    getLocalSaleSeq.mockResolvedValue(0);
+    const prefetched = { ...snapshot, baseline: { generation: 1, seq: 0 } };
+    const fresh = { ...snapshot, baseline: null };
+    const load = vi.fn()
+      .mockResolvedValueOnce(prefetched)
+      .mockResolvedValueOnce(fresh);
+    const apply = vi.fn(async () => {});
+
+    const result = await runPosSnapshotCycle({
+      load,
+      apply,
+      applyCatalogueOnly: async () => {},
+      baselineOf: (row: any) => row.baseline
+    });
+
+    expect(result.outcome).toBe('APPLIED');
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(apply).toHaveBeenCalledWith(fresh);
+  });
+
+  it('discards a prefetched snapshot after a sale starts before mount', async () => {
+    getFlushGeneration.mockResolvedValue(2);
+    getLocalSaleSeq.mockResolvedValue(4);
+    const prefetched = { ...snapshot, baseline: { generation: 2, seq: 3 } };
+    const fresh = { ...snapshot, baseline: null };
+    const load = vi.fn()
+      .mockResolvedValueOnce(prefetched)
+      .mockResolvedValueOnce(fresh);
+    const apply = vi.fn(async () => {});
+
+    const result = await runPosSnapshotCycle({
+      load,
+      apply,
+      applyCatalogueOnly: async () => {},
+      baselineOf: (row: any) => row.baseline
+    });
+
+    expect(result.outcome).toBe('APPLIED');
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(apply).toHaveBeenCalledWith(fresh);
+  });
+
   it('returns UNCHANGED for a 304 without locking or writing the cache', async () => {
     getFlushGeneration.mockResolvedValue(3);
     getLocalSaleSeq.mockResolvedValue(7);

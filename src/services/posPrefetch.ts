@@ -9,6 +9,8 @@
  * requests still run in the normal snapshot cycle. The response is consumed
  * once by `usePosData`; a second mount falls back to a fresh request.
  */
+import { getFlushGeneration, getLocalSaleSeq } from './syncMeta.js';
+
 const CATALOG_ETAG_KEY = 'jazira_pos_catalog_etag';
 
 export function readCatalogEtag(): string | null {
@@ -29,7 +31,14 @@ export function writeCatalogEtag(etag: string | null): void {
   }
 }
 
-let bootstrapPromise: Promise<Response | null> | null = null;
+export interface PosBootstrapPrefetch {
+  response: Response | null;
+  /** Counters captured BEFORE the request starts, for the apply-time guard. */
+  generation: number;
+  seq: number;
+}
+
+let bootstrapPromise: Promise<PosBootstrapPrefetch> | null = null;
 
 function mark(name: string): void {
   if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
@@ -39,20 +48,24 @@ function mark(name: string): void {
 
 export function startPosBootstrapPrefetch(): void {
   if (bootstrapPromise) return;
-  const etag = readCatalogEtag();
-  mark('pos-bootstrap-prefetch-start');
-  bootstrapPromise = fetch('/api/pos/bootstrap', {
-    headers: etag ? { 'If-None-Match': etag } : undefined
-  })
-    .catch(() => null)
-    .then(response => {
-      mark('pos-bootstrap-prefetch-end');
-      return response;
-    });
+  bootstrapPromise = (async () => {
+    // Capture before the network request: a mount-time flush or a sale that
+    // changes these counters invalidates this prefetched snapshot.
+    const generation = await getFlushGeneration();
+    const seq = await getLocalSaleSeq();
+    mark('pos-prefetch-baseline');
+    const etag = readCatalogEtag();
+    mark('pos-bootstrap-prefetch-start');
+    const response = await fetch('/api/pos/bootstrap', {
+      headers: etag ? { 'If-None-Match': etag } : undefined
+    }).catch(() => null);
+    mark('pos-bootstrap-prefetch-end');
+    return { response, generation, seq };
+  })();
 }
 
 /** Takes the in-flight prefetch once; later calls fall back to a fresh fetch. */
-export function takePosBootstrapPrefetch(): Promise<Response | null> | null {
+export function takePosBootstrapPrefetch(): Promise<PosBootstrapPrefetch> | null {
   const pending = bootstrapPromise;
   bootstrapPromise = null;
   return pending;
