@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { resetTestDb, app, request, getDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 describe('Returnable Containers Module — Real HTTP Integration Tests', () => {
   beforeEach(() => {
@@ -184,5 +185,40 @@ describe('Returnable Containers Module — Real HTTP Integration Tests', () => {
     // When a sale is rung up with customer-owned container, container_transactions is not touched
     const txCount: any = db.prepare('SELECT COUNT(*) as cnt FROM container_transactions WHERE customer_id = ?').get('cust-cont-1');
     expect(txCount.cnt).toBe(0);
+  });
+
+  it('deletes an unreferenced container type permanently', async () => {
+    const created = await request(app)
+      .post('/api/containers/types')
+      .send({ name: 'Unused Type' });
+    expect(created.status).toBe(201);
+
+    const deleted = await request(app).delete(`/api/containers/types/${created.body.id}`);
+    expect(deleted.status).toBe(200);
+    expect(deleted.body.soft_deleted).toBe(false);
+
+    const row = getDb()
+      .prepare('SELECT id FROM container_types WHERE id = ?')
+      .get(created.body.id);
+    expect(row).toBeUndefined();
+  });
+
+  it('soft-deletes a container type referenced by a SKU instead of throwing', async () => {
+    const db = getDb();
+    seedSku(db, {
+      skuId: 'sku-with-container',
+      productName: 'Produit avec consigne',
+      containerTypeId: 'ct-10l',
+      stockQty: 0
+    });
+
+    const deleted = await request(app).delete('/api/containers/types/ct-10l');
+    expect(deleted.status).toBe(200);
+    expect(deleted.body.soft_deleted).toBe(true);
+
+    const row: any = db
+      .prepare('SELECT active FROM container_types WHERE id = ?')
+      .get('ct-10l');
+    expect(row.active).toBe(0);
   });
 });

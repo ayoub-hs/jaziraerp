@@ -129,10 +129,10 @@ const handleDeleteContainerType = (req: Request, res: Response) => {
     return;
   }
 
-  // Check references: customer_container_loans, container_transactions, products
+  // Check references: customer_container_loans, container_transactions, SKUs
   const hasLoans: any = db.prepare('SELECT COUNT(*) as count FROM customer_container_loans WHERE container_type_id = ?').get(req.params.id);
   const hasTx: any = db.prepare('SELECT COUNT(*) as count FROM container_transactions WHERE container_type_id = ?').get(req.params.id);
-  const hasProducts: any = db.prepare('SELECT COUNT(*) as count FROM products WHERE container_type_id = ?').get(req.params.id);
+  const hasProducts: any = db.prepare('SELECT COUNT(*) as count FROM skus WHERE container_type_id = ?').get(req.params.id);
 
   const isReferenced = (hasLoans?.count > 0) || (hasTx?.count > 0) || (hasProducts?.count > 0);
 
