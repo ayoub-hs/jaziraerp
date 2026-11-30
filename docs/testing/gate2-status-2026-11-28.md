@@ -1,5 +1,8 @@
 # Gate 2 status — 2026-11-28 (updated 2026-11-30)
 
+> Current one-page snapshot: [`docs/STATUS.md`](STATUS.md). This file keeps the
+> Gate 2 detail and its dated history.
+
 Status: **implementation in progress; Gate 2 not signed.**
 
 - Gate 1: approved with waivers (`docs/testing/gate1-signoff-2026-11-28.md`).

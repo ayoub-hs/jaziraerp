@@ -1,7 +1,11 @@
 # Multi-business refactor — discussion notes (handoff)
 
-> **Status:** notes from a scoping discussion, 2026-11-16. Nothing here is approved
-> or implemented. The next session should confirm the model before writing code.
+> **Status:** confirmed 2026-11-30. The model is **Option A: one installation
+> per business**, one legal entity per installation, configured by
+> `business_preset` + `enabled_modules`. This is **not multi-tenancy**: no
+> `business_id`, no shared control plane. The notes below are the original
+> scoping discussion and are kept as history; current status is in
+> [`docs/STATUS.md`](../STATUS.md).
 
 ## Context
 
@@ -34,8 +38,9 @@ Recommended role split — **both**:
 Preset-only fails because real shops blur (a bookshop selling school bags). Modules-only
 fails because 8 booleans is 256 combinations and a poor first run.
 
-Existing code: `src/services/modules.ts`, `ShopSettingsPanel` (presets + toggles),
-`isModuleEnabled` used by the backoffice and POS. No server-side gating today.
+Existing code: `shared/modules.ts`, `src/services/modules.ts`, `ShopSettingsPanel`
+(presets + toggles), `isModuleEnabled` used by the backoffice and POS, plus the
+server-side `MODULE_GATES` audit. See `docs/operations/module-gate-matrix.md`.
 
 ## Gating: gate surfaces, never data paths
 
@@ -67,11 +72,11 @@ Data-path rule: disabling a module must not break reading or syncing existing da
 
 ## Open questions for the next session
 
-1. Confirm A and the "presets onboard, modules run" split.
-2. Hosting stays per-install permanently, or is central hosting (B) plausible later?
-3. Are all customers in Tunisia? TND/19 %/TEJ are hard-coded today.
-4. Does any customer need multiple branches/warehouses?
-5. Is `restaurant` in scope or removed?
+1. Confirm A and the "presets onboard, modules run" split. — **Confirmed 2026-11-30.**
+2. Hosting stays per-install permanently, or is central hosting (B) plausible later? — **Per-install for the pilot; central hosting is not planned.**
+3. Are all customers in Tunisia? TND/19 %/TEJ are hard-coded today. — **Legal register still open.**
+4. Does any customer need multiple branches/warehouses? — **Out of scope.**
+5. Is `restaurant` in scope or removed? — **Planned module; not shipped.**
 
 ## Repo state at handoff
 

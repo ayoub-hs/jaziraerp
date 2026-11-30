@@ -1,0 +1,68 @@
+# Project status — single source of truth
+
+**Last updated:** 2026-11-30  
+**Branch:** `inventory-v2`  
+**Current tree HEAD:** `1ef2c3a` (docs); **code HEAD:** `d84eb6e`  
+**Origin:** `origin/inventory-v2` at `66ba20f`
+
+> This is the only file to update for current status. Dated reports and gate
+> records are history; they are indexed in [`docs/README.md`](README.md).
+
+## Local commits not pushed
+
+`e3408a1`, `d84eb6e`, `b2e2b63`, `da039a0`, `1ef2c3a`
+
+## Verification (latest run)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **243 files / 1,571 tests passed**, 0 skipped |
+| `npm run test:e2e` | **61 passed**, exit 0, retries 0 |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures |
+| `npm run build` | exit 0; **78 precompressed siblings** |
+| `npm run test:5k:measure` | cold **628 / 1,191 ms**, warm **473 / 868 ms** (desktop / 4× CPU), search 53 ms, DOM 100 |
+
+The live database `data/erp.sqlite` was not opened, reset, migrated or reseeded
+during this verification. Measurements use throwaway `/tmp` databases.
+
+## Gates
+
+| Gate | State |
+|---|---|
+| Gate 1 | **Approved with two owner waivers** (2026-11-28) |
+| Gate 2 | **Not signed**; implementation in progress |
+| Legal register | **Unsigned**; no row is `VERIFIED` |
+| Legal signatories | Expert-comptable, avocat fiscaliste and owner are **pending** |
+
+## Product model
+
+- **One installation = one business / one legal entity** (one MF, one tax
+  regime).
+- `business_preset` (`STORE`, `BOOKSHOP`, `MANUFACTURING`, `RESELLER`, `ALL`)
+  and `enabled_modules` configure that business’s operational parameters.
+- This is **not multi-tenancy**: there is no `business_id` or shared control
+  plane. See [`docs/plans/multi-business-notes.md`](plans/multi-business-notes.md).
+
+## Open items
+
+- Gate 2: accountant sign-off on the D4/D5 matrix and FODEC rules; physical
+  hardware verification; Arabic/RTL decision; installer/EULA/first CI;
+  one-counter pilot.
+- `npm run test:sqlite:durability` has only been run in the sandbox, not on the
+  real counter machine.
+- Legal/tax values remain `DRAFT`/`OPEN` until the named signatories sign the
+  register.
+- Two code commits and three docs commits are local and not pushed.
+
+## Canonical documents
+
+| Topic | Document |
+|---|---|
+| Documentation index | [`docs/README.md`](README.md) |
+| Legal register | [`docs/compliance/tn-2026-legal-register.md`](compliance/tn-2026-legal-register.md) |
+| Accountant questionnaire | [`docs/compliance/accountant-questionnaire.md`](compliance/accountant-questionnaire.md) |
+| Gate 2 detail | [`docs/testing/gate2-status-2026-11-28.md`](testing/gate2-status-2026-11-28.md) |
+| Performance budgets | [`docs/testing/performance-budgets.md`](testing/performance-budgets.md) |
+| Production runbook | [`docs/operations/production-runbook.md`](operations/production-runbook.md) |
+| Fiscal lock matrix | [`docs/operations/fiscal-lock-matrix.md`](operations/fiscal-lock-matrix.md) |
+| Module gate matrix | [`docs/operations/module-gate-matrix.md`](operations/module-gate-matrix.md) |

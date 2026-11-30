@@ -293,13 +293,13 @@ The `https://localhost` app origin is already allowlisted in CORS.
 
 | Document | Purpose |
 |---|---|
-| [`docs/audit-2026-11-23/00_SUMMARY.md`](docs/audit-2026-11-23/00_SUMMARY.md) | Current deep audit, P0/P1/P2, decision review, roadmap |
-| [`docs/audit-2026-11-23/10_FIX_LOG.md`](docs/audit-2026-11-23/10_FIX_LOG.md) | Commits, status and verification for the remediation |
-| [`docs/plans/remediation-2026-11-23.md`](docs/plans/remediation-2026-11-23.md) | Executable remediation plan, gates, tests, migrations and rollout |
+| [`docs/STATUS.md`](docs/STATUS.md) | **Start here** — branch, HEAD, tests, gates, open items |
+| [`docs/README.md`](docs/README.md) | Documentation index: current vs historical |
+| [`docs/compliance/tn-2026-legal-register.md`](docs/compliance/tn-2026-legal-register.md) | Tunisian tax/legal verification register — **currently unsigned** |
 | [`docs/operations/production-runbook.md`](docs/operations/production-runbook.md) | Deploy, backup, restore, update, security and go-live gates |
 | [`docs/operations/handoff-decisions.md`](docs/operations/handoff-decisions.md) | Agreed product/engineering decisions and known deviations |
 | [`docs/operations/module-gate-matrix.md`](docs/operations/module-gate-matrix.md) | Which module gates which API/UI surface |
-| [`docs/compliance/tn-2026-legal-register.md`](docs/compliance/tn-2026-legal-register.md) | Tunisian tax/legal verification register — **currently unsigned** |
+| [`docs/audit-2026-11-23/00_SUMMARY.md`](docs/audit-2026-11-23/00_SUMMARY.md) | Historical deep audit (2026-11-23), not current status |
 | [`docs/erp-spec.md`](docs/erp-spec.md) | Original product scope (historical; current code has roles/sessions) |
 | [`AGENTS.md`](AGENTS.md) | Engineering rules and current known deviations |
 

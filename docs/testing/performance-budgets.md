@@ -1,5 +1,8 @@
 # Performance budgets (pilot)
 
+> Current one-page snapshot: [`docs/STATUS.md`](STATUS.md). This file is the
+> detailed performance reference and measurement record.
+
 Status: **measured, not a compliance claim.** All numbers come from throwaway
 databases under `/tmp`; `data/erp.sqlite` was never opened, reset or migrated.
 The legal register remains unsigned. Latest browser measurement:

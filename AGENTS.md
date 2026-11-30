@@ -1,5 +1,9 @@
 # Agent Guidelines & Engineering Standards
 
+> **Live status:** [`docs/STATUS.md`](docs/STATUS.md) is the single source of
+> truth for the current branch, HEAD, test counts, gates and open items. The
+> dated sections below are engineering context, not a status page.
+
 > ## Current production status — v2 on a fresh live database (2026-11-26)
 >
 > `data/erp.sqlite` is a fresh v2 database; first-run security setup is still
