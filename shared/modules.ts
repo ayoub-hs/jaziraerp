@@ -6,6 +6,16 @@
  * - An empty array is a valid configuration and means "core only".
  * - Planned modules are reserved ids: they are never accepted until shipped.
  * - A module gates features, never a legal obligation.
+ * - Every optional surface must be declared here: server routes, history
+ *   sources and non-tab UI actions. Back-office tab ownership lives in
+ *   `shared/backofficeTabs.ts`.
+ *
+ * Adding a module-owned feature:
+ * 1. Add its route group to `MODULE_DEFINITIONS[module].routes`.
+ * 2. Add its UI surface to `surfaces` (or declare its tab in
+ *    `shared/backofficeTabs.ts`).
+ * 3. Add a history source if disabling the module would hide records.
+ * 4. Run `moduleGateAudit.test.ts` and `Backoffice.moduleGating.test.tsx`.
  */
 
 export type ERPModule =
@@ -28,12 +38,54 @@ export type BusinessPreset = 'STORE' | 'BOOKSHOP' | 'MANUFACTURING' | 'RESELLER'
 
 export type ModuleGateMethods = 'WRITES' | 'ALL';
 
+/** How complete the module's advertised surface is in this codebase. */
+export type ModuleCoverage = 'COMPLETE' | 'PARTIAL';
+
+/** How a declared UI surface behaves when its module is disabled. */
+export type ModuleSurfaceBehavior = 'HIDE' | 'READ_ONLY' | 'PRESERVE';
+
+export interface ModuleSurfaceDefinition {
+  /** Stable id used by `isModuleSurfaceActive()`, e.g. `tej_withholding.purchase-certificate`. */
+  id: string;
+  title: string;
+  /** Component or screen that owns the surface. */
+  location: string;
+  whenDisabled: ModuleSurfaceBehavior;
+  note?: string;
+}
+
+export interface ModuleHistorySource {
+  url: string;
+  /** `array` counts rows; `count` reads a `{ count }` payload. */
+  shape?: 'array' | 'count';
+  /** Count only catalogue models with this `stock_role`. */
+  filterStockRole?: string;
+}
+
+export interface ModuleHistoryDefinition {
+  /** Singular label for the disable warning, e.g. "commande(s) en attente". */
+  label: string;
+  sources: readonly ModuleHistorySource[];
+}
+
 export interface ModuleDefinition {
   id: ERPModule;
   title: string;
   description: string;
   /** Cannot be disabled while the legal profile requires it (TEJ). */
   complianceLocked?: boolean;
+  /** `COMPLETE` means the advertised surface is implemented; `PARTIAL` is a known gap. */
+  coverage: ModuleCoverage;
+  /** Server route prefixes owned by the module. Empty for UI-only modules. */
+  routes: readonly string[];
+  /** `WRITES` keeps historical reads available; `ALL` gates reads too. Ignored when `routes` is empty. */
+  gate: ModuleGateMethods;
+  /** Non-tab UI surfaces that still need an explicit module check. */
+  surfaces: readonly ModuleSurfaceDefinition[];
+  /** Endpoints counted before disabling a module that owns history. */
+  history?: ModuleHistoryDefinition;
+  /** Known limitation, shown in Settings → Modules when coverage is PARTIAL. */
+  note?: string;
 }
 
 export interface PlannedModuleDefinition {
@@ -46,9 +98,6 @@ export interface ModuleGateDefinition {
   paths: readonly string[];
   methods: ModuleGateMethods;
 }
-
-/** Shipped modules that only change UI surfaces and own no API route. */
-export const UI_ONLY_MODULES: readonly ERPModule[] = ['bookshop', 'reseller'];
 
 export const SHIPPED_MODULES: readonly ERPModule[] = [
   'manufacturing',
@@ -72,40 +121,154 @@ export const MODULE_DEFINITIONS: Readonly<Record<ERPModule, ModuleDefinition>> =
   manufacturing: {
     id: 'manufacturing',
     title: 'Fabrication & Matières Premières',
-    description: 'Matières premières, formulations, ordres de fabrication, emballages et consignes'
+    description: 'Matières premières, formulations, ordres de fabrication, emballages et consignes',
+    coverage: 'COMPLETE',
+    routes: ['/api/production', '/api/containers'],
+    gate: 'WRITES',
+    surfaces: [],
+    history: {
+      label: 'élément(s) de fabrication',
+      sources: [
+        {
+          url: '/api/catalog-v2/products?active=all&limit=10000',
+          filterStockRole: 'RAW_MATERIAL'
+        },
+        { url: '/api/production/batches' },
+        { url: '/api/containers' }
+      ]
+    }
   },
   bookshop: {
     id: 'bookshop',
     title: 'Librairie & Services de Copie',
-    description: 'Photocopie, impression, reliure, ISBN, fournitures scolaires et packs'
+    description: 'Tarifs des services copie, impression, plastification et reliure',
+    coverage: 'PARTIAL',
+    routes: [],
+    gate: 'WRITES',
+    surfaces: [
+      {
+        id: 'bookshop.service-prices',
+        title: 'Tarifs copie / impression',
+        location: 'Paramètres → Ventes & tarifs',
+        whenDisabled: 'HIDE'
+      }
+    ],
+    note:
+      'Les tarifs de services sont configurables, mais la vente de services au comptoir n’est pas encore exposée dans la caisse v2.'
   },
   reseller: {
     id: 'reseller',
     title: 'Grossiste & Revendeur',
-    description: 'Prix de gros, remises revendeur, commandes B2B et bons de livraison'
+    description: 'Prix de gros, remises revendeur et création de clients revendeurs',
+    coverage: 'COMPLETE',
+    routes: [],
+    gate: 'WRITES',
+    surfaces: [
+      {
+        id: 'reseller.customer-enrollment',
+        title: 'Création d’un client revendeur',
+        location: 'Clients → Nouveau client',
+        whenDisabled: 'HIDE'
+      },
+      {
+        id: 'reseller.existing-pricing',
+        title: 'Tarification des clients revendeurs existants',
+        location: 'Caisse',
+        whenDisabled: 'PRESERVE',
+        note: 'Désactiver le module masque l’inscription, jamais la remise négociée déjà appliquée.'
+      }
+    ]
   },
   commercial_paper: {
     id: 'commercial_paper',
     title: 'Effets & Chèques',
-    description: 'Portefeuille chèques et traites, encaissement, statuts et impression'
+    description: 'Portefeuille chèques et traites, encaissement, statuts et impression',
+    coverage: 'COMPLETE',
+    routes: ['/api/commercial-paper'],
+    gate: 'WRITES',
+    surfaces: [
+      {
+        id: 'commercial_paper.sale-tender',
+        title: 'Paiement chèque / traite à la caisse',
+        location: 'Caisse → Encaissement',
+        whenDisabled: 'PRESERVE',
+        note: 'Le mode de paiement fait partie de la vente ; le portefeuille reste consultable et le tender reste accepté.'
+      }
+    ],
+    history: {
+      label: 'effet(s) de commerce',
+      sources: [{ url: '/api/commercial-paper' }]
+    }
   },
   management_reporting: {
     id: 'management_reporting',
     title: 'Trésorerie & Pilotage',
-    description: 'Dépenses, flux de trésorerie, valorisation du stock et Grand Livre'
+    description: 'Dépenses, flux de trésorerie, valorisation du stock et Grand Livre',
+    coverage: 'COMPLETE',
+    routes: ['/api/accounting'],
+    gate: 'WRITES',
+    surfaces: [],
+    history: {
+      label: 'dépense(s) / écriture(s)',
+      sources: [{ url: '/api/accounting/expenses' }]
+    }
   },
   tej_withholding: {
     id: 'tej_withholding',
     title: 'TEJ & Retenues à la Source',
     description: 'Certificats de retenue, dépôt TEJ, XML officiel et suivi des déclarations',
-    complianceLocked: true
+    complianceLocked: true,
+    coverage: 'COMPLETE',
+    routes: ['/api/withholding'],
+    gate: 'WRITES',
+    surfaces: [
+      {
+        id: 'tej_withholding.purchase-certificate',
+        title: 'Certificat RS depuis un achat',
+        location: 'Achats → Détail / création',
+        whenDisabled: 'HIDE'
+      }
+    ],
+    history: {
+      label: 'certificat(s) de retenue',
+      sources: [{ url: '/api/withholding' }]
+    }
   },
   online_ordering: {
     id: 'online_ordering',
     title: 'Commandes en Ligne & Livraison',
-    description: 'Commandes, zones de livraison, fiches de préparation et conversion en vente'
+    description: 'Commandes, zones de livraison, fiches de préparation et conversion en vente',
+    coverage: 'COMPLETE',
+    routes: ['/api/orders', '/api/delivery-zones', '/api/portal'],
+    gate: 'WRITES',
+    surfaces: [
+      {
+        id: 'online_ordering.delivery-zones',
+        title: 'Zones de livraison',
+        location: 'Paramètres → Livraison',
+        whenDisabled: 'READ_ONLY',
+        note: 'Le panneau reste visible et propose d’activer le module.'
+      }
+    ],
+    history: {
+      label: 'commande(s) en attente',
+      sources: [{ url: '/api/orders/pending-count', shape: 'count' }]
+    }
   }
 };
+
+/**
+ * Modules that only change UI surfaces and own no API route. Derived from the
+ * registry so a module cannot silently have a gate without declaring it.
+ */
+export const UI_ONLY_MODULES: readonly ERPModule[] = SHIPPED_MODULES.filter(
+  module => MODULE_DEFINITIONS[module].routes.length === 0
+);
+
+/** Modules with a server-side write gate. */
+export const GATED_MODULES: readonly ERPModule[] = SHIPPED_MODULES.filter(
+  module => MODULE_DEFINITIONS[module].routes.length > 0
+);
 
 export const PLANNED_MODULE_DEFINITIONS: Readonly<Record<PlannedModule, PlannedModuleDefinition>> = {
   restaurant: {
@@ -172,31 +335,44 @@ export const MODULE_PRESETS: Readonly<Record<BusinessPreset, readonly ERPModule[
 };
 
 /**
- * Route groups each module owns. Modules without a gate are UI-only:
- * `bookshop` and `reseller` change surfaces, never API access.
+ * Route groups each module owns. Derived from `MODULE_DEFINITIONS` so the
+ * server gate, the docs and the audit test cannot drift apart.
  */
-export const MODULE_GATES: Readonly<Partial<Record<ERPModule, ModuleGateDefinition>>> = {
-  manufacturing: {
-    paths: ['/api/production', '/api/containers'],
-    methods: 'WRITES'
-  },
-  commercial_paper: {
-    paths: ['/api/commercial-paper'],
-    methods: 'WRITES'
-  },
-  management_reporting: {
-    paths: ['/api/accounting'],
-    methods: 'WRITES'
-  },
-  tej_withholding: {
-    paths: ['/api/withholding'],
-    methods: 'WRITES'
-  },
-  online_ordering: {
-    paths: ['/api/orders', '/api/delivery-zones', '/api/portal'],
-    methods: 'WRITES'
+export const MODULE_GATES: Readonly<Partial<Record<ERPModule, ModuleGateDefinition>>> =
+  GATED_MODULES.reduce<Partial<Record<ERPModule, ModuleGateDefinition>>>((gates, module) => {
+    const definition = MODULE_DEFINITIONS[module];
+    gates[module] = { paths: definition.routes, methods: definition.gate };
+    return gates;
+  }, {});
+
+export interface RegisteredModuleSurface extends ModuleSurfaceDefinition {
+  module: ERPModule;
+}
+
+function buildModuleSurfaces(): Readonly<Record<string, RegisteredModuleSurface>> {
+  const index: Record<string, RegisteredModuleSurface> = {};
+  for (const module of SHIPPED_MODULES) {
+    for (const surface of MODULE_DEFINITIONS[module].surfaces) {
+      if (index[surface.id]) {
+        throw new Error(`Duplicate module surface id: ${surface.id}`);
+      }
+      index[surface.id] = { ...surface, module };
+    }
   }
-};
+  return index;
+}
+
+/** Index of every non-tab surface, keyed by its stable id. */
+export const MODULE_SURFACES: Readonly<Record<string, RegisteredModuleSurface>> =
+  buildModuleSurfaces();
+
+export function getModuleSurface(id: string): RegisteredModuleSurface | undefined {
+  return MODULE_SURFACES[id];
+}
+
+export function getModuleHistory(module: ERPModule): ModuleHistoryDefinition | null {
+  return MODULE_DEFINITIONS[module].history ?? null;
+}
 
 const SHIPPED_MODULE_SET: ReadonlySet<string> = new Set(SHIPPED_MODULES);
 const PLANNED_MODULE_SET: ReadonlySet<string> = new Set(PLANNED_MODULES);

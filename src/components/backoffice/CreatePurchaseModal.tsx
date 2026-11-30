@@ -20,7 +20,7 @@ import { NumericInput } from '../shared/NumericInput.js';
 import { TUNISIAN_BANKS } from '../shared/TraitePrintModal.js';
 import { computeLineTax } from '../../../shared/tax.js';
 import { roundMoney } from '../../utils/formatters.js';
-import { isModuleEnabled } from '../../services/modules.js';
+import { useModuleSurface } from '../../hooks/useModuleSurface.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { SkuSearchSelect } from './SkuSearchSelect.js';
 
@@ -95,7 +95,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   const [rsCertificate, setRsCertificate] = useState<any | null>(null);
   const [rsError, setRsError] = useState<string | null>(null);
   const [generatingRs, setGeneratingRs] = useState(false);
-  const tejEnabled = isModuleEnabled('tej_withholding');
+  const { active: tejEnabled } = useModuleSurface('tej_withholding.purchase-certificate');
 
   useBackButton(() => {
     onClose();

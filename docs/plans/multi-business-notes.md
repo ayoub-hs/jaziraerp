@@ -52,7 +52,7 @@ Optional, worth a server guard (4 router groups):
 
 | Module | Gate |
 | --- | --- |
-| `manufacturing` | `/api/materials`, `/api/formulations`, `/api/production` |
+| `manufacturing` | `/api/production`, `/api/containers` (v2: raw materials are SKUs and formulations are BOMs, both under catalog/production) |
 | `commercial_paper` | paper writes/print/lifecycle (not the cheque/traite tender in sales, not refunds, not sync, not historical GETs) |
 | `tej_withholding` | certificate create/update/export |
 | `treasury` | undefined today — see below |
@@ -62,6 +62,8 @@ Semantics that need fixing first:
 - **`treasury`** describes register/X/Z, which are core. The optional part is accounting
   (expenses, cash-flow, valuation). Rename to `accounting` or make it core.
 - **`bookshop`** has no routes; it is POS copy/print presets. Gate the UI only.
+  In v2 only the service price settings remain; the POS service-sale surface is
+  not shipped, so the module is marked `PARTIAL` in `shared/modules.ts`.
 - **`reseller`** mixes wholesale pricing (data), bundles, and orders/delivery. Delivery is
   not reseller-only; do not gate `/api/orders` behind it.
 - **`restaurant`** currently unlocks nothing real (no tables/kitchen). Either implement or

@@ -3,6 +3,18 @@
 **Contract:** modules gate features, never legal obligations. Core capabilities
 are always available and must never be listed in `enabled_modules`.
 
+The executable contract lives in:
+
+- `shared/modules.ts` — module metadata, server route ownership, non-tab
+  surfaces, history sources and presets.
+- `shared/backofficeTabs.ts` — every back-office tab, its owning module, its
+  disabled behavior and its role/session/capability gate.
+- `server/middleware/moduleGuard.ts` — enforces `MODULE_GATES` on the server.
+- `server/middleware/moduleGateAudit.test.ts` — fails when an `/api` mount,
+  module route or history source is unclassified.
+- `tests/modules.registry.test.ts` — fails when a module, tab or surface is
+  declared inconsistently.
+
 ## Core — never gated
 
 Auth/sessions, settings, backups, products/catalog, inventory/stock, sales,
@@ -12,13 +24,34 @@ cashiers and the `/api/reports/*` read surfaces.
 
 ## Optional modules
 
-| Module | Server routes | Gate |
-|---|---|---|
-| `manufacturing` | `/api/formulations`, `/api/production`, `/api/containers` | writes only; historical reads stay available |
-| `commercial_paper` | `/api/commercial-paper` | writes only; portfolio reads stay available |
-| `management_reporting` | `/api/accounting` | writes only; cash-flow/valuation reads stay available |
-| `tej_withholding` | `/api/withholding` | writes only; compliance-locked when `withholding_agent=1` |
-| `online_ordering` | `/api/orders`, `/api/delivery-zones`, `/api/portal` | writes only; historical orders/zones stay readable |
+| Module | Server routes | Gate | Back-office tabs | When disabled |
+|---|---|---|---|---|
+| `manufacturing` | `/api/production`, `/api/containers` | writes only | `MATERIALS`, `PRODUCTION`, `CONTAINERS` | tabs hidden; historical reads and **Archives Modules** stay available |
+| `commercial_paper` | `/api/commercial-paper` | writes only | `COMMERCIAL_PAPER` | tab stays as **consultation seule**; portfolio reads and printing stay available |
+| `management_reporting` | `/api/accounting` | writes only | `ACCOUNTING` | tab hidden; expenses/archives stay available through **Archives Modules** |
+| `tej_withholding` | `/api/withholding` | writes only | `WITHHOLDING` | tab stays as **consultation seule**; compliance-locked when `withholding_agent=1` |
+| `online_ordering` | `/api/orders`, `/api/delivery-zones`, `/api/portal` | writes only | `ORDERS` | tab stays as **consultation seule**; historical orders/zones stay readable |
+
+`WRITES` means every mutating method (`POST`, `PUT`, `PATCH`, `DELETE`) returns
+`403 MODULE_DISABLED` when the module is off; reads stay available.
+
+## Non-tab surfaces
+
+Declared in `MODULE_DEFINITIONS[].surfaces` and checked with
+`isModuleSurfaceActive(surfaceId)`:
+
+| Surface id | Module | Location | When disabled |
+|---|---|---|---|
+| `bookshop.service-prices` | `bookshop` | Settings → Ventes & tarifs | hidden |
+| `reseller.customer-enrollment` | `reseller` | Clients → Nouveau client | hidden |
+| `reseller.existing-pricing` | `reseller` | POS | preserved (existing negotiated pricing keeps applying) |
+| `commercial_paper.sale-tender` | `commercial_paper` | POS → checkout | preserved (the cheque/traite tender is part of the sale) |
+| `tej_withholding.purchase-certificate` | `tej_withholding` | Purchases → detail/create | hidden |
+| `online_ordering.delivery-zones` | `online_ordering` | Settings → Livraison | read-only prompt to enable the module |
+
+Counter delivery (`pos_delivery_enabled` in Settings → Ventes & tarifs) is a core
+POS checkout option. The `online_ordering` module owns online orders and
+delivery zones, not the counter delivery toggle.
 
 ## Read-only UI for disabled modules
 
@@ -42,8 +75,8 @@ optional module:
 |---|---|---|
 | Sales / sync cheque or traite tender | `commercial_paper` | The payment tender is part of the sale, not portfolio management. |
 | Purchases / supplier debt payments | `commercial_paper` | The issued instrument is part of the supplier payment. |
-| Purchases / purchase returns / inventory adjustments | `raw_materials` stock and price history | Inventory and supplier documents are core legal/data paths. |
-| Product family / packaging / container links | `formulations`, `product_packaging_items`, `container_types` | Product identity and packaging remain readable when manufacturing is off. |
+| Purchases / purchase returns / inventory adjustments | raw-material SKU stock and price history | Inventory and supplier documents are core legal/data paths. |
+| Product family / packaging / container links | `boms`, `bom_lines`, `product_packaging_items`, `container_types` | Product identity and packaging remain readable when manufacturing is off. |
 | Sales / sync / order conversion container loans | `container_transactions`, `customer_container_loans` | The movement happened as part of a core sale/delivery. |
 
 These writes are intentional and are **not** a module-enablement bypass. If a
@@ -52,10 +85,10 @@ needs an explicit guard and a migration/backfill decision.
 
 ## UI-only modules
 
-| Module | Effect |
-|---|---|
-| `bookshop` | POS copy/print services, ISBN/bookshop catalogue surfaces |
-| `reseller` | Wholesale pricing, reseller discounts and B2B surfaces |
+| Module | Effect | Coverage |
+|---|---|---|
+| `bookshop` | Service price settings (`service_price_*`). The v2 POS does **not** expose copy/print sale lines yet, so the module is marked `PARTIAL`. | Partial |
+| `reseller` | New RESELLER customer enrollment and the reseller tier surfaces. Existing reseller pricing stays applied. | Complete |
 
 These modules intentionally have no API gate. Disabling them must not make
 existing data unreadable.
@@ -69,6 +102,24 @@ settings panel writes it explicitly. Missing/invalid settings fail closed to
 core-only server access, while the client shows the shipped set only until the
 first explicit configuration.
 
-`server/middleware/moduleGateAudit.test.ts` verifies that every shipped non-UI
-module has a gate and that every declared gate path is actually mounted with
-`requireModule`.
+## Adding or changing a module-owned feature
+
+1. Decide whether the feature is **core** or owned by an optional module. When
+   in doubt, keep it core and document why.
+2. Server route: add the prefix to `MODULE_DEFINITIONS[module].routes`, mount it
+   with `requireModule(module)`, and keep historical reads available. The audit
+   test fails if an `/api` mount is unclassified.
+3. Back-office tab: add or update its entry in `BACKOFFICE_TAB_DEFINITIONS`
+   (`module`, `whenModuleDisabled`, role/session/capability). `BackofficeNav` and
+   `Backoffice` derive visibility from it.
+4. Non-tab action: add a surface to `MODULE_DEFINITIONS[module].surfaces` and use
+   `isModuleSurfaceActive('module.surface-id')` instead of an ad-hoc
+   `isModuleEnabled` check.
+5. History: add the count sources to `MODULE_DEFINITIONS[module].history` so the
+   disable warning is real, or state that the module owns no history.
+6. Tests: run `tests/modules.registry.test.ts`,
+   `server/middleware/moduleGateAudit.test.ts`,
+   `server/middleware/moduleGuard.test.ts` and
+   `src/components/backoffice/Backoffice.moduleGating.test.tsx`.
+7. Docs: update this matrix and the “Verified gotchas” note in `AGENTS.md` when
+   the contract changes.

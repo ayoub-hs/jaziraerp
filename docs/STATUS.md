@@ -20,7 +20,7 @@ them.
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **243 files / 1,571 tests passed**, 0 skipped |
+| `npx vitest run` | **244 files / 1,587 tests passed**, 0 skipped |
 | `npm run test:e2e` | **61 passed**, exit 0, retries 0 |
 | `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures |
 | `npm run build` | exit 0; **78 precompressed siblings** |
@@ -49,6 +49,9 @@ during this verification. Measurements use throwaway `/tmp` databases.
 
 ## Open items
 
+- `bookshop` is `PARTIAL`: service price settings are exposed, but POS
+  copy/print sale lines are not implemented in v2. The module shows a
+  “Partiel” badge in Settings → Modules.
 - Gate 2: accountant sign-off on the D4/D5 matrix and FODEC rules; physical
   hardware verification; Arabic/RTL decision; installer/EULA/first CI;
   one-counter pilot.

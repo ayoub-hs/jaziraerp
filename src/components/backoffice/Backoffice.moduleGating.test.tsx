@@ -82,4 +82,38 @@ describe('Backoffice module gating', () => {
     expect(await screen.findByText('Inventaire & Catalogue')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Commandes$/ })).toBeNull();
   });
+
+  it('redirects a disabled manufacturing deep link to the catalogue', async () => {
+    setShopModules([]);
+    window.history.pushState({}, '', '/backoffice/production');
+
+    renderBackoffice();
+
+    expect(await screen.findByText('Inventaire & Catalogue')).toBeTruthy();
+    expect(window.location.pathname).toBe('/backoffice/catalog');
+  });
+
+  it('redirects a disabled accounting deep link to the catalogue', async () => {
+    setShopModules([]);
+    window.history.pushState({}, '', '/backoffice/accounting');
+
+    renderBackoffice();
+
+    expect(await screen.findByText('Inventaire & Catalogue')).toBeTruthy();
+    expect(window.location.pathname).toBe('/backoffice/catalog');
+  });
+
+  it('shows the archives tab only while a module with archives is disabled', async () => {
+    setShopModules([]);
+    window.history.pushState({}, '', '/backoffice/catalog');
+    const first = renderBackoffice();
+    expect(await screen.findByRole('button', { name: /Archives Modules/ })).toBeTruthy();
+    first.unmount();
+
+    setShopModules(['manufacturing', 'management_reporting']);
+    window.history.pushState({}, '', '/backoffice/catalog');
+    renderBackoffice();
+    expect(await screen.findByText('Inventaire & Catalogue')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Archives Modules/ })).toBeNull();
+  });
 });

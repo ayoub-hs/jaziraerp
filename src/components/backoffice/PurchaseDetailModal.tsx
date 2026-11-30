@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, ShoppingBag, Calendar, AlertCircle, RefreshCw, Truck, CreditCard, DollarSign, RotateCcw, FileText, FileCheck2 } from 'lucide-react';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
-import { isModuleEnabled } from '../../services/modules.js';
+import { useModuleSurface } from '../../hooks/useModuleSurface.js';
 import type { PurchaseReturn } from '../../types/index.js';
 import { PurchaseReturnModal } from './PurchaseReturnModal.js';
 import { PurchaseReturnPrintModal } from '../shared/PurchaseReturnPrintModal.js';
@@ -96,7 +96,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
   const [rsCertificate, setRsCertificate] = useState<any | null>(null);
   const [rsError, setRsError] = useState<string | null>(null);
   const [generatingRs, setGeneratingRs] = useState(false);
-  const tejEnabled = isModuleEnabled('tej_withholding');
+  const { active: tejEnabled } = useModuleSurface('tej_withholding.purchase-certificate');
 
   useBackButton(() => {
     onClose();

@@ -14,7 +14,6 @@ import { PreparationSlipModal } from './PreparationSlipModal.js';
 import { OrderConversionModal } from './OrderConversionModal.js';
 import { getShopInfo, subscribeShopInfo } from '../../services/shopInfo.js';
 import { DEFAULT_SHOP_NAME, shopInitial } from '../../../shared/branding.js';
-import { isModuleEnabled } from '../../services/modules.js';
 import {
   ADMIN_LOGIN_REQUIRED_EVENT,
   getAdminSession,
@@ -26,10 +25,15 @@ import { capabilitiesForAdmin, type Capabilities } from '../../services/capabili
 import { AdminLoginModal } from '../shared/AdminLoginModal.js';
 import { SupportModal } from './SupportModal.js';
 import {
+  BACKOFFICE_TAB_DEFINITIONS,
   backofficeTabPath,
+  canAccessBackofficeTab,
+  isBackofficeTabReadOnly,
+  isBackofficeTabVisible,
   readBackofficeTabFromPath,
   type BackofficeTab
 } from '../../utils/backofficeRoute.js';
+import { useEnabledModules } from '../../hooks/useEnabledModules.js';
 
 const CatalogV2Tab = React.lazy(() =>
   import('./tabs/CatalogV2Tab.js').then(module => ({ default: module.CatalogV2Tab }))
@@ -97,24 +101,6 @@ interface BackofficeProps {
   onPrintDeliveryNote?: (saleId: string) => void;
 }
 
-const ADMIN_ONLY_TABS = new Set<BackofficeTab>([
-  'DASHBOARD',
-  'SUPPLIERS',
-  'COMMERCIAL_PAPER',
-  'ACCOUNTING',
-  'MATERIALS',
-  'PRODUCTION',
-  'CONTAINERS',
-  'WITHHOLDING',
-  'CASHIERS',
-  'SESSIONS',
-  'SECURITY',
-  'REPORTS',
-  'BACKUPS',
-  'SETTINGS',
-  'ARCHIVES'
-]);
-
 
 export const Backoffice: React.FC<BackofficeProps> = ({
   customers,
@@ -134,12 +120,21 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     document.title = `${shopName} — Back-office`;
   }, [shopName]);
   const brandInitial = shopInitial(shopName);
+  const [enabledModules] = useEnabledModules();
+  const [adminSession, setAdminSession] = useState<AdminSessionInfo | null>(() => getAdminSession());
   const [activeTab, setActiveTab] = useState<BackofficeTab>(() => {
     if (typeof window !== 'undefined') {
       return readBackofficeTabFromPath(window.location.pathname) || 'DASHBOARD';
     }
     return 'DASHBOARD';
   });
+  // A disabled module must never render its deep link, even for one frame. A
+  // tab that needs a session and has none also falls back to the catalogue.
+  const sessionBlocked = Boolean(
+    BACKOFFICE_TAB_DEFINITIONS[activeTab].requiresSession && !adminSession
+  );
+  const visibleTab: BackofficeTab =
+    isBackofficeTabVisible(activeTab, enabledModules) && !sessionBlocked ? activeTab : 'CATALOG';
 
   const selectTab = (tab: BackofficeTab) => {
     setActiveTab(tab);
@@ -155,11 +150,11 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   // in step without adding a history entry the cashier never asked for.
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const path = backofficeTabPath(activeTab);
+    const path = backofficeTabPath(visibleTab);
     if (window.location.pathname !== path) {
-      window.history.replaceState({ view: 'BACKOFFICE', tab: activeTab }, '', path);
+      window.history.replaceState({ view: 'BACKOFFICE', tab: visibleTab }, '', path);
     }
-  }, [activeTab]);
+  }, [visibleTab]);
 
   // Browser back/forward between back-office tabs.
   useEffect(() => {
@@ -171,18 +166,19 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const [adminSession, setAdminSession] = useState<AdminSessionInfo | null>(() => getAdminSession());
   const [isAdminLoginOpen, setIsAdminLoginOpen] = useState(false);
   const [isSupportOpen, setIsSupportOpen] = useState(false);
   const isAdmin = adminSession?.role === 'ADMIN';
   const caps = capabilities || capabilitiesForAdmin(isAdmin);
   const canManageOrders = Boolean(adminSession);
-
-  useEffect(() => {
-    if (!canManageOrders && activeTab === 'ORDERS') {
-      setActiveTab('CATALOG');
-    }
-  }, [canManageOrders, activeTab]);
+  const tabAccess = canAccessBackofficeTab(visibleTab, {
+    enabledModules,
+    isAdmin,
+    hasSession: canManageOrders,
+    capabilities: caps
+  });
+  const readOnlyTab = (tab: BackofficeTab): boolean =>
+    isBackofficeTabReadOnly(tab, enabledModules);
 
   useEffect(() => {
     return subscribeAdminSession(setAdminSession);
@@ -197,24 +193,6 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   useEffect(() => {
     if (!isAdmin && (activeTab === 'DASHBOARD' || activeTab === 'SECURITY')) setActiveTab('SALES');
   }, [isAdmin, activeTab]);
-
-  useEffect(() => {
-    return subscribeShopInfo(() => {
-      const manufacturingTab =
-        activeTab === 'MATERIALS' || activeTab === 'PRODUCTION' || activeTab === 'CONTAINERS';
-      if (manufacturingTab && !isModuleEnabled('manufacturing')) {
-        setActiveTab('CATALOG');
-      } else if (activeTab === 'ACCOUNTING' && !isModuleEnabled('management_reporting')) {
-        setActiveTab('CATALOG');
-      } else if (
-        activeTab === 'ARCHIVES' &&
-        isModuleEnabled('manufacturing') &&
-        isModuleEnabled('management_reporting')
-      ) {
-        setActiveTab('CATALOG');
-      }
-    });
-  }, [activeTab]);
 
   // Module states
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -235,7 +213,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
   useEffect(() => {
     loadBackofficeData();
-  }, [activeTab]);
+  }, [visibleTab]);
 
   // Initial preload of reference data for modal pickers. A cashier has no
   // purchasing read access, so do not fire a forbidden request.
@@ -254,7 +232,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
   const loadBackofficeData = async () => {
     try {
-      if (activeTab === 'SUPPLIERS') {
+      if (visibleTab === 'SUPPLIERS') {
         const supRes = await fetch('/api/suppliers');
         if (supRes.ok) setSuppliers(await supRes.json());
       }
@@ -263,7 +241,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
     }
   };
 
-  if (!isAdmin && ADMIN_ONLY_TABS.has(activeTab)) {
+  if (!tabAccess) {
     return (
       <div className="min-h-screen bg-surface text-on-surface flex items-center justify-center p-6">
         <div className="max-w-md w-full rounded-2xl border border-warning/30 bg-warning/10 p-5 space-y-3">
@@ -295,7 +273,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
       <BackofficeNav
         shopName={shopName}
         brandInitial={brandInitial}
-        activeTab={activeTab}
+        activeTab={visibleTab}
         onSelectTab={selectTab}
         isAdmin={isAdmin}
         capabilities={caps}
@@ -305,15 +283,15 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           await logoutAdmin();
           setAdminSession(null);
           if (
-            activeTab === 'SALES' ||
-            activeTab === 'ORDERS' ||
-            activeTab === 'CASHIERS' ||
-            activeTab === 'SESSIONS' ||
-            activeTab === 'SECURITY' ||
-            activeTab === 'SETTINGS' ||
-            activeTab === 'BACKUPS' ||
-            activeTab === 'REPORTS' ||
-            activeTab === 'WITHHOLDING'
+            visibleTab === 'SALES' ||
+            visibleTab === 'ORDERS' ||
+            visibleTab === 'CASHIERS' ||
+            visibleTab === 'SESSIONS' ||
+            visibleTab === 'SECURITY' ||
+            visibleTab === 'SETTINGS' ||
+            visibleTab === 'BACKUPS' ||
+            visibleTab === 'REPORTS' ||
+            visibleTab === 'WITHHOLDING'
           ) {
             selectTab('CATALOG');
           }
@@ -332,10 +310,10 @@ export const Backoffice: React.FC<BackofficeProps> = ({
           }
         >
         {/* Dashboard */}
-        {activeTab === 'DASHBOARD' && <DashboardTab />}
+        {visibleTab === 'DASHBOARD' && <DashboardTab />}
 
         {/* 0. SALES TAB */}
-        {activeTab === 'SALES' && (
+        {visibleTab === 'SALES' && (
           <SalesHistoryTab
             onPrintReceipt={onPrintReceipt || (() => {})}
             onPrintInvoice={onPrintInvoice || (() => {})}
@@ -344,35 +322,35 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         )}
 
         {/* 0b. ORDERS TAB */}
-        {activeTab === 'ORDERS' && canManageOrders && (
+        {visibleTab === 'ORDERS' && canManageOrders && (
           <OrdersTab
             customers={customers}
             containerTypes={containerTypes}
             onConvertOrder={setOrderToConvert}
             onPrintPreparationSlip={setOrderForPreparationSlip}
-            readOnly={!isModuleEnabled('online_ordering')}
+            readOnly={readOnlyTab('ORDERS')}
             canCancel={isAdmin}
             canManagePortalToken={isAdmin}
           />
         )}
 
         {/* 1. CATALOG TAB */}
-        {activeTab === 'CATALOG' && (
+        {visibleTab === 'CATALOG' && (
           <CatalogV2Tab isAdmin={isAdmin} />
         )}
 
         {/* 2. MATERIALS TAB */}
-        {activeTab === 'MATERIALS' && (
+        {visibleTab === 'MATERIALS' && (
           <CatalogV2Tab isAdmin={isAdmin} mode="MATERIALS" />
         )}
 
         {/* 3. PRODUCTION TAB */}
-        {activeTab === 'PRODUCTION' && (
+        {visibleTab === 'PRODUCTION' && (
           <ProductionV2Tab isAdmin={isAdmin} />
         )}
 
         {/* 4. CUSTOMERS TAB */}
-        {activeTab === 'CUSTOMERS' && (
+        {visibleTab === 'CUSTOMERS' && (
           <CustomersTab
             customers={customers}
             onRefreshData={onRefreshData}
@@ -381,7 +359,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         )}
 
         {/* 5. SUPPLIERS TAB */}
-        {activeTab === 'SUPPLIERS' && (
+        {visibleTab === 'SUPPLIERS' && (
           <SuppliersTab
             suppliers={suppliers}
             onRefreshData={onRefreshData}
@@ -390,7 +368,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         )}
 
         {/* 6. CONTAINERS TAB */}
-        {activeTab === 'CONTAINERS' && (
+        {visibleTab === 'CONTAINERS' && (
           <ContainersTab
             containerTypes={containerTypes}
             customers={customers}
@@ -399,10 +377,10 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         )}
 
         {/* 7. REGISTER SESSIONS TAB */}
-        {activeTab === 'SESSIONS' && isAdmin && <SessionsTab />}
+        {visibleTab === 'SESSIONS' && isAdmin && <SessionsTab />}
 
         {/* 8. ACCOUNTING TAB */}
-        {activeTab === 'ACCOUNTING' && (
+        {visibleTab === 'ACCOUNTING' && (
           <AccountingTab
             activeSessionId={activeSession?.id}
             onRefreshData={onRefreshData}
@@ -412,47 +390,47 @@ export const Backoffice: React.FC<BackofficeProps> = ({
         )}
 
         {/* 8b. COMMERCIAL_PAPER TAB */}
-        {activeTab === 'COMMERCIAL_PAPER' && (
+        {visibleTab === 'COMMERCIAL_PAPER' && (
           <CommercialPaperView
             customers={customers}
             suppliers={suppliers}
             onRefreshData={onRefreshData}
-            readOnly={!isModuleEnabled('commercial_paper')}
+            readOnly={readOnlyTab('COMMERCIAL_PAPER')}
           />
         )}
 
         {/* 8c. TEJ & WITHHOLDING TAB */}
-        {activeTab === 'WITHHOLDING' && isAdmin && (
+        {visibleTab === 'WITHHOLDING' && isAdmin && (
           <WithholdingView
             customers={customers}
             suppliers={suppliers}
             onRefreshData={onRefreshData}
-            readOnly={!isModuleEnabled('tej_withholding')}
+            readOnly={readOnlyTab('WITHHOLDING')}
           />
         )}
 
         {/* 8d. CASHIERS TAB */}
-        {activeTab === 'CASHIERS' && isAdmin && <CashiersView />}
+        {visibleTab === 'CASHIERS' && isAdmin && <CashiersView />}
 
         {/* 8d-bis. SECURITY & AUDIT TAB */}
-        {activeTab === 'SECURITY' && isAdmin && <SecurityTab />}
+        {visibleTab === 'SECURITY' && isAdmin && <SecurityTab />}
 
         {/* 8e. READ-ONLY MODULE ARCHIVES */}
-        {activeTab === 'ARCHIVES' && isAdmin && (
+        {visibleTab === 'ARCHIVES' && isAdmin && (
           <ModuleArchivesView
-            showManufacturing={!isModuleEnabled('manufacturing')}
-            showAccounting={!isModuleEnabled('management_reporting')}
+            showManufacturing={!enabledModules.includes('manufacturing')}
+            showAccounting={!enabledModules.includes('management_reporting')}
           />
         )}
 
         {/* 9. REPORTS TAB */}
-        {activeTab === 'REPORTS' && <ReportsTab />}
+        {visibleTab === 'REPORTS' && <ReportsTab />}
 
         {/* 10. BACKUPS TAB */}
-        {activeTab === 'BACKUPS' && isAdmin && <BackupManager />}
+        {visibleTab === 'BACKUPS' && isAdmin && <BackupManager />}
 
         {/* 11. SETTINGS TAB */}
-        {activeTab === 'SETTINGS' && isAdmin && <SettingsTab />}
+        {visibleTab === 'SETTINGS' && isAdmin && <SettingsTab />}
         </React.Suspense>
       </main>
 

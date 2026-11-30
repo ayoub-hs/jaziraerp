@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
+import { MODULE_GATES } from '../../shared/modules.js';
 
 function setModules(modules: string[] | null): void {
   const db = getDb();
@@ -63,6 +64,19 @@ describe('module guards', () => {
       expect(write.body.code).toBe('MODULE_DISABLED');
 
       expect((await request(app).get(path)).status).toBe(200);
+    }
+  });
+
+  it('blocks every declared module write gate before route validation', async () => {
+    setModules([]);
+
+    for (const [module, gate] of Object.entries(MODULE_GATES)) {
+      for (const routePath of gate!.paths) {
+        const res = await request(app).post(routePath).send({});
+        expect(res.status, `${module} ${routePath}`).toBe(403);
+        expect(res.body.code, `${module} ${routePath}`).toBe('MODULE_DISABLED');
+        expect(res.body.module, `${module} ${routePath}`).toBe(module);
+      }
     }
   });
 

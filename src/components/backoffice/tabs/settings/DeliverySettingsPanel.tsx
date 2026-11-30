@@ -1,15 +1,14 @@
 import React from 'react';
 import { Truck, Layers } from 'lucide-react';
 import { DeliveryZonesSettings } from '../../DeliveryZonesSettings.js';
-import { useEnabledModules } from '../../../../hooks/useEnabledModules.js';
+import { useModuleSurface } from '../../../../hooks/useModuleSurface.js';
 
 interface DeliverySettingsPanelProps {
   onOpenModules?: () => void;
 }
 
 export const DeliverySettingsPanel: React.FC<DeliverySettingsPanelProps> = ({ onOpenModules }) => {
-  const [enabledModules] = useEnabledModules();
-  const enabled = enabledModules.includes('online_ordering');
+  const { active: enabled } = useModuleSurface('online_ordering.delivery-zones');
 
   if (enabled) {
     return <DeliveryZonesSettings />;

@@ -1,10 +1,14 @@
 import { getShopInfo, setCachedShopInfo } from './shopInfo.js';
 import {
+  GATED_MODULES,
   MODULE_DEFINITIONS,
   MODULE_PRESETS,
+  MODULE_SURFACES,
   PRESET_IDS,
   PRESET_LABELS,
   SHIPPED_MODULES,
+  getModuleHistory,
+  getModuleSurface,
   isComplianceLocked,
   isPlannedModule,
   isPreset,
@@ -13,16 +17,32 @@ import {
   presetForModules,
   presetModules,
   type BusinessPreset,
-  type ERPModule
+  type ERPModule,
+  type ModuleCoverage,
+  type ModuleHistoryDefinition,
+  type ModuleHistorySource,
+  type RegisteredModuleSurface
 } from '../../shared/modules.js';
 
-export type { BusinessPreset, ERPModule, PlannedModule } from '../../shared/modules.js';
+export type {
+  BusinessPreset,
+  ERPModule,
+  ModuleCoverage,
+  ModuleHistoryDefinition,
+  ModuleHistorySource,
+  PlannedModule,
+  RegisteredModuleSurface
+} from '../../shared/modules.js';
 export {
+  GATED_MODULES,
   MODULE_DEFINITIONS,
   MODULE_PRESETS,
+  MODULE_SURFACES,
   PRESET_IDS,
   PRESET_LABELS,
   SHIPPED_MODULES,
+  getModuleHistory,
+  getModuleSurface,
   isComplianceLocked,
   isPlannedModule,
   isPreset,
@@ -78,6 +98,33 @@ export function getEnabledModules(): ERPModule[] {
 
 export function isModuleEnabled(module: ERPModule): boolean {
   return getEnabledModules().includes(module);
+}
+
+/**
+ * Module check for a declared non-tab surface. Unknown ids fail closed: a
+ * component must declare its surface in `MODULE_DEFINITIONS` before using it.
+ * `PRESERVE` surfaces stay active even when the module is off because they
+ * describe existing data or a core data path.
+ */
+export function isModuleSurfaceActive(surfaceId: string): boolean {
+  const surface = getModuleSurface(surfaceId);
+  if (!surface) {
+    console.warn(`[Modules] Unknown module surface: ${surfaceId}`);
+    return false;
+  }
+  if (surface.whenDisabled === 'PRESERVE') return true;
+  return isModuleEnabled(surface.module);
+}
+
+/** True when the surface is visible but its write actions must be disabled. */
+export function isModuleSurfaceReadOnly(surfaceId: string): boolean {
+  const surface = getModuleSurface(surfaceId);
+  if (!surface) return true;
+  return surface.whenDisabled === 'READ_ONLY' && !isModuleEnabled(surface.module);
+}
+
+export function getModuleCoverage(module: ERPModule): ModuleCoverage {
+  return MODULE_DEFINITIONS[module].coverage;
 }
 
 /**

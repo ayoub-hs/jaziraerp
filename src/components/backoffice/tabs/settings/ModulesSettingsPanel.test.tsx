@@ -42,8 +42,14 @@ function installFetch(onPut?: (body: any) => Promise<any> | null) {
     if (url.includes('/api/orders/pending-count')) {
       return { ok: true, json: async () => ({ count: 2 }) };
     }
-    if (url.includes('/api/materials')) {
-      return { ok: true, json: async () => [{ id: 'm1' }, { id: 'm2' }] };
+    if (url.includes('/api/catalog-v2/products')) {
+      return {
+        ok: true,
+        json: async () => [
+          { id: 'm1', stock_role: 'RAW_MATERIAL' },
+          { id: 'm2', stock_role: 'RAW_MATERIAL' }
+        ]
+      };
     }
     if (url.includes('/api/production/batches')) {
       return { ok: true, json: async () => [{ id: 'b1' }] };
@@ -129,6 +135,17 @@ describe('ModulesSettingsPanel', () => {
     expect(putBodies().some(body => {
       return body.enabled_modules && !JSON.parse(body.enabled_modules).includes('manufacturing');
     })).toBe(false);
+    expect(
+      (global.fetch as any).mock.calls.some(([url]: any[]) => String(url).includes('/api/materials'))
+    ).toBe(false);
+  });
+
+  it('marks bookshop as partial because the v2 POS has no service-sale surface', async () => {
+    render(<ModulesSettingsPanel />);
+    await waitFor(() => expect(screen.getByText('Librairie & Services de Copie')).toBeTruthy());
+
+    expect(screen.getByText('Partiel')).toBeTruthy();
+    expect(screen.getByText(/vente de services au comptoir n’est pas encore exposée/i)).toBeTruthy();
   });
 
   it('rolls the visible selection back when a granular save fails', async () => {

@@ -11,7 +11,9 @@ import {
 import { getShopInfo, setCachedShopInfo, type ShopInfo } from '../../../../services/shopInfo.js';
 import {
   getEnabledModules,
+  getModuleHistory,
   saveEnabledModules,
+  MODULE_DEFINITIONS,
   MODULE_LABELS,
   ALL_MODULES,
   PRESET_IDS,
@@ -19,6 +21,7 @@ import {
   presetForModules,
   presetModules,
   type ERPModule,
+  type ModuleHistorySource,
   type BusinessPreset
 } from '../../../../services/modules.js';
 import { useEnabledModules } from '../../../../hooks/useEnabledModules.js';
@@ -31,12 +34,21 @@ const PRESET_ICONS: Record<BusinessPreset, React.ComponentType<{ className?: str
   ALL: Layers
 };
 
-async function countRows(url: string): Promise<number> {
+async function countRows(source: ModuleHistorySource): Promise<number> {
   try {
-    const res = await fetch(url);
+    const res = await fetch(source.url);
     if (!res.ok) return 0;
     const data = await res.json().catch(() => null);
-    return Array.isArray(data) ? data.length : Number(data?.count) || 0;
+    if (source.shape === 'count') return Number(data?.count) || 0;
+    const rows = Array.isArray(data)
+      ? data
+      : Array.isArray(data?.products)
+        ? data.products
+        : [];
+    const filtered = source.filterStockRole
+      ? rows.filter((row: any) => row?.stock_role === source.filterStockRole)
+      : rows;
+    return filtered.length;
   } catch {
     return 0;
   }
@@ -44,38 +56,16 @@ async function countRows(url: string): Promise<number> {
 
 /**
  * A disabled module keeps its data, but its UI disappears. Count the records
- * that will be hidden so the admin sees what they are trading away.
+ * that will be hidden so the admin sees what they are trading away. The
+ * sources are declared in the module registry, not here, so adding a module
+ * cannot silently ship an empty warning.
  */
 async function countModuleHistory(module: ERPModule): Promise<number> {
-  switch (module) {
-    case 'online_ordering':
-      return countRows('/api/orders/pending-count');
-    case 'manufacturing': {
-      const [materials, batches, containers] = await Promise.all([
-        countRows('/api/materials'),
-        countRows('/api/production/batches'),
-        countRows('/api/containers')
-      ]);
-      return materials + batches + containers;
-    }
-    case 'commercial_paper':
-      return countRows('/api/commercial-paper');
-    case 'management_reporting':
-      return countRows('/api/accounting/expenses');
-    case 'tej_withholding':
-      return countRows('/api/withholding');
-    default:
-      return 0;
-  }
+  const history = getModuleHistory(module);
+  if (!history) return 0;
+  const counts = await Promise.all(history.sources.map(countRows));
+  return counts.reduce((total, count) => total + count, 0);
 }
-
-const MODULE_HISTORY_LABELS: Partial<Record<ERPModule, string>> = {
-  online_ordering: 'commande(s) en attente',
-  manufacturing: 'élément(s) de fabrication',
-  commercial_paper: 'effet(s) de commerce',
-  management_reporting: 'dépense(s) / écriture(s)',
-  tej_withholding: 'certificat(s) de retenue'
-};
 
 export const ModulesSettingsPanel: React.FC = () => {
   const [enabledModules, setEnabledModules] = useEnabledModules();
@@ -146,11 +136,11 @@ export const ModulesSettingsPanel: React.FC = () => {
     // Disabling a module hides its management UI, but not its data. Warn with
     // the real record count before writing the setting.
     if (isEnabled) {
-      const count = await countModuleHistory(mod);
-      if (count > 0) {
-        const label = MODULE_HISTORY_LABELS[mod] || 'élément(s) historique(s)';
+      const history = getModuleHistory(mod);
+      const count = history ? await countModuleHistory(mod) : 0;
+      if (history && count > 0) {
         const proceed = window.confirm(
-          `Attention : ${count} ${label}. En désactivant « ${MODULE_LABELS[mod].title} », ces données ne seront plus consultables depuis ce menu tant qu'il reste désactivé (elles ne sont pas supprimées).\n\nContinuer ?`
+          `Attention : ${count} ${history.label}. En désactivant « ${MODULE_LABELS[mod].title} », ces données ne seront plus consultables depuis ce menu tant qu'il reste désactivé (elles ne sont pas supprimées).\n\nContinuer ?`
         );
         if (!proceed) return;
       }
@@ -294,7 +284,9 @@ export const ModulesSettingsPanel: React.FC = () => {
           {ALL_MODULES.map(modKey => {
             const isEnabled = enabledModules.includes(modKey);
             const info = MODULE_LABELS[modKey];
+            const definition = MODULE_DEFINITIONS[modKey];
             const isForced = modKey === 'tej_withholding' && withholdingAgent;
+            const isPartial = definition.coverage === 'PARTIAL';
             return (
               <div
                 key={modKey}
@@ -322,10 +314,23 @@ export const ModulesSettingsPanel: React.FC = () => {
                         Obligatoire
                       </span>
                     )}
+                    {isPartial && (
+                      <span
+                        title={definition.note}
+                        className="text-pos-badge font-bold bg-surface-container-high text-on-surface-variant px-1.5 py-0.2 rounded font-mono uppercase"
+                      >
+                        Partiel
+                      </span>
+                    )}
                   </div>
                   <p className="text-pos-caption text-on-surface-variant mt-0.5 leading-snug">
                     {info.desc}
                   </p>
+                  {isPartial && definition.note && (
+                    <p className="text-pos-badge text-on-surface-variant/70 mt-1 leading-snug">
+                      {definition.note}
+                    </p>
+                  )}
                 </div>
                 <div className="pt-0.5 shrink-0">
                   <input

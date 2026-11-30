@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  GATED_MODULES,
   MODULE_DEFINITIONS,
   MODULE_GATES,
   MODULE_PRESETS,
+  MODULE_SURFACES,
   PLANNED_MODULES,
   PLANNED_MODULE_DEFINITIONS,
   PRESET_IDS,
   SHIPPED_MODULES,
+  UI_ONLY_MODULES,
+  getModuleHistory,
   isComplianceLocked,
   isPlannedModule,
   isPreset,
@@ -15,6 +19,13 @@ import {
   presetForModules,
   presetModules
 } from '../shared/modules.js';
+import {
+  BACKOFFICE_TABS,
+  BACKOFFICE_TAB_DEFINITIONS,
+  canAccessBackofficeTab,
+  isBackofficeTabReadOnly,
+  isBackofficeTabVisible
+} from '../shared/backofficeTabs.js';
 
 describe('shared module registry', () => {
   it('defines the shipped modules exactly, with no retired ids', () => {
@@ -145,5 +156,114 @@ describe('shared module registry', () => {
     for (const module of SHIPPED_MODULES.filter(module => module !== 'tej_withholding')) {
       expect(isComplianceLocked(module)).toBe(false);
     }
+  });
+
+  it('derives UI-only and gated modules from declared route ownership', () => {
+    expect([...UI_ONLY_MODULES].sort()).toEqual(['bookshop', 'reseller']);
+    expect([...GATED_MODULES].sort()).toEqual(
+      [...SHIPPED_MODULES].filter(module => !UI_ONLY_MODULES.includes(module)).sort()
+    );
+
+    for (const module of SHIPPED_MODULES) {
+      const definition = MODULE_DEFINITIONS[module];
+      expect(definition.coverage, module).toMatch(/^(COMPLETE|PARTIAL)$/);
+      if (definition.routes.length > 0) {
+        expect(GATED_MODULES, module).toContain(module);
+        expect(definition.gate, module).toBe('WRITES');
+        expect(MODULE_GATES[module]?.paths, module).toEqual(definition.routes);
+        expect(MODULE_GATES[module]?.methods, module).toBe(definition.gate);
+      } else {
+        expect(UI_ONLY_MODULES, module).toContain(module);
+        expect(MODULE_GATES[module], module).toBeUndefined();
+      }
+    }
+  });
+
+  it('indexes every module surface once and keeps partial modules honest', () => {
+    const ids = Object.keys(MODULE_SURFACES);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    for (const id of ids) {
+      const surface = MODULE_SURFACES[id];
+      expect(surface.id, id).toBe(id);
+      expect(SHIPPED_MODULES, id).toContain(surface.module);
+      expect(surface.id.startsWith(`${surface.module}.`), id).toBe(true);
+      expect(surface.title.trim().length, id).toBeGreaterThan(0);
+      expect(surface.location.trim().length, id).toBeGreaterThan(0);
+    }
+
+    const gatePaths = Object.values(MODULE_GATES).flatMap(gate => gate!.paths);
+    expect(new Set(gatePaths).size, 'module route paths must not overlap').toBe(gatePaths.length);
+
+    expect(MODULE_DEFINITIONS.bookshop.coverage).toBe('PARTIAL');
+    expect(MODULE_DEFINITIONS.bookshop.note).toMatch(/caisse v2/i);
+    expect(MODULE_SURFACES['bookshop.service-prices']).toBeTruthy();
+  });
+
+  it('declares history sources only for modules that own persisted history', () => {
+    expect(getModuleHistory('manufacturing')?.label).toMatch(/fabrication/i);
+    expect(getModuleHistory('manufacturing')?.sources.length).toBeGreaterThan(0);
+    expect(getModuleHistory('commercial_paper')?.sources).toEqual([
+      { url: '/api/commercial-paper' }
+    ]);
+    expect(getModuleHistory('management_reporting')?.sources).toEqual([
+      { url: '/api/accounting/expenses' }
+    ]);
+    expect(getModuleHistory('tej_withholding')?.sources).toEqual([
+      { url: '/api/withholding' }
+    ]);
+    expect(getModuleHistory('online_ordering')?.sources).toEqual([
+      { url: '/api/orders/pending-count', shape: 'count' }
+    ]);
+    expect(getModuleHistory('bookshop')).toBeNull();
+    expect(getModuleHistory('reseller')).toBeNull();
+  });
+
+  it('classifies every back-office tab and derives its module behavior', () => {
+    for (const tab of BACKOFFICE_TABS) {
+      const definition = BACKOFFICE_TAB_DEFINITIONS[tab];
+      expect(definition, tab).toBeTruthy();
+      if (definition.module) expect(SHIPPED_MODULES, tab).toContain(definition.module);
+    }
+
+    expect(isBackofficeTabVisible('PRODUCTION', [])).toBe(false);
+    expect(isBackofficeTabVisible('PRODUCTION', ['manufacturing'])).toBe(true);
+    expect(isBackofficeTabReadOnly('PRODUCTION', [])).toBe(false);
+    expect(isBackofficeTabVisible('COMMERCIAL_PAPER', [])).toBe(true);
+    expect(isBackofficeTabReadOnly('COMMERCIAL_PAPER', [])).toBe(true);
+    expect(isBackofficeTabVisible('ORDERS', [])).toBe(true);
+    expect(isBackofficeTabReadOnly('ORDERS', [])).toBe(true);
+    expect(isBackofficeTabVisible('ACCOUNTING', [])).toBe(false);
+    expect(isBackofficeTabVisible('ARCHIVES', [])).toBe(true);
+    expect(isBackofficeTabVisible('ARCHIVES', ['manufacturing', 'management_reporting'])).toBe(false);
+  });
+
+  it('keeps tab access aligned with role, session and capability gates', () => {
+    const base = {
+      enabledModules: [],
+      isAdmin: false,
+      hasSession: false,
+      capabilities: {}
+    };
+
+    expect(canAccessBackofficeTab('CATALOG', base)).toBe(true);
+    expect(canAccessBackofficeTab('DASHBOARD', base)).toBe(false);
+    expect(canAccessBackofficeTab('ORDERS', base)).toBe(false);
+    expect(canAccessBackofficeTab('ORDERS', { ...base, hasSession: true })).toBe(true);
+    expect(
+      canAccessBackofficeTab('SETTINGS', {
+        ...base,
+        isAdmin: true,
+        capabilities: { manage_settings: true }
+      })
+    ).toBe(true);
+    expect(
+      canAccessBackofficeTab('SETTINGS', {
+        ...base,
+        isAdmin: true,
+        capabilities: { manage_settings: false }
+      })
+    ).toBe(false);
   });
 });

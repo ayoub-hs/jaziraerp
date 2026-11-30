@@ -3,7 +3,7 @@ import { X, Users, AlertCircle } from 'lucide-react';
 import type { Customer } from '../../types/index.js';
 import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
-import { isModuleEnabled } from '../../services/modules.js';
+import { useModuleSurface } from '../../hooks/useModuleSurface.js';
 import { parseTunisianMf } from '../../../shared/tunisianMf.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 
@@ -34,7 +34,7 @@ export const CreateCustomerModal: React.FC<CreateCustomerModalProps> = ({
   const [resellerDiscountPercent, setResellerDiscountPercent] = useState('0');
   const [walletBalance, setWalletBalance] = useState('0.000');
   const [creditLimit, setCreditLimit] = useState('');
-  const resellerEnabled = isModuleEnabled('reseller');
+  const { active: resellerEnabled } = useModuleSurface('reseller.customer-enrollment');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);

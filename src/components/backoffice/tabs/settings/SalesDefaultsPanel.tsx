@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { Calculator, Copy, BookOpen } from 'lucide-react';
 import type { ShopInfo } from '../../../../services/shopInfo.js';
-import { useEnabledModules } from '../../../../hooks/useEnabledModules.js';
+import { useModuleSurface } from '../../../../hooks/useModuleSurface.js';
 import { useShopSettingsForm } from '../../../../hooks/useShopSettingsForm.js';
 import { SettingsSectionCard } from './SettingsSectionCard.js';
 
@@ -38,7 +38,7 @@ interface SalesDefaultsPanelProps {
 }
 
 export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyChange }) => {
-  const [enabledModules] = useEnabledModules();
+  const { active: bookshopEnabled } = useModuleSurface('bookshop.service-prices');
   const { form, update, isLoading, isSaving, status, isDirty, save, reload } =
     useShopSettingsForm<SalesForm>({
       selectShop,
@@ -190,7 +190,7 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
             />
           </div>
 
-          {enabledModules.includes('bookshop') ? (
+          {bookshopEnabled ? (
             <>
               <div>
                 <label className="block text-xs font-bold text-on-surface-variant mb-1">
