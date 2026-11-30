@@ -7,6 +7,13 @@
 **Date :** ____ / ____ / ________  
 **Rempli par :** ______________________________
 
+> **Scope:** one questionnaire per installation. An installation is **one
+> legal entity** (one MF, one VAT/withholding regime). The `business_preset`
+> and enabled modules configure that business’s operational parameters; they
+> do not create a second legal entity or a second tax profile. Complete the
+> legal/tax answers for this installation only, and attach the relevant module
+> parameter sheets.
+
 > **Revised 2026-11-30:** the provisional choices now match the implemented
 > mechanisms (FODEC/timbre and the RS rate families). No value is `VERIFIED`;
 > the signature block at the end is still empty.
@@ -19,13 +26,15 @@
 
 ---
 
-## 1. Entity, regime and filing
+## 1. Business profile, entity and regime
 
 | Question | Answer |
 | --- | --- |
+| Business preset | ☐ STORE ☐ BOOKSHOP ☐ MANUFACTURING ☐ RESELLER ☐ ALL ☐ Custom |
+| Enabled modules | ☐ manufacturing ☐ bookshop ☐ reseller ☐ commercial_paper ☐ management_reporting ☐ tej_withholding ☐ online_ordering |
 | Taxpayer category | ☐ PM (personne morale)　☐ PP (personne physique patentée) |
 | Resident in Tunisia | ☐ Yes　☐ No |
-| Activity label/code used on tax documents | ________________________________________ |
+| Activity label/code used on tax documents (this installation) | ________________________________________ |
 | Fiscal year starts | ☐ 1 January　☐ Other: ____ / ____ |
 | VAT regime | ☐ Réel　☐ Forfaitaire　☐ Exportateur　☐ Exonéré　☐ Partial exemption |
 | VAT / withholding filing frequency | ☐ Monthly　☐ Quarterly　☐ Other: ____________ |

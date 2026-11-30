@@ -4,7 +4,11 @@
 > **Opened:** 2026-11-18
 > **Last engineering reverification:** 2026-11-30 (`d84eb6e`) — code facts
 > updated, no legal status promoted.
-> **Scope:** one legal entity per install, Tunisia only, TND only.
+> **Scope:** one legal entity per installation, Tunisia only, TND only.
+> **Business profile:** `business_preset` (STORE / BOOKSHOP / MANUFACTURING /
+> RESELLER / ALL) and the enabled modules configure this installation’s
+> operational parameters. They do **not** create a second legal entity, MF or
+> tax regime.
 >
 > This register is the gate for Phase B. Code may implement the *mechanism* for a
 > rule before it is verified, but no official document, filing file or customer-

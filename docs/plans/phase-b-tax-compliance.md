@@ -9,7 +9,9 @@
 
 ## Constraints
 
-- One legal entity per install; Tunisia; TND only; 3-decimal money.
+- One legal entity per installation; Tunisia; TND only; 3-decimal money.
+  `business_preset` and modules configure operational parameters, not a second
+  legal entity or tax regime.
 - Modules gate operational surfaces, never legal obligations.
 - Historical documents must reproduce the tax breakdown that was true when they
   were issued, even after rates or components change.

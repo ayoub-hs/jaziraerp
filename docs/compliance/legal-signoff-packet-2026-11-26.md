@@ -5,6 +5,11 @@ This packet is ready to hand to a Tunisian **expert-comptable** (OECT) or
 review is already recorded in `tn-2026-legal-register.md`; this page lists what
 still needs a human legal signature and the evidence to review.
 
+> **Scope:** one installation = one legal entity. The `business_preset` and
+> enabled modules configure that business’s operational parameters; they do
+> not create a second legal entity, MF or tax regime. Complete this packet for
+> the installation’s business only.
+
 > **Status 2026-11-30:** engineering evidence refreshed at `d84eb6e`; no legal
 > row has been promoted to `VERIFIED`. The expert-comptable, avocat fiscaliste
 > and owner signature rows remain **pending**.
