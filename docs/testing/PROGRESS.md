@@ -3,6 +3,11 @@
 Campaign: `jazira-erp-v2-verification-prompt.md`
 Repo: `/home/admin/VibeCoding/JaziraERP` (branch `inventory-v2`)
 
+> **Current verification (2026-11-30, `d84eb6e`):** **243 files / 1,571
+> tests**, E2E **61/61**, invariants 20×300, build with 78 precompressed
+> siblings. This file is the 2026-11-26/27 campaign log; its phase counts are
+> preserved as history, not current totals.
+
 ## Phase 0 — baseline (2026-11-26)
 
 | Check | Command | Result |

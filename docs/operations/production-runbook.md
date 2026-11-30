@@ -294,7 +294,7 @@ npm ci
 npx tsc -b
 npm test
 npx playwright install chromium   # once per machine
-npm run test:e2e                  # isolated ports 3002/5176
+npm run test:e2e                  # isolated ports 3012/5176 (E2E_SERVER_PORT overrides)
 npm run build
 npm run ops:preflight
 # Then deploy the verified tree to the shop PC and run:

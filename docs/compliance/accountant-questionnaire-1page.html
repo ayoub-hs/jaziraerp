@@ -41,6 +41,7 @@
   Annexez les listes (produits, FODEC/excise, fournisseurs/codes TEJ).
   Une valeur saisie dans l’ERP reste <strong>DRAFT</strong> jusqu’à signature.
   Citez la loi de finances, le décret ou la note officielle pour chaque taux/seuil.
+  <br><strong>Révision 2026-11-30 :</strong> les choix provisoires reflètent les mécanismes implémentés ; aucune valeur n’est <strong>VERIFIED</strong>.
 </p>
 
 <div class="meta">
@@ -180,8 +181,8 @@
   <tr><td>2</td><td>TVA extraite par ligne depuis les prix TTC</td><td class="check">☐</td><td></td></tr>
   <tr><td>3</td><td>Remise globale répartie au prorata, arrondie au millime</td><td class="check">☐</td><td></td></tr>
   <tr><td>4</td><td>Un seul composant TVA par ligne (pour l’instant)</td><td class="check">☐</td><td></td></tr>
-  <tr><td>5</td><td>Pas de FODEC/excise/timbre à la caisse avant B4</td><td class="check">☐</td><td></td></tr>
-  <tr><td>6</td><td>Liste RS 1,5 / 5 / 10 / 15</td><td class="check">☐</td><td></td></tr>
+  <tr><td>5</td><td>FODEC et timbre activés par profil fiscal / <code>sale_timbre_mode</code> ; aucune politique signée</td><td class="check">☐</td><td></td></tr>
+  <tr><td>6</td><td>RS7 <code>1,5 / 1 / 0,5 / 0</code> et RS ordinaires <code>1 / 3 / 5 / 10 / 15</code></td><td class="check">☐</td><td></td></tr>
   <tr><td>7</td><td>Seuil TEJ ≥ 1 000 DT TVA incluse</td><td class="check">☐</td><td></td></tr>
   <tr><td>8</td><td>Référence certificat CRS-AAAA-NNNN</td><td class="check">☐</td><td></td></tr>
 </table>

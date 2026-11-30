@@ -10,6 +10,12 @@ Branch: `inventory-v2` (commit `c47dcbe` + working-tree changes)
 > See `docs/compliance/tn-fiscal-source-check-2026-11-26.md` and the
 > engineering sign-off in `tn-2026-legal-register.md`. The original campaign
 > numbers below are preserved as the historical gate.
+>
+> **Current verification (2026-11-30, `d84eb6e`):** **243 files / 1,571
+> tests**, E2E **61/61**, invariants 20×300, build with 78 precompressed
+> siblings. This report remains the 2026-11-26 campaign record; see
+> `docs/testing/gate2-status-2026-11-28.md` and
+> `docs/testing/performance-budgets.md` for the current state.
 
 ## Changed
 

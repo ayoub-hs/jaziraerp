@@ -1,9 +1,13 @@
-# Legal sign-off packet — 2026-11-26
+# Legal sign-off packet — 2026-11-26 (updated 2026-11-30)
 
 This packet is ready to hand to a Tunisian **expert-comptable** (OECT) or
 **avocat fiscaliste**. It does not replace their signature. The engineering
 review is already recorded in `tn-2026-legal-register.md`; this page lists what
 still needs a human legal signature and the evidence to review.
+
+> **Status 2026-11-30:** engineering evidence refreshed at `d84eb6e`; no legal
+> row has been promoted to `VERIFIED`. The expert-comptable, avocat fiscaliste
+> and owner signature rows remain **pending**.
 
 ## Who can sign
 
@@ -18,20 +22,25 @@ software engineer cannot lawfully fill the expert-comptable/avocat rows.
 
 | Row | Decision needed | Current default |
 |---|---|---|
-| A1–A8 | Entity identity, MF, taxpayer category, VAT regime, filing frequency | Settings are configurable; shop MF is not blocked, only warned |
-| B1–B4 | 19/13/7/0 % assignment per product/service; export vs out-of-scope | 19 % default sale profile; other rates configurable |
-| B9 | VAT retention / large-surface status | Not enabled |
-| C1 | FODEC product list, rate 1 %, line-level, VAT base = HT + FODEC | Mechanism implemented; no product is FODEC-liable until a profile is assigned |
-| C2 | Excise list and base | Not implemented |
-| C3 | Timbre scope: standard 1.000 DT vs large-surface 1.5/2 DT; e-invoice treatment | `sale_timbre_mode` default `NONE`; standard/large-surface available |
-| C5 | TEJ `TaxeAdditionnelle` codes for FODEC/excise/timbre | Not mapped |
-| D1 | Non-RS7 withholding table (3 %/10 %, hotel 5 %, etc.) and TEJ codes | RS7 1.5/1/0.5/0 implemented; other families open |
-| D2 | RS base TTC excluding timbre | Implemented as `total_amount − timbre` |
-| E2 | Invoice mentions, numbering, client ID type, public-client RIB | Fields and ≤30-char numbering implemented; legal wording open |
-| E8 | E-invoice scope and TTN timetable | Adapter parked; prerequisites implemented |
-| F2 | Large-surface flag consequences | Module flag only |
+| A1–A8 | Entity identity, MF, taxpayer category, VAT regime, filing frequency | Settings now exist for legal identity, MF, `taxpayer_category`, `tax_residence`, `activity`, `fiscal_year_start_month`, `vat_regime` and `withholding_agent`; the shop MF is warned at settings and FAC issuance is blocked without a VALID derived MF. Filing frequency and legal wording remain open. |
+| B1–B4 | 19/13/7/0 % assignment per product/service; export vs out-of-scope | 19 % default sale profile; 13/7/0 configurable; a 0 % profile is required for `sales.is_export`; per-SKU assignment. The classification is still the accountant's. |
+| B9 | VAT retention / large-surface status | 25 % public-entity VAT retention is implemented as a non-cash tender at ≥ 1,000 DT TTC with a per-sale `NONE` override; exclusions still need sign-off. `sale_timbre_mode` defaults to `NONE`. |
+| C1 | FODEC product list, rate 1 %, line-level, VAT base = HT + FODEC | Mechanism implemented (one FODEC per line, 1 % of HT, VAT base HT + FODEC); no product is FODEC-liable until a profile is assigned. |
+| C2 | Excise list and base | Not implemented. |
+| C3 | Timbre scope: standard 1.000 DT vs large-surface 1.5/2 DT; e-invoice treatment | `sale_timbre_mode` NONE/STANDARD/LARGE_SURFACE applies to **factures**; a large-surface ticket can carry 0.100 DT; export is exempt; default `NONE`. |
+| C5 | TEJ `TaxeAdditionnelle` codes for FODEC/excise/timbre | Not mapped. |
+| D1 | Non-RS7 withholding table and TEJ codes | RS7 1.5/1/0.5/0 % ≥ 1,000 DT TTC and ordinary 1/3/5/10/15 % are implemented; other families/codes remain open. |
+| D2 | RS base TTC excluding timbre | Implemented as `purchases.total_amount − timbre` (VAT included, timbre excluded); accountant confirmation still required. |
+| E2 | Invoice mentions, numbering, client ID type, public-client RIB | Fields and ≤30-char numbering implemented; legal wording open. |
+| E8 | E-invoice scope and TTN timetable | Adapter parked; prerequisites (MF, address, numbering, frozen tax) implemented. |
+| F2 | Large-surface flag consequences | The `large_surface` module flag is UI/operational only; `sale_timbre_mode` + `large_surface_ticket_timbre` drive the timbre. The legal definition and consequences remain open. |
 
-## What engineering already verified (tests run 2026-11-26 and 2026-11-27)
+> **Row-number warning:** D1–D14 here are the legal-register withholding/TEJ
+> rows. Gate 2's “D4/D5 matrix” is a different internal label (print-time
+> numbering, Client Passager, FODEC, export, retention, deferred timbre). Do
+> not conflate the two.
+
+## What engineering already verified (tests run 2026-11-26 through 2026-11-30)
 
 - MF control letter: weights 7..1, sum mod 23, alphabet without I/O/U;
   customer/supplier writes reject a wrong structured MF.
@@ -46,8 +55,10 @@ software engineer cannot lawfully fill the expert-comptable/avocat rows.
 - VAT return and Z expose FODEC separately; VAT rates remain frozen per
   document.
 
-Full suite: 196 files / 1384 tests passed. Invariants 20×300. E2E 39 passed.
-Build and restore drill green.
+Full suite: **243 files / 1,571 tests passed at `d84eb6e` (2026-11-30)**.
+Invariants 20×300. E2E **61 passed** (2026-11-30). Build with 78 precompressed
+siblings green; restore drill last recorded passed on 2026-11-27. The earlier
+Gate 1 counts (234/1,518 and E2E 55) are historical.
 
 ## Sources the accountant should confirm against
 
@@ -66,8 +77,8 @@ Build and restore drill green.
 
 Full analysis: `docs/compliance/tn-fiscal-source-check-2026-11-26.md`.
 Code-level verification of 2026-11-27: `docs/compliance/fiscal-verification-2026-11-27.md`
-(the fixed defects and the still-open 25 % VAT retention, daily global invoice,
-ticket-vs-facture timbre and e-invoice adapter are listed there).
+(the fixed defects and the still-open VAT-retention exclusions, daily global
+invoice, ticket-vs-facture policy and e-invoice adapter are listed there).
 
 ## Owner-only policy choices
 

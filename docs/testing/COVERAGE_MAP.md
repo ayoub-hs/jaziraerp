@@ -3,6 +3,10 @@
 Date: 2026-11-26
 Baseline commit: `c47dcbe` (branch `inventory-v2`)
 
+> **Current state (2026-11-30, `d84eb6e`):** 243 files / 1,571 tests, E2E
+> 61/61. This map is the 2026-11-26 campaign baseline; its screen/router
+> inventory is preserved as history.
+
 This map lists every configured HTTP router and every Playwright screen, the
 existing tests that touch it, and the money/stock paths that this campaign adds.
 `NO-TEST` means no test literal references that endpoint today; it does **not**

@@ -12,6 +12,14 @@ return draft, the Z report, the invoice/avoir mentions and the document-number
 guards. Out of scope: payroll, income tax, customs, e-invoice transport (not
 implemented) and any sector-specific exemption not configured by the owner.
 
+> **Reverification — 2026-11-30 (engineering only).** At `d84eb6e`, the full
+> suite passed **243 files / 1,571 tests**, E2E **61/61**, the build with 78
+> precompressed siblings, and the 5k browser budgets. The verdict matrix,
+> fixed defects and OPEN items below remain the **2026-11-27 technical
+> record**; no fiscal rule was changed and no legal status was promoted. The
+> D-row numbers in this document are the legal-register withholding/TEJ rows;
+> Gate 2's “D4/D5 matrix” is a separate print-time numbering/document label.
+
 ## 1. Texts and sources read this session
 
 | Ref | Text | Use |

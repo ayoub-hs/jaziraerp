@@ -2,6 +2,8 @@
 
 > **Status:** OPEN — no item is verified until the named signatory initials it.
 > **Opened:** 2026-11-18
+> **Last engineering reverification:** 2026-11-30 (`d84eb6e`) — code facts
+> updated, no legal status promoted.
 > **Scope:** one legal entity per install, Tunisia only, TND only.
 >
 > This register is the gate for Phase B. Code may implement the *mechanism* for a
@@ -71,14 +73,14 @@ needs sign-off; `VERIFIED` = signed; `DISPUTED` = conflicting sources;
 
 | ID | Item | Current code / assumption | Question to settle | Status | Blocks |
 | --- | --- | --- | --- | --- | --- |
-| A1 | Legal name, address, phone, email | `shop_name`, `shop_address`, `shop_phone` in `settings`; email missing | Which exact legal mentions must appear on tickets, invoices and TEJ files? | OPEN | Documents, TEJ |
-| A2 | Matricule fiscal (MF) | Shop `tax_id` is warned, not blocked; customer/supplier MF is parsed and control-letter validated by `shared/tunisianMf.ts` | Is the required format always `7 digits + uppercase letter` (XSD `TypeMatriculeFiscal`), and what about branches/suffixes? | OPEN | TEJ, invoices |
-| A3 | Taxpayer category | absent | Is the entity `PM` (personne morale) or `PP` (personne physique patentée)? TEJ requires one. | OPEN | TEJ |
-| A4 | Residence | absent; TEJ defaults `Resident=1` | Confirm Tunisian residence for the entity and the default for local counterparties. | OPEN | TEJ |
-| A5 | Activity code / label | absent | Which activity label is expected in TEJ beneficiary/declarant data? | OPEN | TEJ |
-| A6 | Fiscal year start | absent; reports use calendar year | Confirm fiscal year (likely 1 January) and whether a change is allowed mid-install. | OPEN | Reports, TEJ |
-| A7 | VAT regime | absent; all sales taxed 19% | Is the entity réel, forfaitaire, exportateur, exonéré, or partially exempt? Which regime applies per activity? | OPEN | Sales tax, reports |
-| A8 | Filing frequency | absent | Monthly or quarterly VAT/withholding filings? Does it vary by regime? | OPEN | Reports, TEJ |
+| A1 | Legal name, address, phone, email | `shop_name`, `shop_address`, `shop_city`, `shop_postal_code`, `shop_country`, `shop_phone`, `email`, `legal_form` in `settings`; legal mentions are admin settings and default blank | Which exact legal mentions must appear on tickets, invoices and TEJ files? | OPEN | Documents, TEJ |
+| A2 | Matricule fiscal (MF) | Shop `tax_id` is warned in settings, but FAC issuance is blocked unless the derived status is `VALID`; customer/supplier MF is parsed and control-letter validated by `shared/tunisianMf.ts` | Is the required format always `7 digits + uppercase letter` (XSD `TypeMatriculeFiscal`), and what about branches/suffixes? | OPEN | TEJ, invoices |
+| A3 | Taxpayer category | `taxpayer_category` setting (PM/PP) | Is the entity `PM` (personne morale) or `PP` (personne physique patentée)? TEJ requires one. | OPEN | TEJ |
+| A4 | Residence | `tax_residence` setting; supplier TEJ defaults also carry a residence flag; TEJ defaults `Resident=1` | Confirm Tunisian residence for the entity and the default for local counterparties. | OPEN | TEJ |
+| A5 | Activity code / label | `activity` setting; supplier `beneficiary_activity` | Which activity label is expected in TEJ beneficiary/declarant data? | OPEN | TEJ |
+| A6 | Fiscal year start | `fiscal_year_start_month` setting; year close locks 12 months from that month | Confirm fiscal year (likely 1 January) and whether a change is allowed mid-install. | OPEN | Reports, TEJ |
+| A7 | VAT regime | `vat_regime` setting; default SALE profile seeded at 19 % (DRAFT), other rates configurable per SKU | Is the entity réel, forfaitaire, exportateur, exonéré, or partially exempt? Which regime applies per activity? | OPEN | Sales tax, reports |
+| A8 | Filing frequency | absent; `withholding_agent` flag exists | Monthly or quarterly VAT/withholding filings? Does it vary by regime? | OPEN | Reports, TEJ |
 
 ### B. VAT (TVA)
 
@@ -87,14 +89,14 @@ needs sign-off; `VERIFIED` = signed; `DISPUTED` = conflicting sources;
 | B1 | Standard rate | Default SALE profile 19 % (configurable component/profile); no hard-coded rate in the sale engine | Confirm 19% remains the standard rate for the install's goods/services in 2026. | OPEN | Sales, receipts, reports |
 | B2 | Intermediate rate | Configurable via a tax profile; 13 % is not seeded | Which products/services use 13%? | OPEN | Catalogue, sales |
 | B3 | Reduced rate | Configurable via a tax profile; 7 % is not seeded | Which products/services use 7%? | OPEN | Catalogue, sales |
-| B4 | Zero-rated / exempt / outside scope | A 0 % profile can be created; an export/exempt flag and its evidence are not modelled | Distinguish exports, exemptions and out-of-scope items; which mentions and evidence are required? | OPEN | Catalogue, documents |
+| B4 | Zero-rated / exempt / outside scope | A 0 % profile can be created; `sales.is_export` requires a 0 % profile and exempts the timbre; exemption/out-of-scope codes and evidence are not fully modelled | Distinguish exports, exemptions and out-of-scope items; which mentions and evidence are required? | OPEN | Catalogue, documents |
 | B5 | Rate assignment per SKU | Per-SKU `tax_profile_id`, else the default SALE profile | Should the rate live on the SKU, the family, a tax profile, or the category? Who may change it? | OPEN | Catalogue |
 | B6 | Price convention | retail/wholesale prices are TTC; tax is extracted from the total | Confirm all customer prices are TTC and whether any B2B price is HT. | OPEN | Sales, invoices |
 | B7 | Rounding | `round3` to millimes, tax extracted from TTC | Confirm per-line vs per-document rounding and the treatment of a global discount. | OPEN | Sales, reports |
 | B8 | VAT on discounts | global discount reduces TTC after line totals | Confirm the taxable base when a global or line discount is applied. | OPEN | Sales |
 | B9 | VAT retention | Implemented: a sale to a `public_entity` customer at ≥ 1,000 DT TTC withholds 25 % of the VAT as a non-cash tender (`sales.vat_retention_paid`); the customer pays the net. A per-sale `NONE` override covers the legal exclusions (telephone/water/electricity/gas, leasing…). The invoice/avoir and the VAT draft report the retention separately; the full VAT remains declared. | Confirm the exclusions for this business and whether every public entity must be flagged; accountant sign-off. | DRAFT | Sales, reports |
 | B10 | VAT on imports | not modelled | Which imports create VAT, FODEC and excise, and at which customs value? | OPEN | Purchases |
-| B11 | VAT on services | `is_service` exists, but same 19% | Which services are 19/13/7/exempt? | OPEN | Catalogue |
+| B11 | VAT on services | `is_service` exists; the rate comes from the assigned profile (default 19 %); service classification is not enforced | Which services are 19/13/7/exempt? | OPEN | Catalogue |
 | B12 | Achats avec facture / achats sans facture | `purchases.has_invoice` (1 = supplier invoice, input VAT/FODEC/RS/AVF; 0 = full price is cost, stock libre, no input VAT/RS/AVF). The VAT draft includes only `has_invoice=1` purchases and `is_fiscal=1` returns. | Confirm that a purchase without a supplier invoice is a cost (no input VAT) and that its internal return/void adjusts stock and supplier payable without a fiscal credit note. | DRAFT | Purchases, VAT return |
 | B13 | Stock facturé / stock libre — traçabilité | `stock_origin_levels` splits quantity and value per SKU/location/lot; every `stock_moves` row carries `stock_origin`; total `stock_levels` remains the sum. Opening stock can be entered once per pool. No “déclaré / non déclaré” label is used. | Confirm the traceability/audit expectation and the optional opening-count policy before enabling. | DRAFT | Stock, sales, reports |
 | B14 | Ventes facturées — stock facturé only | `sales.document_type='FACTURE'` consumes only the `INVOICE` pool and is refused with `STOCK_FACTURE_INSUFFICIENT`; it is online-only (`FACTURE_ONLINE_ONLY` on sync). Immediate A4 invoice. | Confirm that a facture may never be backed by stock libre and that online-only is acceptable for the counter. | DRAFT | Sales, invoices, VAT return |
@@ -105,7 +107,7 @@ needs sign-off; `VERIFIED` = signed; `DISPUTED` = conflicting sources;
 
 | ID | Item | Current code / assumption | Question to settle | Status | Blocks |
 | --- | --- | --- | --- | --- | --- |
-| C1 | FODEC | A SALE profile may carry one VAT + one FODEC (1 %, `LINE_NET`, price included); per-SKU assignment; no product list seeded | Exact list of goods subject to FODEC, rate(s), base, and interaction with VAT. | OPEN | Catalogue, purchases, sales |
+| C1 | FODEC | A SALE profile may carry one VAT + one FODEC (1 %, `LINE_NET`, price included); VAT base = HT + FODEC; per-SKU assignment; no product list seeded | Exact list of goods subject to FODEC, rate(s), base, and interaction with VAT. | DRAFT | Catalogue, purchases, sales |
 | C2 | Excise (droit de consommation) | absent | Exact list, rates, base, and whether it is included in the VAT base. | OPEN | Catalogue, purchases, sales |
 | C3 | Timbre fiscal | `sale_timbre_mode` applies to **factures** (STANDARD 1.000 DT; LARGE_SURFACE 1.5/2 DT); tickets carry no 1.000 DT, and a large-surface ticket can carry 0.100 DT (`large_surface_ticket_timbre`). Export is exempt (`is_export`). A ticket sale cannot be invoiced as a facture while a facture timbre mode is on. | Confirm the large-surface legal definition, the ticket/facture policy, and whether an e-invoice carries the duty. | DRAFT | Invoices, receipts |
 | C4 | Other parafiscal taxes | absent | Any contribution specific to the activity (e.g. tourism, telecom, environment)? | OPEN | Catalogue |
@@ -116,58 +118,52 @@ needs sign-off; `VERIFIED` = signed; `DISPUTED` = conflicting sources;
 | ID | Item | Current code / assumption | Question to settle | Status | Blocks |
 | --- | --- | --- | --- | --- | --- |
 | D1 | Rates | RS7 **acquisitions of goods/equipment/services ≥ 1,000 DT TTC** checked in the TEJ form 2026-11-20: `RS7_000001 = 1.5%`, `RS7_000002 = 1%`, `RS7_000003 = 0.5%`, `RS7_000006 = 0%`. Chiffre Conseil's 2026 table maps these to IS 20% → 1%, other IS rates → 1.5%, IS 10%/2/3 → 0.5%, exempt → 0%. `3 / 5 / 10 / 15` apply to the ordinary article 52-I-a/b families; the 3 % honoraires rate is now accepted by the API, schema and UI. | Confirm the other operation families and whether the list is closed. | PARTIAL | Certificates, TEJ |
-| D2 | Taxable base | current `gross_amount × rate`; no HT/TVA split | Is RS computed on HT, on TTC, or on a specific base per operation type? How is VAT treated? | OPEN | Certificates, TEJ |
-| D3 | Threshold | absent | Current TEJ codes mention `>= 1,000 D including VAT` for goods/services; confirm the threshold, its scope and whether it is per invoice or per supplier/year. | OPEN | Certificates, TEJ |
+| D2 | Taxable base | Certificate base = purchase `total_amount − timbre`; amount = base × rate. VAT is included in the TTC base and timbre is excluded. | Is RS computed on HT, on TTC, or on a specific base per operation type? How is VAT treated? | DRAFT | Certificates, TEJ |
+| D3 | Threshold | The RS7 ≥ 1,000 DT TTC threshold is enforced for purchase-linked certificates; ordinary 1/3/5/10/15 % withholding has no such threshold. Per-supplier/year scope is not modelled. | Current TEJ codes mention `>= 1,000 D including VAT` for goods/services; confirm the threshold, its scope and whether it is per invoice or per supplier/year. | DRAFT | Certificates, TEJ |
 | D4 | Operation code | UI exposes the official code list; RS7 rate mapping checked in the TEJ form | Which `RSx_xxxxxx` code applies to each purchase/supplier category used by this business outside the RS7 family? | PARTIAL | TEJ |
 | D5 | CNPC | absent | When is the non-double-taxation convention flag `1`? Which countries and evidence? | OPEN | TEJ |
 | D6 | P_Charge | absent | When is "prise en charge" `1`? | OPEN | TEJ |
-| D7 | Beneficiary identity | only name, optional MF, optional email | Which ID type is required for local suppliers (MF, CIN, passport, residence card, other)? Is date of birth required for individuals? | OPEN | TEJ |
-| D8 | Beneficiary category / residence | absent | `PP` vs `PM`, resident vs non-resident, activity label, email and phone (all required by XSD). | OPEN | TEJ |
-| D9 | Declaration period | certificate date only; monthly ZIP | Which month/year is declared: payment date, invoice date, or filing period? TEJ `MoisDepot` must match payment dates. | OPEN | TEJ |
+| D7 | Beneficiary identity | Supplier TEJ defaults and certificate fields: ID type (`MF/CIN/PASSPORT/RESIDENCE/OTHER`), MF parser, birth date, phone/email; local individual rules still open | Which ID type is required for local suppliers (MF, CIN, passport, residence card, other)? Is date of birth required for individuals? | DRAFT | TEJ |
+| D8 | Beneficiary category / residence | `beneficiary_category` (PP/PM), resident flag, country, activity, phone and email are stored on the supplier and frozen per certificate; the full 13-character MF derives `M`→PM and `C`/`P`→PP | `PP` vs `PM`, resident vs non-resident, activity label, email and phone (all required by XSD). | DRAFT | TEJ |
+| D9 | Declaration period | `operation_date` defaults to `purchases.payment_date` (invoice date when unset) with an explicit override; the monthly ZIP filters `operation_date` | Which month/year is declared: payment date, invoice date, or filing period? TEJ `MoisDepot` must match payment dates. | DRAFT | TEJ |
 | D10 | Initial vs rectifying declaration | absent | When must a filing be `ActeDepot=1` (rectificative), and how are modifications/cancellations reported? | OPEN | TEJ |
-| D11 | Certificate numbering | `CRS-YYYY-NNNN` | Is an internal reference acceptable as `Ref_certif_chez_declarant`? Any format/length limit? | OPEN | TEJ |
+| D11 | Certificate numbering | An explicit unique reference is accepted (for example the supplier invoice number); otherwise `CRS-YYYY-NNNN` is generated | Is an internal reference acceptable as `Ref_certif_chez_declarant`? Any format/length limit? | DRAFT | TEJ |
 | D12 | Filing deadline and penalties | not modelled | Deadline by regime, late-filing penalty, and whether the app must warn before it. | OPEN | TEJ |
 | D13 | TEJ obligation | `withholding_agent` flag | Which businesses must use TEJ from 2026, and does the flag correctly capture the obligation? | OPEN | TEJ |
 | D14 | Official XML acceptance | SODEMAP `20262803` PM XML accepted by TEJ on 2026-11-20 (user-confirmed, no portal reference captured); SHA-256 `c4b3a2d0…` | Capture the formal portal receipt/reference and confirm the remaining code families. | PARTIAL | TEJ |
 
 #### D-findings from the pinned schema (not legal advice)
 
-The current `buildTejXml()` output is **not schema-valid**:
+The initial builder emitted `CertificatRetenueSource` files that were **not
+schema-valid**. That gap has been fixed in code:
 
-1. Root is `CertificatRetenueSource` with a namespace; the XSD root is
-   `DeclarationsRS` with `VersionSchema="1.0"` and no target namespace.
-2. A declaration is a batch with `Declarant`, `ReferenceDeclaration`, and
-   `AjouterCertificats` / `ModifierCertificats` / `AnnulerCertificats`; the app
-   emits one certificate per file and zips them.
-3. Amounts must be **integer millimes**; the app emits decimal TND strings.
-4. `DatePayement` must be `DD/MM/YYYY`; the app emits ISO dates.
-5. Each operation needs `IdTypeOperation` from a closed list, `AnneeFacturation`,
-   `CNPC`, `P_Charge`, `MontantHT`, `TauxRS`, optional `TauxTVA` (7/19/13),
-   `MontantTVA`, `MontantTTC`, `MontantRS`, `MontantNetServi`.
-6. Each beneficiary needs an ID type, `Resident`, name, address, optional
-   activity, and `InfosContact` with **email and phone**; the app has no phone
-   and no ID-type/category fields.
-7. The declarant must be identified by matricule fiscal in `7 digits + letter`
-   form; the app's free-text `tax_id` is not validated.
-8. The portal requires the file name
-   `[MATRICULEFISCAL]-[EXERCICE]-[MM]-[CODE_ACTE].xml` (for example
-   `0001238L-2024-01-0.xml`). A friendly name such as `TEJ-2026-11.xml` is
-   rejected with “Nom de fichier invalide” before the XML is read.
+1. The builder now emits `DeclarationsRS VersionSchema="1.0"` with `Declarant`,
+   `ReferenceDeclaration` and the `AjouterCertificats` /
+   `ModifierCertificats` / `AnnulerCertificats` batches; one monthly file is
+   produced and validated against the pinned XSD.
+2. Amounts are emitted as integer millimes and `DatePayement` as `DD/MM/YYYY`.
+3. Beneficiary ID type, `Resident`, activity, phone/email and the declarant MF
+   (`7 digits + letter`) are stored and validated; the filename follows
+   `[MATRICULEFISCAL]-[EXERCICE]-[MM]-[CODE_ACTE].xml`.
+4. The non-RS7 operation-code mapping, the CNPC/P_Charge policy, the
+   `TaxeAdditionnelle` code values and the formal portal receipt remain open.
+   `AnneeFacturation` is emitted from the certificate period.
 
-**Consequence:** disable or clearly watermark the current TEJ export before any
-real filing. Do not "fix" it by guessing operation codes or bases.
+**Remaining consequence:** the export is a `BROUILLON` and must not be filed as
+compliant until the accountant signs the rates/codes and a formal portal
+receipt is captured. Do not "fix" it by guessing operation codes or bases.
 
 ### E. Documents, numbering and archiving
 
 | ID | Item | Current code / assumption | Question to settle | Status | Blocks |
 | --- | --- | --- | --- | --- | --- |
-| E1 | Receipt mentions | Thermal ticket now prints the structured shop address, MF and per-rate VAT/timbre | Mandatory mentions on a ticket de caisse (MF, RC, address, date, ticket number, VAT breakdown, cashier). | OPEN | Receipts |
+| E1 | Receipt mentions | Thermal ticket prints the structured shop address, MF, per-rate VAT and timbre; legal wording/mentions are settings | Mandatory mentions on a ticket de caisse (MF, RC, address, date, ticket number, VAT breakdown, cashier). | DRAFT | Receipts |
 | E2 | Invoice mentions | A4 invoice prints customer address/MF, per-line HT, per-rate VAT, structured shop address, public-client RIB, retention and timbre; legal wording/company mentions are settings | Mandatory mentions on facture (MF, RC, legal form, capital, bank, payment terms, VAT breakdown). | DRAFT | Invoices |
-| E3 | Numbering | receipt/BL/refund sequences | Required sequence per document type, per year, and per register; gaps/cancellations. | OPEN | Documents |
-| E4 | Credit note (avoir) | Refunds create a numbered `AV-YYYYMMDD-XXXX` avoir with shop/customer snapshots and frozen VAT/FODEC reversal | When is an avoir mandatory; must it reference the original invoice; numbering rules. | OPEN | Refunds, documents |
-| E5 | Delivery note (BL) | `BL-YYYYMMDD-XXXX`, 1:1 with sale | Legal value of a BL without a prior order; signature/mentions. | OPEN | Delivery |
-| E6 | Cancellation / correction delay | no rule | Allowed delay and method to cancel or rectify an invoice/ticket. | OPEN | Documents |
-| E7 | Retention | backups only | Legal retention period for tickets, invoices, TEJ certificates and audit logs. | OPEN | Backups, archiving |
+| E3 | Numbering | Receipts `REC-<device>-YYYYMMDD-NNNN`; invoices `FAC-YYYY-0001` (annual); `BL-YYYYMMDD-XXXX`; refunds `AV-YYYYMMDD-XXXX`; purchase returns `AVF-YYYYMMDD-XXXX` / internal `RET-…`; atomic `document_sequences` | Required sequence per document type, per year, and per register; gaps/cancellations. | OPEN | Documents |
+| E4 | Credit note (avoir) | Refunds create a numbered `AV-YYYYMMDD-XXXX` avoir with shop/customer snapshots and frozen VAT/FODEC reversal; cancellation is audited and never renumbers | When is an avoir mandatory; must it reference the original invoice; numbering rules. | OPEN | Refunds, documents |
+| E5 | Delivery note (BL) | `BL-YYYYMMDD-XXXX`, 1:1 with sale, atomic sequence | Legal value of a BL without a prior order; signature/mentions. | OPEN | Delivery |
+| E6 | Cancellation / correction delay | Admin-only cancellation with reason, actor/timestamp, audit and fiscal-period guard; the number is preserved and an “ANNULÉ” banner is printed; no delay rule | Allowed delay and method to cancel or rectify an invoice/ticket. | OPEN | Documents |
+| E7 | Retention | `document_retention_years` / `document_retention_note` settings and a reproducible legal-archive export (manifest + SHA-256); no automatic deletion | Legal retention period for tickets, invoices, TEJ certificates and audit logs. | OPEN | Backups, archiving |
 | E8 | E-invoicing (TTN) | Absent; only the data prerequisites (MF, structured address, ≤30-char numbering, frozen tax) are implemented | Is the business in scope, and on what timetable? Which format/platform? | OPEN | Documents |
 | E9 | Cash register certification | no certification | Does the install need a certified fiscal cash register (NACEF) in addition to this software? | OPEN | POS |
 
@@ -176,16 +172,16 @@ real filing. Do not "fix" it by guessing operation codes or bases.
 | ID | Item | Current code / assumption | Question to settle | Status | Blocks |
 | --- | --- | --- | --- | --- | --- |
 | F1 | Large-surface definition | `large_surface` module is operational only | Confirm whether the business meets the legal "grande surface" criteria (surface, turnover, activity). | OPEN | VAT retention, TEJ |
-| F2 | Consequence of the flag | none | Does the flag trigger VAT retention, TEJ scope, or specific mentions? | OPEN | Sales, reports |
+| F2 | Consequence of the flag | The `large_surface` module is UI/operational only; `sale_timbre_mode=LARGE_SURFACE` and `large_surface_ticket_timbre` drive the timbre scale. VAT retention is driven by the `public_entity` customer flag, not by `large_surface`. | Does the flag trigger VAT retention, TEJ scope, or specific mentions? | OPEN | Sales, reports |
 | F3 | Daily global invoice | Parked: `POST /api/fiscal-invoices/global` returns `501 GLOBAL_INVOICE_PARKED`; the deferred invoice is per ticket and “Client Passager” is supported. | Confirm whether the shop sells to unnamed customers at retail and therefore needs a daily global invoice (Code TVA art. 18-II); owner/accountant decision. | OPEN | Invoices, VAT return |
 
 ### G. Reporting and fiscal year
 
 | ID | Item | Current code / assumption | Question to settle | Status | Blocks |
 | --- | --- | --- | --- | --- | --- |
-| G1 | VAT return layout | reports show gross/net VAT at 19% | Which official return/annex layout and rate breakdown are required? | OPEN | Reports |
-| G2 | Withholding return | certificate list + XML | Which totals and operation-code grouping are required? | OPEN | Reports, TEJ |
-| G3 | Fiscal year close | no close/lock | When must the year be locked; what may still be posted afterwards? | OPEN | Reports |
+| G1 | VAT return layout | Draft VAT return computed from frozen sale/purchase breakdowns, with per-rate VAT/FODEC and fiscal scope A; not a filed return | Which official return/annex layout and rate breakdown are required? | DRAFT | Reports |
+| G2 | Withholding return | Certificate list + monthly `DeclarationsRS` XML snapshot (SHA-256), draft watermark | Which totals and operation-code grouping are required? | DRAFT | Reports, TEJ |
+| G3 | Fiscal year close | `fiscal_periods` month locks and year close; 12 months locked from `fiscal_year_start_month`; writes guarded by `ensurePeriodOpen` | When must the year be locked; what may still be posted afterwards? | DRAFT | Reports |
 | G4 | Revenue/expense reports | management reporting only | Which figures are statutory vs management, and how are they reconciled? | OPEN | Reports |
 | G5 | Currency | TND only; no FX sale/purchase | Confirm no foreign-currency sale/purchase; TEJ `Devise` is optional. | OPEN | TEJ, sales |
 
@@ -216,6 +212,7 @@ real filing. Do not "fix" it by guessing operation codes or bases.
 | 2026-11-26 | B1–B4, C1–C3, D1–D2, E2, E8, A2 | Secondary-source check recorded in `docs/compliance/tn-fiscal-source-check-2026-11-26.md`. The requested sources agree on 19/13/7/0 % VAT, RS7 0.5/1/1.5/0 % on ≥ 1,000 DT TTC, RS base TTC, and TTN e-invoicing. External corroboration (Code IRPP/IS art. 52, Code TVA art. 6/7, Code timbre art. 117, JORT LF 2026 art. 20/53) confirms S2b's 3 %/10 % ordinary withholding table and rejects S1b's 15 % outlier; it also shows S1's "500 DT" e-invoice fine is a ceiling (100–500 DT) and S1's "all services" scope is overbroad. FODEC 1 % (VAT base = HT + FODEC) and the 1.000 DT timbre are externally corroborated; the large-surface timbre is 1.5/2 DT (1.000 DT remains under 50 DT). No register status or code was changed. | compta.tn, efacturetn.com, JORT, Code IRPP/IS/TVA/timbre (URLs and dates in the source-check document) | Engineering (secondary sources, not a legal sign-off) |
 | 2026-11-27 | B1–B4, C1, C3, D1–D2, E1–E2, B9, E8, A2 | Full code-level fiscal verification in `docs/compliance/fiscal-verification-2026-11-27.md`. Confirmed against the 2026 Code TVA (art. 6-I, 7, 18-II, 19 bis), Code timbre (art. 117-I-6°/10°, 118-29), Code IRPP/IS (art. 52-I-a/b/g), LF 2026 art. 20-6/53 and the 2026 practitioner corroboration. Fixed: VAT base now includes FODEC in sales/sync/refunds/purchases; purchase VAT no longer depends on component order; FODEC/timbre forced non-recoverable; invoice/avoir/ticket mentions; Z timbre/VAT; 3 % honoraires RS rate and its UI labels. Follow-up implementation (2026-11-27): 25 % VAT retention (art. 19 bis) as a non-cash tender with a per-sale NONE override; the 1.000 DT timbre is facture-only and the 0.100 DT large-surface ticket is separate; export is timbre-exempt. Still OPEN: daily global invoice (owner decision to park), FODEC product list, non-RS7 TEJ coding, e-invoice adapter. No status was promoted to VERIFIED. | Primary texts + tests listed in the verification document | Engineering (not a legal sign-off) |
 | 2026-11-27 | B12–B16, F3 | Implemented stock facturé / stock libre origin pools, achats avec/sans facture (internal RET returns), vente facturée stock guard (online-only), vente comptoir split, deferred/partial FAC invoices, deferred timbre/retention, cancellation/avoir linkage, fiscal-scope VAT return (model A), pending/origin reports, legal archive, optional opening stock and offline split. Register rows remain **DRAFT**; the accountant/owner decisions (opening policy, deferred invoice timing, partial timbre, retention threshold/payment timing, global invoice) are not signed. | Code + new tests (`stockOrigin`, `purchaseInvoiceMode`, `purchaseReturnInternal`, `saleComptoirSplit`, `saleFactureStock`, `fiscalInvoice`, `fiscalInvoiceRefund`, `vatReturnDeferred`, `fiscalReportsOrigin`, `fiscalOriginPermissions`, `fiscalOriginLock`, E2E 13) | Engineering (not a legal sign-off) |
+| 2026-11-30 | A1–A8, B4, B11, C1, D2–D3, D7–D9, D11, E1, E3–E7, F2, G1–G3 | Engineering reverification at `d84eb6e`. Corrected stale code facts: entity/regime settings now exist; export/0 % profile modelled; TEJ schema gaps (root, batches, millimes, dates, beneficiary fields, declarant MF, filename) are fixed; RS base/threshold/operation date/reference and document numbering/retention settings reflect the code. Statuses updated only to **DRAFT** where a mechanism exists; no row is **VERIFIED**. Full suite **243 files / 1,571 tests**, E2E **61/61**, build with 78 precompressed siblings, 5k browser budgets green. The accountant/avocat/owner signatures remain pending. | Code + tests + docs (no new legal source) | Engineering (not a legal sign-off) |
 
 ## Engineering verification — 2026-11-26
 

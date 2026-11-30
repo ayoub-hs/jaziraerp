@@ -2,7 +2,9 @@
 
 Status: **measured, not a compliance claim.** All numbers come from throwaway
 databases under `/tmp`; `data/erp.sqlite` was never opened, reset or migrated.
-The legal register remains unsigned.
+The legal register remains unsigned. Latest browser measurement:
+**2026-11-30** (`test-results/pos-5k-measurement.json`), exit 0 with every
+enforced budget green.
 
 ## Enforced client budgets
 
@@ -12,15 +14,15 @@ and the old 100 ms warm / 1.5 s cold desktop targets are replaced.
 
 | Budget | Gate |
 |---|---|
-| Warm navigation start → first card (steady state) | **< 1,000 ms — PASS** (481 ms desktop, 823 ms 4× CPU; first warm 505/856) |
-| Cold navigation start → first card | **< 2,500 ms — PASS** (610 ms desktop, 1,169 ms 4× CPU) |
-| Warm paint after cache hydration (diagnostic only) | 32 ms desktop, 130 ms 4× CPU |
-| Search after the 150 ms debounce | 54 ms — PASS (< 150 ms) |
+| Warm navigation start → first card (steady state) | **< 1,000 ms — PASS** (473 ms desktop, 868 ms 4× CPU; first warm 572/871) |
+| Cold navigation start → first card | **< 2,500 ms — PASS** (628 ms desktop, 1,191 ms 4× CPU) |
+| Warm paint after cache hydration (diagnostic only) | 30 ms desktop, 131 ms 4× CPU |
+| Search after the 150 ms debounce | 53 ms — PASS (< 150 ms) |
 | POS DOM cards | 100 — PASS (≤ 100) |
 | Catalogue cache apply | one bulk Dexie transaction; a 304 warm refresh skips it entirely |
 | Barcode lookup | `idx_barcodes_sku`, no `SCAN barcodes` (query-plan test) |
 
-The cold-first cache write (423 ms desktop / 1,235 ms 4× CPU) is informational:
+The cold-first cache write (450 ms desktop / 1,018 ms 4× CPU) is informational:
 it is a once-per-device cost and is off the first-paint path. A warm 304 has no
 catalogue write. Raw and gzip remain recorded but not enforced.
 
@@ -46,11 +48,16 @@ catalogue write. Raw and gzip remain recorded but not enforced.
 | POS bootstrap raw | 4,185,548 bytes |
 | POS bootstrap gzip (HTTP actual) | 259,005 bytes — **information only** |
 
-The synchronous=FULL cost is visible in the 12.61 ms/sale harness number; the
-WP9E6 micro-benchmark measured 4.66 ms/sale with FULL vs 3.42 ms/sale with
-NORMAL on a small isolated DB. Neither is a throughput gate.
+The scale harness and the browser harness seed different 5,000-SKU databases.
+The 259,005-byte HTTP-gzip figure above and the 360,365-byte local-zlib figure
+in the browser run are therefore not the same measurement; neither is a budget.
 
-## WP9E4 — 5k UUID browser measurement (2026-11-29)
+The synchronous=FULL cost is visible in the 12.61 ms/sale harness number; the
+sandbox check in the table above measured 2.24 ms/sale (NORMAL) vs 3.30 ms/sale
+(FULL). An earlier isolated micro-benchmark measured 3.42 vs 4.66 ms/sale.
+Neither is a throughput gate.
+
+## WP9E4 — 5k UUID browser measurement (2026-11-30)
 
 Measured with `npm run test:5k:measure` against a throwaway
 5,000-UUID-SKU database served by the built app (`dist/`) on localhost.
@@ -60,31 +67,31 @@ recorded run is below.
 
 | Metric | Desktop | 4× CPU |
 |---|---:|---:|
-| Cold navigation → first card | 610 ms (range 588–731) | 1,169 ms (range 1,169–1,279) |
-| Warm navigation → first card (first reload) | 505 ms (range 481–527) | 856 ms (range 823–1,089) |
-| Warm steady state (second reload) | **481 ms** | **823 ms** |
-| Warm paint after cache hydration | 32 ms | 130 ms |
-| Search after 150 ms debounce | 54 ms | — |
+| Cold navigation → first card | 628 ms | 1,191 ms |
+| Warm navigation → first card (first reload) | 572 ms | 871 ms |
+| Warm steady state (second reload) | **473 ms** | **868 ms** |
+| Warm paint after cache hydration | 30 ms | 131 ms |
+| Search after 150 ms debounce | 53 ms | — |
 | DOM cards | 100 | 100 |
-| Cold cache write (one bulk transaction) | 423 ms | 1,235 ms |
+| Cold cache write (one bulk transaction) | 450 ms | 1,018 ms |
 | Warm cache write | **skipped by 304** | **skipped by 304** |
-| Add to cart / checkout open / sale | 81 / 53 / 157 ms | — |
-| Bootstrap raw / local zlib gzip | 4,211,914 / 360,010 bytes | — |
+| Add to cart / checkout open / sale | 107 / 78 / 132 ms | — |
+| Bootstrap raw / local zlib gzip | 4,213,386 / 360,365 bytes | — |
 
 Boot/load breakdown (latest run, desktop):
 
 | Phase | Cold | Warm |
 |---|---:|---:|
-| Navigation → React boot | 50 ms | 9 ms |
-| React boot → PosV2 chunk loaded | 402 ms total | 347 ms total |
-| — `/api/auth/status` | 60 ms | 30 ms |
-| — chunk load (started at boot) | 97 ms | 22 ms |
-| — chunk loaded → PosApp mount | 312 ms | 329 ms |
-| IndexedDB eager open | 25 ms | 24 ms |
-| Cached read / grouping | — | 82 / 12 ms |
-| Watchdog + flush | — | 139 ms |
-| Bootstrap prefetch (after auth) | 220 ms | 156 ms (304) |
-| Cache-ready → first card paint | — | 32 ms |
+| Navigation → React boot | 54 ms | 9 ms |
+| React boot → PosV2 chunk loaded | 403 ms total | 342 ms total |
+| — `/api/auth/status` | 60 ms | 26 ms |
+| — chunk load (started at boot) | 98 ms | 22 ms |
+| — chunk loaded → PosApp mount | 314 ms | 323 ms |
+| IndexedDB eager open | 26 ms | 20 ms |
+| Cached read / grouping | — | 81 / 12 ms |
+| Watchdog + flush | — | 134 ms |
+| Bootstrap prefetch (after auth) | 222 ms | 146 ms (304) |
+| Cache-ready → first card paint | — | 30 ms |
 
 A header badge `Prêt hors-ligne` (`pos-offline-ready`) appears once the
 catalogue and tax cache are available for an offline sale; it is not tied to a
@@ -93,7 +100,7 @@ successful network fetch. E2E asserts it after the first cache write.
 The external Google Fonts stylesheet was removed; Inter and Plus Jakarta Sans
 are self-hosted variable woff2 files with `font-display: swap`. That removes
 the slow-to-fail external request on an offline/Tailscale-only shop (cold boot
-is now 57 ms navigation → React boot on localhost).
+is now 54 ms navigation → React boot on localhost).
 
 The POS chunk is imported at boot, and the conditional bootstrap request starts
 as soon as `/api/auth/status` says the install is ready. The prefetch captures
@@ -101,10 +108,11 @@ as soon as `/api/auth/status` says the install is ready. The prefetch captures
 snapshot cycle compares those to the mount-time capture and refetches if a
 queued flush or a sale changed either counter. Unit tests cover both a flush
 and a sale starting between prefetch and mount. Cold first card dropped
-from 1,665 ms to 610 ms (4×: 2,027 → 1,169 ms). Warm steady state is ~480 ms because the
-cost is the React mount of the POS shell (~330 ms) and the cached read (~82 ms),
-not the network or the chunk. The earlier 478 ms warm path was not improved by
-the overlap; that is reported rather than claimed.
+from 1,665 ms (pre-WP9E4) to 628 ms (4×: 2,027 → 1,191 ms). Warm steady state is
+~470 ms because the cost is the React mount of the POS shell (~340 ms) and the
+cached read (~81 ms), not the network or the chunk. The earlier ~478 ms warm
+path was not materially improved by the overlap; that is reported rather than
+claimed.
 
 ### Fonts and precompressed static assets
 
@@ -116,8 +124,9 @@ the overlap; that is reported rather than claimed.
   fonts.googleapis.com/fonts.gstatic.com, the service worker precaches the
   fonts (shell cache v3), and `index.html` preloads both.
 - The build writes `.br`/`.gz` siblings for text assets
-  (`scripts/precompress-dist.js`): 76 files, ~2,358 KB saved. Examples: the
-  main bundle 278 KB raw / 73 KB brotli, the POS chunk 177 KB / 43 KB.
+  (`scripts/precompress-dist.js`): 78 files, ~2,360 KB saved. Examples: the
+  main bundle 278,208 bytes raw / 73,088 brotli, the POS chunk 178,341 / 36,313;
+  the 52 JS files total 1,500,112 bytes raw / 324,973 brotli.
   `server/middleware/precompressedStatic.ts` serves them when the browser
   advertises the encoding and falls back to `express.static`; `/api` JSON still
   uses `compressJson`. Covered by `precompressedStatic.test.ts` (br/gzip/identity
@@ -126,7 +135,7 @@ the overlap; that is reported rather than claimed.
   asset cost on Wi-Fi/Tailscale.
 
 Warm 304 skips the 5k write; a 200 writes only changed rows. The first cold
-write stays ~400 ms (5k rows with nested UoMs/barcodes), informational.
+write stays ~450 ms (5k rows with nested UoMs/barcodes), informational.
 
 The conditional WP9E5 stock/catalogue split would not address the React mount
 or the first IndexedDB write; it remains not used. Background stock refresh is
@@ -209,7 +218,7 @@ a 2 MB raw target requires that contract change, not a measurement tweak.
 ```bash
 npm run test:scale              # 5k UUID invariants + server endpoint timings
 npm run build
-npm run test:5k:measure         # cold/warm/search/cache, desktop + 4x CPU (exits 1 on the recorded misses)
+npm run test:5k:measure         # cold/warm/search/cache, desktop + 4x CPU (exit 1 on a budget failure)
 npm run test:sqlite:durability  # run on the counter machine before the pilot
 ```
 

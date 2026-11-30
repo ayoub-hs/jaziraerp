@@ -8,6 +8,14 @@ Status: **APPROVED WITH TWO OWNER WAIVERS**
 - Live database: not opened, migrated or reseeded during Gate 1 verification.
 - Approval: explicit owner decision on 2026-11-28 (the earlier mistaken click was withdrawn in `6c386f9`).
 
+> **Post-sign-off reverification — 2026-11-30.** The evidence table below is the
+> 2026-11-28 Gate 1 record at `dfa8fc9`/`2d4d246` and is intentionally not
+> rewritten. At the current `inventory-v2` HEAD `d84eb6e`, the later full run
+> passed **243 files / 1,571 tests**, E2E **61/61**, invariants 20×300, build
+> with 78 precompressed siblings, and the 5k browser budgets. Neither waiver is
+> reopened and no Gate 1 decision changes. The later commits are Gate 2/scale
+> follow-up work; two of them (`e3408a1`, `d84eb6e`) are local and not pushed.
+
 ## Evidence
 
 | Check | Result |

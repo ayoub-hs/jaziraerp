@@ -26,16 +26,17 @@
 - `docs/compliance/tn-2026-legal-register.md` — every assumption, open question,
   sign-off block and guardrail.
 - `docs/compliance/tej-2026-09/` — pinned XSD set + provenance/checksums.
-- Finding: the current TEJ XML is not schema-valid and must not be filed.
-  The legacy export endpoints now return `409 TEJ_EXPORT_NOT_COMPLIANT` and
-  the UI labels them "en attente"; B5 replaces them with a validated batch.
+- Finding at B1: the legacy TEJ XML was not schema-valid and was blocked from
+  filing. B5 replaced it with the validated `DeclarationsRS` batch builder; the
+  export stays `BROUILLON` until the legal rows are signed and a portal upload
+  is accepted.
 
 **Acceptance:** the register lists every hard-coded legal value found in the
 repo; the XSDs match the recorded checksums.
 
 ### B2 — Business profile and tax configuration
 
-**Status:** in progress.
+**Status:** implemented (provisional; legal values still `DRAFT`).
 
 - Business profile fields on the install: legal form, taxpayer category,
   residence, activity, email, fiscal-year start, default sale/purchase tax
@@ -46,7 +47,7 @@ repo; the XSDs match the recorded checksums.
   `VERIFIED`).
 - `tax_profiles` + `tax_profile_components`: named bundles assigned to SKUs or
   used as document defaults.
-- `products.tax_profile_id`: nullable; `NULL` means "use the default sale
+- `skus.tax_profile_id`: nullable; `NULL` means "use the default sale
   profile".
 - Admin API + UI. Values start as `DRAFT`; the UI labels them "À vérifier".
 - Seed one draft 19% VAT component only to preserve current behaviour. Do not
@@ -65,8 +66,9 @@ missing default falls back to the draft 19% profile and never crashes checkout.
   allocation; the result is frozen on `sale_items` and `sales`.
 - Receipts print one VAT line per rate from the frozen breakdown.
 - Refunds store `refunded_ht`, `refunded_tva` and their own breakdown.
-- Checkout accepts only VAT components for now; FODEC/excise/timbre and other
-  added taxes return a clear `422` until B4.
+- Checkout supports one VAT + one FODEC per sale profile and the document
+  timbre modes; excise and other purchase-side taxes remain outside the sale
+  checkout.
 - No pre-B3 compatibility: a sale without a frozen breakdown is not printable as
   a compliant receipt and cannot be refunded. Dev databases can be reset; this
   is a greenfield pre-production schema.
@@ -101,17 +103,15 @@ through a seeded 19% profile, not a code fallback.
   cash movement. A supplier statement reconciles purchases, payments, returns,
   open debt and available credit.
 - The draft VAT return subtracts recoverable VAT from purchase returns.
-- Purchase tax profile precedence is explicit line override → item default
-  (`products.purchase_tax_profile_id` / `raw_materials.purchase_tax_profile_id`)
-  → purchase header → supplier default
+- Purchase tax profile precedence is explicit line override → SKU default
+  (`skus.purchase_tax_profile_id`) → purchase header → supplier default
   (`suppliers.default_purchase_tax_profile_id`) → shop default. The line profile
   is frozen on `purchase_items.tax_profile_id`; one VAT component per line is
   still enforced. Profiles assigned to supplies, items, suppliers or purchase
   history cannot be deleted or switched to the other tax side.
 - The purchase modal offers a per-line override and auto-selects the supplier
-  default; Product, Material and Supplier admin forms can set the persistent
-  defaults, and the tax settings table exposes sale and purchase profiles per
-  article.
+  default; SKU and supplier admin forms can set the persistent defaults, and the
+  tax settings table exposes sale and purchase profiles per article.
 
 **Acceptance:** recoverable 19% VAT stays out of stock cost; 1% non-recoverable
 FODEC enters the landed cost and the VAT base; a fixed timbre is added once and
@@ -215,7 +215,8 @@ archive hash recomputes from its payload.
 **Status:** implemented (provisional; legal close/report policy still open).
 
 - `fiscal_periods` locks a calendar month; a missing row is OPEN.
-- Locking a month blocks new sales (online and offline sync), refunds, purchases,
+- Locking a month blocks new sales (online, and offline sync except the audited
+  `late_offline` replay), refunds, purchases,
   expenses, withholding certificates, customer/supplier payments, wallet
   top-ups, inventory adjustments and rollbacks, commercial-paper creation and
   dated status transitions, production batches, container transactions, and
@@ -273,8 +274,9 @@ unauthenticated and cashier sessions cannot read withholding, avoirs or reports.
 - Ready-to-copy systemd/logrotate templates are in `deploy/`;
   `/api/health/ready` reports DB writability, backup age and disk without
   exposing host paths.
-- Playwright uses a dedicated seeded database on 3002 and Vite on 5176, so the
-  full E2E suite is deterministic and never touches the live installation.
+- Playwright uses a dedicated seeded database on 3012 and Vite on 5176
+  (`E2E_SERVER_PORT` overrides the API port), so the full E2E suite is
+  deterministic and never touches the live installation.
 
 ## Out of scope
 

@@ -7,6 +7,10 @@
 **Date :** ____ / ____ / ________  
 **Rempli par :** ______________________________
 
+> **Revised 2026-11-30:** the provisional choices now match the implemented
+> mechanisms (FODEC/timbre and the RS rate families). No value is `VERIFIED`;
+> the signature block at the end is still empty.
+
 > This form validates the **tax policy** used by the ERP. It is not a code audit.
 > Answer every line; write **N/A** where the business is not concerned.
 > A rate entered in the software stays `DRAFT` until this form is signed.
@@ -166,8 +170,8 @@ Tick the rates used and attach the product/service list if needed.
 | 2 | VAT extracted per line from TTC prices | ☐ | |
 | 3 | Global discount allocated pro rata, rounded to the millime | ☐ | |
 | 4 | One VAT component per sale line for now | ☐ | |
-| 5 | No FODEC/excise/timbre at checkout until B4 | ☐ | |
-| 6 | Withholding list `1.5 / 5 / 10 / 15` | ☐ | |
+| 5 | FODEC and timbre are opt-in through tax profiles / `sale_timbre_mode`; no rate or document policy is signed | ☐ | |
+| 6 | RS7 `1.5 / 1 / 0.5 / 0` and ordinary `1 / 3 / 5 / 10 / 15` | ☐ | |
 | 7 | TEJ threshold `≥ 1,000 DT including VAT` | ☐ | |
 | 8 | `CRS-YYYY-NNNN` as internal certificate reference | ☐ | |
 
