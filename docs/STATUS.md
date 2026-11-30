@@ -1,16 +1,20 @@
 # Project status — single source of truth
 
-**Last updated:** 2026-11-30  
-**Branch:** `inventory-v2`  
-**Current tree HEAD:** `1ef2c3a` (docs); **code HEAD:** `d84eb6e`  
-**Origin:** `origin/inventory-v2` at `66ba20f`
+| Field | Value |
+|---|---|
+| Last updated | 2026-11-30 |
+| Branch | `inventory-v2` |
+| Code HEAD | `d84eb6e` |
+| Origin | `origin/inventory-v2` at `66ba20f` |
 
 > This is the only file to update for current status. Dated reports and gate
 > records are history; they are indexed in [`docs/README.md`](README.md).
 
 ## Local commits not pushed
 
-`e3408a1`, `d84eb6e`, `b2e2b63`, `da039a0`, `1ef2c3a`
+Run `git log --oneline origin/inventory-v2..HEAD`. It currently contains the
+two code commits `e3408a1`, `d84eb6e` and the documentation commits that follow
+them.
 
 ## Verification (latest run)
 
@@ -52,7 +56,8 @@ during this verification. Measurements use throwaway `/tmp` databases.
   real counter machine.
 - Legal/tax values remain `DRAFT`/`OPEN` until the named signatories sign the
   register.
-- Two code commits and three docs commits are local and not pushed.
+- The two code commits `e3408a1`, `d84eb6e` and the documentation commits after
+  them are local and not pushed; see `git log origin/inventory-v2..HEAD`.
 
 ## Canonical documents
 
