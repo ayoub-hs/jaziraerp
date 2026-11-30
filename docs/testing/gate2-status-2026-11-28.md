@@ -5,9 +5,10 @@ Status: **implementation in progress; Gate 2 not signed.**
 - Gate 1: approved with waivers (`docs/testing/gate1-signoff-2026-11-28.md`).
 - Gate 2 work authorised by the owner on 2026-11-28.
 - Branch: `inventory-v2`
-- Current HEAD: `d84eb6e` (2026-11-29). `origin/inventory-v2` is at `66ba20f`;
-  `e3408a1` (device-token offline gate) and `d84eb6e` (in-progress cart
-  preservation) are local and **not pushed**.
+- Current code HEAD: `d84eb6e` (2026-11-29); the docs reverification commit
+  follows it. `origin/inventory-v2` is at `66ba20f`; `e3408a1` (device-token
+  offline gate), `d84eb6e` (in-progress cart preservation) and the docs commit
+  are local and **not pushed**.
 - Live database: not opened, migrated or reseeded.
 
 ## Completed implementation

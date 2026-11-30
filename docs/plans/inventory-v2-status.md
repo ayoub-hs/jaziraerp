@@ -4,8 +4,9 @@ Branch: `inventory-v2`
 Baseline: `pre-inventory-v2`  
 Strategy: true B (big-bang schema replacement; no legacy facades)
 
-> **Current state — 2026-11-30:** HEAD `d84eb6e` (`e3408a1` and `d84eb6e` are
-> local, not pushed; `origin/inventory-v2` is at `66ba20f`). The full suite is
+> **Current state — 2026-11-30:** code HEAD `d84eb6e`, followed by the docs
+> reverification commit. `e3408a1`, `d84eb6e` and the docs commit are local and
+> not pushed; `origin/inventory-v2` is at `66ba20f`. The full suite is
 > **243 files / 1,571 tests**, E2E **61/61**, invariants 20×300, and the build
 > writes 78 precompressed siblings. The “Still missing vs v1” list in the
 > 2026-11-26 audit section below is that audit snapshot and is superseded:

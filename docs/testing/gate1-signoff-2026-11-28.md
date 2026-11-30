@@ -14,7 +14,8 @@ Status: **APPROVED WITH TWO OWNER WAIVERS**
 > passed **243 files / 1,571 tests**, E2E **61/61**, invariants 20×300, build
 > with 78 precompressed siblings, and the 5k browser budgets. Neither waiver is
 > reopened and no Gate 1 decision changes. The later commits are Gate 2/scale
-> follow-up work; two of them (`e3408a1`, `d84eb6e`) are local and not pushed.
+> follow-up work; two of them (`e3408a1`, `d84eb6e`) are local and not pushed,
+> and the docs reverification commit is separate and also local.
 
 ## Evidence
 
