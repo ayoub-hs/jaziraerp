@@ -4,17 +4,15 @@
 |---|---|
 | Last updated | 2026-11-30 |
 | Branch | `inventory-v2` |
-| Code HEAD | `d84eb6e` |
-| Origin | `origin/inventory-v2` at `66ba20f` |
+| Code HEAD | `d83d54f` |
+| Origin | `origin/inventory-v2` (check `git status -sb` for sync) |
 
 > This is the only file to update for current status. Dated reports and gate
 > records are history; they are indexed in [`docs/README.md`](README.md).
 
 ## Local commits not pushed
 
-Run `git log --oneline origin/inventory-v2..HEAD`. It currently contains the
-two code commits `e3408a1`, `d84eb6e` and the documentation commits that follow
-them.
+Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
 ## Verification (latest run)
 
@@ -59,8 +57,9 @@ during this verification. Measurements use throwaway `/tmp` databases.
   real counter machine.
 - Legal/tax values remain `DRAFT`/`OPEN` until the named signatories sign the
   register.
-- The two code commits `e3408a1`, `d84eb6e` and the documentation commits after
-  them are local and not pushed; see `git log origin/inventory-v2..HEAD`.
+- The capability and pilot decisions are recorded in
+  [`ADR-001-capabilities-and-pilot.md`](plans/ADR-001-capabilities-and-pilot.md).
+  Arabic/RTL is deferred for the pilot; the bookshop is the pilot trade.
 
 ## Canonical documents
 
@@ -74,3 +73,4 @@ during this verification. Measurements use throwaway `/tmp` databases.
 | Production runbook | [`docs/operations/production-runbook.md`](operations/production-runbook.md) |
 | Fiscal lock matrix | [`docs/operations/fiscal-lock-matrix.md`](operations/fiscal-lock-matrix.md) |
 | Module gate matrix | [`docs/operations/module-gate-matrix.md`](operations/module-gate-matrix.md) |
+| Capability & pilot decisions | [`docs/plans/ADR-001-capabilities-and-pilot.md`](plans/ADR-001-capabilities-and-pilot.md) |
