@@ -4,6 +4,7 @@ import { generateBarcode } from '../utils/barcode.js';
 import { round3 } from '../utils/money.js';
 import { recordCatalogChange } from './catalogChangeService.js';
 import { getSkuOriginStock } from './stockLedgerService.js';
+import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 
 export class CatalogV2Error extends Error {
   status: number;
@@ -459,6 +460,13 @@ export function listProductModels(db: any, filters: { search?: string; active?: 
 export function createProductModel(db: any, input: any): Row {
   const itemType = normalizeItemType(input.item_type ?? input.itemType);
   const stockRole = normalizeStockRole(input.stock_role ?? input.stockRole, itemType);
+  if (stockRole === 'RAW_MATERIAL' && !isModuleEnabledInDb('manufacturing', db)) {
+    throw new CatalogV2Error(
+      422,
+      'La création de matières premières est réservée au module Fabrication. Activez-le dans Activité & fonctionnalités.',
+      'MANUFACTURING_DISABLED'
+    );
+  }
   const bundleMode = itemType === 'BUNDLE'
     ? String(input.bundle_mode || input.bundleMode || 'VIRTUAL').toUpperCase()
     : null;
@@ -531,6 +539,13 @@ export function createProductModel(db: any, input: any): Row {
 
 export function duplicateProductModel(db: any, id: string, input: any = {}): Row {
   const source = getProductModel(db, id);
+  if (source.stock_role === 'RAW_MATERIAL' && !isModuleEnabledInDb('manufacturing', db)) {
+    throw new CatalogV2Error(
+      422,
+      'La duplication de matières premières est réservée au module Fabrication.',
+      'MANUFACTURING_DISABLED'
+    );
+  }
   const suffix = text(input.name_suffix ?? input.nameSuffix) || ' (copie)';
   const name = text(input.name) || `${source.name}${suffix}`;
   const now = new Date().toISOString();

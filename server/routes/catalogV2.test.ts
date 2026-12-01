@@ -31,6 +31,32 @@ describe('catalogue v2 — product model and SKU', () => {
     expect(res.body.skus[0].barcodes[0]).toMatchObject({ barcode: '619000000001', is_primary: 1 });
   });
 
+  it('blocks raw material creation when manufacturing is off', async () => {
+    const db = getDb();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('enabled_modules', '[]')").run();
+
+    const payload = {
+      name: 'Matière test',
+      item_type: 'SIMPLE',
+      stock_role: 'RAW_MATERIAL',
+      skus: [{ code: 'SKU-RAW-1', base_uom: 'kg', retail_price: 1 }]
+    };
+    const blocked = await request(app).post('/api/catalog-v2/products').send(payload);
+    expect(blocked.status).toBe(422);
+    expect(blocked.body.code).toBe('MANUFACTURING_DISABLED');
+
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('enabled_modules', '[\"manufacturing\"]')").run();
+    const allowed = await request(app).post('/api/catalog-v2/products').send(payload);
+    expect(allowed.status).toBe(201);
+
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('enabled_modules', '[]')").run();
+    const duplicate = await request(app)
+      .post(`/api/catalog-v2/products/${allowed.body.id}/duplicate`)
+      .send({});
+    expect(duplicate.status).toBe(422);
+    expect(duplicate.body.code).toBe('MANUFACTURING_DISABLED');
+  });
+
   it('creates a variable product with only the requested option combinations', async () => {
     const res = await request(app).post('/api/catalog-v2/products').send({
       name: 'Lessive test',

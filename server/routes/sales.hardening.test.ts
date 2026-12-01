@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
 import { seedSku } from '../../tests/fixtures/catalogV2.js';
+import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
 
 /**
  * Phase 1 hardening (docs/audit-2026-11-15/10_SALES.md):
@@ -93,6 +94,25 @@ describe('Sales hardening (Phase 1)', () => {
     expect(res.status).toBe(200);
     expect(res.body.summary.price_override_count).toBe(1);
     expect(res.body.summary.price_override_delta).toBe(19.998);
+  });
+
+  it('rejects a counter delivery fee when counter delivery is disabled', async () => {
+    const db = seedFixtures();
+    const body = saleBody({
+      items: [
+        { sku_id: 'prod-h', quantity: 1, unit_price: 10 },
+        { is_quick_add: true, quick_add_name: DELIVERY_FEE_LINE_NAME, quantity: 1, unit_price: 5 }
+      ],
+      cash_paid: 15
+    });
+
+    const blocked = await request(app).post('/api/sales').send(body);
+    expect(blocked.status).toBe(422);
+    expect(blocked.body.code).toBe('DELIVERY_DISABLED');
+
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('pos_delivery_enabled', '1')").run();
+    const allowed = await request(app).post('/api/sales').send(body);
+    expect(allowed.status).toBe(201);
   });
 
   it('rejects tenders disabled in settings while keeping cash available', async () => {

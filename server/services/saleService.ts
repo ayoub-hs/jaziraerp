@@ -20,6 +20,7 @@ import { writeAudit } from './auditLog.js';
 import { consumeApprovalGrant, type ApprovalGrant, type ApprovalScope } from './approvalService.js';
 import { allocateStockOrigin, resolvePreferredOrigin } from '../../shared/stockOrigin.js';
 import type { NegativeStockItem, StockPolicy } from '../../shared/stock.js';
+import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
 
 /**
  * Sanity ceilings. These are not stock rules (negative stock is intentional for
@@ -264,6 +265,11 @@ export interface CreateSaleOptions {
   allowLateOffline?: boolean;
   /** SYNC only: accept the tender/credit policy the device enforced offline. */
   allowOfflinePolicy?: boolean;
+  /**
+   * Order conversion carries a delivery fee from the online order; that fee is
+   * not the counter-delivery toggle. Normal POS sales leave this false.
+   */
+  allowDeliveryFee?: boolean;
   shopName?: string;
   paperNoteSuffix?: string;
   /** Role of the authenticated actor, for approval rules and audit. */
@@ -530,6 +536,22 @@ export function createSale(
 
   if (!Array.isArray(items) || items.length === 0) {
     throw new SaleError(400, { error: 'At least one line item is required' });
+  }
+
+  const hasDeliveryFeeLine = items.some(item =>
+    item.is_quick_add
+    && String(item.quick_add_name || item.name || item.description || '').trim() === DELIVERY_FEE_LINE_NAME
+  );
+  if (hasDeliveryFeeLine && !options.allowDeliveryFee) {
+    const deliveryRow: any = db
+      .prepare("SELECT value FROM settings WHERE key = 'pos_delivery_enabled'")
+      .get();
+    if (String(deliveryRow?.value || '0') !== '1') {
+      throw new SaleError(422, {
+        error: 'La livraison au comptoir est désactivée. Activez-la dans Ventes & tarifs.',
+        code: 'DELIVERY_DISABLED'
+      });
+    }
   }
 
   const now = new Date().toISOString();

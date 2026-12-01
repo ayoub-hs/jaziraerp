@@ -295,6 +295,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
               allowClosedSession: true,
               allowLateOffline: true,
               allowOfflinePolicy: true,
+              allowDeliveryFee: true,
               shopName,
               actorRole: req.auth?.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
               actorName: req.auth?.cashier_name,

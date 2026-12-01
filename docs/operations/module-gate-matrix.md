@@ -51,7 +51,14 @@ Declared in `MODULE_DEFINITIONS[].surfaces` and checked with
 
 Counter delivery (`pos_delivery_enabled` in Settings → Ventes & tarifs) is a core
 POS checkout option. The `online_ordering` module owns online orders and
-delivery zones, not the counter delivery toggle.
+delivery zones, not the counter delivery toggle. `createSale` rejects a manual
+counter delivery-fee line while the toggle is off; order conversion and offline
+sync may carry a completed order/sale delivery fee.
+
+Raw-material creation (`stock_role = RAW_MATERIAL`) requires the manufacturing
+capability. Existing raw materials remain readable and usable by purchasing,
+stock and reports when manufacturing is off; only new raw-material models are
+rejected (`MANUFACTURING_DISABLED`).
 
 ## Read-only UI for disabled modules
 

@@ -943,6 +943,7 @@ clientOrdersRouter.post('/:id/convert', requireSession, (req: Request, res: Resp
         wallet_paid: walletPaid,
         credit_amount: creditAmount
       }, {
+        allowDeliveryFee: true,
         actorRole: req.auth?.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
         actorName: req.auth?.cashier_name,
         actorSessionId: req.auth?.session_id,

@@ -10,6 +10,7 @@ describe('Delivery Fee Non-Refundable Guard — Real HTTP Integration Tests', ()
 
   beforeEach(async () => {
     const db = resetTestDb();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('pos_delivery_enabled', '1')").run();
 
     // Seed customer
     db.prepare(`
