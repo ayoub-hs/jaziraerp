@@ -18,6 +18,7 @@
 | [`operations/fiscal-lock-matrix.md`](operations/fiscal-lock-matrix.md) | Which writes are period-guarded |
 | [`operations/fiscal-origin-pilot.md`](operations/fiscal-origin-pilot.md) | Fiscal-origin migration/rollout |
 | [`operations/module-gate-matrix.md`](operations/module-gate-matrix.md) | Module/API surface gates |
+| [`operations/csv-article-import.md`](operations/csv-article-import.md) | CSV article import columns, dry-run and rollback |
 | [`operations/hardware-matrix.md`](operations/hardware-matrix.md) | Hardware checklist — no row physically verified |
 | [`operations/handoff-decisions.md`](operations/handoff-decisions.md) | Agreed product/engineering decisions |
 | [`testing/performance-budgets.md`](testing/performance-budgets.md) | Enforced performance budgets and latest 5k run |

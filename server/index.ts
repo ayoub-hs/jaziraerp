@@ -40,6 +40,7 @@ import { fiscalRouter } from './routes/fiscal.js';
 import { fiscalInvoicesRouter } from './routes/fiscalInvoices.js';
 import { swaggerRouter } from './routes/swagger.js';
 import { capabilitiesRouter } from './routes/capabilities.js';
+import { importRouter } from './routes/import.js';
 import { backupService } from './services/backupService.js';
 import { apiHeaders, lockGuard, originGuard } from './middleware/apiSecurity.js';
 import { requireWriteSession } from './middleware/apiAuth.js';
@@ -167,6 +168,7 @@ app.use('/api/exports', exportsRouter);
 app.use('/api/fiscal', fiscalRouter);
 app.use('/api/fiscal-invoices', fiscalInvoicesRouter);
 app.use('/api/capabilities', capabilitiesRouter);
+app.use('/api/import', importRouter);
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Boxes, Copy, Package, PauseCircle, Plus, RefreshCw, Search } from 'lucide-react';
+import { AlertTriangle, Boxes, Copy, Package, PauseCircle, Plus, RefreshCw, Search, Upload } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import { OpeningStockModal } from '../OpeningStockModal.js';
+import { CsvImportModal } from '../CsvImportModal.js';
 import { useDialogA11y } from '../../../hooks/useDialogA11y.js';
 
 interface Sku {
@@ -64,6 +65,7 @@ function combinations(options: ReturnType<typeof parseOptions>): Array<Record<st
 export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CATALOG' }) => {
   const [products, setProducts] = useState<ProductModel[]>([]);
   const [openingOpen, setOpeningOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -209,6 +211,16 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setImportOpen(true)}
+              className="min-h-[40px] px-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60 text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Upload className="w-4 h-4" />
+              Importer CSV
+            </button>
+          )}
           {isAdmin && mode === 'CATALOG' && (
             <button
               type="button"
@@ -462,6 +474,11 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
         isOpen={openingOpen}
         onClose={() => setOpeningOpen(false)}
         onCreated={() => { void fetchProducts(0, false, search); }}
+      />
+      <CsvImportModal
+        isOpen={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={() => { void fetchProducts(0, false, search); }}
       />
     </div>
   );
