@@ -136,6 +136,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
   const date = input.date || new Date().toISOString();
   const documentType = String(input.document_type || 'TICKET').toUpperCase() === 'FACTURE' ? 'FACTURE' : 'TICKET';
   const resellerEnabled = isModuleEnabledInDb('reseller', db);
+  const containersEnabled = isModuleEnabledInDb('containers', db);
   try {
     ensurePeriodOpen(db, date);
   } catch (err) {
@@ -159,6 +160,9 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
       : uoms.find((row: any) => row.uom === sku.base_uom) || uoms[0];
     if (!uom) throw new CatalogV2SaleError(400, 'UoM de vente introuvable.');
     if (Number(uom.use_for_sale) !== 1) throw new CatalogV2SaleError(400, 'Cette UoM n’est pas vendable.');
+    if (Boolean(item.loan_container) && !containersEnabled) {
+      throw new CatalogV2SaleError(422, 'Les consignes sont désactivées.', 'CONTAINERS_DISABLED');
+    }
     const factor = Number(uom.factor_to_base) || 1;
     const qtyBase = round3(quantity * factor);
     const price = resolvePrice({

@@ -61,6 +61,11 @@ capability. Existing raw materials remain readable and usable by purchasing,
 stock and reports when manufacturing is off; only new raw-material models are
 rejected (`MANUFACTURING_DISABLED`).
 
+Container loans on a sale require the containers capability. Existing container
+types, loans, transactions and print/history remain readable when it is off;
+the POS hides the Consignes entry and the loan checkbox, and the server rejects
+a new `loan_container` line with `CONTAINERS_DISABLED`.
+
 ## Read-only UI for disabled modules
 
 Disabling a `WRITES` module hides its write actions, not its history:

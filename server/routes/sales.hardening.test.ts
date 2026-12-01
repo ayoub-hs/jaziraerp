@@ -96,6 +96,35 @@ describe('Sales hardening (Phase 1)', () => {
     expect(res.body.summary.price_override_delta).toBe(19.998);
   });
 
+  it('rejects a container loan when containers are disabled', async () => {
+    const db = seedFixtures();
+    db.prepare(`
+      INSERT INTO container_types (id, name, capacity_liters, stock_quantity, active, created_at)
+      VALUES ('ct-test', 'Bouteille test', 1, 10, 1, '2026-01-01')
+    `).run();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('enabled_modules', '[]')").run();
+
+    const body = saleBody({
+      customer_id: 'cust-h',
+      items: [{
+        sku_id: 'prod-h',
+        quantity: 1,
+        unit_price: 10,
+        loan_container: true,
+        container_type_id: 'ct-test'
+      }],
+      cash_paid: 10
+    });
+
+    const blocked = await request(app).post('/api/sales').send(body);
+    expect(blocked.status).toBe(422);
+    expect(blocked.body.code).toBe('CONTAINERS_DISABLED');
+
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('enabled_modules', '[\"containers\"]')").run();
+    const allowed = await request(app).post('/api/sales').send(body);
+    expect(allowed.status).toBe(201);
+  });
+
   it('rejects a counter delivery fee when counter delivery is disabled', async () => {
     const db = seedFixtures();
     const body = saleBody({

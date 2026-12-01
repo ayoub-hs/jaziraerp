@@ -650,6 +650,7 @@ export function createSale(
     .get();
   const splitEnabled = String(originModeRow?.value || 'LEGACY').toUpperCase() === 'ENABLED';
   const resellerEnabled = isModuleEnabledInDb('reseller', db);
+  const containersEnabled = isModuleEnabledInDb('containers', db);
   const priorityRow: any = db
     .prepare("SELECT value FROM settings WHERE key = 'comptoir_stock_priority'")
     .get();
@@ -792,6 +793,12 @@ export function createSale(
     const loanContainer = Boolean(item.loan_container);
     if (loanContainer && !customer_id) {
       throw new SaleError(400, { error: 'Loaning a container requires selecting a customer.' });
+    }
+    if (loanContainer && !containersEnabled) {
+      throw new SaleError(422, {
+        error: 'Les consignes sont désactivées. Activez « Consignes & Emballages » dans Activité & fonctionnalités.',
+        code: 'CONTAINERS_DISABLED'
+      });
     }
 
     // Fiscal stock split for this line. The sale line always stores both pools
