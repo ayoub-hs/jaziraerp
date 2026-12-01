@@ -11,6 +11,9 @@ export function precompressedStatic(distPath: string) {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     if (req.path.startsWith('/api')) return next();
+    // The service worker precache stores decoded responses; compressed bodies
+    // replayed with their Content-Encoding header break module imports offline.
+    if (req.get('x-no-precompressed') === '1') return next();
 
     let urlPath: string;
     try {

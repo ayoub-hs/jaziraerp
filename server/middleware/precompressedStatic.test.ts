@@ -31,7 +31,7 @@ function fixture() {
   return { dir, server, port: (server.address() as any).port };
 }
 
-function get(port: number, urlPath: string, encoding?: string): Promise<{
+function get(port: number, urlPath: string, encoding?: string, extraHeaders?: Record<string, string>): Promise<{
   status: number;
   headers: http.IncomingHttpHeaders;
   body: Buffer;
@@ -41,7 +41,10 @@ function get(port: number, urlPath: string, encoding?: string): Promise<{
       host: '127.0.0.1',
       port,
       path: urlPath,
-      headers: encoding ? { 'Accept-Encoding': encoding } : {}
+      headers: {
+        ...(encoding ? { 'Accept-Encoding': encoding } : {}),
+        ...(extraHeaders || {})
+      }
     }, response => {
       const chunks: Buffer[] = [];
       response.on('data', chunk => chunks.push(Buffer.from(chunk)));
@@ -86,6 +89,19 @@ describe('precompressed static assets', () => {
     expect(identity.status).toBe(200);
     expect(identity.headers['content-encoding']).toBeUndefined();
     expect(identity.body.toString()).toBe(original);
+  });
+
+  it('serves the uncompressed file when the service worker asks', async () => {
+    const { dir, server, port } = fixture();
+    cleanup = () => {
+      server.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    };
+
+    const res = await get(port, '/assets/app.js', 'br', { 'X-No-Precompressed': '1' });
+    expect(res.status).toBe(200);
+    expect(res.headers['content-encoding']).toBeUndefined();
+    expect(res.body.toString()).toBe(original);
   });
 
   it('never gives index, manifest or sw.js immutable caching', async () => {

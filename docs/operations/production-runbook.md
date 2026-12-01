@@ -304,7 +304,16 @@ npm run build
 npm run ops:preflight
 sudo systemctl restart jazira-erp
 curl -fsS http://127.0.0.1:3000/api/health
+OFFLINE_BASE_URL=http://127.0.0.1:3000 npm run ops:verify-offline-shell
 ```
+
+`ops:verify-offline-shell` launches a fresh browser, installs the service
+worker, checks the versioned cache contains `index.html`, the entry chunk and
+`PosV2-*.js`, then reloads with the network disabled. Run it after every build:
+a failure means an offline reload would request a chunk the cached shell does
+not have. After deploying new hashed assets, each device must load the app
+online once so the new service worker installs; `https://…/?nosw=1` clears an
+old worker and its caches if a device is stuck.
 
 There is no CI pipeline in the repository yet. Run the full gate manually on
 every release candidate and record the results.
