@@ -4,6 +4,7 @@ import { formatMoney } from '../../utils/formatters.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { syncManager } from '../../services/syncManager.js';
+import { readPosCounter, writePosCounter } from '../../services/posCounter.js';
 import { ZReportPrintModal } from '../shared/ZReportPrintModal.js';
 import type { PosCounter, PosSession } from './posTypes.js';
 
@@ -47,6 +48,7 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
   const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
   const [counter, setCounter] = useState('');
   const [openingCash, setOpeningCash] = useState('0');
+  const [showOpenForm, setShowOpenForm] = useState(false);
   const [countedCash, setCountedCash] = useState('');
   const [closeNotes, setCloseNotes] = useState('');
   const [movementType, setMovementType] = useState<'CASH_IN' | 'CASH_OUT'>('CASH_IN');
@@ -60,8 +62,9 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
-    setCounter(session?.counter_name || counters[0]?.name || 'Comptoir');
+    setCounter(session?.counter_name || readPosCounter() || counters[0]?.name || 'Comptoir');
     setOpeningCash('0');
+    setShowOpenForm(false);
     setCountedCash('');
     setCloseNotes('');
     setMovementAmount('');
@@ -81,13 +84,34 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
     setBusy(true);
     setError(null);
     try {
+      const counterName = counter.trim() || 'Comptoir';
+      // A counter already open belongs to that drawer: join it instead of
+      // creating a second session or failing. This is also how a device
+      // switches back to its own counter without closing the other drawer.
+      const activeRes = await fetch(
+        `/api/register/current?counter_name=${encodeURIComponent(counterName)}`
+      ).catch(() => null);
+      if (activeRes?.ok) {
+        const payload = await activeRes.json().catch(() => null);
+        const existing = payload?.active_session || null;
+        if (existing?.id) {
+          writePosCounter(counterName);
+          setShowOpenForm(false);
+          onSessionChanged(existing);
+          setNotice(`Session ${existing.session_number} reprise sur « ${counterName} ».`);
+          await onRefresh();
+          return;
+        }
+      }
       const res = await fetch('/api/register/open', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ counter_name: counter.trim() || 'Comptoir', opening_cash: Number(openingCash) || 0 })
+        body: JSON.stringify({ counter_name: counterName, opening_cash: Number(openingCash) || 0 })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Impossible d’ouvrir la session.');
+      writePosCounter(counterName);
+      setShowOpenForm(false);
       onSessionChanged(data);
       setNotice(`Session ${data.session_number} ouverte.`);
       await onRefresh();
@@ -214,6 +238,63 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
     setZReportOpen(true);
   };
 
+  const startAnotherCounter = () => {
+    const current = session?.counter_name;
+    const suggestion = counters.find(row => row.name !== current)?.name || '';
+    setCounter(suggestion);
+    setOpeningCash('0');
+    setError(null);
+    setNotice(null);
+    setShowOpenForm(true);
+  };
+
+  const openForm = (
+    <section className="space-y-3">
+      {session && (
+        <p className="rounded-xl bg-surface-container-low border border-surface-container-highest/60 p-3 text-[11px] text-on-surface-variant">
+          La session {session.session_number} reste ouverte sur « {session.counter_name} ».
+          La nouvelle caisse sera liée à cet appareil.
+        </p>
+      )}
+      <label className="block space-y-1">
+        <span className="text-xs font-bold text-on-surface-variant">Comptoir</span>
+        <input
+          aria-label="Comptoir"
+          list="pos-counter-list"
+          value={counter}
+          onChange={event => setCounter(event.target.value)}
+          placeholder="Nom du comptoir"
+          autoFocus
+          className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60"
+        />
+        <datalist id="pos-counter-list">
+          {counters.map(row => <option key={row.id} value={row.name} />)}
+        </datalist>
+      </label>
+      <label className="block space-y-1">
+        <span className="text-xs font-bold text-on-surface-variant">Fond de caisse (DT)</span>
+        <input
+          aria-label="Fond de caisse"
+          value={openingCash}
+          onChange={event => setOpeningCash(event.target.value)}
+          inputMode="decimal"
+          className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 font-mono text-right"
+        />
+      </label>
+      <p className="text-[11px] text-on-surface-variant">
+        Si ce comptoir a déjà une caisse ouverte, cet appareil la rejoint.
+      </p>
+      <button type="button" onClick={() => void openSession()} disabled={busy} className="w-full min-h-[48px] rounded-xl bg-primary-container text-on-primary-container font-black disabled:opacity-50">
+        {busy ? 'Ouverture…' : 'Ouvrir la caisse'}
+      </button>
+      {session && (
+        <button type="button" onClick={() => setShowOpenForm(false)} disabled={busy} className="w-full min-h-[44px] rounded-xl bg-surface-container-high font-bold text-xs disabled:opacity-50">
+          Annuler
+        </button>
+      )}
+    </section>
+  );
+
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="presentation">
       <div
@@ -237,43 +318,24 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
           {error && <div role="alert" className="rounded-xl bg-error/10 border border-error/20 px-3 py-2 text-xs font-bold text-error flex items-center gap-2"><AlertCircle className="w-4 h-4" /> {error}</div>}
           {notice && <div className="rounded-xl bg-primary/10 border border-primary/20 px-3 py-2 text-xs font-bold text-primary flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {notice}</div>}
 
-          {!session && !closeResult && (
-            <section className="space-y-3">
-              <label className="block space-y-1">
-                <span className="text-xs font-bold text-on-surface-variant">Comptoir</span>
-                <input
-                  aria-label="Comptoir"
-                  list="pos-counter-list"
-                  value={counter}
-                  onChange={event => setCounter(event.target.value)}
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60"
-                />
-                <datalist id="pos-counter-list">
-                  {counters.map(row => <option key={row.id} value={row.name} />)}
-                </datalist>
-              </label>
-              <label className="block space-y-1">
-                <span className="text-xs font-bold text-on-surface-variant">Fond de caisse (DT)</span>
-                <input
-                  aria-label="Fond de caisse"
-                  value={openingCash}
-                  onChange={event => setOpeningCash(event.target.value)}
-                  inputMode="decimal"
-                  className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 font-mono text-right"
-                />
-              </label>
-              <button type="button" onClick={() => void openSession()} disabled={busy} className="w-full min-h-[48px] rounded-xl bg-primary-container text-on-primary-container font-black disabled:opacity-50">
-                {busy ? 'Ouverture…' : 'Ouvrir la caisse'}
-              </button>
-            </section>
-          )}
+          {(!session || showOpenForm) && !closeResult && openForm}
 
-          {session && !closeResult && (
+          {session && !showOpenForm && !closeResult && (
             <>
               <section className="rounded-xl bg-surface-container-low border border-surface-container-highest/60 p-3 space-y-1">
                 <div className="flex justify-between"><span className="text-on-surface-variant">Ouverte le</span><span className="font-mono text-xs">{new Date(session.opened_at).toLocaleString('fr-FR')}</span></div>
                 <div className="flex justify-between"><span className="text-on-surface-variant">Fond de caisse</span><span className="font-mono">{formatMoney(session.opening_cash)}</span></div>
                 <div className="flex justify-between"><span className="text-on-surface-variant">Caissier</span><span>{session.cashier_name || '—'}</span></div>
+              </section>
+
+              <section className="rounded-xl bg-surface-container-low border border-surface-container-highest/60 p-3 space-y-2">
+                <h3 className="font-bold text-xs uppercase tracking-wider text-on-surface-variant">Ce poste</h3>
+                <p className="text-[11px] text-on-surface-variant">
+                  Chaque appareil garde sa propre caisse. Pour un comptage séparé sur cet appareil, ouvrez une caisse avec un autre nom de comptoir.
+                </p>
+                <button type="button" onClick={startAnotherCounter} className="w-full min-h-[44px] rounded-xl bg-surface-container-high font-bold text-xs">
+                  Ouvrir une autre caisse sur ce poste
+                </button>
               </section>
 
               <section className="rounded-xl bg-surface-container-low border border-surface-container-highest/60 p-3 space-y-2">

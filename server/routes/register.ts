@@ -206,7 +206,8 @@ registerRouter.post('/open', (req: Request, res: Response) => {
 
   if (existing) {
     res.status(400).json({
-      error: `Counter "${counter_name}" already has an open session (ID: ${existing.id}). Close it first.`
+      error: `Le comptoir « ${counter_name} » a déjà une caisse ouverte. Nommez ce poste autrement (par ex. Téléphone) ou rejoignez cette caisse.`,
+      code: 'COUNTER_ALREADY_OPEN'
     });
     return;
   }
@@ -250,7 +251,8 @@ registerRouter.post('/open', (req: Request, res: Response) => {
       `).get(counter_name, id);
       if (clash) {
         res.status(400).json({
-          error: `Counter "${counter_name}" already has an open session (ID: ${clash.id}). Close it first.`
+          error: `Le comptoir « ${counter_name} » a déjà une caisse ouverte. Nommez ce poste autrement (par ex. Téléphone) ou rejoignez cette caisse.`,
+          code: 'COUNTER_ALREADY_OPEN'
         });
         return;
       }

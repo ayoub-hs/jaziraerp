@@ -331,6 +331,20 @@ describe('Persistent Register / Counter Management API', () => {
     expect(allNames).toContain('Drive Thru');
   });
 
+  it('refuses a second session on the same counter with a French error code', async () => {
+    const first = await request(app)
+      .post('/api/register/open')
+      .send({ counter_name: 'Counter Phone', opening_cash: 0 });
+    expect(first.status).toBe(201);
+
+    const second = await request(app)
+      .post('/api/register/open')
+      .send({ counter_name: 'Counter Phone', opening_cash: 0 });
+    expect(second.status).toBe(400);
+    expect(second.body.code).toBe('COUNTER_ALREADY_OPEN');
+    expect(second.body.error).toContain('déjà une caisse ouverte');
+  });
+
   it('closes register session, returning movements and cash audit breakdown for thermal Z-report slip', async () => {
     // 1. Open session
     const openRes = await request(app)

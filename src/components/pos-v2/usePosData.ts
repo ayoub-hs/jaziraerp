@@ -26,6 +26,7 @@ import {
   takePosBootstrapPrefetch,
   writeCatalogEtag
 } from '../../services/posPrefetch.js';
+import { readPosCounter, writePosCounter } from '../../services/posCounter.js';
 
 export type { PosSession, PosCounter } from './posTypes.js';
 
@@ -81,6 +82,18 @@ function normalizeSession(raw: any): PosSession | null {
     opening_cash: Number(raw.opening_cash) || 0,
     cashier_name: raw.cashier_name ?? null
   };
+}
+
+/**
+ * The session this device may adopt. A device already bound to a counter only
+ * accepts that counter's session; the open-session fallback is reserved for a
+ * fresh browser that has not chosen a counter yet (upgrade path).
+ */
+function resolveActiveSession(snapshot: PosSnapshotPayload): PosSession | null {
+  const own = normalizeSession(snapshot.activeSessionRaw);
+  if (own) return own;
+  if (readPosCounter()) return null;
+  return normalizeSession(snapshot.openSessions[0]);
 }
 
 function parseSettings(raw: any): PosSettings {
@@ -195,7 +208,15 @@ async function fetchPosSnapshot(options: { force?: boolean } = {}): Promise<PosS
   }
   const [catalogRes, activeRes, pullRes, taxRes, containersRes, settingsRes, countersRes] = await Promise.all([
     skipFallback ? Promise.resolve(null) : fetch('/api/catalog-v2/bootstrap').catch(() => null),
-    fetch('/api/register/active').catch(() => null),
+    (() => {
+      const counterName = readPosCounter();
+      // A device with a counter asks only for that counter. /current answers
+      // 200 with `active_session: null`, so an empty counter is not a 404.
+      const url = counterName
+        ? `/api/register/current?counter_name=${encodeURIComponent(counterName)}`
+        : '/api/register/active';
+      return fetch(url).catch(() => null);
+    })(),
     skipFallback ? Promise.resolve(null) : fetch('/api/sync/pull').catch(() => null),
     fetch('/api/tax/catalog').catch(() => null),
     skipFallback ? Promise.resolve(null) : fetch('/api/containers').catch(() => null),
@@ -216,7 +237,8 @@ async function fetchPosSnapshot(options: { force?: boolean } = {}): Promise<PosS
   const counterRows = countersRes?.ok ? await countersRes.json() : null;
   const shared = {
     activeSessionRaw: active?.active_session || active || null,
-    activeOk: Boolean(activeRes?.ok),
+    // A 404 is a valid "no session on this counter", not a failed read.
+    activeOk: Boolean(activeRes && (activeRes.ok || activeRes.status === 404)),
     taxCatalog: serverTax && Array.isArray(serverTax.profiles)
       ? {
           default_sale_tax_profile_id: serverTax.default_sale_tax_profile_id ?? null,
@@ -394,6 +416,15 @@ export function usePosData(): PosDataState {
   const setSession = useCallback((next: PosSession | null) => {
     setSessionState(next);
     cacheSession(next);
+    if (next?.counter_name) writePosCounter(next.counter_name);
+  }, []);
+
+  // A session cached before this device stored a counter still binds it.
+  useEffect(() => {
+    const cachedCounter = session?.counter_name;
+    if (cachedCounter && !readPosCounter()) writePosCounter(cachedCounter);
+    // Mount only; later sessions go through setSession.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const applyCompletedSale = useCallback(async (sale: any, clientRequestId?: string) => {
@@ -553,9 +584,7 @@ export function usePosData(): PosDataState {
           if (cachedTax) setOfflineReady(true);
         }
         if (!options.keepSession) {
-          const activeSession = normalizeSession(snapshot.activeSessionRaw)
-            || normalizeSession(snapshot.openSessions[0])
-            || null;
+          const activeSession = resolveActiveSession(snapshot);
           if (activeSession) setSession(activeSession);
           else if (snapshot.activeOk) setSession(null);
         }
@@ -582,7 +611,7 @@ export function usePosData(): PosDataState {
           if (cachedTax) setOfflineReady(true);
         }
         if (!options.keepSession) {
-          const activeSession = normalizeSession(snapshot.activeSessionRaw) || null;
+          const activeSession = resolveActiveSession(snapshot);
           if (activeSession) setSession(activeSession);
           else if (snapshot.activeOk) setSession(null);
         }
