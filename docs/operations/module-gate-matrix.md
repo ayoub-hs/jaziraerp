@@ -66,6 +66,24 @@ types, loans, transactions and print/history remain readable when it is off;
 the POS hides the Consignes entry and the loan checkbox, and the server rejects
 a new `loan_container` line with `CONTAINERS_DISABLED`.
 
+## Capability API
+
+The UI reads capabilities from the server, not from a local guess:
+
+- `GET /api/capabilities` — resolved snapshot for the current session plus the
+  definition labels. Requires a session.
+- `GET /api/capabilities/usage` — record counts before disabling a capability.
+  ADMIN only.
+- `GET /api/capabilities/health` — configuration checks (`ok`, `warn`,
+  `blocking`) for identity, sale tax profile, payments, printer, cashier and
+  backup. ADMIN only.
+
+The resolver maps legacy module ids to the capabilities used by the API/POS
+(`manufacturing`, `containers`, `reseller`, `instruments`, `finance`,
+`tej_withholding`, `online_ordering`, `services.copy_tiers`) and reads
+`pos_delivery_enabled` / `pos_price_approval_enabled` for the POS feature
+snapshot.
+
 ## Read-only UI for disabled modules
 
 Disabling a `WRITES` module hides its write actions, not its history:

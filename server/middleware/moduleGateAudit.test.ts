@@ -53,7 +53,8 @@ const CORE_API_MOUNTS = new Set([
   '/api/purchase-returns',
   '/api/exports',
   '/api/fiscal',
-  '/api/fiscal-invoices'
+  '/api/fiscal-invoices',
+  '/api/capabilities'
 ]);
 
 function modulePaths(): Map<string, ERPModule> {
