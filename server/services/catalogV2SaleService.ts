@@ -137,6 +137,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
   const documentType = String(input.document_type || 'TICKET').toUpperCase() === 'FACTURE' ? 'FACTURE' : 'TICKET';
   const resellerEnabled = isModuleEnabledInDb('reseller', db);
   const containersEnabled = isModuleEnabledInDb('containers', db);
+  const instrumentsEnabled = isModuleEnabledInDb('commercial_paper', db);
   try {
     ensurePeriodOpen(db, date);
   } catch (err) {
@@ -236,6 +237,13 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
   const check = round3(Number(input.check_paid) || 0);
   const traite = round3(Number(input.traite_paid) || 0);
   const transfer = round3(Number(input.transfer_paid) || 0);
+  if (!instrumentsEnabled && (check + traite + transfer) > 0) {
+    throw new CatalogV2SaleError(
+      422,
+      'Les chèques, traites et virements sont désactivés.',
+      'INSTRUMENTS_DISABLED'
+    );
+  }
   const credit = round3(Number(input.credit_amount) || 0);
   const receivable = round3(check + traite + credit);
   if ([cash, card, wallet, check, traite, transfer, credit].some(value => value < 0)) {

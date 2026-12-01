@@ -215,10 +215,10 @@ export const MODULE_DEFINITIONS: Readonly<Record<ERPModule, ModuleDefinition>> =
     surfaces: [
       {
         id: 'commercial_paper.sale-tender',
-        title: 'Paiement chèque / traite à la caisse',
+        title: 'Paiement chèque / traite / virement',
         location: 'Caisse → Encaissement',
-        whenDisabled: 'PRESERVE',
-        note: 'Le mode de paiement fait partie de la vente ; le portefeuille reste consultable et le tender reste accepté.'
+        whenDisabled: 'HIDE',
+        note: 'Les nouveaux instruments sont refusés ; le portefeuille historique reste consultable.'
       }
     ],
     history: {

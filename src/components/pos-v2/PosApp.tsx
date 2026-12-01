@@ -102,6 +102,7 @@ export const PosApp: React.FC = () => {
   const [enabledModules] = useEnabledModules();
   const resellerEnabled = enabledModules.includes('reseller');
   const containersEnabled = enabledModules.includes('containers');
+  const instrumentsEnabled = enabledModules.includes('commercial_paper');
   const servicePricingEnabled = enabledModules.includes('bookshop');
   useEffect(() => {
     if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
@@ -1140,7 +1141,9 @@ export const PosApp: React.FC = () => {
         cartCount={cart.length}
         customer={selectedCustomer}
         session={session}
-        enabledMethods={data.settings.enabledPaymentMethods}
+        enabledMethods={data.settings.enabledPaymentMethods.filter(method =>
+          instrumentsEnabled || !['CHECK', 'TRAITE', 'TRANSFER'].includes(method)
+        )}
         onOpenSession={() => { setCheckoutOpen(false); setRegisterOpen(true); }}
         onComplete={runCheckout}
       />

@@ -14,6 +14,7 @@ import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodSer
 import { createPurchaseReturn, PurchaseReturnError } from '../services/purchaseReturnService.js';
 import { applySupplierCredit, SupplierCreditError } from '../services/supplierCreditService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 import { getShopSettingsFromDb } from './settings.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 import { recordStockMove } from '../services/stockLedgerService.js';
@@ -418,6 +419,14 @@ const handleSupplierPayment = (req: Request, res: Response) => {
     // If payment method is CHEQUE or TRAITE, the issued instrument is written
     // by allocateSupplierPayment inside the same transaction (direction ISSUED).
     const methodUpper = String(payment_method || '').toUpperCase();
+    if ((methodUpper.includes('CHEQUE') || methodUpper.includes('TRAITE') || methodUpper.includes('VIREMENT'))
+      && !isModuleEnabledInDb('commercial_paper')) {
+      res.status(422).json({
+        error: 'Les chèques, traites et virements sont désactivés.',
+        code: 'INSTRUMENTS_DISABLED'
+      });
+      return;
+    }
     const paper = (methodUpper.includes('CHEQUE') || methodUpper.includes('TRAITE'))
       ? {
           type: (methodUpper.includes('TRAITE') ? 'TRAITE' : 'CHEQUE') as 'CHEQUE' | 'TRAITE',
@@ -1179,6 +1188,13 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
   }
 
   const totalPaid = round3(cashPaid + checkPaid + traitePaid + transferPaid);
+  if ((checkPaid + traitePaid + transferPaid) > 0 && !isModuleEnabledInDb('commercial_paper')) {
+    res.status(422).json({
+      error: 'Les chèques, traites et virements sont désactivés.',
+      code: 'INSTRUMENTS_DISABLED'
+    });
+    return;
+  }
   if (totalPaid > round3(totalAmount)) {
     res.status(400).json({
       error: `Montant total payé (${totalPaid.toFixed(3)} DT) dépasse le total de l'achat (${round3(totalAmount).toFixed(3)} DT).`

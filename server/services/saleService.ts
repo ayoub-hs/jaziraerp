@@ -651,6 +651,7 @@ export function createSale(
   const splitEnabled = String(originModeRow?.value || 'LEGACY').toUpperCase() === 'ENABLED';
   const resellerEnabled = isModuleEnabledInDb('reseller', db);
   const containersEnabled = isModuleEnabledInDb('containers', db);
+  const instrumentsEnabled = isModuleEnabledInDb('commercial_paper', db);
   const priorityRow: any = db
     .prepare("SELECT value FROM settings WHERE key = 'comptoir_stock_priority'")
     .get();
@@ -1054,6 +1055,13 @@ export function createSale(
     WALLET: walletAmount,
     CREDIT: creditAmount
   });
+  if (!instrumentsEnabled && (checkAmount + traiteAmount + transferAmount) > 0) {
+    throw new SaleError(422, {
+      error: 'Les chèques, traites et virements sont désactivés. Activez « Chèques, traites et virements » dans Activité & fonctionnalités.',
+      code: 'INSTRUMENTS_DISABLED'
+    });
+  }
+
   if (disabledTender) {
     if (syncMode && options.allowOfflinePolicy) {
       writeAudit(

@@ -21,6 +21,7 @@ import { TUNISIAN_BANKS } from '../shared/TraitePrintModal.js';
 import { computeLineTax } from '../../../shared/tax.js';
 import { roundMoney } from '../../utils/formatters.js';
 import { useModuleSurface } from '../../hooks/useModuleSurface.js';
+import { useEnabledModules } from '../../hooks/useEnabledModules.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { SkuSearchSelect } from './SkuSearchSelect.js';
 
@@ -96,6 +97,8 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   const [rsError, setRsError] = useState<string | null>(null);
   const [generatingRs, setGeneratingRs] = useState(false);
   const { active: tejEnabled } = useModuleSurface('tej_withholding.purchase-certificate');
+  const [enabledModules] = useEnabledModules();
+  const instrumentsEnabled = enabledModules.includes('commercial_paper');
 
   useBackButton(() => {
     onClose();
@@ -846,42 +849,46 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                 <Banknote className="w-4 h-4" />
                 <span>Espèces</span>
               </button>
-              <button
-                type="button"
-                onClick={() => handleSelectPaymentMethod('CHEQUE')}
-                className={`py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
-                  paymentMethod === 'CHEQUE'
-                    ? 'bg-primary text-on-primary border-primary shadow-[0_0_12px_rgba(78,222,163,0.3)]'
-                    : 'bg-surface-container hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
-                }`}
-              >
-                <Landmark className="w-4 h-4" />
-                <span>Chèque</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectPaymentMethod('TRAITE')}
-                className={`py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
-                  paymentMethod === 'TRAITE'
-                    ? 'bg-primary text-on-primary border-primary shadow-[0_0_12px_rgba(78,222,163,0.3)]'
-                    : 'bg-surface-container hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
-                }`}
-              >
-                <FileCheck2 className="w-4 h-4" />
-                <span>Traite</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectPaymentMethod('VIREMENT')}
-                className={`py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
-                  paymentMethod === 'VIREMENT'
-                    ? 'bg-primary text-on-primary border-primary shadow-[0_0_12px_rgba(78,222,163,0.3)]'
-                    : 'bg-surface-container hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
-                }`}
-              >
-                <ArrowRightLeft className="w-4 h-4" />
-                <span>Virement</span>
-              </button>
+              {instrumentsEnabled && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPaymentMethod('CHEQUE')}
+                    className={`py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
+                      paymentMethod === 'CHEQUE'
+                        ? 'bg-primary text-on-primary border-primary shadow-[0_0_12px_rgba(78,222,163,0.3)]'
+                        : 'bg-surface-container hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                    }`}
+                  >
+                    <Landmark className="w-4 h-4" />
+                    <span>Chèque</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPaymentMethod('TRAITE')}
+                    className={`py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
+                      paymentMethod === 'TRAITE'
+                        ? 'bg-primary text-on-primary border-primary shadow-[0_0_12px_rgba(78,222,163,0.3)]'
+                        : 'bg-surface-container hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                    }`}
+                  >
+                    <FileCheck2 className="w-4 h-4" />
+                    <span>Traite</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectPaymentMethod('VIREMENT')}
+                    className={`py-2 px-2 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-1 transition-all border ${
+                      paymentMethod === 'VIREMENT'
+                        ? 'bg-primary text-on-primary border-primary shadow-[0_0_12px_rgba(78,222,163,0.3)]'
+                        : 'bg-surface-container hover:bg-surface-container-highest text-on-surface-variant hover:text-on-surface border-surface-container-highest/60'
+                    }`}
+                  >
+                    <ArrowRightLeft className="w-4 h-4" />
+                    <span>Virement</span>
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => handleSelectPaymentMethod('CREDIT')}
@@ -909,7 +916,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             </div>
 
             {/* Check Details Section */}
-            {(paymentMethod === 'CHEQUE' || paymentMethod === 'SPLIT') && (
+            {instrumentsEnabled && (paymentMethod === 'CHEQUE' || paymentMethod === 'SPLIT') && (
               <div className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
@@ -978,7 +985,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             )}
 
             {/* Traite Details Section */}
-            {(paymentMethod === 'TRAITE' || paymentMethod === 'SPLIT') && (
+            {instrumentsEnabled && (paymentMethod === 'TRAITE' || paymentMethod === 'SPLIT') && (
               <div className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
@@ -1047,7 +1054,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
             )}
 
             {/* Virement Details Section */}
-            {(paymentMethod === 'VIREMENT' || paymentMethod === 'SPLIT') && (
+            {instrumentsEnabled && (paymentMethod === 'VIREMENT' || paymentMethod === 'SPLIT') && (
               <div className="bg-surface-container p-3 rounded-xl border border-surface-container-highest/60 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">

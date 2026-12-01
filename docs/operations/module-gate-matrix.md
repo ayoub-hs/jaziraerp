@@ -47,7 +47,7 @@ Declared in `MODULE_DEFINITIONS[].surfaces` and checked with
 | `bookshop.pos-services` | `bookshop` | POS → Services | hidden |
 | `reseller.customer-enrollment` | `reseller` | Clients → Nouveau client | hidden |
 | `reseller.existing-pricing` | `reseller` | POS | preserved (existing records and stored discount; new sales use wholesale when off) |
-| `commercial_paper.sale-tender` | `commercial_paper` | POS → checkout | preserved (the cheque/traite tender is part of the sale) |
+| `commercial_paper.sale-tender` | `commercial_paper` | POS → checkout | hidden; new cheque/traite/virement rejected, historical paper stays readable |
 | `tej_withholding.purchase-certificate` | `tej_withholding` | Purchases → detail/create | hidden |
 | `online_ordering.delivery-zones` | `online_ordering` | Settings → Livraison | read-only prompt to enable the module |
 
@@ -105,8 +105,8 @@ optional module:
 
 | Core path | Optional table it may write | Why it stays core |
 |---|---|---|
-| Sales / sync cheque or traite tender | `commercial_paper` | The payment tender is part of the sale, not portfolio management. |
-| Purchases / supplier debt payments | `commercial_paper` | The issued instrument is part of the supplier payment. |
+| Sales / sync cheque or traite tender | `commercial_paper` | When instruments is enabled, the payment tender is part of the sale; when off, new instruments are rejected. |
+| Purchases / supplier debt payments | `commercial_paper` | When instruments is enabled, the issued instrument is part of the supplier payment; when off, new instruments are rejected. |
 | Purchases / purchase returns / inventory adjustments | raw-material SKU stock and price history | Inventory and supplier documents are core legal/data paths. |
 | Product family / packaging / container links | `boms`, `bom_lines`, `product_packaging_items`, `container_types` | Product identity and packaging remain readable when manufacturing is off. |
 | Sales / sync / order conversion container loans | `container_transactions`, `customer_container_loans` | The movement happened as part of a core sale/delivery. |

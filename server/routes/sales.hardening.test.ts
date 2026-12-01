@@ -96,6 +96,31 @@ describe('Sales hardening (Phase 1)', () => {
     expect(res.body.summary.price_override_delta).toBe(19.998);
   });
 
+  it('rejects a cheque tender when instruments are disabled', async () => {
+    const db = seedFixtures();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('enabled_modules', '[]')").run();
+
+    const blocked = await request(app).post('/api/sales').send(saleBody({
+      customer_id: 'cust-h',
+      cash_paid: 0,
+      check_paid: 10,
+      check_number: 'CHQ-INSTRUMENTS-OFF',
+      check_bank: 'BIAT'
+    }));
+    expect(blocked.status).toBe(422);
+    expect(blocked.body.code).toBe('INSTRUMENTS_DISABLED');
+
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('enabled_modules', '[\"commercial_paper\"]')").run();
+    const allowed = await request(app).post('/api/sales').send(saleBody({
+      customer_id: 'cust-h',
+      cash_paid: 0,
+      check_paid: 10,
+      check_number: 'CHQ-INSTRUMENTS-ON',
+      check_bank: 'BIAT'
+    }));
+    expect(allowed.status).toBe(201);
+  });
+
   it('rejects a container loan when containers are disabled', async () => {
     const db = seedFixtures();
     db.prepare(`
