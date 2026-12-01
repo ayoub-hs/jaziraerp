@@ -4,9 +4,9 @@ Branch: `inventory-v2`
 Baseline: `pre-inventory-v2`  
 Strategy: true B (big-bang schema replacement; no legacy facades)
 
-> **Current state — 2026-11-30:** code HEAD `d83d54f` (container-delete fix),
+> **Current state — 2026-12-01:** code HEAD `385bdd8` (reseller capability),
 > followed by the ADR/status documentation commits. The full suite is
-> **244 files / 1,587 tests**, E2E **61/61**, invariants 20×300, and the build
+> **245 files / 1,597 tests**, E2E **61/61**, invariants 20×300, and the build
 > writes 78 precompressed siblings. The “Still missing vs v1” list in the
 > 2026-11-26 audit section below is that audit snapshot and is superseded:
 > tenders, pack/UoM sales, refunds, register close/blind count, cash
