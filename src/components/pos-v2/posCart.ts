@@ -60,6 +60,7 @@ export function createCartLine(
     idPrefix?: string;
     stockOrigin?: 'AUTO' | 'INVOICE' | 'NO_INVOICE';
     resellerEnabled?: boolean;
+    containersEnabled?: boolean;
   } = {}
 ): SkuCartLine {
   const quantity = Math.max(0, Number(options.quantity ?? 1) || 0);
@@ -75,7 +76,12 @@ export function createCartLine(
     price_source: priced.source,
     discount_amount: 0,
     overridden: false,
-    loan_container: Boolean(options.loanContainer && customer && sku.container_type_id),
+    loan_container: Boolean(
+      options.containersEnabled !== false
+      && options.loanContainer
+      && customer
+      && sku.container_type_id
+    ),
     container_type_id: sku.container_type_id || null,
     stock_origin: options.stockOrigin || 'AUTO'
   };
@@ -89,6 +95,7 @@ export function addSkuToCart(
   options: {
     stockOrigin?: 'AUTO' | 'INVOICE' | 'NO_INVOICE';
     resellerEnabled?: boolean;
+    containersEnabled?: boolean;
   } = {}
 ): SkuCartLine[] {
   const existing = cart.find(line =>
@@ -107,7 +114,8 @@ export function addSkuToCart(
   return [...cart, createCartLine(sku, uom, customer, {
     loanContainer: Boolean(customer),
     stockOrigin: options.stockOrigin,
-    resellerEnabled: options.resellerEnabled
+    resellerEnabled: options.resellerEnabled,
+    containersEnabled: options.containersEnabled
   })];
 }
 

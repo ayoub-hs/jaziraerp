@@ -39,6 +39,79 @@ interface BackofficeNavProps {
   onOpenSupport: () => void;
 }
 
+interface NavItem {
+  tab: BackofficeTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+interface NavGroup {
+  label: string;
+  items: readonly NavItem[];
+}
+
+/**
+ * Navigation is grouped by the employee's job, not by backend module. The tab
+ * registry still decides whether a tab is available/read-only; this array only
+ * decides where it appears and what it is called.
+ */
+const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    label: 'Pilotage',
+    items: [
+      { tab: 'DASHBOARD', label: 'Tableau de bord', icon: TrendingUp }
+    ]
+  },
+  {
+    label: 'Caisse',
+    items: [
+      { tab: 'SALES', label: 'Ventes', icon: Receipt },
+      { tab: 'ORDERS', label: 'Commandes', icon: ShoppingBag },
+      { tab: 'SESSIONS', label: 'Clôtures de caisse', icon: History }
+    ]
+  },
+  {
+    label: 'Catalogue & stock',
+    items: [
+      { tab: 'CATALOG', label: 'Catalogue & articles', icon: Package },
+      { tab: 'MATERIALS', label: 'Matières premières', icon: FlaskConical },
+      { tab: 'PRODUCTION', label: 'Production', icon: Layers },
+      { tab: 'CONTAINERS', label: 'Consignes', icon: Box }
+    ]
+  },
+  {
+    label: 'Partenaires',
+    items: [
+      { tab: 'CUSTOMERS', label: 'Clients & créances', icon: Users },
+      { tab: 'SUPPLIERS', label: 'Fournisseurs & achats', icon: Truck }
+    ]
+  },
+  {
+    label: 'Finance',
+    items: [
+      { tab: 'COMMERCIAL_PAPER', label: 'Chèques & traites', icon: Landmark },
+      { tab: 'ACCOUNTING', label: 'Comptabilité', icon: TrendingUp },
+      { tab: 'REPORTS', label: 'Rapports', icon: BarChart3 }
+    ]
+  },
+  {
+    label: 'Conformité',
+    items: [
+      { tab: 'WITHHOLDING', label: 'Retenues & TEJ', icon: Receipt }
+    ]
+  },
+  {
+    label: 'Administration',
+    items: [
+      { tab: 'CASHIERS', label: 'Caissiers', icon: UserCheck },
+      { tab: 'SECURITY', label: 'Sécurité & journal', icon: ShieldAlert },
+      { tab: 'BACKUPS', label: 'Sauvegardes', icon: Database },
+      { tab: 'SETTINGS', label: 'Paramètres', icon: Settings },
+      { tab: 'ARCHIVES', label: 'Historique', icon: Archive }
+    ]
+  }
+];
+
 export const BackofficeNav: React.FC<BackofficeNavProps> = ({
   shopName,
   brandInitial,
@@ -68,188 +141,50 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
         : 'text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
     }`;
 
+  const groups = NAV_GROUPS
+    .map(group => ({ ...group, items: group.items.filter(item => canAccess(item.tab)) }))
+    .filter(group => group.items.length > 0);
+
   return (
-      <aside className="w-full md:w-60 bg-surface-container-low text-on-surface flex md:flex-col shrink-0 overflow-x-auto border-r border-surface-container-high/80">
-        <div className="p-3.5 border-b border-surface-container-high/60 hidden md:flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary-container font-black text-sm shadow-[0_0_15px_rgba(16,185,129,0.3)]">
-            {brandInitial}
-          </div>
-          <div className="flex flex-col">
-            <span className="font-headline font-bold text-sm text-on-surface leading-tight">{shopName}</span>
-            <span className="text-[10px] font-bold text-primary uppercase tracking-widest">Back-Office ERP</span>
-          </div>
+    <aside className="w-full md:w-60 bg-surface-container-low text-on-surface flex md:flex-col shrink-0 overflow-x-auto border-r border-surface-container-high/80">
+      <div className="p-3.5 border-b border-surface-container-high/60 hidden md:flex items-center gap-2.5">
+        <div className="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary-container font-black text-sm shadow-[0_0_15px_rgba(16,185,129,0.3)]">
+          {brandInitial}
         </div>
-        <nav className="flex md:flex-col p-2 gap-1 text-xs font-semibold">
-          {canAccess('DASHBOARD') && (
-            <button
-              onClick={() => onSelectTab('DASHBOARD')}
-              className={getNavTabClass('DASHBOARD')}
-            >
-              <TrendingUp className="w-4 h-4" />
-              <span>Tableau de bord</span>
-            </button>
-          )}
-          <button
-            onClick={() => onSelectTab('SALES')}
-            className={getNavTabClass('SALES')}
-          >
-            <Receipt className="w-4 h-4" />
-            <span>Ventes</span>
-          </button>
-          {canAccess('ORDERS') && (
-            <button
-              onClick={() => onSelectTab('ORDERS')}
-              className={getNavTabClass('ORDERS')}
-            >
-              <ShoppingBag className="w-4 h-4" />
-              <span>Commandes</span>
-            </button>
-          )}
-          <button
-            onClick={() => onSelectTab('CATALOG')}
-            className={getNavTabClass('CATALOG')}
-          >
-            <Package className="w-4 h-4" />
-            <span>Catalogue & Articles</span>
-          </button>
-          {canAccess('MATERIALS') && (
-            <>
-              <button
-                onClick={() => onSelectTab('MATERIALS')}
-                className={getNavTabClass('MATERIALS')}
-              >
-                <FlaskConical className="w-4 h-4" />
-                <span>Matières Premières</span>
-              </button>
-              <button
-                onClick={() => onSelectTab('PRODUCTION')}
-                className={getNavTabClass('PRODUCTION')}
-              >
-                <Layers className="w-4 h-4" />
-                <span>Production</span>
-              </button>
-            </>
-          )}
-          <button
-            onClick={() => onSelectTab('CUSTOMERS')}
-            className={getNavTabClass('CUSTOMERS')}
-          >
-            <Users className="w-4 h-4" />
-            <span>Clients & Créances</span>
-          </button>
-          {canAccess('SUPPLIERS') && (
-            <button
-              onClick={() => onSelectTab('SUPPLIERS')}
-              className={getNavTabClass('SUPPLIERS')}
-            >
-              <Truck className="w-4 h-4" />
-              <span>Fournisseurs & Achats</span>
-            </button>
-          )}
-          {canAccess('CONTAINERS') && (
-            <button
-              onClick={() => onSelectTab('CONTAINERS')}
-              className={getNavTabClass('CONTAINERS')}
-            >
-              <Box className="w-4 h-4" />
-              <span>Consignes</span>
-            </button>
-          )}
-          {canAccess('COMMERCIAL_PAPER') && (
-            <button
-              onClick={() => onSelectTab('COMMERCIAL_PAPER')}
-              className={getNavTabClass('COMMERCIAL_PAPER')}
-            >
-              <Landmark className="w-4 h-4" />
-              <span>Effets (Chèques/Traites)</span>
-            </button>
-          )}
-          {canAccess('WITHHOLDING') && (
-            <button
-              onClick={() => onSelectTab('WITHHOLDING')}
-              className={getNavTabClass('WITHHOLDING')}
-            >
-              <Receipt className="w-4 h-4" />
-              <span>TEJ & Retenues</span>
-            </button>
-          )}
-          {canAccess('CASHIERS') && (
-            <button
-              onClick={() => onSelectTab('CASHIERS')}
-              className={getNavTabClass('CASHIERS')}
-            >
-              <UserCheck className="w-4 h-4" />
-              <span>Caissiers</span>
-            </button>
-          )}
-          {canAccess('SESSIONS') && (
-            <button
-              onClick={() => onSelectTab('SESSIONS')}
-              className={getNavTabClass('SESSIONS')}
-            >
-              <History className="w-4 h-4" />
-              <span>Clôtures de Caisse</span>
-            </button>
-          )}
-          {canAccess('SECURITY') && (
-            <button
-              onClick={() => onSelectTab('SECURITY')}
-              className={getNavTabClass('SECURITY')}
-            >
-              <ShieldAlert className="w-4 h-4" />
-              <span>Sécurité & journal</span>
-            </button>
-          )}
-          {canAccess('ACCOUNTING') && (
-            <button
-              onClick={() => onSelectTab('ACCOUNTING')}
-              className={getNavTabClass('ACCOUNTING')}
-            >
-              <TrendingUp className="w-4 h-4" />
-              <span>Grand Livre</span>
-            </button>
-          )}
-          {canAccess('ARCHIVES') && (
-            <button
-              onClick={() => onSelectTab('ARCHIVES')}
-              className={getNavTabClass('ARCHIVES')}
-            >
-              <Archive className="w-4 h-4" />
-              <span>Archives Modules</span>
-            </button>
-          )}
-          {canAccess('REPORTS') && (
-            <button
-              onClick={() => onSelectTab('REPORTS')}
-              className={getNavTabClass('REPORTS')}
-            >
-              <BarChart3 className="w-4 h-4" />
-              <span>Rapports</span>
-            </button>
-          )}
-          {canAccess('BACKUPS') && (
-            <button
-              onClick={() => onSelectTab('BACKUPS')}
-              className={getNavTabClass('BACKUPS')}
-            >
-              <Database className="w-4 h-4" />
-              <span>Sauvegardes</span>
-            </button>
-          )}
-          {canAccess('SETTINGS') && (
-            <button
-              onClick={() => onSelectTab('SETTINGS')}
-              className={getNavTabClass('SETTINGS')}
-            >
-              <Settings className="w-4 h-4" />
-              <span>Paramètres</span>
-            </button>
-          )}
+        <div className="flex flex-col">
+          <span className="font-headline font-bold text-sm text-on-surface leading-tight">{shopName}</span>
+          <span className="text-[10px] font-bold text-primary uppercase tracking-widest">Back-Office ERP</span>
+        </div>
+      </div>
+      <nav className="flex md:flex-col p-2 gap-1 text-xs font-semibold">
+        {groups.map(group => (
+          <div key={group.label} className="flex md:block gap-1">
+            <p className="hidden md:block px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
+              {group.label}
+            </p>
+            {group.items.map(item => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.tab}
+                  type="button"
+                  onClick={() => onSelectTab(item.tab)}
+                  className={getNavTabClass(item.tab)}
+                  aria-current={activeTab === item.tab ? 'page' : undefined}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        ))}
+        <div className="flex md:block gap-1 mt-0 md:mt-2 border-t border-surface-container-high/50 pt-1 md:pt-2">
           {isAdmin && (
             <button
               type="button"
               onClick={onOpenSupport}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
+              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high"
             >
               <Info className="w-4 h-4" />
               <span>À propos / Support</span>
@@ -264,7 +199,7 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
                 onOpenAdminLogin();
               }
             }}
-            className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high border border-surface-container-highest/60 transition-colors cursor-pointer mt-2"
+            className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-bold text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high border border-surface-container-highest/60 transition-colors cursor-pointer"
           >
             <ShieldCheck className="w-4 h-4" />
             <span>
@@ -273,7 +208,8 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
                 : 'Connexion administrateur'}
             </span>
           </button>
-        </nav>
-      </aside>
+        </div>
+      </nav>
+    </aside>
   );
 };

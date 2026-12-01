@@ -29,16 +29,16 @@ describe('BackofficeNav', () => {
     const onSelectTab = vi.fn();
     render(<BackofficeNav {...props({ onSelectTab })} />);
 
-    expect(screen.getByText('Catalogue & Articles')).toBeTruthy();
-    expect(screen.getByText('Clients & Créances')).toBeTruthy();
-    expect(screen.queryByText('Fournisseurs & Achats')).toBeNull();
+    expect(screen.getByText('Catalogue & articles')).toBeTruthy();
+    expect(screen.getByText('Clients & créances')).toBeTruthy();
+    expect(screen.queryByText('Fournisseurs & achats')).toBeNull();
     expect(screen.queryByText('Caissiers')).toBeNull();
     expect(screen.queryByText('Sécurité & journal')).toBeNull();
     expect(screen.queryByText('Paramètres')).toBeNull();
     expect(screen.queryByText('Rapports')).toBeNull();
     expect(screen.queryByText('Commandes')).toBeNull();
 
-    fireEvent.click(screen.getByText('Clients & Créances'));
+    fireEvent.click(screen.getByText('Clients & créances'));
     expect(onSelectTab).toHaveBeenCalledWith('CUSTOMERS');
   });
 

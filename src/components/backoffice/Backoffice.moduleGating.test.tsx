@@ -107,13 +107,13 @@ describe('Backoffice module gating', () => {
     setShopModules([]);
     window.history.pushState({}, '', '/backoffice/catalog');
     const first = renderBackoffice();
-    expect(await screen.findByRole('button', { name: /Archives Modules/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /Historique/ })).toBeTruthy();
     first.unmount();
 
     setShopModules(['manufacturing', 'management_reporting']);
     window.history.pushState({}, '', '/backoffice/catalog');
     renderBackoffice();
     expect(await screen.findByText('Inventaire & Catalogue')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Archives Modules/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Historique/ })).toBeNull();
   });
 });

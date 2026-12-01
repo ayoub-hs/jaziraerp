@@ -32,6 +32,7 @@ export interface PosCartPanelProps {
   onOpenCustomer: () => void;
   onOpenRegister: () => void;
   onOpenContainers: () => void;
+  containersEnabled: boolean;
   onCheckout: () => void;
   onFastCash: () => void;
   canCheckout: boolean;
@@ -83,6 +84,7 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
   onOpenCustomer,
   onOpenRegister,
   onOpenContainers,
+  containersEnabled,
   onCheckout,
   onFastCash,
   canCheckout,
@@ -391,7 +393,7 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
               </div>
             )}
 
-            {!line.is_quick_add && line.container_type_id && (
+            {!line.is_quick_add && line.container_type_id && containersEnabled && (
               <label className="mt-2 min-h-[44px] flex items-center gap-2 text-[11px] text-on-surface-variant">
                 <input
                   type="checkbox"
@@ -565,9 +567,11 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
           <button type="button" onClick={onOpenRegister} className="flex-1 min-h-[44px] rounded-lg bg-surface-container text-[11px] font-bold text-on-surface-variant flex items-center justify-center gap-1">
             <AlertCircle className="w-3.5 h-3.5" /> Caisse
           </button>
-          <button type="button" onClick={onOpenContainers} className="flex-1 min-h-[44px] rounded-lg bg-surface-container text-[11px] font-bold text-on-surface-variant flex items-center justify-center gap-1">
-            <Package className="w-3.5 h-3.5" /> Consignes
-          </button>
+          {containersEnabled && (
+            <button type="button" onClick={onOpenContainers} className="flex-1 min-h-[44px] rounded-lg bg-surface-container text-[11px] font-bold text-on-surface-variant flex items-center justify-center gap-1">
+              <Package className="w-3.5 h-3.5" /> Consignes
+            </button>
+          )}
           <button type="button" onClick={onOpenHeld} className="flex-1 min-h-[44px] rounded-lg bg-surface-container text-[11px] font-bold text-on-surface-variant flex items-center justify-center gap-1">
             <PauseCircle className="w-3.5 h-3.5" /> En attente
           </button>

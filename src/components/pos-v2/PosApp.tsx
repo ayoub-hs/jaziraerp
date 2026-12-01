@@ -99,6 +99,7 @@ export const PosApp: React.FC = () => {
   const data = usePosData();
   const [enabledModules] = useEnabledModules();
   const resellerEnabled = enabledModules.includes('reseller');
+  const containersEnabled = enabledModules.includes('containers');
   useEffect(() => {
     if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
       performance.mark('pos-react-mounted');
@@ -491,12 +492,12 @@ export const PosApp: React.FC = () => {
     } else {
       setPriceWarning(null);
     }
-    setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer, { resellerEnabled }));
+    setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer, { resellerEnabled, containersEnabled }));
     playBeep();
     setPickerGroup(null);
     setSearch('');
     setTimeout(() => searchRef.current?.focus(), 30);
-  }, [cart, selectedCustomer, resellerEnabled]);
+  }, [cart, selectedCustomer, resellerEnabled, containersEnabled]);
 
   const handleBarcode = useCallback((code: string) => {
     const normalized = normalizePosCode(code);
@@ -867,6 +868,7 @@ export const PosApp: React.FC = () => {
       onOpenCustomer={() => setCustomerPickerOpen(true)}
       onOpenRegister={() => setRegisterOpen(true)}
       onOpenContainers={() => setContainerOpen(true)}
+      containersEnabled={containersEnabled}
       onCheckout={openCheckout}
       onFastCash={() => void fastCash()}
       canCheckout={Boolean(session) && !factureStockError && !exportVatError}
@@ -967,7 +969,6 @@ export const PosApp: React.FC = () => {
           <button type="button" onClick={() => setCashierOpen(true)} aria-label="Caissier" className="md:hidden min-w-[44px] min-h-[44px] rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant">
             <CircleUserRound className="w-5 h-5" />
           </button>
-          <a href="/backoffice/catalog" className="hidden lg:inline text-[11px] font-bold text-primary hover:underline">Catalogue</a>
         </div>
       </header>
 
@@ -1075,17 +1076,28 @@ export const PosApp: React.FC = () => {
               <h2 className="font-bold text-sm">Outils</h2>
               <button type="button" onClick={() => setMobileToolsOpen(false)} className="min-w-[44px] min-h-[44px] rounded-xl bg-surface-container-high text-xs font-bold">Fermer</button>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-xs font-bold">
-              <button type="button" onClick={() => { setMobileToolsOpen(false); setRegisterOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Caisse / Z</button>
-              <button type="button" onClick={() => { setMobileToolsOpen(false); setRefundOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Remboursement</button>
-              <button type="button" onClick={() => { setMobileToolsOpen(false); setHeldOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Paniers en attente</button>
-              <button type="button" onClick={() => { setMobileToolsOpen(false); setQuickAddOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Article libre</button>
-              <button type="button" onClick={() => { setMobileToolsOpen(false); setCameraOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Scanner caméra</button>
-              <button type="button" onClick={() => { setMobileToolsOpen(false); setLookupOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Prix</button>
-              <button type="button" onClick={() => { setMobileToolsOpen(false); setContainerOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Consignes</button>
-              <button type="button" onClick={() => { setMobileToolsOpen(false); setOfflineReviewOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">File hors-ligne</button>
-              <button type="button" onClick={() => { setMobileToolsOpen(false); setHardwareOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Périphériques</button>
-              <button type="button" onClick={() => { setMobileToolsOpen(false); setCashierOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Caissier</button>
+            <div className="space-y-2 text-xs font-bold">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Caisse</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => { setMobileToolsOpen(false); setRegisterOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Caisse / Z</button>
+                <button type="button" onClick={() => { setMobileToolsOpen(false); setRefundOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Remboursement</button>
+                <button type="button" onClick={() => { setMobileToolsOpen(false); setHeldOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Paniers en attente</button>
+                <button type="button" onClick={() => { setMobileToolsOpen(false); setQuickAddOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Article libre</button>
+              </div>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Articles & clients</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => { setMobileToolsOpen(false); setCameraOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Scanner caméra</button>
+                <button type="button" onClick={() => { setMobileToolsOpen(false); setLookupOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Prix</button>
+                {containersEnabled && (
+                  <button type="button" onClick={() => { setMobileToolsOpen(false); setContainerOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Consignes</button>
+                )}
+              </div>
+              <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Système</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => { setMobileToolsOpen(false); setOfflineReviewOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">File hors-ligne</button>
+                <button type="button" onClick={() => { setMobileToolsOpen(false); setHardwareOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Périphériques</button>
+                <button type="button" onClick={() => { setMobileToolsOpen(false); setCashierOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Caissier</button>
+              </div>
             </div>
           </div>
         </div>
