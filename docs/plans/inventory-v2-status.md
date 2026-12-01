@@ -4,12 +4,12 @@ Branch: `inventory-v2`
 Baseline: `pre-inventory-v2`  
 Strategy: true B (big-bang schema replacement; no legacy facades)
 
-> **Current state — 2026-12-01:** code HEAD `8b586df` (per-device register counter
-> and mobile back-office entry), followed by the status documentation commit.
-> The full suite is **256 files / 1,637 tests**, E2E **66/66**, invariants 20×300,
-> and the build writes 82 precompressed siblings. The “Still missing vs v1”
-> list in the 2026-11-26 audit section below is that audit snapshot and is
-> superseded:
+> **Current state — 2026-12-01:** code HEAD `1c8459b` (stalled-POST offline
+> fallback and back-office scrolling), followed by the status documentation
+> commit. The full suite is **256 files / 1,637 tests**, E2E **68/68**, invariants
+> 20×300, and the build writes 82 precompressed siblings. The “Still missing
+> vs v1” list in the 2026-11-26 audit section below is that audit snapshot and
+> is superseded:
 > tenders, pack/UoM sales, refunds, register close/blind count, cash
 > movements, opening cash, cashier attribution, held carts, discounts/price
 > override and hardware code paths are implemented and covered by E2E
