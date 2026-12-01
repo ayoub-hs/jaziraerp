@@ -20,6 +20,7 @@
 
 export type ERPModule =
   | 'manufacturing'
+  | 'containers'
   | 'bookshop'
   | 'reseller'
   | 'commercial_paper'
@@ -101,6 +102,7 @@ export interface ModuleGateDefinition {
 
 export const SHIPPED_MODULES: readonly ERPModule[] = [
   'manufacturing',
+  'containers',
   'bookshop',
   'reseller',
   'commercial_paper',
@@ -121,9 +123,9 @@ export const MODULE_DEFINITIONS: Readonly<Record<ERPModule, ModuleDefinition>> =
   manufacturing: {
     id: 'manufacturing',
     title: 'Fabrication & Matières Premières',
-    description: 'Matières premières, formulations, ordres de fabrication, emballages et consignes',
+    description: 'Matières premières, formulations, ordres de fabrication et emballages',
     coverage: 'COMPLETE',
-    routes: ['/api/production', '/api/containers'],
+    routes: ['/api/production'],
     gate: 'WRITES',
     surfaces: [],
     history: {
@@ -133,8 +135,24 @@ export const MODULE_DEFINITIONS: Readonly<Record<ERPModule, ModuleDefinition>> =
           url: '/api/catalog-v2/products?active=all&limit=10000',
           filterStockRole: 'RAW_MATERIAL'
         },
-        { url: '/api/production/batches' },
-        { url: '/api/containers' }
+        { url: '/api/production/batches' }
+      ]
+    }
+  },
+  containers: {
+    id: 'containers',
+    title: 'Consignes & Emballages',
+    description: 'Types de contenants, prêts aux clients, retours et mouvements de stock',
+    coverage: 'COMPLETE',
+    routes: ['/api/containers'],
+    gate: 'WRITES',
+    surfaces: [],
+    history: {
+      label: 'contenant(s) / mouvement(s)',
+      sources: [
+        { url: '/api/containers' },
+        { url: '/api/containers/loans' },
+        { url: '/api/containers/transactions' }
       ]
     }
   },
@@ -323,6 +341,7 @@ export const MODULE_PRESETS: Readonly<Record<BusinessPreset, readonly ERPModule[
   BOOKSHOP: ['bookshop', 'management_reporting', 'commercial_paper', 'tej_withholding'],
   MANUFACTURING: [
     'manufacturing',
+    'containers',
     'management_reporting',
     'commercial_paper',
     'online_ordering',

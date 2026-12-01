@@ -34,6 +34,7 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
       'enabled_modules',
       JSON.stringify([
         'manufacturing',
+        'containers',
         'management_reporting',
         'commercial_paper',
         'online_ordering',

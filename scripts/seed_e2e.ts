@@ -22,6 +22,7 @@ export function seedE2eDatabase(targetDbPath?: string): string {
   set.run('shop_phone', '+216 71 000 000');
   set.run('enabled_modules', JSON.stringify([
     'manufacturing',
+    'containers',
     'management_reporting',
     'commercial_paper',
     'online_ordering',

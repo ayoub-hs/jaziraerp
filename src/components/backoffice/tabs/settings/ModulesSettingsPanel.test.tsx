@@ -76,7 +76,7 @@ describe('ModulesSettingsPanel', () => {
 
   it('loads the active modules and applies a preset', async () => {
     render(<ModulesSettingsPanel />);
-    await waitFor(() => expect(screen.getByText('5 / 7 modules actifs')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('5 / 8 modules actifs')).toBeTruthy());
 
     expect(screen.getByText('Boutique & Détail')).toBeTruthy();
     expect(screen.getByText('Fabrication & Chimie')).toBeTruthy();
@@ -103,7 +103,7 @@ describe('ModulesSettingsPanel', () => {
 
     render(<ModulesSettingsPanel />);
     await waitFor(() => {
-      expect(screen.getByText('0 / 7 modules actifs')).toBeTruthy();
+      expect(screen.getByText('0 / 8 modules actifs')).toBeTruthy();
       expect(screen.getByText('Profil : Caisse seulement')).toBeTruthy();
     });
   });
@@ -151,12 +151,12 @@ describe('ModulesSettingsPanel', () => {
   it('rolls the visible selection back when a granular save fails', async () => {
     installFetch(() => Promise.resolve({ ok: false, json: async () => ({ error: 'nope' }) }));
     render(<ModulesSettingsPanel />);
-    await waitFor(() => expect(screen.getByText('5 / 7 modules actifs')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('5 / 8 modules actifs')).toBeTruthy());
 
     fireEvent.click(screen.getByText('Librairie & Services de Copie'));
 
     await waitFor(() => {
-      expect(screen.getByText('5 / 7 modules actifs')).toBeTruthy();
+      expect(screen.getByText('5 / 8 modules actifs')).toBeTruthy();
       expect(screen.getByText(/Impossible d’enregistrer les modules/i)).toBeTruthy();
     });
   });

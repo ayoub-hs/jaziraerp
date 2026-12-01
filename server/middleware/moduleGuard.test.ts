@@ -16,7 +16,7 @@ describe('module guards', () => {
     resetTestDb();
   });
 
-  it('blocks manufacturing writes but keeps reads and includes containers', async () => {
+  it('blocks manufacturing and container writes but keeps reads available', async () => {
     setModules([]);
 
     const cases = [
@@ -32,8 +32,18 @@ describe('module guards', () => {
       expect((await request(app).get(read)).status).toBe(200);
     }
 
-    expect((await request(app).post('/api/containers/types').send({})).status).toBe(403);
+    const containerWrite = await request(app).post('/api/containers/types').send({});
+    expect(containerWrite.status).toBe(403);
+    expect(containerWrite.body.module).toBe('containers');
     expect((await request(app).get('/api/containers')).status).toBe(200);
+  });
+
+  it('allows containers when enabled without enabling manufacturing', async () => {
+    setModules(['containers']);
+    const res = await request(app)
+      .post('/api/containers/types')
+      .send({ name: 'Bouteille 1L' });
+    expect(res.status).toBe(201);
   });
 
   it('allows manufacturing writes when enabled', async () => {

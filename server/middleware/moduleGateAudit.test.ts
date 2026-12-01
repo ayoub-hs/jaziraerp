@@ -109,7 +109,7 @@ describe('module model invariants', () => {
     const source = fs.readFileSync(path.join(__dirname, '../index.ts'), 'utf8');
     const optionalRouters: Record<string, ERPModule> = {
       productionV2Router: 'manufacturing',
-      containersRouter: 'manufacturing',
+      containersRouter: 'containers',
       commercialPaperRouter: 'commercial_paper',
       accountingRouter: 'management_reporting',
       withholdingRouter: 'tej_withholding',

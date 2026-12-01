@@ -45,7 +45,7 @@ export function seedDevDatabase(targetDbPath?: string) {
     ('tax_id', '1234567/R/A/M/000'),
     ('business_preset', 'MANUFACTURING'),
     ('modules_configured', '1'),
-    ('enabled_modules', '["manufacturing","management_reporting","commercial_paper","online_ordering","tej_withholding","reseller"]'),
+    ('enabled_modules', '["manufacturing","containers","management_reporting","commercial_paper","online_ordering","tej_withholding","reseller"]'),
     ('auth_failed_attempts', '0'),
     ('auth_locked_until', ''),
     ('seeded_cashiers_disabled_2026_11', '1')

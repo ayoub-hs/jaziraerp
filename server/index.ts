@@ -137,7 +137,7 @@ app.use('/api/production', requireModule('manufacturing'), requireAdmin, product
 app.use('/api/customers', customersRouter);
 app.use('/api/suppliers', requireAdmin, suppliersRouter);
 app.use('/api/purchases', requireAdmin, purchasesRouter);
-app.use('/api/containers', requireModule('manufacturing'), containersRouter);
+app.use('/api/containers', requireModule('containers'), containersRouter);
 app.use('/api/register', registerRouter);
 app.use('/api/sales', salesRouter);
 app.use('/api/refunds', refundsRouter);

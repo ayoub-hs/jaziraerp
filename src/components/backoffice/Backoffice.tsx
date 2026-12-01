@@ -373,6 +373,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             containerTypes={containerTypes}
             customers={customers}
             onRefreshData={onRefreshData}
+            readOnly={readOnlyTab('CONTAINERS')}
           />
         )}
 

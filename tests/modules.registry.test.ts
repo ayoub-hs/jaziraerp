@@ -31,6 +31,7 @@ describe('shared module registry', () => {
   it('defines the shipped modules exactly, with no retired ids', () => {
     expect(SHIPPED_MODULES).toEqual([
       'manufacturing',
+      'containers',
       'bookshop',
       'reseller',
       'commercial_paper',
@@ -137,10 +138,11 @@ describe('shared module registry', () => {
 
   it('declares route gates with the right scope', () => {
     expect(MODULE_GATES.manufacturing?.methods).toBe('WRITES');
-    expect(MODULE_GATES.manufacturing?.paths).toEqual([
-      '/api/production',
-      '/api/containers'
-    ]);
+    expect(MODULE_GATES.manufacturing?.paths).toEqual(['/api/production']);
+    expect(MODULE_GATES.containers).toEqual({
+      paths: ['/api/containers'],
+      methods: 'WRITES'
+    });
     expect(MODULE_GATES.online_ordering).toEqual({
       paths: ['/api/orders', '/api/delivery-zones', '/api/portal'],
       methods: 'WRITES'
@@ -233,6 +235,10 @@ describe('shared module registry', () => {
     expect(isBackofficeTabVisible('PRODUCTION', [])).toBe(false);
     expect(isBackofficeTabVisible('PRODUCTION', ['manufacturing'])).toBe(true);
     expect(isBackofficeTabReadOnly('PRODUCTION', [])).toBe(false);
+    expect(isBackofficeTabVisible('CONTAINERS', [])).toBe(true);
+    expect(isBackofficeTabReadOnly('CONTAINERS', [])).toBe(true);
+    expect(isBackofficeTabVisible('CONTAINERS', ['containers'])).toBe(true);
+    expect(isBackofficeTabReadOnly('CONTAINERS', ['containers'])).toBe(false);
     expect(isBackofficeTabVisible('COMMERCIAL_PAPER', [])).toBe(true);
     expect(isBackofficeTabReadOnly('COMMERCIAL_PAPER', [])).toBe(true);
     expect(isBackofficeTabVisible('ORDERS', [])).toBe(true);

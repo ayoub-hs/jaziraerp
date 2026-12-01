@@ -23,12 +23,14 @@ interface ContainersTabProps {
   containerTypes: ContainerType[];
   customers: Customer[];
   onRefreshData: () => void;
+  readOnly?: boolean;
 }
 
 export const ContainersTab: React.FC<ContainersTabProps> = ({
   containerTypes,
   customers,
-  onRefreshData
+  onRefreshData,
+  readOnly = false
 }) => {
   const { confirmDelete, confirmDeleteModal } = useConfirmDelete();
   const [customerContainerLoans, setCustomerContainerLoans] = useState<CustomerContainerLoan[]>([]);
@@ -86,28 +88,32 @@ export const ContainersTab: React.FC<ContainersTabProps> = ({
           <p className="text-xs text-on-surface-variant">Suivi des consignes, prêts de contenants aux clients et retours</p>
         </div>
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              setContainerTxInitialAction('GIVE');
-              setContainerTxInitialCustomerId(null);
-              setContainerTxInitialContainerTypeId(null);
-              setIsContainerTxOpen(true);
-            }}
-            className="flex items-center gap-1.5 bg-amber-700 hover:bg-amber-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow transition-colors"
-          >
-            <ArrowUpRight className="w-4 h-4" />
-            Prêter / Retourner
-          </button>
-          <button
-            onClick={() => {
-              setContainerTypeToEdit(null);
-              setIsCreateContainerOpen(true);
-            }}
-            className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            + Nouveau Type de Contenant
-          </button>
+          {!readOnly && (
+            <>
+              <button
+                onClick={() => {
+                  setContainerTxInitialAction('GIVE');
+                  setContainerTxInitialCustomerId(null);
+                  setContainerTxInitialContainerTypeId(null);
+                  setIsContainerTxOpen(true);
+                }}
+                className="flex items-center gap-1.5 bg-amber-700 hover:bg-amber-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow transition-colors"
+              >
+                <ArrowUpRight className="w-4 h-4" />
+                Prêter / Retourner
+              </button>
+              <button
+                onClick={() => {
+                  setContainerTypeToEdit(null);
+                  setIsCreateContainerOpen(true);
+                }}
+                className="flex items-center gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold px-3.5 py-2 rounded-xl text-xs shadow transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                + Nouveau Type de Contenant
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -121,25 +127,27 @@ export const ContainersTab: React.FC<ContainersTabProps> = ({
                   <span className="text-pos-badge font-bold text-on-surface-variant uppercase tracking-tight">Type de Contenant</span>
                   <h3 className="font-bold text-on-surface text-sm mt-0.5">{ct.name}</h3>
                 </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    onClick={() => {
-                      setContainerTypeToEdit(ct);
-                      setIsCreateContainerOpen(true);
-                    }}
-                    className="p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded-lg transition-colors"
-                    title="Modifier le type de contenant"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleDeleteContainerType(ct)}
-                    className="p-1 text-on-surface-variant/60 hover:text-error hover:bg-error/10 rounded-lg transition-colors"
-                    title="Supprimer le type de contenant"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+                {!readOnly && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => {
+                        setContainerTypeToEdit(ct);
+                        setIsCreateContainerOpen(true);
+                      }}
+                      className="p-1 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded-lg transition-colors"
+                      title="Modifier le type de contenant"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleDeleteContainerType(ct)}
+                      className="p-1 text-on-surface-variant/60 hover:text-error hover:bg-error/10 rounded-lg transition-colors"
+                      title="Supprimer le type de contenant"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
               </div>
               <div className="mt-3 flex justify-between items-center text-xs">
                 <span className="text-on-surface-variant">Stock en Boutique (Vide) :</span>
@@ -150,30 +158,32 @@ export const ContainersTab: React.FC<ContainersTabProps> = ({
                 <span className="font-black font-mono text-warning tabular-nums">{ct.total_loaned_out || 0}</span>
               </div>
             </div>
-            <div className="mt-4 pt-2.5 border-t border-surface-container-highest/40 flex items-center gap-2">
-              <button
-                onClick={() => {
-                  setContainerTxInitialAction('GIVE');
-                  setContainerTxInitialContainerTypeId(ct.id);
-                  setIsContainerTxOpen(true);
-                }}
-                className="flex-1 py-1.5 px-2 bg-warning/20 hover:bg-warning/30 text-warning font-bold text-pos-badge rounded-lg transition-colors flex items-center justify-center gap-1 border border-warning/30"
-              >
-                <ArrowUpRight className="w-3 h-3" />
-                Prêter
-              </button>
-              <button
-                onClick={() => {
-                  setContainerTxInitialAction('RETURN');
-                  setContainerTxInitialContainerTypeId(ct.id);
-                  setIsContainerTxOpen(true);
-                }}
-                className="flex-1 py-1.5 px-2 bg-success/20 hover:bg-success/30 text-success font-bold text-pos-badge rounded-lg transition-colors flex items-center justify-center gap-1 border border-success/30"
-              >
-                <ArrowDownLeft className="w-3 h-3" />
-                Retour
-              </button>
-            </div>
+            {!readOnly && (
+              <div className="mt-4 pt-2.5 border-t border-surface-container-highest/40 flex items-center gap-2">
+                <button
+                  onClick={() => {
+                    setContainerTxInitialAction('GIVE');
+                    setContainerTxInitialContainerTypeId(ct.id);
+                    setIsContainerTxOpen(true);
+                  }}
+                  className="flex-1 py-1.5 px-2 bg-warning/20 hover:bg-warning/30 text-warning font-bold text-pos-badge rounded-lg transition-colors flex items-center justify-center gap-1 border border-warning/30"
+                >
+                  <ArrowUpRight className="w-3 h-3" />
+                  Prêter
+                </button>
+                <button
+                  onClick={() => {
+                    setContainerTxInitialAction('RETURN');
+                    setContainerTxInitialContainerTypeId(ct.id);
+                    setIsContainerTxOpen(true);
+                  }}
+                  className="flex-1 py-1.5 px-2 bg-success/20 hover:bg-success/30 text-success font-bold text-pos-badge rounded-lg transition-colors flex items-center justify-center gap-1 border border-success/30"
+                >
+                  <ArrowDownLeft className="w-3 h-3" />
+                  Retour
+                </button>
+              </div>
+            )}
           </div>
         ))}
         {containerTypes.length === 0 && (
@@ -215,18 +225,22 @@ export const ContainersTab: React.FC<ContainersTabProps> = ({
                     <td className="py-2 px-3 text-on-surface-variant">{loan.container_type_name || loan.container_name}</td>
                     <td className="py-2 px-3 text-center font-bold font-mono text-warning tabular-nums">{loan.quantity_owed}</td>
                     <td className="py-2 px-3 text-right">
-                      <button
-                        onClick={() => {
-                          setContainerTxInitialAction('RETURN');
-                          setContainerTxInitialCustomerId(loan.customer_id);
-                          setContainerTxInitialContainerTypeId(loan.container_type_id);
-                          setIsContainerTxOpen(true);
-                        }}
-                        className="py-1 px-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-pos-badge rounded-lg transition-colors inline-flex items-center gap-1"
-                      >
-                        <ArrowDownLeft className="w-3 h-3" />
-                        Retourner
-                      </button>
+                      {readOnly ? (
+                        <span className="text-on-surface-variant">—</span>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setContainerTxInitialAction('RETURN');
+                            setContainerTxInitialCustomerId(loan.customer_id);
+                            setContainerTxInitialContainerTypeId(loan.container_type_id);
+                            setIsContainerTxOpen(true);
+                          }}
+                          className="py-1 px-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-pos-badge rounded-lg transition-colors inline-flex items-center gap-1"
+                        >
+                          <ArrowDownLeft className="w-3 h-3" />
+                          Retourner
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

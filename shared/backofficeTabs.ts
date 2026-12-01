@@ -93,8 +93,8 @@ export const BACKOFFICE_TAB_DEFINITIONS: Readonly<
     capability: 'manage_purchases'
   },
   CONTAINERS: {
-    module: 'manufacturing',
-    whenModuleDisabled: 'HIDE',
+    module: 'containers',
+    whenModuleDisabled: 'READ_ONLY',
     adminOnly: true
   },
   COMMERCIAL_PAPER: {

@@ -26,7 +26,8 @@ cashiers and the `/api/reports/*` read surfaces.
 
 | Module | Server routes | Gate | Back-office tabs | When disabled |
 |---|---|---|---|---|
-| `manufacturing` | `/api/production`, `/api/containers` | writes only | `MATERIALS`, `PRODUCTION`, `CONTAINERS` | tabs hidden; historical reads and **Archives Modules** stay available |
+| `manufacturing` | `/api/production` | writes only | `MATERIALS`, `PRODUCTION` | tabs hidden; historical reads and **Archives Modules** stay available |
+| `containers` | `/api/containers` | writes only | `CONTAINERS` | tab stays as **consultation seule**; types, loans and movement history stay readable |
 | `commercial_paper` | `/api/commercial-paper` | writes only | `COMMERCIAL_PAPER` | tab stays as **consultation seule**; portfolio reads and printing stay available |
 | `management_reporting` | `/api/accounting` | writes only | `ACCOUNTING` | tab hidden; expenses/archives stay available through **Archives Modules** |
 | `tej_withholding` | `/api/withholding` | writes only | `WITHHOLDING` | tab stays as **consultation seule**; compliance-locked when `withholding_agent=1` |
@@ -64,8 +65,8 @@ rejected (`MANUFACTURING_DISABLED`).
 
 Disabling a `WRITES` module hides its write actions, not its history:
 
-- `tej_withholding`, `commercial_paper` and `online_ordering` keep their
-  back-office tab for ADMIN/authorized users with a “consultation seule”
+- `tej_withholding`, `commercial_paper`, `containers` and `online_ordering` keep
+  their back-office tab for ADMIN/authorized users with a “consultation seule”
   banner; create/edit/cancel/convert actions are hidden, print/download stays.
 - `manufacturing` and `management_reporting` expose **Archives Modules**
   (materials, production batches, expenses) when either module is disabled.
