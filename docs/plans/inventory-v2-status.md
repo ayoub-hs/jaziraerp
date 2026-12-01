@@ -4,11 +4,11 @@ Branch: `inventory-v2`
 Baseline: `pre-inventory-v2`  
 Strategy: true B (big-bang schema replacement; no legacy facades)
 
-> **Current state — 2026-12-01:** code HEAD `295d6dd` (instruments-off enforcement),
-> followed by the status documentation commit. The full suite is **251 files /
-> 1,622 tests**, E2E **61/61**, invariants 20×300, and the build writes 80
-> precompressed siblings. The “Still missing vs v1” list in the 2026-11-26
-> audit section below is that audit snapshot and is superseded:
+> **Current state — 2026-12-01:** code HEAD `299395a` (customer/supplier CSV
+> imports), followed by the status documentation commit. The full suite is
+> **251 files / 1,624 tests**, E2E **61/61**, invariants 20×300, and the build
+> writes 82 precompressed siblings. The “Still missing vs v1” list in the
+> 2026-11-26 audit section below is that audit snapshot and is superseded:
 > tenders, pack/UoM sales, refunds, register close/blind count, cash
 > movements, opening cash, cashier attribution, held carts, discounts/price
 > override and hardware code paths are implemented and covered by E2E
