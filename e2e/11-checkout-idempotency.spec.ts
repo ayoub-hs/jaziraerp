@@ -126,4 +126,36 @@ test.describe('Checkout idempotency under double submit, reload and flaky networ
     ).toBeGreaterThanOrEqual(3);
     expect(await countSales(request, token, session.id)).toBe(3);
   });
+
+  test('a hung sale POST falls back to the offline outbox instead of blocking the receipt', async ({ page, request }) => {
+    const token = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
+    const counter = `E2E Hung ${Date.now()}`;
+    const openRes = await request.post(`${API}/register/open`, {
+      headers: auth(token),
+      data: { counter_name: counter, opening_cash: 0 }
+    });
+    expect(openRes.ok()).toBeTruthy();
+    const session = await openRes.json();
+
+    await page.goto('/');
+    await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+    await page.getByRole('button', { name: new RegExp(session.session_number) }).click();
+    await page.getByRole('dialog', { name: /Caisse & clôture/ }).getByRole('button', { name: 'Fermer', exact: true }).last().click();
+
+    await addProduct(page);
+    await page.getByRole('button', { name: /Encaisser/ }).click();
+    await page.getByLabel('Montant espèces').fill('100');
+
+    // navigator.onLine stays true, but the request never answers. Without the
+    // POST timeout the receipt waits for the browser/network timeout.
+    await page.route('**/api/sales', () => new Promise(() => {}));
+    const started = Date.now();
+    await page.getByRole('button', { name: 'Valider et ouvrir le tiroir' }).click();
+    const offlineReceipt = page.getByRole('dialog', { name: /Vente enregistrée hors-ligne/ });
+    await expect(offlineReceipt).toBeVisible({ timeout: 15000 });
+    expect(Date.now() - started).toBeLessThan(12000);
+
+    await page.unroute('**/api/sales');
+    await expect(offlineReceipt).toContainText('hors-ligne');
+  });
 });

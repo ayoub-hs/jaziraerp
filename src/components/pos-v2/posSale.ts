@@ -212,13 +212,19 @@ export function mapCompletedSale(data: any, payload: Partial<OfflineSaleInput> =
   };
 }
 
+/** A stalled LAN/mobile request must not block the receipt for minutes. */
+const SALE_POST_TIMEOUT_MS = 8000;
+
 async function postOnline(payload: OfflineSaleInput): Promise<PosCompletedSale> {
   let res: Response;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), SALE_POST_TIMEOUT_MS);
   try {
     res = await fetch('/api/sales', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal: controller.signal
     });
   } catch {
     throw new PosSaleError({
@@ -226,6 +232,8 @@ async function postOnline(payload: OfflineSaleInput): Promise<PosCompletedSale> 
       code: 'NETWORK',
       retryable: true
     });
+  } finally {
+    clearTimeout(timer);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
