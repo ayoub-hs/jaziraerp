@@ -3,11 +3,57 @@ import { Upload, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 
+type ImportKind = 'articles' | 'customers' | 'suppliers';
+
 interface CsvImportModalProps {
   isOpen: boolean;
+  kind?: ImportKind;
   onClose: () => void;
   onImported: () => void;
 }
+
+const IMPORT_CONFIG: Record<ImportKind, {
+  title: string;
+  endpoint: string;
+  description: string;
+  required: string;
+  optional: string;
+  template: string;
+}> = {
+  articles: {
+    title: 'Importer des articles (CSV)',
+    endpoint: '/api/import/articles',
+    description: 'Une ligne = un article simple ou un service. Les produits variables se créent manuellement.',
+    required: 'name, sku_code',
+    optional: 'item_type, stock_role, barcode, category, base_uom, retail_price, wholesale_price, cost_reference, stock_quantity, stock_origin, is_sellable, track_stock',
+    template: [
+      'name,item_type,sku_code,barcode,category,base_uom,retail_price,wholesale_price,cost_reference,stock_quantity,stock_origin,is_sellable,track_stock',
+      'Savon 1L,SIMPLE,SKU-SAVON-1,619000000001,Détergents,pc,2.500,2.000,1.500,20,INVOICE,1,1'
+    ].join('\n')
+  },
+  customers: {
+    title: 'Importer des clients (CSV)',
+    endpoint: '/api/import/customers',
+    description: 'Une ligne = un client. Le type par défaut est RETAIL.',
+    required: 'name',
+    optional: 'type, phone, address, city, postal_code, country, matricule_fiscal, email, wallet_balance, credit_limit, reseller_discount_percent',
+    template: [
+      'name,type,phone,address,city,postal_code,country,wallet_balance,credit_limit',
+      'Client A,WHOLESALE,98111000,Tunis,Tunis,1000,TN,0,500'
+    ].join('\n')
+  },
+  suppliers: {
+    title: 'Importer des fournisseurs (CSV)',
+    endpoint: '/api/import/suppliers',
+    description: 'Une ligne = un fournisseur.',
+    required: 'name',
+    optional: 'phone, address, matricule_fiscal, email',
+    template: [
+      'name,phone,address,matricule_fiscal,email',
+      'Fournisseur A,71111000,Tunis,1234567R,a@example.com'
+    ].join('\n')
+  }
+};
 
 interface ImportResult {
   valid: boolean;
@@ -16,12 +62,8 @@ interface ImportResult {
   errors: Array<{ row: number; error: string }>;
 }
 
-const TEMPLATE = [
-  'name,item_type,sku_code,barcode,category,base_uom,retail_price,wholesale_price,cost_reference,stock_quantity,stock_origin,is_sellable,track_stock',
-  'Savon 1L,SIMPLE,SKU-SAVON-1,619000000001,Détergents,pc,2.500,2.000,1.500,20,INVOICE,1,1'
-].join('\n');
-
-export const CsvImportModal: React.FC<CsvImportModalProps> = ({ isOpen, onClose, onImported }) => {
+export const CsvImportModal: React.FC<CsvImportModalProps> = ({ isOpen, kind = 'articles', onClose, onImported }) => {
+  const config = IMPORT_CONFIG[kind];
   useModalScanPause(isOpen);
   const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
   const [csv, setCsv] = useState('');
@@ -37,7 +79,7 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({ isOpen, onClose,
     setError(null);
     setResult(null);
     try {
-      const res = await fetch('/api/import/articles', {
+      const res = await fetch(config.endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ csv, dry_run: dry })
@@ -77,10 +119,10 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({ isOpen, onClose,
         <div className="flex items-center justify-between">
           <div>
             <h2 id="csv-import-title" className="font-headline font-bold text-base flex items-center gap-2">
-              <Upload className="w-5 h-5 text-primary" /> Importer des articles (CSV)
+              <Upload className="w-5 h-5 text-primary" /> {config.title}
             </h2>
             <p className="text-xs text-on-surface-variant mt-0.5">
-              Une ligne = un article simple ou un service. Les produits variables se créent manuellement.
+              {config.description}
             </p>
           </div>
           <button
@@ -94,8 +136,8 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({ isOpen, onClose,
         </div>
 
         <div className="rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 p-3 text-pos-badge text-on-surface-variant space-y-1">
-          <p><strong className="text-on-surface">Colonnes requises :</strong> name, sku_code.</p>
-          <p><strong className="text-on-surface">Optionnelles :</strong> item_type, stock_role, barcode, category, base_uom, retail_price, wholesale_price, cost_reference, stock_quantity, stock_origin, is_sellable, track_stock.</p>
+          <p><strong className="text-on-surface">Colonnes requises :</strong> {config.required}.</p>
+          <p><strong className="text-on-surface">Optionnelles :</strong> {config.optional}.</p>
           <p>Une erreur annule tout l’import. Utilisez « Vérifier » avant d’importer.</p>
         </div>
 
@@ -121,14 +163,14 @@ export const CsvImportModal: React.FC<CsvImportModalProps> = ({ isOpen, onClose,
             value={csv}
             onChange={event => setCsv(event.target.value)}
             rows={8}
-            placeholder={TEMPLATE}
+            placeholder={config.template}
             className="mt-1 w-full rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 px-3 py-2 font-mono text-xs text-on-surface"
           />
         </label>
 
         <button
           type="button"
-          onClick={() => setCsv(TEMPLATE)}
+          onClick={() => setCsv(config.template)}
           className="self-start min-h-[36px] px-3 rounded-lg border border-surface-container-highest/60 text-pos-badge font-bold text-on-surface-variant"
         >
           Utiliser un exemple

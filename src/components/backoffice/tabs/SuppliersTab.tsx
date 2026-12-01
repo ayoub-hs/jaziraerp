@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { CreditCard, Edit2, FileText, Plus, Search, Trash2, Truck, Wallet, X } from 'lucide-react';
+import { CreditCard, Edit2, FileText, Plus, Search, Trash2, Truck, Upload, Wallet, X } from 'lucide-react';
 import type { Supplier, SupplierDebtTicket } from '../../../types/index.js';
 import { formatMoney, formatDate } from '../../../utils/formatters.js';
 import { useRequestKey } from '../../../hooks/useRequestKey.js';
 import { useConfirmDelete } from '../../../hooks/useConfirmDelete.js';
 import { CreateSupplierModal } from '../CreateSupplierModal.js';
+import { CsvImportModal } from '../CsvImportModal.js';
 import { CreatePurchaseModal } from '../CreatePurchaseModal.js';
 import { PurchaseDetailModal } from '../PurchaseDetailModal.js';
 import { SupplierCreditModal } from '../SupplierCreditModal.js';
@@ -31,6 +32,7 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
   const [isPayingSupplierDebt, setIsPayingSupplierDebt] = useState(false);
   const isPayingSupplierDebtRef = useRef(false);
   const [isCreateSupplierOpen, setIsCreateSupplierOpen] = useState(false);
+  const [isSupplierImportOpen, setIsSupplierImportOpen] = useState(false);
   const [supplierToEdit, setSupplierToEdit] = useState<Supplier | null>(null);
   const [creditSupplier, setCreditSupplier] = useState<Supplier | null>(null);
   const [statementSupplier, setStatementSupplier] = useState<Supplier | null>(null);
@@ -168,6 +170,7 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
           <p className="text-xs text-on-surface-variant">Enregistrer les réceptions d'achats, gérer les fournisseurs et suivre les règlements de dettes</p>
         </div>
         <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2">
           <button
             onClick={() => {
               setSupplierToEdit(null);
@@ -178,6 +181,15 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
             <Plus className="w-4 h-4" />
             + Nouveau Fournisseur
           </button>
+          <button
+            type="button"
+            onClick={() => setIsSupplierImportOpen(true)}
+            className="flex items-center gap-1.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface text-xs font-bold px-3.5 py-2 rounded-xl"
+          >
+            <Upload className="w-4 h-4" />
+            Importer CSV
+          </button>
+        </div>
           <button
             onClick={() => setIsPurchaseModalOpen(true)}
             className="flex items-center gap-1.5 bg-surface-inverse hover:bg-surface-inverse/90 text-on-surface-inverse font-bold px-3.5 py-2 rounded-xl text-xs shadow transition-colors"
@@ -552,6 +564,15 @@ export const SuppliersTab: React.FC<SuppliersTabProps> = ({
       />
       {confirmDeleteModal}
 
+      <CsvImportModal
+        isOpen={isSupplierImportOpen}
+        kind="suppliers"
+        onClose={() => setIsSupplierImportOpen(false)}
+        onImported={() => {
+          onRefreshData();
+          onRefresh();
+        }}
+      />
       <CreateSupplierModal
         isOpen={isCreateSupplierOpen}
         onClose={() => {

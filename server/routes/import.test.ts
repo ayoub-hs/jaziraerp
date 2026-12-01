@@ -72,4 +72,36 @@ describe('CSV article import', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/sku_code/i);
   });
+
+  it('imports customers atomically and honours the reseller guard', async () => {
+    const csv = [
+      'name,type,phone,wallet_balance',
+      'Client A,WHOLESALE,98111000,12.500',
+      'Client B,RETAIL,98111001,0'
+    ].join('\n');
+    const ok = await request(app).post('/api/import/customers').send({ csv });
+    expect(ok.status).toBe(200);
+    expect(ok.body.created).toBe(2);
+    expect((getDb().prepare('SELECT COUNT(*) AS count FROM customers').get() as any).count).toBe(2);
+
+    setModules([]);
+    const blocked = await request(app).post('/api/import/customers').send({
+      csv: 'name,type\nRevendeur,RESELLER'
+    });
+    expect(blocked.status).toBe(422);
+    expect(blocked.body.errors[0].error).toMatch(/revendeur/i);
+    expect((getDb().prepare('SELECT COUNT(*) AS count FROM customers').get() as any).count).toBe(2);
+  });
+
+  it('imports suppliers and supports dry-run', async () => {
+    const csv = 'name,phone,address,email\nFournisseur A,71111000,Tunis,a@example.com';
+    const dry = await request(app).post('/api/import/suppliers').send({ csv, dry_run: true });
+    expect(dry.status).toBe(200);
+    expect(dry.body).toMatchObject({ valid: true, dry_run: true, would_create: 1 });
+    expect((getDb().prepare('SELECT COUNT(*) AS count FROM suppliers').get() as any).count).toBe(0);
+
+    const applied = await request(app).post('/api/import/suppliers').send({ csv });
+    expect(applied.status).toBe(200);
+    expect((getDb().prepare('SELECT COUNT(*) AS count FROM suppliers').get() as any).count).toBe(1);
+  });
 });

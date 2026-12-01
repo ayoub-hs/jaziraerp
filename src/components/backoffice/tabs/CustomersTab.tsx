@@ -8,6 +8,7 @@ import {
   Printer,
   Search,
   Trash2,
+  Upload,
   Wallet,
   X
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import { formatMoney, formatDate } from '../../../utils/formatters.js';
 import { useRequestKey } from '../../../hooks/useRequestKey.js';
 import { useConfirmDelete } from '../../../hooks/useConfirmDelete.js';
 import { CreateCustomerModal } from '../CreateCustomerModal.js';
+import { CsvImportModal } from '../CsvImportModal.js';
 import { CustomerStatementModal } from '../CustomerStatementModal.js';
 
 interface CustomersTabProps {
@@ -46,6 +48,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
   const isToppingUpWalletRef = useRef(false);
   const [isCustomerStatementOpen, setIsCustomerStatementOpen] = useState(false);
   const [isCreateCustomerOpen, setIsCreateCustomerOpen] = useState(false);
+  const [isCustomerImportOpen, setIsCustomerImportOpen] = useState(false);
   const [customerToEdit, setCustomerToEdit] = useState<Customer | null>(null);
 
   useEffect(() => {
@@ -189,6 +192,7 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
           <h2 className="text-lg font-black text-on-surface">Comptes Clients & Billets de Dette</h2>
           <p className="text-xs text-on-surface-variant">Gestion des comptes clients, recharges de portefeuille et suivi des créances</p>
         </div>
+        <div className="flex items-center gap-2">
         <button
           onClick={() => {
             setCustomerToEdit(null);
@@ -199,6 +203,15 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
           <Plus className="w-4 h-4" />
           + Nouveau Client
         </button>
+          <button
+            type="button"
+            onClick={() => setIsCustomerImportOpen(true)}
+            className="flex items-center gap-1.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface text-xs font-bold px-3.5 py-2 rounded-xl"
+          >
+            <Upload className="w-4 h-4" />
+            Importer CSV
+          </button>
+        </div>
       </div>
 
       {actionNotice && (
@@ -485,6 +498,15 @@ export const CustomersTab: React.FC<CustomersTabProps> = ({
       </div>
       {confirmDeleteModal}
 
+      <CsvImportModal
+        isOpen={isCustomerImportOpen}
+        kind="customers"
+        onClose={() => setIsCustomerImportOpen(false)}
+        onImported={() => {
+          onRefreshData();
+          onRefresh();
+        }}
+      />
       <CreateCustomerModal
         isOpen={isCreateCustomerOpen}
         onClose={() => {

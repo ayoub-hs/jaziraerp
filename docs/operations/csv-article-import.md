@@ -1,11 +1,12 @@
-# CSV article import
+# CSV imports
 
-**Route:** `POST /api/import/articles` (ADMIN)  
-**UI:** Catalogue → **Importer CSV** (also available on the Matières tab).
+**Routes:** `POST /api/import/articles`, `POST /api/import/customers`,
+`POST /api/import/suppliers` (ADMIN)  
+**UI:** Catalogue → **Importer CSV**; Clients and Fournisseurs → **Importer CSV**.
 
-The import is intended for the first catalogue load. It creates **one SIMPLE or
-SERVICE article per CSV row**, optionally with opening stock. Variable products,
-bundles and BOMs are created manually.
+The import is intended for the first catalogue/party load. Article import
+creates **one SIMPLE or SERVICE article per CSV row**, optionally with opening
+stock. Variable products, bundles and BOMs are created manually.
 
 ## Columns
 
@@ -47,3 +48,20 @@ Optional:
 name,item_type,sku_code,barcode,category,base_uom,retail_price,wholesale_price,cost_reference,stock_quantity,stock_origin
 Savon 1L,SIMPLE,SKU-SAVON-1,619000000001,Détergents,pc,2.500,2.000,1.500,20,INVOICE
 ```
+
+## Customer columns
+
+Required: `name`.
+
+Optional: `type` (`RETAIL`/`WHOLESALE`/`RESELLER`), `phone`, `address`, `city`,
+`postal_code`, `country`, `matricule_fiscal`, `email`, `wallet_balance`,
+`credit_limit`, `reseller_discount_percent`. A RESELLER row is rejected while
+the reseller capability is off.
+
+## Supplier columns
+
+Required: `name`.
+
+Optional: `phone`, `address`, `matricule_fiscal`, `email`.
+
+Both party imports support `dry_run` and the same all-or-nothing rollback.

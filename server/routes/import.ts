@@ -6,6 +6,9 @@ import { createProductModel, CatalogV2Error } from '../services/catalogV2Service
 import { recordStockMove, StockError } from '../services/stockLedgerService.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
+import { validateMfForWrite } from '../../shared/tunisianMf.js';
+import { round3 } from '../utils/money.js';
 import { parseCsvRecords } from '../../shared/csv.js';
 
 export const importRouter = Router();
@@ -51,6 +54,36 @@ function rowError(row: number, err: unknown): { row: number; error: string } {
   if (err instanceof StockError) return { row, error: err.message };
   if (err instanceof FiscalPeriodError) return { row, error: err.message };
   return { row, error: err instanceof Error ? err.message : String(err) };
+}
+
+function runRows(
+  db: any,
+  records: Array<Record<string, string>>,
+  dryRun: boolean,
+  apply: (record: Record<string, string>, rowNumber: number) => void
+): { errors: Array<{ row: number; error: string }>; created: number } {
+  const errors: Array<{ row: number; error: string }> = [];
+  let created = 0;
+  const run = db.transaction(() => {
+    for (const [index, record] of records.entries()) {
+      const rowNumber = index + 2;
+      try {
+        db.transaction(() => {
+          apply(record, rowNumber);
+          created += 1;
+        })();
+      } catch (err) {
+        errors.push(rowError(rowNumber, err));
+      }
+    }
+    if (errors.length > 0 || dryRun) throw new ImportRollback();
+  });
+  try {
+    run();
+  } catch (err) {
+    if (!(err instanceof ImportRollback)) throw err;
+  }
+  return { errors, created };
 }
 
 // POST /api/import/articles - CSV import for simple/service articles.
@@ -221,4 +254,161 @@ importRouter.post('/articles', (req: Request, res: Response) => {
     would_create: dryRun ? created : undefined,
     errors: []
   });
+});
+
+
+function readCsvBody(req: Request, res: Response): Array<Record<string, string>> | null {
+  const csv = text(req.body?.csv);
+  if (!csv) {
+    res.status(400).json({ error: 'Le contenu CSV est requis.' });
+    return null;
+  }
+  try {
+    const records = parseCsvRecords(csv);
+    if (records.length === 0) {
+      res.status(400).json({ error: 'Le fichier CSV ne contient aucune ligne.' });
+      return null;
+    }
+    if (records.length > MAX_ROWS) {
+      res.status(400).json({ error: `Maximum ${MAX_ROWS} lignes par import.` });
+      return null;
+    }
+    return records;
+  } catch (err: any) {
+    res.status(400).json({ error: err.message });
+    return null;
+  }
+}
+
+// POST /api/import/customers
+importRouter.post('/customers', (req: Request, res: Response) => {
+  const db = getDb();
+  const records = readCsvBody(req, res);
+  if (!records) return;
+  if (!Object.keys(records[0] || {}).includes('name')) {
+    res.status(400).json({ error: 'Colonne requise manquante : name.' });
+    return;
+  }
+  const dryRun = booleanValue(req.body?.dry_run, false);
+  const validTypes = new Set(['RETAIL', 'WHOLESALE', 'RESELLER']);
+  const batchId = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  const { errors, created } = runRows(db, records, dryRun, record => {
+    const name = text(record.name);
+    if (!name) throw new Error('Le nom est obligatoire.');
+    const type = (text(record.type) || 'RETAIL').toUpperCase();
+    if (!validTypes.has(type)) throw new Error('type doit être RETAIL, WHOLESALE ou RESELLER.');
+    if (type === 'RESELLER' && !isModuleEnabledInDb('reseller')) {
+      throw new Error('Le profil revendeur est désactivé.');
+    }
+    const mfCheck = validateMfForWrite(text(record.matricule_fiscal) || null);
+    if (!mfCheck.ok) throw new Error(`Matricule fiscal invalide : ${mfCheck.error}`);
+    const wallet = numberValue(record.wallet_balance, 0);
+    const credit = text(record.credit_limit) === '' ? null : numberValue(record.credit_limit, NaN);
+    if (!Number.isFinite(wallet) || wallet < 0 || (credit !== null && (!Number.isFinite(credit) || credit < 0))) {
+      throw new Error('Le portefeuille et le plafond de crédit doivent être positifs ou nuls.');
+    }
+    const postal = text(record.postal_code);
+    if (postal !== '' && !/^\d{4}$/.test(postal)) throw new Error('Code postal invalide.');
+    const country = (text(record.country) || 'TN').toUpperCase();
+    if (!/^[A-Z]{2,3}$/.test(country)) throw new Error('Code pays invalide.');
+    const id = crypto.randomUUID();
+    const discount = type === 'RESELLER'
+      ? Math.max(0, Math.min(100, numberValue(record.reseller_discount_percent, 0) || 0))
+      : 0;
+    db.prepare(`
+      INSERT INTO customers (
+        id, name, phone, address, city, postal_code, country, public_entity,
+        matricule_fiscal, email, type, reseller_discount_percent, wallet_balance,
+        credit_limit, active, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+    `).run(
+      id,
+      name,
+      text(record.phone) || null,
+      text(record.address) || null,
+      text(record.city) || null,
+      postal || null,
+      country,
+      text(record.matricule_fiscal) || null,
+      text(record.email) || null,
+      type,
+      discount,
+      round3(wallet),
+      credit === null ? null : round3(credit),
+      now,
+      now
+    );
+    if (wallet > 0) {
+      db.prepare(`
+        INSERT INTO customer_wallet_transactions
+          (id, customer_id, date, type, amount, reference_id, notes, created_at)
+        VALUES (?, ?, ?, 'TOP_UP', ?, NULL, 'Solde initial (import CSV)', ?)
+      `).run(crypto.randomUUID(), id, now, round3(wallet), now);
+    }
+  });
+
+  if (errors.length > 0) {
+    res.status(422).json({ dry_run: dryRun, valid: false, created: 0, errors });
+    return;
+  }
+  if (!dryRun) {
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'CSV_CUSTOMERS_IMPORTED',
+      entity_type: 'CUSTOMER_IMPORT',
+      entity_id: batchId,
+      metadata: { rows: created }
+    });
+  }
+  res.json({ dry_run: dryRun, valid: true, created: dryRun ? 0 : created, would_create: dryRun ? created : undefined, errors: [] });
+});
+
+// POST /api/import/suppliers
+importRouter.post('/suppliers', (req: Request, res: Response) => {
+  const db = getDb();
+  const records = readCsvBody(req, res);
+  if (!records) return;
+  if (!Object.keys(records[0] || {}).includes('name')) {
+    res.status(400).json({ error: 'Colonne requise manquante : name.' });
+    return;
+  }
+  const dryRun = booleanValue(req.body?.dry_run, false);
+  const batchId = crypto.randomUUID();
+  const now = new Date().toISOString();
+
+  const { errors, created } = runRows(db, records, dryRun, record => {
+    const name = text(record.name);
+    if (!name) throw new Error('Le nom est obligatoire.');
+    const mfCheck = validateMfForWrite(text(record.matricule_fiscal) || null);
+    if (!mfCheck.ok) throw new Error(`Matricule fiscal invalide : ${mfCheck.error}`);
+    const id = crypto.randomUUID();
+    db.prepare(`
+      INSERT INTO suppliers (id, name, phone, address, matricule_fiscal, email, active, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+    `).run(
+      id,
+      name,
+      text(record.phone) || null,
+      text(record.address) || null,
+      text(record.matricule_fiscal) || null,
+      text(record.email) || null,
+      now,
+      now
+    );
+  });
+
+  if (errors.length > 0) {
+    res.status(422).json({ dry_run: dryRun, valid: false, created: 0, errors });
+    return;
+  }
+  if (!dryRun) {
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'CSV_SUPPLIERS_IMPORTED',
+      entity_type: 'SUPPLIER_IMPORT',
+      entity_id: batchId,
+      metadata: { rows: created }
+    });
+  }
+  res.json({ dry_run: dryRun, valid: true, created: dryRun ? 0 : created, would_create: dryRun ? created : undefined, errors: [] });
 });
