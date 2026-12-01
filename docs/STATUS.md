@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-01 |
 | Branch | `inventory-v2` |
-| Code HEAD | `398429a` |
+| Code HEAD | `295d6dd` |
 | Origin | `origin/inventory-v2` (check `git status -sb` for sync) |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -18,7 +18,7 @@ Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **251 files / 1,621 tests passed**, 0 skipped |
+| `npx vitest run` | **251 files / 1,622 tests passed**, 0 skipped |
 | `npm run test:e2e` | **61 passed**, exit 0, retries 0 |
 | `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures |
 | `npm run build` | exit 0; **80 precompressed siblings** |
