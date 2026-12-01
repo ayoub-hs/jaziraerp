@@ -68,5 +68,12 @@ test.describe('Mobile POS ergonomics', () => {
     await backoffice.click();
     await expect(page).toHaveURL(/\/backoffice$/);
     await expect(page.getByTestId('backoffice-dashboard')).toBeVisible({ timeout: 15000 });
+    const main = page.locator('main');
+    await expect.poll(() => main.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(20);
+    const scrolled = await main.evaluate(el => {
+      el.scrollTop = 200;
+      return el.scrollTop;
+    });
+    expect(scrolled).toBeGreaterThan(0);
   });
 });

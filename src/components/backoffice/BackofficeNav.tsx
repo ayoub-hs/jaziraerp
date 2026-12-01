@@ -146,7 +146,7 @@ export const BackofficeNav: React.FC<BackofficeNavProps> = ({
     .filter(group => group.items.length > 0);
 
   return (
-    <aside className="w-full md:w-60 bg-surface-container-low text-on-surface flex md:flex-col shrink-0 overflow-x-auto border-r border-surface-container-high/80">
+    <aside className="w-full md:w-60 bg-surface-container-low text-on-surface flex md:flex-col shrink-0 overflow-x-auto md:overflow-y-auto border-r border-surface-container-high/80">
       <div className="p-3.5 border-b border-surface-container-high/60 hidden md:flex items-center gap-2.5">
         <div className="w-8 h-8 rounded-lg bg-primary-container flex items-center justify-center text-on-primary-container font-black text-sm shadow-[0_0_15px_rgba(16,185,129,0.3)]">
           {brandInitial}

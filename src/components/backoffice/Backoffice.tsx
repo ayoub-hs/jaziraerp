@@ -269,7 +269,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
   }
 
   return (
-    <div className="flex-1 flex flex-col md:flex-row bg-surface overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col md:flex-row bg-surface overflow-hidden">
       <BackofficeNav
         shopName={shopName}
         brandInitial={brandInitial}
@@ -301,7 +301,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
       />
 
       {/* Main Content Pane */}
-      <main className="flex-1 p-4 md:p-6 overflow-y-auto">
+      <main className="flex-1 min-h-0 p-4 md:p-6 overflow-y-auto">
         <React.Suspense
           fallback={
             <div className="flex items-center justify-center py-24 text-on-surface-variant">

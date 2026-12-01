@@ -74,6 +74,18 @@ test.describe('Gate 1 accessibility', () => {
     await expectNoSeriousViolations(page, 'Settings');
   });
 
+  test('back-office main pane scrolls on desktop', async ({ page }) => {
+    await page.goto('/backoffice/catalog');
+    await expect(page.getByRole('heading', { name: 'Inventaire & Catalogue' })).toBeVisible({ timeout: 15000 });
+    const main = page.locator('main');
+    await expect.poll(() => main.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(50);
+    const scrolled = await main.evaluate(el => {
+      el.scrollTop = 300;
+      return el.scrollTop;
+    });
+    expect(scrolled).toBeGreaterThan(0);
+  });
+
   test('every settings section has no serious/critical violations', async ({ page }) => {
     test.setTimeout(120000);
     const sections = ['company', 'sales', 'documents', 'modules', 'payments', 'delivery', 'tax', 'fiscal', 'appearance', 'backup', 'security'];
