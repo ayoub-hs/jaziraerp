@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-11-30 |
 | Branch | `inventory-v2` |
-| Code HEAD | `990a9c5` |
+| Code HEAD | `5fbd2e4` |
 | Origin | `origin/inventory-v2` (check `git status -sb` for sync) |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -18,10 +18,10 @@ Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **247 files / 1,608 tests passed**, 0 skipped |
+| `npx vitest run` | **249 files / 1,613 tests passed**, 0 skipped |
 | `npm run test:e2e` | **61 passed**, exit 0, retries 0 |
 | `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures |
-| `npm run build` | exit 0; **78 precompressed siblings** |
+| `npm run build` | exit 0; **80 precompressed siblings** |
 | `npm run test:5k:measure` | cold **628 / 1,191 ms**, warm **473 / 868 ms** (desktop / 4× CPU), search 53 ms, DOM 100 |
 
 The live database `data/erp.sqlite` was not opened, reset, migrated or reseeded
