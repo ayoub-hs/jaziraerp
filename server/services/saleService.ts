@@ -15,6 +15,7 @@ import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { completeRequest } from './idempotencyService.js';
 import { getSkuStock, getSkuOriginStock, recordStockMove } from './stockLedgerService.js';
 import { resolvePrice } from '../../shared/pricing.js';
+import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 import { writeAudit } from './auditLog.js';
 import { consumeApprovalGrant, type ApprovalGrant, type ApprovalScope } from './approvalService.js';
 import { allocateStockOrigin, resolvePreferredOrigin } from '../../shared/stockOrigin.js';
@@ -626,6 +627,7 @@ export function createSale(
     .prepare("SELECT value FROM settings WHERE key = 'fiscal_origin_mode'")
     .get();
   const splitEnabled = String(originModeRow?.value || 'LEGACY').toUpperCase() === 'ENABLED';
+  const resellerEnabled = isModuleEnabledInDb('reseller', db);
   const priorityRow: any = db
     .prepare("SELECT value FROM settings WHERE key = 'comptoir_stock_priority'")
     .get();
@@ -759,7 +761,8 @@ export function createSale(
         sku,
         uom: uom || null,
         customerType: customer?.type || 'RETAIL',
-        resellerDiscountPercent: customer?.reseller_discount_percent
+        resellerDiscountPercent: customer?.reseller_discount_percent,
+        resellerEnabled
       });
       catalogUnitPrice = resolvedPrice.unitPrice;
     }

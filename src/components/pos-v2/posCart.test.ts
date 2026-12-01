@@ -126,6 +126,17 @@ describe('posCart UoM and pricing', () => {
     expect(cart[0].price_source).toBe('RETAIL');
   });
 
+  it('falls back to wholesale for a reseller when the capability is off', () => {
+    const product = sku();
+    const cart = addSkuToCart([], product, product.uoms[0], reseller, { resellerEnabled: false });
+    expect(cart[0].unit_price).toBe(2);
+    expect(cart[0].price_source).toBe('WHOLESALE');
+
+    const repriced = recalculateForCustomer(cart, reseller, false);
+    expect(repriced[0].unit_price).toBe(2);
+    expect(repriced[0].price_source).toBe('WHOLESALE');
+  });
+
   it('switches a line between base and pack UoM, recalculating base stock', () => {
     const product = sku();
     let cart = addSkuToCart([], product, product.uoms[0], null);

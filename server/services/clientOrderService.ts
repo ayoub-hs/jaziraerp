@@ -6,6 +6,7 @@ import { normalizePhone } from '../utils/phone.js';
 import { ValidationError, validateOrderQuantity } from '../utils/validation.js';
 import { completeRequest } from './idempotencyService.js';
 import { resolvePrice } from '../../shared/pricing.js';
+import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 
 export class OrderError extends Error {
   public status: number;
@@ -36,6 +37,7 @@ export function prepareOrderItems(db: any, rawItems: any[], customer: any) {
 
   const itemsToInsert: any[] = [];
   let subtotal = 0;
+  const resellerEnabled = isModuleEnabledInDb('reseller', db);
 
   for (const item of rawItems) {
     if (!item.sku_id) {
@@ -85,7 +87,8 @@ export function prepareOrderItems(db: any, rawItems: any[], customer: any) {
       sku,
       uom: uom || null,
       customerType: customer?.type || 'RETAIL',
-      resellerDiscountPercent: customer?.reseller_discount_percent
+      resellerDiscountPercent: customer?.reseller_discount_percent,
+      resellerEnabled
     });
     const unitPriceTtc = resolved.unitPrice;
     const lineTotalTtc = round3(unitPriceTtc * qty);

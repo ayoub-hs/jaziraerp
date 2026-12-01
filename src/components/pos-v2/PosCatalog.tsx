@@ -23,13 +23,14 @@ interface PosCatalogProps {
   onOpenLookup: () => void;
   customer: PosCustomer | null;
   offline: boolean;
+  resellerEnabled?: boolean;
   remaining?: number;
   onShowMore?: () => void;
 }
 
-function groupPrice(group: PosProductGroup, customer: PosCustomer | null) {
+function groupPrice(group: PosProductGroup, customer: PosCustomer | null, resellerEnabled = true) {
   const skus = sellableSkus(group);
-  const prices = skus.map(sku => resolveLinePrice(sku, baseUom(sku), customer).unitPrice);
+  const prices = skus.map(sku => resolveLinePrice(sku, baseUom(sku), customer, resellerEnabled).unitPrice);
   return prices.length ? Math.min(...prices) : 0;
 }
 
@@ -48,6 +49,7 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
   onOpenLookup,
   customer,
   offline,
+  resellerEnabled = true,
   remaining = 0,
   onShowMore
 }) => (
@@ -121,7 +123,7 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
         {groups.map(group => {
           const skus = sellableSkus(group);
-          const price = groupPrice(group, customer);
+          const price = groupPrice(group, customer, resellerEnabled);
           const stock = skus.reduce((sum, sku) => sum + (sku.track_stock ? sku.stock_quantity : 0), 0);
           const allServices = skus.every(sku => !sku.track_stock);
           const low = skus.find(sku => lowStockLabel(sku));
@@ -179,11 +181,12 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
 interface PosProductPickerProps {
   group: PosProductGroup | null;
   customer: PosCustomer | null;
+  resellerEnabled?: boolean;
   onClose: () => void;
   onSelect: (sku: PosSku, uom: PosUom) => void;
 }
 
-export const PosProductPicker: React.FC<PosProductPickerProps> = ({ group, customer, onClose, onSelect }) => {
+export const PosProductPicker: React.FC<PosProductPickerProps> = ({ group, customer, resellerEnabled = true, onClose, onSelect }) => {
   const [expandedSku, setExpandedSku] = useState<string | null>(null);
   useModalScanPause(Boolean(group));
   const dialogRef = useDialogA11y<HTMLDivElement>(Boolean(group), onClose);
@@ -210,7 +213,7 @@ export const PosProductPicker: React.FC<PosProductPickerProps> = ({ group, custo
         <div className="space-y-2">
           {skus.map(sku => {
             const open = expandedSku === sku.id || skus.length === 1;
-            const price = resolveLinePrice(sku, baseUom(sku), customer);
+            const price = resolveLinePrice(sku, baseUom(sku), customer, resellerEnabled);
             return (
               <div key={sku.id} className="rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 overflow-hidden">
                 <div className="flex items-stretch">
@@ -233,7 +236,7 @@ export const PosProductPicker: React.FC<PosProductPickerProps> = ({ group, custo
                 {open && (
                   <div className="border-t border-surface-container-highest/60 p-2 flex flex-wrap gap-2">
                     {sku.uoms.map(uom => {
-                      const resolved = resolveLinePrice(sku, uom, customer);
+                      const resolved = resolveLinePrice(sku, uom, customer, resellerEnabled);
                       return (
                         <button
                           key={uom.id}

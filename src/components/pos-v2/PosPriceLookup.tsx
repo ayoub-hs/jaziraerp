@@ -11,11 +11,12 @@ interface PosPriceLookupProps {
   isOpen: boolean;
   groups: PosProductGroup[];
   customer: PosCustomer | null;
+  resellerEnabled?: boolean;
   onAdd: (sku: PosSku, uom: PosUom) => void;
   onClose: () => void;
 }
 
-export const PosPriceLookup: React.FC<PosPriceLookupProps> = ({ isOpen, groups, customer, onAdd, onClose }) => {
+export const PosPriceLookup: React.FC<PosPriceLookupProps> = ({ isOpen, groups, customer, resellerEnabled = true, onAdd, onClose }) => {
   useModalScanPause(isOpen);
   const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
   const [search, setSearch] = useState('');
@@ -51,7 +52,7 @@ export const PosPriceLookup: React.FC<PosPriceLookupProps> = ({ isOpen, groups, 
               </div>
               <div className="flex flex-wrap gap-2">
                 {sku.uoms.map(uom => {
-                  const price = resolveLinePrice(sku, uom, customer);
+                  const price = resolveLinePrice(sku, uom, customer, resellerEnabled);
                   return (
                     <button key={uom.id} type="button" onClick={() => { onAdd(sku, uom); onClose(); }} className="min-h-[44px] px-3 rounded-lg bg-surface-container border border-surface-container-highest/60 text-left">
                       <span className="block text-[11px] font-bold">{uom.uom}</span>

@@ -25,7 +25,8 @@ export function seedE2eDatabase(targetDbPath?: string): string {
     'management_reporting',
     'commercial_paper',
     'online_ordering',
-    'tej_withholding'
+    'tej_withholding',
+    'reseller'
   ]));
   set.run('fiscal_origin_mode', 'LEGACY');
   set.run('comptoir_stock_priority', 'LIBRE');

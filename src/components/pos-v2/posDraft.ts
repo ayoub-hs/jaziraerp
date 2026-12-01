@@ -260,7 +260,8 @@ export function refreshCartAgainstCatalogue(
 
 export function checkHeldCartPrices(
   held: HeldCart,
-  groups: PosProductGroup[]
+  groups: PosProductGroup[],
+  resellerEnabled = true
 ): PriceDiscrepancy[] {
   const skuById = new Map<string, PosSku>();
   for (const group of groups) {
@@ -274,7 +275,7 @@ export function checkHeldCartPrices(
     const uom = sku.uoms.find((candidate: PosUom) => candidate.id === line.uom.id)
       || sku.uoms.find((candidate: PosUom) => candidate.uom === line.uom.uom)
       || baseUom(sku);
-    const current = resolveLinePrice(sku, uom, held.customer);
+    const current = resolveLinePrice(sku, uom, held.customer, resellerEnabled);
     if (Math.abs(roundMoney(current.unitPrice) - roundMoney(line.unit_price)) >= 0.001) {
       discrepancies.push({
         lineId: line.line_id,

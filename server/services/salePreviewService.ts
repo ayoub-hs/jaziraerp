@@ -5,6 +5,7 @@ import { resolvePrice } from '../../shared/pricing.js';
 import { getSkuOriginStock, getSkuStock } from './stockLedgerService.js';
 import { allocateStockOrigin, resolvePreferredOrigin, type StockOrigin } from '../../shared/stockOrigin.js';
 import { SaleError } from './saleService.js';
+import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 
 export interface SalePreviewInput {
   customer_id?: string | null;
@@ -67,6 +68,7 @@ export function previewSale(db: any, input: SalePreviewInput): SalePreviewResult
   const customer = input.customer_id
     ? db.prepare('SELECT * FROM customers WHERE id = ?').get(String(input.customer_id))
     : null;
+  const resellerEnabled = isModuleEnabledInDb('reseller', db);
   const date = String(input.date || new Date().toISOString());
 
   const taxLines: any[] = [];
@@ -132,7 +134,8 @@ export function previewSale(db: any, input: SalePreviewInput): SalePreviewResult
         sku,
         uom: uom || null,
         customerType: customer?.type || 'RETAIL',
-        resellerDiscountPercent: customer?.reseller_discount_percent
+        resellerDiscountPercent: customer?.reseller_discount_percent,
+        resellerEnabled
       });
       catalogUnitPrice = resolved.unitPrice;
       taxProfileId = sku.tax_profile_id || null;

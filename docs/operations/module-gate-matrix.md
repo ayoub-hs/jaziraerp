@@ -88,7 +88,7 @@ needs an explicit guard and a migration/backfill decision.
 | Module | Effect | Coverage |
 |---|---|---|
 | `bookshop` | Service price settings (`service_price_*`). The v2 POS does **not** expose copy/print sale lines yet, so the module is marked `PARTIAL`. | Partial |
-| `reseller` | New RESELLER customer enrollment and the reseller tier surfaces. Existing reseller pricing stays applied. | Complete |
+| `reseller` | New RESELLER customer enrollment and the reseller tier surfaces. Existing records and the stored discount remain; when off, new sales price RESELLER customers at the wholesale tier until re-enabled. | Complete |
 
 These modules intentionally have no API gate. Disabling them must not make
 existing data unreadable.

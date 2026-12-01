@@ -217,7 +217,10 @@ describe('shared module registry', () => {
       { url: '/api/orders/pending-count', shape: 'count' }
     ]);
     expect(getModuleHistory('bookshop')).toBeNull();
-    expect(getModuleHistory('reseller')).toBeNull();
+    expect(getModuleHistory('reseller')?.label).toMatch(/revendeur/i);
+    expect(getModuleHistory('reseller')?.sources).toEqual([
+      { url: '/api/customers?type=RESELLER&active=all' }
+    ]);
   });
 
   it('classifies every back-office tab and derives its module behavior', () => {

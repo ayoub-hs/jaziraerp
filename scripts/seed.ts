@@ -37,7 +37,8 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
         'management_reporting',
         'commercial_paper',
         'online_ordering',
-        'tej_withholding'
+        'tej_withholding',
+        'reseller'
       ])
     );
 

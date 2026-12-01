@@ -9,6 +9,7 @@ import { requireFinitePositive, requirePastTimestamp, sanitizeErrorMessage } fro
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
+import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 import { validateMfForWrite } from '../../shared/tunisianMf.js';
 
 export const customersRouter = Router();
@@ -152,6 +153,13 @@ customersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
     res.status(400).json({ error: 'Invalid customer type' });
     return;
   }
+  if (type === 'RESELLER' && !isModuleEnabledInDb('reseller')) {
+    res.status(422).json({
+      error: 'Le profil revendeur est désactivé. Activez « Revendeur » dans Activité & fonctionnalités.',
+      code: 'RESELLER_DISABLED'
+    });
+    return;
+  }
 
   let creditLimitVal: number | null = null;
   if (credit_limit !== undefined && credit_limit !== null && credit_limit !== '') {
@@ -166,7 +174,9 @@ customersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  const discount = Math.max(0, Math.min(100, Number(reseller_discount_percent) || 0));
+  const discount = type === 'RESELLER'
+    ? Math.max(0, Math.min(100, Number(reseller_discount_percent) || 0))
+    : 0;
   const wallet = round3(Number(wallet_balance) || 0);
 
   const createTx = db.transaction(() => {
@@ -217,6 +227,41 @@ customersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
     res.status(404).json({ error: 'Customer not found' });
     return;
   }
+
+  const validTypes = ['RETAIL', 'WHOLESALE', 'RESELLER'];
+  if (type !== undefined && !validTypes.includes(type)) {
+    res.status(400).json({ error: 'Invalid customer type' });
+    return;
+  }
+
+  const resellerEnabled = isModuleEnabledInDb('reseller');
+  const nextType = type !== undefined ? type : existing.type;
+  if (nextType === 'RESELLER' && existing.type !== 'RESELLER' && !resellerEnabled) {
+    res.status(422).json({
+      error: 'Le profil revendeur est désactivé. Activez « Revendeur » dans Activité & fonctionnalités.',
+      code: 'RESELLER_DISABLED'
+    });
+    return;
+  }
+  if (existing.type === 'RESELLER' && reseller_discount_percent !== undefined && !resellerEnabled) {
+    const nextDiscount = Number(reseller_discount_percent);
+    if (!Number.isFinite(nextDiscount) || nextDiscount < 0 || nextDiscount > 100) {
+      res.status(400).json({ error: 'La remise revendeur doit être comprise entre 0 et 100.' });
+      return;
+    }
+    if (Math.abs(nextDiscount - Number(existing.reseller_discount_percent || 0)) > 0.0005) {
+      res.status(422).json({
+        error: 'La remise revendeur est désactivée. Réactivez « Revendeur » pour la modifier.',
+        code: 'RESELLER_DISABLED'
+      });
+      return;
+    }
+  }
+  const discountForUpdate = nextType === 'RESELLER'
+    ? (reseller_discount_percent !== undefined
+        ? Math.max(0, Math.min(100, Number(reseller_discount_percent) || 0))
+        : null)
+    : 0;
 
   if (matricule_fiscal !== undefined) {
     const mfCheck = validateMfForWrite(matricule_fiscal);
@@ -282,7 +327,7 @@ customersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
     matricule_fiscal !== undefined ? (matricule_fiscal ? String(matricule_fiscal).trim() : null) : existing.matricule_fiscal,
     email !== undefined ? (email ? String(email).trim() : null) : existing.email,
     type !== undefined ? type : null,
-    reseller_discount_percent !== undefined ? Number(reseller_discount_percent) : null,
+    discountForUpdate,
     creditLimitVal,
     now,
     req.params.id

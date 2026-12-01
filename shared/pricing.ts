@@ -18,6 +18,12 @@ export interface ResolvePriceInput {
   uom?: PricingUom | null;
   customerType?: PriceTier | null;
   resellerDiscountPercent?: number | null;
+  /**
+   * When false, a RESELLER customer is priced at the plain WHOLESALE tier and
+   * the negotiated discount is ignored. The value is supplied by the caller
+   * (server settings or the POS capability snapshot); this module stays pure.
+   */
+  resellerEnabled?: boolean;
   quantity?: number;
 }
 
@@ -39,7 +45,8 @@ export function resolvePrice({
   sku,
   uom,
   customerType = 'RETAIL',
-  resellerDiscountPercent = 0
+  resellerDiscountPercent = 0,
+  resellerEnabled = true
 }: ResolvePriceInput): ResolvedPrice {
   const tier: PriceTier = customerType || 'RETAIL';
   const factor = Math.max(0.000001, Number(uom?.factor_to_base) || 1);
@@ -57,7 +64,7 @@ export function resolvePrice({
     ? Number(uom.wholesale_price_override)
     : wholesaleBase * factor;
 
-  if (tier === 'RESELLER') {
+  if (tier === 'RESELLER' && resellerEnabled) {
     const discount = Math.max(0, Math.min(100, Number(resellerDiscountPercent) || 0));
     return {
       unitPrice: round3(wholesalePack * ((100 - discount) / 100)),

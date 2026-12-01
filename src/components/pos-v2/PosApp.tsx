@@ -50,6 +50,7 @@ import { PosSaleSuccessModal } from './PosSaleSuccessModal.js';
 import { PosPriceLookup } from './PosPriceLookup.js';
 import { PosCashierModal } from './PosCashierModal.js';
 import { usePosData } from './usePosData.js';
+import { useEnabledModules } from '../../hooks/useEnabledModules.js';
 import { usePosHardware } from './usePosHardware.js';
 import { usePosScanner } from './usePosScanner.js';
 import {
@@ -96,6 +97,8 @@ function isDeliveryLine(line: SkuCartLine): boolean {
 
 export const PosApp: React.FC = () => {
   const data = usePosData();
+  const [enabledModules] = useEnabledModules();
+  const resellerEnabled = enabledModules.includes('reseller');
   useEffect(() => {
     if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
       performance.mark('pos-react-mounted');
@@ -488,12 +491,12 @@ export const PosApp: React.FC = () => {
     } else {
       setPriceWarning(null);
     }
-    setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer));
+    setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer, { resellerEnabled }));
     playBeep();
     setPickerGroup(null);
     setSearch('');
     setTimeout(() => searchRef.current?.focus(), 30);
-  }, [cart, selectedCustomer]);
+  }, [cart, selectedCustomer, resellerEnabled]);
 
   const handleBarcode = useCallback((code: string) => {
     const normalized = normalizePosCode(code);
@@ -562,7 +565,7 @@ export const PosApp: React.FC = () => {
   const selectCustomer = (customer: PosCustomer | null) => {
     setCustomerId(customer?.id || '');
     setCustomerSnapshot(customer);
-    setCart(prev => recalculateForCustomer(prev, customer));
+    setCart(prev => recalculateForCustomer(prev, customer, resellerEnabled));
     setCustomerPickerOpen(false);
   };
 
@@ -855,7 +858,7 @@ export const PosApp: React.FC = () => {
       onRemoveLine={lineId => setCart(prev => removeLine(prev, lineId))}
       onUpdatePrice={(lineId, price) => setCart(prev => updateLineUnitPrice(prev, lineId, price))}
       onUpdateDiscount={(lineId, discount) => setCart(prev => updateLineDiscount(prev, lineId, discount))}
-      onChangeUom={(lineId, uom) => setCart(prev => changeLineUom(prev, lineId, uom, selectedCustomer))}
+      onChangeUom={(lineId, uom) => setCart(prev => changeLineUom(prev, lineId, uom, selectedCustomer, resellerEnabled))}
       onToggleLoan={lineId => setCart(prev => toggleLineContainerLoan(prev, lineId))}
       onHold={holdCurrent}
       onOpenHeld={() => setHeldOpen(true)}
@@ -985,6 +988,7 @@ export const PosApp: React.FC = () => {
               onOpenQuickAdd={() => setQuickAddOpen(true)}
               onOpenLookup={() => setLookupOpen(true)}
               customer={selectedCustomer}
+              resellerEnabled={resellerEnabled}
               offline={data.offline}
               remaining={remainingGroups}
               onShowMore={() => setDisplayLimit(limit => limit + 100)}
@@ -1094,7 +1098,7 @@ export const PosApp: React.FC = () => {
         </div>
       )}
 
-      <PosProductPicker group={pickerGroup} customer={selectedCustomer} onClose={() => setPickerGroup(null)} onSelect={addSku} />
+      <PosProductPicker group={pickerGroup} customer={selectedCustomer} resellerEnabled={resellerEnabled} onClose={() => setPickerGroup(null)} onSelect={addSku} />
       <PosCustomerPicker
         isOpen={customerPickerOpen}
         customers={data.customers}
@@ -1131,7 +1135,7 @@ export const PosApp: React.FC = () => {
         currentSaleDiscount={saleDiscount}
         onResume={resumeHeld}
         onHoldCurrent={() => { setCart([]); setSaleDiscountInput(''); }}
-        checkPrices={held => checkHeldCartPrices(held, data.groups)}
+        checkPrices={held => checkHeldCartPrices(held, data.groups, resellerEnabled)}
         onClose={() => setHeldOpen(false)}
       />
       <PosQuickAddModal
@@ -1140,7 +1144,7 @@ export const PosApp: React.FC = () => {
         onAdd={(name, price, quantity) => setCart(prev => addQuickAddLine(prev, name, price, { quantity }))}
       />
       <PosCameraScanner isOpen={cameraOpen} onClose={() => setCameraOpen(false)} onScan={handleBarcode} />
-      <PosPriceLookup isOpen={lookupOpen} groups={data.groups} customer={selectedCustomer} onAdd={addSku} onClose={() => setLookupOpen(false)} />
+      <PosPriceLookup isOpen={lookupOpen} groups={data.groups} customer={selectedCustomer} resellerEnabled={resellerEnabled} onAdd={addSku} onClose={() => setLookupOpen(false)} />
       <PosHardwareModal isOpen={hardwareOpen} onClose={() => setHardwareOpen(false)} hardware={hardware} />
       <PosOfflineReview isOpen={offlineReviewOpen} onClose={() => setOfflineReviewOpen(false)} onChanged={() => data.refresh({ silent: true, keepSession: true })} />
       <PosCashierModal isOpen={cashierOpen} onClose={() => setCashierOpen(false)} onSessionChanged={setCashier} />

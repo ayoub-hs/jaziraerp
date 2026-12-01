@@ -11,6 +11,7 @@ import { getSku } from './catalogV2Service.js';
 import { recordStockMove, getSkuOriginStock } from './stockLedgerService.js';
 import { ensurePeriodOpen, FiscalPeriodError } from './fiscalPeriodService.js';
 import { writeAudit } from './auditLog.js';
+import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 
 export class CatalogV2SaleError extends Error {
   status: number;
@@ -134,6 +135,7 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
 
   const date = input.date || new Date().toISOString();
   const documentType = String(input.document_type || 'TICKET').toUpperCase() === 'FACTURE' ? 'FACTURE' : 'TICKET';
+  const resellerEnabled = isModuleEnabledInDb('reseller', db);
   try {
     ensurePeriodOpen(db, date);
   } catch (err) {
@@ -167,7 +169,8 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
         wholesale_price_override: uom.wholesale_price_override
       },
       customerType: input.customer_type || 'RETAIL',
-      resellerDiscountPercent: input.reseller_discount_percent || 0
+      resellerDiscountPercent: input.reseller_discount_percent || 0,
+      resellerEnabled
     });
     const discount = Math.max(0, round3(Number(item.discount_amount) || 0));
     const overridePrice = item.unit_price !== undefined && item.unit_price !== null

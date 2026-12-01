@@ -35,4 +35,19 @@ describe('resolvePrice', () => {
       uom: { factor_to_base: 12, wholesale_price_override: 90 }
     })).toEqual({ unitPrice: 81, source: 'RESELLER' });
   });
+
+  it('falls back to wholesale when reseller is disabled', () => {
+    expect(resolvePrice({
+      sku,
+      customerType: 'RESELLER',
+      resellerDiscountPercent: 25,
+      resellerEnabled: false
+    })).toEqual({ unitPrice: 8, source: 'WHOLESALE' });
+
+    expect(resolvePrice({
+      sku,
+      customerType: 'WHOLESALE',
+      resellerEnabled: false
+    })).toEqual({ unitPrice: 8, source: 'WHOLESALE' });
+  });
 });

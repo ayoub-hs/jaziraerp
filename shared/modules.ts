@@ -175,9 +175,13 @@ export const MODULE_DEFINITIONS: Readonly<Record<ERPModule, ModuleDefinition>> =
         title: 'Tarification des clients revendeurs existants',
         location: 'Caisse',
         whenDisabled: 'PRESERVE',
-        note: 'Désactiver le module masque l’inscription, jamais la remise négociée déjà appliquée.'
+        note: 'Les fiches et la remise stockée restent en base ; les nouvelles ventes passent au tarif de gros jusqu’à réactivation.'
       }
-    ]
+    ],
+    history: {
+      label: 'client(s) revendeur',
+      sources: [{ url: '/api/customers?type=RESELLER&active=all' }]
+    }
   },
   commercial_paper: {
     id: 'commercial_paper',

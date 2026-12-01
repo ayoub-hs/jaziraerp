@@ -29,13 +29,15 @@ export function newLineId(prefix = 'line'): string {
 export function resolveLinePrice(
   sku: PosSku,
   uom: PosUom,
-  customer: PosCustomer | null
+  customer: PosCustomer | null,
+  resellerEnabled = true
 ): { unitPrice: number; catalogUnitPrice: number; source: SkuCartLine['price_source'] } {
   const resolved = resolvePrice({
     sku,
     uom,
     customerType: customer?.type ?? 'RETAIL',
-    resellerDiscountPercent: customer?.reseller_discount_percent
+    resellerDiscountPercent: customer?.reseller_discount_percent,
+    resellerEnabled
   });
   return {
     unitPrice: resolved.unitPrice,
@@ -52,10 +54,16 @@ export function createCartLine(
   sku: PosSku,
   uom: PosUom,
   customer: PosCustomer | null,
-  options: { quantity?: number; loanContainer?: boolean; idPrefix?: string; stockOrigin?: 'AUTO' | 'INVOICE' | 'NO_INVOICE' } = {}
+  options: {
+    quantity?: number;
+    loanContainer?: boolean;
+    idPrefix?: string;
+    stockOrigin?: 'AUTO' | 'INVOICE' | 'NO_INVOICE';
+    resellerEnabled?: boolean;
+  } = {}
 ): SkuCartLine {
   const quantity = Math.max(0, Number(options.quantity ?? 1) || 0);
-  const priced = resolveLinePrice(sku, uom, customer);
+  const priced = resolveLinePrice(sku, uom, customer, options.resellerEnabled ?? true);
   return {
     line_id: newLineId(options.idPrefix),
     sku,
@@ -78,7 +86,10 @@ export function addSkuToCart(
   sku: PosSku,
   uom: PosUom,
   customer: PosCustomer | null,
-  options: { stockOrigin?: 'AUTO' | 'INVOICE' | 'NO_INVOICE' } = {}
+  options: {
+    stockOrigin?: 'AUTO' | 'INVOICE' | 'NO_INVOICE';
+    resellerEnabled?: boolean;
+  } = {}
 ): SkuCartLine[] {
   const existing = cart.find(line =>
     !line.is_quick_add
@@ -95,7 +106,8 @@ export function addSkuToCart(
   }
   return [...cart, createCartLine(sku, uom, customer, {
     loanContainer: Boolean(customer),
-    stockOrigin: options.stockOrigin
+    stockOrigin: options.stockOrigin,
+    resellerEnabled: options.resellerEnabled
   })];
 }
 
@@ -167,11 +179,12 @@ export function changeLineUom(
   cart: SkuCartLine[],
   lineId: string,
   uom: PosUom,
-  customer: PosCustomer | null
+  customer: PosCustomer | null,
+  resellerEnabled = true
 ): SkuCartLine[] {
   return cart.map(line => {
     if (line.line_id !== lineId || line.is_quick_add) return line;
-    const priced = resolveLinePrice(line.sku, uom, customer);
+    const priced = resolveLinePrice(line.sku, uom, customer, resellerEnabled);
     return {
       ...line,
       uom,
@@ -215,10 +228,14 @@ export function removeLine(cart: SkuCartLine[], lineId: string): SkuCartLine[] {
 }
 
 /** Re-prices every non-overridden catalogue line for the selected customer. */
-export function recalculateForCustomer(cart: SkuCartLine[], customer: PosCustomer | null): SkuCartLine[] {
+export function recalculateForCustomer(
+  cart: SkuCartLine[],
+  customer: PosCustomer | null,
+  resellerEnabled = true
+): SkuCartLine[] {
   return cart.map(line => {
     if (line.is_quick_add || line.overridden) return line;
-    const priced = resolveLinePrice(line.sku, line.uom, customer);
+    const priced = resolveLinePrice(line.sku, line.uom, customer, resellerEnabled);
     return {
       ...line,
       unit_price: priced.unitPrice,
