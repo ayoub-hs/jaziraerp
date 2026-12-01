@@ -29,6 +29,15 @@ describe('DashboardTab', () => {
       if (url.includes('/api/health/ready')) {
         return { ok: true, json: async () => ({ status: 'ok', checks: { backup: '2h' } }) };
       }
+      if (url.includes('/api/capabilities/health')) {
+        return {
+          ok: true,
+          json: async () => ({ status: 'ok', checks: [] })
+        };
+      }
+      if (url.endsWith('/api/capabilities')) {
+        return { ok: true, json: async () => ({ capabilities: {} }) };
+      }
       return { ok: false, status: 404, json: async () => ({}) };
     }) as any);
   });

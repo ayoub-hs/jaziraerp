@@ -162,6 +162,24 @@ export function getCapabilityHealth(db = getDb()): CapabilityHealthResponse {
       : 'Aucun profil de TVA de vente actif.'
   });
 
+  let sellableSkus = 0;
+  try {
+    const row: any = db.prepare(
+      'SELECT COUNT(*) AS count FROM skus WHERE active = 1 AND is_sellable = 1'
+    ).get();
+    sellableSkus = Number(row?.count) || 0;
+  } catch {
+    sellableSkus = 0;
+  }
+  checks.push({
+    id: 'catalog',
+    label: 'Catalogue de vente',
+    status: sellableSkus > 0 ? 'ok' : 'blocking',
+    message: sellableSkus > 0
+      ? `${sellableSkus} article(s) vendable(s).`
+      : 'Aucun article vendable : importez le catalogue ou créez un article.'
+  });
+
   const paymentMethods = normalizeStoredPaymentMethods(settings.enabled_payment_methods);
   checks.push({
     id: 'payments',

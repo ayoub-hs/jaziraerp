@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Activity, AlertTriangle, BadgeCheck, Banknote, Boxes, CreditCard, RefreshCw, Receipt, ShoppingBag } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
+import { SetupChecklist } from '../SetupChecklist.js';
+import { EmployeePreview } from '../EmployeePreview.js';
 
 function todayKey(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(new Date());
@@ -119,6 +121,11 @@ export const DashboardTab: React.FC = () => {
         {card('Valeur du stock', formatMoney(data.stockValue), <Boxes className="w-4 h-4" />)}
         {card('À facturer', `${data.pendingCount} · ${formatMoney(data.pendingTotal)}`, <Receipt className="w-4 h-4" />, 'text-warning')}
         {card('Santé serveur', data.ready ? 'Prête' : 'À vérifier', <Activity className="w-4 h-4" />, data.ready ? 'text-success' : 'text-error')}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
+        <SetupChecklist />
+        <EmployeePreview />
       </div>
 
       <div className="rounded-2xl border border-surface-container-highest/60 bg-surface-container p-4 text-xs flex items-center gap-2">

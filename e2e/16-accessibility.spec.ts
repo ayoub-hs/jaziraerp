@@ -56,6 +56,18 @@ test.describe('Gate 1 accessibility', () => {
     await expectNoSeriousViolations(page, 'Sales history');
   });
 
+  test('dashboard setup checklist and employee preview have no serious/critical violations', async ({ page }) => {
+    await page.goto('/backoffice');
+    await expect(page.getByTestId('setup-checklist')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('employee-preview')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'Préparation de l’installation' })).toBeVisible();
+    await expect(page.getByText(/prêt\(s\)/)).toBeVisible();
+    await expect(page.getByText('Catalogue de vente')).toBeVisible();
+    await expect(page.getByText('Encaisser une vente')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Aperçu employé' })).toBeVisible();
+    await expectNoSeriousViolations(page, 'Dashboard setup');
+  });
+
   test('settings has no serious/critical violations', async ({ page }) => {
     await page.goto('/backoffice/settings');
     await expect(page.getByRole('heading', { name: /Paramètres/ })).toBeVisible({ timeout: 15000 });

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, getDb, request, resetTestDb, unauthenticatedRequest } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
 
 function setModules(modules: string[]): void {
   getDb()
@@ -51,6 +52,19 @@ describe('capability API', () => {
     expect(health.body.checks.map((check: any) => check.id)).toEqual(
       expect.arrayContaining(['identity', 'sale_tax', 'payments', 'printer', 'cashier', 'backup'])
     );
+  });
+
+  it('flags an empty catalogue as blocking until a sellable SKU exists', async () => {
+    const before = await request(app).get('/api/capabilities/health');
+    const beforeCheck = before.body.checks.find((check: any) => check.id === 'catalog');
+    expect(beforeCheck.status).toBe('blocking');
+
+    seedSku(getDb(), { skuId: 'sku-health', code: 'SKU-HEALTH', skuName: 'Article santé' });
+
+    const after = await request(app).get('/api/capabilities/health');
+    const afterCheck = after.body.checks.find((check: any) => check.id === 'catalog');
+    expect(afterCheck.status).toBe('ok');
+    expect(afterCheck.message).toContain('1');
   });
 
   it('requires a session', async () => {
