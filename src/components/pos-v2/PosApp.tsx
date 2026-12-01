@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CircleUserRound,
   Copy,
+  Keyboard,
   RotateCcw,
   WifiOff,
   Wrench
@@ -47,6 +48,7 @@ import { PosQuickAddModal } from './PosQuickAddModal.js';
 import { PosCameraScanner } from './PosCameraScanner.js';
 import { PosOfflineReview } from './PosOfflineReview.js';
 import { PosHardwareModal } from './PosHardwareModal.js';
+import { PosShortcutsModal } from './PosShortcutsModal.js';
 import { PosSaleSuccessModal } from './PosSaleSuccessModal.js';
 import { PosPriceLookup } from './PosPriceLookup.js';
 import { PosServiceModal } from './PosServiceModal.js';
@@ -131,6 +133,7 @@ export const PosApp: React.FC = () => {
   const [lookupOpen, setLookupOpen] = useState(false);
   const [serviceOpen, setServiceOpen] = useState(false);
   const [hardwareOpen, setHardwareOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [customerPickerOpen, setCustomerPickerOpen] = useState(false);
   const [cashierOpen, setCashierOpen] = useState(false);
   const [offlineReviewOpen, setOfflineReviewOpen] = useState(false);
@@ -846,6 +849,9 @@ export const PosApp: React.FC = () => {
       } else if (event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement as HTMLElement)?.tagName || '')) {
         event.preventDefault();
         searchRef.current?.focus();
+      } else if (event.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement as HTMLElement)?.tagName || '')) {
+        event.preventDefault();
+        setShortcutsOpen(true);
       }
     };
     window.addEventListener('keydown', onKeyDown);
@@ -976,6 +982,9 @@ export const PosApp: React.FC = () => {
           </button>
           <button type="button" onClick={() => setHardwareOpen(true)} aria-label="Périphériques" className="hidden sm:flex min-w-[36px] min-h-[36px] rounded-lg bg-surface-container items-center justify-center text-on-surface-variant">
             <Wrench className="w-4 h-4" />
+          </button>
+          <button type="button" onClick={() => setShortcutsOpen(true)} aria-label="Raccourcis clavier" className="hidden md:flex min-w-[36px] min-h-[36px] rounded-lg bg-surface-container items-center justify-center text-on-surface-variant">
+            <Keyboard className="w-4 h-4" />
           </button>
           <button type="button" onClick={() => setCashierOpen(true)} aria-label="Caissier" className="md:hidden min-w-[44px] min-h-[44px] rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant">
             <CircleUserRound className="w-5 h-5" />
@@ -1110,6 +1119,7 @@ export const PosApp: React.FC = () => {
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setOfflineReviewOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">File hors-ligne</button>
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setHardwareOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Périphériques</button>
+                <button type="button" onClick={() => { setMobileToolsOpen(false); setShortcutsOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Raccourcis</button>
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setCashierOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Caissier</button>
               </div>
             </div>
@@ -1181,6 +1191,7 @@ export const PosApp: React.FC = () => {
         onClose={() => setServiceOpen(false)}
       />
       <PosHardwareModal isOpen={hardwareOpen} onClose={() => setHardwareOpen(false)} hardware={hardware} />
+      <PosShortcutsModal isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <PosOfflineReview isOpen={offlineReviewOpen} onClose={() => setOfflineReviewOpen(false)} onChanged={() => data.refresh({ silent: true, keepSession: true })} />
       <PosCashierModal isOpen={cashierOpen} onClose={() => setCashierOpen(false)} onSessionChanged={setCashier} />
       <PosSaleSuccessModal

@@ -17,6 +17,21 @@ async function chooseCustomer(page: import('@playwright/test').Page, name: strin
 }
 
 test.describe('POS checkout', () => {
+  test('opens the keyboard shortcut help with ? and closes it', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('?');
+    const dialog = page.getByRole('dialog', { name: 'Raccourcis clavier' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText('Encaissement rapide en espèces exactes')).toBeVisible();
+    await expect(dialog.getByText('Choisir un client')).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Fermer' }).click();
+    await expect(dialog).toBeHidden();
+  });
+
   test('adds a SKU, changes quantity, attaches a customer and completes a cash sale', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
