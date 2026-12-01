@@ -44,8 +44,9 @@ Declared in `MODULE_DEFINITIONS[].surfaces` and checked with
 | Surface id | Module | Location | When disabled |
 |---|---|---|---|
 | `bookshop.service-prices` | `bookshop` | Settings → Ventes & tarifs | hidden |
+| `bookshop.pos-services` | `bookshop` | POS → Services | hidden |
 | `reseller.customer-enrollment` | `reseller` | Clients → Nouveau client | hidden |
-| `reseller.existing-pricing` | `reseller` | POS | preserved (existing negotiated pricing keeps applying) |
+| `reseller.existing-pricing` | `reseller` | POS | preserved (existing records and stored discount; new sales use wholesale when off) |
 | `commercial_paper.sale-tender` | `commercial_paper` | POS → checkout | preserved (the cheque/traite tender is part of the sale) |
 | `tej_withholding.purchase-certificate` | `tej_withholding` | Purchases → detail/create | hidden |
 | `online_ordering.delivery-zones` | `online_ordering` | Settings → Livraison | read-only prompt to enable the module |
@@ -118,7 +119,7 @@ needs an explicit guard and a migration/backfill decision.
 
 | Module | Effect | Coverage |
 |---|---|---|
-| `bookshop` | Service price settings (`service_price_*`). The v2 POS does **not** expose copy/print sale lines yet, so the module is marked `PARTIAL`. | Partial |
+| `bookshop` | Service price settings (`service_price_*`), optional quantity tiers and the POS services sale workflow. | Complete |
 | `reseller` | New RESELLER customer enrollment and the reseller tier surfaces. Existing records and the stored discount remain; when off, new sales price RESELLER customers at the wholesale tier until re-enabled. | Complete |
 
 These modules intentionally have no API gate. Disabling them must not make

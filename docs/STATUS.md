@@ -47,9 +47,10 @@ during this verification. Measurements use throwaway `/tmp` databases.
 
 ## Open items
 
-- `bookshop` is `PARTIAL`: service price settings are exposed, but POS
-  copy/print sale lines are not implemented in v2. The module shows a
-  “Partiel” badge in Settings → Modules.
+- `bookshop` is `COMPLETE` for its current scope: service price settings,
+  optional quantity tiers and the POS service sale workflow are implemented.
+  Its reclassification into a preset (rather than a module) remains a later
+  product task.
 - Gate 2: accountant sign-off on the D4/D5 matrix and FODEC rules; physical
   hardware verification; Arabic/RTL decision; installer/EULA/first CI;
   one-counter pilot.

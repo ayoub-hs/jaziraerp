@@ -4,6 +4,7 @@ import type { ShopInfo } from '../../../../services/shopInfo.js';
 import { useModuleSurface } from '../../../../hooks/useModuleSurface.js';
 import { useShopSettingsForm } from '../../../../hooks/useShopSettingsForm.js';
 import { SettingsSectionCard } from './SettingsSectionCard.js';
+import { ServicePricingTiersEditor } from './ServicePricingTiersEditor.js';
 
 const selectShop = (info: ShopInfo) => ({
   default_retail_markup_percent: info.default_retail_markup_percent || '',
@@ -16,7 +17,8 @@ const selectShop = (info: ShopInfo) => ({
   service_price_print_bw: '',
   service_price_print_color: '',
   service_price_plastif: '',
-  service_price_reliure: ''
+  service_price_reliure: '',
+  service_pricing_tiers: '[]'
 });
 
 const selectGeneral = (general: Record<string, string>) => ({
@@ -28,7 +30,8 @@ const selectGeneral = (general: Record<string, string>) => ({
   service_price_print_bw: general.service_price_print_bw || '',
   service_price_print_color: general.service_price_print_color || '',
   service_price_plastif: general.service_price_plastif || '',
-  service_price_reliure: general.service_price_reliure || ''
+  service_price_reliure: general.service_price_reliure || '',
+  service_pricing_tiers: general.service_pricing_tiers || '[]'
 });
 
 type SalesForm = ReturnType<typeof selectShop> & ReturnType<typeof selectGeneral>;
@@ -66,7 +69,8 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
         service_price_print_bw: form.service_price_print_bw,
         service_price_print_color: form.service_price_print_color,
         service_price_plastif: form.service_price_plastif,
-        service_price_reliure: form.service_price_reliure
+        service_price_reliure: form.service_price_reliure,
+        service_pricing_tiers: form.service_pricing_tiers
       }
     );
   };
@@ -282,6 +286,11 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
                   className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-mono font-semibold text-on-surface bg-surface-container-high disabled:opacity-50"
                 />
               </div>
+              <ServicePricingTiersEditor
+                value={form.service_pricing_tiers}
+                onChange={value => update('service_pricing_tiers', value)}
+                disabled={isLoading || isSaving}
+              />
             </>
           ) : (
             <div className="p-3 bg-surface-container-high rounded-xl border border-surface-container-highest/60 flex items-center gap-2 text-xs text-on-surface-variant">

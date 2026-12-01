@@ -4,6 +4,7 @@ import {
   BadgeCheck,
   CheckCircle2,
   CircleUserRound,
+  Copy,
   RotateCcw,
   WifiOff,
   Wrench
@@ -48,6 +49,7 @@ import { PosOfflineReview } from './PosOfflineReview.js';
 import { PosHardwareModal } from './PosHardwareModal.js';
 import { PosSaleSuccessModal } from './PosSaleSuccessModal.js';
 import { PosPriceLookup } from './PosPriceLookup.js';
+import { PosServiceModal } from './PosServiceModal.js';
 import { PosCashierModal } from './PosCashierModal.js';
 import { usePosData } from './usePosData.js';
 import { useEnabledModules } from '../../hooks/useEnabledModules.js';
@@ -100,6 +102,7 @@ export const PosApp: React.FC = () => {
   const [enabledModules] = useEnabledModules();
   const resellerEnabled = enabledModules.includes('reseller');
   const containersEnabled = enabledModules.includes('containers');
+  const servicePricingEnabled = enabledModules.includes('bookshop');
   useEffect(() => {
     if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
       performance.mark('pos-react-mounted');
@@ -125,6 +128,7 @@ export const PosApp: React.FC = () => {
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [lookupOpen, setLookupOpen] = useState(false);
+  const [serviceOpen, setServiceOpen] = useState(false);
   const [hardwareOpen, setHardwareOpen] = useState(false);
   const [customerPickerOpen, setCustomerPickerOpen] = useState(false);
   const [cashierOpen, setCashierOpen] = useState(false);
@@ -959,6 +963,12 @@ export const PosApp: React.FC = () => {
               {data.reviewSync > 0 ? `${data.reviewSync} revue` : data.pendingSync > 0 ? `${data.pendingSync}` : 'Hors-ligne'}
             </button>
           )}
+          {servicePricingEnabled && (
+            <button type="button" onClick={() => setServiceOpen(true)} className="hidden md:flex min-h-[36px] items-center gap-1.5 rounded-lg bg-surface-container px-2.5 text-[11px] font-bold text-on-surface-variant" aria-label="Services copie et impression">
+              <Copy className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">Services</span>
+            </button>
+          )}
           <button type="button" onClick={() => setRefundOpen(true)} className="hidden md:flex min-h-[36px] items-center gap-1.5 rounded-lg bg-surface-container px-2.5 text-[11px] font-bold text-on-surface-variant" aria-label="Remboursement">
             <RotateCcw className="w-3.5 h-3.5" />
             <span className="hidden xl:inline">Remboursement</span>
@@ -1088,6 +1098,9 @@ export const PosApp: React.FC = () => {
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setCameraOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Scanner caméra</button>
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setLookupOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Prix</button>
+                {servicePricingEnabled && (
+                  <button type="button" onClick={() => { setMobileToolsOpen(false); setServiceOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Services</button>
+                )}
                 {containersEnabled && (
                   <button type="button" onClick={() => { setMobileToolsOpen(false); setContainerOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Consignes</button>
                 )}
@@ -1157,6 +1170,13 @@ export const PosApp: React.FC = () => {
       />
       <PosCameraScanner isOpen={cameraOpen} onClose={() => setCameraOpen(false)} onScan={handleBarcode} />
       <PosPriceLookup isOpen={lookupOpen} groups={data.groups} customer={selectedCustomer} resellerEnabled={resellerEnabled} onAdd={addSku} onClose={() => setLookupOpen(false)} />
+      <PosServiceModal
+        isOpen={serviceOpen}
+        tiers={data.settings.servicePricingTiers}
+        fallbackPrices={data.settings.serviceFallbackPrices}
+        onAdd={(name, price, quantity) => setCart(prev => addQuickAddLine(prev, name, price, { quantity }))}
+        onClose={() => setServiceOpen(false)}
+      />
       <PosHardwareModal isOpen={hardwareOpen} onClose={() => setHardwareOpen(false)} hardware={hardware} />
       <PosOfflineReview isOpen={offlineReviewOpen} onClose={() => setOfflineReviewOpen(false)} onChanged={() => data.refresh({ silent: true, keepSession: true })} />
       <PosCashierModal isOpen={cashierOpen} onClose={() => setCashierOpen(false)} onSessionChanged={setCashier} />

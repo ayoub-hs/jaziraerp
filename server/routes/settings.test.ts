@@ -506,6 +506,29 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
     expect(res.body.service_price_laser_color).toBe('0.900');
   });
 
+  it('validates service pricing tiers', async () => {
+    const valid = await request(app).put('/api/settings').send({
+      service_pricing_tiers: [
+        { service: 'COPY_BW', min_qty: 1, max_qty: 9, unit_price: 0.1 },
+        { service: 'COPY_BW', min_qty: 10, max_qty: null, unit_price: 0.08 }
+      ]
+    });
+    expect(valid.status).toBe(200);
+    expect(JSON.parse(valid.body.service_pricing_tiers)).toEqual([
+      { service: 'COPY_BW', min_qty: 1, max_qty: 9, unit_price: 0.1 },
+      { service: 'COPY_BW', min_qty: 10, max_qty: null, unit_price: 0.08 }
+    ]);
+
+    const invalid = await request(app).put('/api/settings').send({
+      service_pricing_tiers: [
+        { service: 'COPY_BW', min_qty: 1, max_qty: 10, unit_price: 0.1 },
+        { service: 'COPY_BW', min_qty: 10, max_qty: null, unit_price: 0.08 }
+      ]
+    });
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.error).toMatch(/chevauchent/i);
+  });
+
   it('rejects a mixed payload as a whole so no partial write occurs', async () => {
     const res = await request(app).put('/api/settings').send({
       default_delivery_fee: '9.999',

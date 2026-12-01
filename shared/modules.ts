@@ -159,8 +159,8 @@ export const MODULE_DEFINITIONS: Readonly<Record<ERPModule, ModuleDefinition>> =
   bookshop: {
     id: 'bookshop',
     title: 'Librairie & Services de Copie',
-    description: 'Tarifs des services copie, impression, plastification et reliure',
-    coverage: 'PARTIAL',
+    description: 'Tarifs et vente de services copie, impression, plastification et reliure',
+    coverage: 'COMPLETE',
     routes: [],
     gate: 'WRITES',
     surfaces: [
@@ -169,10 +169,14 @@ export const MODULE_DEFINITIONS: Readonly<Record<ERPModule, ModuleDefinition>> =
         title: 'Tarifs copie / impression',
         location: 'Paramètres → Ventes & tarifs',
         whenDisabled: 'HIDE'
+      },
+      {
+        id: 'bookshop.pos-services',
+        title: 'Vente de services au comptoir',
+        location: 'Caisse → Services',
+        whenDisabled: 'HIDE'
       }
-    ],
-    note:
-      'Les tarifs de services sont configurables, mais la vente de services au comptoir n’est pas encore exposée dans la caisse v2.'
+    ]
   },
   reseller: {
     id: 'reseller',

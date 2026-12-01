@@ -140,12 +140,11 @@ describe('ModulesSettingsPanel', () => {
     ).toBe(false);
   });
 
-  it('marks bookshop as partial because the v2 POS has no service-sale surface', async () => {
+  it('does not mark bookshop as partial after the POS service workflow lands', async () => {
     render(<ModulesSettingsPanel />);
     await waitFor(() => expect(screen.getByText('Librairie & Services de Copie')).toBeTruthy());
 
-    expect(screen.getByText('Partiel')).toBeTruthy();
-    expect(screen.getByText(/vente de services au comptoir n’est pas encore exposée/i)).toBeTruthy();
+    expect(screen.queryByText('Partiel')).toBeNull();
   });
 
   it('rolls the visible selection back when a granular save fails', async () => {

@@ -10,6 +10,13 @@ import type {
   PosTaxCatalog
 } from './posTypes.js';
 import { normalizeStoredPaymentMethods, type PaymentMethod } from '../../../shared/paymentMethods.js';
+import {
+  SERVICE_KINDS,
+  parseServiceTiers,
+  serviceFallbackPrice,
+  type ServiceKind,
+  type ServiceTier
+} from '../../../shared/servicePricing.js';
 import { runCheckoutIntentWatchdog } from '../../services/checkoutIntent.js';
 import { getLocalSaleSeq, subscribeSyncBroadcast } from '../../services/syncMeta.js';
 import { runPosSnapshotCycle } from '../../services/posSnapshot.js';
@@ -32,6 +39,8 @@ export interface PosSettings {
   vatRetentionRate: number;
   fiscalOriginMode: 'LEGACY' | 'ENABLED';
   comptoirStockPriority: 'INVOICE' | 'NO_INVOICE';
+  servicePricingTiers: ServiceTier[];
+  serviceFallbackPrices: Record<ServiceKind, number>;
 }
 
 const SESSION_CACHE_KEY = 'jazira_pos_active_session';
@@ -86,6 +95,10 @@ function parseSettings(raw: any): PosSettings {
   })();
   const fee = Number(raw?.default_delivery_fee);
   const timbre = String(raw?.sale_timbre_mode || 'NONE').toUpperCase();
+  const parsedTiers = parseServiceTiers(raw?.service_pricing_tiers);
+  const serviceFallbackPrices = Object.fromEntries(
+    SERVICE_KINDS.map(kind => [kind, serviceFallbackPrice(raw || {}, kind)])
+  ) as Record<ServiceKind, number>;
   return {
     enabledPaymentMethods: methods,
     deliveryEnabled: String(raw?.pos_delivery_enabled ?? '0') === '1',
@@ -97,7 +110,9 @@ function parseSettings(raw: any): PosSettings {
     fiscalOriginMode: String(raw?.fiscal_origin_mode || 'LEGACY').toUpperCase() === 'ENABLED' ? 'ENABLED' : 'LEGACY',
     comptoirStockPriority: String(raw?.comptoir_stock_priority || 'LIBRE').toUpperCase() === 'FACTURE'
       ? 'INVOICE'
-      : 'NO_INVOICE'
+      : 'NO_INVOICE',
+    servicePricingTiers: parsedTiers.ok ? parsedTiers.tiers : [],
+    serviceFallbackPrices
   };
 }
 

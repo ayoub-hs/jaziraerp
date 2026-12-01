@@ -198,9 +198,10 @@ describe('shared module registry', () => {
     const gatePaths = Object.values(MODULE_GATES).flatMap(gate => gate!.paths);
     expect(new Set(gatePaths).size, 'module route paths must not overlap').toBe(gatePaths.length);
 
-    expect(MODULE_DEFINITIONS.bookshop.coverage).toBe('PARTIAL');
-    expect(MODULE_DEFINITIONS.bookshop.note).toMatch(/caisse v2/i);
+    expect(MODULE_DEFINITIONS.bookshop.coverage).toBe('COMPLETE');
     expect(MODULE_SURFACES['bookshop.service-prices']).toBeTruthy();
+    expect(MODULE_SURFACES['bookshop.pos-services']).toBeTruthy();
+    expect(MODULE_DEFINITIONS.bookshop.note).toBeUndefined();
   });
 
   it('declares history sources only for modules that own persisted history', () => {

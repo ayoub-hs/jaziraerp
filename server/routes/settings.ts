@@ -14,6 +14,7 @@ import {
   parsePaymentMethodsInput
 } from '../../shared/paymentMethods.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
+import { parseServiceTiers } from '../../shared/servicePricing.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const settingsRouter = Router();
@@ -228,7 +229,8 @@ const GENERAL_SETTINGS_DEFAULTS: Record<string, string> = {
   service_price_print_bw: '0.150',
   service_price_print_color: '0.600',
   service_price_plastif: '1.000',
-  service_price_reliure: '1.500'
+  service_price_reliure: '1.500',
+  service_pricing_tiers: '[]'
 };
 
 /**
@@ -292,6 +294,20 @@ const handleSettingsUpdate = (req: Request, res: Response) => {
     return;
   }
 
+  const normalizedEntries: [string, any][] = [];
+  for (const [key, value] of entries) {
+    if (key === 'service_pricing_tiers') {
+      const parsed = parseServiceTiers(value);
+      if (!parsed.ok) {
+        res.status(400).json({ error: parsed.error });
+        return;
+      }
+      normalizedEntries.push([key, JSON.stringify(parsed.tiers)]);
+    } else {
+      normalizedEntries.push([key, value]);
+    }
+  }
+
   const before = readGeneralSettings(db);
   const stmt = db.prepare(`
     INSERT INTO settings (key, value) VALUES (?, ?)
@@ -304,7 +320,7 @@ const handleSettingsUpdate = (req: Request, res: Response) => {
       }
     }
   });
-  updateTx(entries);
+  updateTx(normalizedEntries);
 
   const after = readGeneralSettings(db);
   writeAudit(db, actorFromContext(req.auth), {
