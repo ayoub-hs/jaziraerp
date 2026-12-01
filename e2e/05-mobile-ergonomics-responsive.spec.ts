@@ -63,5 +63,10 @@ test.describe('Mobile POS ergonomics', () => {
     for (const name of ['Caisse / Z', 'Remboursement', 'Scanner caméra', 'File hors-ligne', 'Caissier']) {
       await expect(tools.getByRole('button', { name })).toBeVisible();
     }
+    const backoffice = tools.getByRole('link', { name: 'Back-office' });
+    await expect(backoffice).toBeVisible();
+    await backoffice.click();
+    await expect(page).toHaveURL(/\/backoffice$/);
+    await expect(page.getByTestId('backoffice-dashboard')).toBeVisible({ timeout: 15000 });
   });
 });

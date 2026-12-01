@@ -6,6 +6,7 @@ import {
   CircleUserRound,
   Copy,
   Keyboard,
+  LayoutDashboard,
   RotateCcw,
   WifiOff,
   Wrench
@@ -986,6 +987,14 @@ export const PosApp: React.FC = () => {
           <button type="button" onClick={() => setShortcutsOpen(true)} aria-label="Raccourcis clavier" className="hidden md:flex min-w-[36px] min-h-[36px] rounded-lg bg-surface-container items-center justify-center text-on-surface-variant">
             <Keyboard className="w-4 h-4" />
           </button>
+          <a
+            href="/backoffice"
+            aria-label="Back-office"
+            title="Back-office"
+            className="hidden md:flex min-w-[36px] min-h-[36px] rounded-lg bg-surface-container items-center justify-center text-on-surface-variant"
+          >
+            <LayoutDashboard className="w-4 h-4" />
+          </a>
           <button type="button" onClick={() => setCashierOpen(true)} aria-label="Caissier" className="md:hidden min-w-[44px] min-h-[44px] rounded-lg bg-surface-container flex items-center justify-center text-on-surface-variant">
             <CircleUserRound className="w-5 h-5" />
           </button>
@@ -1122,6 +1131,12 @@ export const PosApp: React.FC = () => {
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setShortcutsOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Raccourcis</button>
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setCashierOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Caissier</button>
               </div>
+              <a
+                href="/backoffice"
+                className="flex min-h-[44px] items-center justify-center rounded-xl border border-primary/30 bg-primary/10 text-xs font-bold text-primary"
+              >
+                Back-office
+              </a>
             </div>
           </div>
         </div>
