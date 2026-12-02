@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-01 |
+| Last updated | 2026-12-03 |
 | Branch | `inventory-v2` |
-| Code HEAD | `31cd096` |
+| Code HEAD | `51b6c46` |
 | Origin | `origin/inventory-v2` (check `git status -sb` for sync) |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -18,8 +18,8 @@ Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **257 files / 1,641 tests passed**, 0 skipped |
-| `npm run test:e2e` | **68 passed**, exit 0, retries 0 |
+| `npx vitest run` | **257 files / 1,642 tests passed**, 0 skipped |
+| `npm run test:e2e` | **69 passed**, exit 0, retries 0 |
 | `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures |
 | `npm run build` | exit 0; **82 precompressed siblings** |
 | `npm run test:5k:measure` | cold **628 / 1,191 ms**, warm **473 / 868 ms** (desktop / 4× CPU), search 53 ms, DOM 100 |
@@ -44,6 +44,12 @@ during this verification. Measurements use throwaway `/tmp` databases.
   and `enabled_modules` configure that business’s operational parameters.
 - This is **not multi-tenancy**: there is no `business_id` or shared control
   plane. See [`docs/plans/multi-business-notes.md`](plans/multi-business-notes.md).
+- The live database is on `fiscal_origin_mode=ENABLED` since 2026-12-03
+  (preflight snapshot `backups/preflight-2026-12-03_00-21-51.sqlite`). It
+  currently has no SKU or stock: opening stock without a supplier invoice must
+  be entered as **stock libre** (`NO_INVOICE`), otherwise every ticket will be
+  marked “à facturer”. Tickets consume stock libre first; factures consume only
+  stock facturé.
 
 ## Open items
 

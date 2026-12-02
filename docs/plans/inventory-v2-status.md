@@ -4,13 +4,13 @@ Branch: `inventory-v2`
 Baseline: `pre-inventory-v2`  
 Strategy: true B (big-bang schema replacement; no legacy facades)
 
-> **Current state — 2026-12-01:** code HEAD `31cd096` (offline shell precache
-> and back-office stability fixes), followed by the status documentation
-> commit. The full suite is **257 files / 1,641 tests**, E2E **68/68**,
-> invariants 20×300, and the build writes 82 precompressed siblings. The
-> offline shell is verified by `npm run ops:verify-offline-shell` against the
-> live build. The “Still missing vs v1” list in the 2026-11-26 audit section
-> below is that audit snapshot and is superseded:
+> **Current state — 2026-12-03:** code HEAD `51b6c46` (stock libre-first policy
+> and business-date test fixes), followed by the status documentation commit.
+> The full suite is **257 files / 1,642 tests**, E2E **69/69**, invariants
+> 20×300, and the build writes 82 precompressed siblings. The live database is
+> on `fiscal_origin_mode=ENABLED` with no stock yet. The “Still missing vs v1”
+> list in the 2026-11-26 audit section below is that audit snapshot and is
+> superseded:
 > tenders, pack/UoM sales, refunds, register close/blind count, cash
 > movements, opening cash, cashier attribution, held carts, discounts/price
 > override and hardware code paths are implemented and covered by E2E
