@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, request, resetTestDb } from '../../tests/testApp.js';
 import { seedSku } from '../../tests/fixtures/catalogV2.js';
+import { businessDateISO } from '../utils/businessDate.js';
 
 function m(value: unknown): number {
   return Math.round(Number(value) * 1000);
@@ -60,7 +61,7 @@ describe('25 % VAT retention — Code TVA art. 19 bis', () => {
     expect([m(row.vat_retention_paid), m(row.vat_retention_base), row.vat_retention_rate, row.document_type])
       .toEqual([39916, 159664, 25, 'FACTURE']);
 
-    const day = new Date().toISOString().slice(0, 10);
+    const day = businessDateISO();
     const vatReturn = await request(app).get(`/api/reports/vat-return?from=${day}&to=${day}`);
     expect(vatReturn.status).toBe(200);
     expect(m(vatReturn.body.net_sales.vat)).toBe(159664);

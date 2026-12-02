@@ -7,6 +7,7 @@ import { app, request, unauthenticatedRequest, resetTestDb, getDb, TEST_ADMIN_TO
 import { BackupService } from '../../../server/services/backupService.js';
 import { seedSku } from '../../fixtures/catalogV2.js';
 import { seedWorld, openSession } from '../invariants/harness.js';
+import { businessDateISO } from '../../../server/utils/businessDate.js';
 import { snapshotDb, diffSnapshots } from '../helpers/snapshot.js';
 import { toM, withholdingAmountM, withholdingBaseM } from '../../oracle/money.js';
 
@@ -17,7 +18,9 @@ function m(value: unknown): number {
 }
 
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  // Business dates are Africa/Tunis, not UTC: between 00:00 and 01:00 local
+  // the UTC date is still yesterday and the report would exclude today's rows.
+  return businessDateISO();
 }
 
 async function purchase(body: Record<string, unknown>) {

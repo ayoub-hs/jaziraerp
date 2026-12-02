@@ -1,6 +1,7 @@
 import os from 'os';
 import path from 'path';
 import { round3 } from '../../oracle/money.js';
+import { businessDateISO } from '../../../server/utils/businessDate.js';
 
 if (!process.env.DATABASE_PATH || !process.env.DATABASE_PATH.startsWith(os.tmpdir())) {
   process.env.DATABASE_PATH = path.join(os.tmpdir(), `erp-invariants-v2-${process.pid}.sqlite`);
@@ -1506,7 +1507,9 @@ async function checkReports(db: any, fail: any) {
     + fiscalInvoices.reduce((sum, row) => sum + m(row.subtotal_ht), 0);
   const salesVat = sales.reduce((sum, row) => sum + m(row.tva_amount), 0)
     + fiscalInvoices.reduce((sum, row) => sum + m(row.tva_amount), 0);
-  const today = new Date().toISOString().slice(0, 10);
+  // Business dates are Africa/Tunis; the UTC date is still yesterday between
+  // 00:00 and 01:00 local and the report would exclude today's rows.
+  const today = businessDateISO();
   const vat = await request(app).get(`/api/reports/vat-return?from=${today}&to=${today}`);
   if (vat.status !== 200) {
     fail('M8_vat_return_readable', 0, 'REPORT', `${vat.status} ${JSON.stringify(vat.body)}`);

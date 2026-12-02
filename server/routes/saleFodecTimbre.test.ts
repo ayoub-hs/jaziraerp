@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
 import { seedSku } from '../../tests/fixtures/catalogV2.js';
+import { businessDateISO } from '../utils/businessDate.js';
 import { computeSaleTimbre } from '../../shared/tax.js';
 
 function m(value: unknown): number {
@@ -74,7 +75,7 @@ describe('sale-side FODEC and timbre', () => {
     expect(m(breakdown.find(component => component.kind === 'FODEC').base)).toBe(8320);
     expect(m(breakdown.find(component => component.kind === 'VAT').base)).toBe(8403);
 
-    const day = new Date().toISOString().slice(0, 10);
+    const day = businessDateISO();
     const vatReturn = await request(app).get(`/api/reports/vat-return?from=${day}&to=${day}`);
     expect(vatReturn.status).toBe(200);
     expect(m(vatReturn.body.sales.fodec)).toBe(83);
