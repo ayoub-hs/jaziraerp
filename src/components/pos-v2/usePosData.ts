@@ -39,7 +39,6 @@ export interface PosSettings {
   largeSurfaceTicketTimbre: boolean;
   vatRetentionRate: number;
   fiscalOriginMode: 'LEGACY' | 'ENABLED';
-  comptoirStockPriority: 'INVOICE' | 'NO_INVOICE';
   servicePricingTiers: ServiceTier[];
   serviceFallbackPrices: Record<ServiceKind, number>;
 }
@@ -121,9 +120,6 @@ function parseSettings(raw: any): PosSettings {
     largeSurfaceTicketTimbre: String(raw?.large_surface_ticket_timbre ?? '0') === '1',
     vatRetentionRate: Number.isFinite(Number(raw?.vat_retention_rate)) ? Number(raw.vat_retention_rate) : 25,
     fiscalOriginMode: String(raw?.fiscal_origin_mode || 'LEGACY').toUpperCase() === 'ENABLED' ? 'ENABLED' : 'LEGACY',
-    comptoirStockPriority: String(raw?.comptoir_stock_priority || 'LIBRE').toUpperCase() === 'FACTURE'
-      ? 'INVOICE'
-      : 'NO_INVOICE',
     servicePricingTiers: parsedTiers.ok ? parsedTiers.tiers : [],
     serviceFallbackPrices
   };

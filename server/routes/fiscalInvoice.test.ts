@@ -157,7 +157,7 @@ describe('deferred / partial invoice', () => {
   });
 
   it('uses the frozen sale price and tax, not the current SKU price', async () => {
-    getDb().prepare("UPDATE settings SET value = 'FACTURE' WHERE key = 'comptoir_stock_priority'").run();
+    seed({ invoiceQty: 10, libreQty: 0 });
     const sale = await sellTicket(2);
     expect(sale.items[0].invoice_qty).toBe(2);
     getDb().prepare("UPDATE skus SET retail_price = 99 WHERE id = 'sku-deferred'").run();
@@ -199,7 +199,7 @@ describe('deferred / partial invoice', () => {
   });
 
   it('adds one timbre per invoice and never deducts stock again at invoice time', async () => {
-    getDb().prepare("UPDATE settings SET value = 'FACTURE' WHERE key = 'comptoir_stock_priority'").run();
+    seed({ invoiceQty: 10, libreQty: 0 });
     const sale = await sellTicket(3);
     expect(sale.items[0].invoice_qty).toBe(3);
     const db = getDb();

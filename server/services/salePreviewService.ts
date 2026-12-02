@@ -3,7 +3,7 @@ import { computeSaleTax } from './taxService.js';
 import { computeSaleTimbre, type SaleDocumentType, type SaleTimbreMode } from '../../shared/tax.js';
 import { resolvePrice } from '../../shared/pricing.js';
 import { getSkuOriginStock, getSkuStock } from './stockLedgerService.js';
-import { allocateStockOrigin, resolvePreferredOrigin, type StockOrigin } from '../../shared/stockOrigin.js';
+import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../../shared/stockOrigin.js';
 import { SaleError } from './saleService.js';
 import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 
@@ -32,7 +32,6 @@ export interface SalePreviewInput {
 export interface SalePreviewResult {
   document_type: SaleDocumentType;
   fiscal_origin_mode: 'LEGACY' | 'ENABLED';
-  comptoir_stock_priority: StockOrigin;
   items: any[];
   subtotal_ht: number;
   tva_rate: number;
@@ -62,9 +61,6 @@ export function previewSale(db: any, input: SalePreviewInput): SalePreviewResult
   const originMode: 'LEGACY' | 'ENABLED' = String(
     (db.prepare("SELECT value FROM settings WHERE key = 'fiscal_origin_mode'").get() as any)?.value || 'LEGACY'
   ).toUpperCase() === 'ENABLED' ? 'ENABLED' : 'LEGACY';
-  const comptoirPriority: StockOrigin = String(
-    (db.prepare("SELECT value FROM settings WHERE key = 'comptoir_stock_priority'").get() as any)?.value || 'LIBRE'
-  ).toUpperCase() === 'FACTURE' ? 'INVOICE' : 'NO_INVOICE';
   const customer = input.customer_id
     ? db.prepare('SELECT * FROM customers WHERE id = ?').get(String(input.customer_id))
     : null;
@@ -175,7 +171,7 @@ export function previewSale(db: any, input: SalePreviewInput): SalePreviewResult
           code: 'BUNDLE_ORIGIN_UNSUPPORTED'
         });
       } else {
-        const preferred = resolvePreferredOrigin(item.stock_origin, comptoirPriority);
+        const preferred = TICKET_STOCK_PRIORITY;
         const availablePreferred = preferred === 'INVOICE' ? stockInvoice : stockLibre;
         const allocation = allocateStockOrigin({
           qty,
@@ -256,7 +252,6 @@ export function previewSale(db: any, input: SalePreviewInput): SalePreviewResult
   return {
     document_type: documentType,
     fiscal_origin_mode: originMode,
-    comptoir_stock_priority: comptoirPriority,
     items: previewItems,
     subtotal_ht: tax.subtotal_ht,
     tva_rate: tax.tva_rate,

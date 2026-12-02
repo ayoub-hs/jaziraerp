@@ -45,7 +45,6 @@ function payload(overrides: Partial<OfflineSaleInput> = {}): OfflineSaleInput {
     cash_tendered: 80,
     document_type: 'TICKET',
     fiscal_origin_mode: 'ENABLED',
-    comptoir_stock_priority: 'NO_INVOICE',
     ...overrides
   };
 }
@@ -59,11 +58,10 @@ describe('offline stock origin', () => {
     vi.restoreAllMocks();
   });
 
-  it('allocates the preferred pool first and the remainder to the other pool', () => {
+  it('always allocates stock libre first and the remainder to stock facturé', () => {
     const sku = localSku();
-    expect(allocateLocalStockOrigin(sku, 8, 'NO_INVOICE', 'ENABLED')).toEqual({ invoice: 3, libre: 5 });
-    expect(allocateLocalStockOrigin(sku, 8, 'INVOICE', 'ENABLED')).toEqual({ invoice: 8, libre: 0 });
-    expect(allocateLocalStockOrigin(sku, 8, 'NO_INVOICE', 'LEGACY')).toEqual({ invoice: 8, libre: 0 });
+    expect(allocateLocalStockOrigin(sku, 8, 'ENABLED')).toEqual({ invoice: 3, libre: 5 });
+    expect(allocateLocalStockOrigin(sku, 8, 'LEGACY')).toEqual({ invoice: 8, libre: 0 });
   });
 
   it('mirrors both pools from the catalogue and preserves the optimistic split', () => {

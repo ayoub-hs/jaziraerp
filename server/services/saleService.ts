@@ -18,7 +18,7 @@ import { resolvePrice } from '../../shared/pricing.js';
 import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 import { writeAudit } from './auditLog.js';
 import { consumeApprovalGrant, type ApprovalGrant, type ApprovalScope } from './approvalService.js';
-import { allocateStockOrigin, resolvePreferredOrigin } from '../../shared/stockOrigin.js';
+import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../../shared/stockOrigin.js';
 import type { NegativeStockItem, StockPolicy } from '../../shared/stock.js';
 import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
 
@@ -153,8 +153,15 @@ export interface CreateSaleItemInput {
   size_label_snapshot?: string | null;
   pack_label_snapshot?: string | null;
   barcode_snapshot?: string | null;
-  /** Fiscal stock origin for a vente comptoir line: INVOICE, NO_INVOICE or AUTO. */
+  /** Legacy per-line preference; ignored: tickets always consume stock libre first. */
   stock_origin?: 'INVOICE' | 'NO_INVOICE' | 'AUTO' | string | null;
+  /**
+   * SYNC only: the split the device committed offline, in base units. The
+   * server freezes it instead of recomputing against pools another device may
+   * have changed in the meantime.
+   */
+  stock_invoice_qty_base?: number | string | null;
+  stock_libre_qty_base?: number | string | null;
 }
 
 export interface SaleTaxSnapshotLine {
@@ -181,6 +188,34 @@ export interface SaleTaxSnapshot {
   total_ttc: number;
   tax_breakdown?: unknown[];
   lines: SaleTaxSnapshotLine[];
+}
+
+/**
+ * A completed offline ticket carries the split the device committed. Accept it
+ * only when it is coherent with the line quantity; otherwise fall back to the
+ * server allocation rather than rejecting a sale that already happened.
+ */
+function readFrozenTicketSplit(
+  item: CreateSaleItemInput,
+  qty: number,
+  baseQty: number
+): { invoiceQty: number; libreQty: number; invoiceQtyBase: number; libreQtyBase: number } | null {
+  if (item.stock_invoice_qty_base === undefined || item.stock_invoice_qty_base === null) return null;
+  if (item.stock_libre_qty_base === undefined || item.stock_libre_qty_base === null) return null;
+  if (!(baseQty > 0)) return null;
+  const invoiceBase = round3(Number(item.stock_invoice_qty_base));
+  const libreBase = round3(Number(item.stock_libre_qty_base));
+  if (!Number.isFinite(invoiceBase) || !Number.isFinite(libreBase)) return null;
+  if (invoiceBase < 0 || libreBase < 0) return null;
+  if (Math.abs(invoiceBase + libreBase - baseQty) > 0.001) return null;
+  const ratio = invoiceBase / baseQty;
+  const invoiceQty = round3(qty * ratio);
+  return {
+    invoiceQty,
+    libreQty: round3(qty - invoiceQty),
+    invoiceQtyBase: invoiceBase,
+    libreQtyBase: libreBase
+  };
 }
 
 export interface CreateSaleInput {
@@ -652,12 +687,6 @@ export function createSale(
   const resellerEnabled = isModuleEnabledInDb('reseller', db);
   const containersEnabled = isModuleEnabledInDb('containers', db);
   const instrumentsEnabled = isModuleEnabledInDb('commercial_paper', db);
-  const priorityRow: any = db
-    .prepare("SELECT value FROM settings WHERE key = 'comptoir_stock_priority'")
-    .get();
-  const comptoirPriority: 'INVOICE' | 'NO_INVOICE' = String(priorityRow?.value || 'LIBRE').toUpperCase() === 'FACTURE'
-    ? 'INVOICE'
-    : 'NO_INVOICE';
   if (documentType === 'FACTURE' && syncMode) {
     throw new SaleError(409, {
       error: 'Une vente facturée ne peut pas être rejouée depuis la file hors-ligne : elle doit être encaissée en ligne.',
@@ -852,20 +881,27 @@ export function createSale(
         code: 'BUNDLE_ORIGIN_UNSUPPORTED'
       });
     } else {
-      const preferred = resolvePreferredOrigin(item.stock_origin, comptoirPriority);
-      const availablePreferred = Math.max(0, getSkuOriginStock(db, sku.id, preferred));
-      const allocation = allocateStockOrigin({
-        qty,
-        qtyBase: baseStockDeducted,
-        packMultiplier,
-        preferred,
-        availablePreferred,
-        mode: 'ENABLED'
-      });
-      invoiceQty = allocation.invoice_qty;
-      libreQty = allocation.libre_qty;
-      invoiceQtyBase = allocation.invoice_qty_base;
-      libreQtyBase = allocation.libre_qty_base;
+      const frozen = syncMode ? readFrozenTicketSplit(item, qty, baseStockDeducted) : null;
+      if (frozen) {
+        invoiceQty = frozen.invoiceQty;
+        libreQty = frozen.libreQty;
+        invoiceQtyBase = frozen.invoiceQtyBase;
+        libreQtyBase = frozen.libreQtyBase;
+      } else {
+        const availablePreferred = Math.max(0, getSkuOriginStock(db, sku.id, TICKET_STOCK_PRIORITY));
+        const allocation = allocateStockOrigin({
+          qty,
+          qtyBase: baseStockDeducted,
+          packMultiplier,
+          preferred: TICKET_STOCK_PRIORITY,
+          availablePreferred,
+          mode: 'ENABLED'
+        });
+        invoiceQty = allocation.invoice_qty;
+        libreQty = allocation.libre_qty;
+        invoiceQtyBase = allocation.invoice_qty_base;
+        libreQtyBase = allocation.libre_qty_base;
+      }
     }
 
     const isOverridden = (catalogUnitPrice !== null && catalogUnitPrice !== undefined)
@@ -1608,39 +1644,10 @@ export function createSale(
             invoice_qty: item.invoice_qty,
             libre_qty: item.libre_qty,
             invoiced_qty: item.invoiced_qty
-          })),
-          origin_override: processedItems.some(item =>
-            items.some(inputItem => inputItem.sku_id === item.sku_id && inputItem.stock_origin)
-          )
+          }))
         }
       }
     );
-    if (documentType === 'TICKET' && processedItems.some(item =>
-      items.some(inputItem => inputItem.sku_id === item.sku_id && inputItem.stock_origin)
-    )) {
-      writeAudit(
-        db,
-        {
-          session_id: options.actorSessionId ?? session?.id ?? null,
-          cashier_id: options.actorCashierId ?? resolvedCashierId,
-          cashier_name: options.actorName || resolvedCashierName || 'Système',
-          role: options.actorRole || (resolvedCashierId ? 'CASHIER' : 'SYSTEM')
-        },
-        {
-          action: 'STOCK_ORIGIN_OVERRIDE',
-          entity_type: 'SALE',
-          entity_id: saleId,
-          metadata: {
-            receipt_number: receiptNumber,
-            lines: processedItems.map(item => ({
-              sku_id: item.sku_id,
-              invoice_qty: item.invoice_qty,
-              libre_qty: item.libre_qty
-            }))
-          }
-        }
-      );
-    }
     // B2. If check was used, record into commercial_paper
     if (checkAmount > 0) {
       const paperNum = check_number ? String(check_number).trim() : `CHQ-${receiptNumber}`;

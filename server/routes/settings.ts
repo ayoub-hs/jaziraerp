@@ -526,12 +526,9 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
         }
         updates[key] = normalized;
       } else if (key === 'comptoir_stock_priority') {
-        const normalized = String(val ?? '').trim().toUpperCase();
-        if (normalized !== 'LIBRE' && normalized !== 'FACTURE') {
-          res.status(400).json({ error: 'comptoir_stock_priority doit être LIBRE ou FACTURE.' });
-          return;
-        }
-        updates[key] = normalized;
+        // Deprecated: kept for old clients. A vente comptoir always consumes
+        // the stock libre pool first, so the value is normalised and unused.
+        updates[key] = 'LIBRE';
       } else if (key === 'deferred_invoice_timbre' || key === 'deferred_invoice_require_customer') {
         const normalized = String(val ?? '').trim();
         if (normalized !== '0' && normalized !== '1') {

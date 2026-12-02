@@ -1,5 +1,4 @@
 export type StockOrigin = 'INVOICE' | 'NO_INVOICE';
-export type StockOriginRequest = 'AUTO' | StockOrigin;
 export type StockOriginMode = 'LEGACY' | 'ENABLED';
 
 export interface StockOriginAllocation {
@@ -21,6 +20,12 @@ export interface AllocateStockOriginInput {
   availablePreferred: number;
   mode: StockOriginMode;
 }
+
+/**
+ * A vente comptoir always consumes the non-invoiced pool first; any remainder
+ * is taken from the invoiced pool and stays "à facturer" on the sale line.
+ */
+export const TICKET_STOCK_PRIORITY: StockOrigin = 'NO_INVOICE';
 
 function round6(value: number): number {
   return Math.round((value + Number.EPSILON) * 1_000_000) / 1_000_000;
@@ -72,15 +77,4 @@ export function allocateStockOrigin(input: AllocateStockOriginInput): StockOrigi
     invoice_qty_base: remainingBase,
     libre_qty_base: allocatedBaseFinal
   };
-}
-
-/** Resolves an explicit line origin, or the configured counter priority for AUTO. */
-export function resolvePreferredOrigin(
-  request: StockOriginRequest | string | null | undefined,
-  comptoirPriority: StockOrigin
-): StockOrigin {
-  const normalized = String(request || 'AUTO').toUpperCase();
-  if (normalized === 'INVOICE') return 'INVOICE';
-  if (normalized === 'NO_INVOICE') return 'NO_INVOICE';
-  return comptoirPriority;
 }

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AlertCircle, Check, CreditCard, HandCoins, Minus, Package, PauseCircle, Plus, RotateCcw, ShoppingCart, Tag, Trash2, Truck, User, X } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
 import { lineNet } from './posCart.js';
-import { allocateStockOrigin, resolvePreferredOrigin } from '../../../shared/stockOrigin.js';
+import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../../../shared/stockOrigin.js';
 import {
   PRICE_SOURCE_LABELS,
   sellableUoms,
@@ -58,8 +58,6 @@ export interface PosCartPanelProps {
   vatRetentionOverride: 'AUTO' | 'NONE';
   onVatRetentionOverrideChange: (value: 'AUTO' | 'NONE') => void;
   stockOriginEnabled: boolean;
-  comptoirStockPriority: 'INVOICE' | 'NO_INVOICE';
-  onLineStockOriginChange: (lineId: string, origin: 'AUTO' | 'INVOICE' | 'NO_INVOICE') => void;
   factureStockError?: string | null;
   offline: boolean;
 }
@@ -110,8 +108,6 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
   vatRetentionOverride,
   onVatRetentionOverrideChange,
   stockOriginEnabled,
-  comptoirStockPriority,
-  onLineStockOriginChange,
   factureStockError,
   offline
 }) => {
@@ -213,21 +209,15 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
 
       <div className="flex-1 min-h-0 overflow-y-auto px-3 space-y-2" data-testid="pos-cart-lines">
         {cart.map(line => {
-          const requestedOrigin = line.stock_origin || 'AUTO';
           const libreAvailable = Math.max(0, Number(line.sku.stock_libre_quantity ?? 0) || 0);
           const invoiceAvailable = Math.max(0, Number(line.sku.stock_invoice_quantity ?? line.sku.stock_quantity ?? 0) || 0);
-          const preferred = resolvePreferredOrigin(requestedOrigin, comptoirStockPriority);
-          const preferredAvailable = preferred === 'INVOICE' ? invoiceAvailable : libreAvailable;
-          const effectiveOrigin = requestedOrigin !== 'AUTO' && preferredAvailable <= 0.0005
-            ? 'AUTO'
-            : requestedOrigin;
           const allocation = documentType === 'TICKET' && stockOriginEnabled && !line.is_quick_add && line.sku.track_stock === 1
             ? allocateStockOrigin({
                 qty: line.quantity,
                 qtyBase: line.qty_base,
                 packMultiplier: Number(line.uom.factor_to_base) || 1,
-                preferred,
-                availablePreferred: preferredAvailable,
+                preferred: TICKET_STOCK_PRIORITY,
+                availablePreferred: libreAvailable,
                 mode: 'ENABLED'
               })
             : null;
@@ -310,43 +300,21 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
                   </select>
                 </label>
                 {documentType === 'TICKET' && stockOriginEnabled && line.sku.track_stock === 1 && (
-                  <div className="col-span-2 space-y-1 pt-0.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-[10px] text-on-surface-variant">Stock</span>
-                      <button
-                        type="button"
-                        aria-pressed={effectiveOrigin === 'AUTO'}
-                        onClick={() => onLineStockOriginChange(line.line_id, 'AUTO')}
-                        className={`min-h-[36px] px-2 rounded-md text-[10px] font-bold border ${effectiveOrigin === 'AUTO' ? 'bg-primary/15 text-primary border-primary/30' : 'bg-surface-container-low border-surface-container-highest/60 text-on-surface-variant'}`}
-                        title={`Priorité configurée : ${comptoirStockPriority === 'INVOICE' ? 'stock facturé' : 'stock libre'}`}
+                  <div className="col-span-2 flex flex-wrap items-center gap-2 pt-0.5">
+                    <span className="text-[10px] text-on-surface-variant" data-testid="stock-origin-summary">
+                      Stock : {libreAvailable.toFixed(2)} libre + {invoiceAvailable.toFixed(2)} facturé
+                      {allocation
+                        ? ` · ${allocation.libre_qty_base.toFixed(2)} libre + ${allocation.invoice_qty_base.toFixed(2)} facturé`
+                        : ''}
+                    </span>
+                    {allocation && allocation.invoice_qty > 0.0005 && (
+                      <span
+                        className="rounded-full border border-warning/30 bg-warning/15 px-2 py-0.5 text-[10px] font-bold text-warning"
+                        data-testid="stock-origin-to-invoice"
                       >
-                        Auto
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={effectiveOrigin === 'NO_INVOICE'}
-                        disabled={libreAvailable <= 0.0005}
-                        onClick={() => onLineStockOriginChange(line.line_id, 'NO_INVOICE')}
-                        className={`min-h-[36px] px-2 rounded-md text-[10px] font-bold border disabled:opacity-40 ${effectiveOrigin === 'NO_INVOICE' ? 'bg-primary/15 text-primary border-primary/30' : 'bg-surface-container-low border-surface-container-highest/60 text-on-surface-variant'}`}
-                        title={`Stock libre disponible : ${libreAvailable.toFixed(3)}`}
-                      >
-                        Libre ({libreAvailable.toFixed(2)})
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={effectiveOrigin === 'INVOICE'}
-                        disabled={invoiceAvailable <= 0.0005}
-                        onClick={() => onLineStockOriginChange(line.line_id, 'INVOICE')}
-                        className={`min-h-[36px] px-2 rounded-md text-[10px] font-bold border disabled:opacity-40 ${effectiveOrigin === 'INVOICE' ? 'bg-primary/15 text-primary border-primary/30' : 'bg-surface-container-low border-surface-container-highest/60 text-on-surface-variant'}`}
-                        title={`Stock facturé disponible : ${invoiceAvailable.toFixed(3)}`}
-                      >
-                        Facturé ({invoiceAvailable.toFixed(2)})
-                      </button>
-                    </div>
-                    <p className="text-[10px] text-on-surface-variant" data-testid="stock-origin-summary">
-                      Disponible : {libreAvailable.toFixed(2)} libre + {invoiceAvailable.toFixed(2)} facturé
-                      {allocation ? ` · Alloué : ${allocation.libre_qty_base.toFixed(2)} libre + ${allocation.invoice_qty_base.toFixed(2)} facturé` : ''}
-                    </p>
+                        {allocation.invoice_qty.toFixed(2)} à facturer
+                      </span>
+                    )}
                   </div>
                 )}
                 {editing === line.line_id ? (

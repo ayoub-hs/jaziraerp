@@ -1,6 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { API, auth, login, gotoPos } from './helpers.js';
 
+/** The ERP filters reports by the Africa/Tunis business date, not UTC. */
+function businessToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(new Date());
+}
+
 test.describe('Fiscal origin — vente comptoir split and deferred invoice', () => {
   test('ticket → facture différée → pending zero → A4 print', async ({ page, request }) => {
     const consoleErrors: string[] = [];
@@ -61,7 +66,7 @@ test.describe('Fiscal origin — vente comptoir split and deferred invoice', () 
     expect(pending.rows.filter((row: any) => row.sale_id === sale.sale_id)).toHaveLength(0);
 
     const vatRes = await request.get(
-      `${API}/reports/vat-return?from=${new Date().toISOString().slice(0, 10)}&to=${new Date().toISOString().slice(0, 10)}`,
+      `${API}/reports/vat-return?from=${businessToday()}&to=${businessToday()}`,
       { headers: auth(token) }
     );
     expect(vatRes.ok()).toBeTruthy();
@@ -128,12 +133,12 @@ test.describe('Fiscal origin — vente comptoir split and deferred invoice', () 
     await expect(row.getByText('Annulée')).toBeVisible({ timeout: 15000 });
   });
 
-  test('shows AUTO/Facturé/Libre and the 20 libre + invoice split only in ENABLED mode', async ({ page, request }) => {
+  test('shows the stock libre allocation only in ENABLED mode and no per-line toggle', async ({ page, request }) => {
     const token = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
     const setMode = async (mode: 'LEGACY' | 'ENABLED') => {
       const res = await request.put(`${API}/settings/shop`, {
         headers: auth(token),
-        data: { fiscal_origin_mode: mode, comptoir_stock_priority: 'LIBRE' }
+        data: { fiscal_origin_mode: mode }
       });
       expect(res.ok()).toBeTruthy();
     };
@@ -164,14 +169,11 @@ test.describe('Fiscal origin — vente comptoir split and deferred invoice', () 
       await expect(summary).toBeVisible();
       await expect(summary).toContainText('libre');
       await expect(summary).toContainText('facturé');
-      const auto = page.getByRole('button', { name: 'Auto', exact: true });
-      const libre = page.getByRole('button', { name: /^Libre/ });
-      const facture = page.getByRole('button', { name: /^Facturé/ });
-      await expect(auto).toHaveAttribute('aria-pressed', 'true');
-      await expect(libre).toHaveAttribute('aria-pressed', 'false');
-      await facture.click();
-      await expect(facture).toHaveAttribute('aria-pressed', 'true');
-      await expect(auto).toHaveAttribute('aria-pressed', 'false');
+      // Tickets consume stock libre first and there is no per-line origin toggle.
+      await expect(page.getByTestId('stock-origin-to-invoice')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Auto', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /^Libre/ })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /^Facturé/ })).toHaveCount(0);
       await page.getByRole('button', { name: 'Facture', exact: true }).click();
       await expect(page.getByText('Stock facturé uniquement')).toBeVisible();
     } finally {

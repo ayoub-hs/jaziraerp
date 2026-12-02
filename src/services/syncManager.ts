@@ -2,7 +2,7 @@ import { clientDb, type LocalCustomer, type LocalSku, type LocalTaxCatalog, type
 import { getShopInfo } from './shopInfo.js';
 import { roundMoney } from '../utils/formatters.js';
 import { rememberReceiptNumber } from './deviceIdentity.js';
-import { allocateStockOrigin, resolvePreferredOrigin } from '../../shared/stockOrigin.js';
+import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../../shared/stockOrigin.js';
 import {
   broadcastCatalogueApplied,
   broadcastFlushGeneration,
@@ -74,7 +74,6 @@ export interface OfflineSaleInput {
   vat_retention_paid?: number;
   vat_retention_override?: 'AUTO' | 'FORCE' | 'NONE';
   fiscal_origin_mode?: 'LEGACY' | 'ENABLED';
-  comptoir_stock_priority?: 'INVOICE' | 'NO_INVOICE';
   approval_token?: string;
   amount_to_collect?: number;
   tva_amount?: number;
@@ -150,18 +149,14 @@ interface LocalOriginAllocation {
 export function allocateLocalStockOrigin(
   sku: LocalSku,
   qtyBase: number,
-  preferred: 'INVOICE' | 'NO_INVOICE',
   mode: 'LEGACY' | 'ENABLED'
 ): LocalOriginAllocation {
-  const availablePreferred = preferred === 'INVOICE'
-    ? Math.max(0, Number(sku.stock_invoice_quantity ?? sku.stock_quantity) || 0)
-    : Math.max(0, Number(sku.stock_libre_quantity ?? 0) || 0);
   const allocation = allocateStockOrigin({
     qty: Math.max(0, roundMoney(qtyBase)),
     qtyBase: Math.max(0, roundMoney(qtyBase)),
     packMultiplier: 1,
-    preferred,
-    availablePreferred,
+    preferred: TICKET_STOCK_PRIORITY,
+    availablePreferred: Math.max(0, Number(sku.stock_libre_quantity ?? 0) || 0),
     mode
   });
   return { invoice: allocation.invoice_qty_base, libre: allocation.libre_qty_base };
@@ -535,9 +530,6 @@ export class SyncManager {
       throw error;
     }
     const originMode: 'LEGACY' | 'ENABLED' = payload.fiscal_origin_mode === 'ENABLED' ? 'ENABLED' : 'LEGACY';
-    const comptoirPriority: 'INVOICE' | 'NO_INVOICE' = payload.comptoir_stock_priority === 'INVOICE'
-      ? 'INVOICE'
-      : 'NO_INVOICE';
 
     const idempotencyKey = requestId || (payload as any).client_request_id || crypto.randomUUID();
     const tempClientId = requestId
@@ -689,9 +681,6 @@ export class SyncManager {
     }
 
     const originByItem: Array<LocalOriginAllocation | null> = [];
-    const localPriority: 'INVOICE' | 'NO_INVOICE' = payload.comptoir_stock_priority === 'INVOICE'
-      ? 'INVOICE'
-      : 'NO_INVOICE';
     const normalizedItems = items.map((item, index) => {
       if (item.is_quick_add) {
         originByItem.push(null);
@@ -711,13 +700,12 @@ export class SyncManager {
       }
       const sku = skuSnapshots.get(item.sku_id)!;
       const qtyBase = baseQtyOf(item, sku);
-      const preferred = resolvePreferredOrigin(item.stock_origin, localPriority);
-      const allocation = allocateLocalStockOrigin(sku, qtyBase, preferred, originMode);
+      const allocation = allocateLocalStockOrigin(sku, qtyBase, originMode);
       originByItem[index] = allocation;
       return {
         ...item,
         qty_base: qtyBase,
-        stock_origin: preferred,
+        stock_origin: TICKET_STOCK_PRIORITY,
         stock_invoice_qty_base: allocation.invoice,
         stock_libre_qty_base: allocation.libre,
         pack_multiplier: Number(item.pack_multiplier) || Number(sku.uoms?.find(row => row.id === item.uom_id)?.factor_to_base) || 1,
@@ -944,9 +932,6 @@ export class SyncManager {
     await this.runLocalTransaction(async () => {
       const originMode: 'LEGACY' | 'ENABLED' = payload.fiscal_origin_mode === 'ENABLED' ? 'ENABLED' : 'LEGACY';
       const isFacture = String(payload.document_type || 'TICKET').toUpperCase() === 'FACTURE';
-      const localPriority: 'INVOICE' | 'NO_INVOICE' = payload.comptoir_stock_priority === 'INVOICE'
-        ? 'INVOICE'
-        : 'NO_INVOICE';
       const quantities = new Map<string, { invoice: number; libre: number }>();
       for (const item of payload.items || []) {
         if (!item?.sku_id || item.is_quick_add) continue;
@@ -957,7 +942,7 @@ export class SyncManager {
         if (!sku || sku.track_stock !== 1) continue;
         const allocation = isFacture
           ? { invoice: qtyBase, libre: 0 }
-          : allocateLocalStockOrigin(sku, qtyBase, resolvePreferredOrigin(item.stock_origin, localPriority), originMode);
+          : allocateLocalStockOrigin(sku, qtyBase, originMode);
         const current = quantities.get(item.sku_id) || { invoice: 0, libre: 0 };
         current.invoice = roundMoney(current.invoice + allocation.invoice);
         current.libre = roundMoney(current.libre + allocation.libre);

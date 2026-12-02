@@ -35,7 +35,7 @@ before the pilot is treated as a fiscal policy. Never reset or reseed
 Settings → Entreprise → **Stock facturé / stock libre**:
 
 - `fiscal_origin_mode = ENABLED`;
-- `comptoir_stock_priority = LIBRE` (default) or `FACTURE`;
+- tickets always consume stock libre first, then stock facturé for the remainder;
 - `deferred_invoice_timbre = 1` (1.000 DT per facture);
 - `deferred_invoice_require_customer = 0` to allow “Client Passager”;
 - keep `sale_timbre_mode` consistent with the accountant’s facture policy.
@@ -46,9 +46,9 @@ different modes per counter.
 
 ## 4. Pilot checks (daily)
 
-1. Sell a vente comptoir with stock libre and a line toggled to stock facturé;
-   print the ticket; confirm the detail shows **À facturer** vs **Hors
-   facturation**.
+1. Sell a vente comptoir where stock libre is insufficient; print the ticket;
+   confirm the facturé remainder is shown as **À facturer** and appears in the
+   pending-invoices report.
 2. Issue a partial deferred invoice from the ticket; print the A4; confirm the
    1.000 DT timbre and the pending report decreases.
 3. Try a **vente facturée** with only stock libre; it must be refused with

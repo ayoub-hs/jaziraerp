@@ -39,7 +39,6 @@ export interface PosSaleRequest {
   vat_retention_paid?: number;
   vat_retention_override?: 'AUTO' | 'FORCE' | 'NONE';
   fiscal_origin_mode?: 'LEGACY' | 'ENABLED';
-  comptoir_stock_priority?: 'INVOICE' | 'NO_INVOICE';
   approval_token?: string;
 }
 
@@ -98,7 +97,6 @@ export function buildSaleItems(cart: SkuCartLine[]): OfflineSaleItemInput[] {
       pack_multiplier: line.uom.factor_to_base,
       loan_container: line.loan_container,
       container_type_id: line.container_type_id || null,
-      stock_origin: line.stock_origin || 'AUTO',
       description: line.sku.variant_label ? `${line.sku.product_name} (${line.sku.variant_label})` : line.sku.product_name,
       product_name_snapshot: line.sku.product_name,
       size_label_snapshot: line.sku.variant_label || null,
@@ -138,7 +136,6 @@ export function buildSaleRequest(request: PosSaleRequest): OfflineSaleInput {
     vat_retention_paid: roundMoney(request.vat_retention_paid || 0),
     vat_retention_override: request.vat_retention_override || 'AUTO',
     fiscal_origin_mode: request.fiscal_origin_mode || 'LEGACY',
-    comptoir_stock_priority: request.comptoir_stock_priority || 'NO_INVOICE',
     total_due: roundMoney(amountDue),
     cash_paid: tender.cashPaid,
     cash_tendered: tender.cashTendered,

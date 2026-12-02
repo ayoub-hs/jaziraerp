@@ -19,7 +19,6 @@ const selectCompany = (info: ShopInfo) => ({
   large_surface_ticket_timbre: info.large_surface_ticket_timbre || '0',
   vat_retention_rate: info.vat_retention_rate || '25',
   fiscal_origin_mode: info.fiscal_origin_mode || 'LEGACY',
-  comptoir_stock_priority: info.comptoir_stock_priority || 'LIBRE',
   deferred_invoice_timbre: info.deferred_invoice_timbre || '1',
   deferred_invoice_require_customer: info.deferred_invoice_require_customer || '0'
 });
@@ -204,14 +203,10 @@ export const CompanySettingsPanel: React.FC<CompanySettingsPanelProps> = ({ onDi
             <option value="LEGACY">LEGACY — comportement historique (déploiement)</option>
             <option value="ENABLED">ENABLED — vente comptoir avec split stock facturé/libre</option>
           </select>
-          <p className="text-pos-badge text-on-surface-variant/70 mt-1">Activez après l’inventaire d’ouverture et la validation comptable.</p>
-        </div>
-        <div>
-          <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">Priorité vente comptoir</label>
-          <select aria-label="Priorité vente comptoir" value={form.comptoir_stock_priority} onChange={e => update('comptoir_stock_priority', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
-            <option value="LIBRE">Stock libre d’abord</option>
-            <option value="FACTURE">Stock facturé d’abord</option>
-          </select>
+          <p className="text-pos-badge text-on-surface-variant/70 mt-1">
+            Activez après l’inventaire d’ouverture et la validation comptable. Une vente comptoir consomme
+            toujours le stock libre d’abord ; le reliquat facturé est marqué « à facturer ».
+          </p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>

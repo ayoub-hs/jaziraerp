@@ -254,6 +254,8 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
                 loan_container: item.loan_container,
                 container_type_id: item.container_type_id,
                 stock_origin: item.stock_origin,
+                stock_invoice_qty_base: item.stock_invoice_qty_base,
+                stock_libre_qty_base: item.stock_libre_qty_base,
                 product_name_snapshot: item.product_name_snapshot,
                 size_label_snapshot: item.size_label_snapshot,
                 pack_label_snapshot: item.pack_label_snapshot,

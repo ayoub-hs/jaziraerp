@@ -47,7 +47,7 @@ async function sell(quantity: number, extra: Record<string, any> = {}) {
   });
 }
 
-describe('vente comptoir — stock libre first and per-line toggle', () => {
+describe('vente comptoir — stock libre first, then stock facturé à facturer', () => {
   beforeEach(() => {
     seed({ invoiceQty: 10, libreQty: 10 });
   });
@@ -67,14 +67,14 @@ describe('vente comptoir — stock libre first and per-line toggle', () => {
     expect(getSkuOriginStock(db, 'sku-split', 'INVOICE')).toBe(10);
   });
 
-  it('honours the per-line stock facturé toggle', async () => {
+  it('ignores a legacy per-line stock_origin and still consumes stock libre first', async () => {
     const res = await sell(3, { stock_origin: 'INVOICE' });
     expect(res.status).toBe(201);
     const item = res.body.items[0];
-    expect(item.invoice_qty).toBe(3);
-    expect(item.libre_qty).toBe(0);
-    expect(getSkuOriginStock(getDb(), 'sku-split', 'INVOICE')).toBe(7);
-    expect(getSkuOriginStock(getDb(), 'sku-split', 'NO_INVOICE')).toBe(10);
+    expect(item.invoice_qty).toBe(0);
+    expect(item.libre_qty).toBe(3);
+    expect(getSkuOriginStock(getDb(), 'sku-split', 'INVOICE')).toBe(10);
+    expect(getSkuOriginStock(getDb(), 'sku-split', 'NO_INVOICE')).toBe(7);
   });
 
   it('auto-splits to stock facturé when the preferred stock libre is insufficient', async () => {
@@ -90,16 +90,49 @@ describe('vente comptoir — stock libre first and per-line toggle', () => {
     expect(getSkuOriginStock(db, 'sku-split', 'INVOICE')).toBe(7);
   });
 
-  it('uses the configured FAC TURE priority when LIBRE is not preferred', async () => {
+  it('ignores the deprecated FACTURE priority: stock libre always comes first', async () => {
     const db = seed({ invoiceQty: 4, libreQty: 10 });
     db.prepare("UPDATE settings SET value = 'FACTURE' WHERE key = 'comptoir_stock_priority'").run();
     const res = await sell(6);
     expect(res.status).toBe(201);
     const item = res.body.items[0];
-    expect(item.invoice_qty).toBe(4);
-    expect(item.libre_qty).toBe(2);
-    expect(getSkuOriginStock(db, 'sku-split', 'INVOICE')).toBe(0);
-    expect(getSkuOriginStock(db, 'sku-split', 'NO_INVOICE')).toBe(8);
+    expect(item.invoice_qty).toBe(0);
+    expect(item.libre_qty).toBe(6);
+    expect(getSkuOriginStock(db, 'sku-split', 'INVOICE')).toBe(4);
+    expect(getSkuOriginStock(db, 'sku-split', 'NO_INVOICE')).toBe(4);
+  });
+
+  it('freezes the split committed by an offline device on sync', async () => {
+    const db = seed({ invoiceQty: 10, libreQty: 10 });
+    const flush = await request(app).post('/api/sync/flush').send({
+      operations: [{
+        temp_client_id: 'temp_frozen_split_1',
+        action_type: 'SALE',
+        payload: {
+          date: new Date().toISOString(),
+          device_id: 'DEV-FREEZE',
+          client_request_id: 'freeze-split-1',
+          cash_paid: 40,
+          cash_tendered: 40,
+          total_ttc: 40,
+          items: [{
+            sku_id: 'sku-split',
+            quantity: 4,
+            unit_price: 10,
+            qty_base: 4,
+            stock_invoice_qty_base: 4,
+            stock_libre_qty_base: 0
+          }]
+        }
+      }]
+    });
+    expect(flush.status).toBe(200);
+    expect(flush.body.failed).toEqual([]);
+
+    const item: any = db.prepare("SELECT invoice_qty, libre_qty, invoice_qty_base, libre_qty_base FROM sale_items WHERE sku_id = 'sku-split'").get();
+    expect(item).toMatchObject({ invoice_qty: 4, libre_qty: 0, invoice_qty_base: 4, libre_qty_base: 0 });
+    expect(getSkuOriginStock(db, 'sku-split', 'INVOICE')).toBe(6);
+    expect(getSkuOriginStock(db, 'sku-split', 'NO_INVOICE')).toBe(10);
   });
 
   it('keeps the legacy single-pool behaviour while fiscal_origin_mode is LEGACY', async () => {

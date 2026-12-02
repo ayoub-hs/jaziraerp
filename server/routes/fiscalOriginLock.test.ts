@@ -112,8 +112,11 @@ describe('fiscal lock covers the stock-origin writes', () => {
   });
 
   it('blocks an internal purchase return and a deferred invoice after the month closes', async () => {
-    const purchase = await createNoInvoicePurchase();
+    // The ticket must be created while the SKU has no stock libre: tickets now
+    // always consume stock libre first, and a deferred invoice needs an
+    // invoice-backed quantity on the ticket.
     const ticket = await createTicket();
+    const purchase = await createNoInvoicePurchase();
     lockCurrentMonth();
 
     const returned = await request(app)

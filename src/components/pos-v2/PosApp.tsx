@@ -696,7 +696,6 @@ export const PosApp: React.FC = () => {
         total_due: totalsWithTimbre.amountToCollect ?? totalsWithTimbre.totalDue ?? totalsWithTimbre.totalTTC,
         document_type: documentType,
         fiscal_origin_mode: data.settings.fiscalOriginMode,
-        comptoir_stock_priority: data.settings.comptoirStockPriority,
         is_export: isExport,
         export_reference: isExport ? (exportReference.trim() || null) : null,
         vat_retention_paid: totalsWithTimbre.vatRetentionAmount || 0,
@@ -896,10 +895,6 @@ export const PosApp: React.FC = () => {
       documentType={documentType}
       onDocumentTypeChange={setDocumentType}
       stockOriginEnabled={data.settings.fiscalOriginMode === 'ENABLED'}
-      comptoirStockPriority={data.settings.comptoirStockPriority}
-      onLineStockOriginChange={(lineId, origin) => setCart(prev => prev.map(line =>
-        line.line_id === lineId ? { ...line, stock_origin: origin } : line
-      ))}
       factureStockError={factureStockError}
       offline={data.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)}
       isExport={isExport}

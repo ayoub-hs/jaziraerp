@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { allocateStockOrigin, resolvePreferredOrigin } from '../shared/stockOrigin.js';
+import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../shared/stockOrigin.js';
 
 describe('shared stock origin allocation', () => {
   it('splits 25 base units into 20 libre and 5 facturé', () => {
@@ -58,9 +58,7 @@ describe('shared stock origin allocation', () => {
     expect(allocation.libre_qty_base).toBe(0);
   });
 
-  it('falls back to the configured counter priority for AUTO', () => {
-    expect(resolvePreferredOrigin('AUTO', 'INVOICE')).toBe('INVOICE');
-    expect(resolvePreferredOrigin(undefined, 'NO_INVOICE')).toBe('NO_INVOICE');
-    expect(resolvePreferredOrigin('INVOICE', 'NO_INVOICE')).toBe('INVOICE');
+  it('always prefers the stock libre pool for a vente comptoir', () => {
+    expect(TICKET_STOCK_PRIORITY).toBe('NO_INVOICE');
   });
 });

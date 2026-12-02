@@ -67,7 +67,6 @@ describe('CompanySettingsPanel', () => {
       large_surface_ticket_timbre: '0',
       vat_retention_rate: '25',
       fiscal_origin_mode: 'LEGACY',
-      comptoir_stock_priority: 'LIBRE',
       deferred_invoice_timbre: '1',
       deferred_invoice_require_customer: '0'
     });
