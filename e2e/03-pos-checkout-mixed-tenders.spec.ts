@@ -89,6 +89,20 @@ test.describe('POS checkout', () => {
   });
 });
 
+test('the desktop catalogue grid scrolls while the cart stays visible', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+
+  const scroll = page.getByTestId('pos-catalog-scroll');
+  await expect.poll(() => scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(40);
+  const top = await scroll.evaluate(el => {
+    el.scrollTop = 300;
+    return el.scrollTop;
+  });
+  expect(top).toBeGreaterThan(0);
+  await expect(page.getByRole('button', { name: /Encaisser/ })).toBeInViewport();
+});
+
 test('keeps the checkout pane visible while the catalogue scrolls independently', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });

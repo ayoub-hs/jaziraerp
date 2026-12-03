@@ -53,7 +53,7 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
   remaining = 0,
   onShowMore
 }) => (
-  <section className="min-h-0 flex flex-col overflow-hidden" aria-label="Catalogue produits">
+  <section className="h-full min-h-0 flex flex-col overflow-hidden" aria-label="Catalogue produits">
     <div className="shrink-0 px-3 sm:px-4 pt-3 pb-2 space-y-2">
       <div className="flex items-center gap-2">
         <div className="relative flex-1 min-w-0">
@@ -119,7 +119,7 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
       )}
     </div>
 
-    <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 pb-4">
+    <div data-testid="pos-catalog-scroll" className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 pb-4">
       <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
         {groups.map(group => {
           const skus = sellableSkus(group);
