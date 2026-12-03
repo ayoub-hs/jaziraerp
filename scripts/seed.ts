@@ -283,13 +283,31 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
       }
 
       if (p.stock > 0) {
-        recordStockMove(db, {
-          skuId: p.id,
-          qtyBase: p.stock,
-          unitCost: p.cost,
-          moveType: 'OPENING',
-          idempotencyKey: `seed:opening:${p.id}`
-        });
+        // Demo both pools: tickets consume stock libre first, while factures
+        // need the invoiced pool. A 70/30 split keeps the deferred-invoice
+        // workflow visible in the seeded data.
+        const libreQty = Math.round(p.stock * 0.7 * 1000) / 1000;
+        const invoiceQty = Math.round((p.stock - libreQty) * 1000) / 1000;
+        if (libreQty > 0) {
+          recordStockMove(db, {
+            skuId: p.id,
+            qtyBase: libreQty,
+            unitCost: p.cost,
+            moveType: 'OPENING',
+            stockOrigin: 'NO_INVOICE',
+            idempotencyKey: `seed:opening:libre:${p.id}`
+          });
+        }
+        if (invoiceQty > 0) {
+          recordStockMove(db, {
+            skuId: p.id,
+            qtyBase: invoiceQty,
+            unitCost: p.cost,
+            moveType: 'OPENING',
+            stockOrigin: 'INVOICE',
+            idempotencyKey: `seed:opening:invoice:${p.id}`
+          });
+        }
       }
     }
 
