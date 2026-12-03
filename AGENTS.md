@@ -4,11 +4,14 @@
 > truth for the current branch, HEAD, test counts, gates and open items. The
 > dated sections below are engineering context, not a status page.
 
-> ## Current production status — v2 on a fresh live database (2026-11-26)
+> ## Current production status — v2 on a fresh reset live database (2026-12-03)
 >
-> `data/erp.sqlite` is a fresh v2 database; first-run security setup is still
-> required (`configured: false`, no default PIN). The old pre-v2 data is
-> preserved at `data/erp-pre-v2-20261126.sqlite` and in
+> `data/erp.sqlite` was reset to a fresh v2 schema on 2026-12-03 and awaits
+> first-run security setup (`configured: false`, no default PIN or cashier).
+> The previous v2 test database is preserved at
+> `backups/preflight-2026-12-03_11-05-47.sqlite` (3 sales, 26 audit rows, no
+> catalogue). The old pre-v2 data is preserved at
+> `data/erp-pre-v2-20261126.sqlite` and in
 > `backups/pre-v2-live-final-20261126.sqlite`; it was not migrated. The
 > `pre-inventory-v2` worktree at `/home/admin/VibeCoding/JaziraERP-legacy`
 > remains available for rollback but is not used by the service. Do not reset

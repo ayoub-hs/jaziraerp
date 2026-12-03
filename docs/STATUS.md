@@ -24,8 +24,9 @@ Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 | `npm run build` | exit 0; **82 precompressed siblings** |
 | `npm run test:5k:measure` | cold **628 / 1,191 ms**, warm **473 / 868 ms** (desktop / 4× CPU), search 53 ms, DOM 100 |
 
-The live database `data/erp.sqlite` was not opened, reset, migrated or reseeded
-during this verification. Measurements use throwaway `/tmp` databases.
+The test run used throwaway `/tmp` databases; the live `data/erp.sqlite` was
+not opened during verification and was reset to a fresh v2 database afterwards
+(see Product model).
 
 ## Gates
 
@@ -44,12 +45,14 @@ during this verification. Measurements use throwaway `/tmp` databases.
   and `enabled_modules` configure that business’s operational parameters.
 - This is **not multi-tenancy**: there is no `business_id` or shared control
   plane. See [`docs/plans/multi-business-notes.md`](plans/multi-business-notes.md).
-- The live database is on `fiscal_origin_mode=ENABLED` since 2026-12-03
-  (preflight snapshot `backups/preflight-2026-12-03_00-21-51.sqlite`). It
-  currently has no SKU or stock: opening stock without a supplier invoice must
-  be entered as **stock libre** (`NO_INVOICE`), otherwise every ticket will be
-  marked “à facturer”. Tickets consume stock libre first; factures consume only
-  stock facturé.
+- The live database was **reset to a fresh v2 schema on 2026-12-03** and awaits
+  first-run setup (`configured: false`; no PIN or cashier). The previous v2 test
+  database is preserved at
+  `backups/preflight-2026-12-03_11-05-47.sqlite` (3 sales, 26 audit rows, no
+  catalogue). The fresh database is on `fiscal_origin_mode=ENABLED`. Opening
+  stock without a supplier invoice must be entered as **stock libre**
+  (`NO_INVOICE`), otherwise every ticket will be marked “à facturer”. Tickets
+  consume stock libre first; factures consume only stock facturé.
 
 ## Open items
 
