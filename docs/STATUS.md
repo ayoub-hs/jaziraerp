@@ -46,10 +46,12 @@ not opened during verification and was reset to a fresh v2 database afterwards
 - This is **not multi-tenancy**: there is no `business_id` or shared control
   plane. See [`docs/plans/multi-business-notes.md`](plans/multi-business-notes.md).
 - The live database was **reset to a fresh v2 schema on 2026-12-03** and then
-  seeded with the realistic demo dataset (`npm run seed:realistic`): 53
-  products/SKUs (44 sellable), 8 customers, 3 suppliers, 1 purchase, 4 client
-  orders, 6 delivery zones, 4 container types and 11,296 stock units split
-  **2,149 stock libre / 9,147 stock facturé**. Auth is configured and
+  seeded with the realistic demo dataset (`npm run seed:realistic`): 54
+  products / 56 SKUs (44 simple sellable, 3 size variants of the variable
+  “Savon Liquide Mains” and 9 raw materials), 8 customers, 3 suppliers, 1
+  purchase, 4 client orders, 6 delivery zones, 4 container types and 11,461
+  stock units split **2,264.5 stock libre / 9,196.5 stock facturé**. Auth is
+  configured and
   `fiscal_origin_mode=ENABLED`. The pre-seed fresh DB is preserved at
   `backups/pre-demo-seed-2026-12-03.sqlite`; the previous v2 test database is
   at `backups/preflight-2026-12-03_11-05-47.sqlite`. Opening stock entered
