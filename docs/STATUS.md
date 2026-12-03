@@ -45,13 +45,15 @@ not opened during verification and was reset to a fresh v2 database afterwards
   and `enabled_modules` configure that business’s operational parameters.
 - This is **not multi-tenancy**: there is no `business_id` or shared control
   plane. See [`docs/plans/multi-business-notes.md`](plans/multi-business-notes.md).
-- The live database was **reset to a fresh v2 schema on 2026-12-03** and awaits
-  first-run setup (`configured: false`; no PIN or cashier). The previous v2 test
-  database is preserved at
-  `backups/preflight-2026-12-03_11-05-47.sqlite` (3 sales, 26 audit rows, no
-  catalogue). The fresh database is on `fiscal_origin_mode=ENABLED`. Opening
-  stock without a supplier invoice must be entered as **stock libre**
-  (`NO_INVOICE`), otherwise every ticket will be marked “à facturer”. Tickets
+- The live database was **reset to a fresh v2 schema on 2026-12-03** and then
+  seeded with the realistic demo dataset (`npm run seed:realistic`): 53
+  products/SKUs (44 sellable), 8 customers, 3 suppliers, 1 purchase, 4 client
+  orders, 6 delivery zones, 4 container types and 11,296 stock units split
+  **2,149 stock libre / 9,147 stock facturé**. Auth is configured and
+  `fiscal_origin_mode=ENABLED`. The pre-seed fresh DB is preserved at
+  `backups/pre-demo-seed-2026-12-03.sqlite`; the previous v2 test database is
+  at `backups/preflight-2026-12-03_11-05-47.sqlite`. Opening stock entered
+  manually must use `NO_INVOICE` when there is no supplier invoice. Tickets
   consume stock libre first; factures consume only stock facturé.
 
 ## Open items

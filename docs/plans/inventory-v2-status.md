@@ -8,8 +8,8 @@ Strategy: true B (big-bang schema replacement; no legacy facades)
 > and business-date test fixes), followed by the status documentation commit.
 > The full suite is **257 files / 1,642 tests**, E2E **69/69**, invariants
 > 20×300, and the build writes 82 precompressed siblings. The live database was
-> reset to a fresh v2 schema on 2026-12-03, awaits first-run setup, and is on
-> `fiscal_origin_mode=ENABLED` with no stock yet. The “Still missing vs v1”
+> reset to a fresh v2 schema and seeded with the demo dataset on 2026-12-03;
+> auth is configured and `fiscal_origin_mode=ENABLED`. The “Still missing vs v1”
 > list in the 2026-11-26 audit section below is that audit snapshot and is
 > superseded:
 > tenders, pack/UoM sales, refunds, register close/blind count, cash

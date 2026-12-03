@@ -6,9 +6,9 @@
 
 > ## Current production status — v2 on a fresh reset live database (2026-12-03)
 >
-> `data/erp.sqlite` was reset to a fresh v2 schema on 2026-12-03 and awaits
-> first-run security setup (`configured: false`, no default PIN or cashier).
-> The previous v2 test database is preserved at
+> `data/erp.sqlite` was reset to a fresh v2 schema and seeded with the realistic
+> demo dataset on 2026-12-03; auth is configured and
+> `fiscal_origin_mode=ENABLED`. The previous v2 test database is preserved at
 > `backups/preflight-2026-12-03_11-05-47.sqlite` (3 sales, 26 audit rows, no
 > catalogue). The old pre-v2 data is preserved at
 > `data/erp-pre-v2-20261126.sqlite` and in
