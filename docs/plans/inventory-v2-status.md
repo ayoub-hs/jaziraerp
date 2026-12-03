@@ -4,8 +4,8 @@ Branch: `inventory-v2`
 Baseline: `pre-inventory-v2`  
 Strategy: true B (big-bang schema replacement; no legacy facades)
 
-> **Current state — 2026-12-03:** code HEAD `51b6c46` (stock libre-first policy
-> and business-date test fixes), followed by the status documentation commit.
+> **Current state — 2026-12-03:** code HEAD `dff7158` (desktop POS grid scroll
+> fix), followed by the status documentation commit.
 > The full suite is **257 files / 1,642 tests**, E2E **69/69**, invariants
 > 20×300, and the build writes 82 precompressed siblings. The live database was
 > reset to a fresh v2 schema and seeded with the demo dataset on 2026-12-03;
