@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { recordStockMove } from '../server/services/stockLedgerService.js';
+import { createProductModel } from '../server/services/catalogV2Service.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -308,6 +309,76 @@ export function seed(dbPath: string = path.join(__dirname, '../data/erp.sqlite')
             idempotencyKey: `seed:opening:invoice:${p.id}`
           });
         }
+      }
+    }
+
+    // 8a. A genuine VARIABLE product (size picker at the POS), with options
+    // and three SKUs. Existing demo DBs are not duplicated on re-seed.
+    const variableName = 'Savon Liquide Mains Aloe Vera & Glycérine Végétale';
+    const variableSkus = [
+      { code: 'SKU-DEMO-SAVON-500', value: '500ML', label: '500 ml', price: 2.5, wholesale: 2.05, cost: 1.1, barcode: '619100009001', stock: 80, container: null },
+      { code: 'SKU-DEMO-SAVON-1L', value: '1L', label: '1 L', price: 4.2, wholesale: 3.5, cost: 1.9, barcode: '619100009002', stock: 60, container: null },
+      { code: 'SKU-DEMO-SAVON-5L', value: '5L', label: '5 L', price: 14.9, wholesale: 12.5, cost: 7.2, barcode: '619100009003', stock: 25, container: 'ct-1' }
+    ];
+    const existingVariable: any = db.prepare(
+      "SELECT id FROM products WHERE name = ? AND item_type = 'VARIABLE'"
+    ).get(variableName);
+    const variableModel: any = existingVariable
+      ? { skus: db.prepare('SELECT id, code FROM skus WHERE product_id = ?').all(existingVariable.id) }
+      : createProductModel(db, {
+          name: variableName,
+          item_type: 'VARIABLE',
+          stock_role: 'FINISHED',
+          category_id: 'cat-hygiene',
+          options: [{
+            code: 'SIZE',
+            name: 'Format',
+            values: variableSkus.map((variant, index) => ({
+              code: variant.value,
+              value: variant.label,
+              position: index
+            }))
+          }],
+          skus: variableSkus.map(variant => ({
+            code: variant.code,
+            base_uom: 'pc',
+            retail_price: variant.price,
+            wholesale_price: variant.wholesale,
+            cost_reference: variant.cost,
+            container_type_id: variant.container,
+            option_values: { SIZE: variant.value },
+            barcodes: [{ barcode: variant.barcode, is_primary: true }]
+          }))
+        });
+    for (const variant of variableSkus) {
+      const sku: any = (variableModel.skus || []).find((row: any) => row.code === variant.code)
+        || db.prepare('SELECT id, code FROM skus WHERE code = ?').get(variant.code);
+      if (!sku) continue;
+      const alreadyOpened = db.prepare(
+        "SELECT 1 FROM stock_moves WHERE sku_id = ? AND move_type = 'OPENING' LIMIT 1"
+      ).get(sku.id);
+      if (alreadyOpened) continue;
+      const libreQty = Math.round(variant.stock * 0.7 * 1000) / 1000;
+      const invoiceQty = Math.round((variant.stock - libreQty) * 1000) / 1000;
+      if (libreQty > 0) {
+        recordStockMove(db, {
+          skuId: sku.id,
+          qtyBase: libreQty,
+          unitCost: variant.cost,
+          moveType: 'OPENING',
+          stockOrigin: 'NO_INVOICE',
+          idempotencyKey: `seed:opening:libre:${variant.code}`
+        });
+      }
+      if (invoiceQty > 0) {
+        recordStockMove(db, {
+          skuId: sku.id,
+          qtyBase: invoiceQty,
+          unitCost: variant.cost,
+          moveType: 'OPENING',
+          stockOrigin: 'INVOICE',
+          idempotencyKey: `seed:opening:invoice:${variant.code}`
+        });
       }
     }
 
