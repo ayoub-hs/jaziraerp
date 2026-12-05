@@ -19,9 +19,9 @@ describe('POS theme service', () => {
     localStorage.clear();
   });
 
-  it('ships Lumina, Calm, Warm, Daylight and Keycap with stable layouts', () => {
-    expect(DEFAULT_POS_THEME).toBe('lumina');
-    expect(POS_THEMES.map(theme => theme.id)).toEqual(['lumina', 'calm', 'warm', 'daylight', 'keycap']);
+  it('ships Calm, Lumina, Warm, Daylight and Keycap with stable layouts', () => {
+    expect(DEFAULT_POS_THEME).toBe('calm');
+    expect(POS_THEMES.map(theme => theme.id)).toEqual(['calm', 'lumina', 'warm', 'daylight', 'keycap']);
     expect(posThemeLayout('lumina')).toBe('lumina');
     expect(posThemeLayout('calm')).toBe('lumina');
     expect(posThemeLayout('warm')).toBe('lumina');
@@ -31,23 +31,33 @@ describe('POS theme service', () => {
   });
 
   it('defaults to Lumina and normalizes unknown values', () => {
-    expect(getPosTheme()).toBe('lumina');
+    expect(getPosTheme()).toBe('calm');
     expect(normalizePosTheme('keycap')).toBe('keycap');
     expect(normalizePosTheme('calm')).toBe('calm');
     expect(normalizePosTheme('warm')).toBe('warm');
     expect(normalizePosTheme('daylight')).toBe('daylight');
-    expect(normalizePosTheme('dark')).toBe('lumina');
-    expect(normalizePosTheme(null)).toBe('lumina');
+    expect(normalizePosTheme('dark')).toBe('calm');
+    expect(normalizePosTheme(null)).toBe('calm');
     expect(isPosTheme('calm')).toBe(true);
     expect(isPosTheme('midnight')).toBe(false);
   });
 
   it('cycles through every shipped theme and wraps', () => {
-    expect(nextPosTheme('lumina')).toBe('calm');
-    expect(nextPosTheme('calm')).toBe('warm');
+    expect(nextPosTheme('calm')).toBe('lumina');
+    expect(nextPosTheme('lumina')).toBe('warm');
     expect(nextPosTheme('warm')).toBe('daylight');
     expect(nextPosTheme('daylight')).toBe('keycap');
-    expect(nextPosTheme('keycap')).toBe('lumina');
+    expect(nextPosTheme('keycap')).toBe('calm');
+  });
+
+  it('migrates the old implicit Lumina default to Calm once', () => {
+    localStorage.setItem(POS_THEME_STORAGE_KEY, 'lumina');
+    expect(getPosTheme()).toBe('calm');
+    expect(localStorage.getItem(POS_THEME_STORAGE_KEY)).toBe('calm');
+
+    // An explicit Lumina choice after the migration must stick.
+    setPosTheme('lumina');
+    expect(getPosTheme()).toBe('lumina');
   });
 
   it('persists and reads each palette', () => {

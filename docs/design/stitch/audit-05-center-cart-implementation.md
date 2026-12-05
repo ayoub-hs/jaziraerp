@@ -229,7 +229,7 @@ The next pass was implemented and re-verified at 1440×900 and 1024×768:
   quantity row and dock gaps at heights ≤820 px.
 
 Axe colour contrast remained 0 in the tested flows. The per-device picker now
-ships five themes: Lumina, Calm, Warm, Daylight and Keycap; Calm/Warm/Daylight
+ships five themes: Calm (default), Lumina, Warm, Daylight and Keycap; Calm/Warm/Daylight
 reuse the Lumina layout. The keypad has `Quantité | Montant | Remise` modes, a
 per-line undo, frequent products, `Dupliquer`, stock-on-card and the credit
 plafond; see

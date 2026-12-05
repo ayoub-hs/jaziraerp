@@ -295,13 +295,15 @@ Implemented after the owner's “proceed all” decision:
 - **P1.1 colour bug:** Lumina light primary is now `#0B6B49` (6.14:1 on
   surface, 5.81:1 on the container, 5.44:1 on container-high), so prices and
   labels pass AA at normal text size.
-- **Themes shipped:** the per-device picker now offers five themes. `Lumina`
-  keeps the emerald default, `Calm` is the graphite/muted-teal four-hour
-  palette, `Warm` is the warm-counter variant, `Daylight` is the paper-light
-  palette, and `Keycap` keeps the tactile layout. Calm/Warm/Daylight reuse the
+- **Themes shipped:** the per-device picker now offers five themes. `Calm` is
+  the graphite/muted-teal default, `Lumina` remains the emerald classic,
+  `Warm` is the warm-counter variant, `Daylight` is the paper-light palette,
+  and `Keycap` keeps the tactile layout. Calm/Warm/Daylight reuse the
   Lumina centre-cart layout and fonts; only Keycap changes layout/typography.
   The picker is a focus-trapped dialog, pauses scanning, persists per device,
-  and leaves the global `jazira_theme` untouched.
+  and leaves the global `jazira_theme` untouched. A one-time versioned
+  migration moves the old implicit Lumina default to Calm; Keycap/Warm/
+  Daylight choices are preserved, and an explicit Lumina choice sticks.
 
 Deliberately not shipped:
 
@@ -317,7 +319,7 @@ Deliberately not shipped:
   rest of the 9–10 px overlines are unchanged.
 
 Verification for this status: `npm run build`; targeted Vitest for
-`src/components/pos-v2` (76 tests across 19 files, including the new keypad
+`src/components/pos-v2` (77 tests across 19 files, including the new keypad
 modes, frequent-product store and close guard); all 20 Playwright E2E specs
 were exercised across the session. The 38-test POS batch passed 37/38; the
 stock-origin test was updated to open the line edit state and reran green, and

@@ -13,18 +13,12 @@ export interface PosThemeDefinition {
 }
 
 export const POS_THEME_STORAGE_KEY = 'jazira_pos_theme';
+export const POS_THEME_VERSION_KEY = 'jazira_pos_theme_version';
+const POS_THEME_VERSION = '2';
 export const POS_THEME_EVENT = 'jazira-pos-theme-changed';
-export const DEFAULT_POS_THEME: PosTheme = 'lumina';
+export const DEFAULT_POS_THEME: PosTheme = 'calm';
 
 export const POS_THEMES: readonly PosThemeDefinition[] = [
-  {
-    id: 'lumina',
-    label: 'Lumina',
-    description: 'Émeraude · sombre',
-    layout: 'lumina',
-    surface: '#0B1326',
-    accent: '#4EDEA3'
-  },
   {
     id: 'calm',
     label: 'Calm',
@@ -32,6 +26,14 @@ export const POS_THEMES: readonly PosThemeDefinition[] = [
     layout: 'lumina',
     surface: '#11151B',
     accent: '#7CCBB8'
+  },
+  {
+    id: 'lumina',
+    label: 'Lumina',
+    description: 'Émeraude · sombre',
+    layout: 'lumina',
+    surface: '#0B1326',
+    accent: '#4EDEA3'
   },
   {
     id: 'warm',
@@ -65,9 +67,9 @@ export function isPosTheme(value: unknown): value is PosTheme {
   return typeof value === 'string' && POS_THEME_IDS.has(value);
 }
 
-/** Anything that is not an explicitly shipped theme stays on the Lumina default. */
+/** Anything that is not an explicitly shipped theme stays on the Calm default. */
 export function normalizePosTheme(value: unknown): PosTheme {
-  return isPosTheme(value) ? value : 'lumina';
+  return isPosTheme(value) ? value : DEFAULT_POS_THEME;
 }
 
 export function posThemeLayout(theme: PosTheme): PosThemeLayout {
@@ -84,9 +86,29 @@ export function nextPosTheme(theme: PosTheme): PosTheme {
   return POS_THEMES[(index + 1 + POS_THEMES.length) % POS_THEMES.length].id;
 }
 
+/**
+ * One-time move from the previous implicit Lumina default to Calm. A stored
+ * Keycap/Warm/Daylight choice is preserved; after this migration an explicit
+ * Lumina choice sticks because the version marker is set.
+ */
+function migrateStoredTheme(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (window.localStorage.getItem(POS_THEME_VERSION_KEY) === POS_THEME_VERSION) return;
+    const stored = window.localStorage.getItem(POS_THEME_STORAGE_KEY);
+    if (stored === null || stored === 'lumina') {
+      window.localStorage.setItem(POS_THEME_STORAGE_KEY, DEFAULT_POS_THEME);
+    }
+    window.localStorage.setItem(POS_THEME_VERSION_KEY, POS_THEME_VERSION);
+  } catch {
+    // Storage may be unavailable; the in-memory default still applies.
+  }
+}
+
 export function getPosTheme(): PosTheme {
   if (typeof window === 'undefined') return DEFAULT_POS_THEME;
   try {
+    migrateStoredTheme();
     return normalizePosTheme(window.localStorage.getItem(POS_THEME_STORAGE_KEY));
   } catch {
     return DEFAULT_POS_THEME;
@@ -99,6 +121,7 @@ export function setPosTheme(theme: PosTheme): PosTheme {
 
   try {
     window.localStorage.setItem(POS_THEME_STORAGE_KEY, normalized);
+    window.localStorage.setItem(POS_THEME_VERSION_KEY, POS_THEME_VERSION);
   } catch {
     // Private browsing can reject writes; the in-memory DOM theme still applies.
   }

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Check, Palette, X } from 'lucide-react';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
-import { POS_THEMES, posThemeDefinition, type PosTheme } from '../../services/posTheme.js';
+import { DEFAULT_POS_THEME, POS_THEMES, posThemeDefinition, type PosTheme } from '../../services/posTheme.js';
 
 interface PosThemeToggleProps {
   theme: PosTheme;
@@ -108,7 +108,12 @@ export const PosThemeToggle: React.FC<PosThemeToggleProps> = ({ theme, onSelect,
                       <span className="h-4 w-4 rounded-full border border-black/10" style={{ backgroundColor: option.accent }} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-bold">{option.label}</span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="text-sm font-bold">{option.label}</span>
+                        {option.id === DEFAULT_POS_THEME && (
+                          <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-primary">Défaut</span>
+                        )}
+                      </span>
                       <span className="block text-[11px] text-on-surface-variant">{option.description}</span>
                     </span>
                     {selected && <Check className="h-5 w-5 shrink-0 text-primary" />}
