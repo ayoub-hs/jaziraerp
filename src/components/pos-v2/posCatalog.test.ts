@@ -98,6 +98,13 @@ describe('posCatalog', () => {
     expect(filterPosGroups(groups, '', 'Hygiène').map(group => group.id)).toEqual(['prod-2']);
   });
 
+  it('searches globally even when a category is selected', () => {
+    const groups = normalizePosCatalogue(models);
+    expect(filterPosGroups(groups, 'javel', 'Hygiène').map(group => group.id)).toEqual(['prod-1']);
+    expect(filterPosGroups(groups, 'savon', 'Détergents').map(group => group.id)).toEqual(['prod-2']);
+    expect(filterPosGroups(groups, 'savon', 'Hygiène').map(group => group.id)).toEqual(['prod-2']);
+  });
+
   it('adds the single filtered search result on Enter', () => {
     const groups = normalizePosCatalogue(models);
     expect(findSearchMatch(groups, 'savon')?.sku.id).toBe('sku-2');

@@ -416,6 +416,10 @@ export const PosApp: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (!search.trim()) {
+      setSearchDebounced('');
+      return;
+    }
     const timer = setTimeout(() => setSearchDebounced(search), 150);
     return () => clearTimeout(timer);
   }, [search]);
@@ -605,6 +609,19 @@ export const PosApp: React.FC = () => {
     onInvalid: ({ barcode, error: message }) => flashError(message || `Code-barres invalide : ${barcode}`)
   }, [handleBarcode]);
 
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    // A typed search is global: switch back to Tout so the active tab matches
+    // the result set. Scanning exact codes still uses the global index below.
+    if (value.trim() && category !== 'ALL') setCategory('ALL');
+  };
+
+  const selectCategory = (next: string) => {
+    setCategory(next);
+    setSearch('');
+    setSearchDebounced('');
+  };
+
   const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter') return;
     // Read the DOM value: a scanner can press Enter in the same tick as the
@@ -622,7 +639,7 @@ export const PosApp: React.FC = () => {
       setNotice(`Ajouté : ${exact.sku.name}${exact.uom.factor_to_base !== 1 ? ` (${exact.uom.uom})` : ''}`);
       return;
     }
-    const current = filterPosGroups(data.groups, term, category);
+    const current = filterPosGroups(data.groups, term, 'ALL');
     const only = current.length === 1 ? findSearchMatch(data.groups, term) : null;
     if (only) {
       event.preventDefault();
@@ -1228,12 +1245,12 @@ export const PosApp: React.FC = () => {
             <PosCatalog
               groups={visibleGroups}
               search={search}
-              onSearchChange={setSearch}
+              onSearchChange={handleSearchChange}
               onSearchKeyDown={handleSearchKeyDown}
               searchRef={searchRef}
               categories={categories}
               selectedCategory={category}
-              onSelectCategory={setCategory}
+              onSelectCategory={selectCategory}
               onOpenProduct={openProduct}
               onOpenCamera={() => setCameraOpen(true)}
               onOpenQuickAdd={() => setQuickAddOpen(true)}

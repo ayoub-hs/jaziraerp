@@ -176,10 +176,14 @@ export function filterPosGroups(
   category: string = 'ALL'
 ): PosProductGroup[] {
   const term = search.trim().toLowerCase();
+  // The search box is a global escape hatch: a cashier who types a product
+  // name expects it to be found even when another tab/category is selected.
+  const globalSearch = term.length > 0;
   return groups.filter(group => {
     if (!hasSellableSkus(group)) return false;
-    if (category !== 'ALL' && group.category !== category) return false;
-    if (!term) return true;
+    if (!globalSearch) {
+      return category === 'ALL' || group.category === category;
+    }
     return group.name.toLowerCase().includes(term)
       || group.category.toLowerCase().includes(term)
       || sellableSkus(group).some(sku =>

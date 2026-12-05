@@ -98,6 +98,11 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
           <Tag className="w-5 h-5" />
         </button>
       </div>
+      {search.trim() && (
+        <p className="text-[11px] font-bold text-primary" role="status">
+          Recherche dans tout le catalogue
+        </p>
+      )}
       <div className="pos-category-tabs flex items-center gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Catégories">
         {['ALL', ...categories].map(category => (
           <button
