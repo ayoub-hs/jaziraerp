@@ -154,6 +154,8 @@ export function sellableSkus(group: PosProductGroup): PosSku[] {
   return (Array.isArray(group.skus) ? group.skus : []).filter(isSellableSku);
 }
 
+export const POS_FAVORITES_CATEGORY = '__favorites__';
+
 export function hasSellableSkus(group: PosProductGroup): boolean {
   return group.active !== 0 && sellableSkus(group).length > 0;
 }
@@ -173,7 +175,8 @@ export function categoriesOf(groups: PosProductGroup[]): string[] {
 export function filterPosGroups(
   groups: PosProductGroup[],
   search: string,
-  category: string = 'ALL'
+  category: string = 'ALL',
+  favoriteIds?: ReadonlySet<string>
 ): PosProductGroup[] {
   const term = search.trim().toLowerCase();
   // The search box is a global escape hatch: a cashier who types a product
@@ -182,6 +185,7 @@ export function filterPosGroups(
   return groups.filter(group => {
     if (!hasSellableSkus(group)) return false;
     if (!globalSearch) {
+      if (category === POS_FAVORITES_CATEGORY) return Boolean(favoriteIds?.has(group.id));
       return category === 'ALL' || group.category === category;
     }
     return group.name.toLowerCase().includes(term)

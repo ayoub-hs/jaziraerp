@@ -8,7 +8,8 @@ import {
   findSearchMatch,
   groupCachedSkus,
   normalizePosCatalogue,
-  normalizePosCode
+  normalizePosCode,
+  POS_FAVORITES_CATEGORY
 } from './posCatalog.js';
 import type { LocalSku } from '../../db/clientDb.js';
 
@@ -96,6 +97,14 @@ describe('posCatalog', () => {
     expect(findBarcodeMatch(groups, 'SKU-JAVEL')?.uom.id).toBe('uom-base');
     expect(filterPosGroups(groups, 'savon').map(group => group.id)).toEqual(['prod-2']);
     expect(filterPosGroups(groups, '', 'Hygiène').map(group => group.id)).toEqual(['prod-2']);
+  });
+
+  it('filters favorites by id and ignores the favorites tab during search', () => {
+    const groups = normalizePosCatalogue(models);
+    const favorites = new Set(['prod-2']);
+    expect(filterPosGroups(groups, '', POS_FAVORITES_CATEGORY, favorites).map(group => group.id)).toEqual(['prod-2']);
+    expect(filterPosGroups(groups, '', POS_FAVORITES_CATEGORY).map(group => group.id)).toEqual([]);
+    expect(filterPosGroups(groups, 'javel', POS_FAVORITES_CATEGORY, favorites).map(group => group.id)).toEqual(['prod-1']);
   });
 
   it('searches globally even when a category is selected', () => {

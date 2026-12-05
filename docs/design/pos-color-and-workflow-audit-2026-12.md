@@ -287,11 +287,17 @@ Implemented after the owner's “proceed all” decision:
   selected line; quantity offers `= 1 / 6 / 12` quick values. The keypad and
   cart still meet 44 px targets at normal heights; the quick row collapses at
   ≤820 px height so 1024×768 keeps the full keypad visible.
-- **P2 — frequent products:** a per-device `Fréquents` row (localStorage, top
-  six groups) appears above the grid when the search is empty and `Tout` is
-  selected.
+- **P2 — Favoris tab:** a per-device `Favoris` tab sits after `Tout` and before
+  the categories. It is filled automatically by manual catalogue clicks only
+  (card/picker/price lookup/text-search Enter); barcode, camera and exact-code
+  scans never count. The old separate `Fréquents` row and its duplication are
+  gone; the tab is capped at 12 products and persists locally.
 - **P2 — repeat line and stock:** the line edit has `Dupliquer`; catalogue
   cards show `×qty · remaining stock` when an item is in the cart.
+- **Global search:** a typed term ignores the active tab/category and searches
+  the whole sellable catalogue. Typing switches the active tab to `Tout`;
+  clicking a category clears the search and applies that category. Exact
+  barcode/SKU entry and scans remain global.
 - **P1.1 colour bug:** Lumina light primary is now `#0B6B49` (6.14:1 on
   surface, 5.81:1 on the container, 5.44:1 on container-high), so prices and
   labels pass AA at normal text size.
@@ -315,15 +321,16 @@ Deliberately not shipped:
 - **F5–F7 shortcuts** conflict with browser refresh/history or need a product
   decision; F1–F4, Ctrl+Enter and Ctrl+Shift+Enter remain the supported set.
 - **A full 11–12 px secondary-text sweep** is still open. The new document
-  control and frequent row use 10–11 px to fit the 290–330 px dock/cards; the
+  control and Favoris tab use 10–11 px to fit the 290–330 px dock/cards; the
   rest of the 9–10 px overlines are unchanged.
 
 Verification for this status: `npm run build`; targeted Vitest for
-`src/components/pos-v2` (77 tests across 19 files, including the new keypad
-modes, frequent-product store and close guard); all 20 Playwright E2E specs
-were exercised across the session. The 38-test POS batch passed 37/38; the
-stock-origin test was updated to open the line edit state and reran green, and
-the 23-test remainder batch passed in full. The
+`src/components/pos-v2` (84 tests across 19 files, including the new keypad
+modes, favorites store and close guard); a 21-test POS/mobile/accessibility
+batch passed in full, including the new `21-pos-favorites` spec. Earlier in the
+session all 20 then-shipped Playwright specs were exercised; the 38-test POS
+batch passed 37/38, the stock-origin test was updated to open the line edit
+state and reran green, and the 23-test remainder batch passed in full. The
 full Vitest run finished 1,651/1,654 with only the two pre-existing seed-count
 assertions and the date-sensitive `SecurityTab` "Actif" assertion failing.
 Visual probes at 1440×900 and 1024×768 confirmed no clipped keypad and no

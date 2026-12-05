@@ -3,7 +3,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { PosCatalog } from './PosCatalog.js';
-import { normalizePosCatalogue } from './posCatalog.js';
+import { normalizePosCatalogue, POS_FAVORITES_CATEGORY } from './posCatalog.js';
 
 const models = Array.from({ length: 150 }, (_, index) => ({
   id: `prod-${index}`,
@@ -27,7 +27,10 @@ const models = Array.from({ length: 150 }, (_, index) => ({
   }]
 }));
 
-function renderCatalog(groups: any[]) {
+function renderCatalog(
+  groups: any[],
+  overrides: Partial<React.ComponentProps<typeof PosCatalog>> = {}
+) {
   return render(
     <PosCatalog
       groups={groups}
@@ -46,6 +49,7 @@ function renderCatalog(groups: any[]) {
       offline={false}
       remaining={50}
       onShowMore={vi.fn()}
+      {...overrides}
     />
   );
 }
@@ -59,6 +63,34 @@ describe('PosCatalog DOM budget', () => {
     renderCatalog(groups.slice(0, 100));
     expect(screen.getAllByTestId('pos-product-card')).toHaveLength(100);
     expect(screen.getByRole('button', { name: /Voir plus de produits/ })).toBeTruthy();
+  });
+
+  it('places Favoris after Tout and selects the favorites filter', () => {
+    const groups = normalizePosCatalogue(models.slice(0, 2));
+    const onSelectCategory = vi.fn();
+    renderCatalog(groups, { onSelectCategory });
+
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Tout', 'Favoris', 'Catégorie']);
+    fireEvent.click(screen.getByTestId('pos-favorites-tab'));
+    expect(onSelectCategory).toHaveBeenCalledWith(POS_FAVORITES_CATEGORY);
+  });
+
+  it('explains how the empty Favoris tab fills and offers the full catalogue', () => {
+    const onSelectCategory = vi.fn();
+    renderCatalog([], { selectedCategory: POS_FAVORITES_CATEGORY, onSelectCategory });
+
+    expect(screen.getByText(/Aucun favori pour l’instant/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Voir tout le catalogue' }));
+    expect(onSelectCategory).toHaveBeenCalledWith('ALL');
+  });
+
+  it('clears a global search from the no-results state', () => {
+    const onSearchChange = vi.fn();
+    renderCatalog([], { search: 'introuvable', onSearchChange });
+
+    expect(screen.getByText(/Recherche dans tout le catalogue/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Effacer la recherche' }));
+    expect(onSearchChange).toHaveBeenCalledWith('');
   });
 
   it('calls onShowMore without rendering the remaining cards', () => {

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Package, Search, X, Camera, Plus, Tag, Barcode } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
 import { resolveLinePrice } from './posCart.js';
-import { categoriesOf, sellableSkus } from './posCatalog.js';
+import { categoriesOf, POS_FAVORITES_CATEGORY, sellableSkus } from './posCatalog.js';
 import { baseUom, PRICE_SOURCE_LABELS, type PosCustomer, type PosProductGroup, type PosSku, type PosUom } from './posTypes.js';
 import { lowStockLabel } from './posCatalog.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
@@ -27,7 +27,6 @@ interface PosCatalogProps {
   remaining?: number;
   onShowMore?: () => void;
   inCartQuantities?: Map<string, number>;
-  frequentGroups?: PosProductGroup[];
 }
 
 function groupPrice(group: PosProductGroup, customer: PosCustomer | null, resellerEnabled = true) {
@@ -54,8 +53,7 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
   resellerEnabled = true,
   remaining = 0,
   onShowMore,
-  inCartQuantities,
-  frequentGroups = []
+  inCartQuantities
 }) => (
   <section className="h-full min-h-0 flex flex-col overflow-hidden" aria-label="Catalogue produits">
     <div className="pos-catalog-top shrink-0 px-3 sm:px-4 pt-3 pb-2 space-y-2">
@@ -104,12 +102,15 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
         </p>
       )}
       <div className="pos-category-tabs flex items-center gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Catégories">
-        {['ALL', ...categories].map(category => (
+        {['ALL', POS_FAVORITES_CATEGORY, ...categories].map(category => (
           <button
             key={category}
             type="button"
             role="tab"
+            data-testid={category === POS_FAVORITES_CATEGORY ? 'pos-favorites-tab' : undefined}
             aria-selected={selectedCategory === category}
+            aria-label={category === POS_FAVORITES_CATEGORY ? 'Favoris — articles ajoutés le plus souvent' : undefined}
+            title={category === POS_FAVORITES_CATEGORY ? 'Articles que vous ajoutez le plus souvent' : undefined}
             onClick={() => onSelectCategory(category)}
             className={`pos-category-pill shrink-0 min-h-[44px] px-3 rounded-lg text-xs font-bold border ${
               selectedCategory === category
@@ -117,7 +118,7 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
                 : 'bg-surface-container text-on-surface-variant border-surface-container-highest/60'
             }`}
           >
-            {category === 'ALL' ? 'Tout' : category}
+            {category === 'ALL' ? 'Tout' : category === POS_FAVORITES_CATEGORY ? 'Favoris' : category}
           </button>
         ))}
       </div>
@@ -129,25 +130,6 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
     </div>
 
     <div data-testid="pos-catalog-scroll" className="pos-catalog-scroll flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 pb-4">
-      {frequentGroups.length > 0 && !search.trim() && selectedCategory === 'ALL' && (
-        <div className="mb-3" data-testid="pos-frequent-row">
-          <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Fréquents</p>
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {frequentGroups.map(group => (
-              <button
-                key={group.id}
-                type="button"
-                onClick={() => onOpenProduct(group)}
-                aria-label={`Ajouter ${group.name}`}
-                className="flex min-h-[56px] min-w-[128px] max-w-[190px] shrink-0 flex-col justify-center rounded-xl border border-surface-container-highest/70 bg-surface-container px-3 py-1.5 text-left hover:border-primary/50"
-              >
-                <span className="truncate text-[11px] font-bold text-on-surface">{group.name}</span>
-                <span className="font-mono text-[11px] font-bold text-primary">{formatMoney(groupPrice(group, customer, resellerEnabled))}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
       <div className="pos-product-grid grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
         {groups.map(group => {
           const skus = sellableSkus(group);
@@ -197,7 +179,32 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
         {groups.length === 0 && (
           <div className="col-span-full p-14 text-center text-on-surface-variant text-xs">
             <Package className="w-9 h-9 mx-auto mb-2 opacity-40" />
-            Aucun produit ne correspond à la recherche.
+            {selectedCategory === POS_FAVORITES_CATEGORY && !search.trim() ? (
+              <>
+                <p className="font-bold text-on-surface">Aucun favori pour l’instant.</p>
+                <p className="mt-1">Les articles que vous ajoutez depuis le catalogue apparaîtront ici.</p>
+                <button
+                  type="button"
+                  onClick={() => onSelectCategory('ALL')}
+                  className="mt-3 min-h-[44px] px-4 rounded-xl bg-surface-container border border-surface-container-highest/60 font-bold text-on-surface"
+                >
+                  Voir tout le catalogue
+                </button>
+              </>
+            ) : (
+              <>
+                <p>Aucun produit ne correspond à la recherche.</p>
+                {search.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => onSearchChange('')}
+                    className="mt-3 min-h-[44px] px-4 rounded-xl bg-surface-container border border-surface-container-highest/60 font-bold text-on-surface"
+                  >
+                    Effacer la recherche
+                  </button>
+                )}
+              </>
+            )}
           </div>
         )}
       </div>

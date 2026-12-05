@@ -90,7 +90,7 @@ import {
 } from './posDraft.js';
 import { findBarcodeMatch, findSearchMatch, filterPosGroups, categoriesOf, sellableSkus, buildPosSearchIndex, normalizePosCode } from './posCatalog.js';
 import { PosSaleError, mapCompletedSale, submitPosSale } from './posSale.js';
-import { getFrequentProductIds, recordFrequentProduct } from './posFrequent.js';
+import { getFavoriteProductIds, recordFavoriteProduct } from './posFavorites.js';
 import {
   baseUom,
   sellableUoms,
@@ -125,6 +125,7 @@ export const PosApp: React.FC = () => {
   const [searchDebounced, setSearchDebounced] = useState('');
   const [displayLimit, setDisplayLimit] = useState(100);
   const [category, setCategory] = useState('ALL');
+  const [favoritesVersion, setFavoritesVersion] = useState(0);
   const [cart, setCart] = useState<SkuCartLine[]>([]);
   const [customerId, setCustomerId] = useState('');
   const [customerSnapshot, setCustomerSnapshot] = useState<PosCustomer | null>(null);
@@ -244,12 +245,14 @@ export const PosApp: React.FC = () => {
     }
     setActiveLineId(current => current && cart.some(line => line.line_id === current) ? current : cart[0].line_id);
   }, [cart, scrollLineIntoView]);
-  const frequentGroups = useMemo(() => {
-    const byId = new Map(data.groups.map(group => [group.id, group]));
-    return getFrequentProductIds(6)
-      .map(id => byId.get(id))
-      .filter((group): group is PosProductGroup => Boolean(group && sellableSkus(group).length > 0));
-  }, [data.groups, cart]);
+  const favoriteIds = useMemo(() => {
+    const stored = new Set(getFavoriteProductIds());
+    return new Set(
+      data.groups
+        .filter(group => stored.has(group.id) && sellableSkus(group).length > 0)
+        .map(group => group.id)
+    );
+  }, [data.groups, favoritesVersion]);
   const inCartQuantities = useMemo(() => {
     const quantities = new Map<string, number>();
     for (const line of cart) {
@@ -298,8 +301,8 @@ export const PosApp: React.FC = () => {
     selectedCustomer
   ]);
   const filteredGroups = useMemo(
-    () => filterPosGroups(data.groups, searchDebounced, category),
-    [data.groups, searchDebounced, category]
+    () => filterPosGroups(data.groups, searchDebounced, category, favoriteIds),
+    [data.groups, searchDebounced, category, favoriteIds]
   );
   const visibleGroups = useMemo(
     () => filteredGroups.slice(0, displayLimit),
@@ -567,7 +570,7 @@ export const PosApp: React.FC = () => {
     playErrorBeep();
   };
 
-  const addSku = useCallback((sku: PosSku, uom: PosUom) => {
+  const addSku = useCallback((sku: PosSku, uom: PosUom, source: 'catalog' | 'scan' = 'catalog') => {
     const inCartBase = cart
       .filter(line => !line.is_quick_add && line.sku.id === sku.id)
       .reduce((sum, line) => sum + line.qty_base, 0);
@@ -581,7 +584,10 @@ export const PosApp: React.FC = () => {
     } else {
       setPriceWarning(null);
     }
-    recordFrequentProduct(sku.product_model_id);
+    if (source === 'catalog') {
+      recordFavoriteProduct(sku.product_model_id);
+      setFavoritesVersion(version => version + 1);
+    }
     lastAddedSkuRef.current = sku.id;
     setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer, { resellerEnabled, containersEnabled }));
     playBeep();
@@ -600,7 +606,7 @@ export const PosApp: React.FC = () => {
       flashError(`Code-barres introuvable : ${code}`);
       return;
     }
-    addSku(match.sku, match.uom);
+    addSku(match.sku, match.uom, 'scan');
     setNotice(`Ajouté : ${match.sku.name}${match.uom.factor_to_base !== 1 ? ` (${match.uom.uom})` : ''}`);
   }, [addSku, getPosSearchIndex]);
 
@@ -635,7 +641,7 @@ export const PosApp: React.FC = () => {
       || findBarcodeMatch(data.groups, term);
     if (exact) {
       event.preventDefault();
-      addSku(exact.sku, exact.uom);
+      addSku(exact.sku, exact.uom, 'scan');
       setNotice(`Ajouté : ${exact.sku.name}${exact.uom.factor_to_base !== 1 ? ` (${exact.uom.uom})` : ''}`);
       return;
     }
@@ -1261,7 +1267,6 @@ export const PosApp: React.FC = () => {
               remaining={remainingGroups}
               onShowMore={() => setDisplayLimit(limit => limit + 100)}
               inCartQuantities={inCartQuantities}
-              frequentGroups={frequentGroups}
             />
           </div>
           <div className="hidden lg:flex h-full min-h-0">{centerCartPanel}</div>

@@ -231,7 +231,7 @@ The next pass was implemented and re-verified at 1440×900 and 1024×768:
 Axe colour contrast remained 0 in the tested flows. The per-device picker now
 ships five themes: Calm (default), Lumina, Warm, Daylight and Keycap; Calm/Warm/Daylight
 reuse the Lumina layout. The keypad has `Quantité | Montant | Remise` modes, a
-per-line undo, frequent products, `Dupliquer`, stock-on-card and the credit
+per-line undo, a click-only `Favoris` tab, `Dupliquer`, stock-on-card and the credit
 plafond; see
 [`../pos-color-and-workflow-audit-2026-12.md`](../pos-color-and-workflow-audit-2026-12.md)
 for the full implementation status. A backspace key remains a later polish item.
