@@ -1,0 +1,226 @@
+<!DOCTYPE html><html lang="fr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Daylight Tactile — Épicerie Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: '#F7F5F0',
+            card: '#FFFFFF',
+            sand: '#EFECE6',
+            ink: '#18181B',
+            inkMuted: '#52525B',
+            borderInk: '#D4CFC7',
+            terracotta: '#B43809',
+            terracottaSoft: '#FFEDD5',
+            forest: '#0F766E',
+            forestSoft: '#CCFBF1',
+          },
+          fontFamily: {
+            sans: ['"DM Sans"', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@500;700;800&amp;family=IBM+Plex+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-paper text-ink font-sans antialiased">
+  <div class="h-dvh min-h-[1024px] max-h-dvh overflow-hidden flex flex-col bg-paper text-ink" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Bright Daylight Header -->
+    <header class="h-16 shrink-0 px-6 bg-card border-b-2 border-borderInk flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-terracotta text-white font-extrabold text-lg flex items-center justify-center">ÉJ</div>
+        <div>
+          <h1 class="font-extrabold text-lg leading-tight text-ink">Épicerie Jazira</h1>
+          <p class="text-xs text-inkMuted">Samir · Caisse ouverte · Prêt hors-ligne</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button type="button" class="h-11 px-4 rounded-xl bg-sand border border-borderInk text-sm font-bold text-ink hover:bg-paper cursor-pointer">Tickets en attente (2)</button>
+        <button type="button" class="h-11 px-4 rounded-xl bg-sand border border-borderInk text-sm font-bold text-ink hover:bg-paper cursor-pointer">Remboursement</button>
+        <button type="button" aria-label="Périphériques" class="w-11 h-11 rounded-xl bg-sand border border-borderInk text-ink flex items-center justify-center cursor-pointer">
+          <span class="material-symbols-outlined text-[20px]">devices</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Ticket-First Split: Physical Paper Receipt Left + Oversized Daylight Tiles Right -->
+    <main class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+
+      <!-- Left: Physical Paper Receipt Column (400px) -->
+      <aside class="w-full lg:w-[400px] shrink-0 min-h-0 bg-card border-r-2 border-borderInk flex flex-col">
+        <div class="p-4 border-b border-borderInk bg-sand/60 flex items-center justify-between">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-wider text-inkMuted">Ticket #0418</p>
+            <p class="text-sm font-bold text-ink">Samir Trabelsi · Détail</p>
+          </div>
+          <span class="px-2.5 py-1 rounded-full bg-forestSoft text-forest text-xs font-bold tabular-nums">Crédit 120.000 DT</span>
+        </div>
+
+        <!-- Receipt Items -->
+        <div class="flex-1 min-h-0 overflow-y-auto p-4 divide-y divide-dashed divide-borderInk">
+          <div class="py-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-bold text-sm text-ink">Yaourt Délice 1L</p>
+              <p class="font-mono text-xs text-inkMuted tabular-nums">2 × 3.200 DT</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" class="w-10 h-10 rounded-lg bg-sand border border-borderInk font-bold">-</button>
+              <span class="font-mono font-bold text-sm w-5 text-center tabular-nums">2</span>
+              <button type="button" class="w-10 h-10 rounded-lg bg-sand border border-borderInk font-bold">+</button>
+              <span class="font-mono font-bold text-sm text-forest w-20 text-right tabular-nums">6.400 DT</span>
+            </div>
+          </div>
+
+          <div class="py-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-bold text-sm text-ink">Eau minérale 1.5L</p>
+              <p class="font-mono text-xs text-inkMuted tabular-nums">6 × 1.100 DT</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" class="w-10 h-10 rounded-lg bg-sand border border-borderInk font-bold">-</button>
+              <span class="font-mono font-bold text-sm w-5 text-center tabular-nums">6</span>
+              <button type="button" class="w-10 h-10 rounded-lg bg-sand border border-borderInk font-bold">+</button>
+              <span class="font-mono font-bold text-sm text-forest w-20 text-right tabular-nums">6.600 DT</span>
+            </div>
+          </div>
+
+          <div class="py-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-bold text-sm text-ink">Pain complet</p>
+              <p class="font-mono text-xs text-inkMuted tabular-nums">1 × 0.800 DT</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" class="w-10 h-10 rounded-lg bg-sand border border-borderInk font-bold">-</button>
+              <span class="font-mono font-bold text-sm w-5 text-center tabular-nums">1</span>
+              <button type="button" class="w-10 h-10 rounded-lg bg-sand border border-borderInk font-bold">+</button>
+              <span class="font-mono font-bold text-sm text-forest w-20 text-right tabular-nums">0.800 DT</span>
+            </div>
+          </div>
+
+          <div class="py-3 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <p class="font-bold text-sm text-ink">Huile d&#39;olive 1L</p>
+              <p class="font-mono text-xs text-inkMuted tabular-nums">1 × 23.800 DT</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              <button type="button" class="w-10 h-10 rounded-lg bg-sand border border-borderInk font-bold">-</button>
+              <span class="font-mono font-bold text-sm w-5 text-center tabular-nums">1</span>
+              <button type="button" class="w-10 h-10 rounded-lg bg-sand border border-borderInk font-bold">+</button>
+              <span class="font-mono font-bold text-sm text-forest w-20 text-right tabular-nums">23.800 DT</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Receipt Totals & 3-Tap Tender -->
+        <div class="p-4 border-t-2 border-borderInk bg-sand/50 flex flex-col gap-3">
+          <div class="flex justify-between text-xs font-mono text-inkMuted tabular-nums">
+            <span>HT 31.597 DT · TVA 19% 6.003 DT</span>
+            <span>Remise 0.000 DT</span>
+          </div>
+          <div class="flex items-baseline justify-between">
+            <span class="font-extrabold text-base text-ink">Total TTC</span>
+            <span class="font-mono font-extrabold text-3xl text-forest tabular-nums">37.600 DT</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" class="h-12 rounded-xl bg-forest text-white font-bold text-sm cursor-pointer">Espèces</button>
+            <button type="button" class="h-12 rounded-xl bg-card border-2 border-borderInk text-ink font-bold text-sm cursor-pointer">Carte</button>
+            <button type="button" class="h-12 rounded-xl bg-terracottaSoft border border-terracotta/40 text-terracotta font-bold text-sm cursor-pointer">Crédit</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Right: Oversized Daylight Quick-Tap Tiles -->
+      <section class="flex-1 min-w-0 min-h-0 flex flex-col p-6 gap-4 overflow-hidden">
+        <div class="flex items-center gap-3 shrink-0">
+          <input type="search" placeholder="Rechercher ou scanner un article... (F1)" class="flex-1 h-12 px-4 rounded-xl bg-card border-2 border-borderInk text-base text-ink placeholder:text-inkMuted focus:border-terracotta focus:ring-0">
+          <button type="button" class="h-12 px-5 rounded-xl bg-terracotta text-white font-bold text-sm cursor-pointer">Tout</button>
+          <button type="button" class="h-12 px-4 rounded-xl bg-card border-2 border-borderInk text-ink font-bold text-sm cursor-pointer">Épicerie</button>
+          <button type="button" class="h-12 px-4 rounded-xl bg-card border-2 border-borderInk text-ink font-bold text-sm cursor-pointer">Boissons</button>
+          <button type="button" class="h-12 px-4 rounded-xl bg-card border-2 border-borderInk text-ink font-bold text-sm cursor-pointer">Frais</button>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto grid grid-cols-2 md:grid-cols-3 gap-4">
+          <button type="button" class="p-5 rounded-2xl bg-card border-2 border-forest text-left flex flex-col justify-between min-h-[124px] cursor-pointer">
+            <div class="flex justify-between items-center w-full">
+              <span class="text-xs font-bold uppercase text-inkMuted">Frais · 24 u</span>
+              <span class="px-2 py-0.5 rounded-full bg-forest text-white text-xs font-bold tabular-nums">×2</span>
+            </div>
+            <span class="text-lg font-extrabold text-ink">Yaourt Délice 1L</span>
+            <span class="font-mono font-bold text-lg text-forest tabular-nums">3.200 DT</span>
+          </button>
+
+          <button type="button" class="p-5 rounded-2xl bg-card border-2 border-forest text-left flex flex-col justify-between min-h-[124px] cursor-pointer">
+            <div class="flex justify-between items-center w-full">
+              <span class="text-xs font-bold uppercase text-inkMuted">Boissons · 48 u</span>
+              <span class="px-2 py-0.5 rounded-full bg-forest text-white text-xs font-bold tabular-nums">×6</span>
+            </div>
+            <span class="text-lg font-extrabold text-ink">Eau minérale 1.5L</span>
+            <span class="font-mono font-bold text-lg text-forest tabular-nums">1.100 DT</span>
+          </button>
+
+          <button type="button" class="p-5 rounded-2xl bg-card border-2 border-forest text-left flex flex-col justify-between min-h-[124px] cursor-pointer">
+            <div class="flex justify-between items-center w-full">
+              <span class="text-xs font-bold uppercase text-inkMuted">Épicerie · 15 u</span>
+              <span class="px-2 py-0.5 rounded-full bg-forest text-white text-xs font-bold tabular-nums">×1</span>
+            </div>
+            <span class="text-lg font-extrabold text-ink">Pain complet</span>
+            <span class="font-mono font-bold text-lg text-forest tabular-nums">0.800 DT</span>
+          </button>
+
+          <button type="button" class="p-5 rounded-2xl bg-card border-2 border-forest text-left flex flex-col justify-between min-h-[124px] cursor-pointer">
+            <div class="flex justify-between items-center w-full">
+              <span class="text-xs font-bold uppercase text-inkMuted">Épicerie · 12 u</span>
+              <span class="px-2 py-0.5 rounded-full bg-forest text-white text-xs font-bold tabular-nums">×1</span>
+            </div>
+            <span class="text-lg font-extrabold text-ink">Huile d&#39;olive 1L</span>
+            <span class="font-mono font-bold text-lg text-forest tabular-nums">23.800 DT</span>
+          </button>
+
+          <button type="button" class="p-5 rounded-2xl bg-card border-2 border-borderInk hover:border-terracotta text-left flex flex-col justify-between min-h-[124px] cursor-pointer">
+            <span class="text-xs font-bold uppercase text-inkMuted">Épicerie · 30 u</span>
+            <span class="text-lg font-extrabold text-ink">Tomate Sicam 800g</span>
+            <span class="font-mono font-bold text-lg text-forest tabular-nums">4.800 DT</span>
+          </button>
+
+          <button type="button" class="p-5 rounded-2xl bg-card border-2 border-borderInk hover:border-terracotta text-left flex flex-col justify-between min-h-[124px] cursor-pointer">
+            <span class="text-xs font-bold uppercase text-inkMuted">Frais · 32 u</span>
+            <span class="text-lg font-extrabold text-ink">Lait demi-écrémé 1L</span>
+            <span class="font-mono font-bold text-lg text-forest tabular-nums">1.350 DT</span>
+          </button>
+
+          <button type="button" class="p-5 rounded-2xl bg-card border-2 border-borderInk hover:border-terracotta text-left flex flex-col justify-between min-h-[124px] cursor-pointer">
+            <span class="text-xs font-bold uppercase text-inkMuted">Épicerie · 16 u</span>
+            <span class="text-lg font-extrabold text-ink">Café moulu 250g</span>
+            <span class="font-mono font-bold text-lg text-forest tabular-nums">6.900 DT</span>
+          </button>
+
+          <button type="button" class="p-5 rounded-2xl bg-card border-2 border-borderInk hover:border-terracotta text-left flex flex-col justify-between min-h-[124px] cursor-pointer">
+            <span class="text-xs font-bold uppercase text-inkMuted">Hygiène · 18 u</span>
+            <span class="text-lg font-extrabold text-ink">Savon Jasmin 500ml</span>
+            <span class="font-mono font-bold text-lg text-forest tabular-nums">4.900 DT</span>
+          </button>
+
+          <button type="button" class="p-5 rounded-2xl bg-sand border-2 border-borderInk text-left flex flex-col justify-between min-h-[124px] cursor-not-allowed">
+            <span class="text-xs font-bold uppercase text-terracotta">Épicerie · Rupture</span>
+            <span class="text-lg font-extrabold text-inkMuted">Couscous Diari 1kg</span>
+            <span class="font-mono font-bold text-lg text-inkMuted tabular-nums">2.450 DT</span>
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>

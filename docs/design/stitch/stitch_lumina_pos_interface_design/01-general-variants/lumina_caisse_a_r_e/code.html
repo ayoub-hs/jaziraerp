@@ -1,0 +1,1139 @@
+<!DOCTYPE html><html lang="fr" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lumina Caisse — Aérée</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#4EDEA3',
+        'on-primary': '#003824',
+        'primary-container': '#10B981',
+        'on-primary-container': '#003824',
+        'secondary': '#C0C1FF',
+        'on-secondary': '#1B1B4B',
+        'tertiary': '#FFB95F',
+        'on-tertiary': '#3E2400',
+        'surface': '#0B1326',
+        'surface-container-lowest': '#060E20',
+        'surface-container-low': '#131B2E',
+        'surface-container': '#171F33',
+        'surface-container-high': '#222A3D',
+        'surface-container-highest': '#2D3449',
+        'on-surface': '#DAE2FD',
+        'on-surface-variant': '#BBCABF',
+        'outline': '#86948A',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'success': '#4EDEA3',
+        'warning': '#FFB95F',
+        'info': '#93C5FD',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'pill': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'overline': ['"Inter"', 'sans-serif'],
+        'numeric': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['20px', { lineHeight: '26px', fontWeight: '700' }],
+        'headline-md': ['16px', { lineHeight: '22px', fontWeight: '700' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'overline': ['10px', { lineHeight: '14px', letterSpacing: '0.08em', fontWeight: '700' }],
+        'numeric-lg': ['32px', { lineHeight: '36px', fontWeight: '800' }],
+        'numeric-md': ['16px', { lineHeight: '20px', fontWeight: '700' }],
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary-container selection:text-on-primary-container">
+  <div class="h-dvh max-h-dvh min-h-0 overflow-hidden flex flex-col bg-surface text-on-surface">
+
+    <!-- Top Bar (64px single row) -->
+    <header class="h-[64px] shrink-0 px-lg bg-surface-container-low border-b border-surface-container-highest/70 flex items-center justify-between gap-sm overflow-hidden">
+      <!-- Shop Identity -->
+      <div class="flex items-center gap-md shrink-0">
+        <div class="w-11 h-11 rounded-md bg-primary-container text-on-primary-container font-headline text-headline-lg flex items-center justify-center shrink-0" aria-hidden="true">
+          <span data-design-text-token="headline-lg">C</span>
+        </div>
+        <h1 class="font-headline text-headline-lg text-on-surface whitespace-nowrap" data-design-text-token="headline-lg">
+          Épicerie Jazira
+        </h1>
+      </div>
+
+      <!-- Status Chips & Utility Actions -->
+      <div class="flex items-center gap-xs xl:gap-sm shrink-0">
+        <!-- Cashier Chip -->
+        <span data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" class="inline-flex items-center gap-xs xl:gap-sm min-h-[44px] px-sm xl:px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface font-body text-body-sm whitespace-nowrap">
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">person</span>
+          <span data-design-text-token="body-sm">Samir - Caisse</span>
+        </span>
+
+        <!-- Session Chip -->
+        <span data-component-id="chip-status-positive" data-component-type="chip" data-component-variant="with-icon" class="inline-flex items-center gap-xs xl:gap-sm min-h-[44px] px-sm xl:px-md rounded-md bg-surface-container border border-primary/40 text-primary font-body text-body-sm whitespace-nowrap">
+          <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">check_circle</span>
+          <span data-design-text-token="body-sm">Caisse ouverte</span>
+        </span>
+
+        <!-- Offline Chip -->
+        <span data-component-id="chip-status-subtle" data-component-type="chip" data-component-variant="with-icon" class="inline-flex items-center gap-xs xl:gap-sm min-h-[44px] px-sm xl:px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant font-body text-body-sm whitespace-nowrap">
+          <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">cloud_done</span>
+          <span data-design-text-token="body-sm">Prêt hors-ligne</span>
+        </span>
+
+        <!-- Utility Icon Buttons (collapse labels below 1280px) -->
+        <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" aria-label="Services" title="Services" class="inline-flex items-center justify-center gap-sm min-w-[44px] h-11 px-sm xl:px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface font-body text-body-sm hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer whitespace-nowrap">
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">content_copy</span>
+          <span class="hidden xl:inline" data-design-text-token="body-sm">Services</span>
+        </button>
+
+        <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" aria-label="Remboursement" title="Remboursement" class="inline-flex items-center justify-center gap-sm min-w-[44px] h-11 px-sm xl:px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface font-body text-body-sm hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer whitespace-nowrap">
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">undo</span>
+          <span class="hidden xl:inline" data-design-text-token="body-sm">Remboursement</span>
+        </button>
+
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Périphériques" title="Périphériques" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">devices</span>
+        </button>
+
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Raccourcis" title="Raccourcis" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard</span>
+        </button>
+
+        <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Back-office" title="Back-office" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- POS Main Split: Independent Scrolling Catalogue Column + 380px Full-Height Cart Rail -->
+    <main class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+
+      <!-- Catalogue Column -->
+      <section class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden" aria-label="Catalogue produits">
+        <!-- Fixed Search & Category Bar -->
+        <div class="shrink-0 p-lg pb-md flex flex-col gap-md">
+          <div class="flex items-center gap-sm">
+            <label data-component-id="input-field-search" data-component-type="input-field" data-component-variant="search" class="flex-1 min-w-0 flex items-center gap-sm h-11 px-md rounded-md bg-surface-container-lowest border border-surface-container-highest/60 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
+              <span class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">search</span>
+              <input id="catalogue-search" type="search" placeholder="Rechercher ou scanner... (F1)" class="w-full bg-transparent border-0 p-0 font-body text-body-md text-on-surface placeholder:text-on-surface-variant/70 focus:ring-0">
+            </label>
+
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Scanner par caméra" title="Scanner par caméra" class="inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">photo_camera</span>
+            </button>
+
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Ajouter un article" title="Ajouter un article" class="inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+            </button>
+          </div>
+
+          <!-- Category Filter Pills -->
+          <nav class="flex flex-wrap items-center gap-sm" aria-label="Catégories">
+            <button data-component-id="chip-filter-active" data-component-type="chip" data-component-variant="filter" data-category="Tout" aria-pressed="true" type="button" class="category-pill inline-flex items-center justify-center min-h-[44px] px-lg rounded-pill bg-primary-container text-on-primary-container font-label text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <span data-design-text-token="label-sm">Tout</span>
+            </button>
+
+            <button data-component-id="chip-filter" data-component-type="chip" data-component-variant="filter" data-category="Épicerie" aria-pressed="false" type="button" class="category-pill inline-flex items-center justify-center min-h-[44px] px-lg rounded-pill bg-surface-container border border-surface-container-highest/70 text-on-surface-variant font-body text-body-sm hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <span data-design-text-token="body-sm">Épicerie</span>
+            </button>
+
+            <button data-component-id="chip-filter" data-component-type="chip" data-component-variant="filter" data-category="Boissons" aria-pressed="false" type="button" class="category-pill inline-flex items-center justify-center min-h-[44px] px-lg rounded-pill bg-surface-container border border-surface-container-highest/70 text-on-surface-variant font-body text-body-sm hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <span data-design-text-token="body-sm">Boissons</span>
+            </button>
+
+            <button data-component-id="chip-filter" data-component-type="chip" data-component-variant="filter" data-category="Frais" aria-pressed="false" type="button" class="category-pill inline-flex items-center justify-center min-h-[44px] px-lg rounded-pill bg-surface-container border border-surface-container-highest/70 text-on-surface-variant font-body text-body-sm hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <span data-design-text-token="body-sm">Frais</span>
+            </button>
+
+            <button data-component-id="chip-filter" data-component-type="chip" data-component-variant="filter" data-category="Hygiène" aria-pressed="false" type="button" class="category-pill inline-flex items-center justify-center min-h-[44px] px-lg rounded-pill bg-surface-container border border-surface-container-highest/70 text-on-surface-variant font-body text-body-sm hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <span data-design-text-token="body-sm">Hygiène</span>
+            </button>
+          </nav>
+        </div>
+
+        <!-- Independently Scrolling Product Grid (3 cols at 1024, 4 cols at 1440; 16 cards) -->
+        <div class="flex-1 min-h-0 overflow-y-auto px-lg pb-lg">
+          <div id="product-grid" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-lg items-stretch">
+            <!-- Card 1 (in cart x2) -->
+            <article role="button" tabindex="0" data-product-id="yaourt-delice" data-category="Frais" data-price="3.200" data-sku="SKU-101 - 1L" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 border-l-4 border-l-primary hover:bg-surface-container-high hover:border-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Frais</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm">×2</span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">24 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Yaourt Délice 1L
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">3.200 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 2 (in cart x6) -->
+            <article role="button" tabindex="0" data-product-id="eau-minerale" data-category="Boissons" data-price="1.100" data-sku="SKU-204 - 1.5L" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 border-l-4 border-l-primary hover:bg-surface-container-high hover:border-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Boissons</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm">×6</span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">48 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Eau minérale 1.5L
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">1.100 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 3 (in cart x1) -->
+            <article role="button" tabindex="0" data-product-id="pain-complet" data-category="Épicerie" data-price="0.800" data-sku="SKU-012 - 1u" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 border-l-4 border-l-primary hover:bg-surface-container-high hover:border-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Épicerie</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm">×1</span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">15 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Pain complet
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">0.800 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 4 (in cart x1) -->
+            <article role="button" tabindex="0" data-product-id="huile-olive" data-category="Épicerie" data-price="23.800" data-sku="SKU-308 - 1L" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 border-l-4 border-l-primary hover:bg-surface-container-high hover:border-primary transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Épicerie</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm">×1</span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">12 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Huile d&#39;olive 1L
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">23.800 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 5 (Rupture in amber) -->
+            <article role="button" tabindex="-1" aria-disabled="true" data-product-id="couscous-diari" data-category="Épicerie" data-component-id="card-interactive-out-of-stock" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container-low border border-surface-container-highest/70 cursor-not-allowed">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Épicerie</span>
+                <span class="font-overline text-overline uppercase text-warning shrink-0" data-design-text-token="overline">Rupture</span>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface-variant line-clamp-2 my-sm" data-design-text-token="body-md">
+                Couscous Diari 1kg
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-on-surface-variant tabular-nums" data-design-text-token="numeric-md">2.450 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-surface-container-high text-outline shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">block</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 6 -->
+            <article role="button" tabindex="0" data-product-id="savon-jasmin" data-category="Hygiène" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high hover:border-outline/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Hygiène</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge hidden inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm"></span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">18 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Savon Jasmin 500ml
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">4.900 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 7 -->
+            <article role="button" tabindex="0" data-product-id="jus-orange" data-category="Boissons" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high hover:border-outline/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Boissons</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge hidden inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm"></span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">36 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Jus d&#39;orange 1L
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">4.200 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 8 -->
+            <article role="button" tabindex="0" data-product-id="fromage-sicam" data-category="Frais" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high hover:border-outline/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Frais</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge hidden inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm"></span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">9 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Fromage Sicam 250g
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">5.600 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 9 -->
+            <article role="button" tabindex="0" data-product-id="tomate-sicam" data-category="Épicerie" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high hover:border-outline/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Épicerie</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge hidden inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm"></span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">30 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Tomate Sicam 800g
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">4.800 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 10 -->
+            <article role="button" tabindex="0" data-product-id="spaghetti-randa" data-category="Épicerie" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high hover:border-outline/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Épicerie</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge hidden inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm"></span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">22 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Spaghetti Randa 500g
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">0.950 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 11 -->
+            <article role="button" tabindex="0" data-product-id="beurre-delice" data-category="Frais" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high hover:border-outline/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Frais</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge hidden inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm"></span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">14 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Beurre Délice 200g
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">6.500 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 12 -->
+            <article role="button" tabindex="0" data-product-id="lessive-omo" data-category="Hygiène" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high hover:border-outline/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Hygiène</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge hidden inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm"></span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">19 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Lessive Omo 1kg
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">8.400 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 13 -->
+            <article role="button" tabindex="0" data-product-id="lait-demi" data-category="Frais" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high hover:border-outline/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Frais</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge hidden inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm"></span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">32 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Lait demi-écrémé 1L
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">1.350 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 14 -->
+            <article role="button" tabindex="0" data-product-id="cafe-moulu" data-category="Épicerie" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high hover:border-outline/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Épicerie</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge hidden inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm"></span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">16 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Café moulu 250g
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">6.900 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 15 -->
+            <article role="button" tabindex="0" data-product-id="farine-1kg" data-category="Épicerie" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high hover:border-outline/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Épicerie</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge hidden inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm"></span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">25 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Farine 1kg
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">1.250 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+
+            <!-- Card 16 -->
+            <article role="button" tabindex="0" data-product-id="shampooing-400" data-category="Hygiène" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="product-card flex flex-col justify-between min-h-[124px] p-lg rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high hover:border-outline/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-overline text-overline uppercase text-on-surface-variant truncate" data-design-text-token="overline">Hygiène</span>
+                <div class="flex items-center gap-xs shrink-0">
+                  <span class="in-cart-badge hidden inline-flex items-center px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm tabular-nums" data-design-text-token="label-sm"></span>
+                  <span class="font-overline text-overline uppercase text-on-surface-variant tabular-nums" data-design-text-token="overline">11 u</span>
+                </div>
+              </div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-sm" data-design-text-token="body-md">
+                Shampooing 400ml
+              </h3>
+              <div class="flex items-center justify-between gap-sm">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">7.800 DT</span>
+                <span class="inline-flex items-center justify-center w-8 h-8 rounded-sm bg-primary-container text-on-primary-container shrink-0" aria-hidden="true">
+                  <span class="material-symbols-outlined text-[18px]">add</span>
+                </span>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Cart Rail (380px on desktop, full height) -->
+      <aside class="w-full lg:w-[380px] shrink-0 min-h-0 bg-surface-container-low border-t lg:border-t-0 lg:border-l border-surface-container-highest/70 flex flex-col" aria-label="Panier">
+        <!-- Fixed Header + Customer Row -->
+        <div class="shrink-0 p-md border-b border-surface-container-highest/70 flex flex-col gap-sm">
+          <div class="flex items-center justify-between gap-xs">
+            <div class="flex items-center gap-xs min-w-0">
+              <span class="material-symbols-outlined text-[20px] text-primary shrink-0" aria-hidden="true">shopping_cart</span>
+              <h2 id="cart-title" class="font-headline text-headline-md text-on-surface tabular-nums whitespace-nowrap" data-design-text-token="headline-md">
+                Panier (10)
+              </h2>
+            </div>
+
+            <div class="flex items-center gap-xs shrink-0">
+              <button id="btn-open-held" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" aria-label="Ouvrir les tickets en attente" class="inline-flex items-center justify-center gap-xs min-h-[44px] px-sm rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface font-body text-body-sm hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer whitespace-nowrap">
+                <span class="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">receipt</span>
+                <span data-design-text-token="body-sm">En attente (2)</span>
+              </button>
+
+              <button id="btn-hold-cart" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Mettre le ticket en attente" title="Mettre en attente" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">pause_circle</span>
+              </button>
+
+              <button id="btn-clear-cart" data-component-id="button-icon-destructive" data-component-type="button" data-component-variant="icon" type="button" aria-label="Vider le panier" title="Vider le panier" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container border border-surface-container-highest/70 text-error hover:bg-error-container hover:text-on-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error transition-colors cursor-pointer">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">delete_outline</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Customer Row -->
+          <div class="p-sm px-md rounded-md bg-surface-container border border-surface-container-highest/70 flex flex-col gap-xs">
+            <div class="flex items-center justify-between gap-sm">
+              <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Samir Trabelsi - DETAIL</span>
+              <span class="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">badge</span>
+            </div>
+            <div class="flex items-center justify-between gap-sm font-body text-body-sm text-on-surface-variant tabular-nums">
+              <span data-design-text-token="body-sm">Portefeuille: 45.000 DT</span>
+              <span class="text-secondary" data-design-text-token="body-sm">Crédit: 120.000 DT</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Independently Scrolling Compact Cart Lines -->
+        <div id="cart-lines" class="flex-1 min-h-0 overflow-y-auto p-md flex flex-col gap-xs">
+          <!-- Line 1 -->
+          <div class="cart-line p-sm rounded-md bg-surface-container border border-surface-container-highest/70 flex flex-col gap-xs" data-product-id="yaourt-delice">
+            <div class="flex items-center justify-between gap-xs">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-xs">
+                  <p class="font-body text-body-md text-on-surface truncate" data-design-text-token="body-md">Yaourt Délice 1L</p>
+                  <span data-component-id="chip-action" data-component-type="chip" data-component-variant="action" class="inline-flex items-center px-sm py-xs rounded-sm bg-surface-container-high text-secondary font-label text-label-sm shrink-0">
+                    <span data-design-text-token="label-sm">Détail</span>
+                  </span>
+                </div>
+                <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">SKU-101 - 1L</p>
+              </div>
+              <div class="flex items-center gap-xs shrink-0">
+                <span class="line-total font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">6.400 DT</span>
+                <button type="button" aria-label="Supprimer Yaourt Délice 1L" class="line-remove inline-flex items-center justify-center w-11 h-11 rounded-md text-error hover:bg-error-container hover:text-on-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete_outline</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-xs">
+              <div class="flex items-center gap-xs">
+                <button type="button" aria-label="Diminuer la quantité" class="qty-dec inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span>
+                </button>
+                <button type="button" aria-label="Saisir la quantité" title="Saisir la quantité" class="qty-val min-w-[44px] h-11 px-sm rounded-md bg-surface-container-lowest border border-surface-container-highest/60 hover:border-primary text-center font-numeric text-body-md text-on-surface tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer" data-design-text-token="body-md">2</button>
+                <button type="button" aria-label="Augmenter la quantité" class="qty-inc inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                </button>
+              </div>
+              <button type="button" class="toggle-line-edit inline-flex items-center gap-xs min-h-[44px] px-sm rounded-md text-secondary hover:bg-surface-container-high font-label text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
+                <span data-design-text-token="label-sm">Prix / remise</span>
+              </button>
+            </div>
+
+            <!-- Inline Price & Discount Editor (hidden until tapped) -->
+            <div class="line-editor hidden grid grid-cols-2 gap-xs pt-xs border-t border-surface-container-highest/60">
+              <label class="flex flex-col gap-xs">
+                <span class="font-overline text-overline uppercase text-on-surface-variant" data-design-text-token="overline">P.U. (DT)</span>
+                <input type="text" inputmode="decimal" aria-label="Prix unitaire Yaourt Délice 1L" value="3.200" class="line-unit-price h-11 px-sm rounded-sm bg-surface-container-lowest border border-surface-container-highest/60 text-right font-numeric text-body-sm text-on-surface tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="font-overline text-overline uppercase text-on-surface-variant" data-design-text-token="overline">Remise (DT)</span>
+                <input type="text" inputmode="decimal" aria-label="Remise ligne Yaourt Délice 1L" value="0.000" class="line-discount h-11 px-sm rounded-sm bg-surface-container-lowest border border-surface-container-highest/60 text-right font-numeric text-body-sm text-tertiary tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
+              </label>
+            </div>
+          </div>
+
+          <!-- Line 2 -->
+          <div class="cart-line p-sm rounded-md bg-surface-container border border-surface-container-highest/70 flex flex-col gap-xs" data-product-id="eau-minerale">
+            <div class="flex items-center justify-between gap-xs">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-xs">
+                  <p class="font-body text-body-md text-on-surface truncate" data-design-text-token="body-md">Eau minérale 1.5L</p>
+                  <span data-component-id="chip-action" data-component-type="chip" data-component-variant="action" class="inline-flex items-center px-sm py-xs rounded-sm bg-surface-container-high text-secondary font-label text-label-sm shrink-0">
+                    <span data-design-text-token="label-sm">Détail</span>
+                  </span>
+                </div>
+                <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">SKU-204 - 1.5L</p>
+              </div>
+              <div class="flex items-center gap-xs shrink-0">
+                <span class="line-total font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">6.600 DT</span>
+                <button type="button" aria-label="Supprimer Eau minérale 1.5L" class="line-remove inline-flex items-center justify-center w-11 h-11 rounded-md text-error hover:bg-error-container hover:text-on-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete_outline</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-xs">
+              <div class="flex items-center gap-xs">
+                <button type="button" aria-label="Diminuer la quantité" class="qty-dec inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span>
+                </button>
+                <button type="button" aria-label="Saisir la quantité" title="Saisir la quantité" class="qty-val min-w-[44px] h-11 px-sm rounded-md bg-surface-container-lowest border border-surface-container-highest/60 hover:border-primary text-center font-numeric text-body-md text-on-surface tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer" data-design-text-token="body-md">6</button>
+                <button type="button" aria-label="Augmenter la quantité" class="qty-inc inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                </button>
+              </div>
+              <button type="button" class="toggle-line-edit inline-flex items-center gap-xs min-h-[44px] px-sm rounded-md text-secondary hover:bg-surface-container-high font-label text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
+                <span data-design-text-token="label-sm">Prix / remise</span>
+              </button>
+            </div>
+
+            <div class="line-editor hidden grid grid-cols-2 gap-xs pt-xs border-t border-surface-container-highest/60">
+              <label class="flex flex-col gap-xs">
+                <span class="font-overline text-overline uppercase text-on-surface-variant" data-design-text-token="overline">P.U. (DT)</span>
+                <input type="text" inputmode="decimal" aria-label="Prix unitaire Eau minérale 1.5L" value="1.100" class="line-unit-price h-11 px-sm rounded-sm bg-surface-container-lowest border border-surface-container-highest/60 text-right font-numeric text-body-sm text-on-surface tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="font-overline text-overline uppercase text-on-surface-variant" data-design-text-token="overline">Remise (DT)</span>
+                <input type="text" inputmode="decimal" aria-label="Remise ligne Eau minérale 1.5L" value="0.000" class="line-discount h-11 px-sm rounded-sm bg-surface-container-lowest border border-surface-container-highest/60 text-right font-numeric text-body-sm text-tertiary tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
+              </label>
+            </div>
+          </div>
+
+          <!-- Line 3 -->
+          <div class="cart-line p-sm rounded-md bg-surface-container border border-surface-container-highest/70 flex flex-col gap-xs" data-product-id="pain-complet">
+            <div class="flex items-center justify-between gap-xs">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-xs">
+                  <p class="font-body text-body-md text-on-surface truncate" data-design-text-token="body-md">Pain complet</p>
+                  <span data-component-id="chip-action" data-component-type="chip" data-component-variant="action" class="inline-flex items-center px-sm py-xs rounded-sm bg-surface-container-high text-secondary font-label text-label-sm shrink-0">
+                    <span data-design-text-token="label-sm">Détail</span>
+                  </span>
+                </div>
+                <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">SKU-012 - 1u</p>
+              </div>
+              <div class="flex items-center gap-xs shrink-0">
+                <span class="line-total font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">0.800 DT</span>
+                <button type="button" aria-label="Supprimer Pain complet" class="line-remove inline-flex items-center justify-center w-11 h-11 rounded-md text-error hover:bg-error-container hover:text-on-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete_outline</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-xs">
+              <div class="flex items-center gap-xs">
+                <button type="button" aria-label="Diminuer la quantité" class="qty-dec inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span>
+                </button>
+                <button type="button" aria-label="Saisir la quantité" title="Saisir la quantité" class="qty-val min-w-[44px] h-11 px-sm rounded-md bg-surface-container-lowest border border-surface-container-highest/60 hover:border-primary text-center font-numeric text-body-md text-on-surface tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer" data-design-text-token="body-md">1</button>
+                <button type="button" aria-label="Augmenter la quantité" class="qty-inc inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                </button>
+              </div>
+              <button type="button" class="toggle-line-edit inline-flex items-center gap-xs min-h-[44px] px-sm rounded-md text-secondary hover:bg-surface-container-high font-label text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
+                <span data-design-text-token="label-sm">Prix / remise</span>
+              </button>
+            </div>
+
+            <div class="line-editor hidden grid grid-cols-2 gap-xs pt-xs border-t border-surface-container-highest/60">
+              <label class="flex flex-col gap-xs">
+                <span class="font-overline text-overline uppercase text-on-surface-variant" data-design-text-token="overline">P.U. (DT)</span>
+                <input type="text" inputmode="decimal" aria-label="Prix unitaire Pain complet" value="0.800" class="line-unit-price h-11 px-sm rounded-sm bg-surface-container-lowest border border-surface-container-highest/60 text-right font-numeric text-body-sm text-on-surface tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="font-overline text-overline uppercase text-on-surface-variant" data-design-text-token="overline">Remise (DT)</span>
+                <input type="text" inputmode="decimal" aria-label="Remise ligne Pain complet" value="0.000" class="line-discount h-11 px-sm rounded-sm bg-surface-container-lowest border border-surface-container-highest/60 text-right font-numeric text-body-sm text-tertiary tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
+              </label>
+            </div>
+          </div>
+
+          <!-- Line 4 -->
+          <div class="cart-line p-sm rounded-md bg-surface-container border border-surface-container-highest/70 flex flex-col gap-xs" data-product-id="huile-olive">
+            <div class="flex items-center justify-between gap-xs">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-xs">
+                  <p class="font-body text-body-md text-on-surface truncate" data-design-text-token="body-md">Huile d&#39;olive 1L</p>
+                  <span data-component-id="chip-action" data-component-type="chip" data-component-variant="action" class="inline-flex items-center px-sm py-xs rounded-sm bg-surface-container-high text-secondary font-label text-label-sm shrink-0">
+                    <span data-design-text-token="label-sm">Détail</span>
+                  </span>
+                </div>
+                <p class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">SKU-308 - 1L</p>
+              </div>
+              <div class="flex items-center gap-xs shrink-0">
+                <span class="line-total font-numeric text-numeric-md text-primary tabular-nums" data-design-text-token="numeric-md">23.800 DT</span>
+                <button type="button" aria-label="Supprimer Huile d&#39;olive 1L" class="line-remove inline-flex items-center justify-center w-11 h-11 rounded-md text-error hover:bg-error-container hover:text-on-error-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">delete_outline</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-xs">
+              <div class="flex items-center gap-xs">
+                <button type="button" aria-label="Diminuer la quantité" class="qty-dec inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">remove</span>
+                </button>
+                <button type="button" aria-label="Saisir la quantité" title="Saisir la quantité" class="qty-val min-w-[44px] h-11 px-sm rounded-md bg-surface-container-lowest border border-surface-container-highest/60 hover:border-primary text-center font-numeric text-body-md text-on-surface tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer" data-design-text-token="body-md">1</button>
+                <button type="button" aria-label="Augmenter la quantité" class="qty-inc inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+                </button>
+              </div>
+              <button type="button" class="toggle-line-edit inline-flex items-center gap-xs min-h-[44px] px-sm rounded-md text-secondary hover:bg-surface-container-high font-label text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">edit</span>
+                <span data-design-text-token="label-sm">Prix / remise</span>
+              </button>
+            </div>
+
+            <div class="line-editor hidden grid grid-cols-2 gap-xs pt-xs border-t border-surface-container-highest/60">
+              <label class="flex flex-col gap-xs">
+                <span class="font-overline text-overline uppercase text-on-surface-variant" data-design-text-token="overline">P.U. (DT)</span>
+                <input type="text" inputmode="decimal" aria-label="Prix unitaire Huile d&#39;olive 1L" value="23.800" class="line-unit-price h-11 px-sm rounded-sm bg-surface-container-lowest border border-surface-container-highest/60 text-right font-numeric text-body-sm text-on-surface tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
+              </label>
+              <label class="flex flex-col gap-xs">
+                <span class="font-overline text-overline uppercase text-on-surface-variant" data-design-text-token="overline">Remise (DT)</span>
+                <input type="text" inputmode="decimal" aria-label="Remise ligne Huile d&#39;olive 1L" value="0.000" class="line-discount h-11 px-sm rounded-sm bg-surface-container-lowest border border-surface-container-highest/60 text-right font-numeric text-body-sm text-tertiary tabular-nums focus:border-primary focus:ring-1 focus:ring-primary">
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pinned Footer: Remise globale + Totals + Fast Action & Encaisser CTA -->
+        <div class="shrink-0 p-md border-t border-surface-container-highest/70 bg-surface-container-low flex flex-col gap-sm">
+          <!-- Compact Remise globale (DT) -->
+          <label data-component-id="input-field-numeric" data-component-type="input-field" data-component-variant="numeric" class="flex items-center justify-between gap-sm h-11 px-md rounded-md bg-surface-container-lowest border border-surface-container-highest/60 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
+            <span class="font-body text-body-sm text-on-surface-variant whitespace-nowrap" data-design-text-token="body-sm">Remise globale (DT)</span>
+            <input id="global-discount-input" type="text" inputmode="decimal" value="0.000" class="w-24 bg-transparent border-0 p-0 text-right font-numeric text-body-md text-on-surface tabular-nums focus:ring-0">
+          </label>
+
+          <!-- Totals Block -->
+          <div class="flex flex-col gap-xs">
+            <div class="flex items-center justify-between gap-sm">
+              <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Sous-total HT</span>
+              <span id="subtotal-ht" class="font-numeric text-body-sm text-on-surface tabular-nums" data-design-text-token="body-sm">31.597 DT</span>
+            </div>
+            <div class="flex items-center justify-between gap-sm">
+              <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">TVA 19%</span>
+              <span id="tva-amount" class="font-numeric text-body-sm text-on-surface tabular-nums" data-design-text-token="body-sm">6.003 DT</span>
+            </div>
+            <div class="flex items-center justify-between gap-sm">
+              <span class="font-body text-body-sm text-on-surface-variant" data-design-text-token="body-sm">Remises</span>
+              <span id="discount-amount" class="font-numeric text-body-sm text-tertiary tabular-nums" data-design-text-token="body-sm">-0.000 DT</span>
+            </div>
+            <div class="pt-xs mt-xs border-t border-surface-container-highest/70 flex items-baseline justify-between gap-sm">
+              <span class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">Total TTC</span>
+              <span id="total-ttc" class="font-numeric text-numeric-lg text-primary tabular-nums" data-design-text-token="numeric-lg">37.600 DT</span>
+            </div>
+          </div>
+
+          <!-- Actions: Icon-only Fast Checkout + Primary Encaisser CTA -->
+          <div class="flex items-center gap-sm">
+            <button id="btn-fast-checkout" data-component-id="button-secondary-lg" data-component-type="button" data-component-variant="secondary" type="button" aria-label="Encaissement rapide en espèces (Ctrl+Maj+Entrée)" title="Encaissement rapide en espèces (Ctrl+Maj+Entrée)" class="inline-flex items-center justify-center w-[52px] h-[52px] rounded-md bg-surface-container border border-surface-container-highest/70 text-primary hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer shrink-0">
+              <span class="material-symbols-outlined text-[22px]" aria-hidden="true">bolt</span>
+            </button>
+
+            <button id="btn-checkout" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="flex-1 inline-flex items-center justify-center gap-sm h-[52px] px-lg rounded-md bg-primary-container text-on-primary-container font-headline text-headline-md hover:bg-primary active:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">point_of_sale</span>
+              <span data-design-text-token="headline-md">Encaisser</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Bulk-Quantity Keypad Modal (hidden by default) -->
+  <div id="qty-keypad-modal" class="hidden fixed inset-0 z-50 bg-surface-container-lowest/80 flex items-center justify-center p-lg" role="dialog" aria-modal="true" aria-labelledby="keypad-title">
+    <div class="w-full max-w-[320px] rounded-lg bg-surface-container-low border border-surface-container-highest/70 p-lg flex flex-col gap-md">
+      <div class="flex items-center justify-between gap-sm">
+        <div class="min-w-0">
+          <h3 id="keypad-title" class="font-headline text-headline-md text-on-surface truncate" data-design-text-token="headline-md">Quantité</h3>
+          <p id="keypad-product-name" class="font-body text-body-sm text-on-surface-variant truncate" data-design-text-token="body-sm">Produit</p>
+        </div>
+        <button id="keypad-close" type="button" aria-label="Fermer le pavé numérique" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface cursor-pointer">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+        </button>
+      </div>
+
+      <div class="h-12 px-md rounded-md bg-surface-container-lowest border border-primary/60 flex items-center justify-between gap-sm">
+        <span id="keypad-uom" class="font-label text-label-sm uppercase text-secondary shrink-0" data-design-text-token="label-sm">unités</span>
+        <span id="keypad-display" class="font-numeric text-headline-lg text-primary tabular-nums truncate" data-design-text-token="headline-lg">0</span>
+      </div>
+
+      <div class="grid grid-cols-3 gap-sm">
+        <button type="button" data-key="7" class="keypad-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">7</button>
+        <button type="button" data-key="8" class="keypad-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">8</button>
+        <button type="button" data-key="9" class="keypad-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">9</button>
+        <button type="button" data-key="4" class="keypad-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">4</button>
+        <button type="button" data-key="5" class="keypad-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">5</button>
+        <button type="button" data-key="6" class="keypad-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">6</button>
+        <button type="button" data-key="1" class="keypad-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">1</button>
+        <button type="button" data-key="2" class="keypad-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">2</button>
+        <button type="button" data-key="3" class="keypad-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">3</button>
+        <button type="button" data-key="." aria-label="Point décimal" class="keypad-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">.</button>
+        <button type="button" data-key="0" class="keypad-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">0</button>
+        <button type="button" data-key="back" aria-label="Effacer" class="keypad-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant hover:bg-surface-container-high flex items-center justify-center cursor-pointer">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">backspace</span>
+        </button>
+      </div>
+
+      <div class="flex items-center gap-sm">
+        <button type="button" data-key="C" class="keypad-key w-20 h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-label text-body-md text-error hover:bg-error-container hover:text-on-error-container cursor-pointer shrink-0">C</button>
+        <button id="keypad-confirm" type="button" class="flex-1 h-12 rounded-md bg-primary-container text-on-primary-container font-headline text-headline-md hover:bg-primary cursor-pointer" data-design-text-token="headline-md">
+          Valider
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const searchInput = document.getElementById('catalogue-search');
+      const categoryPills = document.querySelectorAll('.category-pill');
+      const productCards = document.querySelectorAll('.product-card');
+      const cartLinesContainer = document.getElementById('cart-lines');
+      const cartTitle = document.getElementById('cart-title');
+      const discountInput = document.getElementById('global-discount-input');
+      const subtotalEl = document.getElementById('subtotal-ht');
+      const tvaEl = document.getElementById('tva-amount');
+      const discountEl = document.getElementById('discount-amount');
+      const totalEl = document.getElementById('total-ttc');
+      const clearBtn = document.getElementById('btn-clear-cart');
+      const fastCheckoutBtn = document.getElementById('btn-fast-checkout');
+
+      const keypadModal = document.getElementById('qty-keypad-modal');
+      const keypadProductName = document.getElementById('keypad-product-name');
+      const keypadUom = document.getElementById('keypad-uom');
+      const keypadDisplay = document.getElementById('keypad-display');
+      const keypadClose = document.getElementById('keypad-close');
+      const keypadConfirm = document.getElementById('keypad-confirm');
+
+      let activeCategory = 'Tout';
+      let activeKeypadLine = null;
+      let keypadBuffer = '';
+
+      function formatDT(val) {
+        return val.toFixed(3) + ' DT';
+      }
+
+      function parseNum(val) {
+        const parsed = parseFloat(String(val || '0').replace(',', '.'));
+        return isNaN(parsed) ? 0 : Math.max(0, parsed);
+      }
+
+      function formatQty(val) {
+        return Number.isInteger(val) ? String(val) : val.toFixed(3);
+      }
+
+      function inferUom(line) {
+        const meta = (line.querySelector('p:nth-of-type(2)')?.textContent || '').toLowerCase();
+        if (meta.includes('kg')) return 'kg';
+        if (meta.includes('l')) return 'L';
+        return 'unités';
+      }
+
+      function syncCardBadges() {
+        const qtyMap = {};
+        cartLinesContainer.querySelectorAll('.cart-line').forEach((line) => {
+          const id = line.dataset.productId;
+          const qty = parseNum(line.querySelector('.qty-val')?.textContent);
+          if (id && qty > 0) qtyMap[id] = qty;
+        });
+
+        productCards.forEach((card) => {
+          if (card.getAttribute('aria-disabled') === 'true') return;
+          const id = card.dataset.productId;
+          const qty = qtyMap[id] || 0;
+          const badge = card.querySelector('.in-cart-badge');
+          if (qty > 0) {
+            card.classList.remove('border-surface-container-highest/70');
+            card.classList.add('border-primary/50');
+            if (badge) {
+              badge.textContent = '×' + formatQty(qty);
+              badge.classList.remove('hidden');
+            }
+          } else {
+            card.classList.remove('border-primary/50');
+            card.classList.add('border-surface-container-highest/70');
+            if (badge) badge.classList.add('hidden');
+          }
+        });
+      }
+
+      function filterProducts() {
+        const q = (searchInput.value || '').trim().toLowerCase();
+        productCards.forEach((card) => {
+          const cat = card.dataset.category || '';
+          const name = (card.querySelector('h3')?.textContent || '').toLowerCase();
+          const matchCat = activeCategory === 'Tout' || cat === activeCategory;
+          const matchQuery = !q || name.includes(q) || cat.toLowerCase().includes(q);
+          card.classList.toggle('hidden', !(matchCat && matchQuery));
+        });
+      }
+
+      categoryPills.forEach((pill) => {
+        pill.addEventListener('click', () => {
+          activeCategory = pill.dataset.category || 'Tout';
+          categoryPills.forEach((p) => {
+            const selected = p === pill;
+            p.setAttribute('aria-pressed', selected ? 'true' : 'false');
+            p.className = selected
+              ? 'category-pill inline-flex items-center justify-center min-h-[44px] px-lg rounded-pill bg-primary-container text-on-primary-container font-label text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer'
+              : 'category-pill inline-flex items-center justify-center min-h-[44px] px-lg rounded-pill bg-surface-container border border-surface-container-highest/70 text-on-surface-variant font-body text-body-sm hover:bg-surface-container-high hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer';
+          });
+          filterProducts();
+        });
+      });
+
+      searchInput.addEventListener('input', filterProducts);
+      searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const firstMatch = Array.from(productCards).find(
+            (c) => !c.classList.contains('hidden') && c.getAttribute('aria-disabled') !== 'true'
+          );
+          if (firstMatch) firstMatch.click();
+        }
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'F1') {
+          e.preventDefault();
+          searchInput.focus();
+          searchInput.select();
+        } else if (e.ctrlKey && e.shiftKey && e.key === 'Enter') {
+          e.preventDefault();
+          fastCheckoutBtn?.click();
+        } else if (e.key === 'Escape' && !keypadModal.classList.contains('hidden')) {
+          closeKeypad();
+        }
+      });
+
+      function recalcTotals() {
+        const lines = cartLinesContainer.querySelectorAll('.cart-line');
+        let lineCount = 0;
+        let grossTTC = 0;
+        let totalLineDiscounts = 0;
+
+        lines.forEach((line) => {
+          const unitPrice = parseNum(line.querySelector('.line-unit-price')?.value);
+          const lineDiscount = parseNum(line.querySelector('.line-discount')?.value);
+          const qty = parseNum(line.querySelector('.qty-val')?.textContent);
+          lineCount += Number.isInteger(qty) ? qty : 1;
+          const rawLine = unitPrice * qty;
+          const clampedLineDiscount = Math.min(lineDiscount, rawLine);
+          const lineTotal = Math.max(0, rawLine - clampedLineDiscount);
+          grossTTC += lineTotal;
+          totalLineDiscounts += clampedLineDiscount;
+          const lineTotalEl = line.querySelector('.line-total');
+          if (lineTotalEl) lineTotalEl.textContent = formatDT(lineTotal);
+        });
+
+        const globalDiscount = Math.min(parseNum(discountInput.value), grossTTC);
+        const finalTTC = Math.max(0, grossTTC - globalDiscount);
+        const ht = finalTTC / 1.19;
+        const tva = finalTTC - ht;
+        const allDiscounts = totalLineDiscounts + globalDiscount;
+
+        cartTitle.textContent = 'Panier (' + lineCount + ')';
+        subtotalEl.textContent = formatDT(ht);
+        tvaEl.textContent = formatDT(tva);
+        discountEl.textContent = '-' + formatDT(allDiscounts);
+        totalEl.textContent = formatDT(finalTTC);
+        syncCardBadges();
+      }
+
+      productCards.forEach((card) => {
+        card.addEventListener('click', () => {
+          if (card.getAttribute('aria-disabled') === 'true') return;
+          const id = card.dataset.productId;
+          const existingLine = cartLinesContainer.querySelector('.cart-line[data-product-id="' + id + '"]');
+          if (existingLine) {
+            const qtyEl = existingLine.querySelector('.qty-val');
+            const nextQty = parseNum(qtyEl.textContent) + 1;
+            qtyEl.textContent = formatQty(nextQty);
+            recalcTotals();
+          }
+        });
+      });
+
+      function openKeypad(line) {
+        activeKeypadLine = line;
+        const name = line.querySelector('p')?.textContent || 'Produit';
+        const currentQty = line.querySelector('.qty-val')?.textContent || '1';
+        keypadProductName.textContent = name;
+        keypadUom.textContent = inferUom(line);
+        keypadBuffer = '';
+        keypadDisplay.textContent = currentQty;
+        keypadModal.classList.remove('hidden');
+      }
+
+      function closeKeypad() {
+        keypadModal.classList.add('hidden');
+        activeKeypadLine = null;
+        keypadBuffer = '';
+      }
+
+      keypadModal.addEventListener('click', (e) => {
+        if (e.target === keypadModal) {
+          closeKeypad();
+          return;
+        }
+        const keyBtn = e.target.closest('.keypad-key');
+        if (!keyBtn) return;
+        const key = keyBtn.dataset.key;
+        if (key === 'C') {
+          keypadBuffer = '';
+          keypadDisplay.textContent = '0';
+        } else if (key === 'back') {
+          keypadBuffer = keypadBuffer.slice(0, -1);
+          keypadDisplay.textContent = keypadBuffer || '0';
+        } else if (key === '.') {
+          if (!keypadBuffer.includes('.')) {
+            keypadBuffer = (keypadBuffer || '0') + '.';
+            keypadDisplay.textContent = keypadBuffer;
+          }
+        } else if (/^\d$/.test(key)) {
+          if (keypadBuffer.length < 7) {
+            keypadBuffer = (keypadBuffer === '0' ? '' : keypadBuffer) + key;
+            keypadDisplay.textContent = keypadBuffer;
+          }
+        }
+      });
+
+      keypadClose.addEventListener('click', closeKeypad);
+      keypadConfirm.addEventListener('click', () => {
+        if (activeKeypadLine) {
+          const val = parseNum(keypadDisplay.textContent);
+          if (val > 0) {
+            activeKeypadLine.querySelector('.qty-val').textContent = formatQty(val);
+          } else {
+            activeKeypadLine.remove();
+          }
+          recalcTotals();
+        }
+        closeKeypad();
+      });
+
+      cartLinesContainer.addEventListener('click', (e) => {
+        const qtyBtn = e.target.closest('.qty-val');
+        if (qtyBtn) {
+          const line = qtyBtn.closest('.cart-line');
+          if (line) openKeypad(line);
+          return;
+        }
+
+        const editBtn = e.target.closest('.toggle-line-edit');
+        if (editBtn) {
+          const line = editBtn.closest('.cart-line');
+          const editor = line?.querySelector('.line-editor');
+          if (editor) editor.classList.toggle('hidden');
+          return;
+        }
+
+        const removeBtn = e.target.closest('.line-remove');
+        if (removeBtn) {
+          const line = removeBtn.closest('.cart-line');
+          if (line) {
+            line.remove();
+            recalcTotals();
+          }
+          return;
+        }
+
+        const decBtn = e.target.closest('.qty-dec');
+        const incBtn = e.target.closest('.qty-inc');
+        if (!decBtn && !incBtn) return;
+
+        const line = e.target.closest('.cart-line');
+        if (!line) return;
+        const qtyEl = line.querySelector('.qty-val');
+        let qty = parseNum(qtyEl.textContent);
+
+        if (incBtn) {
+          qty += 1;
+          qtyEl.textContent = formatQty(qty);
+        } else if (decBtn) {
+          if (qty > 1) {
+            qty -= 1;
+            qtyEl.textContent = formatQty(qty);
+          } else {
+            line.remove();
+          }
+        }
+        recalcTotals();
+      });
+
+      cartLinesContainer.addEventListener('input', (e) => {
+        if (e.target.closest('.line-unit-price') || e.target.closest('.line-discount')) {
+          recalcTotals();
+        }
+      });
+
+      discountInput.addEventListener('input', recalcTotals);
+
+      clearBtn.addEventListener('click', () => {
+        cartLinesContainer.innerHTML = '';
+        discountInput.value = '0.000';
+        recalcTotals();
+      });
+    })();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,291 @@
+<!DOCTYPE html><html lang="fr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Épicerie Terracotta — POS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ground: '#FAF6F0',
+            surface: '#FFFFFF',
+            'surface-warm': '#F2EAE1',
+            'surface-tint': '#E8DDD1',
+            ink: '#1F1B18',
+            'ink-muted': '#6B5E53',
+            terracotta: '#B4431D',
+            'terracotta-dark': '#8F3212',
+            botanical: '#2D5A3D',
+            'botanical-soft': '#E6F0EA',
+            amber: '#B45309',
+            border: '#E2D6C8'
+          },
+          fontFamily: {
+            display: ['Fraunces', 'Georgia', 'serif'],
+            sans: ['DM Sans', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Fraunces:opsz,wght@9..144,600;9..144,700&amp;family=JetBrains+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      vertical-align: middle;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="bg-ground text-ink font-sans antialiased">
+  <div class="h-dvh min-h-[768px] flex flex-col overflow-hidden">
+
+    <!-- Warm Market Header -->
+    <header class="h-16 shrink-0 px-6 bg-surface border-b border-border flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-full bg-terracotta text-white flex items-center justify-center font-display text-xl font-bold">É</div>
+        <div>
+          <h1 class="font-display text-xl font-bold leading-tight text-ink">Épicerie du Marché</h1>
+          <p class="text-xs text-ink-muted">Caisse 01 · Samir B. · Hors-ligne prêt</p>
+        </div>
+      </div>
+
+      <!-- Live Digital Scale Readout -->
+      <div class="flex items-center gap-3 px-4 py-1.5 rounded-full bg-botanical-soft border border-botanical/25">
+        <span class="material-symbols-outlined text-[20px] text-botanical">scale</span>
+        <span class="text-xs font-medium text-botanical uppercase tracking-wider">Balance</span>
+        <span id="scale-readout" class="font-mono text-base font-bold text-botanical tabular-nums">0.750 kg</span>
+        <button id="tare-btn" type="button" class="px-2.5 py-1 rounded-full bg-white text-botanical text-xs font-semibold border border-botanical/20 hover:bg-botanical hover:text-white transition-colors cursor-pointer">Tare</button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button type="button" class="h-11 px-4 rounded-xl bg-surface-warm border border-border text-sm font-medium text-ink flex items-center gap-2 hover:bg-surface-tint transition-colors cursor-pointer">
+          <span class="material-symbols-outlined text-[18px] text-terracotta">menu_book</span>
+          <span>Carnet Crédit (3)</span>
+        </button>
+        <button type="button" class="w-11 h-11 rounded-xl bg-surface-warm border border-border text-ink flex items-center justify-center hover:bg-surface-tint transition-colors cursor-pointer" aria-label="Historique">
+          <span class="material-symbols-outlined text-[20px]">receipt_long</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Split: Left Market Catalogue + Right Paper Receipt -->
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+
+      <!-- Left: Fresh Hero Banner + Category Filter + 3-Col Tactile Cards -->
+      <section class="flex-1 min-w-0 min-h-0 flex flex-col p-5 gap-4 overflow-hidden">
+
+        <!-- Hero Produce Banner + Search -->
+        <div class="shrink-0 grid grid-cols-12 gap-4 items-stretch">
+          <div class="col-span-5 relative rounded-2xl overflow-hidden border border-border h-24">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBIoJtPpDGet9iUg2TmQIM6PzIQRtvpCphCSKBAuLuFWH6JEhGP0q6vxvXdQI2yZe2bdEGn0FlB3LMhhcSkYqUQnfVTp0rJ1V0NW4JqU-eI7V92FBhNdh4cuzUwMoPJycs-P1jYlg1KGVLs-SlkvUEYPrhOybzXJ9nDOjZkbMj1iEeElIkyAOgKocwQ770rkqVLpGTxPqfQ_jPDUBVNNoShx7X-5OCY2mSrEpOPss7eMh9NsnT6xVszBpQBWmXKdA" alt="Produits frais du marché" class="w-full h-full object-cover">
+            <div class="absolute inset-0 bg-gradient-to-r from-ink/80 via-ink/40 to-transparent flex flex-col justify-center px-4">
+              <span class="text-[11px] uppercase tracking-widest text-[#FDE68A] font-semibold">Arrivage du matin</span>
+              <span class="font-display text-lg text-white font-semibold">Primeurs &amp; Vrac au poids</span>
+            </div>
+          </div>
+
+          <div class="col-span-7 flex flex-col justify-between gap-2">
+            <label class="flex items-center gap-2.5 h-11 px-4 rounded-xl bg-surface border border-border focus-within:border-terracotta focus-within:ring-1 focus-within:ring-terracotta">
+              <span class="material-symbols-outlined text-[20px] text-ink-muted">search</span>
+              <input id="search-input" type="search" placeholder="Chercher un produit, code balance ou rayon..." class="w-full bg-transparent border-0 p-0 text-sm text-ink placeholder:text-ink-muted focus:ring-0">
+            </label>
+            <nav class="flex items-center gap-2 overflow-x-auto" aria-label="Rayons">
+              <button type="button" data-cat="Tout" class="cat-btn h-11 px-4 rounded-full bg-terracotta text-white text-sm font-semibold whitespace-nowrap cursor-pointer">Tout</button>
+              <button type="button" data-cat="Primeurs" class="cat-btn h-11 px-4 rounded-full bg-surface border border-border text-ink-muted text-sm font-medium hover:text-ink whitespace-nowrap cursor-pointer">Primeurs (kg)</button>
+              <button type="button" data-cat="Épicerie" class="cat-btn h-11 px-4 rounded-full bg-surface border border-border text-ink-muted text-sm font-medium hover:text-ink whitespace-nowrap cursor-pointer">Épicerie</button>
+              <button type="button" data-cat="Crèmerie" class="cat-btn h-11 px-4 rounded-full bg-surface border border-border text-ink-muted text-sm font-medium hover:text-ink whitespace-nowrap cursor-pointer">Crèmerie</button>
+              <button type="button" data-cat="Boulangerie" class="cat-btn h-11 px-4 rounded-full bg-surface border border-border text-ink-muted text-sm font-medium hover:text-ink whitespace-nowrap cursor-pointer">Pain</button>
+            </nav>
+          </div>
+        </div>
+
+        <!-- Product Grid -->
+        <div class="flex-1 min-h-0 overflow-y-auto pr-1">
+          <div id="product-grid" class="grid grid-cols-3 gap-3.5"></div>
+        </div>
+      </section>
+
+      <!-- Right: Paper-Style Receipt & Carnet Checkout -->
+      <aside class="w-[400px] shrink-0 bg-surface border-l border-border flex flex-col min-h-0">
+        <div class="p-4 border-b border-border flex items-center justify-between bg-surface-warm/60">
+          <div>
+            <span class="text-xs uppercase tracking-wider text-ink-muted font-semibold">Ticket en cours</span>
+            <h2 class="font-display text-lg font-bold text-ink">Ticket #1042</h2>
+          </div>
+          <button id="carnet-toggle" type="button" class="h-10 px-3 rounded-lg border border-border bg-surface text-xs font-semibold text-ink-muted hover:border-terracotta hover:text-terracotta transition-colors cursor-pointer">
+            Client: Passage
+          </button>
+        </div>
+
+        <!-- Cart Lines -->
+        <div id="cart-lines" class="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-2.5"></div>
+
+        <!-- Quick Weight/Qty Pad + Totals -->
+        <div class="shrink-0 p-4 border-t border-border bg-surface-warm/40 flex flex-col gap-3">
+          <div class="grid grid-cols-4 gap-2">
+            <button type="button" data-weight="0.250" class="weight-preset h-11 rounded-lg bg-surface border border-border font-mono text-xs font-semibold text-ink hover:border-botanical hover:text-botanical cursor-pointer">250 g</button>
+            <button type="button" data-weight="0.500" class="weight-preset h-11 rounded-lg bg-surface border border-border font-mono text-xs font-semibold text-ink hover:border-botanical hover:text-botanical cursor-pointer">500 g</button>
+            <button type="button" data-weight="1.000" class="weight-preset h-11 rounded-lg bg-surface border border-border font-mono text-xs font-semibold text-ink hover:border-botanical hover:text-botanical cursor-pointer">1.0 kg</button>
+            <button type="button" id="clear-cart" class="h-11 rounded-lg bg-surface border border-border text-xs font-semibold text-terracotta hover:bg-terracotta hover:text-white transition-colors cursor-pointer">Vider</button>
+          </div>
+
+          <div class="flex items-baseline justify-between pt-1">
+            <span class="text-sm font-medium text-ink-muted">Total TTC</span>
+            <span id="total-ttc" class="font-mono text-2xl font-bold text-ink tabular-nums">0.000 DT</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" class="col-span-2 h-12 rounded-xl bg-botanical text-white font-semibold text-sm flex items-center justify-center gap-2 hover:opacity-95 transition-opacity cursor-pointer shadow-sm">
+              <span class="material-symbols-outlined text-[20px]">payments</span>
+              <span>Encaisser</span>
+            </button>
+            <button type="button" class="h-12 rounded-xl bg-terracotta text-white font-semibold text-sm flex items-center justify-center gap-1.5 hover:bg-terracotta-dark transition-colors cursor-pointer">
+              <span class="material-symbols-outlined text-[18px]">edit_note</span>
+              <span>Carnet</span>
+            </button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const PRODUCTS = [
+      { id: 'tomates', name: 'Tomates Grappes', cat: 'Primeurs', price: 2.800, unit: 'kg', stock: '18 kg' },
+      { id: 'huile', name: 'Huile d\'Olive Vierge 1L', cat: 'Épicerie', price: 24.500, unit: 'u', stock: '14 u' },
+      { id: 'oranges', name: 'Oranges Maltaises', cat: 'Primeurs', price: 3.400, unit: 'kg', stock: '26 kg' },
+      { id: 'tabouna', name: 'Pain Tabouna Chaud', cat: 'Boulangerie', price: 0.700, unit: 'u', stock: '22 u' },
+      { id: 'ricotta', name: 'Ricotta Fraîche 250g', cat: 'Crèmerie', price: 4.900, unit: 'u', stock: '11 u' },
+      { id: 'harissa', name: 'Harissa Diari 380g', cat: 'Épicerie', price: 5.200, unit: 'u', stock: '19 u' },
+      { id: 'olives', name: 'Olives Noires Vrac', cat: 'Primeurs', price: 11.500, unit: 'kg', stock: '9 kg' },
+      { id: 'lait', name: 'Lait Demi-Écrémé 1L', cat: 'Crèmerie', price: 1.350, unit: 'u', stock: '36 u' },
+      { id: 'menthe', name: 'Botte Menthe Fraîche', cat: 'Primeurs', price: 0.600, unit: 'u', stock: '15 u' },
+      { id: 'couscous', name: 'Couscous Fin 1kg', cat: 'Épicerie', price: 2.450, unit: 'u', stock: '28 u' },
+      { id: 'oeufs', name: 'Plateau Œufs Fermiers ×15', cat: 'Crèmerie', price: 7.800, unit: 'u', stock: '12 u' },
+      { id: 'semoule', name: 'Semoule Moyenne 1kg', cat: 'Épicerie', price: 1.650, unit: 'u', stock: '20 u' }
+    ];
+
+    let activeCat = 'Tout';
+    let scaleWeight = 0.750;
+    const cart = {
+      tomates: { ...PRODUCTS[0], qty: 0.750 },
+      tabouna: { ...PRODUCTS[3], qty: 2 },
+      huile: { ...PRODUCTS[1], qty: 1 }
+    };
+
+    const gridEl = document.getElementById('product-grid');
+    const cartEl = document.getElementById('cart-lines');
+    const totalEl = document.getElementById('total-ttc');
+    const scaleEl = document.getElementById('scale-readout');
+
+    function renderGrid() {
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const filtered = PRODUCTS.filter(p => (activeCat === 'Tout' || p.cat === activeCat) && p.name.toLowerCase().includes(q));
+      gridEl.innerHTML = filtered.map(p => {
+        const inCart = cart[p.id];
+        const qtyLabel = inCart ? (p.unit === 'kg' ? `${inCart.qty.toFixed(3)} kg` : `×${inCart.qty}`) : '';
+        return `
+          <button type="button" onclick="addProduct('${p.id}')" class="text-left p-4 rounded-2xl bg-surface border ${inCart ? 'border-botanical ring-1 ring-botanical/30' : 'border-border'} hover:border-terracotta transition-all flex flex-col justify-between min-h-[118px] cursor-pointer shadow-sm">
+            <div class="flex items-center justify-between gap-2 w-full">
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">${p.cat}</span>
+              ${inCart ? `<span class="px-2 py-0.5 rounded-full bg-botanical-soft text-botanical font-mono text-xs font-bold">${qtyLabel}</span>` : `<span class="font-mono text-[11px] text-ink-muted">${p.stock}</span>`}
+            </div>
+            <h3 class="font-medium text-base text-ink leading-snug my-2">${p.name}</h3>
+            <div class="flex items-center justify-between w-full">
+              <span class="font-mono text-base font-bold text-botanical tabular-nums">${p.price.toFixed(3)} DT<span class="text-xs font-normal text-ink-muted">/${p.unit}</span></span>
+              <span class="w-8 h-8 rounded-full bg-surface-warm text-terracotta flex items-center justify-center">
+                <span class="material-symbols-outlined text-[18px]">add</span>
+              </span>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderCart() {
+      const items = Object.values(cart);
+      if (!items.length) {
+        cartEl.innerHTML = `<div class="h-full flex flex-col items-center justify-center text-ink-muted text-sm gap-2"><span class="material-symbols-outlined text-3xl">shopping_basket</span><span>Panier vide</span></div>`;
+      } else {
+        cartEl.innerHTML = items.map(item => `
+          <div class="p-3 rounded-xl bg-ground border border-border flex items-center justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <p class="font-medium text-sm text-ink truncate">${item.name}</p>
+              <p class="font-mono text-xs text-ink-muted tabular-nums">${item.price.toFixed(3)} DT × ${item.unit === 'kg' ? item.qty.toFixed(3) + ' kg' : item.qty}</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="stepQty('${item.id}', -1)" class="w-9 h-9 rounded-lg bg-surface border border-border flex items-center justify-center text-ink hover:border-terracotta cursor-pointer">-</button>
+              <span class="font-mono text-sm font-bold text-ink min-w-[68px] text-right tabular-nums">${(item.price * item.qty).toFixed(3)}</span>
+              <button type="button" onclick="stepQty('${item.id}', 1)" class="w-9 h-9 rounded-lg bg-surface border border-border flex items-center justify-center text-ink hover:border-botanical cursor-pointer">+</button>
+            </div>
+          </div>
+        `).join('');
+      }
+      const total = items.reduce((s, i) => s + i.price * i.qty, 0);
+      totalEl.textContent = `${total.toFixed(3)} DT`;
+    }
+
+    window.addProduct = (id) => {
+      const p = PRODUCTS.find(x => x.id === id);
+      const step = p.unit === 'kg' ? scaleWeight : 1;
+      if (cart[id]) cart[id].qty = Number((cart[id].qty + step).toFixed(3));
+      else cart[id] = { ...p, qty: step };
+      renderGrid();
+      renderCart();
+    };
+
+    window.stepQty = (id, dir) => {
+      if (!cart[id]) return;
+      const step = cart[id].unit === 'kg' ? 0.250 : 1;
+      const next = Number((cart[id].qty + dir * step).toFixed(3));
+      if (next <= 0) delete cart[id];
+      else cart[id].qty = next;
+      renderGrid();
+      renderCart();
+    };
+
+    document.querySelectorAll('.cat-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        activeCat = btn.dataset.cat;
+        document.querySelectorAll('.cat-btn').forEach(b => {
+          b.className = b.dataset.cat === activeCat
+            ? 'cat-btn h-11 px-4 rounded-full bg-terracotta text-white text-sm font-semibold whitespace-nowrap cursor-pointer'
+            : 'cat-btn h-11 px-4 rounded-full bg-surface border border-border text-ink-muted text-sm font-medium hover:text-ink whitespace-nowrap cursor-pointer';
+        });
+        renderGrid();
+      });
+    });
+
+    document.querySelectorAll('.weight-preset').forEach(btn => {
+      btn.addEventListener('click', () => {
+        scaleWeight = parseFloat(btn.dataset.weight);
+        scaleEl.textContent = `${scaleWeight.toFixed(3)} kg`;
+      });
+    });
+
+    document.getElementById('tare-btn').addEventListener('click', () => {
+      scaleWeight = 0.500;
+      scaleEl.textContent = '0.500 kg';
+    });
+
+    document.getElementById('clear-cart').addEventListener('click', () => {
+      Object.keys(cart).forEach(k => delete cart[k]);
+      renderGrid();
+      renderCart();
+    });
+
+    document.getElementById('search-input').addEventListener('input', renderGrid);
+
+    renderGrid();
+    renderCart();
+  </script>
+
+
+</body></html>

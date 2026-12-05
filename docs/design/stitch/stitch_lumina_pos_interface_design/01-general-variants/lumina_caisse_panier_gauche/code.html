@@ -1,0 +1,454 @@
+<!DOCTYPE html><html lang="fr" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lumina Caisse — Panier à gauche</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#4EDEA3',
+        'on-primary': '#003824',
+        'primary-container': '#10B981',
+        'on-primary-container': '#003824',
+        'secondary': '#C0C1FF',
+        'on-secondary': '#1B1B4B',
+        'tertiary': '#FFB95F',
+        'on-tertiary': '#3E2400',
+        'surface': '#0B1326',
+        'surface-container-lowest': '#060E20',
+        'surface-container-low': '#131B2E',
+        'surface-container': '#171F33',
+        'surface-container-high': '#222A3D',
+        'surface-container-highest': '#2D3449',
+        'on-surface': '#DAE2FD',
+        'on-surface-variant': '#BBCABF',
+        'outline': '#86948A',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'success': '#4EDEA3',
+        'warning': '#FFB95F',
+        'info': '#93C5FD',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'pill': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'overline': ['"Inter"', 'sans-serif'],
+        'numeric': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['20px', { lineHeight: '26px', fontWeight: '700' }],
+        'headline-md': ['16px', { lineHeight: '22px', fontWeight: '700' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'overline': ['10px', { lineHeight: '14px', letterSpacing: '0.08em', fontWeight: '700' }],
+        'numeric-lg': ['32px', { lineHeight: '36px', fontWeight: '800' }],
+        'numeric-md': ['16px', { lineHeight: '20px', fontWeight: '700' }],
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary-container selection:text-on-primary-container">
+  <div class="h-dvh max-h-dvh min-h-0 overflow-hidden flex flex-col bg-surface text-on-surface">
+
+    <!-- Top Bar (64px) -->
+    <header class="h-[64px] shrink-0 px-lg bg-surface-container-low border-b border-surface-container-highest/70 flex items-center justify-between gap-sm overflow-hidden">
+      <div class="flex items-center gap-md shrink-0">
+        <div class="w-11 h-11 rounded-md bg-primary-container text-on-primary-container font-headline text-headline-lg flex items-center justify-center shrink-0" aria-hidden="true">C</div>
+        <h1 class="font-headline text-headline-lg text-on-surface whitespace-nowrap">Épicerie Jazira</h1>
+      </div>
+
+      <div class="flex items-center gap-xs xl:gap-sm shrink-0">
+        <span class="inline-flex items-center gap-xs xl:gap-sm min-h-[44px] px-sm xl:px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface font-body text-body-sm whitespace-nowrap">
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">person</span>
+          <span>Samir - Caisse</span>
+        </span>
+        <span class="inline-flex items-center gap-xs xl:gap-sm min-h-[44px] px-sm xl:px-md rounded-md bg-surface-container border border-primary/40 text-primary font-body text-body-sm whitespace-nowrap">
+          <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">check_circle</span>
+          <span>Caisse ouverte</span>
+        </span>
+        <span class="inline-flex items-center gap-xs xl:gap-sm min-h-[44px] px-sm xl:px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant font-body text-body-sm whitespace-nowrap">
+          <span class="material-symbols-outlined text-[18px] text-primary" aria-hidden="true">cloud_done</span>
+          <span>Prêt hors-ligne</span>
+        </span>
+        <button type="button" aria-label="Services" class="inline-flex items-center justify-center gap-sm min-w-[44px] h-11 px-sm xl:px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface font-body text-body-sm hover:bg-surface-container-high cursor-pointer whitespace-nowrap">
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">content_copy</span>
+          <span class="hidden xl:inline">Services</span>
+        </button>
+        <button type="button" aria-label="Remboursement" class="inline-flex items-center justify-center gap-sm min-w-[44px] h-11 px-sm xl:px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface font-body text-body-sm hover:bg-surface-container-high cursor-pointer whitespace-nowrap">
+          <span class="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">undo</span>
+          <span class="hidden xl:inline">Remboursement</span>
+        </button>
+        <button type="button" aria-label="Périphériques" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface cursor-pointer shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">devices</span>
+        </button>
+        <button type="button" aria-label="Raccourcis" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface cursor-pointer shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">keyboard</span>
+        </button>
+        <button type="button" aria-label="Back-office" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface cursor-pointer shrink-0">
+          <span class="material-symbols-outlined text-[20px]" aria-hidden="true">dashboard</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 3-Column Layout: Left Cart Rail (380px) + Center 3-Col Catalogue (flex-1) + Right Persistent Keypad & Tender Dock (248px) -->
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+
+      <!-- Left Cart Rail (380px) -->
+      <aside class="w-[380px] shrink-0 min-h-0 bg-surface-container-low border-r border-surface-container-highest/70 flex flex-col" aria-label="Panier">
+        <div class="shrink-0 p-md border-b border-surface-container-highest/70 flex flex-col gap-sm">
+          <div class="flex items-center justify-between gap-xs">
+            <div class="flex items-center gap-xs min-w-0">
+              <span class="material-symbols-outlined text-[20px] text-primary shrink-0" aria-hidden="true">shopping_cart</span>
+              <h2 class="font-headline text-headline-md text-on-surface tabular-nums whitespace-nowrap">Panier (10)</h2>
+            </div>
+            <div class="flex items-center gap-xs shrink-0">
+              <button type="button" class="inline-flex items-center justify-center gap-xs min-h-[44px] px-sm rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface font-body text-body-sm hover:bg-surface-container-high cursor-pointer whitespace-nowrap">
+                <span class="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">receipt</span>
+                <span>En attente (2)</span>
+              </button>
+              <button type="button" aria-label="Mettre le ticket en attente" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant hover:bg-surface-container-high cursor-pointer">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">pause_circle</span>
+              </button>
+              <button type="button" aria-label="Vider le panier" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container border border-surface-container-highest/70 text-error hover:bg-error-container hover:text-on-error-container cursor-pointer">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">delete_outline</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-sm px-md rounded-md bg-surface-container border border-surface-container-highest/70 flex flex-col gap-xs">
+            <div class="flex items-center justify-between gap-sm">
+              <span class="font-body text-body-md text-on-surface">Samir Trabelsi - DETAIL</span>
+              <span class="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">badge</span>
+            </div>
+            <div class="flex items-center justify-between gap-sm font-body text-body-sm text-on-surface-variant tabular-nums">
+              <span>Portefeuille: 45.000 DT</span>
+              <span class="text-secondary">Crédit: 120.000 DT</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Cart Lines -->
+        <div class="flex-1 min-h-0 overflow-y-auto p-md flex flex-col gap-xs">
+          <div class="p-sm rounded-md bg-surface-container border border-primary/50 flex flex-col gap-xs">
+            <div class="flex items-center justify-between gap-xs">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-xs">
+                  <p class="font-body text-body-md text-on-surface truncate">Yaourt Délice 1L</p>
+                  <span class="inline-flex items-center px-sm py-xs rounded-sm bg-surface-container-high text-secondary font-label text-label-sm shrink-0">Détail</span>
+                </div>
+                <p class="font-body text-body-sm text-on-surface-variant">SKU-101 · 3.200 DT / L</p>
+              </div>
+              <div class="flex items-center gap-xs shrink-0">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums">6.400 DT</span>
+                <button type="button" aria-label="Supprimer Yaourt Délice 1L" class="inline-flex items-center justify-center w-11 h-11 rounded-md text-error hover:bg-error-container hover:text-on-error-container cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]">delete_outline</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-xs">
+              <div class="flex items-center gap-xs">
+                <button type="button" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface"><span class="material-symbols-outlined text-[18px]">remove</span></button>
+                <span class="min-w-[44px] h-11 px-sm rounded-md bg-surface-container-lowest border border-primary/60 flex items-center justify-center font-numeric text-body-md text-primary tabular-nums">2</span>
+                <button type="button" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface"><span class="material-symbols-outlined text-[18px]">add</span></button>
+              </div>
+              <button type="button" class="inline-flex items-center gap-xs min-h-[44px] px-sm rounded-md text-secondary hover:bg-surface-container-high font-label text-label-sm">
+                <span class="material-symbols-outlined text-[16px]">edit</span><span>Prix / remise</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-sm rounded-md bg-surface-container border border-surface-container-highest/70 flex flex-col gap-xs">
+            <div class="flex items-center justify-between gap-xs">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-xs">
+                  <p class="font-body text-body-md text-on-surface truncate">Eau minérale 1.5L</p>
+                  <span class="inline-flex items-center px-sm py-xs rounded-sm bg-surface-container-high text-secondary font-label text-label-sm shrink-0">Détail</span>
+                </div>
+                <p class="font-body text-body-sm text-on-surface-variant">SKU-204 · 1.100 DT / u</p>
+              </div>
+              <div class="flex items-center gap-xs shrink-0">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums">6.600 DT</span>
+                <button type="button" aria-label="Supprimer Eau minérale 1.5L" class="inline-flex items-center justify-center w-11 h-11 rounded-md text-error hover:bg-error-container hover:text-on-error-container cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]">delete_outline</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-xs">
+              <div class="flex items-center gap-xs">
+                <button type="button" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface"><span class="material-symbols-outlined text-[18px]">remove</span></button>
+                <span class="min-w-[44px] h-11 px-sm rounded-md bg-surface-container-lowest border border-surface-container-highest/60 flex items-center justify-center font-numeric text-body-md text-on-surface tabular-nums">6</span>
+                <button type="button" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface"><span class="material-symbols-outlined text-[18px]">add</span></button>
+              </div>
+              <button type="button" class="inline-flex items-center gap-xs min-h-[44px] px-sm rounded-md text-secondary hover:bg-surface-container-high font-label text-label-sm">
+                <span class="material-symbols-outlined text-[16px]">edit</span><span>Prix / remise</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-sm rounded-md bg-surface-container border border-surface-container-highest/70 flex flex-col gap-xs">
+            <div class="flex items-center justify-between gap-xs">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-xs">
+                  <p class="font-body text-body-md text-on-surface truncate">Pain complet</p>
+                  <span class="inline-flex items-center px-sm py-xs rounded-sm bg-surface-container-high text-secondary font-label text-label-sm shrink-0">Détail</span>
+                </div>
+                <p class="font-body text-body-sm text-on-surface-variant">SKU-012 · 0.800 DT / u</p>
+              </div>
+              <div class="flex items-center gap-xs shrink-0">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums">0.800 DT</span>
+                <button type="button" aria-label="Supprimer Pain complet" class="inline-flex items-center justify-center w-11 h-11 rounded-md text-error hover:bg-error-container hover:text-on-error-container cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]">delete_outline</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-xs">
+              <div class="flex items-center gap-xs">
+                <button type="button" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface"><span class="material-symbols-outlined text-[18px]">remove</span></button>
+                <span class="min-w-[44px] h-11 px-sm rounded-md bg-surface-container-lowest border border-surface-container-highest/60 flex items-center justify-center font-numeric text-body-md text-on-surface tabular-nums">1</span>
+                <button type="button" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface"><span class="material-symbols-outlined text-[18px]">add</span></button>
+              </div>
+              <button type="button" class="inline-flex items-center gap-xs min-h-[44px] px-sm rounded-md text-secondary hover:bg-surface-container-high font-label text-label-sm">
+                <span class="material-symbols-outlined text-[16px]">edit</span><span>Prix / remise</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-sm rounded-md bg-surface-container border border-surface-container-highest/70 flex flex-col gap-xs">
+            <div class="flex items-center justify-between gap-xs">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-xs">
+                  <p class="font-body text-body-md text-on-surface truncate">Huile d&#39;olive 1L</p>
+                  <span class="inline-flex items-center px-sm py-xs rounded-sm bg-surface-container-high text-secondary font-label text-label-sm shrink-0">Détail</span>
+                </div>
+                <p class="font-body text-body-sm text-on-surface-variant">SKU-308 · 23.800 DT / L</p>
+              </div>
+              <div class="flex items-center gap-xs shrink-0">
+                <span class="font-numeric text-numeric-md text-primary tabular-nums">23.800 DT</span>
+                <button type="button" aria-label="Supprimer Huile d&#39;olive 1L" class="inline-flex items-center justify-center w-11 h-11 rounded-md text-error hover:bg-error-container hover:text-on-error-container cursor-pointer">
+                  <span class="material-symbols-outlined text-[18px]">delete_outline</span>
+                </button>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-xs">
+              <div class="flex items-center gap-xs">
+                <button type="button" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface"><span class="material-symbols-outlined text-[18px]">remove</span></button>
+                <span class="min-w-[44px] h-11 px-sm rounded-md bg-surface-container-lowest border border-surface-container-highest/60 flex items-center justify-center font-numeric text-body-md text-on-surface tabular-nums">1</span>
+                <button type="button" class="inline-flex items-center justify-center w-11 h-11 rounded-md bg-surface-container-low border border-surface-container-highest/70 text-on-surface"><span class="material-symbols-outlined text-[18px]">add</span></button>
+              </div>
+              <button type="button" class="inline-flex items-center gap-xs min-h-[44px] px-sm rounded-md text-secondary hover:bg-surface-container-high font-label text-label-sm">
+                <span class="material-symbols-outlined text-[16px]">edit</span><span>Prix / remise</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Totals Summary -->
+        <div class="shrink-0 p-md border-t border-surface-container-highest/70 bg-surface-container-low flex flex-col gap-xs">
+          <div class="flex items-center justify-between gap-sm"><span class="font-body text-body-sm text-on-surface-variant">Sous-total HT</span><span class="font-numeric text-body-sm text-on-surface tabular-nums">31.597 DT</span></div>
+          <div class="flex items-center justify-between gap-sm"><span class="font-body text-body-sm text-on-surface-variant">TVA 19%</span><span class="font-numeric text-body-sm text-on-surface tabular-nums">6.003 DT</span></div>
+          <div class="flex items-center justify-between gap-sm"><span class="font-body text-body-sm text-on-surface-variant">Remises</span><span class="font-numeric text-body-sm text-tertiary tabular-nums">-0.000 DT</span></div>
+          <div class="pt-xs mt-xs border-t border-surface-container-highest/70 flex items-baseline justify-between gap-sm">
+            <span class="font-headline text-headline-md text-on-surface">Total TTC</span>
+            <span class="font-numeric text-numeric-lg text-primary tabular-nums">37.600 DT</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center 3-Column Catalogue -->
+      <section class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden" aria-label="Catalogue produits">
+        <div class="shrink-0 p-md flex flex-col gap-sm">
+          <div class="flex items-center gap-sm">
+            <label class="flex-1 min-w-0 flex items-center gap-sm h-11 px-md rounded-md bg-surface-container-lowest border border-surface-container-highest/60 focus-within:border-primary focus-within:ring-1 focus-within:ring-primary">
+              <span class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">search</span>
+              <input type="search" placeholder="Rechercher ou scanner... (F1)" class="w-full bg-transparent border-0 p-0 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:ring-0">
+            </label>
+            <button type="button" aria-label="Scanner par caméra" class="inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant hover:bg-surface-container-high cursor-pointer">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">photo_camera</span>
+            </button>
+          </div>
+          <nav class="flex flex-wrap items-center gap-xs" aria-label="Catégories">
+            <button type="button" class="inline-flex items-center justify-center min-h-[44px] px-md rounded-pill bg-primary-container text-on-primary-container font-label text-label-sm">Tout</button>
+            <button type="button" class="inline-flex items-center justify-center min-h-[44px] px-md rounded-pill bg-surface-container border border-surface-container-highest/70 text-on-surface-variant font-body text-body-sm">Épicerie</button>
+            <button type="button" class="inline-flex items-center justify-center min-h-[44px] px-md rounded-pill bg-surface-container border border-surface-container-highest/70 text-on-surface-variant font-body text-body-sm">Boissons</button>
+            <button type="button" class="inline-flex items-center justify-center min-h-[44px] px-md rounded-pill bg-surface-container border border-surface-container-highest/70 text-on-surface-variant font-body text-body-sm">Frais</button>
+            <button type="button" class="inline-flex items-center justify-center min-h-[44px] px-md rounded-pill bg-surface-container border border-surface-container-highest/70 text-on-surface-variant font-body text-body-sm">Hygiène</button>
+          </nav>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto px-md pb-md">
+          <div class="grid grid-cols-3 gap-sm items-stretch">
+            <article class="flex flex-col justify-between min-h-[112px] p-md rounded-md bg-surface-container border border-primary/50 hover:bg-surface-container-high cursor-pointer">
+              <div class="flex items-center justify-between gap-xs"><span class="font-overline text-overline uppercase text-on-surface-variant">Frais</span><div class="flex items-center gap-xs"><span class="px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm">×2</span><span class="font-overline text-overline text-on-surface-variant">24 u</span></div></div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-xs">Yaourt Délice 1L</h3>
+              <div class="flex items-center justify-between"><span class="font-numeric text-numeric-md text-primary tabular-nums">3.200 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[112px] p-md rounded-md bg-surface-container border border-primary/50 hover:bg-surface-container-high cursor-pointer">
+              <div class="flex items-center justify-between gap-xs"><span class="font-overline text-overline uppercase text-on-surface-variant">Boissons</span><div class="flex items-center gap-xs"><span class="px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm">×6</span><span class="font-overline text-overline text-on-surface-variant">48 u</span></div></div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-xs">Eau minérale 1.5L</h3>
+              <div class="flex items-center justify-between"><span class="font-numeric text-numeric-md text-primary tabular-nums">1.100 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[112px] p-md rounded-md bg-surface-container border border-primary/50 hover:bg-surface-container-high cursor-pointer">
+              <div class="flex items-center justify-between gap-xs"><span class="font-overline text-overline uppercase text-on-surface-variant">Épicerie</span><div class="flex items-center gap-xs"><span class="px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm">×1</span><span class="font-overline text-overline text-on-surface-variant">15 u</span></div></div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-xs">Pain complet</h3>
+              <div class="flex items-center justify-between"><span class="font-numeric text-numeric-md text-primary tabular-nums">0.800 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[112px] p-md rounded-md bg-surface-container border border-primary/50 hover:bg-surface-container-high cursor-pointer">
+              <div class="flex items-center justify-between gap-xs"><span class="font-overline text-overline uppercase text-on-surface-variant">Épicerie</span><div class="flex items-center gap-xs"><span class="px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm">×1</span><span class="font-overline text-overline text-on-surface-variant">12 u</span></div></div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-xs">Huile d&#39;olive 1L</h3>
+              <div class="flex items-center justify-between"><span class="font-numeric text-numeric-md text-primary tabular-nums">23.800 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[112px] p-md rounded-md bg-surface-container-low border border-surface-container-highest/70 cursor-not-allowed">
+              <div class="flex items-center justify-between gap-xs"><span class="font-overline text-overline uppercase text-on-surface-variant">Épicerie</span><span class="font-overline text-overline uppercase text-warning">Rupture</span></div>
+              <h3 class="font-body text-body-md text-on-surface-variant line-clamp-2 my-xs">Couscous Diari 1kg</h3>
+              <div class="flex items-center justify-between"><span class="font-numeric text-numeric-md text-on-surface-variant tabular-nums">2.450 DT</span><span class="w-8 h-8 rounded-sm bg-surface-container-high text-on-surface-variant flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">block</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[112px] p-md rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high cursor-pointer">
+              <div class="flex items-center justify-between gap-xs"><span class="font-overline text-overline uppercase text-on-surface-variant">Hygiène</span><span class="font-overline text-overline text-on-surface-variant">18 u</span></div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-xs">Savon Jasmin 500ml</h3>
+              <div class="flex items-center justify-between"><span class="font-numeric text-numeric-md text-primary tabular-nums">4.900 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[112px] p-md rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high cursor-pointer">
+              <div class="flex items-center justify-between gap-xs"><span class="font-overline text-overline uppercase text-on-surface-variant">Boissons</span><span class="font-overline text-overline text-on-surface-variant">36 u</span></div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-xs">Jus d&#39;orange 1L</h3>
+              <div class="flex items-center justify-between"><span class="font-numeric text-numeric-md text-primary tabular-nums">4.200 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[112px] p-md rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high cursor-pointer">
+              <div class="flex items-center justify-between gap-xs"><span class="font-overline text-overline uppercase text-on-surface-variant">Frais</span><span class="font-overline text-overline text-on-surface-variant">9 u</span></div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-xs">Fromage Sicam 250g</h3>
+              <div class="flex items-center justify-between"><span class="font-numeric text-numeric-md text-primary tabular-nums">5.600 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[112px] p-md rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high cursor-pointer">
+              <div class="flex items-center justify-between gap-xs"><span class="font-overline text-overline uppercase text-on-surface-variant">Épicerie</span><span class="font-overline text-overline text-on-surface-variant">30 u</span></div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-xs">Tomate Sicam 800g</h3>
+              <div class="flex items-center justify-between"><span class="font-numeric text-numeric-md text-primary tabular-nums">4.800 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[112px] p-md rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high cursor-pointer">
+              <div class="flex items-center justify-between gap-xs"><span class="font-overline text-overline uppercase text-on-surface-variant">Épicerie</span><span class="font-overline text-overline text-on-surface-variant">22 u</span></div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-xs">Spaghetti Randa 500g</h3>
+              <div class="flex items-center justify-between"><span class="font-numeric text-numeric-md text-primary tabular-nums">0.950 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[112px] p-md rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high cursor-pointer">
+              <div class="flex items-center justify-between gap-xs"><span class="font-overline text-overline uppercase text-on-surface-variant">Frais</span><span class="font-overline text-overline text-on-surface-variant">14 u</span></div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-xs">Beurre Délice 200g</h3>
+              <div class="flex items-center justify-between"><span class="font-numeric text-numeric-md text-primary tabular-nums">6.500 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[112px] p-md rounded-md bg-surface-container border border-surface-container-highest/70 hover:bg-surface-container-high cursor-pointer">
+              <div class="flex items-center justify-between gap-xs"><span class="font-overline text-overline uppercase text-on-surface-variant">Hygiène</span><span class="font-overline text-overline text-on-surface-variant">19 u</span></div>
+              <h3 class="font-body text-body-md text-on-surface line-clamp-2 my-xs">Lessive Omo 1kg</h3>
+              <div class="flex items-center justify-between"><span class="font-numeric text-numeric-md text-primary tabular-nums">8.400 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Persistent Keypad & Tender Dock (256px) -->
+      <aside class="w-[256px] shrink-0 bg-surface-container-low border-l border-surface-container-highest/70 p-md flex flex-col justify-between gap-sm" aria-label="Pavé numérique et encaissement">
+        <div class="flex flex-col gap-sm">
+          <div class="flex items-center justify-between">
+            <span class="font-overline text-overline uppercase text-on-surface-variant">Quantité · Ligne active</span>
+            <span class="font-label text-label-sm text-secondary">L</span>
+          </div>
+          <div class="h-12 px-md rounded-md bg-surface-container-lowest border border-primary/60 flex items-center justify-between">
+            <span class="font-body text-body-sm text-on-surface-variant truncate">Yaourt Délice</span>
+            <span id="dock-display" class="font-numeric text-headline-lg text-primary tabular-nums">2</span>
+          </div>
+
+          <!-- Always-Visible Decimal Keypad -->
+          <div class="grid grid-cols-3 gap-xs">
+            <button type="button" data-key="7" class="dock-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">7</button>
+            <button type="button" data-key="8" class="dock-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">8</button>
+            <button type="button" data-key="9" class="dock-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">9</button>
+            <button type="button" data-key="4" class="dock-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">4</button>
+            <button type="button" data-key="5" class="dock-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">5</button>
+            <button type="button" data-key="6" class="dock-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">6</button>
+            <button type="button" data-key="1" class="dock-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">1</button>
+            <button type="button" data-key="2" class="dock-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">2</button>
+            <button type="button" data-key="3" class="dock-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">3</button>
+            <button type="button" data-key="." class="dock-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">.</button>
+            <button type="button" data-key="0" class="dock-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-headline-md text-on-surface hover:bg-surface-container-high cursor-pointer">0</button>
+            <button type="button" data-key="C" class="dock-key h-12 rounded-md bg-surface-container border border-surface-container-highest/70 font-label text-body-md text-error hover:bg-error-container hover:text-on-error-container cursor-pointer">C</button>
+          </div>
+        </div>
+
+        <!-- Quick Bills & Tender CTA -->
+        <div class="flex flex-col gap-sm">
+          <div class="flex flex-col gap-xs">
+            <span class="font-overline text-overline uppercase text-on-surface-variant">Espèces rapides</span>
+            <div class="grid grid-cols-3 gap-xs">
+              <button type="button" class="h-11 rounded-md bg-surface-container border border-surface-container-highest/70 font-label text-label-sm text-on-surface hover:bg-surface-container-high cursor-pointer">Exact</button>
+              <button type="button" class="h-11 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-label-sm text-on-surface hover:bg-surface-container-high cursor-pointer">40 DT</button>
+              <button type="button" class="h-11 rounded-md bg-surface-container border border-surface-container-highest/70 font-numeric text-label-sm text-on-surface hover:bg-surface-container-high cursor-pointer">50 DT</button>
+            </div>
+          </div>
+
+          <button type="button" class="w-full h-11 rounded-md bg-surface-container border border-surface-container-highest/70 text-primary font-label text-label-sm flex items-center justify-center gap-xs hover:bg-surface-container-high cursor-pointer">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">bolt</span>
+            <span>Espèces exact</span>
+          </button>
+
+          <button type="button" class="w-full h-[52px] rounded-md bg-primary-container text-on-primary-container font-headline text-headline-md flex items-center justify-center gap-sm hover:bg-primary cursor-pointer">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">point_of_sale</span>
+            <span>Encaisser</span>
+          </button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const display = document.getElementById('dock-display');
+      let buf = '';
+      document.querySelectorAll('.dock-key').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.key;
+          if (k === 'C') { buf = ''; display.textContent = '0'; }
+          else if (k === '.') { if (!buf.includes('.')) { buf = (buf || '0') + '.'; display.textContent = buf; } }
+          else { buf = (buf === '0' ? '' : buf) + k; display.textContent = buf; }
+        });
+      });
+    })();
+  </script>
+
+
+</body></html>

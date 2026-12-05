@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flux Command — Multi-tickets</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            bg: '#0F1115',
+            surface: '#161A22',
+            elevated: '#1E2430',
+            stroke: '#2D3545',
+            textPrimary: '#F1F5F9',
+            textMuted: '#94A3B8',
+            cobalt: '#2563EB',
+            cobaltLight: '#60A5FA',
+            cobaltSoft: '#1E3A8A',
+            mint: '#10B981',
+            mintText: '#022C22',
+            amber: '#F59E0B',
+          },
+          fontFamily: {
+            headline: ['"Plus Jakarta Sans"', 'sans-serif'],
+            sans: ['"Inter"', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-bg text-textPrimary font-sans antialiased">
+  <div class="h-dvh min-h-[768px] max-h-dvh overflow-hidden flex flex-col bg-bg text-textPrimary">
+
+    <!-- Top Command Bar -->
+    <header class="h-16 shrink-0 px-5 bg-surface border-b border-stroke flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 shrink-0">
+        <span class="w-9 h-9 rounded-lg bg-cobalt text-white font-headline font-bold flex items-center justify-center">ÉJ</span>
+        <span class="font-headline font-bold text-base">Épicerie Jazira</span>
+        <span class="px-2.5 py-1 rounded-full bg-elevated border border-stroke text-xs text-mint">Caisse ouverte</span>
+      </div>
+
+      <div class="flex-1 max-w-xl">
+        <input type="search" placeholder="Scanner code-barres ou rechercher un article... (F1)" class="w-full h-11 px-4 rounded-xl bg-bg border border-stroke text-sm text-textPrimary placeholder:text-textMuted focus:border-cobalt focus:ring-1 focus:ring-cobalt" />
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="text-xs text-textMuted">Samir · Hors-ligne prêt</span>
+        <button type="button" class="h-11 px-3 rounded-xl bg-elevated border border-stroke text-xs font-semibold text-textPrimary cursor-pointer">Services</button>
+        <button type="button" class="h-11 px-3 rounded-xl bg-elevated border border-stroke text-xs font-semibold text-textPrimary cursor-pointer">Back-office</button>
+      </div>
+    </header>
+
+    <!-- 3-Column Queue-First Layout: Expanded 320px Queue Rail + Center Cart/Tender + Compact 280px Speed-List -->
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+
+      <!-- Left: Expanded Queue & Customer Switcher (320px) -->
+      <aside class="w-[320px] shrink-0 bg-surface border-r border-stroke p-4 flex flex-col justify-between gap-4">
+        <div class="flex flex-col gap-3 min-h-0">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] uppercase tracking-wider text-textMuted font-bold">File de caisse (3 tickets)</span>
+            <button type="button" class="h-8 px-2.5 rounded-lg bg-cobalt text-white text-xs font-bold cursor-pointer">+ Nouveau</button>
+          </div>
+
+          <!-- Active Ticket Card -->
+          <div class="p-3.5 rounded-xl bg-elevated border-2 border-cobalt flex flex-col gap-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-cobaltLight uppercase">#106 · En cours</span>
+              <span id="active-badge-total" class="font-bold text-sm text-mint tabular-nums">37.600 DT</span>
+            </div>
+            <p class="font-headline font-bold text-sm">Samir Trabelsi · Détail</p>
+            <div class="flex justify-between text-xs text-textMuted tabular-nums pt-1 border-t border-stroke">
+              <span>Portefeuille: 45.000 DT</span>
+              <span class="text-cobaltLight">Crédit: 120.000 DT</span>
+            </div>
+          </div>
+
+          <!-- Held Tickets with Preview -->
+          <button type="button" class="p-3.5 rounded-xl bg-elevated border border-stroke text-left hover:border-cobalt cursor-pointer">
+            <div class="flex justify-between text-xs font-bold"><span>#104 · Passager</span><span class="text-mint tabular-nums">18.400 DT</span></div>
+            <p class="text-[11px] text-textMuted mt-1">Yaourt ×2, Pain ×1, Jus d'orange ×2</p>
+            <p class="text-[11px] text-amber mt-1">En pause depuis 6 min</p>
+          </button>
+
+          <button type="button" class="p-3.5 rounded-xl bg-elevated border border-stroke text-left hover:border-cobalt cursor-pointer">
+            <div class="flex justify-between text-xs font-bold"><span>#105 · Amira B.</span><span class="text-mint tabular-nums">42.150 DT</span></div>
+            <p class="text-[11px] text-textMuted mt-1">Huile 1L ×1, Lessive Omo ×1, Café ×1</p>
+            <p class="text-[11px] text-textMuted mt-1">En pause depuis 14 min</p>
+          </button>
+        </div>
+
+        <button type="button" class="w-full h-11 rounded-xl bg-elevated border border-stroke text-xs font-semibold text-textPrimary hover:border-cobalt cursor-pointer">
+          Mettre #106 en attente
+        </button>
+      </aside>
+
+      <!-- Center: Cart + Inline Tender -->
+      <section class="flex-1 min-w-0 min-h-0 flex flex-col justify-between p-5 gap-4 overflow-hidden">
+        <div class="flex items-center justify-between shrink-0">
+          <h2 id="cart-title" class="font-headline font-bold text-lg">Panier #106 (10 articles)</h2>
+          <button type="button" id="clear-btn" class="h-10 px-3 rounded-lg bg-elevated border border-stroke text-xs text-textMuted hover:text-textPrimary cursor-pointer">Vider</button>
+        </div>
+
+        <div id="cart-list" class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2"></div>
+
+        <!-- Inline Tender Bar -->
+        <div class="shrink-0 p-4 rounded-2xl bg-surface border border-stroke flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-4">
+            <div class="flex items-center gap-2">
+              <button type="button" class="h-11 px-4 rounded-xl bg-cobalt text-white text-xs font-bold cursor-pointer">Espèces</button>
+              <button type="button" class="h-11 px-4 rounded-xl bg-elevated border border-stroke text-xs font-semibold text-textMuted cursor-pointer">Carte</button>
+              <button type="button" class="h-11 px-4 rounded-xl bg-elevated border border-stroke text-xs font-semibold text-textMuted cursor-pointer">Chèque</button>
+              <button type="button" class="h-11 px-4 rounded-xl bg-elevated border border-stroke text-xs font-semibold text-textMuted cursor-pointer">Mixte</button>
+            </div>
+            <div class="text-right tabular-nums">
+              <p id="tax-line" class="text-xs text-textMuted">HT 31.597 DT · TVA 6.003 DT</p>
+              <p id="total-line" class="font-headline font-extrabold text-2xl text-mint">37.600 DT</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2">
+              <button type="button" class="h-11 px-3 rounded-xl bg-elevated border border-stroke text-xs font-bold tabular-nums cursor-pointer">Exact</button>
+              <button type="button" class="h-11 px-3 rounded-xl bg-elevated border border-stroke text-xs font-bold tabular-nums cursor-pointer">40 DT</button>
+              <button type="button" class="h-11 px-3 rounded-xl bg-elevated border border-stroke text-xs font-bold tabular-nums cursor-pointer">50 DT</button>
+            </div>
+            <button id="pay-btn" type="button" class="flex-1 h-12 rounded-xl bg-mint text-mintText font-headline font-extrabold text-base cursor-pointer">
+              Encaisser 37.600 DT
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Rail: Single-Column Speed-List (280px) -->
+      <aside class="w-[280px] shrink-0 bg-surface border-l border-stroke p-4 flex flex-col gap-3 overflow-hidden">
+        <span class="text-[11px] uppercase tracking-wider text-textMuted font-bold">Accès rapide (1 clic)</span>
+        <div id="speed-list" class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2"></div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const ITEMS = [
+      { id: 'yaourt', sku: 'SKU-101', name: 'Yaourt Délice 1L', price: 3.200 },
+      { id: 'eau', sku: 'SKU-204', name: 'Eau minérale 1.5L', price: 1.100 },
+      { id: 'pain', sku: 'SKU-012', name: 'Pain complet', price: 0.800 },
+      { id: 'huile', sku: 'SKU-308', name: 'Huile d\'olive 1L', price: 23.800 },
+      { id: 'lait', sku: 'SKU-118', name: 'Lait demi-écrémé 1L', price: 1.350 },
+      { id: 'cafe', sku: 'SKU-402', name: 'Café moulu 250g', price: 6.900 },
+      { id: 'farine', sku: 'SKU-410', name: 'Farine 1kg', price: 1.250 },
+      { id: 'beurre', sku: 'SKU-125', name: 'Beurre Délice 200g', price: 6.500 }
+    ];
+
+    const cart = { yaourt: 2, eau: 6, pain: 1, huile: 1 };
+
+    function renderSpeed() {
+      document.getElementById('speed-list').innerHTML = ITEMS.map(item => `
+        <button type="button" onclick="addItem('${item.id}')" class="p-3 rounded-xl bg-elevated border border-stroke hover:border-cobalt text-left flex items-center justify-between gap-2 cursor-pointer">
+          <div class="min-w-0">
+            <p class="text-xs font-semibold truncate">${item.name}</p>
+            <p class="text-[11px] text-textMuted">${item.sku}</p>
+          </div>
+          <span class="text-xs font-bold text-mint tabular-nums shrink-0">${item.price.toFixed(3)} DT</span>
+        </button>
+      `).join('');
+    }
+
+    function renderCart() {
+      const entries = Object.entries(cart).filter(([, q]) => q > 0);
+      document.getElementById('cart-list').innerHTML = entries.map(([id, qty]) => {
+        const item = ITEMS.find(x => x.id === id);
+        return `
+          <div class="p-3.5 rounded-xl bg-surface border border-stroke flex items-center justify-between gap-4">
+            <div class="min-w-0 flex-1">
+              <p class="font-semibold text-sm">${item.name}</p>
+              <p class="text-xs text-textMuted">${item.sku} · ${item.price.toFixed(3)} DT / u</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="stepItem('${id}', -1)" class="w-10 h-10 rounded-lg bg-elevated border border-stroke font-bold cursor-pointer">-</button>
+              <span class="w-8 text-center font-bold tabular-nums">${qty}</span>
+              <button type="button" onclick="stepItem('${id}', 1)" class="w-10 h-10 rounded-lg bg-elevated border border-stroke font-bold cursor-pointer">+</button>
+            </div>
+            <span class="w-24 text-right font-bold text-mint tabular-nums">${(qty * item.price).toFixed(3)} DT</span>
+          </div>
+        `;
+      }).join('');
+
+      const count = entries.reduce((s, [, q]) => s + q, 0);
+      const total = entries.reduce((s, [id, q]) => s + q * ITEMS.find(x => x.id === id).price, 0);
+      const ht = total / 1.19;
+      document.getElementById('cart-title').textContent = `Panier #106 (${count} articles)`;
+      document.getElementById('tax-line').textContent = `HT ${ht.toFixed(3)} DT · TVA ${(total - ht).toFixed(3)} DT`;
+      document.getElementById('total-line').textContent = `${total.toFixed(3)} DT`;
+      document.getElementById('active-badge-total').textContent = `${total.toFixed(3)} DT`;
+      document.getElementById('pay-btn').textContent = `Encaisser ${total.toFixed(3)} DT`;
+    }
+
+    window.addItem = (id) => { cart[id] = (cart[id] || 0) + 1; renderCart(); };
+    window.stepItem = (id, d) => { cart[id] = Math.max(0, (cart[id] || 0) + d); if (!cart[id]) delete cart[id]; renderCart(); };
+    document.getElementById('clear-btn').addEventListener('click', () => { Object.keys(cart).forEach(k => delete cart[k]); renderCart(); });
+
+    renderSpeed();
+    renderCart();
+  </script>
+</body>
+</html>

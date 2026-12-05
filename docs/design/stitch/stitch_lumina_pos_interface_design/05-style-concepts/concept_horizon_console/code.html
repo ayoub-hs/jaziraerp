@@ -1,0 +1,175 @@
+<!DOCTYPE html><html lang="fr" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Horizon Console — Épicerie Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            abyss: '#0B191E',
+            tealcard: '#11252C',
+            tealelev: '#18333D',
+            border: '#254754',
+            ink: '#F0FDFA',
+            muted: '#99C2C7',
+            mint: '#2DD4BF',
+            mintink: '#042F2E',
+            copper: '#C2410C'
+          },
+          fontFamily: {
+            display: ['Outfit', 'system-ui', 'sans-serif'],
+            mono: ['IBM Plex Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&amp;family=Outfit:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-abyss text-ink font-display antialiased">
+  <div class="h-dvh min-h-[768px] flex flex-col overflow-hidden">
+
+    <!-- Top Horizon: Visual Shelf & Search (55% height) -->
+    <section class="flex-1 min-h-0 flex flex-col p-5 gap-4 overflow-hidden">
+      <header class="h-12 shrink-0 flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <span class="px-3 py-1 rounded-lg bg-mint text-mintink font-extrabold text-sm">ÉPICERIE JAZIRA</span>
+          <span class="font-mono text-xs text-muted">Samir Trabelsi · Crédit 120.000 DT</span>
+        </div>
+
+        <input id="shelf-search" type="search" placeholder="Scanner ou chercher un produit..." class="w-96 h-11 px-4 rounded-xl bg-tealcard border border-border text-sm text-ink placeholder:text-muted focus:border-mint focus:ring-1 focus:ring-mint">
+      </header>
+
+      <!-- Visual Featured Counter + 4-Col Shelf Tiles -->
+      <div class="flex-1 min-h-0 grid grid-cols-12 gap-4 overflow-hidden">
+        <div class="col-span-4 relative rounded-2xl overflow-hidden border border-border">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBIoJtPpDGet9iUg2TmQIM6PzIQRtvpCphCSKBAuLuFWH6JEhGP0q6vxvXdQI2yZe2bdEGn0FlB3LMhhcSkYqUQnfVTp0rJ1V0NW4JqU-eI7V92FBhNdh4cuzUwMoPJycs-P1jYlg1KGVLs-SlkvUEYPrhOybzXJ9nDOjZkbMj1iEeElIkyAOgKocwQ770rkqVLpGTxPqfQ_jPDUBVNNoShx7X-5OCY2mSrEpOPss7eMh9NsnT6xVszBpQBWmXKdA" alt="Comptoir épicerie" class="w-full h-full object-cover">
+          <div class="absolute inset-0 bg-gradient-to-t from-abyss/95 via-abyss/40 to-transparent p-5 flex flex-col justify-end">
+            <span class="font-mono text-xs uppercase text-mint">Rayon Frais &amp; Vrac</span>
+            <h2 class="text-2xl font-extrabold text-white mt-1">Sélection Directe</h2>
+            <p class="text-xs text-muted mt-1">Appuyez sur une tuile pour ajouter au ticket en bas.</p>
+          </div>
+        </div>
+
+        <div id="shelf-grid" class="col-span-8 grid grid-cols-4 gap-3 overflow-y-auto pr-1 content-start"></div>
+      </div>
+    </section>
+
+    <!-- Bottom Horizon: Full-Width Horizontal Checkout Console (45% height, ~360px) -->
+    <footer class="h-[340px] shrink-0 bg-tealcard border-t-2 border-mint/40 p-5 grid grid-cols-12 gap-5 overflow-hidden">
+
+      <!-- Held Tickets Column (3 cols) -->
+      <div class="col-span-3 flex flex-col justify-between border-r border-border pr-4">
+        <div class="flex flex-col gap-2">
+          <span class="font-mono text-[11px] uppercase tracking-wider text-muted font-bold">Tickets en attente</span>
+          <button type="button" class="p-3 rounded-xl bg-tealelev border border-border text-left hover:border-mint cursor-pointer">
+            <div class="flex justify-between text-xs font-bold"><span>#104 · Passager</span><span class="text-mint font-mono">18.400</span></div>
+          </button>
+          <button type="button" class="p-3 rounded-xl bg-tealelev border border-border text-left hover:border-mint cursor-pointer">
+            <div class="flex justify-between text-xs font-bold"><span>#105 · Amira B.</span><span class="text-mint font-mono">42.150</span></div>
+          </button>
+        </div>
+        <button type="button" class="h-11 rounded-xl bg-abyss border border-border text-xs font-semibold hover:border-mint cursor-pointer">Mettre #106 en pause</button>
+      </div>
+
+      <!-- Active Cart Ledger (5 cols) -->
+      <div class="col-span-5 flex flex-col min-h-0">
+        <div class="flex items-center justify-between mb-2">
+          <span id="cart-head" class="font-bold text-sm">Ticket #106 · 10 articles</span>
+          <button type="button" id="clear-btn" class="font-mono text-xs text-muted hover:text-ink cursor-pointer">Vider</button>
+        </div>
+        <div id="horizon-cart" class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2 pr-1"></div>
+      </div>
+
+      <!-- Instant Tender Pad (4 cols) -->
+      <div class="col-span-4 bg-abyss rounded-2xl border border-border p-4 flex flex-col justify-between">
+        <div class="flex items-baseline justify-between">
+          <div>
+            <span class="font-mono text-xs text-muted uppercase">Total TTC</span>
+            <p id="tax-line" class="font-mono text-[11px] text-muted">HT 31.597 · TVA 6.003</p>
+          </div>
+          <span id="total-ttc" class="font-mono text-3xl font-bold text-mint tabular-nums">37.600 DT</span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 font-mono text-xs">
+          <button type="button" class="h-11 rounded-xl bg-tealelev border border-border hover:border-mint cursor-pointer">Exact</button>
+          <button type="button" class="h-11 rounded-xl bg-tealelev border border-border hover:border-mint cursor-pointer">40 DT</button>
+          <button type="button" class="h-11 rounded-xl bg-tealelev border border-border hover:border-mint cursor-pointer">50 DT</button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" class="h-12 rounded-xl bg-tealelev border border-border text-xs font-bold cursor-pointer">Carte TPE</button>
+          <button id="pay-btn" type="button" class="col-span-2 h-12 rounded-xl bg-copper text-white font-bold text-sm hover:opacity-95 cursor-pointer">
+            Encaisser 37.600 DT
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const ITEMS = [
+      { id: 'yaourt', sku: 'SKU-101', name: 'Yaourt Délice 1L', price: 3.200 },
+      { id: 'eau', sku: 'SKU-204', name: 'Eau minérale 1.5L', price: 1.100 },
+      { id: 'pain', sku: 'SKU-012', name: 'Pain complet', price: 0.800 },
+      { id: 'huile', sku: 'SKU-308', name: 'Huile d\'olive 1L', price: 23.800 },
+      { id: 'lait', sku: 'SKU-118', name: 'Lait demi-écrémé 1L', price: 1.350 },
+      { id: 'cafe', sku: 'SKU-402', name: 'Café moulu 250g', price: 6.900 },
+      { id: 'farine', sku: 'SKU-410', name: 'Farine 1kg', price: 1.250 },
+      { id: 'beurre', sku: 'SKU-125', name: 'Beurre Délice 200g', price: 6.500 }
+    ];
+    const cart = { yaourt: 2, eau: 6, pain: 1, huile: 1 };
+
+    function renderShelf() {
+      const q = document.getElementById('shelf-search').value.trim().toLowerCase();
+      document.getElementById('shelf-grid').innerHTML = ITEMS.filter(x => x.name.toLowerCase().includes(q)).map(i => `
+        <button type="button" onclick="add('${i.id}')" class="p-3.5 rounded-xl bg-tealcard border border-border hover:border-mint text-left flex flex-col justify-between min-h-[110px] cursor-pointer">
+          <span class="font-mono text-[11px] text-muted">${i.sku}</span>
+          <span class="font-semibold text-sm my-1">${i.name}</span>
+          <span class="font-mono text-sm font-bold text-mint tabular-nums">${i.price.toFixed(3)} DT</span>
+        </button>
+      `).join('');
+    }
+
+    function renderCart() {
+      const entries = Object.entries(cart).filter(([, q]) => q > 0);
+      document.getElementById('horizon-cart').innerHTML = entries.map(([id, q]) => {
+        const i = ITEMS.find(x => x.id === id);
+        return `
+          <div class="p-2.5 rounded-xl bg-tealelev border border-border flex items-center justify-between gap-3">
+            <span class="font-medium text-sm truncate flex-1">${i.name}</span>
+            <div class="flex items-center gap-1.5 font-mono">
+              <button type="button" onclick="step('${id}', -1)" class="w-8 h-8 rounded bg-abyss border border-border cursor-pointer">-</button>
+              <span class="w-6 text-center text-xs font-bold">${q}</span>
+              <button type="button" onclick="step('${id}', 1)" class="w-8 h-8 rounded bg-abyss border border-border cursor-pointer">+</button>
+            </div>
+            <span class="w-20 text-right font-mono text-xs font-bold text-mint tabular-nums">${(q * i.price).toFixed(3)} DT</span>
+          </div>
+        `;
+      }).join('');
+      const count = entries.reduce((s, [, q]) => s + q, 0);
+      const total = entries.reduce((s, [id, q]) => s + q * ITEMS.find(x => x.id === id).price, 0);
+      const ht = total / 1.19;
+      document.getElementById('cart-head').textContent = `Ticket #106 · ${count} articles`;
+      document.getElementById('tax-line').textContent = `HT ${ht.toFixed(3)} · TVA ${(total - ht).toFixed(3)}`;
+      document.getElementById('total-ttc').textContent = `${total.toFixed(3)} DT`;
+      document.getElementById('pay-btn').textContent = `Encaisser ${total.toFixed(3)} DT`;
+    }
+
+    window.add = (id) => { cart[id] = (cart[id] || 0) + 1; renderCart(); };
+    window.step = (id, d) => { cart[id] = Math.max(0, (cart[id] || 0) + d); if (!cart[id]) delete cart[id]; renderCart(); };
+    document.getElementById('clear-btn').addEventListener('click', () => { Object.keys(cart).forEach(k => delete cart[k]); renderCart(); });
+    document.getElementById('shelf-search').addEventListener('input', renderShelf);
+    renderShelf();
+    renderCart();
+  </script>
+
+
+</body></html>

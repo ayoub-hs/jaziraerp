@@ -1,0 +1,140 @@
+<!DOCTYPE html><html lang="fr" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Dépôt Gros B2B — Épicerie Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: '#090D16',
+            panel: '#131A2A',
+            card: '#1B2438',
+            stroke: '#2C3852',
+            textMain: '#F1F5F9',
+            textDim: '#CBD5E1',
+            cyan: '#0E7490',
+            cyanLight: '#22D3EE',
+            amber: '#F59E0B',
+            amberText: '#1C1917',
+            emerald: '#10B981',
+            emeraldText: '#022C22',
+          },
+          fontFamily: {
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-bg text-textMain font-sans antialiased">
+  <div class="h-dvh min-h-[1024px] max-h-dvh overflow-hidden flex flex-col bg-bg text-textMain" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Wholesale B2B Header -->
+    <header class="h-16 shrink-0 px-6 bg-panel border-b border-stroke flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="px-3 py-1 rounded bg-cyan text-white font-mono font-bold text-sm">GROS-B2B</span>
+        <h1 class="font-extrabold text-base">Dépôt Jazira · Vente en Gros &amp; Demi-Gros</h1>
+      </div>
+      <div class="flex items-center gap-3 font-mono text-xs">
+        <span class="px-3 py-1.5 rounded bg-card border border-stroke text-cyanLight">Client: Épicerie El Baraka · MF 1482910/A</span>
+        <button type="button" class="h-11 px-4 rounded-lg bg-card border border-stroke font-bold">Facture TVA</button>
+      </div>
+    </header>
+
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+      <!-- Left: Multi-Tier Carton / Pallet Catalogue -->
+      <section class="flex-1 min-w-0 p-5 flex flex-col gap-4 overflow-hidden">
+        <div class="flex items-center gap-3">
+          <input type="search" placeholder="Rechercher produit gros, code-barres carton ou palette... (F1)" class="flex-1 h-12 px-4 rounded-xl bg-panel border border-stroke text-sm text-textMain placeholder:text-textDim focus:border-cyanLight focus:ring-1 focus:ring-cyanLight">
+          <span class="px-4 h-12 rounded-xl bg-card border border-cyanLight/40 flex items-center font-mono text-xs text-cyanLight">Palier actif: Carton / Palette</span>
+        </div>
+
+        <div class="flex-1 min-h-0 grid grid-cols-2 gap-4 overflow-y-auto">
+          <div class="p-4 rounded-xl bg-panel border border-cyanLight/50 flex flex-col justify-between gap-3">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-base">Huile d&#39;olive 1L</span>
+              <span class="font-mono text-xs text-textDim">Stock: 180 u</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 font-mono text-xs">
+              <button type="button" class="p-2.5 rounded-lg bg-card border border-stroke text-left cursor-pointer"><p class="text-textDim">Unité</p><p class="font-bold text-emerald mt-0.5 tabular-nums">23.800 DT</p></button>
+              <button type="button" class="p-2.5 rounded-lg bg-card border border-cyanLight text-left cursor-pointer"><p class="text-cyanLight">Carton ×12</p><p class="font-bold text-emerald mt-0.5 tabular-nums">264.000 DT</p></button>
+              <button type="button" class="p-2.5 rounded-lg bg-card border border-stroke text-left cursor-pointer"><p class="text-textDim">Palette ×60</p><p class="font-bold text-emerald mt-0.5 tabular-nums">1 260.000 DT</p></button>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-panel border border-cyanLight/50 flex flex-col justify-between gap-3">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-base">Eau minérale 1.5L</span>
+              <span class="font-mono text-xs text-textDim">Stock: 420 packs</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 font-mono text-xs">
+              <button type="button" class="p-2.5 rounded-lg bg-card border border-stroke text-left cursor-pointer"><p class="text-textDim">Pack ×6</p><p class="font-bold text-emerald mt-0.5 tabular-nums">5.400 DT</p></button>
+              <button type="button" class="p-2.5 rounded-lg bg-card border border-cyanLight text-left cursor-pointer"><p class="text-cyanLight">Demi-pal ×40</p><p class="font-bold text-emerald mt-0.5 tabular-nums">204.000 DT</p></button>
+              <button type="button" class="p-2.5 rounded-lg bg-card border border-stroke text-left cursor-pointer"><p class="text-textDim">Palette ×80</p><p class="font-bold text-emerald mt-0.5 tabular-nums">392.000 DT</p></button>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-panel border border-stroke flex flex-col justify-between gap-3">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-base">Tomate Sicam 800g</span>
+              <span class="font-mono text-xs text-textDim">Stock: 95 cartons</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 font-mono text-xs">
+              <button type="button" class="p-2.5 rounded-lg bg-card border border-stroke text-left cursor-pointer"><p class="text-textDim">Unité</p><p class="font-bold text-emerald mt-0.5 tabular-nums">4.800 DT</p></button>
+              <button type="button" class="p-2.5 rounded-lg bg-card border border-stroke text-left cursor-pointer"><p class="text-textDim">Carton ×12</p><p class="font-bold text-emerald mt-0.5 tabular-nums">52.800 DT</p></button>
+              <button type="button" class="p-2.5 rounded-lg bg-card border border-stroke text-left cursor-pointer"><p class="text-textDim">Palette ×50</p><p class="font-bold text-emerald mt-0.5 tabular-nums">2 150.000 DT</p></button>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-panel border border-stroke flex flex-col justify-between gap-3">
+            <div class="flex justify-between items-center">
+              <span class="font-bold text-base">Farine 1kg</span>
+              <span class="font-mono text-xs text-textDim">Stock: 140 ballots</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 font-mono text-xs">
+              <button type="button" class="p-2.5 rounded-lg bg-card border border-stroke text-left cursor-pointer"><p class="text-textDim">Paquet 1kg</p><p class="font-bold text-emerald mt-0.5 tabular-nums">1.250 DT</p></button>
+              <button type="button" class="p-2.5 rounded-lg bg-card border border-stroke text-left cursor-pointer"><p class="text-textDim">Ballot ×10</p><p class="font-bold text-emerald mt-0.5 tabular-nums">11.500 DT</p></button>
+              <button type="button" class="p-2.5 rounded-lg bg-card border border-stroke text-left cursor-pointer"><p class="text-textDim">Palette ×500</p><p class="font-bold text-emerald mt-0.5 tabular-nums">550.000 DT</p></button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: B2B Invoice & Credit Ledger -->
+      <aside class="w-[420px] shrink-0 bg-panel border-l border-stroke p-5 flex flex-col justify-between">
+        <div>
+          <h2 class="font-extrabold text-lg pb-3 border-b border-stroke">Facture Gros #FG-2026-089</h2>
+          <div class="mt-4 flex flex-col gap-2.5 font-mono text-sm">
+            <div class="p-3 rounded-lg bg-card border border-stroke flex justify-between items-center">
+              <div><p class="font-sans font-bold">Huile d&#39;olive 1L (Carton ×12)</p><p class="text-xs text-cyanLight">2 cartons × 264.000 DT</p></div>
+              <span class="font-bold text-emerald tabular-nums">528.000 DT</span>
+            </div>
+            <div class="p-3 rounded-lg bg-card border border-stroke flex justify-between items-center">
+              <div><p class="font-sans font-bold">Eau minérale 1.5L (Demi-pal ×40)</p><p class="text-xs text-cyanLight">1 demi-pal × 204.000 DT</p></div>
+              <span class="font-bold text-emerald tabular-nums">204.000 DT</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-stroke flex flex-col gap-3">
+          <div class="flex justify-between font-mono text-xs text-textDim tabular-nums"><span>HT 615.126 DT</span><span>TVA 19% 116.874 DT</span></div>
+          <div class="flex items-baseline justify-between">
+            <span class="font-bold text-base">Total Facture TTC</span>
+            <span class="font-mono font-extrabold text-3xl text-emerald tabular-nums">732.000 DT</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" class="h-12 rounded-xl bg-amber text-amberText text-xs font-extrabold cursor-pointer">Traite / Crédit 30j</button>
+            <button type="button" class="h-12 rounded-xl bg-emerald text-emeraldText text-sm font-extrabold cursor-pointer">Valider Facture</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+
+</body></html>

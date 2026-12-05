@@ -1,0 +1,227 @@
+<!DOCTYPE html><html lang="fr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Dépôt Gros B2B — POS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ledger: '#F1F5F9',
+            surface: '#FFFFFF',
+            navy: '#0F172A',
+            'navy-soft': '#1E293B',
+            ink: '#0F172A',
+            'ink-muted': '#475569',
+            sky: '#0369A1',
+            'sky-soft': '#E0F2FE',
+            emerald: '#047857',
+            'emerald-soft': '#D1FAE5',
+            border: '#CBD5E1'
+          },
+          fontFamily: {
+            display: ['Syne', 'system-ui', 'sans-serif'],
+            sans: ['Public Sans', 'system-ui', 'sans-serif'],
+            mono: ['IBM Plex Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&amp;family=Public+Sans:wght@400;500;600;700&amp;family=Syne:wght@700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      vertical-align: middle;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="bg-ledger text-ink font-sans antialiased">
+  <div class="h-dvh min-h-[768px] flex flex-col overflow-hidden">
+
+    <!-- B2B Wholesale Header with Matricule Fiscal -->
+    <header class="h-16 shrink-0 px-6 bg-navy text-white flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-10 rounded-lg bg-sky text-white font-display font-extrabold text-lg flex items-center justify-center shrink-0">DG</div>
+        <div>
+          <h1 class="font-display text-lg font-bold tracking-wide">DÉPÔT CENTRAL GROS &amp; DEMI-GROS</h1>
+          <p class="font-mono text-xs text-slate-300">Quai Chargement #02 · Facturation B2B</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="px-3.5 py-1.5 rounded-lg bg-navy-soft border border-slate-700 flex items-center gap-3">
+          <span class="material-symbols-outlined text-[18px] text-[#38BDF8]">domain</span>
+          <div class="text-xs">
+            <span class="font-semibold text-white">Client: Superette El Amen SARL</span>
+            <span class="ml-2 font-mono text-slate-300">MF: 1482910/A/M/000</span>
+          </div>
+        </div>
+        <span class="px-3 py-1.5 rounded-lg bg-emerald/20 border border-emerald/40 font-mono text-xs font-semibold text-[#6EE7B7]">Crédit OK · 30j</span>
+      </div>
+    </header>
+
+    <!-- Main Split: 2-Column Tiered Pricing Matrix + 420px B2B Invoice Panel -->
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+
+      <!-- Left: Dispatch Banner + 2-Col Tiered Wholesale Cards -->
+      <section class="flex-1 min-w-0 min-h-0 flex flex-col p-5 gap-4 overflow-hidden">
+        <div class="shrink-0 grid grid-cols-12 gap-4 items-stretch">
+          <div class="col-span-5 relative rounded-xl overflow-hidden border border-border h-24">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrClSNGW750t2NvYt8GamVcYLhKwo-J6BpyUiH4LaXNSMn__sKWtWtujJiurXm8NvsC6APx13rcXfxj93hhy248Wf8rbiqU1R0_xNY_ZRH52b5AB6jLNkuTkIibIrflu49ZnFjbiqJtiKVK_oy3MYKarzQKeoM0L8hGLl5ABgUr7Mi2Vte-nroiPJViDc91uS5Z57SKuvRXPEmgte6ZOW8n4GNBFIgISGJ51n5xHwV90AgLHJKByNAaNnovX-o3cRxuB" alt="Entrepôt palettes gros" class="w-full h-full object-cover">
+            <div class="absolute inset-0 bg-gradient-to-r from-navy/90 via-navy/50 to-transparent flex flex-col justify-center px-4">
+              <span class="font-mono text-[11px] text-[#7DD3FC] uppercase">Tarification par palier</span>
+              <span class="font-display text-base font-bold text-white">Unité · Carton · Palette</span>
+            </div>
+          </div>
+
+          <div class="col-span-7 bg-surface rounded-xl border border-border p-3 flex items-center gap-3">
+            <label class="flex-1 flex items-center gap-2 h-11 px-3 rounded-lg bg-ledger border border-border focus-within:border-sky">
+              <span class="material-symbols-outlined text-[20px] text-ink-muted">search</span>
+              <input id="ws-search" type="search" placeholder="Réf palette, code article ou marque..." class="w-full bg-transparent border-0 p-0 text-sm text-ink placeholder:text-ink-muted focus:ring-0">
+            </label>
+            <button type="button" class="h-11 px-4 rounded-lg bg-sky-soft text-sky font-semibold text-xs whitespace-nowrap cursor-pointer">Tarif Grossiste (-8%)</button>
+          </div>
+        </div>
+
+        <!-- 2-Column 3-Tier Cards -->
+        <div class="flex-1 min-h-0 overflow-y-auto pr-1">
+          <div id="wholesale-grid" class="grid grid-cols-2 gap-3.5"></div>
+        </div>
+      </section>
+
+      <!-- Right: B2B Proforma & Facture Panel (420px) -->
+      <aside class="w-[420px] shrink-0 bg-surface border-l border-border flex flex-col min-h-0">
+        <div class="p-4 border-b border-border flex items-center justify-between bg-ledger/60">
+          <div>
+            <span class="font-mono text-xs text-sky uppercase font-semibold">Facture Proforma</span>
+            <h2 class="font-display text-lg font-bold text-ink">FAC-2026-0891</h2>
+          </div>
+          <span class="font-mono text-xs px-2.5 py-1 rounded bg-navy text-white">TVA 19% + Timbre</span>
+        </div>
+
+        <div id="invoice-lines" class="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-2.5"></div>
+
+        <!-- Tax Breakdown & Settlement -->
+        <div class="shrink-0 p-4 border-t border-border bg-ledger/50 flex flex-col gap-2.5">
+          <div class="flex justify-between text-xs text-ink-muted">
+            <span>Total Hors Taxes (HT)</span>
+            <span id="sum-ht" class="font-mono font-semibold text-ink tabular-nums">0.000 DT</span>
+          </div>
+          <div class="flex justify-between text-xs text-ink-muted">
+            <span>TVA (19%) + Timbre Fiscal (1.000 DT)</span>
+            <span id="sum-tva" class="font-mono font-semibold text-ink tabular-nums">0.000 DT</span>
+          </div>
+          <div class="flex items-baseline justify-between pt-2 border-t border-border">
+            <span class="font-display text-sm font-bold uppercase text-ink">Net à Payer TTC</span>
+            <span id="sum-ttc" class="font-mono text-2xl font-bold text-emerald tabular-nums">0.000 DT</span>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 pt-1">
+            <button type="button" class="h-12 rounded-xl bg-surface border border-border text-xs font-bold text-ink hover:border-sky cursor-pointer">Traite 30j</button>
+            <button type="button" class="h-12 rounded-xl bg-surface border border-border text-xs font-bold text-ink hover:border-sky cursor-pointer">Virement</button>
+            <button type="button" class="h-12 rounded-xl bg-emerald text-white text-xs font-bold hover:opacity-95 cursor-pointer">Valider Facture</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const WHOLESALE = [
+      { id: 'huile', name: 'Huile Végétale Cristal 1L', bay: 'Allée A1', unit: 4.800, carton: 54.000, palette: 2580.000 },
+      { id: 'sucre', name: 'Sucre Cristal Blanc', bay: 'Allée B4', unit: 1.450, carton: 28.000, palette: 1320.000 },
+      { id: 'tomate', name: 'Concentré Tomate Sicam 800g', bay: 'Allée A3', unit: 4.600, carton: 105.600, palette: 3120.000 },
+      { id: 'eau', name: 'Eau Minérale Safia 1.5L', bay: 'Quai C2', unit: 0.950, carton: 5.400, palette: 445.000 },
+      { id: 'farine', name: 'Farine Pâtissière Supérieure', bay: 'Allée B1', unit: 1.200, carton: 27.500, palette: 1080.000 },
+      { id: 'lessive', name: 'Lessive Industrielle Omo', bay: 'Allée D2', unit: 8.200, carton: 94.000, palette: 2200.000 }
+    ];
+
+    const invoice = [
+      { id: 'huile', name: 'Huile Végétale Cristal 1L', tier: 'Carton (×12)', price: 54.000, qty: 10 },
+      { id: 'eau', name: 'Eau Minérale Safia 1.5L', tier: 'Palette (×84)', price: 445.000, qty: 1 },
+      { id: 'tomate', name: 'Concentré Tomate Sicam 800g', tier: 'Carton (×24)', price: 105.600, qty: 4 }
+    ];
+
+    function renderGrid() {
+      const q = document.getElementById('ws-search').value.trim().toLowerCase();
+      const items = WHOLESALE.filter(x => x.name.toLowerCase().includes(q));
+      document.getElementById('wholesale-grid').innerHTML = items.map(item => `
+        <div class="p-4 rounded-xl bg-surface border border-border flex flex-col justify-between gap-3">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span class="font-mono text-[11px] font-semibold text-sky uppercase">${item.bay}</span>
+              <h3 class="font-semibold text-base text-ink leading-snug">${item.name}</h3>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="addTier('${item.id}', 'Unité', ${item.unit})" class="p-2.5 rounded-lg bg-ledger border border-border hover:border-sky text-left cursor-pointer">
+              <span class="block text-[10px] uppercase font-bold text-ink-muted">Unité</span>
+              <span class="font-mono text-xs font-bold text-ink tabular-nums">${item.unit.toFixed(3)}</span>
+            </button>
+            <button type="button" onclick="addTier('${item.id}', 'Carton', ${item.carton})" class="p-2.5 rounded-lg bg-sky-soft/60 border border-sky/30 hover:border-sky text-left cursor-pointer">
+              <span class="block text-[10px] uppercase font-bold text-sky">Carton</span>
+              <span class="font-mono text-xs font-bold text-ink tabular-nums">${item.carton.toFixed(3)}</span>
+            </button>
+            <button type="button" onclick="addTier('${item.id}', 'Palette', ${item.palette})" class="p-2.5 rounded-lg bg-emerald-soft/60 border border-emerald/30 hover:border-emerald text-left cursor-pointer">
+              <span class="block text-[10px] uppercase font-bold text-emerald">Palette</span>
+              <span class="font-mono text-xs font-bold text-ink tabular-nums">${item.palette.toFixed(3)}</span>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderInvoice() {
+      document.getElementById('invoice-lines').innerHTML = invoice.map((row, idx) => `
+        <div class="p-3 rounded-xl bg-ledger border border-border flex items-center justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <p class="font-semibold text-sm text-ink truncate">${row.name}</p>
+            <p class="font-mono text-xs text-sky">${row.tier} · ${row.price.toFixed(3)} DT</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="stepInv(${idx}, -1)" class="w-9 h-9 rounded-lg bg-surface border border-border text-ink cursor-pointer">-</button>
+            <span class="font-mono text-xs font-bold w-6 text-center">${row.qty}</span>
+            <button type="button" onclick="stepInv(${idx}, 1)" class="w-9 h-9 rounded-lg bg-surface border border-border text-ink cursor-pointer">+</button>
+            <span class="font-mono text-sm font-bold text-ink min-w-[78px] text-right tabular-nums">${(row.qty * row.price).toFixed(3)}</span>
+          </div>
+        </div>
+      `).join('');
+
+      const ht = invoice.reduce((s, r) => s + r.qty * r.price, 0);
+      const tva = ht * 0.19;
+      const timbre = invoice.length ? 1.000 : 0;
+      const ttc = ht + tva + timbre;
+      document.getElementById('sum-ht').textContent = `${ht.toFixed(3)} DT`;
+      document.getElementById('sum-tva').textContent = `${(tva + timbre).toFixed(3)} DT`;
+      document.getElementById('sum-ttc').textContent = `${ttc.toFixed(3)} DT`;
+    }
+
+    window.addTier = (id, tier, price) => {
+      const item = WHOLESALE.find(x => x.id === id);
+      const existing = invoice.find(x => x.id === id && x.tier === tier);
+      if (existing) existing.qty += 1;
+      else invoice.push({ id, name: item.name, tier, price, qty: 1 });
+      renderInvoice();
+    };
+
+    window.stepInv = (idx, dir) => {
+      invoice[idx].qty += dir;
+      if (invoice[idx].qty <= 0) invoice.splice(idx, 1);
+      renderInvoice();
+    };
+
+    document.getElementById('ws-search').addEventListener('input', renderGrid);
+    renderGrid();
+    renderInvoice();
+  </script>
+
+
+</body></html>

@@ -1,0 +1,170 @@
+<!DOCTYPE html><html lang="fr" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lumina Caisse — Gros &amp; Demi-Gros</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#4EDEA3',
+        'on-primary': '#003824',
+        'primary-container': '#10B981',
+        'on-primary-container': '#003824',
+        'secondary': '#C0C1FF',
+        'on-secondary': '#1B1B4B',
+        'tertiary': '#FFB95F',
+        'on-tertiary': '#3E2400',
+        'surface': '#0B1326',
+        'surface-container-lowest': '#060E20',
+        'surface-container-low': '#131B2E',
+        'surface-container': '#171F33',
+        'surface-container-high': '#222A3D',
+        'surface-container-highest': '#2D3449',
+        'on-surface': '#DAE2FD',
+        'on-surface-variant': '#BBCABF',
+        'outline': '#86948A',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'success': '#4EDEA3',
+        'warning': '#FFB95F',
+        'info': '#93C5FD',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'pill': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'overline': ['"Inter"', 'sans-serif'],
+        'numeric': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['20px', { lineHeight: '26px', fontWeight: '700' }],
+        'headline-md': ['16px', { lineHeight: '22px', fontWeight: '700' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'overline': ['10px', { lineHeight: '14px', letterSpacing: '0.08em', fontWeight: '700' }],
+        'numeric-lg': ['32px', { lineHeight: '36px', fontWeight: '800' }],
+        'numeric-md': ['16px', { lineHeight: '20px', fontWeight: '700' }],
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="h-dvh max-h-dvh min-h-0 overflow-hidden flex flex-col bg-surface text-on-surface">
+    <header class="h-[64px] shrink-0 px-lg bg-surface-container-low border-b border-surface-container-highest/70 flex items-center justify-between gap-sm">
+      <div class="flex items-center gap-md">
+        <div class="w-11 h-11 rounded-md bg-primary-container text-on-primary-container font-headline text-headline-lg flex items-center justify-center">G</div>
+        <h1 class="font-headline text-headline-lg text-on-surface">Dépôt Jazira · Tarif Gros</h1>
+      </div>
+      <div class="flex items-center gap-sm">
+        <span class="inline-flex items-center min-h-[44px] px-md rounded-md bg-surface-container border border-secondary/40 text-secondary text-body-sm">Client: Épicerie El Baraka · MF 1482910/A</span>
+        <button type="button" class="h-11 px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-body-sm">Facture TVA</button>
+      </div>
+    </header>
+
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+      <section class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+        <div class="shrink-0 p-lg pb-md flex items-center gap-sm">
+          <label class="flex-1 flex items-center gap-sm h-11 px-md rounded-md bg-surface-container-lowest border border-surface-container-highest/60">
+            <span class="material-symbols-outlined text-[20px] text-on-surface-variant">search</span>
+            <input type="search" placeholder="Rechercher produit gros, carton ou palette... (F1)" class="w-full bg-transparent border-0 p-0 text-body-md text-on-surface placeholder:text-on-surface-variant focus:ring-0">
+          </label>
+          <span class="inline-flex items-center min-h-[44px] px-md rounded-md bg-surface-container border border-primary/40 text-primary text-label-sm">Palier actif: Carton / Palette</span>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto px-lg pb-lg">
+          <div class="grid grid-cols-2 gap-md">
+            <div class="p-md rounded-md bg-surface-container border border-primary/50 flex flex-col justify-between gap-md">
+              <div class="flex justify-between items-center"><h3 class="font-headline text-headline-md">Huile d&#39;olive 1L</h3><span class="font-overline text-overline text-on-surface-variant">STOCK: 180 U</span></div>
+              <div class="grid grid-cols-3 gap-sm">
+                <button type="button" class="p-sm rounded-md bg-surface-container-low border border-surface-container-highest/70 text-left"><p class="text-body-sm text-on-surface-variant">Unité</p><p class="font-numeric text-numeric-md text-primary tabular-nums">23.800 DT</p></button>
+                <button type="button" class="p-sm rounded-md bg-surface-container-low border border-primary text-left"><p class="text-body-sm text-secondary">Carton ×12</p><p class="font-numeric text-numeric-md text-primary tabular-nums">264.000 DT</p></button>
+                <button type="button" class="p-sm rounded-md bg-surface-container-low border border-surface-container-highest/70 text-left"><p class="text-body-sm text-on-surface-variant">Palette ×60</p><p class="font-numeric text-numeric-md text-primary tabular-nums">1 260.000 DT</p></button>
+              </div>
+            </div>
+
+            <div class="p-md rounded-md bg-surface-container border border-primary/50 flex flex-col justify-between gap-md">
+              <div class="flex justify-between items-center"><h3 class="font-headline text-headline-md">Eau minérale 1.5L</h3><span class="font-overline text-overline text-on-surface-variant">STOCK: 420 PACKS</span></div>
+              <div class="grid grid-cols-3 gap-sm">
+                <button type="button" class="p-sm rounded-md bg-surface-container-low border border-surface-container-highest/70 text-left"><p class="text-body-sm text-on-surface-variant">Pack ×6</p><p class="font-numeric text-numeric-md text-primary tabular-nums">5.400 DT</p></button>
+                <button type="button" class="p-sm rounded-md bg-surface-container-low border border-primary text-left"><p class="text-body-sm text-secondary">Demi-pal ×40</p><p class="font-numeric text-numeric-md text-primary tabular-nums">204.000 DT</p></button>
+                <button type="button" class="p-sm rounded-md bg-surface-container-low border border-surface-container-highest/70 text-left"><p class="text-body-sm text-on-surface-variant">Palette ×80</p><p class="font-numeric text-numeric-md text-primary tabular-nums">392.000 DT</p></button>
+              </div>
+            </div>
+
+            <div class="p-md rounded-md bg-surface-container border border-surface-container-highest/70 flex flex-col justify-between gap-md">
+              <div class="flex justify-between items-center"><h3 class="font-headline text-headline-md">Tomate Sicam 800g</h3><span class="font-overline text-overline text-on-surface-variant">STOCK: 95 CARTONS</span></div>
+              <div class="grid grid-cols-3 gap-sm">
+                <button type="button" class="p-sm rounded-md bg-surface-container-low border border-surface-container-highest/70 text-left"><p class="text-body-sm text-on-surface-variant">Unité</p><p class="font-numeric text-numeric-md text-primary tabular-nums">4.800 DT</p></button>
+                <button type="button" class="p-sm rounded-md bg-surface-container-low border border-surface-container-highest/70 text-left"><p class="text-body-sm text-on-surface-variant">Carton ×12</p><p class="font-numeric text-numeric-md text-primary tabular-nums">52.800 DT</p></button>
+                <button type="button" class="p-sm rounded-md bg-surface-container-low border border-surface-container-highest/70 text-left"><p class="text-body-sm text-on-surface-variant">Palette ×50</p><p class="font-numeric text-numeric-md text-primary tabular-nums">2 150.000 DT</p></button>
+              </div>
+            </div>
+
+            <div class="p-md rounded-md bg-surface-container border border-surface-container-highest/70 flex flex-col justify-between gap-md">
+              <div class="flex justify-between items-center"><h3 class="font-headline text-headline-md">Farine 1kg</h3><span class="font-overline text-overline text-on-surface-variant">STOCK: 140 BALLOTS</span></div>
+              <div class="grid grid-cols-3 gap-sm">
+                <button type="button" class="p-sm rounded-md bg-surface-container-low border border-surface-container-highest/70 text-left"><p class="text-body-sm text-on-surface-variant">Paquet 1kg</p><p class="font-numeric text-numeric-md text-primary tabular-nums">1.250 DT</p></button>
+                <button type="button" class="p-sm rounded-md bg-surface-container-low border border-surface-container-highest/70 text-left"><p class="text-body-sm text-on-surface-variant">Ballot ×10</p><p class="font-numeric text-numeric-md text-primary tabular-nums">11.500 DT</p></button>
+                <button type="button" class="p-sm rounded-md bg-surface-container-low border border-surface-container-highest/70 text-left"><p class="text-body-sm text-on-surface-variant">Palette ×500</p><p class="font-numeric text-numeric-md text-primary tabular-nums">550.000 DT</p></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="w-[380px] shrink-0 min-h-0 bg-surface-container-low border-l border-surface-container-highest/70 flex flex-col">
+        <div class="p-md border-b border-surface-container-highest/70">
+          <h2 class="font-headline text-headline-md text-on-surface">Facture Gros #FG-089</h2>
+          <p class="text-body-sm text-secondary mt-xs">Épicerie El Baraka · Plafond 5 000.000 DT</p>
+        </div>
+        <div class="flex-1 min-h-0 overflow-y-auto p-md flex flex-col gap-xs">
+          <div class="p-sm rounded-md bg-surface-container border border-surface-container-highest/70 flex justify-between items-center">
+            <div><p class="text-body-md">Huile d&#39;olive 1L (Carton ×12)</p><p class="text-body-sm text-secondary">2 cartons × 264.000 DT</p></div>
+            <span class="font-numeric text-numeric-md text-primary tabular-nums">528.000 DT</span>
+          </div>
+          <div class="p-sm rounded-md bg-surface-container border border-surface-container-highest/70 flex justify-between items-center">
+            <div><p class="text-body-md">Eau minérale 1.5L (Demi-pal ×40)</p><p class="text-body-sm text-secondary">1 demi-pal × 204.000 DT</p></div>
+            <span class="font-numeric text-numeric-md text-primary tabular-nums">204.000 DT</span>
+          </div>
+        </div>
+        <div class="p-md border-t border-surface-container-highest/70 flex flex-col gap-sm">
+          <div class="flex justify-between text-body-sm text-on-surface-variant tabular-nums"><span>HT 615.126 DT</span><span>TVA 19% 116.874 DT</span></div>
+          <div class="flex items-baseline justify-between"><span class="font-headline text-headline-md">Total Facture TTC</span><span class="font-numeric text-numeric-lg text-primary tabular-nums">732.000 DT</span></div>
+          <div class="grid grid-cols-2 gap-sm">
+            <button type="button" class="h-[52px] rounded-md bg-surface-container border border-surface-container-highest/70 text-warning font-label text-label-sm">Traite / Crédit 30j</button>
+            <button type="button" class="h-[52px] rounded-md bg-primary-container text-on-primary-container font-headline text-headline-md">Valider Facture</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+
+</body></html>

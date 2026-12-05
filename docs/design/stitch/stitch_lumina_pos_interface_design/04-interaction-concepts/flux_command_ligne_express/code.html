@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Flux Command — Ligne express</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            bg: '#0F1115',
+            surface: '#161A22',
+            elevated: '#1E2430',
+            stroke: '#2D3545',
+            textPrimary: '#F1F5F9',
+            textMuted: '#94A3B8',
+            cobalt: '#2563EB',
+            cobaltLight: '#60A5FA',
+            cobaltSoft: '#1E3A8A',
+            mint: '#10B981',
+            mintText: '#022C22',
+            amber: '#F59E0B',
+          },
+          fontFamily: {
+            headline: ['"Plus Jakarta Sans"', 'sans-serif'],
+            sans: ['"Inter"', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-bg text-textPrimary font-sans antialiased">
+  <div class="h-dvh min-h-[768px] max-h-dvh overflow-hidden flex flex-col bg-bg text-textPrimary">
+
+    <!-- Top Command Bar -->
+    <header class="h-16 shrink-0 px-5 bg-surface border-b border-stroke flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 shrink-0">
+        <span class="w-9 h-9 rounded-lg bg-cobalt text-white font-headline font-bold flex items-center justify-center">ÉJ</span>
+        <span class="font-headline font-bold text-base">Épicerie Jazira</span>
+        <span class="px-2.5 py-1 rounded-full bg-elevated border border-stroke text-xs text-mint">Caisse ouverte</span>
+      </div>
+
+      <div class="flex-1 max-w-xl">
+        <input type="search" placeholder="Scanner code-barres ou saisir SKU / quantité... (F1)" class="w-full h-11 px-4 rounded-xl bg-bg border border-stroke text-sm text-textPrimary placeholder:text-textMuted focus:border-cobalt focus:ring-1 focus:ring-cobalt" />
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="text-xs text-textMuted">Samir · Hors-ligne prêt</span>
+        <button type="button" class="h-11 px-3 rounded-xl bg-elevated border border-stroke text-xs font-semibold text-textPrimary cursor-pointer">Services</button>
+        <button type="button" class="h-11 px-3 rounded-xl bg-elevated border border-stroke text-xs font-semibold text-textPrimary cursor-pointer">Back-office</button>
+      </div>
+    </header>
+
+    <!-- Context & Held Tickets Bar -->
+    <div class="h-14 shrink-0 px-5 bg-elevated/50 border-b border-stroke flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <span class="px-2.5 py-1 rounded-lg bg-cobaltSoft text-textPrimary text-xs font-bold">Client: Samir Trabelsi</span>
+        <span class="text-xs text-textMuted tabular-nums">Portefeuille: 45.000 DT · Crédit: <strong class="text-cobaltLight">120.000 DT</strong></span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-textMuted">En attente :</span>
+        <button type="button" class="h-9 px-3 rounded-lg bg-surface border border-stroke text-xs font-semibold hover:border-cobalt cursor-pointer">#104 Passager · <span class="text-mint tabular-nums">18.400 DT</span></button>
+        <button type="button" class="h-9 px-3 rounded-lg bg-surface border border-stroke text-xs font-semibold hover:border-cobalt cursor-pointer">#105 Amira B. · <span class="text-mint tabular-nums">42.150 DT</span></button>
+        <button type="button" class="h-9 px-3 rounded-lg bg-elevated border border-stroke text-xs font-semibold text-textPrimary hover:border-cobalt cursor-pointer">+ Mettre en attente</button>
+      </div>
+    </div>
+
+    <!-- Center: Full-Width Tabular Cart Ledger -->
+    <main class="flex-1 min-h-0 flex flex-col p-5 gap-3 overflow-hidden">
+      <div class="shrink-0 flex items-center justify-between">
+        <h2 id="ledger-title" class="font-headline font-bold text-lg">Ticket express en cours (10 articles)</h2>
+        <button type="button" id="clear-btn" class="h-9 px-3 rounded-lg bg-elevated border border-stroke text-xs text-textMuted hover:text-textPrimary cursor-pointer">Vider le ticket</button>
+      </div>
+
+      <div class="flex-1 min-h-0 overflow-y-auto rounded-2xl border border-stroke bg-surface">
+        <table class="w-full text-left border-collapse">
+          <thead class="sticky top-0 bg-elevated border-b border-stroke text-[11px] uppercase tracking-wider text-textMuted">
+            <tr>
+              <th class="py-3 px-4">SKU</th>
+              <th class="py-3 px-4">Article</th>
+              <th class="py-3 px-4 text-right">Prix U.</th>
+              <th class="py-3 px-4 text-center">Quantité</th>
+              <th class="py-3 px-4 text-right">Total ligne</th>
+            </tr>
+          </thead>
+          <tbody id="ledger-body" class="divide-y divide-stroke text-sm"></tbody>
+        </table>
+      </div>
+    </main>
+
+    <!-- Bottom Dual-Zone Dock: Horizontal Quick-Add Strip + Inline Tender -->
+    <footer class="shrink-0 px-5 py-4 bg-surface border-t border-stroke flex items-stretch gap-5">
+      <!-- Quick-Add Strip -->
+      <div class="flex-1 min-w-0 flex flex-col gap-2">
+        <span class="text-[11px] uppercase tracking-wider text-textMuted font-bold">Ajout rapide (sans code-barres)</span>
+        <div id="quick-strip" class="grid grid-cols-4 gap-2"></div>
+      </div>
+
+      <!-- Right Tender Box -->
+      <div class="w-[460px] shrink-0 p-3.5 rounded-2xl bg-elevated border border-stroke flex flex-col justify-between gap-2.5">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-1.5">
+            <button type="button" class="h-10 px-3 rounded-lg bg-cobalt text-white text-xs font-bold cursor-pointer">Espèces</button>
+            <button type="button" class="h-10 px-3 rounded-lg bg-surface border border-stroke text-xs font-semibold text-textMuted cursor-pointer">Carte</button>
+            <button type="button" class="h-10 px-3 rounded-lg bg-surface border border-stroke text-xs font-semibold text-textMuted cursor-pointer">Chèque</button>
+          </div>
+          <div class="text-right tabular-nums">
+            <p id="tax-line" class="text-[11px] text-textMuted">HT 31.597 · TVA 6.003</p>
+            <p id="total-line" class="font-headline font-extrabold text-xl text-mint">37.600 DT</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button type="button" class="h-11 px-3 rounded-xl bg-surface border border-stroke text-xs font-bold cursor-pointer">Exact</button>
+          <button type="button" class="h-11 px-3 rounded-xl bg-surface border border-stroke text-xs font-bold cursor-pointer">40 DT</button>
+          <button type="button" class="h-11 px-3 rounded-xl bg-surface border border-stroke text-xs font-bold cursor-pointer">50 DT</button>
+          <button id="pay-btn" type="button" class="flex-1 h-11 rounded-xl bg-mint text-mintText font-headline font-extrabold text-sm cursor-pointer">
+            Encaisser 37.600 DT
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const ITEMS = [
+      { id: 'yaourt', sku: 'SKU-101', name: 'Yaourt Délice 1L', price: 3.200 },
+      { id: 'eau', sku: 'SKU-204', name: 'Eau minérale 1.5L', price: 1.100 },
+      { id: 'pain', sku: 'SKU-012', name: 'Pain complet', price: 0.800 },
+      { id: 'huile', sku: 'SKU-308', name: 'Huile d\'olive 1L', price: 23.800 },
+      { id: 'lait', sku: 'SKU-118', name: 'Lait demi-écrémé 1L', price: 1.350 },
+      { id: 'cafe', sku: 'SKU-402', name: 'Café moulu 250g', price: 6.900 },
+      { id: 'farine', sku: 'SKU-410', name: 'Farine 1kg', price: 1.250 },
+      { id: 'beurre', sku: 'SKU-125', name: 'Beurre Délice 200g', price: 6.500 }
+    ];
+
+    const cart = { yaourt: 2, eau: 6, pain: 1, huile: 1 };
+
+    function renderQuick() {
+      document.getElementById('quick-strip').innerHTML = ITEMS.map(item => `
+        <button type="button" onclick="addItem('${item.id}')" class="px-3 py-2 rounded-xl bg-elevated border border-stroke hover:border-cobalt text-left flex flex-col justify-between cursor-pointer">
+          <span class="text-xs font-semibold truncate">${item.name}</span>
+          <span class="text-xs font-bold text-mint tabular-nums">${item.price.toFixed(3)} DT</span>
+        </button>
+      `).join('');
+    }
+
+    function renderLedger() {
+      const entries = Object.entries(cart).filter(([, q]) => q > 0);
+      document.getElementById('ledger-body').innerHTML = entries.map(([id, qty]) => {
+        const item = ITEMS.find(x => x.id === id);
+        return `
+          <tr class="hover:bg-elevated/40">
+            <td class="py-3 px-4 text-xs text-textMuted font-semibold">${item.sku}</td>
+            <td class="py-3 px-4 font-semibold">${item.name}</td>
+            <td class="py-3 px-4 text-right text-textMuted tabular-nums">${item.price.toFixed(3)} DT</td>
+            <td class="py-3 px-4">
+              <div class="flex items-center justify-center gap-2">
+                <button type="button" onclick="stepItem('${id}', -1)" class="w-9 h-9 rounded-lg bg-elevated border border-stroke font-bold cursor-pointer">-</button>
+                <span class="w-7 text-center font-bold tabular-nums">${qty}</span>
+                <button type="button" onclick="stepItem('${id}', 1)" class="w-9 h-9 rounded-lg bg-elevated border border-stroke font-bold cursor-pointer">+</button>
+              </div>
+            </td>
+            <td class="py-3 px-4 text-right font-bold text-mint tabular-nums">${(qty * item.price).toFixed(3)} DT</td>
+          </tr>
+        `;
+      }).join('');
+
+      const count = entries.reduce((s, [, q]) => s + q, 0);
+      const total = entries.reduce((s, [id, q]) => s + q * ITEMS.find(x => x.id === id).price, 0);
+      const ht = total / 1.19;
+      document.getElementById('ledger-title').textContent = `Ticket express en cours (${count} articles)`;
+      document.getElementById('tax-line').textContent = `HT ${ht.toFixed(3)} · TVA ${(total - ht).toFixed(3)}`;
+      document.getElementById('total-line').textContent = `${total.toFixed(3)} DT`;
+      document.getElementById('pay-btn').textContent = `Encaisser ${total.toFixed(3)} DT`;
+    }
+
+    window.addItem = (id) => { cart[id] = (cart[id] || 0) + 1; renderLedger(); };
+    window.stepItem = (id, d) => { cart[id] = Math.max(0, (cart[id] || 0) + d); if (!cart[id]) delete cart[id]; renderLedger(); };
+    document.getElementById('clear-btn').addEventListener('click', () => { Object.keys(cart).forEach(k => delete cart[k]); renderLedger(); });
+
+    renderQuick();
+    renderLedger();
+  </script>
+</body>
+</html>

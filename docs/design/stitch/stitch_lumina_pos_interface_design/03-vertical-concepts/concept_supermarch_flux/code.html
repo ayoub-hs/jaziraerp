@@ -1,0 +1,120 @@
+<!DOCTYPE html><html lang="fr" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Supermarché Flux — Épicerie Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: '#0F172A',
+            panel: '#1E293B',
+            tile: '#334155',
+            stroke: '#475569',
+            textMain: '#F8FAFC',
+            textDim: '#CBD5E1',
+            sky: '#0369A1',
+            skyLight: '#38BDF8',
+            emerald: '#10B981',
+            emeraldText: '#022C22',
+          },
+          fontFamily: {
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&amp;family=Inter:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-bg text-textMain font-sans antialiased">
+  <div class="h-dvh min-h-[1024px] max-h-dvh overflow-hidden flex flex-col bg-bg text-textMain" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Checkout Lane Top Bar -->
+    <header class="h-16 shrink-0 px-6 bg-panel border-b border-stroke flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="px-3 py-1 rounded-lg bg-sky text-white font-mono font-bold text-sm">CAISSE 03</span>
+        <h1 class="font-extrabold text-base">Supermarché Jazira · Ligne Rapide</h1>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="px-3 py-1.5 rounded-lg bg-bg border border-emerald/50 text-xs font-semibold text-emerald">Tapis &amp; Douchette actifs</span>
+        <span class="px-3 py-1.5 rounded-lg bg-bg border border-stroke text-xs text-textDim">Carte Fidélité: Samir Trabelsi (420 pts)</span>
+      </div>
+    </header>
+
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+      <!-- Left: Continuous Scan Tape (460px) -->
+      <aside class="w-[460px] shrink-0 bg-panel border-r border-stroke p-5 flex flex-col justify-between">
+        <div class="flex items-center justify-between pb-3 border-b border-stroke">
+          <h2 class="font-bold text-base">Bande Ticket · 10 articles</h2>
+          <button type="button" class="h-10 px-3 rounded-lg bg-tile text-xs font-semibold">Annuler dernier scan</button>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto py-3 flex flex-col gap-2 font-mono text-sm">
+          <div class="p-3 rounded-lg bg-bg border border-stroke flex justify-between"><span>2× Yaourt Délice 1L</span><span class="text-emerald font-bold tabular-nums">6.400 DT</span></div>
+          <div class="p-3 rounded-lg bg-bg border border-stroke flex justify-between"><span>6× Eau minérale 1.5L</span><span class="text-emerald font-bold tabular-nums">6.600 DT</span></div>
+          <div class="p-3 rounded-lg bg-bg border border-stroke flex justify-between"><span>1× Pain complet</span><span class="text-emerald font-bold tabular-nums">0.800 DT</span></div>
+          <div class="p-3 rounded-lg bg-bg border border-sky flex justify-between"><span>1× Huile d&#39;olive 1L (DERNIER)</span><span class="text-emerald font-bold tabular-nums">23.800 DT</span></div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-bg border border-stroke flex items-center justify-between">
+          <div>
+            <p class="text-xs text-textDim">TOTAL TTC À PAYER</p>
+            <p class="text-xs text-skyLight mt-0.5">Remise fidélité dispo: -2.000 DT</p>
+          </div>
+          <span class="font-mono font-extrabold text-3xl text-emerald tabular-nums">37.600 DT</span>
+        </div>
+      </aside>
+
+      <!-- Right: PLU Fruits/Légumes + Cash Drawer Tender Pad -->
+      <section class="flex-1 min-w-0 p-6 flex flex-col justify-between gap-5">
+        <div class="flex items-center gap-3">
+          <input type="search" placeholder="Code PLU (4 chiffres) ou code-barres... (F1)" class="flex-1 h-12 px-4 rounded-xl bg-panel border border-stroke text-sm text-textMain placeholder:text-textDim focus:border-skyLight focus:ring-1 focus:ring-skyLight">
+          <button type="button" class="h-12 px-5 rounded-xl bg-sky text-white text-xs font-bold">Fruits &amp; Légumes</button>
+          <button type="button" class="h-12 px-5 rounded-xl bg-panel border border-stroke text-xs font-bold">Boulangerie</button>
+        </div>
+
+        <div class="grid grid-cols-4 gap-3 flex-1 min-h-0">
+          <button type="button" class="p-4 rounded-xl bg-panel border border-stroke text-left flex flex-col justify-between hover:border-skyLight cursor-pointer">
+            <span class="font-mono text-xs text-skyLight">PLU 4011</span>
+            <span class="font-bold text-sm">Bananes (kg)</span>
+            <span class="font-mono font-bold text-emerald tabular-nums">6.800 DT</span>
+          </button>
+          <button type="button" class="p-4 rounded-xl bg-panel border border-stroke text-left flex flex-col justify-between hover:border-skyLight cursor-pointer">
+            <span class="font-mono text-xs text-skyLight">PLU 4062</span>
+            <span class="font-bold text-sm">Tomates grappe (kg)</span>
+            <span class="font-mono font-bold text-emerald tabular-nums">2.400 DT</span>
+          </button>
+          <button type="button" class="p-4 rounded-xl bg-panel border border-stroke text-left flex flex-col justify-between hover:border-skyLight cursor-pointer">
+            <span class="font-mono text-xs text-skyLight">PLU 4072</span>
+            <span class="font-bold text-sm">Pommes de terre (kg)</span>
+            <span class="font-mono font-bold text-emerald tabular-nums">1.950 DT</span>
+          </button>
+          <button type="button" class="p-4 rounded-xl bg-panel border border-stroke text-left flex flex-col justify-between hover:border-skyLight cursor-pointer">
+            <span class="font-mono text-xs text-skyLight">PLU 4015</span>
+            <span class="font-bold text-sm">Pommes rouges (kg)</span>
+            <span class="font-mono font-bold text-emerald tabular-nums">5.200 DT</span>
+          </button>
+        </div>
+
+        <!-- Bottom Cash Drawer Presets & Instant Pay -->
+        <div class="p-4 rounded-2xl bg-panel border border-stroke flex items-center justify-between gap-4">
+          <div class="flex items-center gap-2">
+            <button type="button" class="h-14 px-5 rounded-xl bg-tile font-mono font-bold text-sm cursor-pointer">Exact</button>
+            <button type="button" class="h-14 px-5 rounded-xl bg-tile font-mono font-bold text-sm cursor-pointer">40 DT</button>
+            <button type="button" class="h-14 px-5 rounded-xl bg-tile font-mono font-bold text-sm cursor-pointer">50 DT</button>
+            <button type="button" class="h-14 px-5 rounded-xl bg-tile font-mono font-bold text-sm cursor-pointer">100 DT</button>
+          </div>
+          <div class="flex items-center gap-3">
+            <button type="button" class="h-14 px-6 rounded-xl bg-sky text-white font-bold text-sm cursor-pointer">Carte TPE</button>
+            <button type="button" class="h-14 px-8 rounded-xl bg-emerald text-emeraldText font-extrabold text-base cursor-pointer">Espèces · Ouvrir tiroir</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>

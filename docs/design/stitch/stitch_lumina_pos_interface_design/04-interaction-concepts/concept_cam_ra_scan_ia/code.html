@@ -1,0 +1,203 @@
+<!DOCTYPE html><html lang="fr" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Caméra &amp; Scan IA — Épicerie Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: '#121113',
+            panel: '#1C1B1E',
+            card: '#262429',
+            stroke: '#3A3740',
+            textMain: '#F4F4F5',
+            textDim: '#A1A1AA',
+            saffron: '#F59E0B',
+            saffronText: '#1C1917',
+            sage: '#34D399',
+            sageText: '#022C22',
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-bg text-textMain font-sans antialiased">
+  <div class="h-dvh min-h-[1024px] max-h-dvh overflow-hidden flex flex-col bg-bg text-textMain" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Header -->
+    <header class="h-16 shrink-0 px-6 bg-panel border-b border-stroke flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="w-10 h-10 rounded-xl bg-saffron text-saffronText font-extrabold flex items-center justify-center">ÉJ</span>
+        <div>
+          <h1 class="font-bold text-base">Épicerie Jazira · Comptoir Vision IA</h1>
+          <p class="text-xs text-textDim">Samir · Caméra comptoir active · Hors-ligne prêt</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="px-3 py-1.5 rounded-lg bg-card border border-sage/50 text-xs font-semibold text-sage">Reconnaissance active</span>
+        <button type="button" class="h-11 px-4 rounded-lg bg-card border border-stroke text-xs font-semibold">En attente (2)</button>
+        <button type="button" class="h-11 px-4 rounded-lg bg-card border border-stroke text-xs font-semibold">Back-office</button>
+      </div>
+    </header>
+
+    <!-- Main: Left Smart Camera Viewport + Detection Queue (flex-1) | Right Cart (420px) -->
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+
+      <!-- Left: Camera & Detection Workspace -->
+      <section class="flex-1 min-w-0 p-5 flex flex-col gap-4 overflow-hidden">
+        <!-- Simulated Live Counter Camera Frame -->
+        <div class="flex-1 min-h-0 rounded-2xl bg-panel border border-stroke p-5 flex flex-col justify-between relative overflow-hidden">
+          <div class="flex items-center justify-between z-10">
+            <span class="px-3 py-1 rounded-full bg-bg border border-stroke font-mono text-xs text-sage">CAM-01 · 60 FPS · BALANCE 1.000 kg</span>
+            <div class="flex items-center gap-2">
+              <button type="button" class="h-11 px-4 rounded-xl bg-card border border-stroke text-xs font-semibold">Peser vrac</button>
+              <button type="button" class="h-11 px-4 rounded-xl bg-saffron text-saffronText text-xs font-bold">Tout ajouter (3)</button>
+            </div>
+          </div>
+
+          <!-- Detection Bounding Boxes -->
+          <div class="grid grid-cols-3 gap-5 my-auto py-4">
+            <div class="p-4 rounded-xl bg-bg/90 border-2 border-sage flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between font-mono text-xs text-sage">
+                <span>99% CONFIANCE</span>
+                <span>×2</span>
+              </div>
+              <div>
+                <p class="font-bold text-lg">Yaourt Délice 1L</p>
+                <p class="text-xs text-textDim">Frais · SKU-101</p>
+              </div>
+              <div class="flex items-center justify-between pt-2 border-t border-stroke">
+                <span class="font-mono font-bold text-sage tabular-nums">3.200 DT</span>
+                <button type="button" class="h-10 px-3 rounded-lg bg-sage text-sageText text-xs font-bold">Confirmé</button>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-bg/90 border-2 border-saffron flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between font-mono text-xs text-saffron">
+                <span>94% CONFIANCE</span>
+                <span>VRAC</span>
+              </div>
+              <div>
+                <p class="font-bold text-lg">Pain complet</p>
+                <p class="text-xs text-textDim">Sans code-barres · SKU-012</p>
+              </div>
+              <div class="flex items-center justify-between pt-2 border-t border-stroke">
+                <span class="font-mono font-bold text-saffron tabular-nums">0.800 DT</span>
+                <button type="button" class="h-10 px-3 rounded-lg bg-saffron text-saffronText text-xs font-bold">+ Ajouter</button>
+              </div>
+            </div>
+
+            <div class="p-4 rounded-xl bg-bg/90 border-2 border-sage flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between font-mono text-xs text-sage">
+                <span>98% CONFIANCE</span>
+                <span>×1</span>
+              </div>
+              <div>
+                <p class="font-bold text-lg">Huile d&#39;olive 1L</p>
+                <p class="text-xs text-textDim">Épicerie · SKU-308</p>
+              </div>
+              <div class="flex items-center justify-between pt-2 border-t border-stroke">
+                <span class="font-mono font-bold text-sage tabular-nums">23.800 DT</span>
+                <button type="button" class="h-10 px-3 rounded-lg bg-sage text-sageText text-xs font-bold">Confirmé</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Manual Search Fallback -->
+          <div class="flex items-center gap-3">
+            <input type="search" placeholder="Recherche manuelle ou saisie vocale... (F1)" class="flex-1 h-12 px-4 rounded-xl bg-bg border border-stroke text-sm text-textMain placeholder:text-textDim focus:border-saffron focus:ring-1 focus:ring-saffron">
+            <button type="button" class="h-12 px-4 rounded-xl bg-card border border-stroke text-saffron flex items-center gap-2 text-xs font-bold">
+              <span class="material-symbols-outlined text-[20px]">mic</span>
+              <span>Dicter</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Bottom Unbarcoded Quick-Tap Strip -->
+        <div class="shrink-0 grid grid-cols-5 gap-3">
+          <button type="button" class="p-3 rounded-xl bg-panel border border-stroke text-left hover:border-saffron cursor-pointer">
+            <p class="text-xs text-textDim">Épicerie</p>
+            <p class="font-bold text-sm truncate">Tomate Sicam 800g</p>
+            <p class="font-mono text-xs text-sage mt-1 tabular-nums">4.800 DT</p>
+          </button>
+          <button type="button" class="p-3 rounded-xl bg-panel border border-stroke text-left hover:border-saffron cursor-pointer">
+            <p class="text-xs text-textDim">Frais</p>
+            <p class="font-bold text-sm truncate">Lait demi-écrémé 1L</p>
+            <p class="font-mono text-xs text-sage mt-1 tabular-nums">1.350 DT</p>
+          </button>
+          <button type="button" class="p-3 rounded-xl bg-panel border border-stroke text-left hover:border-saffron cursor-pointer">
+            <p class="text-xs text-textDim">Épicerie</p>
+            <p class="font-bold text-sm truncate">Café moulu 250g</p>
+            <p class="font-mono text-xs text-sage mt-1 tabular-nums">6.900 DT</p>
+          </button>
+          <button type="button" class="p-3 rounded-xl bg-panel border border-stroke text-left hover:border-saffron cursor-pointer">
+            <p class="text-xs text-textDim">Épicerie</p>
+            <p class="font-bold text-sm truncate">Farine 1kg</p>
+            <p class="font-mono text-xs text-sage mt-1 tabular-nums">1.250 DT</p>
+          </button>
+          <button type="button" class="p-3 rounded-xl bg-panel border border-stroke text-left hover:border-saffron cursor-pointer">
+            <p class="text-xs text-textDim">Hygiène</p>
+            <p class="font-bold text-sm truncate">Savon Jasmin 500ml</p>
+            <p class="font-mono text-xs text-sage mt-1 tabular-nums">4.900 DT</p>
+          </button>
+        </div>
+      </section>
+
+      <!-- Right: Ticket & Instant Payment -->
+      <aside class="w-[410px] shrink-0 bg-panel border-l border-stroke p-5 flex flex-col justify-between gap-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="font-bold text-lg">Ticket #0418 (10)</h2>
+            <p class="text-xs text-saffron">Samir Trabelsi · Crédit 120.000 DT</p>
+          </div>
+          <button type="button" class="h-11 px-3 rounded-xl bg-card border border-stroke text-xs">Vider</button>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2">
+          <div class="p-3 rounded-xl bg-card border border-stroke flex items-center justify-between">
+            <div><p class="font-semibold text-sm">Yaourt Délice 1L</p><p class="text-xs text-textDim">2 × 3.200 DT</p></div>
+            <span class="font-mono font-bold text-sage tabular-nums">6.400 DT</span>
+          </div>
+          <div class="p-3 rounded-xl bg-card border border-stroke flex items-center justify-between">
+            <div><p class="font-semibold text-sm">Eau minérale 1.5L</p><p class="text-xs text-textDim">6 × 1.100 DT</p></div>
+            <span class="font-mono font-bold text-sage tabular-nums">6.600 DT</span>
+          </div>
+          <div class="p-3 rounded-xl bg-card border border-stroke flex items-center justify-between">
+            <div><p class="font-semibold text-sm">Pain complet</p><p class="text-xs text-textDim">1 × 0.800 DT</p></div>
+            <span class="font-mono font-bold text-sage tabular-nums">0.800 DT</span>
+          </div>
+          <div class="p-3 rounded-xl bg-card border border-stroke flex items-center justify-between">
+            <div><p class="font-semibold text-sm">Huile d&#39;olive 1L</p><p class="text-xs text-textDim">1 × 23.800 DT</p></div>
+            <span class="font-mono font-bold text-sage tabular-nums">23.800 DT</span>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-stroke flex flex-col gap-3">
+          <div class="flex justify-between text-xs text-textDim tabular-nums"><span>HT 31.597 DT</span><span>TVA 6.003 DT</span></div>
+          <div class="flex items-baseline justify-between">
+            <span class="font-bold text-base">Total TTC</span>
+            <span class="font-mono font-extrabold text-3xl text-sage tabular-nums">37.600 DT</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" class="h-12 rounded-xl bg-card border border-stroke text-sm font-bold text-saffron">Espèces exact</button>
+            <button type="button" class="h-12 rounded-xl bg-sage text-sageText text-sm font-extrabold">Encaisser</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+
+</body></html>

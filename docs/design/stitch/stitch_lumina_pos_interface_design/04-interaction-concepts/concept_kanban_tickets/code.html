@@ -1,0 +1,147 @@
+<!DOCTYPE html><html lang="fr" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Kanban Tickets — Épicerie Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: '#18181B',
+            col: '#202024',
+            card: '#27272A',
+            stroke: '#3F3F46',
+            textMain: '#FAFAFA',
+            textDim: '#A1A1AA',
+            violet: '#7C3AED',
+            emerald: '#10B981',
+            emeraldText: '#022C22',
+          },
+          fontFamily: {
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&amp;family=Inter:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-bg text-textMain font-sans antialiased">
+  <div class="h-dvh min-h-[1024px] max-h-dvh overflow-hidden flex flex-col bg-bg text-textMain" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Header -->
+    <header class="h-16 shrink-0 px-6 bg-col border-b border-stroke flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="w-9 h-9 rounded-lg bg-violet text-white font-extrabold flex items-center justify-center">ÉJ</span>
+        <h1 class="font-bold text-base">Épicerie Jazira · Multi-Tickets Heure de Pointe</h1>
+        <span class="px-2.5 py-1 rounded-full bg-card border border-emerald/40 text-xs text-emerald">3 files actives</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-textDim mr-2">Samir · Caisse ouverte · Hors-ligne prêt</span>
+        <button type="button" class="h-11 px-4 rounded-xl bg-violet text-white text-xs font-bold">+ Nouveau ticket</button>
+        <button type="button" class="h-11 px-4 rounded-xl bg-card border border-stroke text-xs font-semibold">Back-office</button>
+      </div>
+    </header>
+
+    <!-- 3-Column Live Ticket Kanban -->
+    <main class="flex-1 min-h-0 p-5 grid grid-cols-3 gap-5 overflow-hidden">
+
+      <!-- Column 1: Active Ticket #0418 -->
+      <section class="min-h-0 rounded-2xl bg-col border-2 border-emerald p-4 flex flex-col justify-between gap-3">
+        <div class="flex items-center justify-between pb-3 border-b border-stroke">
+          <div>
+            <span class="text-[11px] font-bold uppercase text-emerald">TICKET ACTIF · #0418</span>
+            <h2 class="font-bold text-base">Samir Trabelsi · Détail</h2>
+          </div>
+          <span class="font-mono font-extrabold text-xl text-emerald tabular-nums">37.600 DT</span>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2">
+          <div class="p-3 rounded-xl bg-card border border-stroke flex justify-between text-sm">
+            <span>2× Yaourt Délice 1L</span><span class="font-mono font-bold text-emerald tabular-nums">6.400 DT</span>
+          </div>
+          <div class="p-3 rounded-xl bg-card border border-stroke flex justify-between text-sm">
+            <span>6× Eau minérale 1.5L</span><span class="font-mono font-bold text-emerald tabular-nums">6.600 DT</span>
+          </div>
+          <div class="p-3 rounded-xl bg-card border border-stroke flex justify-between text-sm">
+            <span>1× Pain complet</span><span class="font-mono font-bold text-emerald tabular-nums">0.800 DT</span>
+          </div>
+          <div class="p-3 rounded-xl bg-card border border-stroke flex justify-between text-sm">
+            <span>1× Huile d&#39;olive 1L</span><span class="font-mono font-bold text-emerald tabular-nums">23.800 DT</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 pt-2 border-t border-stroke">
+          <button type="button" class="h-12 rounded-xl bg-card border border-stroke text-xs font-bold">Mettre en attente</button>
+          <button type="button" class="h-12 rounded-xl bg-emerald text-emeraldText text-sm font-extrabold">Encaisser</button>
+        </div>
+      </section>
+
+      <!-- Column 2: Held Ticket #104 -->
+      <section class="min-h-0 rounded-2xl bg-col border border-stroke p-4 flex flex-col justify-between gap-3">
+        <div class="flex items-center justify-between pb-3 border-b border-stroke">
+          <div>
+            <span class="text-[11px] font-bold uppercase text-textDim">EN ATTENTE · #104</span>
+            <h2 class="font-bold text-base">Client Passager</h2>
+          </div>
+          <span class="font-mono font-bold text-xl text-textMain tabular-nums">18.400 DT</span>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2">
+          <div class="p-3 rounded-xl bg-card border border-stroke flex justify-between text-sm">
+            <span>2× Tomate Sicam 800g</span><span class="font-mono tabular-nums">9.600 DT</span>
+          </div>
+          <div class="p-3 rounded-xl bg-card border border-stroke flex justify-between text-sm">
+            <span>1× Lessive Omo 1kg</span><span class="font-mono tabular-nums">8.400 DT</span>
+          </div>
+          <div class="p-3 rounded-xl bg-card border border-stroke flex justify-between text-sm">
+            <span>1× Pain complet</span><span class="font-mono tabular-nums">0.400 DT</span>
+          </div>
+        </div>
+
+        <button type="button" class="w-full h-12 rounded-xl bg-card border border-violet text-sm font-bold hover:bg-violet hover:text-white cursor-pointer">Reprendre ce ticket</button>
+      </section>
+
+      <!-- Column 3: Held Ticket #105 -->
+      <section class="min-h-0 rounded-2xl bg-col border border-stroke p-4 flex flex-col justify-between gap-3">
+        <div class="flex items-center justify-between pb-3 border-b border-stroke">
+          <div>
+            <span class="text-[11px] font-bold uppercase text-textDim">EN ATTENTE · #105</span>
+            <h2 class="font-bold text-base">Amira Ben Ali</h2>
+          </div>
+          <span class="font-mono font-bold text-xl text-textMain tabular-nums">42.150 DT</span>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2">
+          <div class="p-3 rounded-xl bg-card border border-stroke flex justify-between text-sm">
+            <span>3× Café moulu 250g</span><span class="font-mono tabular-nums">20.700 DT</span>
+          </div>
+          <div class="p-3 rounded-xl bg-card border border-stroke flex justify-between text-sm">
+            <span>2× Beurre Délice 200g</span><span class="font-mono tabular-nums">13.000 DT</span>
+          </div>
+          <div class="p-3 rounded-xl bg-card border border-stroke flex justify-between text-sm">
+            <span>2× Jus d&#39;orange 1L</span><span class="font-mono tabular-nums">8.450 DT</span>
+          </div>
+        </div>
+
+        <button type="button" class="w-full h-12 rounded-xl bg-card border border-violet text-sm font-bold hover:bg-violet hover:text-white cursor-pointer">Reprendre ce ticket</button>
+      </section>
+    </main>
+
+    <!-- Bottom Fast-Scan & Quick-Add Dock -->
+    <footer class="h-20 shrink-0 px-6 bg-col border-t border-stroke flex items-center gap-3">
+      <input type="search" placeholder="Scanner code-barres dans le ticket actif... (F1)" class="w-[380px] h-12 px-4 rounded-xl bg-bg border border-stroke text-sm text-textMain placeholder:text-textDim focus:border-emerald focus:ring-1 focus:ring-emerald">
+      <div class="flex-1 flex items-center gap-2 overflow-hidden">
+        <button type="button" class="h-12 px-4 rounded-xl bg-card border border-stroke text-xs font-semibold whitespace-nowrap">+ Pain 0.800 DT</button>
+        <button type="button" class="h-12 px-4 rounded-xl bg-card border border-stroke text-xs font-semibold whitespace-nowrap">+ Eau 1.5L 1.100 DT</button>
+        <button type="button" class="h-12 px-4 rounded-xl bg-card border border-stroke text-xs font-semibold whitespace-nowrap">+ Lait 1L 1.350 DT</button>
+        <button type="button" class="h-12 px-4 rounded-xl bg-card border border-stroke text-xs font-semibold whitespace-nowrap">+ Farine 1kg 1.250 DT</button>
+        <button type="button" class="h-12 px-4 rounded-xl bg-card border border-stroke text-xs font-semibold whitespace-nowrap">+ Yaourt 3.200 DT</button>
+      </div>
+    </footer>
+  </div>
+
+
+</body></html>

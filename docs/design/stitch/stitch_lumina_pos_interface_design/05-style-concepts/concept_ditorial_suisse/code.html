@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Éditorial Suisse — Épicerie Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: '#F7F5F0',
+            whitecard: '#FFFFFF',
+            ink: '#111111',
+            muted: '#57534E',
+            vermilion: '#C22D14',
+            sage: '#166534',
+            sagesoft: '#DCFCE7',
+            rule: '#D6D3CD'
+          },
+          fontFamily: {
+            serif: ['Instrument Serif', 'Georgia', 'serif'],
+            sans: ['DM Sans', 'system-ui', 'sans-serif'],
+            mono: ['IBM Plex Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-paper text-ink font-sans antialiased">
+  <div class="h-dvh min-h-[768px] flex flex-col overflow-hidden">
+
+    <!-- Editorial Top Masthead -->
+    <header class="h-14 shrink-0 px-8 border-b border-rule flex items-center justify-between bg-whitecard">
+      <div class="flex items-baseline gap-4">
+        <h1 class="font-serif text-3xl tracking-tight">Épicerie Jazira</h1>
+        <span class="font-mono text-xs uppercase tracking-widest text-muted">Caisse 01 · Samir Trabelsi</span>
+      </div>
+      <div class="flex items-center gap-3 font-mono text-xs">
+        <span class="px-3 py-1 rounded-full bg-sagesoft text-sage font-semibold">En ligne · Prêt</span>
+        <button type="button" class="h-10 px-4 rounded-full border border-ink text-ink hover:bg-ink hover:text-whitecard transition-colors cursor-pointer">Attente (2)</button>
+      </div>
+    </header>
+
+    <!-- 50/50 Split: Left Giant Total & Paper Receipt | Right Tactile Bento & Tender -->
+    <main class="flex-1 min-h-0 grid grid-cols-12 overflow-hidden">
+
+      <!-- Left Half: Oversized Serif Total + Perforated Paper Receipt -->
+      <section class="col-span-6 border-r border-rule p-8 flex flex-col justify-between min-h-0 bg-paper">
+        <div class="shrink-0 pb-6 border-b-2 border-ink flex items-end justify-between">
+          <div>
+            <span class="font-mono text-xs uppercase tracking-widest text-muted">Total TTC à régler</span>
+            <p id="total-hero" class="font-serif text-6xl leading-none mt-2 tabular-nums">37.600 <span class="text-3xl text-muted">DT</span></p>
+          </div>
+          <div class="text-right font-mono text-xs text-muted">
+            <p id="tax-line">HT 31.597 DT</p>
+            <p>TVA 19% · 6.003 DT</p>
+          </div>
+        </div>
+
+        <!-- Receipt Lines -->
+        <div id="receipt-lines" class="flex-1 min-h-0 overflow-y-auto py-4 divide-y divide-rule/70"></div>
+
+        <!-- Bottom Receipt Actions -->
+        <div class="shrink-0 pt-4 border-t border-rule flex items-center justify-between font-mono text-xs">
+          <span class="text-muted">Client: Samir Trabelsi · Crédit 120.000 DT</span>
+          <button type="button" id="clear-btn" class="text-vermilion font-bold hover:underline cursor-pointer">Effacer le ticket</button>
+        </div>
+      </section>
+
+      <!-- Right Half: Search + 2x4 Staple Bento + Giant Tender Pills -->
+      <section class="col-span-6 p-8 flex flex-col justify-between gap-5 min-h-0 bg-whitecard">
+        <div class="shrink-0">
+          <input id="search-box" type="search" placeholder="Rechercher ou scanner un article (F1)..." class="w-full h-12 px-4 rounded-none border-0 border-b-2 border-ink bg-paper/60 font-mono text-sm text-ink placeholder:text-muted focus:ring-0 focus:border-vermilion" />
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto">
+          <div id="bento-grid" class="grid grid-cols-2 gap-3"></div>
+        </div>
+
+        <!-- Swiss Tender Strip -->
+        <div class="shrink-0 pt-4 border-t-2 border-ink flex flex-col gap-3">
+          <div class="grid grid-cols-4 gap-2 font-mono text-xs">
+            <button type="button" class="h-11 rounded-full bg-ink text-whitecard font-bold cursor-pointer">Espèces</button>
+            <button type="button" class="h-11 rounded-full border border-rule text-ink hover:border-ink cursor-pointer">Carte</button>
+            <button type="button" class="h-11 rounded-full border border-rule text-ink hover:border-ink cursor-pointer">Chèque</button>
+            <button type="button" class="h-11 rounded-full border border-rule text-ink hover:border-ink cursor-pointer">40 / 50 DT</button>
+          </div>
+          <button id="pay-btn" type="button" class="h-14 rounded-full bg-sage text-whitecard font-sans font-bold text-base tracking-wide hover:opacity-95 cursor-pointer">
+            Encaisser 37.600 DT
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const ITEMS = [
+      { id: 'yaourt', sku: 'SKU-101', name: 'Yaourt Délice 1L', price: 3.200 },
+      { id: 'eau', sku: 'SKU-204', name: 'Eau minérale 1.5L', price: 1.100 },
+      { id: 'pain', sku: 'SKU-012', name: 'Pain complet', price: 0.800 },
+      { id: 'huile', sku: 'SKU-308', name: 'Huile d\'olive 1L', price: 23.800 },
+      { id: 'lait', sku: 'SKU-118', name: 'Lait demi-écrémé 1L', price: 1.350 },
+      { id: 'cafe', sku: 'SKU-402', name: 'Café moulu 250g', price: 6.900 },
+      { id: 'farine', sku: 'SKU-410', name: 'Farine 1kg', price: 1.250 },
+      { id: 'beurre', sku: 'SKU-125', name: 'Beurre Délice 200g', price: 6.500 }
+    ];
+    const cart = { yaourt: 2, eau: 6, pain: 1, huile: 1 };
+
+    function renderGrid() {
+      const q = document.getElementById('search-box').value.trim().toLowerCase();
+      const list = ITEMS.filter(x => x.name.toLowerCase().includes(q));
+      document.getElementById('bento-grid').innerHTML = list.map(item => `
+        <button type="button" onclick="add('${item.id}')" class="p-4 rounded-xl bg-paper border border-rule hover:border-ink text-left flex flex-col justify-between min-h-[100px] cursor-pointer">
+          <span class="font-mono text-[11px] text-muted">${item.sku}</span>
+          <span class="font-semibold text-base text-ink my-1">${item.name}</span>
+          <span class="font-mono text-sm font-bold text-sage tabular-nums">${item.price.toFixed(3)} DT</span>
+        </button>
+      `).join('');
+    }
+
+    function renderReceipt() {
+      const entries = Object.entries(cart).filter(([, q]) => q > 0);
+      document.getElementById('receipt-lines').innerHTML = entries.map(([id, q]) => {
+        const item = ITEMS.find(x => x.id === id);
+        return `
+          <div class="py-3 flex items-center justify-between gap-4">
+            <div class="min-w-0 flex-1">
+              <p class="font-medium text-base">${item.name}</p>
+              <p class="font-mono text-xs text-muted">${item.price.toFixed(3)} DT / u</p>
+            </div>
+            <div class="flex items-center gap-2 font-mono">
+              <button type="button" onclick="step('${id}', -1)" class="w-9 h-9 rounded-full border border-rule hover:border-ink cursor-pointer">-</button>
+              <span class="w-6 text-center font-bold">${q}</span>
+              <button type="button" onclick="step('${id}', 1)" class="w-9 h-9 rounded-full border border-rule hover:border-ink cursor-pointer">+</button>
+            </div>
+            <span class="w-24 text-right font-mono font-bold tabular-nums">${(q * item.price).toFixed(3)} DT</span>
+          </div>
+        `;
+      }).join('');
+
+      const total = entries.reduce((s, [id, q]) => s + q * ITEMS.find(x => x.id === id).price, 0);
+      const ht = total / 1.19;
+      document.getElementById('total-hero').innerHTML = `${total.toFixed(3)} <span class="text-3xl text-muted">DT</span>`;
+      document.getElementById('tax-line').textContent = `HT ${ht.toFixed(3)} DT`;
+      document.getElementById('pay-btn').textContent = `Encaisser ${total.toFixed(3)} DT`;
+    }
+
+    window.add = (id) => { cart[id] = (cart[id] || 0) + 1; renderReceipt(); };
+    window.step = (id, d) => { cart[id] = Math.max(0, (cart[id] || 0) + d); if (!cart[id]) delete cart[id]; renderReceipt(); };
+    document.getElementById('clear-btn').addEventListener('click', () => { Object.keys(cart).forEach(k => delete cart[k]); renderReceipt(); });
+    document.getElementById('search-box').addEventListener('input', renderGrid);
+    renderGrid();
+    renderReceipt();
+  </script>
+</body>
+</html>

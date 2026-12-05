@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Command Palette OS — Épicerie Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            void: '#09090B',
+            zincpanel: '#18181B',
+            zincelev: '#27272A',
+            border: '#3F3F46',
+            ink: '#FAFAFA',
+            muted: '#A1A1AA',
+            lime: '#A3E635',
+            limeink: '#09090B',
+            violet: '#C4B5FD',
+            violetbg: '#2E1065'
+          },
+          fontFamily: {
+            display: ['Space Grotesk', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-void text-ink font-display antialiased">
+  <div class="h-dvh min-h-[768px] flex flex-col overflow-hidden p-5 gap-4">
+
+    <!-- Minimal Status Bar -->
+    <header class="h-12 shrink-0 flex items-center justify-between px-4 rounded-2xl bg-zincpanel border border-border">
+      <div class="flex items-center gap-3">
+        <span class="w-2.5 h-2.5 rounded-full bg-lime"></span>
+        <span class="font-bold text-sm tracking-wide">ÉPICERIE JAZIRA // OS-CAISSE</span>
+        <span class="font-mono text-xs text-muted">Samir Trabelsi (Détail · Crédit 120.000 DT)</span>
+      </div>
+      <div class="flex items-center gap-2 font-mono text-xs">
+        <span class="px-2.5 py-1 rounded-lg bg-violetbg text-violet">F1 Scan</span>
+        <span class="px-2.5 py-1 rounded-lg bg-zincelev text-ink">F4 Attente (2)</span>
+        <span class="px-2.5 py-1 rounded-lg bg-zincelev text-ink">F9 Espèces</span>
+        <span class="px-2.5 py-1 rounded-lg bg-lime text-limeink font-bold">F12 Encaisser</span>
+      </div>
+    </header>
+
+    <!-- Centered Floating Command Palette -->
+    <section class="shrink-0 max-w-4xl w-full mx-auto bg-zincpanel border-2 border-lime/60 rounded-2xl p-3 shadow-2xl flex flex-col gap-3">
+      <div class="flex items-center gap-3 px-2">
+        <span class="font-mono text-lime font-bold text-lg">&gt;</span>
+        <input id="cmd-input" type="text" placeholder="Taper un article, SKU ou commande (/hold, /exact, /50dt)..." class="flex-1 bg-transparent border-0 p-0 font-mono text-base text-ink placeholder:text-muted focus:ring-0" />
+        <span class="font-mono text-xs px-2.5 py-1 rounded bg-zincelev text-muted">ENTRÉE</span>
+      </div>
+      <div class="flex items-center gap-2 flex-wrap px-2 pt-2 border-t border-border">
+        <span class="font-mono text-[11px] text-muted uppercase">Suggestions :</span>
+        <button type="button" onclick="addCmd('yaourt')" class="px-3 py-1.5 rounded-lg bg-zincelev hover:bg-lime hover:text-limeink font-mono text-xs transition-colors cursor-pointer">yaourt · 3.200</button>
+        <button type="button" onclick="addCmd('eau')" class="px-3 py-1.5 rounded-lg bg-zincelev hover:bg-lime hover:text-limeink font-mono text-xs transition-colors cursor-pointer">eau · 1.100</button>
+        <button type="button" onclick="addCmd('pain')" class="px-3 py-1.5 rounded-lg bg-zincelev hover:bg-lime hover:text-limeink font-mono text-xs transition-colors cursor-pointer">pain · 0.800</button>
+        <button type="button" onclick="addCmd('huile')" class="px-3 py-1.5 rounded-lg bg-zincelev hover:bg-lime hover:text-limeink font-mono text-xs transition-colors cursor-pointer">huile · 23.800</button>
+        <button type="button" onclick="addCmd('lait')" class="px-3 py-1.5 rounded-lg bg-zincelev hover:bg-lime hover:text-limeink font-mono text-xs transition-colors cursor-pointer">lait · 1.350</button>
+        <button type="button" onclick="addCmd('cafe')" class="px-3 py-1.5 rounded-lg bg-zincelev hover:bg-lime hover:text-limeink font-mono text-xs transition-colors cursor-pointer">café · 6.900</button>
+      </div>
+    </section>
+
+    <!-- Lower Split: Active Ticket Stream + Instant Settlement Terminal -->
+    <main class="flex-1 min-h-0 grid grid-cols-12 gap-4 overflow-hidden max-w-6xl w-full mx-auto">
+
+      <!-- Ticket Stream (7 cols) -->
+      <section class="col-span-7 bg-zincpanel border border-border rounded-2xl flex flex-col min-h-0 overflow-hidden">
+        <div class="px-5 py-3.5 border-b border-border flex items-center justify-between">
+          <span class="font-mono text-xs uppercase tracking-wider text-muted">Flux ticket #106</span>
+          <button type="button" id="clear-btn" class="font-mono text-xs text-muted hover:text-ink cursor-pointer">/clear</button>
+        </div>
+        <div id="stream-list" class="flex-1 min-h-0 overflow-y-auto divide-y divide-border"></div>
+      </section>
+
+      <!-- Settlement Terminal (5 cols) -->
+      <aside class="col-span-5 bg-zincpanel border border-border rounded-2xl p-5 flex flex-col justify-between">
+        <div class="flex flex-col gap-4">
+          <div class="p-4 rounded-xl bg-void border border-border">
+            <span class="font-mono text-xs text-muted uppercase">Net à encaisser</span>
+            <p id="total-ttc" class="font-mono text-5xl font-bold text-lime tabular-nums mt-1">37.600 DT</p>
+            <p id="tax-sub" class="font-mono text-xs text-muted mt-2">HT 31.597 DT · TVA 6.003 DT</p>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 font-mono text-xs">
+            <button type="button" onclick="setPaid('exact')" class="h-12 rounded-xl bg-zincelev border border-border hover:border-lime font-bold cursor-pointer">EXACT</button>
+            <button type="button" onclick="setPaid(40)" class="h-12 rounded-xl bg-zincelev border border-border hover:border-lime font-bold cursor-pointer">40.000</button>
+            <button type="button" onclick="setPaid(50)" class="h-12 rounded-xl bg-zincelev border border-border hover:border-lime font-bold cursor-pointer">50.000</button>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-zincelev/60 border border-border flex items-center justify-between font-mono text-sm">
+            <span class="text-muted">Rendu monnaie</span>
+            <span id="change-out" class="font-bold text-violet tabular-nums">2.400 DT</span>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <div class="grid grid-cols-2 gap-2 font-mono text-xs">
+            <button type="button" class="h-11 rounded-xl bg-zincelev border border-border text-ink hover:border-violet cursor-pointer">Tickets en attente (2)</button>
+            <button type="button" class="h-11 rounded-xl bg-zincelev border border-border text-ink hover:border-violet cursor-pointer">TPE Carte</button>
+          </div>
+          <button type="button" class="h-14 rounded-xl bg-lime text-limeink font-display font-bold text-lg hover:opacity-95 cursor-pointer">
+            VALIDER &amp; IMPRIMER (F12)
+          </button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script>
+    const DB = {
+      yaourt: { sku: 'SKU-101', name: 'Yaourt Délice 1L', price: 3.200 },
+      eau: { sku: 'SKU-204', name: 'Eau minérale 1.5L', price: 1.100 },
+      pain: { sku: 'SKU-012', name: 'Pain complet', price: 0.800 },
+      huile: { sku: 'SKU-308', name: 'Huile d\'olive 1L', price: 23.800 },
+      lait: { sku: 'SKU-118', name: 'Lait demi-écrémé 1L', price: 1.350 },
+      cafe: { sku: 'SKU-402', name: 'Café moulu 250g', price: 6.900 }
+    };
+    const cart = { yaourt: 2, eau: 6, pain: 1, huile: 1 };
+    let paid = 40;
+
+    function render() {
+      const entries = Object.entries(cart).filter(([, q]) => q > 0);
+      document.getElementById('stream-list').innerHTML = entries.map(([id, q]) => {
+        const item = DB[id];
+        return `
+          <div class="px-5 py-3.5 flex items-center justify-between gap-4">
+            <div class="min-w-0 flex-1">
+              <p class="font-semibold text-sm">${item.name}</p>
+              <p class="font-mono text-xs text-muted">${item.sku} · ${item.price.toFixed(3)} DT</p>
+            </div>
+            <div class="flex items-center gap-2 font-mono">
+              <button type="button" onclick="step('${id}', -1)" class="w-9 h-9 rounded-lg bg-zincelev border border-border cursor-pointer">-</button>
+              <span class="w-7 text-center font-bold">${q}</span>
+              <button type="button" onclick="step('${id}', 1)" class="w-9 h-9 rounded-lg bg-zincelev border border-border cursor-pointer">+</button>
+            </div>
+            <span class="w-24 text-right font-mono font-bold text-lime tabular-nums">${(q * item.price).toFixed(3)} DT</span>
+          </div>
+        `;
+      }).join('');
+      const total = entries.reduce((s, [id, q]) => s + q * DB[id].price, 0);
+      const ht = total / 1.19;
+      document.getElementById('total-ttc').textContent = `${total.toFixed(3)} DT`;
+      document.getElementById('tax-sub').textContent = `HT ${ht.toFixed(3)} DT · TVA ${(total - ht).toFixed(3)} DT`;
+      const chg = paid === 'exact' ? 0 : Math.max(0, paid - total);
+      document.getElementById('change-out').textContent = `${chg.toFixed(3)} DT`;
+    }
+
+    window.addCmd = (id) => { cart[id] = (cart[id] || 0) + 1; render(); };
+    window.step = (id, d) => { cart[id] = Math.max(0, (cart[id] || 0) + d); if (!cart[id]) delete cart[id]; render(); };
+    window.setPaid = (v) => { paid = v; render(); };
+    document.getElementById('clear-btn').addEventListener('click', () => { Object.keys(cart).forEach(k => delete cart[k]); render(); });
+    render();
+  </script>
+</body>
+</html>

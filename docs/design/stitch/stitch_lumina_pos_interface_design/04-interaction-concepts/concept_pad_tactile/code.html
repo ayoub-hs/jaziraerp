@@ -1,0 +1,167 @@
+<!DOCTYPE html><html lang="fr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Pad Tactile — Épicerie Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            chassis: '#E5E4DF',
+            recess: '#D3D1C9',
+            oled: '#141517',
+            oledText: '#F4F4F5',
+            oledAmber: '#F59E0B',
+            oledMint: '#34D399',
+            keyWhite: '#FFFFFF',
+            keyCharcoal: '#27272A',
+            keyOrange: '#C2410C',
+            keyTeal: '#0F766E',
+            ink: '#18181B',
+            inkDim: '#52525B',
+          },
+          fontFamily: {
+            sans: ['"Space Grotesk"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-chassis text-ink font-sans antialiased">
+  <div class="h-dvh min-h-[1024px] max-h-dvh overflow-hidden p-5 flex flex-col gap-5 bg-chassis" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Top Recessed OLED Display Strip -->
+    <section class="h-[260px] shrink-0 rounded-2xl bg-oled text-oledText p-6 flex items-stretch justify-between gap-6 border-4 border-keyCharcoal">
+      <div class="w-[340px] flex flex-col justify-between border-r border-keyCharcoal pr-6">
+        <div>
+          <span class="font-mono text-xs text-oledAmber">ÉPICERIE JAZIRA · CAISSE 01</span>
+          <h1 class="text-2xl font-bold mt-1">Samir Trabelsi</h1>
+          <p class="font-mono text-xs text-oledText/80 mt-1">TARIF DÉTAIL · CRÉDIT 120.000 DT</p>
+        </div>
+        <div>
+          <p class="font-mono text-xs text-oledText/80">TOTAL TTC (10 ARTICLES)</p>
+          <p class="font-mono text-4xl font-bold text-oledMint tabular-nums mt-1">37.600 DT</p>
+        </div>
+      </div>
+
+      <div class="flex-1 min-w-0 font-mono text-sm flex flex-col justify-between">
+        <div class="flex justify-between text-xs text-oledAmber pb-2 border-b border-keyCharcoal">
+          <span>TICKET #0418 · SAMIR (HORS-LIGNE PRÊT)</span>
+          <span>HT 31.597 DT · TVA 6.003 DT</span>
+        </div>
+        <div class="grid grid-cols-2 gap-x-8 gap-y-2 py-2">
+          <div class="flex justify-between"><span>2× Yaourt Délice 1L</span><span class="text-oledMint tabular-nums">6.400 DT</span></div>
+          <div class="flex justify-between"><span>6× Eau minérale 1.5L</span><span class="text-oledMint tabular-nums">6.600 DT</span></div>
+          <div class="flex justify-between"><span>1× Pain complet</span><span class="text-oledMint tabular-nums">0.800 DT</span></div>
+          <div class="flex justify-between"><span>1× Huile d&#39;olive 1L</span><span class="text-oledMint tabular-nums">23.800 DT</span></div>
+        </div>
+        <input type="search" placeholder="SCANNER CODE-BARRES OU RECHERCHER... (F1)" class="w-full h-11 px-4 rounded-lg bg-keyCharcoal border-0 text-sm text-oledText placeholder:text-oledText/60 focus:ring-2 focus:ring-oledAmber">
+      </div>
+    </section>
+
+    <!-- Bottom 3-Zone Hardware Keycap Deck -->
+    <main class="flex-1 min-h-0 grid grid-cols-12 gap-5">
+
+      <!-- Zone 1: Category Bank (2 cols) -->
+      <div class="col-span-2 p-3 rounded-2xl bg-recess flex flex-col gap-2.5">
+        <button type="button" class="flex-1 rounded-xl bg-keyOrange text-white font-bold text-sm cursor-pointer">TOUT</button>
+        <button type="button" class="flex-1 rounded-xl bg-keyWhite text-ink font-bold text-sm border-b-4 border-ink/20 cursor-pointer">ÉPICERIE</button>
+        <button type="button" class="flex-1 rounded-xl bg-keyWhite text-ink font-bold text-sm border-b-4 border-ink/20 cursor-pointer">FRAIS</button>
+        <button type="button" class="flex-1 rounded-xl bg-keyWhite text-ink font-bold text-sm border-b-4 border-ink/20 cursor-pointer">BOISSONS</button>
+        <button type="button" class="flex-1 rounded-xl bg-keyWhite text-ink font-bold text-sm border-b-4 border-ink/20 cursor-pointer">HYGIÈNE</button>
+      </div>
+
+      <!-- Zone 2: 4x3 Tactile Product Keycaps (7 cols) -->
+      <div class="col-span-7 p-3 rounded-2xl bg-recess grid grid-cols-4 gap-3">
+        <button type="button" class="p-3 rounded-xl bg-keyWhite border-b-4 border-keyTeal text-left flex flex-col justify-between cursor-pointer">
+          <span class="font-mono text-[11px] font-bold text-keyTeal">×2 · FRAIS</span>
+          <span class="font-bold text-sm">Yaourt Délice 1L</span>
+          <span class="font-mono font-bold text-sm tabular-nums">3.200 DT</span>
+        </button>
+        <button type="button" class="p-3 rounded-xl bg-keyWhite border-b-4 border-keyTeal text-left flex flex-col justify-between cursor-pointer">
+          <span class="font-mono text-[11px] font-bold text-keyTeal">×6 · BOISSONS</span>
+          <span class="font-bold text-sm">Eau minérale 1.5L</span>
+          <span class="font-mono font-bold text-sm tabular-nums">1.100 DT</span>
+        </button>
+        <button type="button" class="p-3 rounded-xl bg-keyWhite border-b-4 border-keyTeal text-left flex flex-col justify-between cursor-pointer">
+          <span class="font-mono text-[11px] font-bold text-keyTeal">×1 · ÉPICERIE</span>
+          <span class="font-bold text-sm">Pain complet</span>
+          <span class="font-mono font-bold text-sm tabular-nums">0.800 DT</span>
+        </button>
+        <button type="button" class="p-3 rounded-xl bg-keyWhite border-b-4 border-keyTeal text-left flex flex-col justify-between cursor-pointer">
+          <span class="font-mono text-[11px] font-bold text-keyTeal">×1 · ÉPICERIE</span>
+          <span class="font-bold text-sm">Huile d&#39;olive 1L</span>
+          <span class="font-mono font-bold text-sm tabular-nums">23.800 DT</span>
+        </button>
+        <button type="button" class="p-3 rounded-xl bg-keyWhite border-b-4 border-ink/20 text-left flex flex-col justify-between cursor-pointer">
+          <span class="font-mono text-[11px] text-inkDim">HYGIÈNE</span>
+          <span class="font-bold text-sm">Savon Jasmin 500ml</span>
+          <span class="font-mono font-bold text-sm tabular-nums">4.900 DT</span>
+        </button>
+        <button type="button" class="p-3 rounded-xl bg-keyWhite border-b-4 border-ink/20 text-left flex flex-col justify-between cursor-pointer">
+          <span class="font-mono text-[11px] text-inkDim">BOISSONS</span>
+          <span class="font-bold text-sm">Jus d&#39;orange 1L</span>
+          <span class="font-mono font-bold text-sm tabular-nums">4.200 DT</span>
+        </button>
+        <button type="button" class="p-3 rounded-xl bg-keyWhite border-b-4 border-ink/20 text-left flex flex-col justify-between cursor-pointer">
+          <span class="font-mono text-[11px] text-inkDim">FRAIS</span>
+          <span class="font-bold text-sm">Fromage Sicam 250g</span>
+          <span class="font-mono font-bold text-sm tabular-nums">5.600 DT</span>
+        </button>
+        <button type="button" class="p-3 rounded-xl bg-keyWhite border-b-4 border-ink/20 text-left flex flex-col justify-between cursor-pointer">
+          <span class="font-mono text-[11px] text-inkDim">ÉPICERIE</span>
+          <span class="font-bold text-sm">Tomate Sicam 800g</span>
+          <span class="font-mono font-bold text-sm tabular-nums">4.800 DT</span>
+        </button>
+        <button type="button" class="p-3 rounded-xl bg-keyWhite border-b-4 border-ink/20 text-left flex flex-col justify-between cursor-pointer">
+          <span class="font-mono text-[11px] text-inkDim">FRAIS</span>
+          <span class="font-bold text-sm">Lait demi-écrémé 1L</span>
+          <span class="font-mono font-bold text-sm tabular-nums">1.350 DT</span>
+        </button>
+        <button type="button" class="p-3 rounded-xl bg-keyWhite border-b-4 border-ink/20 text-left flex flex-col justify-between cursor-pointer">
+          <span class="font-mono text-[11px] text-inkDim">ÉPICERIE</span>
+          <span class="font-bold text-sm">Café moulu 250g</span>
+          <span class="font-mono font-bold text-sm tabular-nums">6.900 DT</span>
+        </button>
+        <button type="button" class="p-3 rounded-xl bg-keyWhite border-b-4 border-ink/20 text-left flex flex-col justify-between cursor-pointer">
+          <span class="font-mono text-[11px] text-inkDim">ÉPICERIE</span>
+          <span class="font-bold text-sm">Farine 1kg</span>
+          <span class="font-mono font-bold text-sm tabular-nums">1.250 DT</span>
+        </button>
+        <button type="button" class="p-3 rounded-xl bg-keyWhite border-b-4 border-ink/20 text-left flex flex-col justify-between cursor-pointer">
+          <span class="font-mono text-[11px] text-inkDim">HYGIÈNE</span>
+          <span class="font-bold text-sm">Lessive Omo 1kg</span>
+          <span class="font-mono font-bold text-sm tabular-nums">8.400 DT</span>
+        </button>
+      </div>
+
+      <!-- Zone 3: Numeric & Tender Keys (3 cols) -->
+      <div class="col-span-3 p-3 rounded-2xl bg-recess flex flex-col gap-3">
+        <div class="flex-1 grid grid-cols-3 gap-2 font-mono font-bold text-lg">
+          <button type="button" class="rounded-xl bg-keyCharcoal text-white cursor-pointer">7</button>
+          <button type="button" class="rounded-xl bg-keyCharcoal text-white cursor-pointer">8</button>
+          <button type="button" class="rounded-xl bg-keyCharcoal text-white cursor-pointer">9</button>
+          <button type="button" class="rounded-xl bg-keyCharcoal text-white cursor-pointer">4</button>
+          <button type="button" class="rounded-xl bg-keyCharcoal text-white cursor-pointer">5</button>
+          <button type="button" class="rounded-xl bg-keyCharcoal text-white cursor-pointer">6</button>
+          <button type="button" class="rounded-xl bg-keyCharcoal text-white cursor-pointer">1</button>
+          <button type="button" class="rounded-xl bg-keyCharcoal text-white cursor-pointer">2</button>
+          <button type="button" class="rounded-xl bg-keyCharcoal text-white cursor-pointer">3</button>
+          <button type="button" class="rounded-xl bg-keyCharcoal text-white cursor-pointer">.</button>
+          <button type="button" class="rounded-xl bg-keyCharcoal text-white cursor-pointer">0</button>
+          <button type="button" class="rounded-xl bg-keyOrange text-white text-sm cursor-pointer">CLR</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" class="h-14 rounded-xl bg-keyWhite text-ink font-bold text-xs border-b-4 border-ink/20 cursor-pointer">ATTENTE (2)</button>
+          <button type="button" class="h-14 rounded-xl bg-keyTeal text-white font-bold text-sm cursor-pointer">ENCAISSER</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+
+</body></html>

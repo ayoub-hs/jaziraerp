@@ -1,0 +1,154 @@
+<!DOCTYPE html><html lang="fr" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Quincaillerie Pro — Épicerie &amp; Bâtiment Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            steel: '#141619',
+            gunmetal: '#1E2228',
+            plate: '#272C34',
+            stroke: '#3B424E',
+            textMain: '#F8FAFC',
+            textDim: '#CBD5E1',
+            safety: '#FACC15',
+            safetyText: '#141619',
+            emerald: '#34D399',
+            emeraldText: '#022C22',
+          },
+          fontFamily: {
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&amp;family=JetBrains+Mono:wght@500;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-steel text-textMain font-sans antialiased">
+  <div class="h-dvh min-h-[1024px] max-h-dvh overflow-hidden flex flex-col bg-steel text-textMain" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <header class="h-16 shrink-0 px-6 bg-gunmetal border-b border-stroke flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="px-2.5 py-1 rounded bg-safety text-safetyText font-mono font-bold text-sm">QP-01</span>
+        <h1 class="font-extrabold text-base">Quincaillerie &amp; Outillage Pro</h1>
+        <span class="text-xs text-textDim font-mono">SAMIR · COMPTOIR CHANTIER</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button type="button" class="h-11 px-4 rounded-lg bg-safety text-safetyText text-xs font-extrabold cursor-pointer">Vente directe</button>
+        <button type="button" class="h-11 px-4 rounded-lg bg-plate border border-stroke text-xs font-bold cursor-pointer">Bon de livraison</button>
+        <button type="button" class="h-11 px-4 rounded-lg bg-plate border border-stroke text-xs font-bold cursor-pointer">Devis</button>
+      </div>
+    </header>
+
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+      <!-- Left: SKU & Unit-of-Measure Hardware Table -->
+      <section class="flex-1 min-w-0 p-5 flex flex-col gap-4 overflow-hidden">
+        <div class="flex items-center gap-3">
+          <input type="search" placeholder="Référence SKU, dimensions (ex: vis 4x40, câble 2.5)... (F1)" class="flex-1 h-12 px-4 rounded-lg bg-gunmetal border border-stroke font-mono text-sm text-textMain placeholder:text-textDim focus:border-safety focus:ring-1 focus:ring-safety">
+          <button type="button" class="h-12 px-4 rounded-lg bg-plate border border-stroke text-xs font-bold">Outillage</button>
+          <button type="button" class="h-12 px-4 rounded-lg bg-plate border border-stroke text-xs font-bold">Électricité</button>
+          <button type="button" class="h-12 px-4 rounded-lg bg-plate border border-stroke text-xs font-bold">Plomberie</button>
+        </div>
+
+        <div class="flex-1 min-h-0 rounded-xl bg-gunmetal border border-stroke overflow-hidden flex flex-col">
+          <div class="px-4 py-3 bg-plate border-b border-stroke grid grid-cols-12 gap-3 font-mono text-xs uppercase text-safety">
+            <div class="col-span-2">Réf. SKU</div>
+            <div class="col-span-5">Désignation &amp; Spécification</div>
+            <div class="col-span-2">Unité</div>
+            <div class="col-span-1 text-right">Stock</div>
+            <div class="col-span-2 text-right">Prix TTC</div>
+          </div>
+          <div class="flex-1 min-h-0 overflow-y-auto divide-y divide-stroke font-mono text-sm">
+            <button type="button" class="w-full px-4 py-3.5 grid grid-cols-12 gap-3 items-center text-left hover:bg-plate cursor-pointer">
+              <span class="col-span-2 text-textDim">OUT-401</span>
+              <span class="col-span-5 font-sans font-bold">Perceuse à percussion 750W</span>
+              <span class="col-span-2 text-safety">Pièce</span>
+              <span class="col-span-1 text-right text-textDim">6 u</span>
+              <span class="col-span-2 text-right font-bold text-emerald tabular-nums">185.000 DT</span>
+            </button>
+            <button type="button" class="w-full px-4 py-3.5 grid grid-cols-12 gap-3 items-center text-left hover:bg-plate cursor-pointer">
+              <span class="col-span-2 text-textDim">ELC-250</span>
+              <span class="col-span-5 font-sans font-bold">Câble rigide 2.5 mm²</span>
+              <span class="col-span-2 text-safety">Mètre (m)</span>
+              <span class="col-span-1 text-right text-textDim">240 m</span>
+              <span class="col-span-2 text-right font-bold text-emerald tabular-nums">2.850 DT</span>
+            </button>
+            <button type="button" class="w-full px-4 py-3.5 grid grid-cols-12 gap-3 items-center text-left hover:bg-plate cursor-pointer">
+              <span class="col-span-2 text-textDim">VIS-044</span>
+              <span class="col-span-5 font-sans font-bold">Vis bois aggloméré 4×40mm</span>
+              <span class="col-span-2 text-safety">Boîte 200u</span>
+              <span class="col-span-1 text-right text-textDim">34 b</span>
+              <span class="col-span-2 text-right font-bold text-emerald tabular-nums">9.400 DT</span>
+            </button>
+            <button type="button" class="w-full px-4 py-3.5 grid grid-cols-12 gap-3 items-center text-left hover:bg-plate cursor-pointer">
+              <span class="col-span-2 text-textDim">PEI-500</span>
+              <span class="col-span-5 font-sans font-bold">Peinture satinée blanche 5L</span>
+              <span class="col-span-2 text-safety">Seau 5L</span>
+              <span class="col-span-1 text-right text-textDim">14 u</span>
+              <span class="col-span-2 text-right font-bold text-emerald tabular-nums">64.500 DT</span>
+            </button>
+            <button type="button" class="w-full px-4 py-3.5 grid grid-cols-12 gap-3 items-center text-left hover:bg-plate cursor-pointer">
+              <span class="col-span-2 text-textDim">PLB-032</span>
+              <span class="col-span-5 font-sans font-bold">Tube PVC évacuation Ø32</span>
+              <span class="col-span-2 text-safety">Barre 4m</span>
+              <span class="col-span-1 text-right text-textDim">22 u</span>
+              <span class="col-span-2 text-right font-bold text-emerald tabular-nums">14.200 DT</span>
+            </button>
+            <button type="button" class="w-full px-4 py-3.5 grid grid-cols-12 gap-3 items-center text-left hover:bg-plate cursor-pointer">
+              <span class="col-span-2 text-textDim">CIM-050</span>
+              <span class="col-span-5 font-sans font-bold">Ciment gris CPA 42.5 (50kg)</span>
+              <span class="col-span-2 text-safety">Sac 50kg</span>
+              <span class="col-span-1 text-right text-textDim">85 s</span>
+              <span class="col-span-2 text-right font-bold text-emerald tabular-nums">16.500 DT</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Contractor Account & Order -->
+      <aside class="w-[410px] shrink-0 bg-gunmetal border-l border-stroke p-5 flex flex-col justify-between">
+        <div class="flex flex-col gap-3">
+          <div class="p-3.5 rounded-lg bg-plate border border-safety/60">
+            <p class="font-mono text-xs text-safety">COMPTE ARTISAN · TARIF PRO</p>
+            <p class="font-bold text-base mt-0.5">Entreprise Ben Salah Bâtiment</p>
+            <p class="font-mono text-xs text-textDim mt-1">Plafond crédit: 2 500.000 DT</p>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <div class="p-3 rounded-lg bg-plate border border-stroke flex justify-between items-center">
+              <div><p class="font-bold text-sm">Câble rigide 2.5 mm²</p><p class="font-mono text-xs text-textDim">15 m × 2.850 DT</p></div>
+              <span class="font-mono font-bold text-emerald tabular-nums">42.750 DT</span>
+            </div>
+            <div class="p-3 rounded-lg bg-plate border border-stroke flex justify-between items-center">
+              <div><p class="font-bold text-sm">Vis bois aggloméré 4×40mm</p><p class="font-mono text-xs text-textDim">2 boîtes × 9.400 DT</p></div>
+              <span class="font-mono font-bold text-emerald tabular-nums">18.800 DT</span>
+            </div>
+            <div class="p-3 rounded-lg bg-plate border border-stroke flex justify-between items-center">
+              <div><p class="font-bold text-sm">Peinture satinée blanche 5L</p><p class="font-mono text-xs text-textDim">1 seau × 64.500 DT</p></div>
+              <span class="font-mono font-bold text-emerald tabular-nums">64.500 DT</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-stroke flex flex-col gap-3">
+          <div class="flex justify-between font-mono text-xs text-textDim tabular-nums"><span>HT 105.924 DT</span><span>TVA 19% 20.126 DT</span></div>
+          <div class="flex items-baseline justify-between">
+            <span class="font-bold text-base">Net à payer</span>
+            <span class="font-mono font-extrabold text-3xl text-emerald tabular-nums">126.050 DT</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" class="h-12 rounded-lg bg-plate border border-stroke text-xs font-bold text-safety cursor-pointer">Compte crédit</button>
+            <button type="button" class="h-12 rounded-lg bg-emerald text-emeraldText text-sm font-extrabold cursor-pointer">Valider &amp; Imprimer</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+
+</body></html>

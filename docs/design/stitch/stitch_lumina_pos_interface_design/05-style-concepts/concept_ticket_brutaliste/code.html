@@ -1,0 +1,186 @@
+<!DOCTYPE html><html lang="fr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Ticket Brutaliste — Épicerie Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: '#FAF9F5',
+            cream: '#F0EDE4',
+            ink: '#0D0D0D',
+            muted: '#525252',
+            vermilion: '#B91C1C',
+            lime: '#15803D',
+            limeBg: '#DCFCE7',
+          },
+          fontFamily: {
+            display: ['"Space Grotesk"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-paper text-ink font-display antialiased">
+  <div class="h-dvh min-h-[1024px] max-h-dvh overflow-hidden flex flex-col bg-paper text-ink border-4 border-ink" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Brutalist Top Strip -->
+    <header class="h-16 shrink-0 px-6 bg-ink text-paper flex items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <span class="px-3 py-1 bg-paper text-ink font-mono font-bold text-sm tracking-tight">JAZIRA // POS-01</span>
+        <span class="font-mono text-xs uppercase tracking-widest">SAMIR · CAISSE OUVERTE · HORS-LIGNE PRÊT</span>
+      </div>
+      <div class="flex items-center gap-3 font-mono text-xs">
+        <button type="button" class="h-11 px-4 border-2 border-paper hover:bg-paper hover:text-ink cursor-pointer">REMBOURSEMENT</button>
+        <button type="button" class="h-11 px-4 border-2 border-paper hover:bg-paper hover:text-ink cursor-pointer">EN ATTENTE (2)</button>
+        <button type="button" class="h-11 px-4 bg-vermilion text-paper font-bold cursor-pointer">BACK-OFFICE</button>
+      </div>
+    </header>
+
+    <!-- 2-Column Split: Left Oversized Thermal Receipt (520px) + Right Bold Key Grid -->
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+
+      <!-- Left: Thermal Receipt Ledger -->
+      <section class="w-[520px] shrink-0 bg-cream border-r-4 border-ink flex flex-col justify-between">
+        <div class="p-6 border-b-2 border-dashed border-ink flex items-center justify-between">
+          <div>
+            <p class="font-mono text-xs uppercase text-muted">TICKET #0418 · 03/12/2026</p>
+            <h2 class="text-2xl font-bold tracking-tight mt-1">SAMIR TRABELSI</h2>
+            <p class="font-mono text-xs text-muted">TARIF DÉTAIL · CRÉDIT DISPO 120.000 DT</p>
+          </div>
+          <span class="px-2.5 py-1 bg-limeBg border border-lime font-mono text-xs font-bold text-lime">10 ART.</span>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto p-6 font-mono text-sm flex flex-col gap-3">
+          <div class="pb-3 border-b border-ink/30 flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="font-bold">01. YAOURT DÉLICE 1L</p>
+              <p class="text-xs text-muted">2 × 3.200 DT · SKU-101</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" class="w-10 h-10 border-2 border-ink bg-paper font-bold cursor-pointer">-</button>
+              <button type="button" class="w-10 h-10 border-2 border-ink bg-paper font-bold cursor-pointer">+</button>
+              <span class="w-24 text-right font-bold tabular-nums">6.400 DT</span>
+            </div>
+          </div>
+
+          <div class="pb-3 border-b border-ink/30 flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="font-bold">02. EAU MINÉRALE 1.5L</p>
+              <p class="text-xs text-muted">6 × 1.100 DT · SKU-204</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" class="w-10 h-10 border-2 border-ink bg-paper font-bold cursor-pointer">-</button>
+              <button type="button" class="w-10 h-10 border-2 border-ink bg-paper font-bold cursor-pointer">+</button>
+              <span class="w-24 text-right font-bold tabular-nums">6.600 DT</span>
+            </div>
+          </div>
+
+          <div class="pb-3 border-b border-ink/30 flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="font-bold">03. PAIN COMPLET</p>
+              <p class="text-xs text-muted">1 × 0.800 DT · SKU-012</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" class="w-10 h-10 border-2 border-ink bg-paper font-bold cursor-pointer">-</button>
+              <button type="button" class="w-10 h-10 border-2 border-ink bg-paper font-bold cursor-pointer">+</button>
+              <span class="w-24 text-right font-bold tabular-nums">0.800 DT</span>
+            </div>
+          </div>
+
+          <div class="pb-3 border-b border-ink/30 flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <p class="font-bold">04. HUILE D&#39;OLIVE 1L</p>
+              <p class="text-xs text-muted">1 × 23.800 DT · SKU-308</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" class="w-10 h-10 border-2 border-ink bg-paper font-bold cursor-pointer">-</button>
+              <button type="button" class="w-10 h-10 border-2 border-ink bg-paper font-bold cursor-pointer">+</button>
+              <span class="w-24 text-right font-bold tabular-nums">23.800 DT</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="p-6 bg-paper border-t-4 border-ink flex flex-col gap-3">
+          <div class="flex justify-between font-mono text-xs text-muted tabular-nums">
+            <span>SOUS-TOTAL HT: 31.597 DT</span>
+            <span>TVA 19%: 6.003 DT</span>
+          </div>
+          <div class="flex items-baseline justify-between">
+            <span class="text-xl font-bold">TOTAL TTC</span>
+            <span class="font-mono text-4xl font-bold text-lime tabular-nums">37.600 DT</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 pt-2">
+            <button type="button" class="h-14 border-2 border-ink bg-cream font-bold text-sm hover:bg-ink hover:text-paper cursor-pointer">ATTENTE</button>
+            <button type="button" class="col-span-2 h-14 bg-ink text-paper font-bold text-lg tracking-wide hover:bg-lime cursor-pointer">ENCAISSER [F9]</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Search + Bold Numbered Quick-Keys -->
+      <section class="flex-1 min-w-0 p-6 flex flex-col gap-5 overflow-hidden">
+        <div class="flex items-center gap-3">
+          <input type="search" placeholder="SCANNER CODE-BARRES OU TAPER ARTICLE... (F1)" class="flex-1 h-14 px-4 bg-paper border-4 border-ink font-mono text-base font-bold text-ink placeholder:text-muted focus:ring-0 focus:border-vermilion">
+          <button type="button" class="h-14 px-6 border-4 border-ink bg-cream font-mono font-bold text-sm cursor-pointer">TOUT</button>
+          <button type="button" class="h-14 px-5 border-4 border-ink bg-paper font-mono font-bold text-sm cursor-pointer">ÉPICERIE</button>
+          <button type="button" class="h-14 px-5 border-4 border-ink bg-paper font-mono font-bold text-sm cursor-pointer">FRAIS</button>
+        </div>
+
+        <div class="flex-1 min-h-0 grid grid-cols-3 gap-4">
+          <button type="button" class="p-5 bg-paper border-4 border-ink text-left flex flex-col justify-between hover:bg-limeBg cursor-pointer">
+            <div class="flex justify-between font-mono text-xs font-bold"><span>[1] FRAIS · 24 U</span><span class="px-1.5 bg-ink text-paper">×2</span></div>
+            <span class="text-xl font-bold">Yaourt Délice 1L</span>
+            <span class="font-mono text-2xl font-bold text-lime tabular-nums">3.200 DT</span>
+          </button>
+          <button type="button" class="p-5 bg-paper border-4 border-ink text-left flex flex-col justify-between hover:bg-limeBg cursor-pointer">
+            <div class="flex justify-between font-mono text-xs font-bold"><span>[2] BOISSONS · 48 U</span><span class="px-1.5 bg-ink text-paper">×6</span></div>
+            <span class="text-xl font-bold">Eau minérale 1.5L</span>
+            <span class="font-mono text-2xl font-bold text-lime tabular-nums">1.100 DT</span>
+          </button>
+          <button type="button" class="p-5 bg-paper border-4 border-ink text-left flex flex-col justify-between hover:bg-limeBg cursor-pointer">
+            <div class="flex justify-between font-mono text-xs font-bold"><span>[3] ÉPICERIE · 15 U</span><span class="px-1.5 bg-ink text-paper">×1</span></div>
+            <span class="text-xl font-bold">Pain complet</span>
+            <span class="font-mono text-2xl font-bold text-lime tabular-nums">0.800 DT</span>
+          </button>
+          <button type="button" class="p-5 bg-paper border-4 border-ink text-left flex flex-col justify-between hover:bg-limeBg cursor-pointer">
+            <div class="flex justify-between font-mono text-xs font-bold"><span>[4] ÉPICERIE · 12 U</span><span class="px-1.5 bg-ink text-paper">×1</span></div>
+            <span class="text-xl font-bold">Huile d&#39;olive 1L</span>
+            <span class="font-mono text-2xl font-bold text-lime tabular-nums">23.800 DT</span>
+          </button>
+          <button type="button" class="p-5 bg-cream border-4 border-ink text-left flex flex-col justify-between cursor-not-allowed">
+            <div class="flex justify-between font-mono text-xs font-bold"><span>[5] ÉPICERIE</span><span class="text-vermilion">RUPTURE</span></div>
+            <span class="text-xl font-bold text-muted">Couscous Diari 1kg</span>
+            <span class="font-mono text-2xl font-bold text-muted tabular-nums">2.450 DT</span>
+          </button>
+          <button type="button" class="p-5 bg-paper border-4 border-ink text-left flex flex-col justify-between hover:bg-limeBg cursor-pointer">
+            <div class="flex justify-between font-mono text-xs font-bold"><span>[6] HYGIÈNE · 18 U</span></div>
+            <span class="text-xl font-bold">Savon Jasmin 500ml</span>
+            <span class="font-mono text-2xl font-bold text-lime tabular-nums">4.900 DT</span>
+          </button>
+          <button type="button" class="p-5 bg-paper border-4 border-ink text-left flex flex-col justify-between hover:bg-limeBg cursor-pointer">
+            <div class="flex justify-between font-mono text-xs font-bold"><span>[7] FRAIS · 32 U</span></div>
+            <span class="text-xl font-bold">Lait demi-écrémé 1L</span>
+            <span class="font-mono text-2xl font-bold text-lime tabular-nums">1.350 DT</span>
+          </button>
+          <button type="button" class="p-5 bg-paper border-4 border-ink text-left flex flex-col justify-between hover:bg-limeBg cursor-pointer">
+            <div class="flex justify-between font-mono text-xs font-bold"><span>[8] ÉPICERIE · 16 U</span></div>
+            <span class="text-xl font-bold">Café moulu 250g</span>
+            <span class="font-mono text-2xl font-bold text-lime tabular-nums">6.900 DT</span>
+          </button>
+          <button type="button" class="p-5 bg-paper border-4 border-ink text-left flex flex-col justify-between hover:bg-limeBg cursor-pointer">
+            <div class="flex justify-between font-mono text-xs font-bold"><span>[9] ÉPICERIE · 25 U</span></div>
+            <span class="text-xl font-bold">Farine 1kg</span>
+            <span class="font-mono text-2xl font-bold text-lime tabular-nums">1.250 DT</span>
+          </button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>

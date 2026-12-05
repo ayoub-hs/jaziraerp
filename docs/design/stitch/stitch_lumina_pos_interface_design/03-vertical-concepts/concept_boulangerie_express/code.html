@@ -1,0 +1,200 @@
+<!DOCTYPE html><html lang="fr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Boulangerie Express — Épicerie &amp; Fournil Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            flour: '#FBF7F0',
+            brioche: '#F3EAE0',
+            card: '#FFFFFF',
+            crustBorder: '#DDD0C0',
+            espresso: '#291D16',
+            cocoa: '#5C4A3E',
+            crust: '#B45309',
+            crustSoft: '#FEF3C7',
+            sage: '#15803D',
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-flour text-espresso font-sans antialiased">
+  <div class="h-dvh min-h-[1024px] max-h-dvh overflow-hidden flex flex-col bg-flour text-espresso" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Warm Bakery Header -->
+    <header class="h-16 shrink-0 px-6 bg-brioche border-b border-crustBorder flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="w-10 h-10 rounded-xl bg-crust text-white font-extrabold flex items-center justify-center">FJ</span>
+        <div>
+          <h1 class="font-extrabold text-base">Fournil Jazira · Caisse Boulangerie</h1>
+          <p class="text-xs text-cocoa">Samir · Fournée chaude 12:30 · Hors-ligne prêt</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="px-3 py-1.5 rounded-full bg-crustSoft border border-crust/30 text-xs font-bold text-crust">Baguette: 42 dispo</span>
+        <button type="button" class="h-11 px-4 rounded-xl bg-card border border-crustBorder text-xs font-bold cursor-pointer">Commandes gâteaux (3)</button>
+        <button type="button" class="h-11 px-4 rounded-xl bg-card border border-crustBorder text-xs font-bold cursor-pointer">En attente (1)</button>
+      </div>
+    </header>
+
+    <!-- Main: Left Batch-Multiplier Grid (flex-1) + Right Bakery Ticket (390px) -->
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+
+      <!-- Left: Zero-Barcode Visual Batch Tiles -->
+      <section class="flex-1 min-w-0 p-6 flex flex-col gap-4 overflow-hidden">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <button type="button" class="h-11 px-5 rounded-full bg-espresso text-flour text-xs font-bold cursor-pointer">Tout</button>
+            <button type="button" class="h-11 px-5 rounded-full bg-card border border-crustBorder text-xs font-bold text-cocoa cursor-pointer">Pains &amp; Baguettes</button>
+            <button type="button" class="h-11 px-5 rounded-full bg-card border border-crustBorder text-xs font-bold text-cocoa cursor-pointer">Viennoiserie</button>
+            <button type="button" class="h-11 px-5 rounded-full bg-card border border-crustBorder text-xs font-bold text-cocoa cursor-pointer">Pâtisserie</button>
+            <button type="button" class="h-11 px-5 rounded-full bg-card border border-crustBorder text-xs font-bold text-cocoa cursor-pointer">Boissons</button>
+          </div>
+          <input type="search" placeholder="Rechercher... (F1)" class="w-64 h-11 px-4 rounded-xl bg-card border border-crustBorder text-sm text-espresso placeholder:text-cocoa focus:border-crust focus:ring-1 focus:ring-crust">
+        </div>
+
+        <!-- 3x3 Tiles with Instant +1 / +4 / +6 Multipliers -->
+        <div class="flex-1 min-h-0 grid grid-cols-3 gap-4">
+          <div class="p-4 rounded-2xl bg-card border-2 border-sage flex flex-col justify-between">
+            <div class="flex justify-between items-center"><span class="text-xs font-bold uppercase text-cocoa">Pain · 42 u</span><span class="px-2 py-0.5 rounded bg-sage text-white font-mono text-xs font-bold">×4</span></div>
+            <div><h3 class="font-extrabold text-lg">Baguette tradition</h3><p class="font-mono font-bold text-sage tabular-nums">0.350 DT</p></div>
+            <div class="grid grid-cols-3 gap-2 pt-2">
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+1</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+4</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+6</button>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-card border-2 border-sage flex flex-col justify-between">
+            <div class="flex justify-between items-center"><span class="text-xs font-bold uppercase text-cocoa">Pain · 18 u</span><span class="px-2 py-0.5 rounded bg-sage text-white font-mono text-xs font-bold">×1</span></div>
+            <div><h3 class="font-extrabold text-lg">Pain complet</h3><p class="font-mono font-bold text-sage tabular-nums">0.800 DT</p></div>
+            <div class="grid grid-cols-3 gap-2 pt-2">
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+1</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+2</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+4</button>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-card border-2 border-sage flex flex-col justify-between">
+            <div class="flex justify-between items-center"><span class="text-xs font-bold uppercase text-cocoa">Viennoiserie · 24 u</span><span class="px-2 py-0.5 rounded bg-sage text-white font-mono text-xs font-bold">×6</span></div>
+            <div><h3 class="font-extrabold text-lg">Croissant au beurre</h3><p class="font-mono font-bold text-sage tabular-nums">1.200 DT</p></div>
+            <div class="grid grid-cols-3 gap-2 pt-2">
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+1</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+6</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+12</button>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-card border border-crustBorder flex flex-col justify-between">
+            <span class="text-xs font-bold uppercase text-cocoa">Viennoiserie · 15 u</span>
+            <div><h3 class="font-extrabold text-lg">Pain au chocolat</h3><p class="font-mono font-bold text-sage tabular-nums">1.400 DT</p></div>
+            <div class="grid grid-cols-3 gap-2 pt-2">
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+1</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+4</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+6</button>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-card border border-crustBorder flex flex-col justify-between">
+            <span class="text-xs font-bold uppercase text-cocoa">Pâtisserie · 8 u</span>
+            <div><h3 class="font-extrabold text-lg">Mille-feuille vanille</h3><p class="font-mono font-bold text-sage tabular-nums">3.500 DT</p></div>
+            <div class="grid grid-cols-3 gap-2 pt-2">
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+1</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+2</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+4</button>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-card border border-crustBorder flex flex-col justify-between">
+            <span class="text-xs font-bold uppercase text-cocoa">Pâtisserie · 12 u</span>
+            <div><h3 class="font-extrabold text-lg">Éclair au chocolat</h3><p class="font-mono font-bold text-sage tabular-nums">2.800 DT</p></div>
+            <div class="grid grid-cols-3 gap-2 pt-2">
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+1</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+2</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+6</button>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-card border border-crustBorder flex flex-col justify-between">
+            <span class="text-xs font-bold uppercase text-cocoa">Boissons · 30 u</span>
+            <div><h3 class="font-extrabold text-lg">Café direct</h3><p class="font-mono font-bold text-sage tabular-nums">2.200 DT</p></div>
+            <div class="grid grid-cols-3 gap-2 pt-2">
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+1</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+2</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+4</button>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-card border border-crustBorder flex flex-col justify-between">
+            <span class="text-xs font-bold uppercase text-cocoa">Tradition · 20 u</span>
+            <div><h3 class="font-extrabold text-lg">Tabouna sésame</h3><p class="font-mono font-bold text-sage tabular-nums">0.900 DT</p></div>
+            <div class="grid grid-cols-3 gap-2 pt-2">
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+1</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+2</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+5</button>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-card border border-crustBorder flex flex-col justify-between">
+            <span class="text-xs font-bold uppercase text-cocoa">Frais · 24 u</span>
+            <div><h3 class="font-extrabold text-lg">Yaourt Délice 1L</h3><p class="font-mono font-bold text-sage tabular-nums">3.200 DT</p></div>
+            <div class="grid grid-cols-3 gap-2 pt-2">
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+1</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+2</button>
+              <button type="button" class="h-11 rounded-xl bg-brioche font-mono font-bold text-xs cursor-pointer">+4</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Bakery Ticket -->
+      <aside class="w-[390px] shrink-0 bg-card border-l border-crustBorder p-6 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between pb-3 border-b border-crustBorder">
+            <h2 class="font-extrabold text-lg">Ticket Comptoir (11)</h2>
+            <button type="button" class="h-10 px-3 rounded-lg bg-brioche text-xs font-bold">Vider</button>
+          </div>
+          <div class="mt-4 flex flex-col gap-3">
+            <div class="p-3 rounded-xl bg-flour border border-crustBorder flex justify-between items-center">
+              <div><p class="font-bold text-sm">Baguette tradition</p><p class="text-xs text-cocoa">4 × 0.350 DT</p></div>
+              <span class="font-mono font-bold text-sage tabular-nums">1.400 DT</span>
+            </div>
+            <div class="p-3 rounded-xl bg-flour border border-crustBorder flex justify-between items-center">
+              <div><p class="font-bold text-sm">Pain complet</p><p class="text-xs text-cocoa">1 × 0.800 DT</p></div>
+              <span class="font-mono font-bold text-sage tabular-nums">0.800 DT</span>
+            </div>
+            <div class="p-3 rounded-xl bg-flour border border-crustBorder flex justify-between items-center">
+              <div><p class="font-bold text-sm">Croissant au beurre</p><p class="text-xs text-cocoa">6 × 1.200 DT</p></div>
+              <span class="font-mono font-bold text-sage tabular-nums">7.200 DT</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-crustBorder flex flex-col gap-3">
+          <div class="flex items-baseline justify-between">
+            <span class="font-bold text-base">Total TTC</span>
+            <span class="font-mono font-extrabold text-3xl text-sage tabular-nums">9.400 DT</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" class="h-12 rounded-xl bg-brioche font-mono font-bold text-sm cursor-pointer">Exact</button>
+            <button type="button" class="h-12 rounded-xl bg-brioche font-mono font-bold text-sm cursor-pointer">10 DT</button>
+            <button type="button" class="h-12 rounded-xl bg-brioche font-mono font-bold text-sm cursor-pointer">20 DT</button>
+          </div>
+          <button type="button" class="w-full h-14 rounded-xl bg-crust text-white font-extrabold text-base cursor-pointer">Encaisser 9.400 DT</button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+
+</body></html>

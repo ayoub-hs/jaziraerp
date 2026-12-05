@@ -1,0 +1,258 @@
+<!DOCTYPE html><html lang="fr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Supermarché Express — POS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            ground: '#F4F7FA',
+            surface: '#FFFFFF',
+            'surface-muted': '#EBEEF5',
+            ink: '#172B4D',
+            'ink-muted': '#5E6C84',
+            cobalt: '#0052CC',
+            'cobalt-soft': '#DEEBFF',
+            emerald: '#006B47',
+            'emerald-soft': '#E3FCEF',
+            promo: '#C93717',
+            'promo-soft': '#FFEBE6',
+            border: '#DFE1E6'
+          },
+          fontFamily: {
+            display: ['Space Grotesk', 'system-ui', 'sans-serif'],
+            sans: ['IBM Plex Sans', 'system-ui', 'sans-serif'],
+            mono: ['IBM Plex Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&amp;family=IBM+Plex+Sans:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      vertical-align: middle;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="bg-ground text-ink font-sans antialiased">
+  <div class="h-dvh min-h-[768px] flex flex-col overflow-hidden">
+
+    <!-- High-Throughput Supermarket Top Bar -->
+    <header class="h-14 shrink-0 px-5 bg-cobalt text-white flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <span class="px-2.5 py-1 rounded bg-white/15 font-display text-sm font-bold tracking-wide">VOIE 04</span>
+        <h1 class="font-display text-lg font-bold">Marché Central — Caisse Rapide</h1>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 px-3 py-1 rounded-md bg-white/15 text-xs font-medium">
+          <span class="material-symbols-outlined text-[16px]">loyalty</span>
+          <span>Carte Fidélité: Amira K. (420 pts)</span>
+        </div>
+        <span class="font-mono text-xs bg-emerald px-2.5 py-1 rounded font-semibold">SCANNER ACTIF</span>
+      </div>
+    </header>
+
+    <!-- Main Split: LEFT Pinned Scan Tape (430px) + CENTER Promo & PLU Grid -->
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+
+      <!-- Left: Continuous Scan Tape -->
+      <aside class="w-[430px] shrink-0 bg-surface border-r border-border flex flex-col min-h-0">
+        <!-- Barcode Scanner Input -->
+        <div class="p-3.5 border-b border-border bg-surface-muted/50">
+          <label class="flex items-center gap-2 h-11 px-3 rounded-lg bg-surface border-2 border-cobalt">
+            <span class="material-symbols-outlined text-[20px] text-cobalt">barcode_scanner</span>
+            <input id="barcode-input" type="text" placeholder="Scanner EAN-13 ou saisir PLU (ex: 4011)..." class="w-full bg-transparent border-0 p-0 font-mono text-sm text-ink placeholder:text-ink-muted focus:ring-0">
+          </label>
+        </div>
+
+        <!-- Scan Tape List -->
+        <div id="tape-list" class="flex-1 min-h-0 overflow-y-auto divide-y divide-border"></div>
+
+        <!-- Tape Summary -->
+        <div class="shrink-0 p-4 bg-ink text-white flex flex-col gap-2">
+          <div class="flex items-center justify-between text-xs text-white/75">
+            <span id="item-count">5 articles scannés</span>
+            <span class="font-mono">Remise Fidélité: -1.500 DT</span>
+          </div>
+          <div class="flex items-baseline justify-between">
+            <span class="font-display text-sm uppercase tracking-wider text-white/80">Total à payer</span>
+            <span id="total-ttc" class="font-mono text-3xl font-bold text-emerald-300 tabular-nums">0.000 DT</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Center: Produce Banner + 4-Col PLU Quick Keys -->
+      <section class="flex-1 min-w-0 min-h-0 flex flex-col p-4 gap-4 overflow-hidden">
+        <!-- Top Produce Visual Banner -->
+        <div class="shrink-0 h-28 rounded-xl overflow-hidden border border-border relative">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBemnsiR8AuTIs8Sjc9pOzzH_ge63Y1JFCGArwQYgqrFDEqORvMl9KpQmn925Ww2ni1aNTuAER4ltqMG7eOf4Bo_rRgYyRZR8XieO2HhWX8f6uimTsybrajSRV7z1JhvSqBdlALLCgQIJMOBw7S48XZWt-2qZdQPJV6TXRF0P6DUkWXzDailAjBkMiISIMoFhNtW-aU36poR1h1HyN95jxm9yEaaThXA7HLul50q016YcIduDb0N0LhKlm85l_USJOG2Q" alt="Rayon fruits et légumes supermarché" class="w-full h-full object-cover">
+          <div class="absolute inset-0 bg-gradient-to-r from-ink/85 via-ink/45 to-transparent flex items-center justify-between px-5">
+            <div>
+              <span class="inline-block px-2 py-0.5 rounded bg-promo text-white text-[11px] font-bold uppercase tracking-wider mb-1">Promo Semaine -15%</span>
+              <h2 class="font-display text-xl font-bold text-white">Touches PLU Directes &amp; Sans Code-Barres</h2>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" data-cat="Tout" class="plu-cat h-10 px-3.5 rounded-lg bg-white text-ink font-semibold text-xs cursor-pointer">Tous PLU</button>
+              <button type="button" data-cat="Fruits" class="plu-cat h-10 px-3.5 rounded-lg bg-ink/85 text-white font-medium text-xs hover:bg-ink cursor-pointer">Fruits &amp; Légumes</button>
+              <button type="button" data-cat="Packs" class="plu-cat h-10 px-3.5 rounded-lg bg-ink/85 text-white font-medium text-xs hover:bg-ink cursor-pointer">Packs &amp; Boissons</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4-Column PLU Grid -->
+        <div class="flex-1 min-h-0 overflow-y-auto">
+          <div id="plu-grid" class="grid grid-cols-4 gap-3"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Full-Width Quick-Cash & Drawer Bar -->
+    <footer class="h-16 shrink-0 px-5 bg-surface border-t border-border flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-bold uppercase tracking-wider text-ink-muted mr-1">Espèces rapides :</span>
+        <button type="button" data-cash="10" class="cash-btn h-11 px-4 rounded-lg bg-surface-muted border border-border font-mono text-sm font-bold text-ink hover:border-cobalt hover:text-cobalt cursor-pointer">10 DT</button>
+        <button type="button" data-cash="20" class="cash-btn h-11 px-4 rounded-lg bg-surface-muted border border-border font-mono text-sm font-bold text-ink hover:border-cobalt hover:text-cobalt cursor-pointer">20 DT</button>
+        <button type="button" data-cash="50" class="cash-btn h-11 px-4 rounded-lg bg-surface-muted border border-border font-mono text-sm font-bold text-ink hover:border-cobalt hover:text-cobalt cursor-pointer">50 DT</button>
+        <button type="button" id="exact-btn" class="h-11 px-4 rounded-lg bg-emerald-soft border border-emerald/30 font-mono text-sm font-bold text-emerald cursor-pointer">Montant Exact</button>
+        <span id="change-due" class="ml-3 font-mono text-sm font-bold text-cobalt tabular-nums">Rendu: 0.000 DT</span>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <button type="button" id="void-last" class="h-11 px-4 rounded-lg bg-promo-soft text-promo font-semibold text-sm flex items-center gap-1.5 cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]">backspace</span>
+          <span>Annuler ligne</span>
+        </button>
+        <button type="button" class="h-11 px-5 rounded-lg bg-cobalt text-white font-semibold text-sm flex items-center gap-2 cursor-pointer">
+          <span class="material-symbols-outlined text-[18px]">credit_card</span>
+          <span>TPE Carte</span>
+        </button>
+        <button type="button" class="h-11 px-6 rounded-lg bg-emerald text-white font-display font-bold text-sm flex items-center gap-2 cursor-pointer">
+          <span class="material-symbols-outlined text-[20px]">point_of_sale</span>
+          <span>ENCAISSER (F12)</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const PLU_ITEMS = [
+      { id: 'banane', plu: '4011', name: 'Bananes Import', cat: 'Fruits', price: 6.900, promo: false },
+      { id: 'pomme', plu: '4133', name: 'Pommes Golden', cat: 'Fruits', price: 5.400, promo: true },
+      { id: 'safia6', plu: '8801', name: 'Pack Eau Safia 6×1.5L', cat: 'Packs', price: 5.700, promo: false },
+      { id: 'lait6', plu: '8804', name: 'Pack Lait Délice ×6', cat: 'Packs', price: 8.100, promo: false },
+      { id: 'orange', plu: '4012', name: 'Oranges Jus Filet 2kg', cat: 'Fruits', price: 4.800, promo: true },
+      { id: 'poulet', plu: '2045', name: 'Poulet Fermier 1.4kg', cat: 'Fruits', price: 14.200, promo: false },
+      { id: 'ariel', plu: '6190', name: 'Lessive Ariel 2kg', cat: 'Packs', price: 19.500, promo: true },
+      { id: 'coca', plu: '8812', name: 'Pack Cola 6×1L', cat: 'Packs', price: 11.400, promo: false },
+      { id: 'tomate', plu: '4064', name: 'Tomates Cerises 500g', cat: 'Fruits', price: 3.200, promo: false },
+      { id: 'yaourt8', plu: '8820', name: 'Pack Yaourt Brassé ×8', cat: 'Packs', price: 6.400, promo: false },
+      { id: 'citron', plu: '4053', name: 'Citrons Jaunes 1kg', cat: 'Fruits', price: 2.900, promo: false },
+      { id: 'huile3', plu: '6195', name: 'Huile Végétale 3L', cat: 'Packs', price: 15.800, promo: false }
+    ];
+
+    let activeCat = 'Tout';
+    const tape = [
+      { ...PLU_ITEMS[2], qty: 2 },
+      { ...PLU_ITEMS[0], qty: 1 },
+      { ...PLU_ITEMS[6], qty: 1 },
+      { ...PLU_ITEMS[3], qty: 1 }
+    ];
+
+    function renderPLU() {
+      const list = activeCat === 'Tout' ? PLU_ITEMS : PLU_ITEMS.filter(x => x.cat === activeCat);
+      document.getElementById('plu-grid').innerHTML = list.map(item => `
+        <button type="button" onclick="scanItem('${item.id}')" class="p-3.5 rounded-xl bg-surface border border-border hover:border-cobalt text-left flex flex-col justify-between min-h-[116px] transition-colors cursor-pointer">
+          <div class="flex items-center justify-between w-full">
+            <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-cobalt-soft text-cobalt">PLU ${item.plu}</span>
+            ${item.promo ? '<span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-promo-soft text-promo">Promo</span>' : ''}
+          </div>
+          <p class="font-semibold text-sm text-ink leading-snug my-2">${item.name}</p>
+          <div class="flex items-center justify-between w-full">
+            <span class="font-mono text-base font-bold text-emerald tabular-nums">${item.price.toFixed(3)} DT</span>
+            <span class="material-symbols-outlined text-[18px] text-cobalt">add_circle</span>
+          </div>
+        </button>
+      `).join('');
+    }
+
+    function renderTape() {
+      const el = document.getElementById('tape-list');
+      el.innerHTML = tape.map((row, idx) => `
+        <div class="px-4 py-3 flex items-center justify-between gap-2 hover:bg-ground/60">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-[11px] text-ink-muted">#${row.plu}</span>
+              <p class="font-semibold text-sm text-ink truncate">${row.name}</p>
+            </div>
+            <p class="font-mono text-xs text-ink-muted tabular-nums">${row.qty} × ${row.price.toFixed(3)} DT</p>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-mono text-sm font-bold text-ink tabular-nums">${(row.qty * row.price).toFixed(3)} DT</span>
+            <button type="button" onclick="removeRow(${idx})" class="w-8 h-8 rounded bg-surface-muted text-ink-muted hover:text-promo flex items-center justify-center cursor-pointer">
+              <span class="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </div>
+        </div>
+      `).join('');
+
+      const count = tape.reduce((s, r) => s + r.qty, 0);
+      const total = Math.max(0, tape.reduce((s, r) => s + r.qty * r.price, 0) - (tape.length ? 1.500 : 0));
+      document.getElementById('item-count').textContent = `${count} articles scannés`;
+      document.getElementById('total-ttc').textContent = `${total.toFixed(3)} DT`;
+      return total;
+    }
+
+    window.scanItem = (id) => {
+      const item = PLU_ITEMS.find(x => x.id === id);
+      const existing = tape.find(x => x.id === id);
+      if (existing) existing.qty += 1;
+      else tape.unshift({ ...item, qty: 1 });
+      renderTape();
+    };
+
+    window.removeRow = (idx) => {
+      tape.splice(idx, 1);
+      renderTape();
+    };
+
+    document.querySelectorAll('.plu-cat').forEach(b => {
+      b.addEventListener('click', () => {
+        activeCat = b.dataset.cat;
+        renderPLU();
+      });
+    });
+
+    document.getElementById('void-last').addEventListener('click', () => {
+      if (tape.length) tape.shift();
+      renderTape();
+    });
+
+    document.querySelectorAll('.cash-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        const paid = parseFloat(b.dataset.cash);
+        const total = renderTape();
+        const change = Math.max(0, paid - total);
+        document.getElementById('change-due').textContent = `Rendu: ${change.toFixed(3)} DT`;
+      });
+    });
+
+    document.getElementById('exact-btn').addEventListener('click', () => {
+      document.getElementById('change-due').textContent = 'Rendu: 0.000 DT (Exact)';
+    });
+
+    renderPLU();
+    renderTape();
+  </script>
+
+
+</body></html>

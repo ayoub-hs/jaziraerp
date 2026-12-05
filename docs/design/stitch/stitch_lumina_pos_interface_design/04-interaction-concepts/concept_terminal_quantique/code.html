@@ -1,0 +1,213 @@
+<!DOCTYPE html><html lang="fr" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Terminal Quantique — Épicerie Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#0A0B0D',
+            panel: '#121418',
+            raised: '#191C22',
+            hairline: '#2A2F3A',
+            ink: '#F3F4F6',
+            muted: '#9CA3AF',
+            amber: '#F59E0B',
+            amberDark: '#451A03',
+            mint: '#34D399',
+            mintDark: '#022C22',
+            crimson: '#FB7185',
+          },
+          fontFamily: {
+            display: ['"Space Grotesk"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-obsidian text-ink font-mono antialiased">
+  <div class="h-dvh min-h-[1024px] max-h-dvh overflow-hidden flex flex-col bg-obsidian text-ink" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Stark Function Key Bar (56px) -->
+    <header class="h-14 shrink-0 px-4 bg-panel border-b border-hairline flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3 shrink-0">
+        <span class="px-2 py-1 rounded bg-amber text-amberDark font-display font-bold text-sm tracking-tight">LQ-POS</span>
+        <span class="font-display font-bold text-base text-ink">ÉPICERIE JAZIRA</span>
+        <span class="text-xs text-muted">|</span>
+        <span class="text-xs text-mint">● SESSION OUVERTE · SAMIR</span>
+        <span class="text-xs text-muted hidden xl:inline">| HORS-LIGNE PRÊT</span>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span class="px-2.5 py-1.5 rounded bg-raised border border-hairline text-xs text-muted">F1 Scanner</span>
+        <span class="px-2.5 py-1.5 rounded bg-raised border border-hairline text-xs text-muted">F2 Espèces exact</span>
+        <span class="px-2.5 py-1.5 rounded bg-raised border border-hairline text-xs text-muted">F4 Attente (2)</span>
+        <span class="px-2.5 py-1.5 rounded bg-raised border border-hairline text-xs text-amber">F8 Remise</span>
+        <span class="px-2.5 py-1.5 rounded bg-mintDark border border-mint/40 text-xs text-mint">F9 Encaisser</span>
+      </div>
+    </header>
+
+    <!-- Main Split: Full-Width Ledger Table Left + Hardware Keypad & Tender Dock Right -->
+    <main class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
+
+      <!-- Left: Scanner Command + Full Receipt Ledger -->
+      <section class="flex-1 min-w-0 min-h-0 flex flex-col border-r border-hairline overflow-hidden">
+        <!-- Command / Barcode Input -->
+        <div class="shrink-0 p-3 bg-panel border-b border-hairline flex items-center gap-3">
+          <div class="flex-1 flex items-center gap-2 h-11 px-3 rounded bg-obsidian border border-amber/60">
+            <span class="text-xs font-bold text-amber uppercase">SCAN &gt;</span>
+            <input type="text" placeholder="Code-barres, SKU ou désignation (ex: 619400120411 * 2)..." class="w-full bg-transparent border-0 p-0 text-sm text-ink placeholder:text-muted/60 focus:ring-0">
+          </div>
+          <div class="px-3 h-11 rounded bg-raised border border-hairline flex items-center gap-2 shrink-0">
+            <span class="text-xs text-muted">CLIENT:</span>
+            <span class="text-xs font-bold text-ink">SAMIR TRABELSI (DÉTAIL)</span>
+            <span class="text-xs text-amber tabular-nums">CRÉDIT 120.000 DT</span>
+          </div>
+        </div>
+
+        <!-- Tabular Receipt Ledger -->
+        <div class="flex-1 min-h-0 overflow-y-auto">
+          <table class="w-full text-left border-collapse">
+            <thead class="sticky top-0 bg-panel border-b border-hairline text-[11px] uppercase tracking-wider text-muted">
+              <tr>
+                <th class="py-2.5 px-3 font-semibold">#</th>
+                <th class="py-2.5 px-3 font-semibold">SKU</th>
+                <th class="py-2.5 px-3 font-semibold">Désignation</th>
+                <th class="py-2.5 px-3 font-semibold">Tarif</th>
+                <th class="py-2.5 px-3 font-semibold text-right">P.U. (DT)</th>
+                <th class="py-2.5 px-3 font-semibold text-right">Remise</th>
+                <th class="py-2.5 px-3 font-semibold text-center">Qté</th>
+                <th class="py-2.5 px-3 font-semibold text-right">Total TTC</th>
+                <th class="py-2.5 px-3 font-semibold text-center">Act.</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-hairline/60 text-sm tabular-nums">
+              <tr class="bg-raised/60">
+                <td class="py-3 px-3 text-muted">01</td>
+                <td class="py-3 px-3 text-muted">619-101</td>
+                <td class="py-3 px-3 font-semibold text-ink">Yaourt Délice 1L <span class="text-xs text-muted font-normal">· Frais</span></td>
+                <td class="py-3 px-3"><span class="px-1.5 py-0.5 rounded bg-obsidian border border-hairline text-xs text-amber">Détail</span></td>
+                <td class="py-3 px-3 text-right text-ink">3.200</td>
+                <td class="py-3 px-3 text-right text-muted">0.000</td>
+                <td class="py-3 px-3 text-center font-bold text-amber">2</td>
+                <td class="py-3 px-3 text-right font-bold text-mint">6.400 DT</td>
+                <td class="py-3 px-3 text-center"><button type="button" aria-label="Supprimer" class="text-crimson hover:underline text-xs">DEL</button></td>
+              </tr>
+              <tr class="hover:bg-raised/40">
+                <td class="py-3 px-3 text-muted">02</td>
+                <td class="py-3 px-3 text-muted">619-204</td>
+                <td class="py-3 px-3 font-semibold text-ink">Eau minérale 1.5L <span class="text-xs text-muted font-normal">· Boissons</span></td>
+                <td class="py-3 px-3"><span class="px-1.5 py-0.5 rounded bg-obsidian border border-hairline text-xs text-amber">Détail</span></td>
+                <td class="py-3 px-3 text-right text-ink">1.100</td>
+                <td class="py-3 px-3 text-right text-muted">0.000</td>
+                <td class="py-3 px-3 text-center font-bold text-ink">6</td>
+                <td class="py-3 px-3 text-right font-bold text-mint">6.600 DT</td>
+                <td class="py-3 px-3 text-center"><button type="button" aria-label="Supprimer" class="text-crimson hover:underline text-xs">DEL</button></td>
+              </tr>
+              <tr class="hover:bg-raised/40">
+                <td class="py-3 px-3 text-muted">03</td>
+                <td class="py-3 px-3 text-muted">619-012</td>
+                <td class="py-3 px-3 font-semibold text-ink">Pain complet <span class="text-xs text-muted font-normal">· Épicerie</span></td>
+                <td class="py-3 px-3"><span class="px-1.5 py-0.5 rounded bg-obsidian border border-hairline text-xs text-amber">Détail</span></td>
+                <td class="py-3 px-3 text-right text-ink">0.800</td>
+                <td class="py-3 px-3 text-right text-muted">0.000</td>
+                <td class="py-3 px-3 text-center font-bold text-ink">1</td>
+                <td class="py-3 px-3 text-right font-bold text-mint">0.800 DT</td>
+                <td class="py-3 px-3 text-center"><button type="button" aria-label="Supprimer" class="text-crimson hover:underline text-xs">DEL</button></td>
+              </tr>
+              <tr class="hover:bg-raised/40">
+                <td class="py-3 px-3 text-muted">04</td>
+                <td class="py-3 px-3 text-muted">619-308</td>
+                <td class="py-3 px-3 font-semibold text-ink">Huile d&#39;olive 1L <span class="text-xs text-muted font-normal">· Épicerie</span></td>
+                <td class="py-3 px-3"><span class="px-1.5 py-0.5 rounded bg-obsidian border border-hairline text-xs text-amber">Détail</span></td>
+                <td class="py-3 px-3 text-right text-ink">23.800</td>
+                <td class="py-3 px-3 text-right text-muted">0.000</td>
+                <td class="py-3 px-3 text-center font-bold text-ink">1</td>
+                <td class="py-3 px-3 text-right font-bold text-mint">23.800 DT</td>
+                <td class="py-3 px-3 text-center"><button type="button" aria-label="Supprimer" class="text-crimson hover:underline text-xs">DEL</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Quick Unbarcoded Strip at Bottom of Ledger -->
+        <div class="shrink-0 p-3 bg-panel border-t border-hairline flex items-center gap-2 overflow-x-auto">
+          <span class="text-[11px] uppercase text-muted shrink-0 mr-1">Accès direct:</span>
+          <button type="button" class="px-3 h-10 rounded bg-raised border border-hairline text-xs text-ink hover:border-amber shrink-0 cursor-pointer">+ Pain complet <span class="text-mint">0.800</span></button>
+          <button type="button" class="px-3 h-10 rounded bg-raised border border-hairline text-xs text-ink hover:border-amber shrink-0 cursor-pointer">+ Lait 1L <span class="text-mint">1.350</span></button>
+          <button type="button" class="px-3 h-10 rounded bg-raised border border-hairline text-xs text-ink hover:border-amber shrink-0 cursor-pointer">+ Farine 1kg <span class="text-mint">1.250</span></button>
+          <button type="button" class="px-3 h-10 rounded bg-raised border border-hairline text-xs text-ink hover:border-amber shrink-0 cursor-pointer">+ Café 250g <span class="text-mint">6.900</span></button>
+          <button type="button" class="px-3 h-10 rounded bg-raised border border-hairline text-xs text-ink hover:border-amber shrink-0 cursor-pointer">+ Eau 1.5L <span class="text-mint">1.100</span></button>
+        </div>
+      </section>
+
+      <!-- Right: Hardware Numeric Pad + Instant Tender Dock (380px) -->
+      <aside class="w-full lg:w-[380px] shrink-0 bg-panel flex flex-col justify-between p-4 gap-3">
+        <!-- Total Display -->
+        <div class="p-4 rounded bg-obsidian border border-hairline flex flex-col gap-2">
+          <div class="flex justify-between text-xs text-muted tabular-nums">
+            <span>SOUS-TOTAL HT</span><span>31.597 DT</span>
+          </div>
+          <div class="flex justify-between text-xs text-muted tabular-nums">
+            <span>TVA 19%</span><span>6.003 DT</span>
+          </div>
+          <div class="flex justify-between text-xs text-amber tabular-nums">
+            <span>REMISES</span><span>-0.000 DT</span>
+          </div>
+          <div class="pt-2 border-t border-hairline flex items-baseline justify-between">
+            <span class="text-xs font-bold text-muted uppercase">NET À PAYER</span>
+            <span class="text-3xl font-extrabold text-mint tabular-nums">37.600 DT</span>
+          </div>
+        </div>
+
+        <!-- Quick Tunisian Bills -->
+        <div class="grid grid-cols-4 gap-2">
+          <button type="button" class="h-11 rounded bg-raised border border-hairline text-xs font-bold text-ink hover:border-mint cursor-pointer">EXACT</button>
+          <button type="button" class="h-11 rounded bg-raised border border-hairline text-xs font-bold text-ink hover:border-mint cursor-pointer">40 DT</button>
+          <button type="button" class="h-11 rounded bg-raised border border-hairline text-xs font-bold text-ink hover:border-mint cursor-pointer">50 DT</button>
+          <button type="button" class="h-11 rounded bg-raised border border-hairline text-xs font-bold text-ink hover:border-mint cursor-pointer">100 DT</button>
+        </div>
+
+        <!-- Hardware 10-Key Pad -->
+        <div class="grid grid-cols-3 gap-2 flex-1">
+          <button type="button" class="min-h-[48px] rounded bg-raised border border-hairline text-lg font-bold text-ink hover:bg-hairline cursor-pointer">7</button>
+          <button type="button" class="min-h-[48px] rounded bg-raised border border-hairline text-lg font-bold text-ink hover:bg-hairline cursor-pointer">8</button>
+          <button type="button" class="min-h-[48px] rounded bg-raised border border-hairline text-lg font-bold text-ink hover:bg-hairline cursor-pointer">9</button>
+          <button type="button" class="min-h-[48px] rounded bg-raised border border-hairline text-lg font-bold text-ink hover:bg-hairline cursor-pointer">4</button>
+          <button type="button" class="min-h-[48px] rounded bg-raised border border-hairline text-lg font-bold text-ink hover:bg-hairline cursor-pointer">5</button>
+          <button type="button" class="min-h-[48px] rounded bg-raised border border-hairline text-lg font-bold text-ink hover:bg-hairline cursor-pointer">6</button>
+          <button type="button" class="min-h-[48px] rounded bg-raised border border-hairline text-lg font-bold text-ink hover:bg-hairline cursor-pointer">1</button>
+          <button type="button" class="min-h-[48px] rounded bg-raised border border-hairline text-lg font-bold text-ink hover:bg-hairline cursor-pointer">2</button>
+          <button type="button" class="min-h-[48px] rounded bg-raised border border-hairline text-lg font-bold text-ink hover:bg-hairline cursor-pointer">3</button>
+          <button type="button" class="min-h-[48px] rounded bg-raised border border-hairline text-lg font-bold text-ink hover:bg-hairline cursor-pointer">.</button>
+          <button type="button" class="min-h-[48px] rounded bg-raised border border-hairline text-lg font-bold text-ink hover:bg-hairline cursor-pointer">0</button>
+          <button type="button" class="min-h-[48px] rounded bg-raised border border-hairline text-sm font-bold text-crimson hover:bg-hairline cursor-pointer">CLR</button>
+        </div>
+
+        <!-- Mode + Execute -->
+        <div class="flex flex-col gap-2">
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" class="h-11 rounded bg-mintDark border border-mint text-xs font-bold text-mint cursor-pointer">ESPÈCES</button>
+            <button type="button" class="h-11 rounded bg-raised border border-hairline text-xs font-bold text-muted hover:text-ink cursor-pointer">CARTE</button>
+            <button type="button" class="h-11 rounded bg-raised border border-hairline text-xs font-bold text-muted hover:text-ink cursor-pointer">CRÉDIT</button>
+          </div>
+          <button type="button" class="w-full h-14 rounded bg-mint text-mintDark font-display font-bold text-base tracking-wide hover:opacity-95 cursor-pointer">
+            VALIDER TICKET · 37.600 DT
+          </button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+
+</body></html>

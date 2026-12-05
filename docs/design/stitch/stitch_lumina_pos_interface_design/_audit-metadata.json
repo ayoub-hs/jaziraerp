@@ -1,0 +1,1096 @@
+[
+  {
+    "name": "concept_boulangerie_dor_e",
+    "error": null,
+    "title": "Concept: Boulangerie Dorée — POS",
+    "lang": "fr",
+    "h1": "Boulangerie Dorée",
+    "h2": [],
+    "bodyBg": "rgb(253, 248, 242)",
+    "bodyColor": "rgb(41, 29, 22)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 43,
+    "inputs": 0,
+    "asides": [],
+    "headerHeight": 64,
+    "gridCols": 3,
+    "dialogs": 0,
+    "money3": 12,
+    "money2": 0,
+    "dtCount": 12,
+    "text": "bakery_dining Boulangerie Dorée Comptoir Matin · Nadia M. Fournée 12:30 prête — Croissants & Baguettes chaudes cake Commandes Gâteaux (2) Tout le comptoir Viennoiserie Pains Pâtisserie Boissons Appui direct sur +1, +4, +6 ou +12 pour la mise en boîte BOÎTE MATIN 6 Croissants + 2 Baguettes + Ajouter Formule (9.500 DT) VIENNOISERIE Croissant Pur Beurre ×6 1.400 DT +1 +4 +6 +12 PAINS Baguette Tradition ×2 0.550 DT +1 +2 +4 +6 VIENNOISERIE Pain au Chocolat 1.600 DT +1 +4 +6 +12 PÂTISSERIE Mille-Feui",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_boulangerie_express",
+    "error": null,
+    "title": "Concept: Boulangerie Express — Épicerie & Fournil Jazira",
+    "lang": "fr",
+    "h1": "Fournil Jazira · Caisse Boulangerie",
+    "h2": [
+      "Ticket Comptoir (11)"
+    ],
+    "bodyBg": "rgb(251, 247, 240)",
+    "bodyColor": "rgb(41, 29, 22)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 39,
+    "inputs": 1,
+    "asides": [
+      390
+    ],
+    "headerHeight": 64,
+    "gridCols": 3,
+    "dialogs": 0,
+    "money3": 17,
+    "money2": 0,
+    "dtCount": 19,
+    "text": "FJ Fournil Jazira · Caisse Boulangerie Samir · Fournée chaude 12:30 · Hors-ligne prêt Baguette: 42 dispo Commandes gâteaux (3) En attente (1) Tout Pains & Baguettes Viennoiserie Pâtisserie Boissons PAIN · 42 U ×4 Baguette tradition 0.350 DT +1 +4 +6 PAIN · 18 U ×1 Pain complet 0.800 DT +1 +2 +4 VIENNOISERIE · 24 U ×6 Croissant au beurre 1.200 DT +1 +6 +12 VIENNOISERIE · 15 U Pain au chocolat 1.400 DT +1 +4 +6 PÂTISSERIE · 8 U Mille-feuille vanille 3.500 DT +1 +2 +4 PÂTISSERIE · 12 U Éclair au ch",
+    "docHeight": 1024,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_cam_ra_scan_ia",
+    "error": null,
+    "title": "Concept: Caméra & Scan IA — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "Épicerie Jazira · Comptoir Vision IA",
+    "h2": [
+      "Ticket #0418 (10)"
+    ],
+    "bodyBg": "rgb(18, 17, 19)",
+    "bodyColor": "rgb(244, 244, 245)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 16,
+    "inputs": 1,
+    "asides": [
+      410
+    ],
+    "headerHeight": 64,
+    "gridCols": 5,
+    "dialogs": 0,
+    "money3": 20,
+    "money2": 0,
+    "dtCount": 20,
+    "text": "ÉJ Épicerie Jazira · Comptoir Vision IA Samir · Caméra comptoir active · Hors-ligne prêt Reconnaissance active En attente (2) Back-office CAM-01 · 60 FPS · BALANCE 1.000 kg Peser vrac Tout ajouter (3) 99% CONFIANCE ×2 Yaourt Délice 1L Frais · SKU-101 3.200 DT Confirmé 94% CONFIANCE VRAC Pain complet Sans code-barres · SKU-012 0.800 DT + Ajouter 98% CONFIANCE ×1 Huile d'olive 1L Épicerie · SKU-308 23.800 DT Confirmé mic Dicter Épicerie Tomate Sicam 800g 4.800 DT Frais Lait demi-écrémé 1L 1.350 DT",
+    "docHeight": 1024,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_command_palette_os",
+    "error": null,
+    "title": "Concept: Command Palette OS — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "",
+    "h2": [],
+    "bodyBg": "rgb(9, 9, 11)",
+    "bodyColor": "rgb(250, 250, 250)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 21,
+    "inputs": 1,
+    "asides": [
+      471
+    ],
+    "headerHeight": 48,
+    "gridCols": null,
+    "dialogs": 0,
+    "money3": 13,
+    "money2": 0,
+    "dtCount": 13,
+    "text": "ÉPICERIE JAZIRA // OS-CAISSE Samir Trabelsi (Détail · Crédit 120.000 DT) F1 Scan F4 Attente (2) F9 Espèces F12 Encaisser > ENTRÉE SUGGESTIONS : yaourt · 3.200 eau · 1.100 pain · 0.800 huile · 23.800 lait · 1.350 café · 6.900 FLUX TICKET #106 /clear Yaourt Délice 1L SKU-101 · 3.200 DT - 2 + 6.400 DT Eau minérale 1.5L SKU-204 · 1.100 DT - 6 + 6.600 DT Pain complet SKU-012 · 0.800 DT - 1 + 0.800 DT Huile d'olive 1L SKU-308 · 23.800 DT - 1 + 23.800 DT NET À ENCAISSER 37.600 DT HT 31.597 DT · TVA 6.0",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_comptoir_dual_screen",
+    "error": null,
+    "title": "Concept: Comptoir Dual-Screen — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "Caisse Samir · Vue Caissier",
+    "h2": [
+      "Bonjour, Samir Trabelsi"
+    ],
+    "bodyBg": "rgb(13, 25, 23)",
+    "bodyColor": "rgb(0, 0, 0)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 17,
+    "inputs": 1,
+    "asides": [
+      576
+    ],
+    "headerHeight": 44,
+    "gridCols": 3,
+    "dialogs": 0,
+    "money3": 20,
+    "money2": 0,
+    "dtCount": 20,
+    "text": "ÉJ Caisse Samir · Vue Caissier Caisse ouverte · Hors-ligne prêt Attente (2) Remboursement Tout Épicerie Frais Frais ×2 Yaourt Délice 1L 3.200 DT Boissons ×6 Eau minérale 1.5L 1.100 DT Épicerie ×1 Pain complet 0.800 DT Épicerie ×1 Huile d'olive 1L 23.800 DT Hygiène · 18 u Savon Jasmin 500ml 4.900 DT Boissons · 36 u Jus d'orange 1L 4.200 DT Frais · 32 u Lait demi-écrémé 1L 1.350 DT Épicerie · 16 u Café moulu 250g 6.900 DT Épicerie · 25 u Farine 1kg 1.250 DT Remise globale Espèces exact Encaisser 3",
+    "docHeight": 1024,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_d_p_t_gros_b2b_1",
+    "error": null,
+    "title": "Concept: Dépôt Gros B2B — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "Dépôt Jazira · Vente en Gros & Demi-Gros",
+    "h2": [
+      "Facture Gros #FG-2026-089"
+    ],
+    "bodyBg": "rgb(9, 13, 22)",
+    "bodyColor": "rgb(241, 245, 249)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 15,
+    "inputs": 1,
+    "asides": [
+      420
+    ],
+    "headerHeight": 64,
+    "gridCols": 2,
+    "dialogs": 0,
+    "money3": 19,
+    "money2": 0,
+    "dtCount": 19,
+    "text": "GROS-B2B Dépôt Jazira · Vente en Gros & Demi-Gros Client: Épicerie El Baraka · MF 1482910/A Facture TVA Palier actif: Carton / Palette Huile d'olive 1L Stock: 180 u Unité 23.800 DT Carton ×12 264.000 DT Palette ×60 1 260.000 DT Eau minérale 1.5L Stock: 420 packs Pack ×6 5.400 DT Demi-pal ×40 204.000 DT Palette ×80 392.000 DT Tomate Sicam 800g Stock: 95 cartons Unité 4.800 DT Carton ×12 52.800 DT Palette ×50 2 150.000 DT Farine 1kg Stock: 140 ballots Paquet 1kg 1.250 DT Ballot ×10 11.500 DT Palet",
+    "docHeight": 1024,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_d_p_t_gros_b2b_2",
+    "error": null,
+    "title": "Concept: Dépôt Gros B2B — POS",
+    "lang": "fr",
+    "h1": "DÉPÔT CENTRAL GROS & DEMI-GROS",
+    "h2": [
+      "FAC-2026-0891"
+    ],
+    "bodyBg": "rgb(241, 245, 249)",
+    "bodyColor": "rgb(15, 23, 42)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 28,
+    "inputs": 1,
+    "asides": [
+      420
+    ],
+    "headerHeight": 64,
+    "gridCols": 2,
+    "dialogs": 0,
+    "money3": 7,
+    "money2": 0,
+    "dtCount": 7,
+    "text": "DG DÉPÔT CENTRAL GROS & DEMI-GROS Quai Chargement #02 · Facturation B2B domain Client: Superette El Amen SARL MF: 1482910/A/M/000 Crédit OK · 30j TARIFICATION PAR PALIER Unité · Carton · Palette search Tarif Grossiste (-8%) ALLÉE A1 Huile Végétale Cristal 1L UNITÉ 4.800 CARTON 54.000 PALETTE 2580.000 ALLÉE B4 Sucre Cristal Blanc UNITÉ 1.450 CARTON 28.000 PALETTE 1320.000 ALLÉE A3 Concentré Tomate Sicam 800g UNITÉ 4.600 CARTON 105.600 PALETTE 3120.000 QUAI C2 Eau Minérale Safia 1.5L UNITÉ 0.950 C",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_daylight_tactile",
+    "error": null,
+    "title": "Concept: Daylight Tactile — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "Épicerie Jazira",
+    "h2": [],
+    "bodyBg": "rgb(247, 245, 240)",
+    "bodyColor": "rgb(24, 24, 27)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 27,
+    "inputs": 1,
+    "asides": [
+      400
+    ],
+    "headerHeight": 64,
+    "gridCols": 3,
+    "dialogs": 0,
+    "money3": 22,
+    "money2": 0,
+    "dtCount": 22,
+    "text": "ÉJ Épicerie Jazira Samir · Caisse ouverte · Prêt hors-ligne Tickets en attente (2) Remboursement devices TICKET #0418 Samir Trabelsi · Détail Crédit 120.000 DT Yaourt Délice 1L 2 × 3.200 DT - 2 + 6.400 DT Eau minérale 1.5L 6 × 1.100 DT - 6 + 6.600 DT Pain complet 1 × 0.800 DT - 1 + 0.800 DT Huile d'olive 1L 1 × 23.800 DT - 1 + 23.800 DT HT 31.597 DT · TVA 19% 6.003 DT Remise 0.000 DT Total TTC 37.600 DT Espèces Carte Crédit Tout Épicerie Boissons Frais FRAIS · 24 U ×2 Yaourt Délice 1L 3.200 DT B",
+    "docHeight": 1024,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_ditorial_suisse",
+    "error": null,
+    "title": "Concept: Éditorial Suisse — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "Épicerie Jazira",
+    "h2": [],
+    "bodyBg": "rgb(247, 245, 240)",
+    "bodyColor": "rgb(17, 17, 17)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 23,
+    "inputs": 1,
+    "asides": [],
+    "headerHeight": 56,
+    "gridCols": 2,
+    "dialogs": 0,
+    "money3": 21,
+    "money2": 0,
+    "dtCount": 22,
+    "text": "Épicerie Jazira CAISSE 01 · SAMIR TRABELSI En ligne · Prêt Attente (2) TOTAL TTC À RÉGLER 37.600 DT HT 31.597 DT TVA 19% · 6.003 DT Yaourt Délice 1L 3.200 DT / u - 2 + 6.400 DT Eau minérale 1.5L 1.100 DT / u - 6 + 6.600 DT Pain complet 0.800 DT / u - 1 + 0.800 DT Huile d'olive 1L 23.800 DT / u - 1 + 23.800 DT Client: Samir Trabelsi · Crédit 120.000 DT Effacer le ticket SKU-101 Yaourt Délice 1L 3.200 DT SKU-204 Eau minérale 1.5L 1.100 DT SKU-012 Pain complet 0.800 DT SKU-308 Huile d'olive 1L 23.8",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_droguerie_vrac",
+    "error": null,
+    "title": "Concept: Droguerie & Vrac — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "Droguerie & Lessive Vrac · Jazira",
+    "h2": [
+      "Ticket Vrac #0418"
+    ],
+    "bodyBg": "rgb(240, 247, 249)",
+    "bodyColor": "rgb(15, 23, 42)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 12,
+    "inputs": 0,
+    "asides": [
+      390
+    ],
+    "headerHeight": 64,
+    "gridCols": 3,
+    "dialogs": 0,
+    "money3": 15,
+    "money2": 0,
+    "dtCount": 15,
+    "text": "DV Droguerie & Lessive Vrac · Jazira Samir · Balance & Pompe doseuse connectées TARE BIDON: 0.180 kg En attente (2) DOSAGE ACTIF · LESSIVE LIQUIDE CONCENTRÉE 2.500 L × 3.800 DT/L = 9.500 DT 0.5 L 1 L 2.5 L 5 L VRAC POMPE 2.5 L Lessive liquide Omo 3.800 DT / L VRAC POMPE 2 L Eau de Javel 12° 1.200 DT / L VRAC POMPE · 45 L Liquide vaisselle Citron 2.600 DT / L VRAC POMPE · 30 L Adoucissant Jasmin 3.100 DT / L VRAC POMPE · 28 L Nettoyant sol Pin 2.400 DT / L CONSIGNE · RECHARGE Bidon vide réutilisé",
+    "docHeight": 1024,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_flux_command",
+    "error": null,
+    "title": "Concept: Flux Command — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "",
+    "h2": [
+      "Panier en cours (10 articles)"
+    ],
+    "bodyBg": "rgb(15, 17, 21)",
+    "bodyColor": "rgb(241, 245, 249)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 30,
+    "inputs": 1,
+    "asides": [
+      250,
+      320
+    ],
+    "headerHeight": 64,
+    "gridCols": 2,
+    "dialogs": 0,
+    "money3": 24,
+    "money2": 0,
+    "dtCount": 26,
+    "text": "ÉJ Épicerie Jazira Caisse ouverte Samir · Hors-ligne prêt Services Back-office CLIENT ACTIF Samir Trabelsi Tarif: Détail Portefeuille 45.000 DT Crédit 120.000 DT TICKETS EN ATTENTE (2) #104 · Passager 18.400 DT 4 articles · il y a 6 min #105 · Amira B. 42.150 DT 9 articles · il y a 14 min Mettre ce ticket en attente Panier en cours (10 articles) Vider Yaourt Délice 1L SKU-101 · 3.200 DT / u - 2 + 6.400 DT Eau minérale 1.5L SKU-204 · 1.100 DT / u - 6 + 6.600 DT Pain complet SKU-012 · 0.800 DT / u",
+    "docHeight": 1024,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_horizon_console",
+    "error": null,
+    "title": "Concept: Horizon Console — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "",
+    "h2": [
+      "Sélection Directe"
+    ],
+    "bodyBg": "rgb(11, 25, 30)",
+    "bodyColor": "rgb(240, 253, 250)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 25,
+    "inputs": 1,
+    "asides": [],
+    "headerHeight": 48,
+    "gridCols": 4,
+    "dialogs": 0,
+    "money3": 15,
+    "money2": 0,
+    "dtCount": 17,
+    "text": "ÉPICERIE JAZIRA Samir Trabelsi · Crédit 120.000 DT RAYON FRAIS & VRAC Sélection Directe Appuyez sur une tuile pour ajouter au ticket en bas. SKU-101 Yaourt Délice 1L 3.200 DT SKU-204 Eau minérale 1.5L 1.100 DT SKU-012 Pain complet 0.800 DT SKU-308 Huile d'olive 1L 23.800 DT SKU-118 Lait demi-écrémé 1L 1.350 DT SKU-402 Café moulu 250g 6.900 DT SKU-410 Farine 1kg 1.250 DT SKU-125 Beurre Délice 200g 6.500 DT TICKETS EN ATTENTE #104 · Passager 18.400 #105 · Amira B. 42.150 Mettre #106 en pause Ticke",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_kanban_tickets",
+    "error": null,
+    "title": "Concept: Kanban Tickets — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "Épicerie Jazira · Multi-Tickets Heure de Pointe",
+    "h2": [
+      "Samir Trabelsi · Détail",
+      "Client Passager",
+      "Amira Ben Ali"
+    ],
+    "bodyBg": "rgb(24, 24, 27)",
+    "bodyColor": "rgb(250, 250, 250)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 11,
+    "inputs": 1,
+    "asides": [],
+    "headerHeight": 64,
+    "gridCols": null,
+    "dialogs": 0,
+    "money3": 18,
+    "money2": 0,
+    "dtCount": 18,
+    "text": "ÉJ Épicerie Jazira · Multi-Tickets Heure de Pointe 3 files actives Samir · Caisse ouverte · Hors-ligne prêt + Nouveau ticket Back-office TICKET ACTIF · #0418 Samir Trabelsi · Détail 37.600 DT 2× Yaourt Délice 1L 6.400 DT 6× Eau minérale 1.5L 6.600 DT 1× Pain complet 0.800 DT 1× Huile d'olive 1L 23.800 DT Mettre en attente Encaisser EN ATTENTE · #104 Client Passager 18.400 DT 2× Tomate Sicam 800g 9.600 DT 1× Lessive Omo 1kg 8.400 DT 1× Pain complet 0.400 DT Reprendre ce ticket EN ATTENTE · #105 A",
+    "docHeight": 1024,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_pad_tactile",
+    "error": null,
+    "title": "Concept: Pad Tactile — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "Samir Trabelsi",
+    "h2": [],
+    "bodyBg": "rgb(229, 228, 223)",
+    "bodyColor": "rgb(24, 24, 27)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 31,
+    "inputs": 1,
+    "asides": [],
+    "headerHeight": null,
+    "gridCols": 2,
+    "dialogs": 0,
+    "money3": 20,
+    "money2": 0,
+    "dtCount": 20,
+    "text": "ÉPICERIE JAZIRA · CAISSE 01 Samir Trabelsi TARIF DÉTAIL · CRÉDIT 120.000 DT TOTAL TTC (10 ARTICLES) 37.600 DT TICKET #0418 · SAMIR (HORS-LIGNE PRÊT) HT 31.597 DT · TVA 6.003 DT 2× Yaourt Délice 1L 6.400 DT 6× Eau minérale 1.5L 6.600 DT 1× Pain complet 0.800 DT 1× Huile d'olive 1L 23.800 DT TOUT ÉPICERIE FRAIS BOISSONS HYGIÈNE ×2 · FRAIS Yaourt Délice 1L 3.200 DT ×6 · BOISSONS Eau minérale 1.5L 1.100 DT ×1 · ÉPICERIE Pain complet 0.800 DT ×1 · ÉPICERIE Huile d'olive 1L 23.800 DT HYGIÈNE Savon Jas",
+    "docHeight": 1024,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_picerie_terracotta",
+    "error": null,
+    "title": "Concept: Épicerie Terracotta — POS",
+    "lang": "fr",
+    "h1": "Épicerie du Marché",
+    "h2": [
+      "Ticket #1042"
+    ],
+    "bodyBg": "rgb(250, 246, 240)",
+    "bodyColor": "rgb(31, 27, 24)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 33,
+    "inputs": 1,
+    "asides": [
+      400
+    ],
+    "headerHeight": 64,
+    "gridCols": 3,
+    "dialogs": 0,
+    "money3": 16,
+    "money2": 0,
+    "dtCount": 16,
+    "text": "É Épicerie du Marché Caisse 01 · Samir B. · Hors-ligne prêt scale BALANCE 0.750 kg Tare menu_book Carnet Crédit (3) receipt_long ARRIVAGE DU MATIN Primeurs & Vrac au poids search Tout Primeurs (kg) Épicerie Crèmerie Pain PRIMEURS 0.750 kg Tomates Grappes 2.800 DT/kg add ÉPICERIE ×1 Huile d'Olive Vierge 1L 24.500 DT/u add PRIMEURS 26 kg Oranges Maltaises 3.400 DT/kg add BOULANGERIE ×2 Pain Tabouna Chaud 0.700 DT/u add CRÈMERIE 11 u Ricotta Fraîche 250g 4.900 DT/u add ÉPICERIE 19 u Harissa Diari 3",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_quincaillerie_atelier",
+    "error": null,
+    "title": "Concept: Quincaillerie Atelier — POS",
+    "lang": "fr",
+    "h1": "QUINCAILLERIE ATELIER PRO",
+    "h2": [
+      "Ent. Ben Ali Bâtiment"
+    ],
+    "bodyBg": "rgb(20, 22, 25)",
+    "bodyColor": "rgb(243, 244, 246)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 26,
+    "inputs": 1,
+    "asides": [
+      390
+    ],
+    "headerHeight": 64,
+    "gridCols": null,
+    "dialogs": 0,
+    "money3": 15,
+    "money2": 0,
+    "dtCount": 15,
+    "text": "QA point_of_sale Vente request_quote Devis local_shipping BL Pro undo Retour QUINCAILLERIE ATELIER PRO MODE: VENTE search RAYON OUTILLAGE & CHANTIER Vente au mètre, à la pièce ou au sac 50kg FILTRER PAR FAMILLE TECHNIQUE Stock temps réel · Dépôt B Tout Électroportatif Câbles & Élec Plomberie Gros Œuvre SKU DÉSIGNATION TECHNIQUE UNITÉ STOCK PRIX U. ACTION OUT-18V Perceuse Visseuse Bosch 18V Pièce 6 p 345.000 DT + Ajouter CAB-25R Câble Rigide H07V-U 2.5mm² Mètre 180 m 2.350 DT + Ajouter CIM-50K Ci",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_quincaillerie_pro",
+    "error": null,
+    "title": "Concept: Quincaillerie Pro — Épicerie & Bâtiment Jazira",
+    "lang": "fr",
+    "h1": "Quincaillerie & Outillage Pro",
+    "h2": [],
+    "bodyBg": "rgb(20, 22, 25)",
+    "bodyColor": "rgb(248, 250, 252)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 14,
+    "inputs": 1,
+    "asides": [
+      410
+    ],
+    "headerHeight": 64,
+    "gridCols": 12,
+    "dialogs": 0,
+    "money3": 16,
+    "money2": 0,
+    "dtCount": 16,
+    "text": "QP-01 Quincaillerie & Outillage Pro SAMIR · COMPTOIR CHANTIER Vente directe Bon de livraison Devis Outillage Électricité Plomberie RÉF. SKU DÉSIGNATION & SPÉCIFICATION UNITÉ STOCK PRIX TTC OUT-401 Perceuse à percussion 750W Pièce 6 u 185.000 DT ELC-250 Câble rigide 2.5 mm² Mètre (m) 240 m 2.850 DT VIS-044 Vis bois aggloméré 4×40mm Boîte 200u 34 b 9.400 DT PEI-500 Peinture satinée blanche 5L Seau 5L 14 u 64.500 DT PLB-032 Tube PVC évacuation Ø32 Barre 4m 22 u 14.200 DT CIM-050 Ciment gris CPA 42.",
+    "docHeight": 1024,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_supermarch_express",
+    "error": null,
+    "title": "Concept: Supermarché Express — POS",
+    "lang": "fr",
+    "h1": "Marché Central — Caisse Rapide",
+    "h2": [
+      "Touches PLU Directes & Sans Code-Barres"
+    ],
+    "bodyBg": "rgb(244, 247, 250)",
+    "bodyColor": "rgb(23, 43, 77)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 26,
+    "inputs": 1,
+    "asides": [
+      430
+    ],
+    "headerHeight": 56,
+    "gridCols": 4,
+    "dialogs": 0,
+    "money3": 23,
+    "money2": 0,
+    "dtCount": 26,
+    "text": "VOIE 04 Marché Central — Caisse Rapide loyalty Carte Fidélité: Amira K. (420 pts) SCANNER ACTIF barcode_scanner #8801 Pack Eau Safia 6×1.5L 2 × 5.700 DT 11.400 DT close #4011 Bananes Import 1 × 6.900 DT 6.900 DT close #6190 Lessive Ariel 2kg 1 × 19.500 DT 19.500 DT close #8804 Pack Lait Délice ×6 1 × 8.100 DT 8.100 DT close 5 articles scannés Remise Fidélité: -1.500 DT TOTAL À PAYER 44.400 DT PROMO SEMAINE -15% Touches PLU Directes & Sans Code-Barres Tous PLU Fruits & Légumes Packs & Boissons PL",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_supermarch_flux",
+    "error": null,
+    "title": "Concept: Supermarché Flux — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "Supermarché Jazira · Ligne Rapide",
+    "h2": [
+      "Bande Ticket · 10 articles"
+    ],
+    "bodyBg": "rgb(15, 23, 42)",
+    "bodyColor": "rgb(248, 250, 252)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 13,
+    "inputs": 1,
+    "asides": [
+      460
+    ],
+    "headerHeight": 64,
+    "gridCols": 4,
+    "dialogs": 0,
+    "money3": 10,
+    "money2": 0,
+    "dtCount": 13,
+    "text": "CAISSE 03 Supermarché Jazira · Ligne Rapide Tapis & Douchette actifs Carte Fidélité: Samir Trabelsi (420 pts) Bande Ticket · 10 articles Annuler dernier scan 2× Yaourt Délice 1L 6.400 DT 6× Eau minérale 1.5L 6.600 DT 1× Pain complet 0.800 DT 1× Huile d'olive 1L (DERNIER) 23.800 DT TOTAL TTC À PAYER Remise fidélité dispo: -2.000 DT 37.600 DT Fruits & Légumes Boulangerie PLU 4011 Bananes (kg) 6.800 DT PLU 4062 Tomates grappe (kg) 2.400 DT PLU 4072 Pommes de terre (kg) 1.950 DT PLU 4015 Pommes roug",
+    "docHeight": 1024,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_terminal_quantique",
+    "error": null,
+    "title": "Concept: Terminal Quantique — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "",
+    "h2": [],
+    "bodyBg": "rgb(10, 11, 13)",
+    "bodyColor": "rgb(243, 244, 246)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 29,
+    "inputs": 1,
+    "asides": [
+      380
+    ],
+    "headerHeight": 56,
+    "gridCols": 4,
+    "dialogs": 0,
+    "money3": 10,
+    "money2": 0,
+    "dtCount": 14,
+    "text": "LQ-POS ÉPICERIE JAZIRA | ● SESSION OUVERTE · SAMIR | HORS-LIGNE PRÊT F1 Scanner F2 Espèces exact F4 Attente (2) F8 Remise F9 Encaisser SCAN > CLIENT: SAMIR TRABELSI (DÉTAIL) CRÉDIT 120.000 DT # SKU DÉSIGNATION TARIF P.U. (DT) REMISE QTÉ TOTAL TTC ACT. 01 619-101 Yaourt Délice 1L · Frais Détail 3.200 0.000 2 6.400 DT DEL 02 619-204 Eau minérale 1.5L · Boissons Détail 1.100 0.000 6 6.600 DT DEL 03 619-012 Pain complet · Épicerie Détail 0.800 0.000 1 0.800 DT DEL 04 619-308 Huile d'olive 1L · Épice",
+    "docHeight": 1024,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "concept_ticket_brutaliste",
+    "error": null,
+    "title": "Concept: Ticket Brutaliste — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "",
+    "h2": [
+      "SAMIR TRABELSI"
+    ],
+    "bodyBg": "rgb(250, 249, 245)",
+    "bodyColor": "rgb(13, 13, 13)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 25,
+    "inputs": 1,
+    "asides": [],
+    "headerHeight": 64,
+    "gridCols": 3,
+    "dialogs": 0,
+    "money3": 21,
+    "money2": 0,
+    "dtCount": 21,
+    "text": "JAZIRA // POS-01 SAMIR · CAISSE OUVERTE · HORS-LIGNE PRÊT REMBOURSEMENT EN ATTENTE (2) BACK-OFFICE TICKET #0418 · 03/12/2026 SAMIR TRABELSI TARIF DÉTAIL · CRÉDIT DISPO 120.000 DT 10 ART. 01. YAOURT DÉLICE 1L 2 × 3.200 DT · SKU-101 - + 6.400 DT 02. EAU MINÉRALE 1.5L 6 × 1.100 DT · SKU-204 - + 6.600 DT 03. PAIN COMPLET 1 × 0.800 DT · SKU-012 - + 0.800 DT 04. HUILE D'OLIVE 1L 1 × 23.800 DT · SKU-308 - + 23.800 DT SOUS-TOTAL HT: 31.597 DT TVA 19%: 6.003 DT TOTAL TTC 37.600 DT ATTENTE ENCAISSER [F9] ",
+    "docHeight": 1024,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "flux_command_catalogue_d_abord",
+    "error": null,
+    "title": "Flux Command — Catalogue d'abord",
+    "lang": "fr",
+    "h1": "",
+    "h2": [
+      "Panier en cours (10 articles)"
+    ],
+    "bodyBg": "rgb(15, 17, 21)",
+    "bodyColor": "rgb(241, 245, 249)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 38,
+    "inputs": 1,
+    "asides": [
+      440
+    ],
+    "headerHeight": 64,
+    "gridCols": 3,
+    "dialogs": 0,
+    "money3": 26,
+    "money2": 0,
+    "dtCount": 28,
+    "text": "ÉJ Épicerie Jazira Caisse ouverte #104 Passager 18.400 DT #105 Amira B. 42.150 DT Samir · Hors-ligne prêt Services Back-office Tout Frais Boissons Épicerie FRAIS ×2 Yaourt Délice 1L 3.200 DT add_circle BOISSONS ×6 Eau minérale 1.5L 1.100 DT add_circle ÉPICERIE ×1 Pain complet 0.800 DT add_circle ÉPICERIE ×1 Huile d'olive 1L 23.800 DT add_circle FRAIS SKU-118 Lait demi-écrémé 1L 1.350 DT add_circle ÉPICERIE SKU-402 Café moulu 250g 6.900 DT add_circle ÉPICERIE SKU-410 Farine 1kg 1.250 DT add_circl",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "flux_command_ligne_express",
+    "error": null,
+    "title": "Flux Command — Ligne express",
+    "lang": "fr",
+    "h1": "",
+    "h2": [
+      "Ticket express en cours (10 articles)"
+    ],
+    "bodyBg": "rgb(15, 17, 21)",
+    "bodyColor": "rgb(241, 245, 249)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 29,
+    "inputs": 1,
+    "asides": [],
+    "headerHeight": 64,
+    "gridCols": 4,
+    "dialogs": 0,
+    "money3": 22,
+    "money2": 0,
+    "dtCount": 24,
+    "text": "ÉJ Épicerie Jazira Caisse ouverte Samir · Hors-ligne prêt Services Back-office Client: Samir Trabelsi Portefeuille: 45.000 DT · Crédit: 120.000 DT En attente : #104 Passager · 18.400 DT #105 Amira B. · 42.150 DT + Mettre en attente Ticket express en cours (10 articles) Vider le ticket SKU ARTICLE PRIX U. QUANTITÉ TOTAL LIGNE SKU-101 Yaourt Délice 1L 3.200 DT - 2 + 6.400 DT SKU-204 Eau minérale 1.5L 1.100 DT - 6 + 6.600 DT SKU-012 Pain complet 0.800 DT - 1 + 0.800 DT SKU-308 Huile d'olive 1L 23.8",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "flux_command_multi_tickets",
+    "error": null,
+    "title": "Flux Command — Multi-tickets",
+    "lang": "fr",
+    "h1": "",
+    "h2": [
+      "Panier #106 (10 articles)"
+    ],
+    "bodyBg": "rgb(15, 17, 21)",
+    "bodyColor": "rgb(241, 245, 249)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 31,
+    "inputs": 1,
+    "asides": [
+      320,
+      280
+    ],
+    "headerHeight": 64,
+    "gridCols": null,
+    "dialogs": 0,
+    "money3": 25,
+    "money2": 0,
+    "dtCount": 27,
+    "text": "ÉJ Épicerie Jazira Caisse ouverte Samir · Hors-ligne prêt Services Back-office FILE DE CAISSE (3 TICKETS) + Nouveau #106 · EN COURS 37.600 DT Samir Trabelsi · Détail Portefeuille: 45.000 DT Crédit: 120.000 DT #104 · Passager 18.400 DT Yaourt ×2, Pain ×1, Jus d'orange ×2 En pause depuis 6 min #105 · Amira B. 42.150 DT Huile 1L ×1, Lessive Omo ×1, Café ×1 En pause depuis 14 min Mettre #106 en attente Panier #106 (10 articles) Vider Yaourt Délice 1L SKU-101 · 3.200 DT / u - 2 + 6.400 DT Eau minéral",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "lumina_caisse_a_r_e",
+    "error": null,
+    "title": "Lumina Caisse — Aérée",
+    "lang": "fr",
+    "h1": "Épicerie Jazira",
+    "h2": [
+      "Panier (10)"
+    ],
+    "bodyBg": "rgb(11, 19, 38)",
+    "bodyColor": "rgb(218, 226, 253)",
+    "cards": 16,
+    "articles": 16,
+    "buttons": 52,
+    "inputs": 10,
+    "asides": [
+      380
+    ],
+    "headerHeight": 64,
+    "gridCols": 4,
+    "dialogs": 1,
+    "money3": 26,
+    "money2": 0,
+    "dtCount": 27,
+    "text": "C Épicerie Jazira person Samir - Caisse check_circle Caisse ouverte cloud_done Prêt hors-ligne content_copy Services undo Remboursement devices keyboard dashboard search photo_camera add Tout Épicerie Boissons Frais Hygiène FRAIS ×2 24 U Yaourt Délice 1L 3.200 DT add BOISSONS ×6 48 U Eau minérale 1.5L 1.100 DT add ÉPICERIE ×1 15 U Pain complet 0.800 DT add ÉPICERIE ×1 12 U Huile d'olive 1L 23.800 DT add ÉPICERIE RUPTURE Couscous Diari 1kg 2.450 DT block HYGIÈNE 18 U Savon Jasmin 500ml 4.900 DT a",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "lumina_caisse_boulangerie",
+    "error": null,
+    "title": "Lumina Caisse — Boulangerie",
+    "lang": "fr",
+    "h1": "Fournil Jazira · Boulangerie",
+    "h2": [
+      "Ticket Boulangerie (11)"
+    ],
+    "bodyBg": "rgb(11, 19, 38)",
+    "bodyColor": "rgb(218, 226, 253)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 30,
+    "inputs": 1,
+    "asides": [
+      380
+    ],
+    "headerHeight": 64,
+    "gridCols": 3,
+    "dialogs": 0,
+    "money3": 14,
+    "money2": 0,
+    "dtCount": 16,
+    "text": "B Fournil Jazira · Boulangerie Fournée 12:30 prête Commandes gâteaux (3) En attente (1) Tout Pains Viennoiserie Pâtisserie Café & Boissons PAIN · 42 U ×4 Baguette tradition 0.350 DT +1 +4 +6 PAIN · 18 U ×1 Pain complet 0.800 DT +1 +2 +4 VIENNOISERIE · 24 U ×6 Croissant au beurre 1.200 DT +1 +6 +12 VIENNOISERIE · 15 U Pain au chocolat 1.400 DT +1 +4 +6 PÂTISSERIE · 8 U Mille-feuille vanille 3.500 DT +1 +2 +4 TRADITION · 20 U Tabouna sésame 0.900 DT +1 +2 +5 Ticket Boulangerie (11) Vider Baguette ",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "lumina_caisse_compacte",
+    "error": null,
+    "title": "Lumina Caisse — Compacte",
+    "lang": "fr",
+    "h1": "Épicerie Jazira",
+    "h2": [
+      "Panier (10)"
+    ],
+    "bodyBg": "rgb(11, 19, 38)",
+    "bodyColor": "rgb(218, 226, 253)",
+    "cards": 16,
+    "articles": 16,
+    "buttons": 52,
+    "inputs": 10,
+    "asides": [
+      380
+    ],
+    "headerHeight": 64,
+    "gridCols": 4,
+    "dialogs": 1,
+    "money3": 26,
+    "money2": 0,
+    "dtCount": 27,
+    "text": "C Épicerie Jazira person Samir - Caisse check_circle Caisse ouverte cloud_done Prêt hors-ligne content_copy Services undo Remboursement devices keyboard dashboard search photo_camera add Tout Épicerie Boissons Frais Hygiène FRAIS ×2 24 U Yaourt Délice 1L 3.200 DT add BOISSONS ×6 48 U Eau minérale 1.5L 1.100 DT add ÉPICERIE ×1 15 U Pain complet 0.800 DT add ÉPICERIE ×1 12 U Huile d'olive 1L 23.800 DT add ÉPICERIE RUPTURE Couscous Diari 1kg 2.450 DT block HYGIÈNE 18 U Savon Jasmin 500ml 4.900 DT a",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "lumina_caisse_contraste_lev",
+    "error": null,
+    "title": "Lumina Caisse — Contraste élevé",
+    "lang": "fr",
+    "h1": "Épicerie Jazira",
+    "h2": [
+      "Panier (10)"
+    ],
+    "bodyBg": "rgb(11, 19, 38)",
+    "bodyColor": "rgb(218, 226, 253)",
+    "cards": 16,
+    "articles": 16,
+    "buttons": 52,
+    "inputs": 10,
+    "asides": [
+      380
+    ],
+    "headerHeight": 64,
+    "gridCols": 4,
+    "dialogs": 1,
+    "money3": 27,
+    "money2": 0,
+    "dtCount": 28,
+    "text": "C Épicerie Jazira person Samir - Caisse check_circle Caisse ouverte cloud_done Prêt hors-ligne content_copy Services undo Remboursement devices keyboard dashboard search photo_camera add Tout Épicerie Boissons Frais Hygiène FRAIS ×2 24 U Yaourt Délice 1L 3.200 DT add BOISSONS ×6 48 U Eau minérale 1.5L 1.100 DT add ÉPICERIE ×1 15 U Pain complet 0.800 DT add ÉPICERIE ×1 12 U Huile d'olive 1L 23.800 DT add ÉPICERIE RUPTURE Couscous Diari 1kg 2.450 DT block HYGIÈNE 18 U Savon Jasmin 500ml 4.900 DT a",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "lumina_caisse_gros_demi_gros",
+    "error": null,
+    "title": "Lumina Caisse — Gros & Demi-Gros",
+    "lang": "fr",
+    "h1": "Dépôt Jazira · Tarif Gros",
+    "h2": [
+      "Facture Gros #FG-089"
+    ],
+    "bodyBg": "rgb(11, 19, 38)",
+    "bodyColor": "rgb(218, 226, 253)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 15,
+    "inputs": 1,
+    "asides": [
+      380
+    ],
+    "headerHeight": 64,
+    "gridCols": 2,
+    "dialogs": 0,
+    "money3": 20,
+    "money2": 0,
+    "dtCount": 20,
+    "text": "G Dépôt Jazira · Tarif Gros Client: Épicerie El Baraka · MF 1482910/A Facture TVA search Palier actif: Carton / Palette Huile d'olive 1L STOCK: 180 U Unité 23.800 DT Carton ×12 264.000 DT Palette ×60 1 260.000 DT Eau minérale 1.5L STOCK: 420 PACKS Pack ×6 5.400 DT Demi-pal ×40 204.000 DT Palette ×80 392.000 DT Tomate Sicam 800g STOCK: 95 CARTONS Unité 4.800 DT Carton ×12 52.800 DT Palette ×50 2 150.000 DT Farine 1kg STOCK: 140 BALLOTS Paquet 1kg 1.250 DT Ballot ×10 11.500 DT Palette ×500 550.000",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "lumina_caisse_liste_dense",
+    "error": null,
+    "title": "Lumina Caisse — Liste dense",
+    "lang": "fr",
+    "h1": "Épicerie Jazira",
+    "h2": [
+      "Panier (10)"
+    ],
+    "bodyBg": "rgb(11, 19, 38)",
+    "bodyColor": "rgb(218, 226, 253)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 49,
+    "inputs": 10,
+    "asides": [
+      180,
+      380
+    ],
+    "headerHeight": 64,
+    "gridCols": 12,
+    "dialogs": 0,
+    "money3": 26,
+    "money2": 0,
+    "dtCount": 27,
+    "text": "C Épicerie Jazira person Samir - Caisse check_circle Caisse ouverte cloud_done Prêt hors-ligne content_copy Services undo Remboursement devices keyboard dashboard RAYONS Tout 16 Épicerie 7 Frais 4 Boissons 2 Hygiène 3 VUE ACTIVE Liste dense SKU Entrée = Ajouter search photo_camera add SKU ARTICLE RAYON STOCK PRIX TTC PANIER SKU-101 Yaourt Délice 1L Frais 24 u 3.200 DT ×2 SKU-204 Eau minérale 1.5L Boissons 48 u 1.100 DT ×6 SKU-012 Pain complet Épicerie 15 u 0.800 DT ×1 SKU-308 Huile d'olive 1L Ép",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "lumina_caisse_panier_gauche",
+    "error": null,
+    "title": "Lumina Caisse — Panier à gauche",
+    "lang": "fr",
+    "h1": "Épicerie Jazira",
+    "h2": [
+      "Panier (10)"
+    ],
+    "bodyBg": "rgb(11, 19, 38)",
+    "bodyColor": "rgb(218, 226, 253)",
+    "cards": 0,
+    "articles": 12,
+    "buttons": 47,
+    "inputs": 1,
+    "asides": [
+      380,
+      256
+    ],
+    "headerHeight": 64,
+    "gridCols": 3,
+    "dialogs": 0,
+    "money3": 26,
+    "money2": 0,
+    "dtCount": 28,
+    "text": "C Épicerie Jazira person Samir - Caisse check_circle Caisse ouverte cloud_done Prêt hors-ligne content_copy Services undo Remboursement devices keyboard dashboard shopping_cart Panier (10) receipt En attente (2) pause_circle delete_outline Samir Trabelsi - DETAIL badge Portefeuille: 45.000 DT Crédit: 120.000 DT Yaourt Délice 1L Détail SKU-101 · 3.200 DT / L 6.400 DT delete_outline remove 2 add edit Prix / remise Eau minérale 1.5L Détail SKU-204 · 1.100 DT / u 6.600 DT delete_outline remove 6 add",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "lumina_caisse_picerie",
+    "error": null,
+    "title": "Lumina Caisse — Épicerie",
+    "lang": "fr",
+    "h1": "Épicerie Jazira",
+    "h2": [
+      "Panier (10)"
+    ],
+    "bodyBg": "rgb(11, 19, 38)",
+    "bodyColor": "rgb(218, 226, 253)",
+    "cards": 0,
+    "articles": 12,
+    "buttons": 11,
+    "inputs": 1,
+    "asides": [
+      380
+    ],
+    "headerHeight": 64,
+    "gridCols": 4,
+    "dialogs": 0,
+    "money3": 25,
+    "money2": 0,
+    "dtCount": 25,
+    "text": "C Épicerie Jazira Samir - Caisse Caisse ouverte Prêt hors-ligne Services Remboursement search Balance: 0.750 kg Tout Épicerie sèche Frais & Laitier Boissons Vrac & Légumes FRAIS · 24 U ×2 Yaourt Délice 1L 3.200 DT add BOISSONS · 48 U ×6 Eau minérale 1.5L 1.100 DT add ÉPICERIE · 15 U ×1 Pain complet 0.800 DT add ÉPICERIE · 12 U ×1 Huile d'olive 1L 23.800 DT add VRAC · BALANCE Olives noires (kg) 12.500 DT scale VRAC · BALANCE Amandes décortiquées (kg) 34.000 DT scale ÉPICERIE · 30 U Tomate Sicam 8",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "lumina_caisse_pos",
+    "error": null,
+    "title": "Lumina Caisse — Épicerie Jazira",
+    "lang": "fr",
+    "h1": "Épicerie Jazira",
+    "h2": [
+      "Panier (10)"
+    ],
+    "bodyBg": "rgb(11, 19, 38)",
+    "bodyColor": "rgb(218, 226, 253)",
+    "cards": 16,
+    "articles": 16,
+    "buttons": 52,
+    "inputs": 10,
+    "asides": [
+      380
+    ],
+    "headerHeight": 64,
+    "gridCols": 4,
+    "dialogs": 1,
+    "money3": 26,
+    "money2": 0,
+    "dtCount": 27,
+    "text": "C Épicerie Jazira person Samir - Caisse check_circle Caisse ouverte cloud_done Prêt hors-ligne content_copy Services undo Remboursement devices keyboard dashboard search photo_camera add Tout Épicerie Boissons Frais Hygiène FRAIS ×2 24 U Yaourt Délice 1L 3.200 DT add BOISSONS ×6 48 U Eau minérale 1.5L 1.100 DT add ÉPICERIE ×1 15 U Pain complet 0.800 DT add ÉPICERIE ×1 12 U Huile d'olive 1L 23.800 DT add ÉPICERIE RUPTURE Couscous Diari 1kg 2.450 DT block HYGIÈNE 18 U Savon Jasmin 500ml 4.900 DT a",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "lumina_caisse_quincaillerie",
+    "error": null,
+    "title": "Lumina Caisse — Quincaillerie",
+    "lang": "fr",
+    "h1": "Quincaillerie Jazira",
+    "h2": [
+      "Bon Comptoir (3)"
+    ],
+    "bodyBg": "rgb(11, 19, 38)",
+    "bodyColor": "rgb(218, 226, 253)",
+    "cards": 0,
+    "articles": 0,
+    "buttons": 15,
+    "inputs": 1,
+    "asides": [
+      380
+    ],
+    "headerHeight": 64,
+    "gridCols": 12,
+    "dialogs": 0,
+    "money3": 17,
+    "money2": 0,
+    "dtCount": 17,
+    "text": "Q Quincaillerie Jazira Vente directe Bon de livraison Devis chantier search Tout Outillage Électricité Plomberie Peinture & Gros œuvre SKU ARTICLE / SPÉCIFICATION UNITÉ STOCK PRIX TTC OUT-401 Perceuse à percussion 750W Pièce 6 u 185.000 DT ELC-250 Câble rigide 2.5 mm² Mètre (m) 240 m 2.850 DT VIS-044 Vis bois aggloméré 4×40mm Boîte 200u 34 b 9.400 DT PEI-500 Peinture satinée blanche 5L Seau 5L 14 u 64.500 DT PLB-032 Tube PVC évacuation Ø32 Barre 4m 22 u 14.200 DT CIM-050 Ciment gris CPA 42.5 Sac",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "lumina_caisse_supermarch",
+    "error": null,
+    "title": "Lumina Caisse — Supermarché",
+    "lang": "fr",
+    "h1": "Supermarché Jazira · Ligne 03",
+    "h2": [
+      "Ticket en cours (10)"
+    ],
+    "bodyBg": "rgb(11, 19, 38)",
+    "bodyColor": "rgb(218, 226, 253)",
+    "cards": 0,
+    "articles": 8,
+    "buttons": 11,
+    "inputs": 1,
+    "asides": [
+      420
+    ],
+    "headerHeight": 64,
+    "gridCols": 4,
+    "dialogs": 0,
+    "money3": 19,
+    "money2": 0,
+    "dtCount": 22,
+    "text": "C3 Supermarché Jazira · Ligne 03 Douchette & Tapis actifs Fidélité: 420 pts Appel superviseur Ticket en cours (10) Annuler dernier Yaourt Délice 1L 2 × 3.200 DT · Frais 6.400 DT Eau minérale 1.5L 6 × 1.100 DT · Boissons 6.600 DT Pain complet 1 × 0.800 DT · Boulangerie 0.800 DT Huile d'olive 1L (Dernier scan) 1 × 23.800 DT · Épicerie 23.800 DT HT 31.597 DT TVA 6.003 DT Total TTC 37.600 DT qr_code_scanner Fruits & Légumes (PLU) Boucherie Boulangerie PLU 4011 Bananes (kg) 6.800 DT PLU 4062 Tomates ",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  },
+  {
+    "name": "lumina_caisse_tactile_large",
+    "error": null,
+    "title": "Lumina Caisse — Tactile large",
+    "lang": "fr",
+    "h1": "Épicerie Jazira",
+    "h2": [
+      "Panier (10)"
+    ],
+    "bodyBg": "rgb(11, 19, 38)",
+    "bodyColor": "rgb(218, 226, 253)",
+    "cards": 0,
+    "articles": 12,
+    "buttons": 23,
+    "inputs": 1,
+    "asides": [
+      360
+    ],
+    "headerHeight": 64,
+    "gridCols": 3,
+    "dialogs": 0,
+    "money3": 25,
+    "money2": 0,
+    "dtCount": 25,
+    "text": "C Épicerie Jazira person Samir - Caisse check_circle Caisse ouverte cloud_done Prêt hors-ligne content_copy Services undo Remboursement devices dashboard FRAIS · 24 U ×2 Yaourt Délice 1L 3.200 DT add BOISSONS · 48 U ×6 Eau minérale 1.5L 1.100 DT add ÉPICERIE · 15 U ×1 Pain complet 0.800 DT add ÉPICERIE · 12 U ×1 Huile d'olive 1L 23.800 DT add ÉPICERIE RUPTURE Couscous Diari 1kg 2.450 DT block HYGIÈNE · 18 U Savon Jasmin 500ml 4.900 DT add BOISSONS · 36 U Jus d'orange 1L 4.200 DT add FRAIS · 9 U ",
+    "docHeight": 900,
+    "viewport": [
+      1440,
+      900
+    ]
+  }
+]

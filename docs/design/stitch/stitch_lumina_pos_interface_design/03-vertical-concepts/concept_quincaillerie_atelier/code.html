@@ -1,0 +1,268 @@
+<!DOCTYPE html><html lang="fr" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Quincaillerie Atelier — POS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            steel: '#141619',
+            panel: '#1E2228',
+            'panel-high': '#272C34',
+            ink: '#F3F4F6',
+            'ink-muted': '#9CA3AF',
+            amber: '#F59E0B',
+            'amber-dark': '#D97706',
+            cyan: '#38BDF8',
+            emerald: '#10B981',
+            border: '#323842'
+          },
+          fontFamily: {
+            display: ['Chakra Petch', 'system-ui', 'sans-serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['Roboto Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&amp;family=Inter:wght@400;500;600;700&amp;family=Roboto+Mono:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      vertical-align: middle;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="bg-steel text-ink font-sans antialiased">
+  <div class="h-dvh min-h-[768px] flex overflow-hidden">
+
+    <!-- Left Vertical Mode Rail (88px) -->
+    <nav class="w-[88px] shrink-0 bg-panel border-r border-border flex flex-col items-center py-4 gap-3" aria-label="Modes comptoir">
+      <div class="w-12 h-12 rounded-lg bg-amber text-steel font-display font-bold text-xl flex items-center justify-center mb-2">QA</div>
+
+      <button type="button" data-mode="Vente" class="mode-btn w-16 h-16 rounded-xl bg-amber/15 border border-amber text-amber flex flex-col items-center justify-center gap-1 cursor-pointer">
+        <span class="material-symbols-outlined text-[22px]">point_of_sale</span>
+        <span class="text-[11px] font-semibold">Vente</span>
+      </button>
+
+      <button type="button" data-mode="Devis" class="mode-btn w-16 h-16 rounded-xl bg-panel-high border border-border text-ink-muted hover:text-ink flex flex-col items-center justify-center gap-1 cursor-pointer">
+        <span class="material-symbols-outlined text-[22px]">request_quote</span>
+        <span class="text-[11px] font-medium">Devis</span>
+      </button>
+
+      <button type="button" data-mode="BL Chantier" class="mode-btn w-16 h-16 rounded-xl bg-panel-high border border-border text-ink-muted hover:text-ink flex flex-col items-center justify-center gap-1 cursor-pointer">
+        <span class="material-symbols-outlined text-[22px]">local_shipping</span>
+        <span class="text-[11px] font-medium">BL Pro</span>
+      </button>
+
+      <button type="button" data-mode="Retour" class="mode-btn w-16 h-16 rounded-xl bg-panel-high border border-border text-ink-muted hover:text-ink flex flex-col items-center justify-center gap-1 cursor-pointer">
+        <span class="material-symbols-outlined text-[22px]">undo</span>
+        <span class="text-[11px] font-medium">Retour</span>
+      </button>
+    </nav>
+
+    <!-- Center: Workshop Banner + SKU Specification Table -->
+    <section class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+      <header class="h-16 shrink-0 px-5 bg-panel border-b border-border flex items-center justify-between gap-4">
+        <div class="flex items-center gap-3">
+          <h1 class="font-display text-xl font-bold tracking-wide text-ink">QUINCAILLERIE ATELIER PRO</h1>
+          <span id="active-mode-badge" class="px-2.5 py-0.5 rounded bg-amber text-steel font-mono text-xs font-bold uppercase">MODE: VENTE</span>
+        </div>
+
+        <label class="flex items-center gap-2 w-80 h-11 px-3.5 rounded-lg bg-steel border border-border focus-within:border-amber">
+          <span class="material-symbols-outlined text-[18px] text-amber">search</span>
+          <input id="sku-search" type="search" placeholder="Réf SKU, diamètre, marque..." class="w-full bg-transparent border-0 p-0 font-mono text-sm text-ink placeholder:text-ink-muted focus:ring-0">
+        </label>
+      </header>
+
+      <div class="flex-1 min-h-0 flex flex-col p-4 gap-4 overflow-hidden">
+        <!-- Workshop Feature Card -->
+        <div class="shrink-0 grid grid-cols-12 gap-4 items-stretch">
+          <div class="col-span-5 relative rounded-xl overflow-hidden border border-border h-28">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBqKjZQCuNFCVrQKo-g-RLZ994qpMs1Czp1mKmb6Mnpcq_oKg-0b_vCcwZV5zV-73WmqqjtuxmpiAbx8eoQzrhHEHccHNXaVUnoWt8oQaONtIrIfoo_F8Ko1nlw0K5gRsUC9jEcjXHyMKs2D5SSGy0blW_NeXqJwY2XKPq5vuFfQk0wB1isYWNGev4Wqy62uGeHECLWk9razcxarxC4J8rhQbzzUsRf-mpYjybUP5uJhJehhHQ_9FMB2wu9Se7Q" alt="Outillage professionnel sur établi acier" class="w-full h-full object-cover">
+            <div class="absolute inset-0 bg-gradient-to-t from-steel/90 via-steel/40 to-transparent flex flex-col justify-end p-3.5">
+              <span class="font-mono text-[11px] text-amber uppercase">Rayon Outillage &amp; Chantier</span>
+              <span class="font-display text-base font-bold text-white">Vente au mètre, à la pièce ou au sac 50kg</span>
+            </div>
+          </div>
+
+          <div class="col-span-7 bg-panel rounded-xl border border-border p-3.5 flex flex-col justify-between">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold uppercase tracking-wider text-ink-muted">Filtrer par famille technique</span>
+              <span class="font-mono text-xs text-cyan">Stock temps réel · Dépôt B</span>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" data-fam="Tout" class="fam-btn h-10 px-3.5 rounded-lg bg-amber text-steel font-semibold text-xs cursor-pointer">Tout</button>
+              <button type="button" data-fam="Électroportatif" class="fam-btn h-10 px-3.5 rounded-lg bg-panel-high border border-border text-ink-muted text-xs hover:text-ink cursor-pointer">Électroportatif</button>
+              <button type="button" data-fam="Électricité" class="fam-btn h-10 px-3.5 rounded-lg bg-panel-high border border-border text-ink-muted text-xs hover:text-ink cursor-pointer">Câbles &amp; Élec</button>
+              <button type="button" data-fam="Plomberie" class="fam-btn h-10 px-3.5 rounded-lg bg-panel-high border border-border text-ink-muted text-xs hover:text-ink cursor-pointer">Plomberie</button>
+              <button type="button" data-fam="Gros Œuvre" class="fam-btn h-10 px-3.5 rounded-lg bg-panel-high border border-border text-ink-muted text-xs hover:text-ink cursor-pointer">Gros Œuvre</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- SKU-First Hardware Table -->
+        <div class="flex-1 min-h-0 overflow-y-auto rounded-xl border border-border bg-panel">
+          <table class="w-full text-left border-collapse">
+            <thead class="sticky top-0 bg-panel-high border-b border-border text-[11px] font-mono uppercase text-ink-muted">
+              <tr>
+                <th class="py-3 px-4">SKU</th>
+                <th class="py-3 px-4">Désignation Technique</th>
+                <th class="py-3 px-4">Unité</th>
+                <th class="py-3 px-4">Stock</th>
+                <th class="py-3 px-4 text-right">Prix U.</th>
+                <th class="py-3 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody id="sku-table" class="divide-y divide-border text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Contractor Order Slip (390px) -->
+    <aside class="w-[390px] shrink-0 bg-panel border-l border-border flex flex-col min-h-0">
+      <div class="p-4 border-b border-border flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <span class="font-mono text-xs text-amber uppercase">Compte Artisan</span>
+          <span class="font-mono text-xs text-emerald">Plafond: 2 400.000 DT</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <h2 class="font-display text-lg font-bold">Ent. Ben Ali Bâtiment</h2>
+          <span class="px-2 py-0.5 rounded bg-panel-high font-mono text-xs text-cyan">Chantier #14</span>
+        </div>
+      </div>
+
+      <div id="order-lines" class="flex-1 min-h-0 overflow-y-auto p-4 flex flex-col gap-2.5"></div>
+
+      <div class="shrink-0 p-4 border-t border-border bg-steel/60 flex flex-col gap-3">
+        <div class="flex items-center justify-between text-xs text-ink-muted">
+          <span>TVA 19% incluse</span>
+          <span class="font-mono" id="ht-amount">HT: 0.000 DT</span>
+        </div>
+        <div class="flex items-baseline justify-between">
+          <span class="font-display text-sm uppercase text-ink-muted">Net à Payer</span>
+          <span id="total-ttc" class="font-mono text-2xl font-bold text-amber tabular-nums">0.000 DT</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <button type="button" class="h-12 rounded-xl bg-panel-high border border-border text-ink font-semibold text-sm hover:border-cyan cursor-pointer">
+            Mettre en BL
+          </button>
+          <button type="button" class="h-12 rounded-xl bg-amber text-steel font-display font-bold text-sm hover:bg-amber-dark cursor-pointer">
+            ENCAISSER
+          </button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const TOOLS = [
+      { sku: 'OUT-18V', name: 'Perceuse Visseuse Bosch 18V', fam: 'Électroportatif', unit: 'Pièce', stock: '6 p', price: 345.000 },
+      { sku: 'CAB-25R', name: 'Câble Rigide H07V-U 2.5mm²', fam: 'Électricité', unit: 'Mètre', stock: '180 m', price: 2.350 },
+      { sku: 'CIM-50K', name: 'Ciment Portland CPJ45', fam: 'Gros Œuvre', unit: 'Sac 50kg', stock: '42 s', price: 14.800 },
+      { sku: 'DIS-125', name: 'Disque Diamant Béton 125mm', fam: 'Électroportatif', unit: 'Pièce', stock: '19 p', price: 18.500 },
+      { sku: 'ROB-012', name: 'Robinet d\'Arrêt Laiton 1/2"', fam: 'Plomberie', unit: 'Pièce', stock: '24 p', price: 16.200 },
+      { sku: 'VIS-M8X', name: 'Boîte Visserie Inox M8 (×100)', fam: 'Gros Œuvre', unit: 'Boîte', stock: '15 b', price: 22.000 },
+      { sku: 'TUB-PPR', name: 'Tube PPR PN20 Ø25mm (4m)', fam: 'Plomberie', unit: 'Barre', stock: '30 b', price: 11.400 },
+      { sku: 'DIS-16A', name: 'Disjoncteur Modulaire 16A', fam: 'Électricité', unit: 'Pièce', stock: '45 p', price: 9.800 },
+      { sku: 'MET-40L', name: 'Télémètre Laser 40m', fam: 'Électroportatif', unit: 'Pièce', stock: '4 p', price: 129.000 }
+    ];
+
+    let activeFam = 'Tout';
+    const order = {
+      'CAB-25R': { ...TOOLS[1], qty: 25 },
+      'CIM-50K': { ...TOOLS[2], qty: 4 },
+      'DIS-125': { ...TOOLS[3], qty: 2 }
+    };
+
+    function renderTable() {
+      const q = document.getElementById('sku-search').value.trim().toLowerCase();
+      const rows = TOOLS.filter(t => (activeFam === 'Tout' || t.fam === activeFam) && (t.name.toLowerCase().includes(q) || t.sku.toLowerCase().includes(q)));
+      document.getElementById('sku-table').innerHTML = rows.map(t => `
+        <tr class="hover:bg-panel-high/70 transition-colors">
+          <td class="py-3 px-4 font-mono text-xs text-cyan font-semibold">${t.sku}</td>
+          <td class="py-3 px-4 font-medium text-ink">${t.name}</td>
+          <td class="py-3 px-4"><span class="px-2 py-0.5 rounded bg-steel border border-border font-mono text-xs text-ink-muted">${t.unit}</span></td>
+          <td class="py-3 px-4 font-mono text-xs text-ink-muted">${t.stock}</td>
+          <td class="py-3 px-4 text-right font-mono font-bold text-amber tabular-nums">${t.price.toFixed(3)} DT</td>
+          <td class="py-3 px-4 text-right">
+            <button type="button" onclick="addTool('${t.sku}')" class="h-10 px-3.5 rounded-lg bg-amber/15 border border-amber/40 text-amber font-semibold text-xs hover:bg-amber hover:text-steel transition-colors cursor-pointer">+ Ajouter</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function renderOrder() {
+      const items = Object.values(order);
+      document.getElementById('order-lines').innerHTML = items.map(i => `
+        <div class="p-3 rounded-xl bg-steel border border-border flex items-center justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-[11px] text-cyan">${i.sku}</span>
+              <p class="font-medium text-sm text-ink truncate">${i.name}</p>
+            </div>
+            <p class="font-mono text-xs text-ink-muted tabular-nums">${i.qty} ${i.unit} × ${i.price.toFixed(3)} DT</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="stepTool('${i.sku}', -1)" class="w-9 h-9 rounded-lg bg-panel-high border border-border text-ink cursor-pointer">-</button>
+            <span class="font-mono text-sm font-bold text-amber min-w-[74px] text-right tabular-nums">${(i.qty * i.price).toFixed(3)}</span>
+            <button type="button" onclick="stepTool('${i.sku}', 1)" class="w-9 h-9 rounded-lg bg-panel-high border border-border text-ink cursor-pointer">+</button>
+          </div>
+        </div>
+      `).join('');
+
+      const ttc = items.reduce((s, i) => s + i.qty * i.price, 0);
+      document.getElementById('total-ttc').textContent = `${ttc.toFixed(3)} DT`;
+      document.getElementById('ht-amount').textContent = `HT: ${(ttc / 1.19).toFixed(3)} DT`;
+    }
+
+    window.addTool = (sku) => {
+      const t = TOOLS.find(x => x.sku === sku);
+      const step = t.unit === 'Mètre' ? 5 : 1;
+      if (order[sku]) order[sku].qty += step;
+      else order[sku] = { ...t, qty: step };
+      renderOrder();
+    };
+
+    window.stepTool = (sku, dir) => {
+      if (!order[sku]) return;
+      const step = order[sku].unit === 'Mètre' ? 5 : 1;
+      order[sku].qty += dir * step;
+      if (order[sku].qty <= 0) delete order[sku];
+      renderOrder();
+    };
+
+    document.querySelectorAll('.fam-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        activeFam = b.dataset.fam;
+        document.querySelectorAll('.fam-btn').forEach(btn => {
+          btn.className = btn.dataset.fam === activeFam
+            ? 'fam-btn h-10 px-3.5 rounded-lg bg-amber text-steel font-semibold text-xs cursor-pointer'
+            : 'fam-btn h-10 px-3.5 rounded-lg bg-panel-high border border-border text-ink-muted text-xs hover:text-ink cursor-pointer';
+        });
+        renderTable();
+      });
+    });
+
+    document.querySelectorAll('.mode-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        document.getElementById('active-mode-badge').textContent = `MODE: ${b.dataset.mode.toUpperCase()}`;
+      });
+    });
+
+    document.getElementById('sku-search').addEventListener('input', renderTable);
+    renderTable();
+    renderOrder();
+  </script>
+
+
+</body></html>

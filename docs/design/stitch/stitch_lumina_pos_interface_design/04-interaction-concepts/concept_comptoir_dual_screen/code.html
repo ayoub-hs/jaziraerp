@@ -1,0 +1,162 @@
+<!DOCTYPE html><html lang="fr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Comptoir Dual-Screen — Épicerie Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cashierBg: '#0D1917',
+            cashierCard: '#162825',
+            cashierBorder: '#26423D',
+            cashierText: '#ECFDF5',
+            cashierMuted: '#A7F3D0',
+            mint: '#34D399',
+            mintText: '#022C22',
+            clientBg: '#F5F2EB',
+            clientCard: '#FFFFFF',
+            clientBorder: '#D6D0C4',
+            clientText: '#1C1917',
+            clientMuted: '#57534E',
+            clientGreen: '#0F766E',
+          },
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&amp;family=Plus+Jakarta+Sans:wght@500;700;800&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-cashierBg font-sans antialiased">
+  <div class="h-dvh min-h-[1024px] max-h-dvh overflow-hidden flex" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- LEFT 60%: Cashier Control Side (Dark Forest) -->
+    <section class="w-[60%] bg-cashierBg text-cashierText p-6 flex flex-col justify-between gap-4 border-r border-cashierBorder">
+      <header class="flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <span class="w-10 h-10 rounded-lg bg-mint text-mintText font-extrabold flex items-center justify-center">ÉJ</span>
+          <div>
+            <h1 class="font-bold text-base">Caisse Samir · Vue Caissier</h1>
+            <p class="text-xs text-cashierMuted">Caisse ouverte · Hors-ligne prêt</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <button type="button" class="h-11 px-3 rounded-lg bg-cashierCard border border-cashierBorder text-xs font-semibold">Attente (2)</button>
+          <button type="button" class="h-11 px-3 rounded-lg bg-cashierCard border border-cashierBorder text-xs font-semibold">Remboursement</button>
+        </div>
+      </header>
+
+      <div class="flex items-center gap-3">
+        <input type="search" placeholder="Scanner ou rechercher un article... (F1)" class="flex-1 h-12 px-4 rounded-xl bg-cashierCard border border-cashierBorder text-sm text-cashierText placeholder:text-cashierMuted/80 focus:border-mint focus:ring-1 focus:ring-mint">
+        <button type="button" class="h-12 px-4 rounded-xl bg-mint text-mintText text-xs font-bold">Tout</button>
+        <button type="button" class="h-12 px-4 rounded-xl bg-cashierCard border border-cashierBorder text-xs font-semibold">Épicerie</button>
+        <button type="button" class="h-12 px-4 rounded-xl bg-cashierCard border border-cashierBorder text-xs font-semibold">Frais</button>
+      </div>
+
+      <div class="flex-1 min-h-0 grid grid-cols-3 gap-3 overflow-y-auto">
+        <button type="button" class="p-4 rounded-xl bg-cashierCard border border-mint text-left flex flex-col justify-between cursor-pointer">
+          <div class="flex justify-between text-xs"><span class="text-cashierMuted">Frais</span><span class="px-1.5 rounded bg-mint text-mintText font-bold">×2</span></div>
+          <span class="font-bold text-sm">Yaourt Délice 1L</span>
+          <span class="font-mono font-bold text-mint tabular-nums">3.200 DT</span>
+        </button>
+        <button type="button" class="p-4 rounded-xl bg-cashierCard border border-mint text-left flex flex-col justify-between cursor-pointer">
+          <div class="flex justify-between text-xs"><span class="text-cashierMuted">Boissons</span><span class="px-1.5 rounded bg-mint text-mintText font-bold">×6</span></div>
+          <span class="font-bold text-sm">Eau minérale 1.5L</span>
+          <span class="font-mono font-bold text-mint tabular-nums">1.100 DT</span>
+        </button>
+        <button type="button" class="p-4 rounded-xl bg-cashierCard border border-mint text-left flex flex-col justify-between cursor-pointer">
+          <div class="flex justify-between text-xs"><span class="text-cashierMuted">Épicerie</span><span class="px-1.5 rounded bg-mint text-mintText font-bold">×1</span></div>
+          <span class="font-bold text-sm">Pain complet</span>
+          <span class="font-mono font-bold text-mint tabular-nums">0.800 DT</span>
+        </button>
+        <button type="button" class="p-4 rounded-xl bg-cashierCard border border-mint text-left flex flex-col justify-between cursor-pointer">
+          <div class="flex justify-between text-xs"><span class="text-cashierMuted">Épicerie</span><span class="px-1.5 rounded bg-mint text-mintText font-bold">×1</span></div>
+          <span class="font-bold text-sm">Huile d&#39;olive 1L</span>
+          <span class="font-mono font-bold text-mint tabular-nums">23.800 DT</span>
+        </button>
+        <button type="button" class="p-4 rounded-xl bg-cashierCard border border-cashierBorder text-left flex flex-col justify-between cursor-pointer">
+          <span class="text-xs text-cashierMuted">Hygiène · 18 u</span>
+          <span class="font-bold text-sm">Savon Jasmin 500ml</span>
+          <span class="font-mono font-bold text-mint tabular-nums">4.900 DT</span>
+        </button>
+        <button type="button" class="p-4 rounded-xl bg-cashierCard border border-cashierBorder text-left flex flex-col justify-between cursor-pointer">
+          <span class="text-xs text-cashierMuted">Boissons · 36 u</span>
+          <span class="font-bold text-sm">Jus d&#39;orange 1L</span>
+          <span class="font-mono font-bold text-mint tabular-nums">4.200 DT</span>
+        </button>
+        <button type="button" class="p-4 rounded-xl bg-cashierCard border border-cashierBorder text-left flex flex-col justify-between cursor-pointer">
+          <span class="text-xs text-cashierMuted">Frais · 32 u</span>
+          <span class="font-bold text-sm">Lait demi-écrémé 1L</span>
+          <span class="font-mono font-bold text-mint tabular-nums">1.350 DT</span>
+        </button>
+        <button type="button" class="p-4 rounded-xl bg-cashierCard border border-cashierBorder text-left flex flex-col justify-between cursor-pointer">
+          <span class="text-xs text-cashierMuted">Épicerie · 16 u</span>
+          <span class="font-bold text-sm">Café moulu 250g</span>
+          <span class="font-mono font-bold text-mint tabular-nums">6.900 DT</span>
+        </button>
+        <button type="button" class="p-4 rounded-xl bg-cashierCard border border-cashierBorder text-left flex flex-col justify-between cursor-pointer">
+          <span class="text-xs text-cashierMuted">Épicerie · 25 u</span>
+          <span class="font-bold text-sm">Farine 1kg</span>
+          <span class="font-mono font-bold text-mint tabular-nums">1.250 DT</span>
+        </button>
+      </div>
+
+      <footer class="pt-3 border-t border-cashierBorder flex items-center gap-3">
+        <button type="button" class="h-12 px-5 rounded-xl bg-cashierCard border border-cashierBorder text-sm font-semibold">Remise globale</button>
+        <button type="button" class="h-12 px-5 rounded-xl bg-cashierCard border border-cashierBorder text-sm font-semibold text-mint">Espèces exact</button>
+        <button type="button" class="flex-1 h-12 rounded-xl bg-mint text-mintText font-extrabold text-base">Encaisser 37.600 DT</button>
+      </footer>
+    </section>
+
+    <!-- RIGHT 40%: Customer-Facing Live Mirror (Warm Cream) -->
+    <aside class="w-[40%] bg-clientBg text-clientText p-8 flex flex-col justify-between">
+      <div class="flex items-center justify-between pb-4 border-b border-clientBorder">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-clientGreen">Écran Client · Épicerie Jazira</span>
+          <h2 class="text-2xl font-extrabold mt-1">Bonjour, Samir Trabelsi</h2>
+        </div>
+        <div class="text-right">
+          <p class="text-xs text-clientMuted">Solde crédit</p>
+          <p class="font-mono font-bold text-clientGreen tabular-nums">120.000 DT</p>
+        </div>
+      </div>
+
+      <div class="flex-1 min-h-0 overflow-y-auto py-5 flex flex-col gap-3">
+        <div class="p-4 rounded-xl bg-clientCard border border-clientBorder flex items-center justify-between">
+          <div><p class="font-bold text-base">Yaourt Délice 1L</p><p class="text-xs text-clientMuted">2 × 3.200 DT</p></div>
+          <span class="font-mono font-bold text-lg tabular-nums">6.400 DT</span>
+        </div>
+        <div class="p-4 rounded-xl bg-clientCard border border-clientBorder flex items-center justify-between">
+          <div><p class="font-bold text-base">Eau minérale 1.5L</p><p class="text-xs text-clientMuted">6 × 1.100 DT</p></div>
+          <span class="font-mono font-bold text-lg tabular-nums">6.600 DT</span>
+        </div>
+        <div class="p-4 rounded-xl bg-clientCard border border-clientBorder flex items-center justify-between">
+          <div><p class="font-bold text-base">Pain complet</p><p class="text-xs text-clientMuted">1 × 0.800 DT</p></div>
+          <span class="font-mono font-bold text-lg tabular-nums">0.800 DT</span>
+        </div>
+        <div class="p-4 rounded-xl bg-clientCard border border-clientBorder flex items-center justify-between">
+          <div><p class="font-bold text-base">Huile d&#39;olive 1L</p><p class="text-xs text-clientMuted">1 × 23.800 DT</p></div>
+          <span class="font-mono font-bold text-lg tabular-nums">23.800 DT</span>
+        </div>
+      </div>
+
+      <div class="p-6 rounded-2xl bg-clientCard border-2 border-clientGreen flex items-center justify-between">
+        <div>
+          <p class="text-xs font-bold uppercase text-clientMuted">Total à régler (10 articles)</p>
+          <p class="font-mono font-extrabold text-4xl text-clientGreen mt-1 tabular-nums">37.600 DT</p>
+        </div>
+        <div class="px-4 py-3 rounded-xl bg-clientBg border border-clientBorder text-center">
+          <p class="text-xs font-bold text-clientText">Espèces / TPE</p>
+          <p class="text-[11px] text-clientMuted mt-0.5">Prêt au comptoir</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+
+</body></html>

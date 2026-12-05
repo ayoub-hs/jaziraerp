@@ -1,0 +1,137 @@
+<!DOCTYPE html><html lang="fr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Droguerie &amp; Vrac — Épicerie Jazira</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg: '#F0F7F9',
+            card: '#FFFFFF',
+            soft: '#E0F2FE',
+            borderAqua: '#BAE6FD',
+            ink: '#0F172A',
+            muted: '#475569',
+            teal: '#0E7490',
+            emerald: '#047857',
+            amber: '#92400E',
+          },
+          fontFamily: {
+            sans: ['"Inter"', 'sans-serif'],
+            mono: ['"IBM Plex Mono"', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;700&amp;family=Inter:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
+</head>
+<body class="bg-bg text-ink font-sans antialiased">
+  <div class="h-dvh min-h-[1024px] max-h-dvh overflow-hidden flex flex-col bg-bg text-ink" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <header class="h-16 shrink-0 px-6 bg-card border-b border-borderAqua flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <span class="w-10 h-10 rounded-xl bg-teal text-white font-extrabold flex items-center justify-center">DV</span>
+        <div>
+          <h1 class="font-extrabold text-base">Droguerie &amp; Lessive Vrac · Jazira</h1>
+          <p class="text-xs text-muted">Samir · Balance &amp; Pompe doseuse connectées</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="px-3 py-1.5 rounded-lg bg-soft border border-borderAqua font-mono text-xs font-bold text-teal">TARE BIDON: 0.180 kg</span>
+        <button type="button" class="h-11 px-4 rounded-xl bg-card border border-borderAqua text-xs font-bold">En attente (2)</button>
+      </div>
+    </header>
+
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+      <!-- Left: Bulk Refill & Container Presets -->
+      <section class="flex-1 min-w-0 p-6 flex flex-col gap-5 overflow-hidden">
+        <!-- Live Scale & Volume Selector -->
+        <div class="p-5 rounded-2xl bg-ink text-white flex items-center justify-between gap-6">
+          <div>
+            <p class="font-mono text-xs text-borderAqua">DOSAGE ACTIF · LESSIVE LIQUIDE CONCENTRÉE</p>
+            <p class="font-mono text-4xl font-bold text-white mt-1 tabular-nums">2.500 L <span class="text-lg text-borderAqua">× 3.800 DT/L = 9.500 DT</span></p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" class="h-12 px-4 rounded-xl bg-teal text-white font-mono font-bold text-sm cursor-pointer">0.5 L</button>
+            <button type="button" class="h-12 px-4 rounded-xl bg-teal text-white font-mono font-bold text-sm cursor-pointer">1 L</button>
+            <button type="button" class="h-12 px-4 rounded-xl bg-emerald text-white font-mono font-bold text-sm cursor-pointer">2.5 L</button>
+            <button type="button" class="h-12 px-4 rounded-xl bg-teal text-white font-mono font-bold text-sm cursor-pointer">5 L</button>
+          </div>
+        </div>
+
+        <!-- Detergent & Household Grid -->
+        <div class="flex-1 min-h-0 grid grid-cols-3 gap-4">
+          <button type="button" class="p-5 rounded-2xl bg-card border-2 border-teal text-left flex flex-col justify-between cursor-pointer">
+            <div class="flex justify-between text-xs font-bold"><span class="text-teal">VRAC POMPE</span><span class="px-2 py-0.5 rounded bg-teal text-white">2.5 L</span></div>
+            <h3 class="font-extrabold text-lg">Lessive liquide Omo</h3>
+            <p class="font-mono font-bold text-lg text-emerald tabular-nums">3.800 DT / L</p>
+          </button>
+
+          <button type="button" class="p-5 rounded-2xl bg-card border-2 border-teal text-left flex flex-col justify-between cursor-pointer">
+            <div class="flex justify-between text-xs font-bold"><span class="text-teal">VRAC POMPE</span><span class="px-2 py-0.5 rounded bg-teal text-white">2 L</span></div>
+            <h3 class="font-extrabold text-lg">Eau de Javel 12°</h3>
+            <p class="font-mono font-bold text-lg text-emerald tabular-nums">1.200 DT / L</p>
+          </button>
+
+          <button type="button" class="p-5 rounded-2xl bg-card border border-borderAqua text-left flex flex-col justify-between cursor-pointer">
+            <span class="text-xs font-bold text-muted">VRAC POMPE · 45 L</span>
+            <h3 class="font-extrabold text-lg">Liquide vaisselle Citron</h3>
+            <p class="font-mono font-bold text-lg text-emerald tabular-nums">2.600 DT / L</p>
+          </button>
+
+          <button type="button" class="p-5 rounded-2xl bg-card border border-borderAqua text-left flex flex-col justify-between cursor-pointer">
+            <span class="text-xs font-bold text-muted">VRAC POMPE · 30 L</span>
+            <h3 class="font-extrabold text-lg">Adoucissant Jasmin</h3>
+            <p class="font-mono font-bold text-lg text-emerald tabular-nums">3.100 DT / L</p>
+          </button>
+
+          <button type="button" class="p-5 rounded-2xl bg-card border border-borderAqua text-left flex flex-col justify-between cursor-pointer">
+            <span class="text-xs font-bold text-muted">VRAC POMPE · 28 L</span>
+            <h3 class="font-extrabold text-lg">Nettoyant sol Pin</h3>
+            <p class="font-mono font-bold text-lg text-emerald tabular-nums">2.400 DT / L</p>
+          </button>
+
+          <button type="button" class="p-5 rounded-2xl bg-card border border-borderAqua text-left flex flex-col justify-between cursor-pointer">
+            <span class="text-xs font-bold text-amber">CONSIGNE · RECHARGE</span>
+            <h3 class="font-extrabold text-lg">Bidon vide réutilisé 5L</h3>
+            <p class="font-mono font-bold text-lg text-amber tabular-nums">-0.500 DT</p>
+          </button>
+        </div>
+      </section>
+
+      <!-- Right: Refill Ticket -->
+      <aside class="w-[390px] shrink-0 bg-card border-l border-borderAqua p-6 flex flex-col justify-between">
+        <div>
+          <h2 class="font-extrabold text-lg pb-3 border-b border-borderAqua">Ticket Vrac #0418</h2>
+          <div class="mt-4 flex flex-col gap-3">
+            <div class="p-3 rounded-xl bg-bg border border-borderAqua flex justify-between items-center">
+              <div><p class="font-bold text-sm">Lessive liquide Omo</p><p class="text-xs text-muted">2.500 L × 3.800 DT</p></div>
+              <span class="font-mono font-bold text-emerald tabular-nums">9.500 DT</span>
+            </div>
+            <div class="p-3 rounded-xl bg-bg border border-borderAqua flex justify-between items-center">
+              <div><p class="font-bold text-sm">Eau de Javel 12°</p><p class="text-xs text-muted">2.000 L × 1.200 DT</p></div>
+              <span class="font-mono font-bold text-emerald tabular-nums">2.400 DT</span>
+            </div>
+            <div class="p-3 rounded-xl bg-soft border border-borderAqua flex justify-between items-center">
+              <div><p class="font-bold text-sm text-teal">Remise bidon apporté</p><p class="text-xs text-muted">Consigne client</p></div>
+              <span class="font-mono font-bold text-amber tabular-nums">-0.500 DT</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-borderAqua flex flex-col gap-3">
+          <div class="flex items-baseline justify-between">
+            <span class="font-bold text-base">Total TTC</span>
+            <span class="font-mono font-extrabold text-3xl text-emerald tabular-nums">11.400 DT</span>
+          </div>
+          <button type="button" class="w-full h-14 rounded-xl bg-emerald text-white font-extrabold text-base cursor-pointer">Encaisser 11.400 DT</button>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+
+</body></html>

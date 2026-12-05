@@ -1,0 +1,221 @@
+<!DOCTYPE html><html lang="fr" class="dark"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lumina Caisse — Épicerie</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#4EDEA3',
+        'on-primary': '#003824',
+        'primary-container': '#10B981',
+        'on-primary-container': '#003824',
+        'secondary': '#C0C1FF',
+        'on-secondary': '#1B1B4B',
+        'tertiary': '#FFB95F',
+        'on-tertiary': '#3E2400',
+        'surface': '#0B1326',
+        'surface-container-lowest': '#060E20',
+        'surface-container-low': '#131B2E',
+        'surface-container': '#171F33',
+        'surface-container-high': '#222A3D',
+        'surface-container-highest': '#2D3449',
+        'on-surface': '#DAE2FD',
+        'on-surface-variant': '#BBCABF',
+        'outline': '#86948A',
+        'error': '#FFB4AB',
+        'on-error': '#690005',
+        'error-container': '#93000A',
+        'on-error-container': '#FFDAD6',
+        'success': '#4EDEA3',
+        'warning': '#FFB95F',
+        'info': '#93C5FD',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'pill': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        '2xl': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'overline': ['"Inter"', 'sans-serif'],
+        'numeric': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'headline-lg': ['20px', { lineHeight: '26px', fontWeight: '700' }],
+        'headline-md': ['16px', { lineHeight: '22px', fontWeight: '700' }],
+        'body-md': ['14px', { lineHeight: '20px', fontWeight: '500' }],
+        'body-sm': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', fontWeight: '700' }],
+        'overline': ['10px', { lineHeight: '14px', letterSpacing: '0.08em', fontWeight: '700' }],
+        'numeric-lg': ['32px', { lineHeight: '36px', fontWeight: '800' }],
+        'numeric-md': ['16px', { lineHeight: '20px', fontWeight: '700' }],
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Plus+Jakarta+Sans:wght@600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; overflow: hidden; white-space: nowrap; vertical-align: middle; }</style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="h-dvh max-h-dvh min-h-0 overflow-hidden flex flex-col bg-surface text-on-surface">
+    <header class="h-[64px] shrink-0 px-lg bg-surface-container-low border-b border-surface-container-highest/70 flex items-center justify-between gap-sm">
+      <div class="flex items-center gap-md">
+        <div class="w-11 h-11 rounded-md bg-primary-container text-on-primary-container font-headline text-headline-lg flex items-center justify-center">C</div>
+        <h1 class="font-headline text-headline-lg text-on-surface">Épicerie Jazira</h1>
+      </div>
+      <div class="flex items-center gap-sm">
+        <span class="inline-flex items-center gap-sm min-h-[44px] px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-body-sm">Samir - Caisse</span>
+        <span class="inline-flex items-center gap-sm min-h-[44px] px-md rounded-md bg-surface-container border border-primary/40 text-primary text-body-sm">Caisse ouverte</span>
+        <span class="inline-flex items-center gap-sm min-h-[44px] px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-on-surface-variant text-body-sm">Prêt hors-ligne</span>
+        <button type="button" class="h-11 px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-body-sm">Services</button>
+        <button type="button" class="h-11 px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-body-sm">Remboursement</button>
+      </div>
+    </header>
+
+    <main class="flex-1 min-h-0 flex overflow-hidden">
+      <section class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+        <div class="shrink-0 p-lg pb-md flex flex-col gap-md">
+          <div class="flex items-center gap-sm">
+            <label class="flex-1 flex items-center gap-sm h-11 px-md rounded-md bg-surface-container-lowest border border-surface-container-highest/60">
+              <span class="material-symbols-outlined text-[20px] text-on-surface-variant">search</span>
+              <input type="search" placeholder="Rechercher ou scanner épicerie... (F1)" class="w-full bg-transparent border-0 p-0 text-body-md text-on-surface placeholder:text-on-surface-variant focus:ring-0">
+            </label>
+            <button type="button" class="h-11 px-md rounded-md bg-surface-container border border-surface-container-highest/70 text-label-sm text-secondary">Balance: 0.750 kg</button>
+          </div>
+          <nav class="flex items-center gap-sm">
+            <button type="button" class="min-h-[44px] px-lg rounded-pill bg-primary-container text-on-primary-container font-label text-label-sm">Tout</button>
+            <button type="button" class="min-h-[44px] px-lg rounded-pill bg-surface-container border border-surface-container-highest/70 text-on-surface-variant text-body-sm">Épicerie sèche</button>
+            <button type="button" class="min-h-[44px] px-lg rounded-pill bg-surface-container border border-surface-container-highest/70 text-on-surface-variant text-body-sm">Frais &amp; Laitier</button>
+            <button type="button" class="min-h-[44px] px-lg rounded-pill bg-surface-container border border-surface-container-highest/70 text-on-surface-variant text-body-sm">Boissons</button>
+            <button type="button" class="min-h-[44px] px-lg rounded-pill bg-surface-container border border-surface-container-highest/70 text-on-surface-variant text-body-sm">Vrac &amp; Légumes</button>
+          </nav>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto px-lg pb-lg">
+          <div class="grid grid-cols-4 gap-md">
+            <article class="flex flex-col justify-between min-h-[120px] p-md rounded-md bg-surface-container border border-primary/50">
+              <div class="flex justify-between"><span class="font-overline text-overline uppercase text-on-surface-variant">Frais · 24 u</span><span class="px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm">×2</span></div>
+              <h3 class="font-body text-body-md text-on-surface my-sm">Yaourt Délice 1L</h3>
+              <div class="flex justify-between items-center"><span class="font-numeric text-numeric-md text-primary tabular-nums">3.200 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[120px] p-md rounded-md bg-surface-container border border-primary/50">
+              <div class="flex justify-between"><span class="font-overline text-overline uppercase text-on-surface-variant">Boissons · 48 u</span><span class="px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm">×6</span></div>
+              <h3 class="font-body text-body-md text-on-surface my-sm">Eau minérale 1.5L</h3>
+              <div class="flex justify-between items-center"><span class="font-numeric text-numeric-md text-primary tabular-nums">1.100 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[120px] p-md rounded-md bg-surface-container border border-primary/50">
+              <div class="flex justify-between"><span class="font-overline text-overline uppercase text-on-surface-variant">Épicerie · 15 u</span><span class="px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm">×1</span></div>
+              <h3 class="font-body text-body-md text-on-surface my-sm">Pain complet</h3>
+              <div class="flex justify-between items-center"><span class="font-numeric text-numeric-md text-primary tabular-nums">0.800 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[120px] p-md rounded-md bg-surface-container border border-primary/50">
+              <div class="flex justify-between"><span class="font-overline text-overline uppercase text-on-surface-variant">Épicerie · 12 u</span><span class="px-xs rounded-sm bg-primary-container text-on-primary-container font-label text-label-sm">×1</span></div>
+              <h3 class="font-body text-body-md text-on-surface my-sm">Huile d&#39;olive 1L</h3>
+              <div class="flex justify-between items-center"><span class="font-numeric text-numeric-md text-primary tabular-nums">23.800 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[120px] p-md rounded-md bg-surface-container border border-surface-container-highest/70">
+              <span class="font-overline text-overline uppercase text-secondary">Vrac · Balance</span>
+              <h3 class="font-body text-body-md text-on-surface my-sm">Olives noires (kg)</h3>
+              <div class="flex justify-between items-center"><span class="font-numeric text-numeric-md text-primary tabular-nums">12.500 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">scale</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[120px] p-md rounded-md bg-surface-container border border-surface-container-highest/70">
+              <span class="font-overline text-overline uppercase text-secondary">Vrac · Balance</span>
+              <h3 class="font-body text-body-md text-on-surface my-sm">Amandes décortiquées (kg)</h3>
+              <div class="flex justify-between items-center"><span class="font-numeric text-numeric-md text-primary tabular-nums">34.000 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">scale</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[120px] p-md rounded-md bg-surface-container border border-surface-container-highest/70">
+              <span class="font-overline text-overline uppercase text-on-surface-variant">Épicerie · 30 u</span>
+              <h3 class="font-body text-body-md text-on-surface my-sm">Tomate Sicam 800g</h3>
+              <div class="flex justify-between items-center"><span class="font-numeric text-numeric-md text-primary tabular-nums">4.800 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[120px] p-md rounded-md bg-surface-container border border-surface-container-highest/70">
+              <span class="font-overline text-overline uppercase text-on-surface-variant">Épicerie · 16 u</span>
+              <h3 class="font-body text-body-md text-on-surface my-sm">Café moulu 250g</h3>
+              <div class="flex justify-between items-center"><span class="font-numeric text-numeric-md text-primary tabular-nums">6.900 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[120px] p-md rounded-md bg-surface-container border border-surface-container-highest/70">
+              <span class="font-overline text-overline uppercase text-on-surface-variant">Frais · 32 u</span>
+              <h3 class="font-body text-body-md text-on-surface my-sm">Lait demi-écrémé 1L</h3>
+              <div class="flex justify-between items-center"><span class="font-numeric text-numeric-md text-primary tabular-nums">1.350 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[120px] p-md rounded-md bg-surface-container border border-surface-container-highest/70">
+              <span class="font-overline text-overline uppercase text-on-surface-variant">Épicerie · 25 u</span>
+              <h3 class="font-body text-body-md text-on-surface my-sm">Farine 1kg</h3>
+              <div class="flex justify-between items-center"><span class="font-numeric text-numeric-md text-primary tabular-nums">1.250 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[120px] p-md rounded-md bg-surface-container border border-surface-container-highest/70">
+              <span class="font-overline text-overline uppercase text-on-surface-variant">Frais · 14 u</span>
+              <h3 class="font-body text-body-md text-on-surface my-sm">Beurre Délice 200g</h3>
+              <div class="flex justify-between items-center"><span class="font-numeric text-numeric-md text-primary tabular-nums">6.500 DT</span><span class="w-8 h-8 rounded-sm bg-primary-container text-on-primary-container flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">add</span></span></div>
+            </article>
+            <article class="flex flex-col justify-between min-h-[120px] p-md rounded-md bg-surface-container-low border border-surface-container-highest/70">
+              <div class="flex justify-between"><span class="font-overline text-overline uppercase text-on-surface-variant">Épicerie</span><span class="font-overline text-overline uppercase text-warning">Rupture</span></div>
+              <h3 class="font-body text-body-md text-on-surface-variant my-sm">Couscous Diari 1kg</h3>
+              <div class="flex justify-between items-center"><span class="font-numeric text-numeric-md text-on-surface-variant tabular-nums">2.450 DT</span><span class="w-8 h-8 rounded-sm bg-surface-container-high text-on-surface-variant flex items-center justify-center"><span class="material-symbols-outlined text-[18px]">block</span></span></div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <aside class="w-[380px] shrink-0 min-h-0 bg-surface-container-low border-l border-surface-container-highest/70 flex flex-col">
+        <div class="p-md border-b border-surface-container-highest/70 flex flex-col gap-sm">
+          <div class="flex items-center justify-between">
+            <h2 class="font-headline text-headline-md text-on-surface">Panier (10)</h2>
+            <button type="button" class="min-h-[44px] px-sm rounded-md bg-surface-container border border-surface-container-highest/70 text-body-sm">En attente (2)</button>
+          </div>
+          <div class="p-sm px-md rounded-md bg-surface-container border border-surface-container-highest/70 flex justify-between items-center">
+            <div><p class="text-body-md text-on-surface">Samir Trabelsi - DETAIL</p><p class="text-body-sm text-secondary tabular-nums">Crédit: 120.000 DT</p></div>
+            <span class="px-sm py-xs rounded-sm bg-surface-container-high text-secondary font-label text-label-sm">Carnet</span>
+          </div>
+        </div>
+        <div class="flex-1 min-h-0 overflow-y-auto p-md flex flex-col gap-xs">
+          <div class="p-sm rounded-md bg-surface-container border border-surface-container-highest/70 flex justify-between items-center">
+            <div><p class="text-body-md">Yaourt Délice 1L</p><p class="text-body-sm text-on-surface-variant">2 × 3.200 DT</p></div>
+            <span class="font-numeric text-numeric-md text-primary tabular-nums">6.400 DT</span>
+          </div>
+          <div class="p-sm rounded-md bg-surface-container border border-surface-container-highest/70 flex justify-between items-center">
+            <div><p class="text-body-md">Eau minérale 1.5L</p><p class="text-body-sm text-on-surface-variant">6 × 1.100 DT</p></div>
+            <span class="font-numeric text-numeric-md text-primary tabular-nums">6.600 DT</span>
+          </div>
+          <div class="p-sm rounded-md bg-surface-container border border-surface-container-highest/70 flex justify-between items-center">
+            <div><p class="text-body-md">Pain complet</p><p class="text-body-sm text-on-surface-variant">1 × 0.800 DT</p></div>
+            <span class="font-numeric text-numeric-md text-primary tabular-nums">0.800 DT</span>
+          </div>
+          <div class="p-sm rounded-md bg-surface-container border border-surface-container-highest/70 flex justify-between items-center">
+            <div><p class="text-body-md">Huile d&#39;olive 1L</p><p class="text-body-sm text-on-surface-variant">1 × 23.800 DT</p></div>
+            <span class="font-numeric text-numeric-md text-primary tabular-nums">23.800 DT</span>
+          </div>
+        </div>
+        <div class="p-md border-t border-surface-container-highest/70 flex flex-col gap-sm">
+          <div class="flex justify-between text-body-sm text-on-surface-variant tabular-nums"><span>HT 31.597 DT · TVA 6.003 DT</span><span>-0.000 DT</span></div>
+          <div class="flex items-baseline justify-between"><span class="font-headline text-headline-md">Total TTC</span><span class="font-numeric text-numeric-lg text-primary tabular-nums">37.600 DT</span></div>
+          <div class="flex gap-sm">
+            <button type="button" class="w-[52px] h-[52px] rounded-md bg-surface-container border border-surface-container-highest/70 text-primary flex items-center justify-center"><span class="material-symbols-outlined">bolt</span></button>
+            <button type="button" class="flex-1 h-[52px] rounded-md bg-primary-container text-on-primary-container font-headline text-headline-md">Encaisser</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+
+</body></html>

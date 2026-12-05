@@ -1,0 +1,226 @@
+<!DOCTYPE html><html lang="fr"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Concept: Boulangerie Dorée — POS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cream: '#FDF8F2',
+            espresso: '#1E1612',
+            'espresso-soft': '#2F231D',
+            card: '#FFFFFF',
+            ink: '#291D16',
+            'ink-muted': '#786255',
+            gold: '#B45309',
+            'gold-soft': '#FEF3C7',
+            caramel: '#92400E',
+            border: '#E9DFD3'
+          },
+          fontFamily: {
+            display: ['Playfair Display', 'Georgia', 'serif'],
+            sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&amp;family=Playfair+Display:wght@600;700&amp;family=Plus+Jakarta+Sans:wght@500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      vertical-align: middle;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="bg-cream text-ink font-sans antialiased">
+  <div class="h-dvh min-h-[768px] flex flex-col overflow-hidden">
+
+    <!-- Dark Espresso Patisserie Header -->
+    <header class="h-16 shrink-0 px-6 bg-espresso text-white flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <span class="material-symbols-outlined text-gold text-[26px]">bakery_dining</span>
+        <div>
+          <h1 class="font-display text-xl font-bold tracking-wide">Boulangerie Dorée</h1>
+          <p class="text-xs text-white/70">Comptoir Matin · Nadia M.</p>
+        </div>
+      </div>
+
+      <!-- Oven Status Pill -->
+      <div class="flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-espresso-soft border border-gold/40">
+        <span class="w-2.5 h-2.5 rounded-full bg-gold animate-pulse"></span>
+        <span class="text-xs font-semibold text-amber-200">Fournée 12:30 prête — Croissants &amp; Baguettes chaudes</span>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button type="button" class="h-11 px-4 rounded-xl bg-espresso-soft border border-white/15 text-xs font-semibold text-white flex items-center gap-2 hover:border-gold cursor-pointer">
+          <span class="material-symbols-outlined text-[18px] text-gold">cake</span>
+          <span>Commandes Gâteaux (2)</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Category Bar + Featured Photo + 3-Col Batch-Multiplier Tiles -->
+    <main class="flex-1 min-h-0 flex flex-col p-5 gap-4 overflow-hidden">
+      <div class="shrink-0 flex items-center justify-between gap-4">
+        <nav class="flex items-center gap-2">
+          <button type="button" data-cat="Tout" class="bak-cat h-11 px-5 rounded-full bg-espresso text-white text-sm font-semibold cursor-pointer">Tout le comptoir</button>
+          <button type="button" data-cat="Viennoiserie" class="bak-cat h-11 px-5 rounded-full bg-card border border-border text-ink-muted text-sm font-medium hover:text-ink cursor-pointer">Viennoiserie</button>
+          <button type="button" data-cat="Pains" class="bak-cat h-11 px-5 rounded-full bg-card border border-border text-ink-muted text-sm font-medium hover:text-ink cursor-pointer">Pains</button>
+          <button type="button" data-cat="Pâtisserie" class="bak-cat h-11 px-5 rounded-full bg-card border border-border text-ink-muted text-sm font-medium hover:text-ink cursor-pointer">Pâtisserie</button>
+          <button type="button" data-cat="Café" class="bak-cat h-11 px-5 rounded-full bg-card border border-border text-ink-muted text-sm font-medium hover:text-ink cursor-pointer">Boissons</button>
+        </nav>
+
+        <span class="text-xs font-medium text-ink-muted">Appui direct sur +1, +4, +6 ou +12 pour la mise en boîte</span>
+      </div>
+
+      <!-- 3-Col Counter Grid (includes visual hero tile) -->
+      <div class="flex-1 min-h-0 overflow-y-auto pr-1">
+        <div id="bakery-grid" class="grid grid-cols-3 gap-4"></div>
+      </div>
+    </main>
+
+    <!-- Bottom-Docked Horizontal Order Tray (No Right Sidebar) -->
+    <footer class="h-24 shrink-0 px-6 bg-card border-t-2 border-border flex items-center justify-between gap-5">
+      <!-- Horizontal Scrollable Order Chips -->
+      <div class="flex-1 min-w-0 flex items-center gap-2.5 overflow-x-auto py-1" id="tray-items"></div>
+
+      <!-- Total + Oversized Encaisser -->
+      <div class="shrink-0 flex items-center gap-4 pl-4 border-l border-border">
+        <div class="text-right">
+          <span class="block text-xs uppercase tracking-wider text-ink-muted font-semibold">Total Comptoir</span>
+          <span id="total-ttc" class="font-mono text-2xl font-bold text-ink tabular-nums">0.000 DT</span>
+        </div>
+        <button type="button" id="clear-tray" class="h-12 px-4 rounded-xl bg-cream border border-border text-sm font-semibold text-caramel hover:bg-gold-soft cursor-pointer">Vider</button>
+        <button type="button" class="h-14 px-8 rounded-2xl bg-gold text-white font-display text-lg font-bold flex items-center gap-2.5 hover:bg-caramel transition-colors shadow-md cursor-pointer">
+          <span class="material-symbols-outlined text-[22px]">payments</span>
+          <span>Encaisser</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <script data-stitch-original-script="62504a4aa4917013===../../images/bakery_pastries_hero.jpg">
+    const BAKERY = [
+      { id: 'croissant', name: 'Croissant Pur Beurre', cat: 'Viennoiserie', price: 1.400, batches: [1, 4, 6, 12] },
+      { id: 'baguette', name: 'Baguette Tradition', cat: 'Pains', price: 0.550, batches: [1, 2, 4, 6] },
+      { id: 'painchoc', name: 'Pain au Chocolat', cat: 'Viennoiserie', price: 1.600, batches: [1, 4, 6, 12] },
+      { id: 'millefeuille', name: 'Mille-Feuille Vanille', cat: 'Pâtisserie', price: 3.800, batches: [1, 2, 4, 6] },
+      { id: 'tarte', name: 'Tartelette aux Fraises', cat: 'Pâtisserie', price: 4.500, batches: [1, 2, 4, 6] },
+      { id: 'brioche', name: 'Brioche Tressée', cat: 'Pains', price: 5.200, batches: [1, 2, 3, 4] },
+      { id: 'makroudh', name: 'Makroudh Miel & Dattes', cat: 'Pâtisserie', price: 1.200, batches: [1, 6, 12, 24] },
+      { id: 'cafe', name: 'Café Crème Emporter', cat: 'Café', price: 2.500, batches: [1, 2, 3, 4] }
+    ];
+
+    let activeCat = 'Tout';
+    const tray = {
+      croissant: { ...BAKERY[0], qty: 6 },
+      baguette: { ...BAKERY[1], qty: 2 }
+    };
+
+    function renderGrid() {
+      const items = activeCat === 'Tout' ? BAKERY : BAKERY.filter(x => x.cat === activeCat);
+      const heroTile = `
+        <div class="rounded-2xl overflow-hidden border border-border relative h-[176px] shadow-sm">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDxXTJOl3LgZFM6rG3JPxNhBdjfN1PBbi2NqE5Jw1FBOe-vZu2RCbOQ4n6c7FtaNRL5zoJ3iJbOMvOCnI04AMCABGVaceNLsy7YX6i3ceszd-sDbLzWtd152sn2wqdeSlVZy62MJyD6lP1OgqLoIaNhNB2yQV9n1Pmzhtbxr6tu7Qpec2kDcxmj8yGaMAsNXYSMGAs1QNqP5XQXia5Jz0J-R85rMXwqMA5vyYBd-oAgtuZpxuvwYEflj_RgJoyueA" alt="Viennoiseries et pains dorés" class="w-full h-full object-cover">
+          <div class="absolute inset-0 bg-gradient-to-t from-espresso/90 via-espresso/30 to-transparent p-4 flex flex-col justify-end">
+            <span class="text-[11px] uppercase tracking-widest text-amber-200 font-semibold">Boîte Matin</span>
+            <p class="font-display text-lg font-bold text-white">6 Croissants + 2 Baguettes</p>
+            <button type="button" onclick="addBatch('croissant', 6); addBatch('baguette', 2);" class="mt-2 self-start h-9 px-3.5 rounded-lg bg-gold text-white text-xs font-bold cursor-pointer">+ Ajouter Formule (9.500 DT)</button>
+          </div>
+        </div>
+      `;
+
+      const cards = items.map(item => {
+        const count = tray[item.id]?.qty || 0;
+        return `
+          <div class="p-4 rounded-2xl bg-card border ${count ? 'border-gold ring-1 ring-gold/40' : 'border-border'} flex flex-col justify-between h-[176px] shadow-sm">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <span class="text-[11px] uppercase tracking-wider font-semibold text-ink-muted">${item.cat}</span>
+                <h3 class="font-display text-lg font-bold text-ink leading-snug mt-0.5">${item.name}</h3>
+              </div>
+              ${count ? `<span class="px-2.5 py-1 rounded-full bg-gold-soft text-caramel font-mono text-xs font-bold">×${count}</span>` : ''}
+            </div>
+
+            <div class="flex items-center justify-between mt-3">
+              <span class="font-mono text-base font-bold text-caramel tabular-nums">${item.price.toFixed(3)} DT</span>
+              <div class="flex items-center gap-1.5">
+                ${item.batches.map(b => `
+                  <button type="button" onclick="addBatch('${item.id}', ${b})" class="h-11 min-w-[44px] px-2.5 rounded-xl bg-cream border border-border font-mono text-xs font-bold text-ink hover:bg-gold hover:text-white hover:border-gold transition-colors cursor-pointer">+${b}</button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('bakery-grid').innerHTML = heroTile + cards;
+    }
+
+    function renderTray() {
+      const list = Object.values(tray);
+      document.getElementById('tray-items').innerHTML = list.length
+        ? list.map(i => `
+          <div class="shrink-0 px-3.5 py-2 rounded-xl bg-cream border border-border flex items-center gap-3">
+            <div>
+              <p class="text-sm font-semibold text-ink">${i.name}</p>
+              <p class="font-mono text-xs text-ink-muted">×${i.qty} · ${(i.qty * i.price).toFixed(3)} DT</p>
+            </div>
+            <button type="button" onclick="removeTray('${i.id}')" class="w-8 h-8 rounded-lg bg-card border border-border text-ink-muted hover:text-caramel flex items-center justify-center cursor-pointer">
+              <span class="material-symbols-outlined text-[16px]">close</span>
+            </button>
+          </div>
+        `).join('')
+        : `<span class="text-sm text-ink-muted">Sélectionnez des viennoiseries ou pains ci-dessus...</span>`;
+
+      const total = list.reduce((s, i) => s + i.qty * i.price, 0);
+      document.getElementById('total-ttc').textContent = `${total.toFixed(3)} DT`;
+    }
+
+    window.addBatch = (id, n) => {
+      const item = BAKERY.find(x => x.id === id);
+      if (tray[id]) tray[id].qty += n;
+      else tray[id] = { ...item, qty: n };
+      renderGrid();
+      renderTray();
+    };
+
+    window.removeTray = (id) => {
+      delete tray[id];
+      renderGrid();
+      renderTray();
+    };
+
+    document.querySelectorAll('.bak-cat').forEach(b => {
+      b.addEventListener('click', () => {
+        activeCat = b.dataset.cat;
+        document.querySelectorAll('.bak-cat').forEach(btn => {
+          btn.className = btn.dataset.cat === activeCat
+            ? 'bak-cat h-11 px-5 rounded-full bg-espresso text-white text-sm font-semibold cursor-pointer'
+            : 'bak-cat h-11 px-5 rounded-full bg-card border border-border text-ink-muted text-sm font-medium hover:text-ink cursor-pointer';
+        });
+        renderGrid();
+      });
+    });
+
+    document.getElementById('clear-tray').addEventListener('click', () => {
+      Object.keys(tray).forEach(k => delete tray[k]);
+      renderGrid();
+      renderTray();
+    });
+
+    renderGrid();
+    renderTray();
+  </script>
+
+
+</body></html>
