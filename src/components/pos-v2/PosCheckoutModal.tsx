@@ -79,6 +79,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
   const [highChangeConfirmed, setHighChangeConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [approvalRequired, setApprovalRequired] = useState(false);
   const [approvalPassword, setApprovalPassword] = useState('');
   const [approvalError, setApprovalError] = useState<string | null>(null);
@@ -105,10 +106,20 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
     setHighChangeConfirmed(false);
     setError(null);
     setBusy(false);
+    setSlow(false);
     setApprovalRequired(false);
     setApprovalPassword('');
     setApprovalError(null);
   }, [isOpen, amountDue]);
+
+  useEffect(() => {
+    if (!busy) {
+      setSlow(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlow(true), 3000);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
 
   const tender = useMemo<Partial<PosTenderInput>>(() => ({
     cash: parse(cash),
@@ -507,6 +518,11 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
           )}
         </div>
 
+        {slow && busy && (
+          <p role="status" className="shrink-0 border-t border-surface-container-highest/60 bg-surface-container-low px-3 py-2 text-[11px] font-bold text-warning">
+            Le serveur ne répond pas encore. Un ticket sera mis en file locale automatiquement ; une facture reste en attente de la réponse.
+          </p>
+        )}
         <footer className="shrink-0 border-t border-surface-container-highest/60 bg-surface-container-low p-3 flex gap-2">
           {approvalRequired ? (
             <>
@@ -524,7 +540,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
                 disabled={busy || !session || session.status !== 'OPEN' || Boolean(validation.error && !validation.requiresHighChangeConfirmation)}
                 className="flex-[2] min-h-[48px] rounded-xl bg-primary-container text-on-primary-container font-black disabled:opacity-40"
               >
-                {busy ? 'Traitement…' : 'Valider et ouvrir le tiroir'}
+                {busy ? (slow ? 'Enregistrement…' : 'Traitement…') : 'Valider et ouvrir le tiroir'}
               </button>
             </>
           )}

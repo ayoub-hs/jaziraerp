@@ -40,11 +40,13 @@ export const PosHeldCartsModal: React.FC<PosHeldCartsModalProps> = ({
   const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
   const [carts, setCarts] = useState<HeldCart[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setCarts(getHeldCarts());
       setError(null);
+      setConfirmDeleteId(null);
     }
   }, [isOpen]);
 
@@ -109,14 +111,34 @@ export const PosHeldCartsModal: React.FC<PosHeldCartsModalProps> = ({
                 <button type="button" onClick={() => handleResume(cart)} className="flex-1 min-h-[44px] rounded-lg bg-primary-container text-on-primary-container font-bold text-xs flex items-center justify-center gap-1">
                   <Play className="w-3.5 h-3.5" /> Reprendre
                 </button>
-                <button
-                  type="button"
-                  onClick={() => { deleteHeldCart(cart.id); setCarts(getHeldCarts()); }}
-                  aria-label={`Supprimer ${cart.label}`}
-                  className="min-w-[44px] min-h-[44px] rounded-lg bg-surface-container-high text-on-surface-variant hover:text-error flex items-center justify-center"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                {confirmDeleteId === cart.id ? (
+                  <div className="flex items-center gap-1" role="group" aria-label={`Confirmer la suppression de ${cart.label}`}>
+                    <button
+                      type="button"
+                      onClick={() => { deleteHeldCart(cart.id); setCarts(getHeldCarts()); setConfirmDeleteId(null); }}
+                      className="min-h-[44px] rounded-lg bg-error px-2 text-[11px] font-bold text-on-error"
+                    >
+                      Supprimer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      aria-label={`Annuler la suppression de ${cart.label}`}
+                      className="min-w-[44px] min-h-[44px] rounded-lg bg-surface-container-high text-on-surface-variant flex items-center justify-center"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteId(cart.id)}
+                    aria-label={`Supprimer ${cart.label}`}
+                    className="min-w-[44px] min-h-[44px] rounded-lg bg-surface-container-high text-on-surface-variant hover:text-error flex items-center justify-center"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           ))}

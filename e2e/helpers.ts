@@ -37,6 +37,13 @@ export async function ensureOpenSession(
 }
 
 /** Loads the POS and recovers once from a transient lazy-chunk fetch failure. */
+export async function openCartOptions(page: Page): Promise<void> {
+  const options = page.getByRole('button', { name: /^Options/ }).first();
+  if (await options.isVisible().catch(() => false)) {
+    await options.click();
+  }
+}
+
 export async function gotoPos(page: Page): Promise<void> {
   await page.goto('/');
   const retry = page.getByRole('button', { name: 'Réessayer' });

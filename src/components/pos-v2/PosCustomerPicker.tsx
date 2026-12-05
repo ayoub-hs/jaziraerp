@@ -110,6 +110,11 @@ export const PosCustomerPicker: React.FC<PosCustomerPickerProps> = ({
                 <span>{customer.phone || '—'}</span>
                 <span>PF {formatMoney(customer.wallet_balance || 0)}</span>
                 <span>Dette {formatMoney(customer.total_debt || 0)}</span>
+                {customer.credit_limit !== null && customer.credit_limit !== undefined && (
+                  <span className={Number(customer.total_debt || 0) > Number(customer.credit_limit) ? 'text-warning font-bold' : ''}>
+                    Plafond {formatMoney(customer.credit_limit)}
+                  </span>
+                )}
               </span>
             </button>
           ))}

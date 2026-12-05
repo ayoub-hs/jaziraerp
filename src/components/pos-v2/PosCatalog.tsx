@@ -26,6 +26,8 @@ interface PosCatalogProps {
   resellerEnabled?: boolean;
   remaining?: number;
   onShowMore?: () => void;
+  inCartQuantities?: Map<string, number>;
+  frequentGroups?: PosProductGroup[];
 }
 
 function groupPrice(group: PosProductGroup, customer: PosCustomer | null, resellerEnabled = true) {
@@ -51,11 +53,13 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
   offline,
   resellerEnabled = true,
   remaining = 0,
-  onShowMore
+  onShowMore,
+  inCartQuantities,
+  frequentGroups = []
 }) => (
   <section className="h-full min-h-0 flex flex-col overflow-hidden" aria-label="Catalogue produits">
-    <div className="shrink-0 px-3 sm:px-4 pt-3 pb-2 space-y-2">
-      <div className="flex items-center gap-2">
+    <div className="pos-catalog-top shrink-0 px-3 sm:px-4 pt-3 pb-2 space-y-2">
+      <div className="pos-catalog-search flex items-center gap-2">
         <div className="relative flex-1 min-w-0">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
           <input
@@ -94,7 +98,7 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
           <Tag className="w-5 h-5" />
         </button>
       </div>
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Catégories">
+      <div className="pos-category-tabs flex items-center gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="Catégories">
         {['ALL', ...categories].map(category => (
           <button
             key={category}
@@ -102,9 +106,9 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
             role="tab"
             aria-selected={selectedCategory === category}
             onClick={() => onSelectCategory(category)}
-            className={`shrink-0 min-h-[44px] px-3 rounded-lg text-xs font-bold border ${
+            className={`pos-category-pill shrink-0 min-h-[44px] px-3 rounded-lg text-xs font-bold border ${
               selectedCategory === category
-                ? 'bg-primary-container text-on-primary-container border-primary/40'
+                ? 'bg-category-active text-on-category-active border-category-active-border/40'
                 : 'bg-surface-container text-on-surface-variant border-surface-container-highest/60'
             }`}
           >
@@ -119,34 +123,63 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
       )}
     </div>
 
-    <div data-testid="pos-catalog-scroll" className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 pb-4">
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
+    <div data-testid="pos-catalog-scroll" className="pos-catalog-scroll flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 pb-4">
+      {frequentGroups.length > 0 && !search.trim() && selectedCategory === 'ALL' && (
+        <div className="mb-3" data-testid="pos-frequent-row">
+          <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Fréquents</p>
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {frequentGroups.map(group => (
+              <button
+                key={group.id}
+                type="button"
+                onClick={() => onOpenProduct(group)}
+                aria-label={`Ajouter ${group.name}`}
+                className="flex min-h-[56px] min-w-[128px] max-w-[190px] shrink-0 flex-col justify-center rounded-xl border border-surface-container-highest/70 bg-surface-container px-3 py-1.5 text-left hover:border-primary/50"
+              >
+                <span className="truncate text-[11px] font-bold text-on-surface">{group.name}</span>
+                <span className="font-mono text-[11px] font-bold text-primary">{formatMoney(groupPrice(group, customer, resellerEnabled))}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="pos-product-grid grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
         {groups.map(group => {
           const skus = sellableSkus(group);
           const price = groupPrice(group, customer, resellerEnabled);
           const stock = skus.reduce((sum, sku) => sum + (sku.track_stock ? sku.stock_quantity : 0), 0);
           const allServices = skus.every(sku => !sku.track_stock);
           const low = skus.find(sku => lowStockLabel(sku));
+          const inCartQty = skus.reduce((sum, sku) => sum + (inCartQuantities?.get(sku.id) ?? 0), 0);
           return (
             <button
               key={group.id}
               type="button"
               data-testid="pos-product-card"
               data-sku-id={skus[0]?.id}
+              data-in-cart={inCartQty > 0}
               aria-label={`Ajouter ${group.name}`}
               onClick={() => onOpenProduct(group)}
-              className="text-left bg-surface-container border border-surface-container-highest/70 hover:border-primary/50 rounded-xl p-3 min-h-[112px] flex flex-col"
+              className={`pos-product-card text-left bg-surface-container border ${inCartQty > 0 ? 'border-primary/60' : 'border-surface-container-highest/70'} hover:border-primary/50 rounded-xl p-3 min-h-[112px] flex flex-col`}
             >
               <div className="flex items-center justify-between gap-1 text-[10px] uppercase tracking-wide font-bold text-on-surface-variant">
                 <span className="truncate">{group.category || (group.item_type === 'SERVICE' ? 'Service' : 'Article')}</span>
-                <span className={low ? 'text-warning' : ''}>
-                  {allServices ? 'Service' : stock > 0 ? `${stock.toLocaleString('fr-FR')} u` : 'Rupture'}
+                <span className={inCartQty > 0 ? 'rounded bg-primary/10 px-1 text-primary' : low ? 'text-warning' : ''}>
+                  {inCartQty > 0
+                    ? allServices
+                      ? `×${inCartQty}`
+                      : `×${inCartQty} · ${stock.toLocaleString('fr-FR')} u`
+                    : allServices
+                      ? 'Service'
+                      : stock > 0
+                        ? `${stock.toLocaleString('fr-FR')} u`
+                        : 'Rupture'}
                 </span>
               </div>
-              <div className="font-bold text-sm mt-1.5 leading-snug flex-1 line-clamp-2">{group.name}</div>
+              <div className="pos-card-name font-bold text-sm mt-1.5 leading-snug flex-1 line-clamp-2">{group.name}</div>
               <div className="flex items-center justify-between mt-2">
-                <span className="font-mono font-bold text-primary text-sm">{formatMoney(price)}</span>
-                <span className="w-7 h-7 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center">
+                <span className="pos-card-price font-mono font-bold text-primary text-sm whitespace-nowrap">{formatMoney(price)}</span>
+                <span className="pos-card-add w-7 h-7 shrink-0 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center">
                   <Plus className="w-4 h-4" />
                 </span>
               </div>

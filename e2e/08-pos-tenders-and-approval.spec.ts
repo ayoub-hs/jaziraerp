@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { API, auth, login, gotoPos } from './helpers.js';
+import { API, auth, login, gotoPos, openCartOptions } from './helpers.js';
 
 const PRODUCT = 'Eau de Javel Désinfectante Concentrée';
 
@@ -107,6 +107,7 @@ test.describe('POS tenders, discounts and approval', () => {
     const discount = line.getByLabel(/^Remise /);
     await discount.fill('0.5');
     await line.getByRole('button', { name: /Valider le prix/ }).click();
+    await openCartOptions(page);
     await page.getByLabel('Remise globale').fill('0.2');
     await openCheckout(page);
     await page.getByLabel('Montant espèces').fill('4.3');

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { API, auth, login } from './helpers.js';
+import { API, auth, login, openCartOptions } from './helpers.js';
 
 const PRODUCT = 'Eau de Javel Désinfectante Concentrée';
 
@@ -68,7 +68,7 @@ test.describe('POS secondary workflows', () => {
 
     await page.getByRole('button', { name: 'Mettre le panier en attente' }).click();
     await expect(page.getByText('Panier vide')).toBeVisible();
-    await page.getByRole('button', { name: 'En attente', exact: true }).click();
+    await page.getByRole('button', { name: /^Attente/ }).click();
     const held = page.getByRole('dialog', { name: 'Paniers en attente' });
     await expect(held).toBeVisible();
     await held.getByRole('button', { name: /Reprendre/ }).first().click();
@@ -90,6 +90,7 @@ test.describe('POS secondary workflows', () => {
       await expect(page.getByTestId('pos-cart-line')).toHaveCount(1);
       await expect(page.getByTestId('pos-cart-line')).toContainText('Article test libre');
 
+      await openCartOptions(page);
       await page.getByLabel('Livraison').check();
       await expect(page.getByLabel('Frais de livraison', { exact: true })).toBeVisible();
       await page.getByLabel('Frais de livraison', { exact: true }).fill('5');
@@ -128,6 +129,23 @@ test.describe('POS secondary workflows', () => {
     await expect(loan).toBeChecked();
     await loan.uncheck();
     await expect(loan).not.toBeChecked();
+  });
+
+  test('undoes a line removal and toggles the document from the dock', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+    await addProduct(page);
+
+    await page.getByRole('button', { name: /Retirer/ }).click();
+    await expect(page.getByTestId('pos-cart-line')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Annuler', exact: true }).click();
+    await expect(page.getByTestId('pos-cart-line')).toHaveCount(1);
+
+    await page.getByRole('button', { name: 'Facture', exact: true }).click();
+    const banner = page.getByTestId('pos-document-banner');
+    await expect(banner).toContainText('Stock facturé uniquement');
+    await banner.getByRole('button', { name: 'Ticket', exact: true }).click();
+    await expect(banner).toHaveCount(0);
   });
 
   test('closes a dedicated register with a blind count, variance and frozen Z data', async ({ request, page }) => {

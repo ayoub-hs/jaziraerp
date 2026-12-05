@@ -120,6 +120,32 @@ describe('PosRegisterModal counter binding', () => {
     expect(screen.getByText(/Session SES-20261201-0099 reprise/)).toBeTruthy();
   });
 
+  it('asks for confirmation before closing with an active or held cart', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) } as unknown as Response));
+    vi.stubGlobal('fetch', fetchMock as any);
+    render(
+      <PosRegisterModal
+        isOpen
+        session={SESSION}
+        counters={COUNTERS}
+        activeCartCount={2}
+        heldCartCount={1}
+        onClose={() => {}}
+        onSessionChanged={() => {}}
+        onRefresh={async () => {}}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Espèces comptées'), { target: { value: '100' } });
+    fireEvent.click(screen.getByRole('button', { name: /Clôturer la caisse/ }));
+    expect(screen.getByText(/Le panier en cours \(2 lignes\)/)).toBeTruthy();
+    expect(screen.getByText(/1 panier en attente/)).toBeTruthy();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Confirmer la clôture/ }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+  });
+
   it('prefills the counter remembered by this device when no session is attached', () => {
     localStorage.setItem('jazira_pos_counter', 'Téléphone');
     render(

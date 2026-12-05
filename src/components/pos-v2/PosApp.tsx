@@ -9,7 +9,8 @@ import {
   LayoutDashboard,
   RotateCcw,
   WifiOff,
-  Wrench
+  Wrench,
+  X
 } from 'lucide-react';
 import { formatMoney, roundMoney } from '../../utils/formatters.js';
 import { computeSaleTimbre } from '../../../shared/tax.js';
@@ -17,6 +18,8 @@ import { playBeep, playErrorBeep } from '../../utils/audio.js';
 import { getDeviceId, reserveReceiptNumber } from '../../services/deviceIdentity.js';
 import { getShopInfo } from '../../services/shopInfo.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
+import { usePosTheme } from '../../hooks/usePosTheme.js';
+import { PosThemeToggle } from './PosThemeToggle.js';
 import { UpdateBanner } from '../shared/UpdateBanner.js';
 import { newRequestId } from '../../services/idempotency.js';
 import { getAdminSession, isAdminAuthenticated, requestApprovalGrant, subscribeAdminSession, type AdminSessionInfo, type ApprovalGrant, getCashierSession } from '../../services/adminSession.js';
@@ -41,6 +44,8 @@ import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
 import { ContainerTransactionModal } from '../backoffice/ContainerTransactionModal.js';
 import { PosCatalog, PosProductPicker } from './PosCatalog.js';
 import { PosCartPanel } from './PosCartPanel.js';
+import type { PosCartPanelProps } from './PosCartPanel.js';
+import { PosCenterDock } from './PosCenterDock.js';
 import { PosCustomerPicker } from './PosCustomerPicker.js';
 import { PosCheckoutModal } from './PosCheckoutModal.js';
 import { PosRegisterModal } from './PosRegisterModal.js';
@@ -64,6 +69,7 @@ import {
   calculateCartTotals,
   cartHasPriceOverride,
   changeLineUom,
+  newLineId,
   POS_QUICK_DELIVERY_NAME,
   recalculateForCustomer,
   removeLine,
@@ -84,6 +90,7 @@ import {
 } from './posDraft.js';
 import { findBarcodeMatch, findSearchMatch, filterPosGroups, categoriesOf, sellableSkus, buildPosSearchIndex, normalizePosCode } from './posCatalog.js';
 import { PosSaleError, mapCompletedSale, submitPosSale } from './posSale.js';
+import { getFrequentProductIds, recordFrequentProduct } from './posFrequent.js';
 import {
   baseUom,
   sellableUoms,
@@ -102,6 +109,7 @@ function isDeliveryLine(line: SkuCartLine): boolean {
 
 export const PosApp: React.FC = () => {
   const data = usePosData();
+  const { theme: posTheme, toggleTheme: togglePosTheme } = usePosTheme();
   const [enabledModules] = useEnabledModules();
   const resellerEnabled = enabledModules.includes('reseller');
   const containersEnabled = enabledModules.includes('containers');
@@ -148,6 +156,7 @@ export const PosApp: React.FC = () => {
   const [deferredInvoiceSaleId, setDeferredInvoiceSaleId] = useState<string | null>(null);
   const [deferredInvoicePrintId, setDeferredInvoicePrintId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [dismissedDataError, setDismissedDataError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [priceWarning, setPriceWarning] = useState<string | null>(null);
   const [checkoutBusy, setCheckoutBusy] = useState(false);
@@ -162,13 +171,38 @@ export const PosApp: React.FC = () => {
   const cashierSessionSeenRef = useRef(false);
   const [heldCount, setHeldCount] = useState(0);
   const [undoSnapshot, setUndoSnapshot] = useState<{ items: SkuCartLine[]; customer: PosCustomer | null; discount: string } | null>(null);
+  const [undoRemovedLine, setUndoRemovedLine] = useState<{ line: SkuCartLine; index: number } | null>(null);
   const [deliveryFee, setDeliveryFee] = useState(0);
   const [documentType, setDocumentType] = useState<'TICKET' | 'FACTURE'>('TICKET');
   const [isExport, setIsExport] = useState(false);
   const [exportReference, setExportReference] = useState('');
   const [vatRetentionOverride, setVatRetentionOverride] = useState<'AUTO' | 'NONE'>('AUTO');
+  const [activeLineId, setActiveLineId] = useState<string | null>(null);
+  const [centerOptionsOpen, setCenterOptionsOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const centerSearchRef = useRef<HTMLInputElement>(null);
+  const lastAddedSkuRef = useRef<string | null>(null);
+  const activateLastLineRef = useRef(false);
+  const focusSearch = useCallback((select = false) => {
+    const candidates = [centerSearchRef.current, searchRef.current];
+    const target = candidates.find(element => element && element.offsetParent !== null)
+      ?? searchRef.current
+      ?? centerSearchRef.current;
+    if (!target) return;
+    target.focus();
+    if (select) target.select();
+  }, []);
+
+  const scrollLineIntoView = useCallback((lineId: string) => {
+    window.setTimeout(() => {
+      const nodes = Array.from(document.querySelectorAll<HTMLElement>('[data-line-id]'));
+      const target = nodes.find(node => node.dataset.lineId === lineId && node.offsetParent !== null)
+        ?? nodes.find(node => node.dataset.lineId === lineId);
+      target?.scrollIntoView?.({ block: 'nearest' });
+    }, 0);
+  }, []);
   const undoTimer = useRef<number | null>(null);
+  const removeUndoTimer = useRef<number | null>(null);
   const draftKeyRef = useRef<string | null>(null);
   const restoreStartedRef = useRef(false);
   const checkoutRecoveryStartedRef = useRef(false);
@@ -184,6 +218,46 @@ export const PosApp: React.FC = () => {
   const selectedCustomer = customerId
     ? data.customers.find(customer => customer.id === customerId) || customerSnapshot
     : null;
+  useEffect(() => {
+    if (cart.length === 0) {
+      setActiveLineId(null);
+      lastAddedSkuRef.current = null;
+      activateLastLineRef.current = false;
+      return;
+    }
+    if (lastAddedSkuRef.current) {
+      const addedSku = lastAddedSkuRef.current;
+      const added = [...cart].reverse().find(line => !line.is_quick_add && line.sku.id === addedSku);
+      lastAddedSkuRef.current = null;
+      if (added) {
+        setActiveLineId(added.line_id);
+        scrollLineIntoView(added.line_id);
+        return;
+      }
+    }
+    if (activateLastLineRef.current) {
+      const last = cart[cart.length - 1];
+      activateLastLineRef.current = false;
+      setActiveLineId(last.line_id);
+      scrollLineIntoView(last.line_id);
+      return;
+    }
+    setActiveLineId(current => current && cart.some(line => line.line_id === current) ? current : cart[0].line_id);
+  }, [cart, scrollLineIntoView]);
+  const frequentGroups = useMemo(() => {
+    const byId = new Map(data.groups.map(group => [group.id, group]));
+    return getFrequentProductIds(6)
+      .map(id => byId.get(id))
+      .filter((group): group is PosProductGroup => Boolean(group && sellableSkus(group).length > 0));
+  }, [data.groups, cart]);
+  const inCartQuantities = useMemo(() => {
+    const quantities = new Map<string, number>();
+    for (const line of cart) {
+      if (line.is_quick_add) continue;
+      quantities.set(line.sku.id, (quantities.get(line.sku.id) ?? 0) + line.quantity);
+    }
+    return quantities;
+  }, [cart]);
   const saleDiscount = Math.max(0, Number(String(saleDiscountInput).replace(',', '.')) || 0);
   const totals = useMemo(
     () => calculateCartTotals(cart, saleDiscount, data.taxCatalog),
@@ -465,21 +539,23 @@ export const PosApp: React.FC = () => {
   }, [data.groups]);
 
   useEffect(() => {
-    const timer = setTimeout(() => searchRef.current?.focus(), 60);
+    const timer = setTimeout(() => focusSearch(), 60);
     return () => clearTimeout(timer);
   }, []);
 
   useEffect(() => {
-    if (!notice && !error) return;
-    const timer = setTimeout(() => {
-      setNotice(null);
-      setError(null);
-    }, 6000);
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 6000);
     return () => clearTimeout(timer);
-  }, [notice, error]);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!data.error) setDismissedDataError(null);
+  }, [data.error]);
 
   useEffect(() => () => {
     if (undoTimer.current) window.clearTimeout(undoTimer.current);
+    if (removeUndoTimer.current) window.clearTimeout(removeUndoTimer.current);
   }, []);
 
   const flashError = (message: string) => {
@@ -501,11 +577,13 @@ export const PosApp: React.FC = () => {
     } else {
       setPriceWarning(null);
     }
+    recordFrequentProduct(sku.product_model_id);
+    lastAddedSkuRef.current = sku.id;
     setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer, { resellerEnabled, containersEnabled }));
     playBeep();
     setPickerGroup(null);
     setSearch('');
-    setTimeout(() => searchRef.current?.focus(), 30);
+    setTimeout(() => focusSearch(), 30);
   }, [cart, selectedCustomer, resellerEnabled, containersEnabled]);
 
   const handleBarcode = useCallback((code: string) => {
@@ -605,6 +683,38 @@ export const PosApp: React.FC = () => {
     }
   };
 
+  const removeLineWithUndo = (lineId: string) => {
+    const index = cart.findIndex(line => line.line_id === lineId);
+    if (index < 0) return;
+    setUndoRemovedLine({ line: cart[index], index });
+    setCart(prev => removeLine(prev, lineId));
+    if (removeUndoTimer.current) window.clearTimeout(removeUndoTimer.current);
+    removeUndoTimer.current = window.setTimeout(() => setUndoRemovedLine(null), 8000);
+  };
+
+  const undoRemoveLine = () => {
+    if (!undoRemovedLine) return;
+    const removed = undoRemovedLine;
+    setCart(prev => {
+      if (prev.some(line => line.line_id === removed.line.line_id)) return prev;
+      const next = [...prev];
+      next.splice(Math.min(removed.index, next.length), 0, removed.line);
+      return next;
+    });
+    setUndoRemovedLine(null);
+    if (removeUndoTimer.current) {
+      window.clearTimeout(removeUndoTimer.current);
+      removeUndoTimer.current = null;
+    }
+  };
+
+  const duplicateLine = (lineId: string) => {
+    const source = cart.find(line => line.line_id === lineId);
+    if (!source) return;
+    activateLastLineRef.current = true;
+    setCart(prev => [...prev, { ...source, line_id: newLineId('line') }]);
+  };
+
   const holdCurrent = () => {
     if (!cart.length) return;
     try {
@@ -635,6 +745,7 @@ export const PosApp: React.FC = () => {
     if (!data.settings.deliveryEnabled) return;
     if (enabled) {
       const fee = deliveryFee > 0 ? deliveryFee : data.settings.deliveryFee;
+      activateLastLineRef.current = true;
       setCart(prev => [...prev.filter(line => !isDeliveryLine(line)), ...addQuickAddLine([], POS_QUICK_DELIVERY_NAME, fee)]);
     } else {
       setCart(prev => prev.filter(line => !isDeliveryLine(line)));
@@ -737,7 +848,7 @@ export const PosApp: React.FC = () => {
     if (Number(tender.cash) > 0 || Number(result.change_given) > 0) {
       fetch('/api/hardware/drawer/kick', { method: 'POST' }).catch(() => {});
     }
-    setTimeout(() => searchRef.current?.focus(), 80);
+    setTimeout(() => focusSearch(), 80);
   };
 
   const completeSale = async (tender: Partial<PosTenderInput>, approvalPassword?: string) => {
@@ -831,8 +942,7 @@ export const PosApp: React.FC = () => {
       if (document.querySelector('[role="dialog"]')) return;
       if (event.key === 'F1') {
         event.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
+        focusSearch(true);
       } else if (event.key === 'F2') {
         event.preventDefault();
         setQuickAddOpen(true);
@@ -848,7 +958,7 @@ export const PosApp: React.FC = () => {
         else openCheckout();
       } else if (event.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement as HTMLElement)?.tagName || '')) {
         event.preventDefault();
-        searchRef.current?.focus();
+        focusSearch();
       } else if (event.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes((document.activeElement as HTMLElement)?.tagName || '')) {
         event.preventDefault();
         setShortcutsOpen(true);
@@ -858,66 +968,139 @@ export const PosApp: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [openCheckout, fastCash]);
 
-  const cartPanel = (
+  const updateQuantity = (lineId: string, quantity: number) =>
+    setCart(prev => updateLineQuantity(prev, lineId, quantity));
+  const canCheckoutNow = Boolean(session) && !factureStockError && !exportVatError;
+
+  const cartPanelProps: PosCartPanelProps = {
+    cart,
+    totals: totalsWithTimbre,
+    customer: selectedCustomer,
+    session,
+    saleDiscountInput,
+    onSaleDiscountChange: setSaleDiscountInput,
+    onUpdateQuantity: updateQuantity,
+    onRemoveLine: removeLineWithUndo,
+    onDuplicateLine: duplicateLine,
+    onUpdatePrice: (lineId, price) => setCart(prev => updateLineUnitPrice(prev, lineId, price)),
+    onUpdateDiscount: (lineId, discount) => setCart(prev => updateLineDiscount(prev, lineId, discount)),
+    onChangeUom: (lineId, uom) => setCart(prev => changeLineUom(prev, lineId, uom, selectedCustomer, resellerEnabled)),
+    onToggleLoan: lineId => setCart(prev => toggleLineContainerLoan(prev, lineId)),
+    onHold: holdCurrent,
+    onOpenHeld: () => setHeldOpen(true),
+    heldCount,
+    onClear: clearCart,
+    onOpenCustomer: () => setCustomerPickerOpen(true),
+    onOpenRegister: () => setRegisterOpen(true),
+    onOpenContainers: () => setContainerOpen(true),
+    containersEnabled,
+    onCheckout: openCheckout,
+    onFastCash: () => void fastCash(),
+    canCheckout: canCheckoutNow,
+    checkoutBusy,
+    deliveryEnabled: data.settings.deliveryEnabled,
+    isDeliveryActive: deliveryActive,
+    onToggleDelivery: toggleDelivery,
+    deliveryFee,
+    onDeliveryFeeChange: setDeliveryFee,
+    mobile: mobileCartOpen,
+    onCloseMobile: () => setMobileCartOpen(false),
+    priceApprovalEnabled: data.settings.priceApprovalEnabled,
+    documentType,
+    onDocumentTypeChange: setDocumentType,
+    stockOriginEnabled: data.settings.fiscalOriginMode === 'ENABLED',
+    factureStockError,
+    offline: data.offline || (typeof navigator !== 'undefined' && navigator.onLine === false),
+    isExport,
+    onIsExportChange: setIsExport,
+    exportReference,
+    onExportReferenceChange: setExportReference,
+    exportVatError,
+    vatRetentionAmount: totalsWithTimbre.vatRetentionAmount || 0,
+    vatRetentionRate: data.settings.vatRetentionRate,
+    vatRetentionEligible: Number(selectedCustomer?.public_entity) === 1 && totals.totalTTC >= 1000,
+    vatRetentionOverride,
+    onVatRetentionOverrideChange: setVatRetentionOverride
+  };
+
+  const openDiscount = () => {
+    setCenterOptionsOpen(true);
+    window.setTimeout(() => {
+      const input = document.querySelector<HTMLInputElement>('input[aria-label="Remise globale"]');
+      input?.focus();
+      input?.scrollIntoView({ block: 'nearest' });
+    }, 60);
+  };
+
+  const cartPanel = <PosCartPanel {...cartPanelProps} />;
+
+  const centerSearch = posTheme === 'keycap' ? (
+    <input
+      ref={centerSearchRef}
+      data-scanner-input="true"
+      value={search}
+      onChange={event => setSearch(event.target.value)}
+      onKeyDown={handleSearchKeyDown}
+      placeholder="Scanner code-barres ou rechercher… (F1)"
+      aria-label="Rechercher un produit ou scanner un code-barres"
+      className="w-full min-h-[44px] rounded-lg border border-surface-container-highest/60 bg-surface-container-lowest px-3 font-mono text-xs text-on-surface placeholder:text-on-surface-variant"
+    />
+  ) : null;
+
+  const centerCartPanel = (
     <PosCartPanel
-      cart={cart}
-      totals={totalsWithTimbre}
-      customer={selectedCustomer}
+      {...cartPanelProps}
+      variant="center"
+      centerSearch={centerSearch}
+      centerSummary={posTheme === 'keycap'}
+      optionsOpen={centerOptionsOpen}
+      onToggleOptions={() => setCenterOptionsOpen(open => !open)}
+      activeLineId={activeLineId}
+      onActivateLine={setActiveLineId}
+      mobile={false}
+    />
+  );
+
+  const centerDock = (
+    <PosCenterDock
+      theme={posTheme}
+      shopName={shopName}
       session={session}
-      saleDiscountInput={saleDiscountInput}
-      onSaleDiscountChange={setSaleDiscountInput}
-      onUpdateQuantity={(lineId, quantity) => setCart(prev => updateLineQuantity(prev, lineId, quantity))}
-      onRemoveLine={lineId => setCart(prev => removeLine(prev, lineId))}
-      onUpdatePrice={(lineId, price) => setCart(prev => updateLineUnitPrice(prev, lineId, price))}
-      onUpdateDiscount={(lineId, discount) => setCart(prev => updateLineDiscount(prev, lineId, discount))}
-      onChangeUom={(lineId, uom) => setCart(prev => changeLineUom(prev, lineId, uom, selectedCustomer, resellerEnabled))}
-      onToggleLoan={lineId => setCart(prev => toggleLineContainerLoan(prev, lineId))}
-      onHold={holdCurrent}
-      onOpenHeld={() => setHeldOpen(true)}
-      heldCount={heldCount}
-      onClear={clearCart}
-      onOpenCustomer={() => setCustomerPickerOpen(true)}
-      onOpenRegister={() => setRegisterOpen(true)}
-      onOpenContainers={() => setContainerOpen(true)}
-      containersEnabled={containersEnabled}
-      onCheckout={openCheckout}
-      onFastCash={() => void fastCash()}
-      canCheckout={Boolean(session) && !factureStockError && !exportVatError}
-      checkoutBusy={checkoutBusy}
-      deliveryEnabled={data.settings.deliveryEnabled}
-      isDeliveryActive={deliveryActive}
-      onToggleDelivery={toggleDelivery}
-      deliveryFee={deliveryFee}
-      onDeliveryFeeChange={setDeliveryFee}
-      mobile={mobileCartOpen}
-      onCloseMobile={() => setMobileCartOpen(false)}
-      priceApprovalEnabled={data.settings.priceApprovalEnabled}
+      offlineReady={data.offlineReady}
+      offline={data.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)}
+      pendingSync={data.pendingSync}
+      reviewSync={data.reviewSync}
       documentType={documentType}
       onDocumentTypeChange={setDocumentType}
-      stockOriginEnabled={data.settings.fiscalOriginMode === 'ENABLED'}
-      factureStockError={factureStockError}
-      offline={data.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)}
-      isExport={isExport}
-      onIsExportChange={setIsExport}
-      exportReference={exportReference}
-      onExportReferenceChange={setExportReference}
-      exportVatError={exportVatError}
-      vatRetentionAmount={totalsWithTimbre.vatRetentionAmount || 0}
-      vatRetentionRate={data.settings.vatRetentionRate}
-      vatRetentionEligible={Number(selectedCustomer?.public_entity) === 1 && totals.totalTTC >= 1000}
-      vatRetentionOverride={vatRetentionOverride}
-      onVatRetentionOverrideChange={setVatRetentionOverride}
+      cart={cart}
+      totals={totalsWithTimbre}
+      activeLineId={activeLineId}
+      canCheckout={canCheckoutNow}
+      checkoutBusy={checkoutBusy}
+      heldCount={heldCount}
+      optionsOpen={centerOptionsOpen}
+      onUpdateQuantity={updateQuantity}
+      onUpdatePrice={(lineId, price) => setCart(prev => updateLineUnitPrice(prev, lineId, price))}
+      onUpdateDiscount={(lineId, discount) => setCart(prev => updateLineDiscount(prev, lineId, discount))}
+      onCheckout={openCheckout}
+      onFastCash={() => void fastCash()}
+      onOpenHeld={() => setHeldOpen(true)}
+      onOpenRegister={() => setRegisterOpen(true)}
+      onOpenTools={() => setMobileToolsOpen(true)}
+      onToggleTheme={togglePosTheme}
+      onToggleOptions={() => setCenterOptionsOpen(open => !open)}
+      onOpenDiscount={openDiscount}
     />
   );
 
   if (data.loading && data.groups.length === 0) {
-    return <div className="h-dvh bg-surface text-on-surface flex items-center justify-center text-sm">Chargement de la caisse…</div>;
+    return <div data-pos-theme={posTheme} className="h-dvh bg-surface text-on-surface flex items-center justify-center text-sm">Chargement de la caisse…</div>;
   }
 
   return (
-    <div className="h-dvh bg-surface text-on-surface flex flex-col overflow-hidden">
+    <div data-pos-theme={posTheme} className="h-dvh bg-surface text-on-surface flex flex-col overflow-hidden">
       <UpdateBanner />
-      <header className="shrink-0 bg-surface-container-low border-b border-surface-container-highest/60 px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2">
+      <header className="pos-main-header shrink-0 bg-surface-container-low border-b border-surface-container-highest/60 px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center font-black shrink-0">C</div>
           <div className="min-w-0">
@@ -982,6 +1165,7 @@ export const PosApp: React.FC = () => {
           <button type="button" onClick={() => setShortcutsOpen(true)} aria-label="Raccourcis clavier" className="hidden md:flex min-w-[36px] min-h-[36px] rounded-lg bg-surface-container items-center justify-center text-on-surface-variant">
             <Keyboard className="w-4 h-4" />
           </button>
+          <PosThemeToggle theme={posTheme} onToggle={togglePosTheme} />
           <a
             href="/backoffice"
             aria-label="Back-office"
@@ -996,8 +1180,50 @@ export const PosApp: React.FC = () => {
         </div>
       </header>
 
-      <div className="flex-1 min-h-0 relative overflow-hidden">
-        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_380px] h-full min-h-0">
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        {(priceWarning || error || notice || (data.error && data.error !== dismissedDataError) || checkoutRecovery) && (
+          <div aria-live="polite" className="shrink-0 px-2.5 pt-2 z-30 space-y-1 max-h-[140px] overflow-y-auto">
+            {checkoutRecovery && (
+              <div role="alert" className="pointer-events-auto rounded-xl bg-warning/15 border border-warning/30 text-warning text-xs font-bold px-3 py-2 flex items-center justify-between gap-2">
+                <span>{CHECKOUT_INTENT_UNKNOWN_MESSAGE}</span>
+                <button
+                  type="button"
+                  disabled={checkoutRecoveryBusy}
+                  onClick={() => void verifyCheckoutIntent(checkoutRecovery)}
+                  className="min-h-[32px] px-3 rounded-lg bg-warning text-on-warning font-bold disabled:opacity-50"
+                >
+                  {checkoutRecoveryBusy ? 'Vérification…' : 'Vérifier'}
+                </button>
+              </div>
+            )}
+            {data.error && data.error !== dismissedDataError && (
+              <div role="alert" className="pointer-events-auto rounded-xl bg-error/15 border border-error/30 text-error text-xs font-bold px-3 py-2 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" /> <span className="min-w-0 flex-1">{data.error}</span>
+                <button type="button" onClick={() => setDismissedDataError(data.error)} aria-label="Fermer l'alerte" className="min-w-[32px] min-h-[32px] rounded-lg hover:bg-error/10 flex items-center justify-center"><X className="w-4 h-4" /></button>
+              </div>
+            )}
+            {error && (
+              <div role="alert" className="pointer-events-auto rounded-xl bg-error/15 border border-error/30 text-error text-xs font-bold px-3 py-2 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" /> <span className="min-w-0 flex-1">{error}</span>
+                <button type="button" onClick={() => setError(null)} aria-label="Fermer l'erreur" className="min-w-[32px] min-h-[32px] rounded-lg hover:bg-error/10 flex items-center justify-center"><X className="w-4 h-4" /></button>
+              </div>
+            )}
+            {notice && <div className="rounded-xl bg-primary/15 border border-primary/30 text-primary text-xs font-bold px-3 py-2">{notice}</div>}
+            {priceWarning && (
+              <div className="pointer-events-auto rounded-xl bg-warning/15 border border-warning/30 text-warning text-xs font-bold px-3 py-2 flex items-center gap-2">
+                <span className="min-w-0 flex-1">{priceWarning}</span>
+                <button type="button" onClick={() => setPriceWarning(null)} aria-label="Fermer l'avertissement" className="min-w-[32px] min-h-[32px] rounded-lg hover:bg-warning/10 flex items-center justify-center"><X className="w-4 h-4" /></button>
+              </div>
+            )}
+          </div>
+        )}
+        <div className="flex-1 min-h-0 relative overflow-hidden">
+
+        <div className={`pos-center-layout h-full min-h-0 lg:grid lg:p-2.5 xl:p-3 lg:gap-2 xl:gap-3 ${
+          posTheme === 'keycap'
+            ? 'lg:grid-cols-[minmax(0,1fr)_380px_290px] xl:grid-cols-[minmax(0,1fr)_460px_330px]'
+            : 'lg:grid-cols-[minmax(0,1fr)_420px_300px] xl:grid-cols-[minmax(0,1fr)_450px_320px]'
+        }`}>
           <div className="h-full min-h-0 pb-[108px] lg:pb-0 overflow-hidden">
             <PosCatalog
               groups={visibleGroups}
@@ -1017,33 +1243,17 @@ export const PosApp: React.FC = () => {
               offline={data.offline}
               remaining={remainingGroups}
               onShowMore={() => setDisplayLimit(limit => limit + 100)}
+              inCartQuantities={inCartQuantities}
+              frequentGroups={frequentGroups}
             />
           </div>
-          <div className="hidden lg:block h-full min-h-0">{cartPanel}</div>
+          <div className="hidden lg:flex h-full min-h-0">{centerCartPanel}</div>
+          <div className="hidden lg:flex h-full min-h-0">{centerDock}</div>
         </div>
 
-        {(priceWarning || error || notice || data.error || checkoutRecovery) && (
-          <div aria-live="polite" className="absolute left-2 right-2 top-2 z-30 space-y-1 pointer-events-none">
-            {checkoutRecovery && (
-              <div role="alert" className="pointer-events-auto rounded-xl bg-warning/15 border border-warning/30 text-warning text-xs font-bold px-3 py-2 flex items-center justify-between gap-2">
-                <span>{CHECKOUT_INTENT_UNKNOWN_MESSAGE}</span>
-                <button
-                  type="button"
-                  disabled={checkoutRecoveryBusy}
-                  onClick={() => void verifyCheckoutIntent(checkoutRecovery)}
-                  className="min-h-[32px] px-3 rounded-lg bg-warning text-on-warning font-bold disabled:opacity-50"
-                >
-                  {checkoutRecoveryBusy ? 'Vérification…' : 'Vérifier'}
-                </button>
-              </div>
-            )}
-            {data.error && <div role="alert" className="pointer-events-auto rounded-xl bg-error/15 border border-error/30 text-error text-xs font-bold px-3 py-2 flex items-center gap-2"><AlertCircle className="w-4 h-4 shrink-0" /> {data.error}</div>}
-            {error && <div role="alert" className="pointer-events-auto rounded-xl bg-error/15 border border-error/30 text-error text-xs font-bold px-3 py-2 flex items-center gap-2"><AlertCircle className="w-4 h-4 shrink-0" /> {error}</div>}
-            {notice && <div className="rounded-xl bg-primary/15 border border-primary/30 text-primary text-xs font-bold px-3 py-2">{notice}</div>}
-            {priceWarning && <div className="rounded-xl bg-warning/15 border border-warning/30 text-warning text-xs font-bold px-3 py-2">{priceWarning}</div>}
-          </div>
-        )}
+        </div>
       </div>
+
 
       {/* Mobile bottom navigation + total bar */}
       <div className="lg:hidden shrink-0 border-t border-surface-container-highest/60 bg-surface-container-low">
@@ -1068,7 +1278,7 @@ export const PosApp: React.FC = () => {
         <div className="px-3 pb-2 pt-1 flex items-center gap-2">
           <div className="flex flex-col min-w-0">
             <span className="text-[9px] font-bold uppercase tracking-wider text-on-surface-variant">Total</span>
-            <span className="font-mono font-black text-primary text-lg leading-none">{formatMoney(totalsWithTimbre.totalDue ?? totalsWithTimbre.totalTTC)}</span>
+            <span aria-live="polite" className="font-mono font-black text-primary text-lg leading-none">{formatMoney(totalsWithTimbre.totalDue ?? totalsWithTimbre.totalTTC)}</span>
           </div>
           <button type="button" onClick={() => setMobileCartOpen(true)} className="flex-1 min-h-[44px] rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold text-xs">
             Panier ({cart.reduce((sum, line) => sum + line.quantity, 0)})
@@ -1094,8 +1304,8 @@ export const PosApp: React.FC = () => {
       )}
 
       {mobileToolsOpen && (
-        <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" role="presentation" onClick={() => setMobileToolsOpen(false)}>
-          <div data-dialog="pos-mobile-tools" role="dialog" aria-modal="true" aria-label="Outils de caisse" className="absolute inset-x-0 bottom-0 rounded-t-2xl bg-surface-container border border-surface-container-highest/60 p-4 space-y-2" onClick={event => event.stopPropagation()}>
+        <div className="fixed inset-0 z-40 bg-black/50 flex items-end sm:items-center sm:justify-center p-0 sm:p-4" role="presentation" onClick={() => setMobileToolsOpen(false)}>
+          <div data-dialog="pos-mobile-tools" role="dialog" aria-modal="true" aria-label="Outils de caisse" className="w-full sm:max-w-lg max-h-[92dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-surface-container border border-surface-container-highest/60 p-4 space-y-2" onClick={event => event.stopPropagation()}>
             <div className="flex items-center justify-between">
               <h2 className="font-bold text-sm">Outils</h2>
               <button type="button" onClick={() => setMobileToolsOpen(false)} className="min-w-[44px] min-h-[44px] rounded-xl bg-surface-container-high text-xs font-bold">Fermer</button>
@@ -1124,6 +1334,7 @@ export const PosApp: React.FC = () => {
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setOfflineReviewOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">File hors-ligne</button>
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setHardwareOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Périphériques</button>
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setShortcutsOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Raccourcis</button>
+                <PosThemeToggle theme={posTheme} onToggle={togglePosTheme} variant="menu" />
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setCashierOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Caissier</button>
               </div>
               <a
@@ -1141,6 +1352,13 @@ export const PosApp: React.FC = () => {
         <div className="fixed bottom-24 lg:bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-xl bg-surface-inverse text-on-inverse px-4 py-2 text-xs font-bold shadow-xl">
           Panier vidé
           <button type="button" onClick={undoClear} className="min-h-[44px] px-3 rounded-lg bg-primary text-on-primary font-bold">Annuler</button>
+        </div>
+      )}
+
+      {undoRemovedLine && (
+        <div className="fixed bottom-24 lg:bottom-4 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 rounded-xl bg-surface-inverse text-on-inverse px-4 py-2 text-xs font-bold shadow-xl">
+          <span className="max-w-[220px] truncate">{undoRemovedLine.line.is_quick_add ? undoRemovedLine.line.quick_add_name : undoRemovedLine.line.sku.name} retiré</span>
+          <button type="button" onClick={undoRemoveLine} className="min-h-[44px] px-3 rounded-lg bg-primary text-on-primary font-bold">Annuler</button>
         </div>
       )}
 
@@ -1171,6 +1389,8 @@ export const PosApp: React.FC = () => {
         isOpen={registerOpen}
         session={session}
         counters={data.counters}
+        activeCartCount={cart.length}
+        heldCartCount={heldCount}
         onClose={() => setRegisterOpen(false)}
         onSessionChanged={next => { data.setSession(next); void data.refresh({ silent: true, keepSession: Boolean(next) }); }}
         onRefresh={() => data.refresh({ silent: true, keepSession: true })}
@@ -1189,7 +1409,7 @@ export const PosApp: React.FC = () => {
       <PosQuickAddModal
         isOpen={quickAddOpen}
         onClose={() => setQuickAddOpen(false)}
-        onAdd={(name, price, quantity) => setCart(prev => addQuickAddLine(prev, name, price, { quantity }))}
+        onAdd={(name, price, quantity) => { activateLastLineRef.current = true; setCart(prev => addQuickAddLine(prev, name, price, { quantity })); }}
       />
       <PosCameraScanner isOpen={cameraOpen} onClose={() => setCameraOpen(false)} onScan={handleBarcode} />
       <PosPriceLookup isOpen={lookupOpen} groups={data.groups} customer={selectedCustomer} resellerEnabled={resellerEnabled} onAdd={addSku} onClose={() => setLookupOpen(false)} />
@@ -1197,7 +1417,7 @@ export const PosApp: React.FC = () => {
         isOpen={serviceOpen}
         tiers={data.settings.servicePricingTiers}
         fallbackPrices={data.settings.serviceFallbackPrices}
-        onAdd={(name, price, quantity) => setCart(prev => addQuickAddLine(prev, name, price, { quantity }))}
+        onAdd={(name, price, quantity) => { activateLastLineRef.current = true; setCart(prev => addQuickAddLine(prev, name, price, { quantity })); }}
         onClose={() => setServiceOpen(false)}
       />
       <PosHardwareModal isOpen={hardwareOpen} onClose={() => setHardwareOpen(false)} hardware={hardware} />
@@ -1206,12 +1426,12 @@ export const PosApp: React.FC = () => {
       <PosCashierModal isOpen={cashierOpen} onClose={() => setCashierOpen(false)} onSessionChanged={setCashier} />
       <PosSaleSuccessModal
         sale={receiptSale}
-        onClose={() => { setReceiptSale(null); setTimeout(() => searchRef.current?.focus(), 40); }}
+        onClose={() => { setReceiptSale(null); setTimeout(() => focusSearch(), 40); }}
         onPrintReceipt={() => setPrintReceiptId(receiptSale?.id || receiptSale?.receipt_number || null)}
         onPrintInvoice={() => setPrintInvoiceId(receiptSale?.id || null)}
         onPrintDeliveryNote={() => setPrintDeliveryId(receiptSale?.id || null)}
         onDeferredInvoice={isAdminAuthenticated() ? () => setDeferredInvoiceSaleId(receiptSale?.id || null) : undefined}
-        onStartNext={() => { setReceiptSale(null); setTimeout(() => searchRef.current?.focus(), 40); }}
+        onStartNext={() => { setReceiptSale(null); setTimeout(() => focusSearch(), 40); }}
         fiscalOriginMode={data.settings.fiscalOriginMode}
       />
       <RefundModal

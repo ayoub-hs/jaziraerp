@@ -85,6 +85,7 @@ test.describe('POS checkout', () => {
     await expect(line).toBeVisible();
     await expect(line).toContainText('Carton de 6 bouteilles');
     await expect(line).toContainText('13.500 DT');
+    await line.getByRole('button', { name: /Modifier prix ou remise/ }).click();
     await expect(line.getByLabel(/Conditionnement/)).toHaveValue('pack-1-6');
   });
 });
@@ -124,6 +125,7 @@ test('opens the receipt, invoice and delivery-note print previews after a sale',
   await page.goto('/');
   await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
   await addProduct(page);
+  await page.getByRole('button', { name: /^Options/ }).click();
   await page.getByRole('button', { name: 'Facture', exact: true }).click();
   await page.getByRole('button', { name: /Encaisser/ }).click();
   await page.getByLabel('Montant espèces').fill('10');

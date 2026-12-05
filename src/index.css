@@ -24,6 +24,26 @@
     U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
     U+2212, U+2215, U+FEFF, U+FFFD;
 }
+@font-face {
+  font-family: 'Space Grotesk';
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url('/fonts/space-grotesk-variable.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono-variable.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+    U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193,
+    U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 :root {
   --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
@@ -47,10 +67,15 @@
   --outline-variant: 203 213 225;
   --outline: 123 138 154;
 
-  --primary: 15 138 95;
+  --primary: 11 107 73;
   --primary-container: 16 185 129;
   --on-primary: 255 255 255;
   --on-primary-container: 0 56 36;
+  --category-active: 16 185 129;
+  --on-category-active: 0 56 36;
+  --category-active-border: 11 107 73;
+  --action-attention: 11 107 73;
+  --on-action-attention: 255 255 255;
   --secondary: 67 56 202;
   --secondary-container: 224 231 255;
   --on-secondary: 255 255 255;
@@ -67,7 +92,7 @@
   --success-container: 209 250 229;
   --on-success: 255 255 255;
   --on-success-container: 6 95 70;
-  --warning: 180 83 9;
+  --warning: 120 53 15;
   --warning-container: 254 243 199;
   --on-warning: 255 255 255;
   --on-warning-container: 120 53 15;
@@ -100,6 +125,11 @@
   --primary-container: 16 185 129;
   --on-primary: 0 56 36;
   --on-primary-container: 0 56 36;
+  --category-active: 16 185 129;
+  --on-category-active: 0 56 36;
+  --category-active-border: 78 222 163;
+  --action-attention: 16 185 129;
+  --on-action-attention: 0 56 36;
   --secondary: 192 193 255;
   --secondary-container: 49 49 192;
   --on-secondary: 16 0 169;
@@ -128,6 +158,221 @@
   --on-surface-inverse: 248 250 252;
   --scrollbar-thumb: 34 42 61;
   --scrollbar-thumb-hover: 49 57 77;
+}
+
+/* Keycap POS theme. Scoped to the POS root; Lumina stays the default. */
+[data-pos-theme='keycap'] {
+  color-scheme: light;
+  font-family: 'Space Grotesk', Inter, sans-serif;
+  --surface: 229 228 223;
+  --surface-dim: 211 209 201;
+  --surface-bright: 255 255 255;
+  --surface-container-lowest: 255 255 255;
+  --surface-container-low: 211 209 201;
+  --surface-container: 255 255 255;
+  --surface-container-high: 244 244 245;
+  --surface-container-highest: 212 212 216;
+  --on-surface: 24 24 27;
+  --on-surface-variant: 82 82 91;
+  --outline-variant: 212 212 216;
+  --outline: 161 161 170;
+
+  --primary: 19 78 74;
+  --primary-container: 15 118 110;
+  --on-primary: 255 255 255;
+  --on-primary-container: 255 255 255;
+  --category-active: 194 65 12;
+  --on-category-active: 255 255 255;
+  --category-active-border: 194 65 12;
+  --action-attention: 194 65 12;
+  --on-action-attention: 255 255 255;
+  --secondary: 194 65 12;
+  --secondary-container: 255 237 213;
+  --on-secondary: 255 255 255;
+  --on-secondary-container: 124 45 18;
+  --tertiary: 180 83 9;
+  --tertiary-container: 254 243 199;
+  --on-tertiary: 255 255 255;
+  --on-tertiary-container: 120 53 15;
+  --error: 185 28 28;
+  --error-container: 254 226 226;
+  --on-error: 255 255 255;
+  --on-error-container: 127 29 29;
+  --success: 19 78 74;
+  --success-container: 209 250 229;
+  --on-success: 255 255 255;
+  --on-success-container: 6 95 70;
+  --warning: 120 53 15;
+  --warning-container: 254 243 199;
+  --on-warning: 255 255 255;
+  --on-warning-container: 120 53 15;
+  --info: 29 78 216;
+  --info-container: 219 234 254;
+  --on-info: 255 255 255;
+  --on-info-container: 30 58 138;
+  --surface-inverse: 20 21 23;
+  --on-surface-inverse: 244 244 245;
+  --scrollbar-thumb: 212 212 216;
+  --scrollbar-thumb-hover: 161 161 170;
+  --keycap-edge: 212 212 216;
+}
+
+/* The cart rail and anything explicitly marked inverse use the OLED surface. */
+[data-pos-theme='keycap'] [data-pos-inverse] {
+  color-scheme: dark;
+  color: rgb(var(--on-surface));
+  --surface: 20 21 23;
+  --surface-dim: 20 21 23;
+  --surface-bright: 39 39 42;
+  --surface-container-lowest: 20 21 23;
+  --surface-container-low: 20 21 23;
+  --surface-container: 39 39 42;
+  --surface-container-high: 45 45 49;
+  --surface-container-highest: 63 63 70;
+  --on-surface: 244 244 245;
+  --on-surface-variant: 161 161 170;
+  --outline-variant: 63 63 70;
+  --outline: 113 113 122;
+
+  --primary: 52 211 153;
+  --primary-container: 15 118 110;
+  --on-primary: 5 46 43;
+  --on-primary-container: 255 255 255;
+  --category-active: 194 65 12;
+  --on-category-active: 255 255 255;
+  --category-active-border: 245 158 11;
+  --action-attention: 194 65 12;
+  --on-action-attention: 255 255 255;
+  --secondary: 245 158 11;
+  --secondary-container: 120 53 15;
+  --on-secondary: 28 25 23;
+  --on-secondary-container: 253 230 138;
+  --tertiary: 245 158 11;
+  --tertiary-container: 120 53 15;
+  --on-tertiary: 28 25 23;
+  --on-tertiary-container: 253 230 138;
+  --error: 248 113 113;
+  --error-container: 127 29 29;
+  --on-error: 69 10 10;
+  --on-error-container: 254 226 226;
+  --success: 52 211 153;
+  --success-container: 6 78 59;
+  --on-success: 5 46 43;
+  --on-success-container: 167 243 208;
+  --warning: 245 158 11;
+  --warning-container: 120 53 15;
+  --on-warning: 28 25 23;
+  --on-warning-container: 253 230 138;
+  --info: 147 197 253;
+  --info-container: 30 58 138;
+  --on-info: 11 19 38;
+  --on-info-container: 219 234 254;
+  --surface-inverse: 10 10 11;
+  --on-surface-inverse: 244 244 245;
+  --scrollbar-thumb: 63 63 70;
+  --scrollbar-thumb-hover: 82 82 91;
+  --keycap-edge: 63 63 70;
+}
+
+/* Keycap cards keep their tactile bottom edge without changing the layout. */
+[data-pos-theme='keycap'] .pos-product-card {
+  border-radius: 16px;
+  box-shadow: inset 0 -4px 0 rgb(var(--keycap-edge));
+}
+
+[data-pos-theme='keycap'] .pos-category-pill {
+  border-radius: 12px;
+  box-shadow: inset 0 -3px 0 rgb(var(--keycap-edge));
+}
+
+[data-pos-theme='keycap'] .pos-product-card[data-in-cart='true'] {
+  box-shadow: inset 0 -4px 0 rgb(var(--primary-container));
+}
+
+[data-pos-theme='keycap'] .pos-category-pill[aria-selected='true'] {
+  box-shadow: none;
+}
+
+[data-pos-theme='keycap'] .font-headline,
+[data-pos-theme='keycap'] .font-display {
+  font-family: 'Space Grotesk', Inter, sans-serif;
+}
+
+[data-pos-theme='keycap'] .font-mono,
+[data-pos-theme='keycap'] .font-code {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+/* The Keycap center-cart reference has no global header and scans from the cart. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  [data-pos-theme='keycap'] .pos-center-layout .pos-product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  [data-pos-theme='lumina'] .pos-center-layout .pos-product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .pos-center-layout .pos-product-grid {
+    gap: 8px;
+  }
+
+  .pos-center-layout .pos-product-card {
+    padding: 8px;
+  }
+
+  .pos-center-layout .pos-product-card .pos-card-price {
+    font-size: 11px;
+  }
+
+  .pos-center-layout .pos-product-card .pos-card-add {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .pos-center-layout .pos-catalog-top,
+  .pos-center-layout .pos-catalog-scroll {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .pos-center-layout .pos-category-tabs {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+
+  .pos-center-layout .pos-card-name,
+  .pos-center-layout .pos-card-price {
+    font-size: 12px;
+  }
+}
+
+@media (min-width: 1024px) {
+  [data-pos-theme] .pos-catalog-top {
+    padding-top: 0;
+  }
+}
+
+@media (min-width: 1280px) {
+  [data-pos-theme='keycap'] .pos-product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  [data-pos-theme='keycap'] .pos-main-header {
+    display: none;
+  }
+
+  [data-pos-theme='keycap'] .pos-catalog-search {
+    display: none;
+  }
 }
 
 html, body, #root {

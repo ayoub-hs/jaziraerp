@@ -209,13 +209,22 @@ export function mapCompletedSale(data: any, payload: Partial<OfflineSaleInput> =
   };
 }
 
-/** A stalled LAN/mobile request must not block the receipt for minutes. */
+/**
+ * A stalled LAN/mobile request must not block the receipt for minutes. A ticket
+ * falls back to the local outbox after 4 s (the sync flush reconciles a sale
+ * the server may still commit by client_request_id); a facture keeps the
+ * longer window because its unknown outcome is resolved by intent instead.
+ */
 const SALE_POST_TIMEOUT_MS = 8000;
+const TICKET_POST_TIMEOUT_MS = 4000;
 
 async function postOnline(payload: OfflineSaleInput): Promise<PosCompletedSale> {
   let res: Response;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), SALE_POST_TIMEOUT_MS);
+  const timeout = String(payload.document_type || 'TICKET').toUpperCase() === 'FACTURE'
+    ? SALE_POST_TIMEOUT_MS
+    : TICKET_POST_TIMEOUT_MS;
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
     res = await fetch('/api/sales', {
       method: 'POST',

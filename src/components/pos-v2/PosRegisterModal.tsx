@@ -12,6 +12,8 @@ interface PosRegisterModalProps {
   isOpen: boolean;
   session: PosSession | null;
   counters: PosCounter[];
+  activeCartCount?: number;
+  heldCartCount?: number;
   onClose: () => void;
   onSessionChanged: (session: PosSession | null) => void;
   onRefresh: () => Promise<void> | void;
@@ -40,6 +42,8 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
   isOpen,
   session,
   counters,
+  activeCartCount = 0,
+  heldCartCount = 0,
   onClose,
   onSessionChanged,
   onRefresh
@@ -58,6 +62,7 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [closeResult, setCloseResult] = useState<CloseResult | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [zReportOpen, setZReportOpen] = useState(false);
 
   useEffect(() => {
@@ -73,6 +78,7 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
     setNotice(null);
     setCloseResult(null);
     setZReportOpen(false);
+    setConfirmClose(false);
     // Initialise once per opening; refreshing counters/session must not wipe a
     // cash movement notice or the counted-cash form while the blind close runs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -362,8 +368,30 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
                 </p>
                 <input aria-label="Espèces comptées" value={countedCash} onChange={event => setCountedCash(event.target.value)} inputMode="decimal" placeholder="Espèces comptées (DT)" className="w-full min-h-[48px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 font-mono text-xl text-right" />
                 <input aria-label="Notes de clôture" value={closeNotes} onChange={event => setCloseNotes(event.target.value)} placeholder="Notes (optionnel)" className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60" />
-                <button type="button" onClick={() => void closeSession()} disabled={busy || countedCash.trim() === ''} className="w-full min-h-[48px] rounded-xl bg-warning text-on-warning font-black disabled:opacity-50">
-                  {busy ? 'Clôture…' : 'Clôturer la caisse et produire le Z'}
+                {(activeCartCount > 0 || heldCartCount > 0) && (
+                  <div role="alert" className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-[11px] text-warning space-y-0.5">
+                    <p className="font-bold">Paniers non terminés sur cet appareil</p>
+                    {activeCartCount > 0 && <p>Le panier en cours ({activeCartCount} ligne{activeCartCount > 1 ? 's' : ''}) sera perdu.</p>}
+                    {heldCartCount > 0 && <p>{heldCartCount} panier{heldCartCount > 1 ? 's' : ''} en attente restera{heldCartCount > 1 ? 'ont' : ''} sur ce poste.</p>}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if ((activeCartCount > 0 || heldCartCount > 0) && !confirmClose) {
+                      setConfirmClose(true);
+                      return;
+                    }
+                    void closeSession();
+                  }}
+                  disabled={busy || countedCash.trim() === ''}
+                  className="w-full min-h-[48px] rounded-xl bg-warning text-on-warning font-black disabled:opacity-50"
+                >
+                  {busy
+                    ? 'Clôture…'
+                    : confirmClose && (activeCartCount > 0 || heldCartCount > 0)
+                      ? 'Confirmer la clôture malgré les paniers'
+                      : 'Clôturer la caisse et produire le Z'}
                 </button>
               </section>
             </>
