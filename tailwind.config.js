@@ -12,6 +12,8 @@ export default {
         sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
         headline: ['"Plus Jakarta Sans"', 'Inter', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+        display: ['"Space Grotesk"', 'Inter', 'sans-serif'],
+        code: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
       colors: {
         background: token('surface'),
@@ -44,6 +46,11 @@ export default {
         'primary-container': token('primary-container'),
         'on-primary': token('on-primary'),
         'on-primary-container': token('on-primary-container'),
+        'category-active': token('category-active'),
+        'on-category-active': token('on-category-active'),
+        'category-active-border': token('category-active-border'),
+        'action-attention': token('action-attention'),
+        'on-action-attention': token('on-action-attention'),
         'primary-fixed': '#6ffbbe',
         'on-primary-fixed': '#002113',
 

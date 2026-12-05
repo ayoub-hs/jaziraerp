@@ -23,7 +23,9 @@ export const BASE_PRECACHE = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/fonts/inter-variable.woff2',
-  '/fonts/plus-jakarta-sans-variable.woff2'
+  '/fonts/plus-jakarta-sans-variable.woff2',
+  '/fonts/space-grotesk-variable.woff2',
+  '/fonts/jetbrains-mono-variable.woff2'
 ];
 
 export function listPrecacheUrls(distDir) {
