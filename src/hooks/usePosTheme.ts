@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   getPosTheme,
+  nextPosTheme,
   setPosTheme as persistPosTheme,
   subscribePosTheme,
   type PosTheme
@@ -9,7 +10,7 @@ import {
 export interface UsePosThemeResult {
   theme: PosTheme;
   setTheme: (theme: PosTheme) => void;
-  toggleTheme: () => void;
+  cycleTheme: () => void;
 }
 
 export function usePosTheme(): UsePosThemeResult {
@@ -21,9 +22,9 @@ export function usePosTheme(): UsePosThemeResult {
     setThemeState(persistPosTheme(next));
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setThemeState(persistPosTheme(getPosTheme() === 'keycap' ? 'lumina' : 'keycap'));
+  const cycleTheme = useCallback(() => {
+    setThemeState(persistPosTheme(nextPosTheme(getPosTheme())));
   }, []);
 
-  return { theme, setTheme, toggleTheme };
+  return { theme, setTheme, cycleTheme };
 }

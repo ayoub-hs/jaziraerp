@@ -294,8 +294,14 @@ Implemented after the owner's “proceed all” decision:
   cards show `×qty · remaining stock` when an item is in the cart.
 - **P1.1 colour bug:** Lumina light primary is now `#0B6B49` (6.14:1 on
   surface, 5.81:1 on the container, 5.44:1 on container-high), so prices and
-  labels pass AA at normal text size. The Calm/Warm/Daylight palettes remain
-  documented options, not shipped themes.
+  labels pass AA at normal text size.
+- **Themes shipped:** the per-device picker now offers five themes. `Lumina`
+  keeps the emerald default, `Calm` is the graphite/muted-teal four-hour
+  palette, `Warm` is the warm-counter variant, `Daylight` is the paper-light
+  palette, and `Keycap` keeps the tactile layout. Calm/Warm/Daylight reuse the
+  Lumina centre-cart layout and fonts; only Keycap changes layout/typography.
+  The picker is a focus-trapped dialog, pauses scanning, persists per device,
+  and leaves the global `jazira_theme` untouched.
 
 Deliberately not shipped:
 
@@ -306,14 +312,12 @@ Deliberately not shipped:
   a later refinement.
 - **F5–F7 shortcuts** conflict with browser refresh/history or need a product
   decision; F1–F4, Ctrl+Enter and Ctrl+Shift+Enter remain the supported set.
-- **Calm/Daylight as new POS themes** were not approved as themes; only the AA
-  fix was applied.
 - **A full 11–12 px secondary-text sweep** is still open. The new document
   control and frequent row use 10–11 px to fit the 290–330 px dock/cards; the
   rest of the 9–10 px overlines are unchanged.
 
 Verification for this status: `npm run build`; targeted Vitest for
-`src/components/pos-v2` (74 tests across 19 files, including the new keypad
+`src/components/pos-v2` (76 tests across 19 files, including the new keypad
 modes, frequent-product store and close guard); all 20 Playwright E2E specs
 were exercised across the session. The 38-test POS batch passed 37/38; the
 stock-origin test was updated to open the line edit state and reran green, and
@@ -321,7 +325,9 @@ the 23-test remainder batch passed in full. The
 full Vitest run finished 1,651/1,654 with only the two pre-existing seed-count
 assertions and the date-sensitive `SecurityTab` "Actif" assertion failing.
 Visual probes at 1440×900 and 1024×768 confirmed no clipped keypad and no
-horizontal overflow.
+horizontal overflow. A dedicated theme probe selected all five palettes,
+confirmed persistence after reload and ran axe on the POS surface for each:
+0 serious/critical violations, with screenshots at 1440×900 and 1024×768.
 
 ---
 

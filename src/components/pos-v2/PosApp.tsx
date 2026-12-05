@@ -109,7 +109,7 @@ function isDeliveryLine(line: SkuCartLine): boolean {
 
 export const PosApp: React.FC = () => {
   const data = usePosData();
-  const { theme: posTheme, toggleTheme: togglePosTheme } = usePosTheme();
+  const { theme: posTheme, setTheme: setPosTheme } = usePosTheme();
   const [enabledModules] = useEnabledModules();
   const resellerEnabled = enabledModules.includes('reseller');
   const containersEnabled = enabledModules.includes('containers');
@@ -1087,7 +1087,7 @@ export const PosApp: React.FC = () => {
       onOpenHeld={() => setHeldOpen(true)}
       onOpenRegister={() => setRegisterOpen(true)}
       onOpenTools={() => setMobileToolsOpen(true)}
-      onToggleTheme={togglePosTheme}
+      onSelectTheme={setPosTheme}
       onToggleOptions={() => setCenterOptionsOpen(open => !open)}
       onOpenDiscount={openDiscount}
     />
@@ -1165,7 +1165,7 @@ export const PosApp: React.FC = () => {
           <button type="button" onClick={() => setShortcutsOpen(true)} aria-label="Raccourcis clavier" className="hidden md:flex min-w-[36px] min-h-[36px] rounded-lg bg-surface-container items-center justify-center text-on-surface-variant">
             <Keyboard className="w-4 h-4" />
           </button>
-          <PosThemeToggle theme={posTheme} onToggle={togglePosTheme} />
+          <PosThemeToggle theme={posTheme} onSelect={setPosTheme} />
           <a
             href="/backoffice"
             aria-label="Back-office"
@@ -1334,7 +1334,7 @@ export const PosApp: React.FC = () => {
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setOfflineReviewOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">File hors-ligne</button>
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setHardwareOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Périphériques</button>
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setShortcutsOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Raccourcis</button>
-                <PosThemeToggle theme={posTheme} onToggle={togglePosTheme} variant="menu" />
+                <PosThemeToggle theme={posTheme} onSelect={setPosTheme} variant="menu" />
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setCashierOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Caissier</button>
               </div>
               <a

@@ -228,8 +228,10 @@ The next pass was implemented and re-verified at 1440×900 and 1024×768:
 - 1024×768 keeps the full keypad and `C` visible by collapsing the quick
   quantity row and dock gaps at heights ≤820 px.
 
-Axe colour contrast remained 0 in the tested flows. The keypad now has
-`Quantité | Montant | Remise` modes, a per-line undo, frequent products,
-`Dupliquer`, stock-on-card and the credit plafond; see
+Axe colour contrast remained 0 in the tested flows. The per-device picker now
+ships five themes: Lumina, Calm, Warm, Daylight and Keycap; Calm/Warm/Daylight
+reuse the Lumina layout. The keypad has `Quantité | Montant | Remise` modes, a
+per-line undo, frequent products, `Dupliquer`, stock-on-card and the credit
+plafond; see
 [`../pos-color-and-workflow-audit-2026-12.md`](../pos-color-and-workflow-audit-2026-12.md)
 for the full implementation status. A backspace key remains a later polish item.

@@ -57,7 +57,7 @@ function renderDock(theme: 'lumina' | 'keycap' = 'lumina') {
       onOpenHeld={vi.fn()}
       onOpenRegister={vi.fn()}
       onOpenTools={vi.fn()}
-      onToggleTheme={vi.fn()}
+      onSelectTheme={vi.fn()}
       onToggleOptions={vi.fn()}
       onOpenDiscount={vi.fn()}
     />

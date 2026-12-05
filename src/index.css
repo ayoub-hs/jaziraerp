@@ -160,6 +160,171 @@
   --scrollbar-thumb-hover: 49 57 77;
 }
 
+/* Calm POS palette (Lumina layout). Graphite + muted teal. */
+[data-pos-theme='calm'] {
+  color-scheme: dark;
+  --surface: 17 21 27;
+  --surface-dim: 13 17 22;
+  --surface-bright: 31 38 49;
+  --surface-container-lowest: 11 15 20;
+  --surface-container-low: 21 26 34;
+  --surface-container: 26 32 41;
+  --surface-container-high: 35 43 54;
+  --surface-container-highest: 46 55 69;
+  --on-surface: 213 221 231;
+  --on-surface-variant: 166 178 192;
+  --outline-variant: 58 68 80;
+  --outline: 125 138 153;
+
+  --primary: 124 203 184;
+  --primary-container: 47 143 122;
+  --on-primary: 3 18 13;
+  --on-primary-container: 3 18 13;
+  --category-active: 124 203 184;
+  --on-category-active: 3 18 13;
+  --category-active-border: 124 203 184;
+  --action-attention: 124 203 184;
+  --on-action-attention: 3 18 13;
+  --secondary: 170 180 199;
+  --secondary-container: 43 53 66;
+  --on-secondary: 17 21 27;
+  --on-secondary-container: 195 205 219;
+  --tertiary: 217 164 91;
+  --tertiary-container: 74 53 24;
+  --on-tertiary: 17 21 27;
+  --on-tertiary-container: 240 210 163;
+  --error: 224 138 134;
+  --error-container: 74 34 32;
+  --on-error: 17 21 27;
+  --on-error-container: 245 198 194;
+  --success: 124 203 184;
+  --success-container: 31 75 64;
+  --on-success: 3 18 13;
+  --on-success-container: 185 231 219;
+  --warning: 217 164 91;
+  --warning-container: 74 53 24;
+  --on-warning: 17 21 27;
+  --on-warning-container: 240 210 163;
+  --info: 143 184 232;
+  --info-container: 29 51 77;
+  --on-info: 17 21 27;
+  --on-info-container: 199 220 245;
+  --surface-inverse: 11 15 20;
+  --on-surface-inverse: 231 237 244;
+  --scrollbar-thumb: 46 55 69;
+  --scrollbar-thumb-hover: 58 68 80;
+}
+
+/* Warm Counter POS palette (Lumina layout). Warm charcoal + sand. */
+[data-pos-theme='warm'] {
+  color-scheme: dark;
+  --surface: 23 20 18;
+  --surface-dim: 18 15 13;
+  --surface-bright: 42 37 31;
+  --surface-container-lowest: 16 13 11;
+  --surface-container-low: 27 23 20;
+  --surface-container: 33 29 25;
+  --surface-container-high: 44 39 34;
+  --surface-container-highest: 56 50 44;
+  --on-surface: 230 223 212;
+  --on-surface-variant: 179 167 153;
+  --outline-variant: 68 61 54;
+  --outline: 138 126 112;
+
+  --primary: 201 166 107;
+  --primary-container: 138 106 52;
+  --on-primary: 23 20 18;
+  --on-primary-container: 255 244 223;
+  --category-active: 201 166 107;
+  --on-category-active: 23 20 18;
+  --category-active-border: 201 166 107;
+  --action-attention: 201 166 107;
+  --on-action-attention: 23 20 18;
+  --secondary: 159 174 156;
+  --secondary-container: 51 59 49;
+  --on-secondary: 23 20 18;
+  --on-secondary-container: 203 214 198;
+  --tertiary: 217 138 74;
+  --tertiary-container: 75 46 24;
+  --on-tertiary: 23 20 18;
+  --on-tertiary-container: 240 201 168;
+  --error: 219 128 120;
+  --error-container: 74 36 33;
+  --on-error: 23 20 18;
+  --on-error-container: 242 196 191;
+  --success: 159 174 156;
+  --success-container: 45 58 44;
+  --on-success: 23 20 18;
+  --on-success-container: 211 221 207;
+  --warning: 217 138 74;
+  --warning-container: 75 46 24;
+  --on-warning: 23 20 18;
+  --on-warning-container: 240 201 168;
+  --info: 157 183 208;
+  --info-container: 38 50 61;
+  --on-info: 23 20 18;
+  --on-info-container: 203 217 229;
+  --surface-inverse: 16 13 11;
+  --on-surface-inverse: 242 236 227;
+  --scrollbar-thumb: 56 50 44;
+  --scrollbar-thumb-hover: 68 61 54;
+}
+
+/* Daylight Paper POS palette (Lumina layout). Warm paper + deep teal. */
+[data-pos-theme='daylight'] {
+  color-scheme: light;
+  --surface: 243 241 235;
+  --surface-dim: 232 229 221;
+  --surface-bright: 255 255 255;
+  --surface-container-lowest: 255 255 255;
+  --surface-container-low: 248 246 241;
+  --surface-container: 252 251 247;
+  --surface-container-high: 233 230 222;
+  --surface-container-highest: 221 217 208;
+  --on-surface: 36 39 44;
+  --on-surface-variant: 92 99 108;
+  --outline-variant: 211 206 196;
+  --outline: 140 133 122;
+
+  --primary: 44 110 99;
+  --primary-container: 44 110 99;
+  --on-primary: 255 255 255;
+  --on-primary-container: 255 255 255;
+  --category-active: 44 110 99;
+  --on-category-active: 255 255 255;
+  --category-active-border: 44 110 99;
+  --action-attention: 44 110 99;
+  --on-action-attention: 255 255 255;
+  --secondary: 91 101 114;
+  --secondary-container: 227 229 232;
+  --on-secondary: 255 255 255;
+  --on-secondary-container: 51 58 67;
+  --tertiary: 138 75 18;
+  --tertiary-container: 246 228 210;
+  --on-tertiary: 255 255 255;
+  --on-tertiary-container: 107 58 13;
+  --error: 163 58 52;
+  --error-container: 246 220 218;
+  --on-error: 255 255 255;
+  --on-error-container: 122 40 35;
+  --success: 44 110 99;
+  --success-container: 215 232 227;
+  --on-success: 255 255 255;
+  --on-success-container: 31 79 71;
+  --warning: 138 75 18;
+  --warning-container: 246 228 210;
+  --on-warning: 255 255 255;
+  --on-warning-container: 107 58 13;
+  --info: 47 95 158;
+  --info-container: 220 230 242;
+  --on-info: 255 255 255;
+  --on-info-container: 36 74 122;
+  --surface-inverse: 36 39 44;
+  --on-surface-inverse: 243 241 235;
+  --scrollbar-thumb: 221 217 208;
+  --scrollbar-thumb-hover: 196 190 178;
+}
+
 /* Keycap POS theme. Scoped to the POS root; Lumina stays the default. */
 [data-pos-theme='keycap'] {
   color-scheme: light;
@@ -311,7 +476,7 @@
 }
 
 @media (min-width: 1024px) and (max-width: 1279px) {
-  [data-pos-theme='lumina'] .pos-center-layout .pos-product-grid {
+  :is([data-pos-theme='lumina'], [data-pos-theme='calm'], [data-pos-theme='warm'], [data-pos-theme='daylight']) .pos-center-layout .pos-product-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

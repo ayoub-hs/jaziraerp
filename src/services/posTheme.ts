@@ -1,12 +1,87 @@
-export type PosTheme = 'lumina' | 'keycap';
+export type PosTheme = 'lumina' | 'calm' | 'warm' | 'daylight' | 'keycap';
+
+export type PosThemeLayout = 'lumina' | 'keycap';
+
+export interface PosThemeDefinition {
+  id: PosTheme;
+  label: string;
+  description: string;
+  layout: PosThemeLayout;
+  /** Swatch colours for the picker; the real tokens live in src/index.css. */
+  surface: string;
+  accent: string;
+}
 
 export const POS_THEME_STORAGE_KEY = 'jazira_pos_theme';
 export const POS_THEME_EVENT = 'jazira-pos-theme-changed';
 export const DEFAULT_POS_THEME: PosTheme = 'lumina';
 
-/** Anything that is not explicitly Keycap stays on the Lumina default. */
+export const POS_THEMES: readonly PosThemeDefinition[] = [
+  {
+    id: 'lumina',
+    label: 'Lumina',
+    description: 'Émeraude · sombre',
+    layout: 'lumina',
+    surface: '#0B1326',
+    accent: '#4EDEA3'
+  },
+  {
+    id: 'calm',
+    label: 'Calm',
+    description: 'Graphite · sombre doux',
+    layout: 'lumina',
+    surface: '#11151B',
+    accent: '#7CCBB8'
+  },
+  {
+    id: 'warm',
+    label: 'Warm',
+    description: 'Comptoir chaud',
+    layout: 'lumina',
+    surface: '#171412',
+    accent: '#C9A66B'
+  },
+  {
+    id: 'daylight',
+    label: 'Daylight',
+    description: 'Papier clair',
+    layout: 'lumina',
+    surface: '#F3F1EB',
+    accent: '#2C6E63'
+  },
+  {
+    id: 'keycap',
+    label: 'Keycap',
+    description: 'Tactile · clair/OLED',
+    layout: 'keycap',
+    surface: '#E5E4DF',
+    accent: '#C2410C'
+  }
+] as const;
+
+const POS_THEME_IDS = new Set<string>(POS_THEMES.map(theme => theme.id));
+
+export function isPosTheme(value: unknown): value is PosTheme {
+  return typeof value === 'string' && POS_THEME_IDS.has(value);
+}
+
+/** Anything that is not an explicitly shipped theme stays on the Lumina default. */
 export function normalizePosTheme(value: unknown): PosTheme {
-  return value === 'keycap' ? 'keycap' : 'lumina';
+  return isPosTheme(value) ? value : 'lumina';
+}
+
+export function posThemeLayout(theme: PosTheme): PosThemeLayout {
+  return theme === 'keycap' ? 'keycap' : 'lumina';
+}
+
+export function posThemeDefinition(theme: PosTheme): PosThemeDefinition {
+  return POS_THEMES.find(row => row.id === theme) ?? POS_THEMES[0];
+}
+
+/** Cycles through the shipped themes; used by keyboard/menu shortcuts only. */
+export function nextPosTheme(theme: PosTheme): PosTheme {
+  const index = POS_THEMES.findIndex(row => row.id === theme);
+  return POS_THEMES[(index + 1 + POS_THEMES.length) % POS_THEMES.length].id;
 }
 
 export function getPosTheme(): PosTheme {
@@ -37,7 +112,7 @@ export function subscribePosTheme(callback: (theme: PosTheme) => void): () => vo
 
   const onThemeChange = (event: Event) => {
     const detail = (event as CustomEvent<PosTheme>).detail;
-    callback(detail === 'keycap' || detail === 'lumina' ? detail : getPosTheme());
+    callback(isPosTheme(detail) ? detail : getPosTheme());
   };
   const onStorage = (event: StorageEvent) => {
     if (event.key === POS_THEME_STORAGE_KEY || event.key === null) callback(getPosTheme());

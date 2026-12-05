@@ -1,27 +1,34 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { PosThemeToggle } from './PosThemeToggle.js';
 
 describe('PosThemeToggle', () => {
-  it('shows the current theme and toggles on click', () => {
-    const onToggle = vi.fn();
-    render(<PosThemeToggle theme="lumina" onToggle={onToggle} />);
+  it('opens the picker and selects a palette', () => {
+    const onSelect = vi.fn();
+    render(<PosThemeToggle theme="lumina" onSelect={onSelect} />);
 
-    const button = screen.getByRole('button', { name: /Thème de la caisse : Lumina/i });
-    expect(button.getAttribute('aria-pressed')).toBe('false');
-    fireEvent.click(button);
-    expect(onToggle).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: /Thème de la caisse : Lumina/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Thème de la caisse' });
+    expect(within(dialog).getAllByRole('radio')).toHaveLength(5);
+    expect(within(dialog).getByRole('radio', { name: /Lumina/ }).getAttribute('aria-checked')).toBe('true');
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Calm/ }));
+    expect(onSelect).toHaveBeenCalledWith('calm');
+    expect(screen.queryByRole('dialog', { name: 'Thème de la caisse' })).toBeNull();
   });
 
-  it('reflects the Keycap variant and the next Lumina action', () => {
-    const onToggle = vi.fn();
-    render(<PosThemeToggle theme="keycap" onToggle={onToggle} variant="menu" />);
+  it('shows the current palette in the mobile tools variant', () => {
+    const onSelect = vi.fn();
+    render(<PosThemeToggle theme="keycap" onSelect={onSelect} variant="menu" />);
 
-    const button = screen.getByRole('button', { name: /Thème de la caisse : Keycap.*Lumina/i });
-    expect(button.getAttribute('aria-pressed')).toBe('true');
+    const button = screen.getByRole('button', { name: /Thème de la caisse : Keycap/i });
     expect(button.textContent).toContain('Keycap');
     fireEvent.click(button);
-    expect(onToggle).toHaveBeenCalledTimes(1);
+
+    const dialog = screen.getByRole('dialog', { name: 'Thème de la caisse' });
+    expect(within(dialog).getByRole('radio', { name: /Keycap/ }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Daylight/ }));
+    expect(onSelect).toHaveBeenCalledWith('daylight');
   });
 });

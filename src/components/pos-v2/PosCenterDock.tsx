@@ -30,7 +30,7 @@ interface PosCenterDockProps {
   onOpenHeld: () => void;
   onOpenRegister: () => void;
   onOpenTools: () => void;
-  onToggleTheme: () => void;
+  onSelectTheme: (theme: PosTheme) => void;
   onToggleOptions: () => void;
   onOpenDiscount: () => void;
   onDocumentTypeChange: (value: 'TICKET' | 'FACTURE') => void;
@@ -66,7 +66,7 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
   onOpenHeld,
   onOpenRegister,
   onOpenTools,
-  onToggleTheme,
+  onSelectTheme,
   onToggleOptions,
   onOpenDiscount,
   onDocumentTypeChange
@@ -157,7 +157,7 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
             >
               <Store className="h-4 w-4" />
             </button>
-            <PosThemeToggle theme={theme} onToggle={onToggleTheme} />
+            <PosThemeToggle theme={theme} onSelect={onSelectTheme} />
             <button
               type="button"
               onClick={onOpenTools}
