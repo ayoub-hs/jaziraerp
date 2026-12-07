@@ -132,8 +132,11 @@ function renderDock(
 }
 
 describe('PosCenterDock', () => {
-  it('applies the active line quantity from the keypad', () => {
+  it('focuses the quantity keypad and applies the active line quantity', () => {
     const { onUpdateQuantity } = renderDock();
+    const modes = within(screen.getByRole('group', { name: 'Mode du pavé numérique' })).getAllByRole('button');
+    expect(modes.map(button => button.textContent)).toEqual(['Quantité', 'Prix', 'Remise']);
+    expect(modes[0].getAttribute('aria-pressed')).toBe('true');
     expect(screen.getByText('2.200 DT')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^3$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Valider la quantité' }));

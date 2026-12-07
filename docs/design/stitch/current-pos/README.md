@@ -4,7 +4,7 @@ Real renders of the shipped POS, captured 2026-12-06 from the E2E app (dedicated
 seeded database, never the live one).
 
 > **Keypad note (2026-12-07):** the dock now keeps the active-line editor
-> (`Prix | Remise | Quantité`) visible at all times. The main-screen and
+> (`Quantité | Prix | Remise`) visible at all times. The main-screen and
 > price-editor renders were refreshed for this layout; older renders elsewhere
 > in this folder may still show the previous `Quantité | Montant | Remise`
 > default.
@@ -13,7 +13,7 @@ seeded database, never the live one).
 | --- | --- | --- |
 | `pos-main-calm-1440x900.png` | 1440×900 | Default: 6-line cart, customer picker and cart options in the right dock, conditionnement next to the quantity, container icon next to delete. |
 | `pos-main-calm-1024x768.png` | 1024×768 | Same default at tablet size; 2-column catalogue, full keypad and `C` visible. |
-| `pos-main-calm-1440x900-price-editor.png` | 1440×900 | The **right dock** in `Prix` mode: active line, `Prix / Remise / Quantité`, unit-price readout and `Valider le prix`. |
+| `pos-main-calm-1440x900-price-editor.png` | 1440×900 | The **right dock** in `Prix` mode: active line, `Quantité / Prix / Remise`, unit-price readout and `Valider le prix`. |
 | `pos-main-calm-1024x768-price-editor.png` | 1024×768 | The same dock in `Prix` mode at 1024×768; the optional stock summary is collapsed at this height. |
 | `pos-dock-price-editor-detail.png` | 320×815 | Dock-only close-up of the `Prix` mode. |
 | `pos-global-discount-1440x900.png` | 1440×900 | The dock `Remise` button expanded: the input and `Valider` appear above the Attente / Ticket-Facture row. |

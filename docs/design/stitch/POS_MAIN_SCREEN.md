@@ -137,7 +137,7 @@ over 5,000 characters). This file is therefore split into a **seed prompt**, a
 > tier, MF, encours and plafond; the `Facture` tab is the B2B preset with a
 > `B2B` chip, and the facture summary shows the timbre, stock facturé/à
 > facturer and net from the real totals. The right dock keeps the active-line
-> editor (`Prix | Remise | Quantité`) visible at all times; clicking a line or
+> editor (`Quantité | Prix | Remise`) visible at all times; clicking a line or
 > adding one only changes the active line. See
 > [`current-pos/README.md`](./current-pos/README.md).
 

@@ -130,9 +130,9 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
       ? 'Prix unitaire'
       : 'Remise ligne';
   const keypadModes = [
+    ['QUANTITY', 'Quantité'],
     ['AMOUNT', 'Prix'],
-    ['DISCOUNT', 'Remise'],
-    ['QUANTITY', 'Quantité']
+    ['DISCOUNT', 'Remise']
   ] as const;
   const amountToCollect = totals.amountToCollect ?? totals.totalDue ?? totals.totalTTC;
   const count = itemCount(cart);
@@ -179,6 +179,7 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
   const statusClass = offline || reviewSync > 0 || pendingSync > 0 ? 'text-warning' : 'text-success';
 
   useEffect(() => {
+    setKeypadMode('QUANTITY');
     setKeypadBuffer('');
   }, [activeLine?.line_id]);
 
