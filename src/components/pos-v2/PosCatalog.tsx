@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Package, Search, X, Camera, Plus, Tag, Barcode } from 'lucide-react';
+import { Package, Search, X, Camera, Plus, Tag, Barcode, LayoutGrid, List } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
 import { resolveLinePrice } from './posCart.js';
 import { categoriesOf, POS_FAVORITES_CATEGORY, sellableSkus } from './posCatalog.js';
@@ -27,6 +27,8 @@ interface PosCatalogProps {
   remaining?: number;
   onShowMore?: () => void;
   inCartQuantities?: Map<string, number>;
+  view?: 'cards' | 'list';
+  onViewChange?: (view: 'cards' | 'list') => void;
 }
 
 function groupPrice(group: PosProductGroup, customer: PosCustomer | null, resellerEnabled = true) {
@@ -53,7 +55,9 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
   resellerEnabled = true,
   remaining = 0,
   onShowMore,
-  inCartQuantities
+  inCartQuantities,
+  view = 'cards',
+  onViewChange
 }) => (
   <section className="h-full min-h-0 flex flex-col overflow-hidden" aria-label="Catalogue produits">
     <div className="pos-catalog-top shrink-0 px-3 sm:px-4 pt-3 pb-2 space-y-2">
@@ -95,6 +99,30 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
         >
           <Tag className="w-5 h-5" />
         </button>
+        <div className="hidden xl:flex items-center gap-0.5 rounded-xl bg-surface-container p-0.5" role="group" aria-label="Affichage du catalogue">
+          <button
+            type="button"
+            aria-label="Vue cartes"
+            aria-pressed={view === 'cards'}
+            onClick={() => onViewChange?.('cards')}
+            className={`flex min-w-[44px] min-h-[44px] items-center justify-center rounded-lg ${
+              view === 'cards' ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant hover:bg-surface-container-high'
+            }`}
+          >
+            <LayoutGrid className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Vue liste"
+            aria-pressed={view === 'list'}
+            onClick={() => onViewChange?.('list')}
+            className={`flex min-w-[44px] min-h-[44px] items-center justify-center rounded-lg ${
+              view === 'list' ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant hover:bg-surface-container-high'
+            }`}
+          >
+            <List className="w-4 h-4" />
+          </button>
+        </div>
       </div>
       {search.trim() && (
         <p className="text-[11px] font-bold text-primary" role="status">
@@ -129,7 +157,59 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
       )}
     </div>
 
-    <div data-testid="pos-catalog-scroll" className="pos-catalog-scroll flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 pb-4">
+    <div data-testid="pos-catalog-scroll" data-catalog-view={view} className="pos-catalog-scroll flex-1 min-h-0 overflow-y-auto px-3 sm:px-4 pb-4">
+      {view === 'list' && (
+      <div className="pos-product-list flex-col gap-1.5">
+        {groups.map(group => {
+          const skus = sellableSkus(group);
+          const price = groupPrice(group, customer, resellerEnabled);
+          const stock = skus.reduce((sum, sku) => sum + (sku.track_stock ? sku.stock_quantity : 0), 0);
+          const allServices = skus.every(sku => !sku.track_stock);
+          const low = skus.find(sku => lowStockLabel(sku));
+          const inCartQty = skus.reduce((sum, sku) => sum + (inCartQuantities?.get(sku.id) ?? 0), 0);
+          return (
+            <button
+              key={`list-${group.id}`}
+              type="button"
+              data-testid="pos-product-row"
+              data-sku-id={skus[0]?.id}
+              data-in-cart={inCartQty > 0}
+              aria-label={`Ajouter ${group.name}`}
+              onClick={() => onOpenProduct(group)}
+              className={`pos-product-list-row flex w-full min-h-[52px] items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors ${
+                inCartQty > 0
+                  ? 'border-primary/60 bg-surface-container'
+                  : 'border-surface-container-highest/70 bg-surface-container hover:border-primary/50'
+              }`}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-bold">{group.name}</div>
+                <div className="mt-0.5 flex min-w-0 items-center gap-1.5 truncate font-mono text-[11px] text-on-surface-variant">
+                  {allServices ? <span>Service</span> : skus[0] ? <span className="truncate">{skus[0].code}</span> : null}
+                  <span>·</span>
+                  <span className={inCartQty > 0 ? 'text-primary' : low ? 'text-warning' : ''}>
+                    {allServices ? 'Service' : stock > 0 ? `${stock.toLocaleString('fr-FR')} u` : 'Rupture'}
+                  </span>
+                  {inCartQty > 0 && <span className="rounded bg-primary/10 px-1 text-primary">×{inCartQty}</span>}
+                  {skus.length > 1 && <span className="shrink-0">· {skus.length} variantes</span>}
+                </div>
+              </div>
+              <span className="shrink-0 whitespace-nowrap font-mono text-sm font-bold text-primary">{formatMoney(price)}</span>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary-container text-on-primary-container">
+                <Plus className="h-4 w-4" />
+              </span>
+            </button>
+          );
+        })}
+        {groups.length === 0 && (
+          <div className="p-8 text-center text-xs text-on-surface-variant">
+            <Package className="mx-auto mb-2 h-8 w-8 opacity-40" />
+            Aucun produit ne correspond à la recherche.
+          </div>
+        )}
+      </div>
+      )}
+
       <div className="pos-product-grid grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5">
         {groups.map(group => {
           const skus = sellableSkus(group);
@@ -149,8 +229,7 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
               onClick={() => onOpenProduct(group)}
               className={`pos-product-card text-left bg-surface-container border ${inCartQty > 0 ? 'border-primary/60' : 'border-surface-container-highest/70'} hover:border-primary/50 rounded-xl p-3 min-h-[112px] flex flex-col`}
             >
-              <div className="flex items-center justify-between gap-1 text-[10px] uppercase tracking-wide font-bold text-on-surface-variant">
-                <span className="truncate">{group.category || (group.item_type === 'SERVICE' ? 'Service' : 'Article')}</span>
+              <div className="flex items-center justify-end gap-1 text-[10px] uppercase tracking-wide font-bold text-on-surface-variant">
                 <span className={inCartQty > 0 ? 'rounded bg-primary/10 px-1 text-primary' : low ? 'text-warning' : ''}>
                   {inCartQty > 0
                     ? allServices

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Search, UserPlus, UserRound, X } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
+import { customerTierLabel } from './posTypes.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import type { PosCustomer } from './posTypes.js';
@@ -104,9 +105,9 @@ export const PosCustomerPicker: React.FC<PosCustomerPickerProps> = ({
             >
               <span className="flex items-center justify-between gap-2">
                 <span className="font-bold text-sm truncate">{customer.name}</span>
-                <span className="text-[10px] font-bold uppercase text-on-surface-variant">{customer.type}</span>
+                <span className="text-[10px] font-bold uppercase text-on-surface-variant">{customerTierLabel(customer.type)}</span>
               </span>
-              <span className="mt-0.5 flex items-center gap-3 text-[11px] text-on-surface-variant font-mono">
+              <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-on-surface-variant font-mono">
                 <span>{customer.phone || '—'}</span>
                 <span>PF {formatMoney(customer.wallet_balance || 0)}</span>
                 <span>Dette {formatMoney(customer.total_debt || 0)}</span>
@@ -115,6 +116,7 @@ export const PosCustomerPicker: React.FC<PosCustomerPickerProps> = ({
                     Plafond {formatMoney(customer.credit_limit)}
                   </span>
                 )}
+                <span className="text-[10px]">MF {customer.matricule_fiscal || '—'}</span>
               </span>
             </button>
           ))}

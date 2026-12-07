@@ -20,7 +20,6 @@ import { getShopInfo } from '../../services/shopInfo.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { usePosTheme } from '../../hooks/usePosTheme.js';
 import { PosThemeToggle } from './PosThemeToggle.js';
-import { UpdateBanner } from '../shared/UpdateBanner.js';
 import { newRequestId } from '../../services/idempotency.js';
 import { getAdminSession, isAdminAuthenticated, requestApprovalGrant, subscribeAdminSession, type AdminSessionInfo, type ApprovalGrant, getCashierSession } from '../../services/adminSession.js';
 import {
@@ -44,6 +43,7 @@ import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
 import { ContainerTransactionModal } from '../backoffice/ContainerTransactionModal.js';
 import { PosCatalog, PosProductPicker } from './PosCatalog.js';
 import { PosCartPanel } from './PosCartPanel.js';
+import { PosCartOptions } from './PosCartOptions.js';
 import type { PosCartPanelProps } from './PosCartPanel.js';
 import { PosCenterDock } from './PosCenterDock.js';
 import { PosCustomerPicker } from './PosCustomerPicker.js';
@@ -69,7 +69,6 @@ import {
   calculateCartTotals,
   cartHasPriceOverride,
   changeLineUom,
-  newLineId,
   POS_QUICK_DELIVERY_NAME,
   recalculateForCustomer,
   removeLine,
@@ -175,11 +174,25 @@ export const PosApp: React.FC = () => {
   const [undoRemovedLine, setUndoRemovedLine] = useState<{ line: SkuCartLine; index: number } | null>(null);
   const [deliveryFee, setDeliveryFee] = useState(0);
   const [documentType, setDocumentType] = useState<'TICKET' | 'FACTURE'>('TICKET');
+  const [catalogView, setCatalogView] = useState<'cards' | 'list'>(() => {
+    try {
+      return localStorage.getItem('jazira_pos_catalog_view') === 'list' ? 'list' : 'cards';
+    } catch {
+      return 'cards';
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('jazira_pos_catalog_view', catalogView);
+    } catch {
+      // A read-only storage must not block the catalogue.
+    }
+  }, [catalogView]);
   const [isExport, setIsExport] = useState(false);
   const [exportReference, setExportReference] = useState('');
   const [vatRetentionOverride, setVatRetentionOverride] = useState<'AUTO' | 'NONE'>('AUTO');
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
-  const [centerOptionsOpen, setCenterOptionsOpen] = useState(false);
+  const [editingLineId, setEditingLineId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const centerSearchRef = useRef<HTMLInputElement>(null);
   const lastAddedSkuRef = useRef<string | null>(null);
@@ -245,6 +258,12 @@ export const PosApp: React.FC = () => {
     }
     setActiveLineId(current => current && cart.some(line => line.line_id === current) ? current : cart[0].line_id);
   }, [cart, scrollLineIntoView]);
+  useEffect(() => {
+    if (!editingLineId) return;
+    if (!cart.some(line => line.line_id === editingLineId) || activeLineId !== editingLineId) {
+      setEditingLineId(null);
+    }
+  }, [activeLineId, cart, editingLineId]);
   const favoriteIds = useMemo(() => {
     const stored = new Set(getFavoriteProductIds());
     return new Set(
@@ -296,7 +315,6 @@ export const PosApp: React.FC = () => {
     data.settings.largeSurfaceTicketTimbre,
     data.settings.vatRetentionRate,
     documentType,
-    isExport,
     vatRetentionOverride,
     selectedCustomer
   ]);
@@ -731,13 +749,6 @@ export const PosApp: React.FC = () => {
     }
   };
 
-  const duplicateLine = (lineId: string) => {
-    const source = cart.find(line => line.line_id === lineId);
-    if (!source) return;
-    activateLastLineRef.current = true;
-    setCart(prev => [...prev, { ...source, line_id: newLineId('line') }]);
-  };
-
   const holdCurrent = () => {
     if (!cart.length) return;
     try {
@@ -993,6 +1004,11 @@ export const PosApp: React.FC = () => {
 
   const updateQuantity = (lineId: string, quantity: number) =>
     setCart(prev => updateLineQuantity(prev, lineId, quantity));
+  const editLineInDock = (lineId: string) => {
+    setActiveLineId(lineId);
+    setEditingLineId(current => current === lineId ? null : lineId);
+  };
+  const finishDockEdit = () => setEditingLineId(null);
   const canCheckoutNow = Boolean(session) && !factureStockError && !exportVatError;
 
   const cartPanelProps: PosCartPanelProps = {
@@ -1004,7 +1020,6 @@ export const PosApp: React.FC = () => {
     onSaleDiscountChange: setSaleDiscountInput,
     onUpdateQuantity: updateQuantity,
     onRemoveLine: removeLineWithUndo,
-    onDuplicateLine: duplicateLine,
     onUpdatePrice: (lineId, price) => setCart(prev => updateLineUnitPrice(prev, lineId, price)),
     onUpdateDiscount: (lineId, discount) => setCart(prev => updateLineDiscount(prev, lineId, discount)),
     onChangeUom: (lineId, uom) => setCart(prev => changeLineUom(prev, lineId, uom, selectedCustomer, resellerEnabled)),
@@ -1032,27 +1047,11 @@ export const PosApp: React.FC = () => {
     documentType,
     onDocumentTypeChange: setDocumentType,
     stockOriginEnabled: data.settings.fiscalOriginMode === 'ENABLED',
-    factureStockError,
-    offline: data.offline || (typeof navigator !== 'undefined' && navigator.onLine === false),
-    isExport,
-    onIsExportChange: setIsExport,
-    exportReference,
-    onExportReferenceChange: setExportReference,
-    exportVatError,
     vatRetentionAmount: totalsWithTimbre.vatRetentionAmount || 0,
     vatRetentionRate: data.settings.vatRetentionRate,
     vatRetentionEligible: Number(selectedCustomer?.public_entity) === 1 && totals.totalTTC >= 1000,
     vatRetentionOverride,
     onVatRetentionOverrideChange: setVatRetentionOverride
-  };
-
-  const openDiscount = () => {
-    setCenterOptionsOpen(true);
-    window.setTimeout(() => {
-      const input = document.querySelector<HTMLInputElement>('input[aria-label="Remise globale"]');
-      input?.focus();
-      input?.scrollIntoView({ block: 'nearest' });
-    }, 60);
   };
 
   const cartPanel = <PosCartPanel {...cartPanelProps} />;
@@ -1076,11 +1075,29 @@ export const PosApp: React.FC = () => {
       variant="center"
       centerSearch={centerSearch}
       centerSummary={posTheme === 'keycap'}
-      optionsOpen={centerOptionsOpen}
-      onToggleOptions={() => setCenterOptionsOpen(open => !open)}
       activeLineId={activeLineId}
       onActivateLine={setActiveLineId}
+      onEditLine={editLineInDock}
       mobile={false}
+    />
+  );
+
+  const centerOptionsContent = (
+    <PosCartOptions
+      cart={cart}
+      saleDiscountInput={saleDiscountInput}
+      onSaleDiscountChange={setSaleDiscountInput}
+      deliveryEnabled={data.settings.deliveryEnabled}
+      isDeliveryActive={deliveryActive}
+      onToggleDelivery={toggleDelivery}
+      deliveryFee={deliveryFee}
+      onDeliveryFeeChange={setDeliveryFee}
+      vatRetentionEligible={Number(selectedCustomer?.public_entity) === 1 && totals.totalTTC >= 1000}
+      vatRetentionRate={data.settings.vatRetentionRate}
+      vatRetentionOverride={vatRetentionOverride}
+      onVatRetentionOverrideChange={setVatRetentionOverride}
+      priceApprovalEnabled={data.settings.priceApprovalEnabled}
+      showDiscount={false}
     />
   );
 
@@ -1095,24 +1112,33 @@ export const PosApp: React.FC = () => {
       reviewSync={data.reviewSync}
       documentType={documentType}
       onDocumentTypeChange={setDocumentType}
+      heldCount={heldCount}
+      onOpenHeld={() => setHeldOpen(true)}
+      saleDiscountInput={saleDiscountInput}
+      onSaleDiscountChange={setSaleDiscountInput}
       cart={cart}
       totals={totalsWithTimbre}
       activeLineId={activeLineId}
+      editingLineId={editingLineId}
+      onFinishEdit={finishDockEdit}
+      customer={selectedCustomer}
+      onOpenCustomer={() => setCustomerPickerOpen(true)}
+      optionsContent={centerOptionsContent}
+      priceApprovalEnabled={data.settings.priceApprovalEnabled}
+      stockOriginEnabled={data.settings.fiscalOriginMode === 'ENABLED'}
+      stockError={factureStockError}
+      vatRetentionAmount={totalsWithTimbre.vatRetentionAmount || 0}
+      vatRetentionRate={data.settings.vatRetentionRate}
       canCheckout={canCheckoutNow}
       checkoutBusy={checkoutBusy}
-      heldCount={heldCount}
-      optionsOpen={centerOptionsOpen}
       onUpdateQuantity={updateQuantity}
       onUpdatePrice={(lineId, price) => setCart(prev => updateLineUnitPrice(prev, lineId, price))}
       onUpdateDiscount={(lineId, discount) => setCart(prev => updateLineDiscount(prev, lineId, discount))}
       onCheckout={openCheckout}
       onFastCash={() => void fastCash()}
-      onOpenHeld={() => setHeldOpen(true)}
       onOpenRegister={() => setRegisterOpen(true)}
       onOpenTools={() => setMobileToolsOpen(true)}
       onSelectTheme={setPosTheme}
-      onToggleOptions={() => setCenterOptionsOpen(open => !open)}
-      onOpenDiscount={openDiscount}
     />
   );
 
@@ -1122,7 +1148,6 @@ export const PosApp: React.FC = () => {
 
   return (
     <div data-pos-theme={posTheme} className="h-dvh bg-surface text-on-surface flex flex-col overflow-hidden">
-      <UpdateBanner />
       <header className="pos-main-header shrink-0 bg-surface-container-low border-b border-surface-container-highest/60 px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center font-black shrink-0">C</div>
@@ -1245,7 +1270,9 @@ export const PosApp: React.FC = () => {
         <div className={`pos-center-layout h-full min-h-0 lg:grid lg:p-2.5 xl:p-3 lg:gap-2 xl:gap-3 ${
           posTheme === 'keycap'
             ? 'lg:grid-cols-[minmax(0,1fr)_380px_290px] xl:grid-cols-[minmax(0,1fr)_460px_330px]'
-            : 'lg:grid-cols-[minmax(0,1fr)_420px_300px] xl:grid-cols-[minmax(0,1fr)_450px_320px]'
+            : catalogView === 'list'
+              ? 'lg:grid-cols-[minmax(0,1fr)_420px_300px] xl:grid-cols-[minmax(0,1fr)_450px_320px] min-[1440px]:grid-cols-[minmax(0,1fr)_557px_362px]'
+              : 'lg:grid-cols-[minmax(0,1fr)_420px_300px] xl:grid-cols-[minmax(0,1fr)_450px_320px]'
         }`}>
           <div className="h-full min-h-0 pb-[108px] lg:pb-0 overflow-hidden">
             <PosCatalog
@@ -1267,6 +1294,8 @@ export const PosApp: React.FC = () => {
               remaining={remainingGroups}
               onShowMore={() => setDisplayLimit(limit => limit + 100)}
               inCartQuantities={inCartQuantities}
+              view={catalogView}
+              onViewChange={setCatalogView}
             />
           </div>
           <div className="hidden lg:flex h-full min-h-0">{centerCartPanel}</div>

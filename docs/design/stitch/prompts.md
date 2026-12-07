@@ -2,9 +2,11 @@
 
 How to use this with Google Stitch (stitch.google.com):
 
-1. **Create a project** and import `docs/design/stitch/DESIGN.md` as the design
-   system (Design system → Import). If the import is unavailable, paste the body
-   of that file as the first message of the project.
+1. **Create a project** and import the design system: use
+   [`POS_MAIN_SCREEN.md`](./POS_MAIN_SCREEN.md) for the current Calm POS main
+   screen, or `docs/design/stitch/DESIGN.md` for the Lumina system shared by the
+   dialogs and the wider ERP. If the import is unavailable, paste the body of
+   the file as the first message of the project.
 2. **Attach the current screenshot** of the screen you are generating, and say
    it is a *structure reference only*. Stitch will otherwise copy the existing
    styling instead of applying the design system.
@@ -23,6 +25,17 @@ Write prompts in English (Stitch follows structure better), but require the UI
 copy to stay in French. Keep the negative constraints at the end of every
 prompt — they are what stops Stitch from turning the POS into a generic SaaS
 dashboard.
+
+> **2026-12-05 — main-screen layout superseded.** The POS now ships the
+> three-column centre-cart shell (catalogue / cart / totals-keypad dock), and
+> Calm is the default palette. **Prompt 0 below describes the retired 380 px
+> right-hand rail: do not use it.** For the current main screen use
+> [`POS_MAIN_SCREEN.md`](./POS_MAIN_SCREEN.md) with
+> [`current-pos/pos-main-calm-1440x900.png`](./current-pos/pos-main-calm-1440x900.png).
+> Prompts 1–8 remain valid for their dialogs, but their reference screenshots
+> may still show the old rail dimmed behind the modal. The price/discount editor
+> variant brief is **Prompt D** in that file; use it to explore alternatives to
+> the inline unfold rather than polishing the accordion.
 
 ## Lessons from Reviews 01–03 (read before generating)
 
@@ -64,7 +77,10 @@ The full reviews are in
 
 ---
 
-## Prompt 0 — seed the project (main POS screen)
+## Prompt 0 — main POS screen (historical; use `POS_MAIN_SCREEN.md`)
+
+The prompt below generated the old two-column layout and must not be used for
+new work. It is kept only as a record of the first pass.
 
 ```
 Design the main screen of "Lumina Caisse", the point-of-sale app of a Tunisian

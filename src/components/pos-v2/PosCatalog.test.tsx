@@ -65,6 +65,18 @@ describe('PosCatalog DOM budget', () => {
     expect(screen.getByRole('button', { name: /Voir plus de produits/ })).toBeTruthy();
   });
 
+  it('renders the list view and switches the catalogue view', () => {
+    const groups = normalizePosCatalogue(models.slice(0, 2));
+    const onViewChange = vi.fn();
+    renderCatalog(groups, { view: 'list', onViewChange });
+
+    expect(screen.getAllByTestId('pos-product-row')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Vue cartes' }));
+    expect(onViewChange).toHaveBeenCalledWith('cards');
+    fireEvent.click(screen.getByRole('button', { name: 'Vue liste' }));
+    expect(onViewChange).toHaveBeenCalledWith('list');
+  });
+
   it('places Favoris after Tout and selects the favorites filter', () => {
     const groups = normalizePosCatalogue(models.slice(0, 2));
     const onSelectCategory = vi.fn();

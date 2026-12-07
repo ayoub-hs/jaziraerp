@@ -58,6 +58,12 @@ export interface PosProductGroup {
 
 export type PosCustomer = LocalCustomer;
 
+export function customerTierLabel(type: PosCustomer['type'] | null | undefined): string {
+  if (type === 'WHOLESALE') return 'Tarif Gros';
+  if (type === 'RESELLER') return 'Tarif Revendeur';
+  return 'Tarif Détail';
+}
+
 export interface PosContainerType {
   id: string;
   name: string;

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { API, auth, login, gotoPos, openCartOptions } from './helpers.js';
+import { API, auth, login, gotoPos } from './helpers.js';
 
 const PRODUCT = 'Eau de Javel Désinfectante Concentrée';
 
@@ -101,14 +101,18 @@ test.describe('POS tenders, discounts and approval', () => {
   test('applies a line price override, line discount and global discount', async ({ page }) => {
     await addProduct(page);
     const line = page.getByTestId('pos-cart-line').first();
-    await line.getByRole('button', { name: /Modifier prix ou remise/ }).click();
-    const price = line.getByLabel(/^Prix /);
-    await price.fill('5');
-    const discount = line.getByLabel(/^Remise /);
-    await discount.fill('0.5');
-    await line.getByRole('button', { name: /Valider le prix/ }).click();
-    await openCartOptions(page);
+    await line.getByTestId('pos-cart-line-summary').click();
+    await page.getByRole('button', { name: /^5$/ }).click();
+    await page.getByRole('button', { name: 'Valider le prix' }).click();
+    await line.getByTestId('pos-cart-line-summary').click();
+    await page.getByRole('group', { name: 'Mode du pavé numérique' }).getByRole('button', { name: 'Remise' }).click();
+    await page.getByRole('button', { name: /^0$/ }).click();
+    await page.getByRole('button', { name: /^\.$/ }).click();
+    await page.getByRole('button', { name: /^5$/ }).click();
+    await page.getByRole('button', { name: 'Valider la remise' }).click();
+    await page.getByTestId('pos-global-discount').click();
     await page.getByLabel('Remise globale').fill('0.2');
+    await page.getByRole('button', { name: 'Valider', exact: true }).click();
     await openCheckout(page);
     await page.getByLabel('Montant espèces').fill('4.3');
     const receipt = await confirm(page);
@@ -141,9 +145,9 @@ test.describe('POS tenders, discounts and approval', () => {
 
       await addProduct(page);
       const line = page.getByTestId('pos-cart-line').first();
-      await line.getByRole('button', { name: /Modifier prix ou remise/ }).click();
-      await line.getByLabel(/^Prix /).fill('5');
-      await line.getByRole('button', { name: /Valider le prix/ }).click();
+      await line.getByTestId('pos-cart-line-summary').click();
+      await page.getByRole('button', { name: /^5$/ }).click();
+      await page.getByRole('button', { name: 'Valider le prix' }).click();
 
       await openCheckout(page);
       await page.getByLabel('Montant espèces').fill('5');

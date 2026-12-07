@@ -99,20 +99,47 @@ pair it with an icon or a word (`Rupture`, `Stock faible`, `Caisse fermée`).
 
 Use sentence case for labels and buttons. Only overlines are uppercase.
 
+## POS themes
+
+The POS ships five per-device themes (`jazira_pos_theme`): **Calm** (default,
+graphite + muted teal), **Lumina** (navy + emerald), **Warm**, **Daylight**
+(light paper) and **Keycap** (tactile, light/OLED). Calm, Lumina, Warm and
+Daylight share the Lumina layout; Keycap has its own layout and fonts.
+
+The tokens above are the **Lumina** palette used by the wider ERP and the
+alternate POS theme. The shipped POS default is **Calm**: use
+[`POS_MAIN_SCREEN.md`](./POS_MAIN_SCREEN.md) for its tokens and the current
+main-screen prompt, and this file for the design-system rules shared by every
+screen.
+
 ## Layout & Spacing
 
 - Spacing scale: 4 / 8 / 12 / 16 / 24 / 32 px. Component padding is usually
   12–16 px; gutters between cards are 10 px.
 - Desktop reference viewport: **1440×900**. Must also work at **1024×768**
   landscape without horizontal scrolling.
-- Top bar 64 px: shop identity, cashier chip, session status, offline status,
+- Top bar 61 px at desktop (a 44 px control row + 8 px vertical padding +
+  1 px border): shop identity, cashier chip, session status, offline status,
   utility icon buttons.
-- POS main: fluid catalogue column + **380 px** cart rail on the right.
-- Catalogue cards: 2 columns on phone, 3 on tablet, 4 on desktop; minimum
-  height 112 px; 10 px gap.
-- Cart rail: fixed header, scrolling lines, pinned totals + primary CTA.
+- POS main at `lg+` is **three columns**: fluid catalogue, **centre cart** and
+  a **right totals/keypad dock**. Lumina-layout themes use cart/dock widths of
+  450/320 px at 1440 and 420/300 px at 1024; Keycap uses 460/330 and 380/290 and
+  hides the global header at `lg+`.
+- Catalogue cards: 2 columns on phone, 4 at 1440 and 2 at 1024 for the
+  Lumina-layout themes (Keycap 3/2), 3 on smaller tablets; minimum height
+  112 px; 10 px gap.
+- Centre cart: header `Panier (n)`, scrolling compact lines, no totals or
+  options footer. The customer picker, cart options and the primary CTA live in
+  the right dock. Clicking a line opens the dock price editor; there is no line
+  tag or duplicate action in the shipped POS.
+- Right dock: customer picker above `TOTAL TTC`; total card; `Encaisser` + fast
+  cash; optional delivery/VAT controls inline above the row (hidden at ≤820 px);
+  the `Attente / Ticket | Facture / Remise` row (the `Remise` input expands
+  above it); then the dock editor / keypad (`Prix | Remise | Quantité` when
+  editing, `Quantité | Montant | Remise` otherwise) and `Valider`.
 - Phone: 4-item bottom navigation, a pinned total bar above it, cart opens as
-  a near-full-height bottom sheet.
+  a near-full-height bottom sheet. The three-column layout is desktop/tablet
+  only.
 - Minimum touch target: **44×44 px**. Primary CTA 48–56 px tall.
 
 ## Elevation & Depth
@@ -132,21 +159,45 @@ Use sentence case for labels and buttons. Only overlines are uppercase.
 
 ## Components
 
-- **Primary button**: emerald fill `#10B981`, text `#003824`, 700–800, 12 px
-  radius, 48 px tall. One primary action per screen.
+- **Primary button**: Lumina emerald fill `#10B981` with `#003824` text; the
+  Calm POS default uses `#2F8F7A` with `#03120D` text (see
+  `POS_MAIN_SCREEN.md`). 700–800, 12 px radius, 48 px tall. One primary action
+  per screen.
 - **Secondary button**: `#171F33` fill with a 1 px `#2D3449` border.
 - **Destructive**: text/icon `#FFB4AB`, hover container `#93000A`; never a
   solid bright-red button unless the action is irreversible.
 - **Inputs**: 44–48 px tall, `#060E20` background, 1 px border at 60%,
   12 px radius, 14 px text; numeric inputs are right-aligned and tabular.
-- **Product card**: category + stock overline, 2-line product name, price in
+- **Product card**: stock overline (no category), 2-line product name, price in
   primary, small square "+" affordance. No product photography.
-- **Cart line**: name, SKU/unit metadata, price-source badge, quantity stepper,
-  line total. Editing a price or discount happens inline, not in a new page.
+- **Catalogue list**: optional at ≥1280 px; whole-row 44 px add targets with
+  name, code, stock and price. At 1440 the list layout is `473/557/362`; the
+  cards and `268/420/300` remain below 1440 and at 1024.
+- **Customer / facture card**: tier (Détail/Gros/Revendeur), MF, encours and
+  plafond; the Facture tab is the B2B preset with a `B2B` chip. The facture
+  total card shows goods TTC, stock facturé/à facturer, timbre, VAT retention
+  and the net; the CTA carries the net. FAC is issued at print; BL stays
+  separate; credit is a checkout tender.
+- **Cart line**: compact 94 px in the centre cart — name plus a
+  SKU/UoM/price-source/unit-price row; then the quantity stepper, the
+  conditionnement select, the container-loan icon and the line total. The
+  container icon sits next to delete; the conditionnement select sits next to
+  quantity. Clicking the line summary opens the right-dock price editor; the
+  mobile drawer keeps the inline editor because the dock is hidden there.
 - **Tender tabs**: horizontal segmented pills (Espèces, Carte, Chèque, Traite,
-  Virement, Mixte), 44 px tall, active = emerald container.
-- **Totals**: label left, tabular amount right; `Total TTC` is the largest
-  number on the screen, always visible.
+  Virement, Mixte), 44 px tall, active = primary container. They live in the
+  checkout modal; the dock uses the `Ticket | Facture` segmented control.
+- **Totals**: label left, tabular amount right, in the **right dock**;
+  `Total TTC` is the largest number on the screen and is always visible.
+- **POS document scope**: the dock row owns `Ticket | Facture` and the held
+  carts; there is no generic options popover. Export is hidden for now;
+  deferred invoicing remains in the back office. The global `Remise` control
+  expands above the row into an input plus `Valider`, so the total does not
+  change until it is committed.
+- **Numeric keypad**: 3×4 keys (`7 8 9` / `4 5 6` / `1 2 3` / `. 0 C`), 44 px
+  minimum, monospace. Three modes (`Quantité`, `Montant`, `Remise`) and a
+  full-width `Valider` action. The selected cart line is ringed in 2 px and its
+  name is shown above the keypad.
 - **Modals**: centered, max 512–640 px, sticky header with title and 44 px close
   button, scrollable body, sticky footer with the primary action. On phone they
   become bottom sheets.

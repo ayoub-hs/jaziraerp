@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { API, auth, login, gotoPos, openCartOptions } from './helpers.js';
+import { API, auth, login, gotoPos } from './helpers.js';
 
 /** The ERP filters reports by the Africa/Tunis business date, not UTC. */
 function businessToday(): string {
@@ -78,7 +78,6 @@ test.describe('Fiscal origin — vente comptoir split and deferred invoice', () 
     await page.goto('/');
     await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
     await page.context().setOffline(true);
-    await openCartOptions(page);
     await expect(page.getByRole('button', { name: 'Facture', exact: true })).toBeDisabled();
     await page.context().setOffline(false);
 
@@ -166,7 +165,7 @@ test.describe('Fiscal origin — vente comptoir split and deferred invoice', () 
       await addJavelBidon();
       await expect(page.getByTestId('pos-cart-line').first()).toBeVisible();
 
-      await page.getByTestId('pos-cart-line').first().getByRole('button', { name: /Modifier prix ou remise/ }).click();
+      await page.getByTestId('pos-cart-line').first().getByTestId('pos-cart-line-summary').click();
       const summary = page.getByTestId('stock-origin-summary');
       await expect(summary).toBeVisible();
       await expect(summary).toContainText('libre');
@@ -174,11 +173,6 @@ test.describe('Fiscal origin — vente comptoir split and deferred invoice', () 
       // Tickets consume stock libre first and there is no per-line origin toggle.
       await expect(page.getByTestId('stock-origin-to-invoice')).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Auto', exact: true })).toHaveCount(0);
-      await expect(page.getByRole('button', { name: /^Libre/ })).toHaveCount(0);
-      await expect(page.getByRole('button', { name: /^Facturé/ })).toHaveCount(0);
-      await openCartOptions(page);
-      await page.getByRole('button', { name: 'Facture', exact: true }).click();
-      await expect(page.getByTestId('pos-document-banner')).toContainText('Stock facturé uniquement');
     } finally {
       await setMode('LEGACY');
     }

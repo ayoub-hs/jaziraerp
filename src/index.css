@@ -769,3 +769,16 @@ html.native-app select {
     scroll-behavior: auto !important;
   }
 }
+
+/* Optional catalogue list view (Var 1). Cards remain the default and the only
+   view below xl; the list appears at xl+ and the dock widens at 1440 via the
+   PosApp grid class. */
+.pos-product-list { display: none; }
+@media (min-width: 1280px) {
+  [data-catalog-view='list'] .pos-product-grid { display: none; }
+  [data-catalog-view='list'] .pos-product-list { display: flex; }
+}
+@media (max-width: 1279.98px) {
+  .pos-product-list { display: none !important; }
+  [data-catalog-view='list'] .pos-product-grid { display: grid !important; }
+}

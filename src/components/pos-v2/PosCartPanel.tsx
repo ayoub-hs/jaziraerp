@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { AlertCircle, Check, Copy, CreditCard, HandCoins, Minus, Package, PauseCircle, Plus, ReceiptText, RotateCcw, ShoppingCart, Tag, Trash2, Truck, User, X } from 'lucide-react';
+import { AlertCircle, Check, CreditCard, HandCoins, Minus, Package, PauseCircle, Plus, ReceiptText, RotateCcw, ShoppingCart, Trash2, User, X } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
 import { lineNet } from './posCart.js';
+import { PosCartOptions } from './PosCartOptions.js';
 import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../../../shared/stockOrigin.js';
 import {
   PRICE_SOURCE_LABELS,
@@ -21,7 +22,6 @@ export interface PosCartPanelProps {
   onSaleDiscountChange: (value: string) => void;
   onUpdateQuantity: (lineId: string, quantity: number) => void;
   onRemoveLine: (lineId: string) => void;
-  onDuplicateLine: (lineId: string) => void;
   onUpdatePrice: (lineId: string, price: number) => void;
   onUpdateDiscount: (lineId: string, discount: number) => void;
   onChangeUom: (lineId: string, uom: PosUom) => void;
@@ -46,28 +46,20 @@ export interface PosCartPanelProps {
   mobile?: boolean;
   onCloseMobile?: () => void;
   variant?: 'rail' | 'center';
-  optionsOpen?: boolean;
-  onToggleOptions?: () => void;
   centerSearch?: React.ReactNode;
   activeLineId?: string | null;
   onActivateLine?: (lineId: string) => void;
+  onEditLine?: (lineId: string) => void;
   centerSummary?: boolean;
   priceApprovalEnabled: boolean;
   documentType: 'TICKET' | 'FACTURE';
   onDocumentTypeChange: (value: 'TICKET' | 'FACTURE') => void;
-  isExport: boolean;
-  onIsExportChange: (value: boolean) => void;
-  exportReference: string;
-  onExportReferenceChange: (value: string) => void;
-  exportVatError: boolean;
   vatRetentionAmount: number;
   vatRetentionRate: number;
   vatRetentionEligible: boolean;
   vatRetentionOverride: 'AUTO' | 'NONE';
   onVatRetentionOverrideChange: (value: 'AUTO' | 'NONE') => void;
   stockOriginEnabled: boolean;
-  factureStockError?: string | null;
-  offline: boolean;
 }
 
 export const PosCartPanel: React.FC<PosCartPanelProps> = ({
@@ -79,7 +71,6 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
   onSaleDiscountChange,
   onUpdateQuantity,
   onRemoveLine,
-  onDuplicateLine,
   onUpdatePrice,
   onUpdateDiscount,
   onChangeUom,
@@ -104,33 +95,26 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
   mobile,
   onCloseMobile,
   variant = 'rail',
-  optionsOpen = false,
-  onToggleOptions,
   centerSearch,
   activeLineId,
   onActivateLine,
+  onEditLine,
   centerSummary = false,
   priceApprovalEnabled,
   documentType,
   onDocumentTypeChange,
-  isExport,
-  onIsExportChange,
-  exportReference,
-  onExportReferenceChange,
-  exportVatError,
   vatRetentionAmount,
   vatRetentionRate,
   vatRetentionEligible,
   vatRetentionOverride,
   onVatRetentionOverrideChange,
   stockOriginEnabled,
-  factureStockError,
-  offline
 }) => {
   const [editing, setEditing] = useState<string | null>(null);
   const [priceDraft, setPriceDraft] = useState('');
   const [discountDraft, setDiscountDraft] = useState('');
   const isCenter = variant === 'center';
+  const dockEdit = Boolean(onEditLine);
   const creditLimit = customer?.credit_limit;
   const creditExposure = Number(customer?.total_debt || 0)
     + Number(totals.amountToCollect ?? totals.totalDue ?? totals.totalTTC);
@@ -153,98 +137,21 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
   };
 
   const optionsContent = (
-    <>
-        <div className="flex flex-wrap items-center gap-2">
-          {!isCenter && (
-            <>
-              <span className="text-on-surface-variant">Document</span>
-              <button
-                type="button"
-                onClick={() => onDocumentTypeChange('TICKET')}
-                className={`min-h-[44px] px-2.5 rounded-lg font-bold border ${documentType === 'TICKET' ? 'bg-primary/15 text-primary border-primary/30' : 'bg-surface-container-low border-surface-container-highest/60 text-on-surface-variant'}`}
-              >
-                Ticket
-              </button>
-              <button
-                type="button"
-                onClick={() => onDocumentTypeChange('FACTURE')}
-                disabled={offline}
-                title={offline ? 'La vente facturée est disponible en ligne uniquement.' : undefined}
-                className={`min-h-[44px] px-2.5 rounded-lg font-bold border disabled:opacity-40 ${documentType === 'FACTURE' ? 'bg-primary/15 text-primary border-primary/30' : 'bg-surface-container-low border-surface-container-highest/60 text-on-surface-variant'}`}
-              >
-                Facture
-              </button>
-            </>
-          )}
-          {offline && <span className="text-[10px] text-warning">Facture : en ligne uniquement</span>}
-          {documentType === 'FACTURE' && <span className="text-[10px] text-warning">Stock facturé uniquement</span>}
-          <label className="flex items-center gap-1.5 text-on-surface-variant">
-            <input type="checkbox" checked={isExport} onChange={event => onIsExportChange(event.target.checked)} className="w-4 h-4" />
-            Export
-          </label>
-        </div>
-        {isExport && (
-          <label className="block space-y-1">
-            <span className="text-[10px] font-bold uppercase text-on-surface-variant">Référence export</span>
-            <input
-              aria-label="Référence export"
-              value={exportReference}
-              onChange={event => onExportReferenceChange(event.target.value)}
-              placeholder="N° facture export, connaissement…"
-              className="w-full min-h-[40px] px-2.5 rounded-lg bg-surface-container-lowest border border-surface-container-highest/60 text-xs text-on-surface"
-            />
-          </label>
-        )}
-        {exportVatError && (
-          <p role="alert" className="text-[10px] font-bold text-error">
-            Une vente à l’exportation doit utiliser un profil TVA à 0 %.
-          </p>
-        )}
-        {factureStockError && (
-          <p role="alert" className="text-[10px] font-bold text-error">{factureStockError}</p>
-        )}
-        {vatRetentionEligible && (
-          <label className="flex items-center gap-2 rounded-lg border border-surface-container-highest/60 px-2 py-1.5 text-on-surface-variant">
-            <input
-              type="checkbox"
-              checked={vatRetentionOverride !== 'NONE'}
-              onChange={event => onVatRetentionOverrideChange(event.target.checked ? 'AUTO' : 'NONE')}
-              className="w-4 h-4"
-            />
-            TVA retenue {vatRetentionRate}% (client public)
-          </label>
-        )}
-        {deliveryEnabled && (
-          <div className="flex items-center gap-2">
-            <label className="flex items-center gap-2 font-bold">
-              <input type="checkbox" checked={isDeliveryActive} onChange={event => onToggleDelivery(event.target.checked)} className="w-4 h-4" />
-              <Truck className="w-4 h-4" /> Livraison
-            </label>
-            {isDeliveryActive && (
-              <input
-                aria-label="Frais de livraison"
-                value={deliveryFee}
-                onChange={event => onDeliveryFeeChange(Number(event.target.value) || 0)}
-                inputMode="decimal"
-                className="w-20 min-h-[44px] px-2 rounded-lg bg-surface-container-lowest border border-surface-container-highest/60 font-mono text-right"
-              />
-            )}
-          </div>
-        )}
-        <label className="block space-y-0.5">
-          <span className="text-on-surface-variant">Remise globale (DT)</span>
-          <input
-            aria-label="Remise globale"
-            value={saleDiscountInput}
-            onChange={event => onSaleDiscountChange(event.target.value)}
-            inputMode="decimal"
-            className="w-full min-h-[44px] px-2 rounded-lg bg-surface-container-lowest border border-surface-container-highest/60 font-mono"
-          />
-        </label>
-        {priceApprovalEnabled && cart.some(line => line.overridden || line.discount_amount > 0) && (
-          <p className="text-[10px] text-warning">Une remise ou un prix modifié peut demander l’approbation d’un administrateur.</p>
-        )}
-    </>
+    <PosCartOptions
+      cart={cart}
+      saleDiscountInput={saleDiscountInput}
+      onSaleDiscountChange={onSaleDiscountChange}
+      deliveryEnabled={deliveryEnabled}
+      isDeliveryActive={isDeliveryActive}
+      onToggleDelivery={onToggleDelivery}
+      deliveryFee={deliveryFee}
+      onDeliveryFeeChange={onDeliveryFeeChange}
+      vatRetentionEligible={vatRetentionEligible}
+      vatRetentionRate={vatRetentionRate}
+      vatRetentionOverride={vatRetentionOverride}
+      onVatRetentionOverrideChange={onVatRetentionOverrideChange}
+      priceApprovalEnabled={priceApprovalEnabled}
+    />
   );
 
   return (
@@ -308,41 +215,43 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
         </div>
       )}
 
-      <div className="shrink-0 px-4 pb-2">
-        <div className="grid grid-cols-2 gap-2 text-xs">
-          <button
-            type="button"
-            onClick={onOpenCustomer}
-            className={`col-span-2 min-h-[44px] rounded-xl border px-3 py-2 text-left flex items-center justify-between gap-2 ${
-              customer
-                ? 'bg-primary/10 border-primary/30 text-on-surface'
-                : 'bg-surface-container border-surface-container-highest/60 text-on-surface-variant'
-            }`}
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <User className="w-4 h-4 shrink-0" />
-              <span className="truncate font-bold">{customer?.name || 'Client passager'}</span>
-            </span>
-            <span className="text-[10px] font-bold uppercase">{customer ? customer.type : 'Changer'}</span>
-          </button>
-          {customer && (
-            <div className="col-span-2 flex justify-between text-[11px] text-on-surface-variant px-1">
-              <span>Portefeuille : <strong className="font-mono">{formatMoney(customer.wallet_balance || 0)}</strong></span>
-              <span>Encours : <strong className="font-mono">{formatMoney(customer.total_debt || 0)}</strong></span>
-            </div>
-          )}
-          {customer && creditLimit !== null && creditLimit !== undefined && (
-            <div className="col-span-2 flex justify-between text-[11px] text-on-surface-variant px-1">
-              <span>Plafond : <strong className="font-mono">{formatMoney(creditLimit)}</strong></span>
-              {creditExposure > Number(creditLimit) ? (
-                <span className="font-bold text-warning">Plafond dépassé</span>
-              ) : creditExposure >= Number(creditLimit) * 0.9 ? (
-                <span className="font-bold text-warning">Plafond bientôt atteint</span>
-              ) : null}
-            </div>
-          )}
+      {!isCenter && (
+        <div className="shrink-0 px-4 pb-2">
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <button
+              type="button"
+              onClick={onOpenCustomer}
+              className={`col-span-2 min-h-[44px] rounded-xl border px-3 py-2 text-left flex items-center justify-between gap-2 ${
+                customer
+                  ? 'bg-primary/10 border-primary/30 text-on-surface'
+                  : 'bg-surface-container border-surface-container-highest/60 text-on-surface-variant'
+              }`}
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <User className="w-4 h-4 shrink-0" />
+                <span className="truncate font-bold">{customer?.name || 'Client passager'}</span>
+              </span>
+              <span className="text-[10px] font-bold uppercase">{customer ? customer.type : 'Changer'}</span>
+            </button>
+            {customer && (
+              <div className="col-span-2 flex justify-between text-[11px] text-on-surface-variant px-1">
+                <span>Portefeuille : <strong className="font-mono">{formatMoney(customer.wallet_balance || 0)}</strong></span>
+                <span>Encours : <strong className="font-mono">{formatMoney(customer.total_debt || 0)}</strong></span>
+              </div>
+            )}
+            {customer && creditLimit !== null && creditLimit !== undefined && (
+              <div className="col-span-2 flex justify-between text-[11px] text-on-surface-variant px-1">
+                <span>Plafond : <strong className="font-mono">{formatMoney(creditLimit)}</strong></span>
+                {creditExposure > Number(creditLimit) ? (
+                  <span className="font-bold text-warning">Plafond dépassé</span>
+                ) : creditExposure >= Number(creditLimit) * 0.9 ? (
+                  <span className="font-bold text-warning">Plafond bientôt atteint</span>
+                ) : null}
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {centerSearch && <div className="shrink-0 px-4 pb-2">{centerSearch}</div>}
 
@@ -365,12 +274,16 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
             key={line.line_id}
             data-testid="pos-cart-line"
             data-line-id={line.line_id}
-            onClick={() => onActivateLine?.(line.line_id)}
-            className={`p-0.5 rounded-xl bg-surface-container border border-surface-container-highest/50 text-xs ${
+            onClick={() => {
+              onActivateLine?.(line.line_id);
+              if (dockEdit) onEditLine?.(line.line_id);
+              else beginEdit(line);
+            }}
+            className={`p-0.5 cursor-pointer rounded-xl bg-surface-container border border-surface-container-highest/50 text-xs ${
               activeLineId === line.line_id ? 'ring-2 ring-primary/70' : ''
             }`}
           >
-            <div className="flex justify-between gap-2">
+            <div className="flex justify-between gap-2" data-testid="pos-cart-line-summary">
               <div className="min-w-0">
                 <div className="font-bold truncate">{line.is_quick_add ? line.quick_add_name : line.sku.name}</div>
                 <div className="text-on-surface-variant font-mono text-[11px] flex items-center gap-1.5 min-w-0 overflow-hidden">
@@ -395,18 +308,25 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
                 </div>
               </div>
               <div className="flex items-center gap-0.5 shrink-0">
-                <button
-                  type="button"
-                  aria-label={`Modifier prix ou remise de ${line.sku.name}`}
-                  onClick={() => beginEdit(line)}
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center text-secondary hover:text-primary"
-                >
-                  <Tag className="w-3.5 h-3.5" />
-                </button>
+                {containersEnabled && line.container_type_id && (
+                  <button
+                    type="button"
+                    aria-label="Consigne prêtée"
+                    aria-pressed={line.loan_container}
+                    disabled={!customer}
+                    title={customer ? 'Consigne prêtée' : 'Consigne prêtée — client requis'}
+                    onClick={event => { event.stopPropagation(); onToggleLoan(line.line_id); }}
+                    className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg disabled:opacity-40 ${
+                      line.loan_container ? 'bg-primary/15 text-primary' : 'text-on-surface-variant hover:text-primary'
+                    }`}
+                  >
+                    <Package className="w-3.5 h-3.5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   aria-label={`Retirer ${line.sku.name}`}
-                  onClick={() => onRemoveLine(line.line_id)}
+                  onClick={event => { event.stopPropagation(); onRemoveLine(line.line_id); }}
                   className="min-w-[44px] min-h-[44px] flex items-center justify-center text-on-surface-variant hover:text-error"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -419,13 +339,14 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
                 <button
                   type="button"
                   aria-label={`Diminuer ${line.sku.name}`}
-                  onClick={() => onUpdateQuantity(line.line_id, line.quantity - 1)}
+                  onClick={event => { event.stopPropagation(); onUpdateQuantity(line.line_id, line.quantity - 1); }}
                   className="w-11 h-11 rounded-lg bg-surface-container-high flex items-center justify-center"
                 >
                   <Minus className="w-3 h-3" />
                 </button>
                 <input
                   aria-label={`Quantité ${line.sku.name}`}
+                  onClick={event => event.stopPropagation()}
                   value={line.quantity}
                   onChange={event => {
                     const value = Number(event.target.value);
@@ -437,33 +358,35 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
                 <button
                   type="button"
                   aria-label={`Augmenter ${line.sku.name}`}
-                  onClick={() => onUpdateQuantity(line.line_id, line.quantity + 1)}
+                  onClick={event => { event.stopPropagation(); onUpdateQuantity(line.line_id, line.quantity + 1); }}
                   className="w-11 h-11 rounded-lg bg-surface-container-high flex items-center justify-center"
                 >
                   <Plus className="w-3 h-3" />
                 </button>
-              </div>
-              <span className="font-mono font-bold">{formatMoney(lineNet(line))}</span>
-            </div>
-
-            {!line.is_quick_add && editing === line.line_id && (
-              <div className="mt-2 space-y-1.5">
-                <label className="space-y-0.5">
-                  <span className="text-[10px] text-on-surface-variant">Conditionnement</span>
+                {!line.is_quick_add && (
                   <select
                     aria-label={`Conditionnement ${line.sku.name}`}
                     value={line.uom.id}
+                    onClick={event => event.stopPropagation()}
                     onChange={event => {
                       const next = sellableUoms(line.sku).find(uom => uom.id === event.target.value);
                       if (next) onChangeUom(line.line_id, next);
                     }}
-                    className="w-full min-h-[44px] px-2 rounded-lg bg-surface-container-lowest border border-surface-container-highest/60 text-xs"
+                    className="h-11 w-[104px] shrink-0 rounded-lg border border-surface-container-highest/60 bg-surface-container-lowest px-1 text-[11px]"
                   >
                     {sellableUoms(line.sku).map(uom => (
-                      <option key={uom.id} value={uom.id}>{uom.uom} ×{uom.factor_to_base}</option>
+                      <option key={uom.id} value={uom.id}>
+                        {uom.factor_to_base !== 1 ? `${uom.uom} ×${uom.factor_to_base}` : uom.uom}
+                      </option>
                     ))}
                   </select>
-                </label>
+                )}
+              </div>
+              <span className="font-mono font-bold">{formatMoney(lineNet(line))}</span>
+            </div>
+
+            {!dockEdit && !line.is_quick_add && editing === line.line_id && (
+              <div className="mt-2 space-y-1.5" onClick={event => event.stopPropagation()}>
                 {documentType === 'TICKET' && stockOriginEnabled && line.sku.track_stock === 1 && (
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
                     <span className="text-[10px] text-on-surface-variant" data-testid="stock-origin-summary">
@@ -507,34 +430,14 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
                     type="button"
                     onClick={() => commitEdit(line)}
                     aria-label={`Valider le prix de ${line.sku.name}`}
-                    className="min-h-[44px] rounded-lg bg-primary-container text-on-primary-container font-bold flex items-center justify-center gap-1"
+                    className="col-span-2 min-h-[44px] rounded-lg bg-primary-container text-on-primary-container font-bold flex items-center justify-center gap-1"
                   >
                     <Check className="w-3.5 h-3.5" /> Valider
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDuplicateLine(line.line_id)}
-                    aria-label={`Dupliquer ${line.sku.name}`}
-                    className="min-h-[44px] rounded-lg bg-surface-container-high text-on-surface-variant font-bold flex items-center justify-center gap-1"
-                  >
-                    <Copy className="w-3.5 h-3.5" /> Dupliquer
                   </button>
                 </div>
               </div>
             )}
 
-            {!line.is_quick_add && line.container_type_id && containersEnabled && (
-              <label className="mt-2 min-h-[44px] flex items-center gap-2 text-[11px] text-on-surface-variant">
-                <input
-                  type="checkbox"
-                  checked={line.loan_container}
-                  disabled={!customer}
-                  onChange={() => onToggleLoan(line.line_id)}
-                  className="w-4 h-4"
-                />
-                <Package className="w-3.5 h-3.5" /> Consigne prêtée
-              </label>
-            )}
             {line.overridden && (
               <p className="mt-1 text-[10px] text-warning">Prix modifié : {formatMoney(line.unit_price)} au lieu de {formatMoney(line.catalog_unit_price)}.</p>
             )}
@@ -549,26 +452,12 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
         )}
       </div>
 
+      {(!isCenter || centerSummary) && (
       <div className="relative shrink-0 border-t border-surface-container-highest/60 p-3 space-y-2 text-xs">
         {isCenter && centerSummary && (
           <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-on-surface-variant">
             <span>HT {formatMoney(totals.subtotalHT)} · TVA {formatMoney(totals.tvaAmount)}</span>
             <span className="font-bold text-primary tabular-nums">{formatMoney(totals.totalTTC)}</span>
-          </div>
-        )}
-        {isCenter && (
-          <button
-            type="button"
-            onClick={onToggleOptions}
-            aria-expanded={optionsOpen}
-            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-surface-container text-[11px] font-bold text-on-surface-variant"
-          >
-            <Tag className="h-3.5 w-3.5" /> Options · {documentType === 'FACTURE' ? 'Facture' : 'Ticket'} {optionsOpen ? '−' : '+'}
-          </button>
-        )}
-        {isCenter && optionsOpen && (
-          <div className="absolute bottom-full left-0 right-0 z-20 mb-2 max-h-[60vh] space-y-2 overflow-y-auto rounded-xl border border-surface-container-highest/70 bg-surface-container-low p-3 shadow-xl">
-            {optionsContent}
           </div>
         )}
         {!isCenter && optionsContent}
@@ -647,6 +536,7 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
           </>
         )}
       </div>
+      )}
     </aside>
   );
 };

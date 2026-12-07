@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { PosCenterDock } from './PosCenterDock.js';
-import type { PosTotals, SkuCartLine } from './posTypes.js';
+import type { PosCustomer, PosTotals, PosUom, SkuCartLine } from './posTypes.js';
 
 const totals = {
   subtotalHT: 1.849,
@@ -19,6 +19,23 @@ const totals = {
   taxBreakdown: []
 } as PosTotals;
 
+const baseUom: PosUom = {
+  id: 'pc',
+  uom: 'pc',
+  factor_to_base: 1,
+  use_for_sale: 1,
+  retail_price_override: null,
+  wholesale_price_override: null,
+  barcodes: []
+};
+
+const cartonUom: PosUom = {
+  ...baseUom,
+  id: 'carton-6',
+  uom: 'Carton',
+  factor_to_base: 6
+};
+
 const line = {
   line_id: 'line-1',
   quantity: 2,
@@ -27,10 +44,48 @@ const line = {
   sku: { name: 'Yaourt Délice 1L' }
 } as SkuCartLine;
 
-function renderDock(theme: 'lumina' | 'keycap' = 'lumina') {
+const editableLine = {
+  ...line,
+  sku: {
+    id: 'sku-1',
+    name: 'Eau de Javel 5L',
+    code: '619100000002',
+    base_uom: 'pc',
+    uoms: [baseUom, cartonUom],
+    track_stock: 1,
+    stock_quantity: 105,
+    stock_libre_quantity: 105,
+    stock_invoice_quantity: 0
+  },
+  uom: baseUom,
+  qty_base: 2,
+  catalog_unit_price: 2.2,
+  price_source: 'RETAIL',
+  overridden: false,
+  loan_container: false,
+  container_type_id: 'ct-1'
+} as SkuCartLine;
+
+const customer = { id: 'customer-1', name: 'Mme Amel Trabelsi' } as PosCustomer;
+const proCustomer = {
+  id: 'customer-2',
+  name: 'Hôtel Les Jasmins',
+  type: 'WHOLESALE',
+  matricule_fiscal: '1489203A/P/M/000',
+  wallet_balance: 0,
+  total_debt: 100,
+  credit_limit: 500
+} as PosCustomer;
+
+function renderDock(
+  theme: 'lumina' | 'keycap' = 'lumina',
+  options: { editingLineId?: string | null; cart?: SkuCartLine[]; customer?: PosCustomer | null; documentType?: 'TICKET' | 'FACTURE'; totals?: PosTotals; stockOriginEnabled?: boolean; stockError?: string | null; vatRetentionAmount?: number } = {}
+) {
   const onUpdateQuantity = vi.fn();
   const onUpdatePrice = vi.fn();
   const onUpdateDiscount = vi.fn();
+  const onFinishEdit = vi.fn();
+  const onSaleDiscountChange = vi.fn();
   render(
     <PosCenterDock
       theme={theme}
@@ -40,29 +95,44 @@ function renderDock(theme: 'lumina' | 'keycap' = 'lumina') {
       offline={false}
       pendingSync={0}
       reviewSync={0}
-      documentType="TICKET"
+      documentType={options.documentType ?? 'TICKET'}
       onDocumentTypeChange={vi.fn()}
-      cart={[line]}
-      totals={totals}
+      heldCount={0}
+      onOpenHeld={vi.fn()}
+      saleDiscountInput=""
+      onSaleDiscountChange={onSaleDiscountChange}
+      cart={options.cart ?? [line]}
+      totals={options.totals ?? totals}
       activeLineId="line-1"
+      editingLineId={options.editingLineId ?? null}
+      onFinishEdit={onFinishEdit}
+      onOpenCustomer={vi.fn()}
+      optionsContent={null}
+      customer={options.customer ?? null}
+      priceApprovalEnabled={false}
+      stockOriginEnabled={options.stockOriginEnabled ?? false}
+      stockError={options.stockError ?? null}
+      vatRetentionAmount={options.vatRetentionAmount ?? 0}
+      vatRetentionRate={25}
       canCheckout
       checkoutBusy={false}
-      heldCount={0}
-      optionsOpen={false}
       onUpdateQuantity={onUpdateQuantity}
       onUpdatePrice={onUpdatePrice}
       onUpdateDiscount={onUpdateDiscount}
       onCheckout={vi.fn()}
       onFastCash={vi.fn()}
-      onOpenHeld={vi.fn()}
       onOpenRegister={vi.fn()}
       onOpenTools={vi.fn()}
       onSelectTheme={vi.fn()}
-      onToggleOptions={vi.fn()}
-      onOpenDiscount={vi.fn()}
     />
   );
-  return { onUpdateQuantity, onUpdatePrice, onUpdateDiscount };
+  return {
+    onUpdateQuantity,
+    onUpdatePrice,
+    onUpdateDiscount,
+    onFinishEdit,
+    onSaleDiscountChange
+  };
 }
 
 describe('PosCenterDock', () => {
@@ -90,6 +160,90 @@ describe('PosCenterDock', () => {
     fireEvent.click(screen.getByRole('button', { name: /^1$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Valider la remise' }));
     expect(onUpdateDiscount).toHaveBeenCalledWith('line-1', 1);
+  });
+
+  it('opens the dock editor on the line price and validates the unit price', () => {
+    const { onUpdatePrice, onFinishEdit } = renderDock('lumina', {
+      editingLineId: 'line-1',
+      cart: [editableLine]
+    });
+    expect(screen.getByText('Édition')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^5$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Valider le prix' }));
+    expect(onUpdatePrice).toHaveBeenCalledWith('line-1', 5);
+    expect(onFinishEdit).toHaveBeenCalled();
+  });
+
+  it('cancels the dock editor without applying the draft', () => {
+    const { onUpdatePrice, onFinishEdit } = renderDock('lumina', {
+      editingLineId: 'line-1',
+      cart: [editableLine]
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^5$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+    expect(onUpdatePrice).not.toHaveBeenCalled();
+    expect(onFinishEdit).toHaveBeenCalled();
+  });
+
+  it('switches to the remise mode and validates the line discount', () => {
+    const { onUpdateDiscount, onFinishEdit } = renderDock('lumina', {
+      editingLineId: 'line-1',
+      cart: [editableLine]
+    });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Mode du pavé numérique' })).getByRole('button', { name: 'Remise' }));
+    fireEvent.click(screen.getByRole('button', { name: /^1$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Valider la remise' }));
+    expect(onUpdateDiscount).toHaveBeenCalledWith('line-1', 1);
+    expect(onFinishEdit).toHaveBeenCalled();
+  });
+
+  it('opens the held carts, switches the document and commits the global discount', () => {
+    const { onSaleDiscountChange } = renderDock();
+    fireEvent.click(screen.getByRole('button', { name: /^Attente/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Facture' }));
+    fireEvent.click(screen.getByTestId('pos-global-discount'));
+    fireEvent.change(screen.getByLabelText('Remise globale'), { target: { value: '0.2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Valider' }));
+    expect(onSaleDiscountChange).toHaveBeenCalledWith('0.2');
+  });
+
+  it('shows the B2B customer and the facture timbre/stock summary', () => {
+    const factureTotals = {
+      ...totals,
+      timbreAmount: 1,
+      totalDue: 3.2,
+      amountToCollect: 3.2
+    } as PosTotals;
+    renderDock('lumina', {
+      documentType: 'FACTURE',
+      customer: proCustomer,
+      totals: factureTotals,
+      stockOriginEnabled: true,
+      cart: [editableLine],
+      vatRetentionAmount: 0.55
+    });
+
+    expect(screen.getByText(/Total facture TTC/i)).toBeTruthy();
+    expect(screen.getByText('B2B')).toBeTruthy();
+    expect(screen.getByText(/Timbre/)).toBeTruthy();
+    expect(screen.getByText(/Net à payer/i)).toBeTruthy();
+    expect(screen.getByText(/TVA retenue 25%/i)).toBeTruthy();
+    expect(screen.getByText(/Stock facturé/i)).toBeTruthy();
+    expect(screen.getAllByText(/Tarif Gros/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Plafond/i)).toBeTruthy();
+    expect(screen.getByText(/MF/)).toBeTruthy();
+  });
+
+  it('explains why a facture cannot be checked out when stock facturé is short', () => {
+    renderDock('lumina', {
+      documentType: 'FACTURE',
+      customer: proCustomer,
+      stockOriginEnabled: true,
+      cart: [editableLine],
+      stockError: 'Stock facturé insuffisant pour Eau de Javel 5L : 0.000 disponible(s), 2.000 demandé(s).'
+    });
+
+    expect(screen.getByRole('alert').textContent).toMatch(/Stock facturé insuffisant/);
   });
 
   it('renders the Keycap shop/offline header and inverse dock', () => {

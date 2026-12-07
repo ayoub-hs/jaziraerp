@@ -41,9 +41,9 @@ test.describe('Stock origin policy', () => {
       await card.click();
 
       const line = page.getByTestId('pos-cart-line').first();
-      await line.getByRole('button', { name: /Modifier prix ou remise/ }).click();
-      await expect(line.getByTestId('stock-origin-summary')).toContainText('5.00 facturé');
-      await expect(line.getByTestId('stock-origin-to-invoice')).toContainText('1.00 à facturer');
+      await line.getByTestId('pos-cart-line-summary').click();
+      await expect(page.getByTestId('stock-origin-summary')).toContainText('5.00 facturé');
+      await expect(page.getByTestId('stock-origin-to-invoice')).toContainText('1.00 à facturer');
       // The per-line Libre/Facturé toggle was removed: the rule is not negotiable.
       await expect(page.getByRole('button', { name: /^Libre \(/ })).toHaveCount(0);
       await expect(page.getByRole('button', { name: /^Facturé \(/ })).toHaveCount(0);

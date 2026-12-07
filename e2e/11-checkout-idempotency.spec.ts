@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { API, auth, login, waitForEmptyOutbox, openCartOptions } from './helpers.js';
+import { API, auth, login, waitForEmptyOutbox } from './helpers.js';
 
 const PRODUCT = 'Eau de Javel Désinfectante Concentrée';
 
@@ -34,7 +34,6 @@ test.describe('Checkout idempotency under double submit, reload and flaky networ
     await page.getByRole('dialog', { name: /Caisse & clôture/ }).getByRole('button', { name: 'Fermer', exact: true }).last().click();
 
     await addProduct(page);
-    await openCartOptions(page);
     await page.getByRole('button', { name: 'Facture', exact: true }).click();
     await page.getByRole('button', { name: /Encaisser/ }).click();
     await page.getByLabel('Montant espèces').fill('100');
