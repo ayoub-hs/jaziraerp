@@ -3,13 +3,19 @@
 Real renders of the shipped POS, captured 2026-12-06 from the E2E app (dedicated
 seeded database, never the live one).
 
+> **Keypad note (2026-12-07):** the dock now keeps the active-line editor
+> (`Prix | Remise | Quantité`) visible at all times. The main-screen and
+> price-editor renders were refreshed for this layout; older renders elsewhere
+> in this folder may still show the previous `Quantité | Montant | Remise`
+> default.
+
 | File | Viewport | Notes |
 | --- | --- | --- |
 | `pos-main-calm-1440x900.png` | 1440×900 | Default: 6-line cart, customer picker and cart options in the right dock, conditionnement next to the quantity, container icon next to delete. |
 | `pos-main-calm-1024x768.png` | 1024×768 | Same default at tablet size; 2-column catalogue, full keypad and `C` visible. |
-| `pos-main-calm-1440x900-price-editor.png` | 1440×900 | The **right dock** in price-edit mode after clicking the Eau de Javel line: `ÉDITION`, `Prix / Remise / Quantité`, keypad, `Annuler / Valider le prix`. |
-| `pos-main-calm-1024x768-price-editor.png` | 1024×768 | Same dock editor at 1024×768; the optional stock summary is collapsed at this height. |
-| `pos-dock-price-editor-detail.png` | 320×815 | Dock-only close-up of the price editor. |
+| `pos-main-calm-1440x900-price-editor.png` | 1440×900 | The **right dock** in `Prix` mode: active line, `Prix / Remise / Quantité`, unit-price readout and `Valider le prix`. |
+| `pos-main-calm-1024x768-price-editor.png` | 1024×768 | The same dock in `Prix` mode at 1024×768; the optional stock summary is collapsed at this height. |
+| `pos-dock-price-editor-detail.png` | 320×815 | Dock-only close-up of the `Prix` mode. |
 | `pos-global-discount-1440x900.png` | 1440×900 | The dock `Remise` button expanded: the input and `Valider` appear above the Attente / Ticket-Facture row. |
 | `pos-list-facture-1440x900.png` | 1440×900 | Catalogue list view, wide cart, pro customer, facture summary with timbre/stock/net and the B2B chip. |
 | `pos-list-facture-1024x768.png` | 1024×768 | The same state at tablet: list falls back to cards, the facture detail rows collapse, the CTA carries the net. |
@@ -55,9 +61,11 @@ Javel Parfumée 1.5L — `Total TTC 21.500 DT` (`HT 18.068 DT`, `TVA 3.432 DT`).
   non-quick-add cart line. Changing it updates the line's UoM/price.
 - **Consigne** is the package icon next to the line's delete icon. It is enabled
   only with a customer and only for a line with a container type.
-- **Editing a line** is done by clicking the line summary. There is no tag/edit
-  icon on the line and no duplicate action. The line stays 94 px; the editor
-  lives in the right dock.
+- **Editing a line** uses the always-on right-dock editor. Clicking a line
+  summary (or adding a line) makes it active; there is no tag/edit icon and no
+  duplicate action. The line stays 94 px; the mobile drawer keeps its inline
+  editor. The keypad edits unit price, line discount and quantity; the old
+  line-total `Montant` shortcut was removed.
 - **Ticket/Facture toggle is in the dock row.** The POS no longer has a generic
   options popover; the export toggle is hidden for now (the sale state remains
   in code). Deferred invoicing stays in the back office.
@@ -69,9 +77,9 @@ Javel Parfumée 1.5L — `Total TTC 21.500 DT` (`HT 18.068 DT`, `TVA 3.432 DT`).
 
 All cart lines are 94 px in these renders, including container lines, because
 the consigne control is inline. The dock is 815 px tall at 1440×900 and 687 px at
-1024×768; the held / Ticket-Facture / Remise row is 44 px. In edit mode the dock shows the edit header, the stock-origin summary
-when fiscal origin is ENABLED, the keypad and the pinned `Annuler / Valider`
-row; the optional summary is collapsed at ≤820 px height.
+1024×768; the held / Ticket-Facture / Remise row is 44 px. The dock always shows the active-line header, the stock-origin summary
+when fiscal origin is ENABLED, the keypad and the pinned `Valider` row; the
+optional summary is collapsed at ≤820 px height.
 
 The shop name is forced to **Épicerie Jazira** in the renders; a cold device with
 no cached shop settings shows the branding default. The customer is

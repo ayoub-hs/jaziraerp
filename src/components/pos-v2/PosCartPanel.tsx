@@ -49,7 +49,6 @@ export interface PosCartPanelProps {
   centerSearch?: React.ReactNode;
   activeLineId?: string | null;
   onActivateLine?: (lineId: string) => void;
-  onEditLine?: (lineId: string) => void;
   centerSummary?: boolean;
   priceApprovalEnabled: boolean;
   documentType: 'TICKET' | 'FACTURE';
@@ -98,7 +97,6 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
   centerSearch,
   activeLineId,
   onActivateLine,
-  onEditLine,
   centerSummary = false,
   priceApprovalEnabled,
   documentType,
@@ -114,7 +112,6 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
   const [priceDraft, setPriceDraft] = useState('');
   const [discountDraft, setDiscountDraft] = useState('');
   const isCenter = variant === 'center';
-  const dockEdit = Boolean(onEditLine);
   const creditLimit = customer?.credit_limit;
   const creditExposure = Number(customer?.total_debt || 0)
     + Number(totals.amountToCollect ?? totals.totalDue ?? totals.totalTTC);
@@ -276,8 +273,7 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
             data-line-id={line.line_id}
             onClick={() => {
               onActivateLine?.(line.line_id);
-              if (dockEdit) onEditLine?.(line.line_id);
-              else beginEdit(line);
+              if (!isCenter) beginEdit(line);
             }}
             className={`p-0.5 cursor-pointer rounded-xl bg-surface-container border border-surface-container-highest/50 text-xs ${
               activeLineId === line.line_id ? 'ring-2 ring-primary/70' : ''
@@ -385,7 +381,7 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
               <span className="font-mono font-bold">{formatMoney(lineNet(line))}</span>
             </div>
 
-            {!dockEdit && !line.is_quick_add && editing === line.line_id && (
+            {!isCenter && !line.is_quick_add && editing === line.line_id && (
               <div className="mt-2 space-y-1.5" onClick={event => event.stopPropagation()}>
                 {documentType === 'TICKET' && stockOriginEnabled && line.sku.track_stock === 1 && (
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">

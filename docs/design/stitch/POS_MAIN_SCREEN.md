@@ -97,8 +97,8 @@ over 5,000 characters). This file is therefore split into a **seed prompt**, a
    [`current-pos/pos-main-calm-1440x900.png`](./current-pos/pos-main-calm-1440x900.png)
    as **the structure and density reference**. Say it is a structure reference
    for the exact three-column layout, not a loose mood board.
-2. To show the **shipped price editor** (the right dock after clicking a cart
-   line), also attach
+2. To show the **shipped active-line editor** (the right dock with a cart line
+   selected), also attach
    [`current-pos/pos-main-calm-1440x900-price-editor.png`](./current-pos/pos-main-calm-1440x900-price-editor.png).
    The close-up is
    [`current-pos/pos-dock-price-editor-detail.png`](./current-pos/pos-dock-price-editor-detail.png).
@@ -124,8 +124,8 @@ over 5,000 characters). This file is therefore split into a **seed prompt**, a
 > delivery/VAT controls inline above the row; the
 > `Attente / Ticket | Facture / Remise` row with the global `Remise` input
 > expanding above it; conditionnement next to the quantity and the consigne
-> icon next to delete on each cart line; line-click opens the right-dock editor
-> (no tag or duplicate). There is no generic Options button; the dock row
+> icon next to delete on each cart line; line-click selects the line in the
+> always-on right-dock editor (no tag or duplicate). There is no generic Options button; the dock row
 > still sells facture; Export is hidden. The orange update banner is removed
 > from the POS.
 > Use the `current-pos/` renders and the current app as the source of truth;
@@ -136,7 +136,9 @@ over 5,000 characters). This file is therefore split into a **seed prompt**, a
 > `268/420/300` remain below 1440 and at 1024. The dock customer card shows the
 > tier, MF, encours and plafond; the `Facture` tab is the B2B preset with a
 > `B2B` chip, and the facture summary shows the timbre, stock facturé/à
-> facturer and net from the real totals. See
+> facturer and net from the real totals. The right dock keeps the active-line
+> editor (`Prix | Remise | Quantité`) visible at all times; clicking a line or
+> adding one only changes the active line. See
 > [`current-pos/README.md`](./current-pos/README.md).
 
 The previous `DESIGN.md` is the general Lumina design system. This file is the

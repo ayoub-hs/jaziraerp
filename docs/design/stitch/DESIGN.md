@@ -130,13 +130,13 @@ screen.
   112 px; 10 px gap.
 - Centre cart: header `Panier (n)`, scrolling compact lines, no totals or
   options footer. The customer picker, cart options and the primary CTA live in
-  the right dock. Clicking a line opens the dock price editor; there is no line
-  tag or duplicate action in the shipped POS.
+  the right dock. Clicking a line selects it in the always-on dock editor; there
+  is no line tag or duplicate action in the shipped POS.
 - Right dock: customer picker above `TOTAL TTC`; total card; `Encaisser` + fast
   cash; optional delivery/VAT controls inline above the row (hidden at ≤820 px);
   the `Attente / Ticket | Facture / Remise` row (the `Remise` input expands
-  above it); then the dock editor / keypad (`Prix | Remise | Quantité` when
-  editing, `Quantité | Montant | Remise` otherwise) and `Valider`.
+  above it); then the always-on active-line editor / keypad (`Prix | Remise |
+  Quantité`) and `Valider`.
 - Phone: 4-item bottom navigation, a pinned total bar above it, cart opens as
   a near-full-height bottom sheet. The three-column layout is desktop/tablet
   only.
@@ -182,8 +182,8 @@ screen.
   SKU/UoM/price-source/unit-price row; then the quantity stepper, the
   conditionnement select, the container-loan icon and the line total. The
   container icon sits next to delete; the conditionnement select sits next to
-  quantity. Clicking the line summary opens the right-dock price editor; the
-  mobile drawer keeps the inline editor because the dock is hidden there.
+  quantity. Clicking the line summary selects it in the always-on right-dock
+  editor; the mobile drawer keeps the inline editor because the dock is hidden there.
 - **Tender tabs**: horizontal segmented pills (Espèces, Carte, Chèque, Traite,
   Virement, Mixte), 44 px tall, active = primary container. They live in the
   checkout modal; the dock uses the `Ticket | Facture` segmented control.

@@ -1,8 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, HandCoins, Menu, PauseCircle, Store, Tag, User } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
 import type { PosTheme } from '../../services/posTheme.js';
-import { lineNet } from './posCart.js';
 import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../../../shared/stockOrigin.js';
 import { customerTierLabel, type PosCustomer, type PosTotals, type SkuCartLine } from './posTypes.js';
 import { PosThemeToggle } from './PosThemeToggle.js';
@@ -24,8 +23,6 @@ interface PosCenterDockProps {
   cart: SkuCartLine[];
   totals: PosTotals;
   activeLineId: string | null;
-  editingLineId: string | null;
-  onFinishEdit: () => void;
   customer: PosCustomer | null;
   onOpenCustomer: () => void;
   optionsContent: React.ReactNode;
@@ -69,8 +66,6 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
   cart,
   totals,
   activeLineId,
-  editingLineId,
-  onFinishEdit,
   customer,
   onOpenCustomer,
   optionsContent,
@@ -94,23 +89,16 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
   const [keypadMode, setKeypadMode] = useState<'QUANTITY' | 'AMOUNT' | 'DISCOUNT'>('QUANTITY');
   const [discountEditing, setDiscountEditing] = useState(false);
   const [discountDraft, setDiscountDraft] = useState(saleDiscountInput);
-  const wasEditingRef = useRef(false);
-  const editingLine = useMemo(
-    () => cart.find(line => line.line_id === editingLineId) ?? null,
-    [cart, editingLineId]
-  );
   const activeLine = useMemo(
-    () => editingLine ?? cart.find(line => line.line_id === activeLineId) ?? cart[0] ?? null,
-    [cart, activeLineId, editingLine]
+    () => cart.find(line => line.line_id === activeLineId) ?? cart[0] ?? null,
+    [cart, activeLineId]
   );
-  const isEditing = Boolean(editingLineId && editingLine);
   const libreAvailable = Math.max(0, Number(activeLine?.sku.stock_libre_quantity ?? 0) || 0);
   const invoiceAvailable = Math.max(
     0,
     Number(activeLine?.sku.stock_invoice_quantity ?? activeLine?.sku.stock_quantity ?? 0) || 0
   );
-  const allocation = isEditing
-    && activeLine
+  const allocation = activeLine
     && documentType === 'TICKET'
     && stockOriginEnabled
     && !activeLine.is_quick_add
@@ -133,25 +121,19 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
     ? keypadMode === 'QUANTITY'
       ? activeLine.quantity.toFixed(3)
       : keypadMode === 'AMOUNT'
-        ? (isEditing ? activeLine.unit_price : lineNet(activeLine)).toFixed(3)
+        ? activeLine.unit_price.toFixed(3)
         : Number(activeLine.discount_amount || 0).toFixed(3)
     : '0.000');
   const readoutLabel = keypadMode === 'QUANTITY'
     ? 'Quantité'
     : keypadMode === 'AMOUNT'
-      ? (isEditing ? 'Prix unitaire' : 'Montant ligne')
+      ? 'Prix unitaire'
       : 'Remise ligne';
-  const keypadModes = isEditing
-    ? ([
-        ['AMOUNT', 'Prix'],
-        ['DISCOUNT', 'Remise'],
-        ['QUANTITY', 'Quantité']
-      ] as const)
-    : ([
-        ['QUANTITY', 'Quantité'],
-        ['AMOUNT', 'Montant'],
-        ['DISCOUNT', 'Remise']
-      ] as const);
+  const keypadModes = [
+    ['AMOUNT', 'Prix'],
+    ['DISCOUNT', 'Remise'],
+    ['QUANTITY', 'Quantité']
+  ] as const;
   const amountToCollect = totals.amountToCollect ?? totals.totalDue ?? totals.totalTTC;
   const count = itemCount(cart);
   const tierLabel = customer ? customerTierLabel(customer.type) : null;
@@ -205,16 +187,6 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
   }, [keypadMode]);
 
   useEffect(() => {
-    if (editingLineId) {
-      setKeypadMode('AMOUNT');
-      setKeypadBuffer('');
-    } else if (wasEditingRef.current) {
-      setKeypadMode('QUANTITY');
-      setKeypadBuffer('');
-    }
-    wasEditingRef.current = Boolean(editingLineId);
-  }, [editingLineId]);
-  useEffect(() => {
     if (!discountEditing) setDiscountDraft(saleDiscountInput);
   }, [saleDiscountInput, discountEditing]);
 
@@ -241,26 +213,11 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
       if (value <= 0) return;
       onUpdateQuantity(activeLine.line_id, value);
     } else if (keypadMode === 'AMOUNT') {
-      if (isEditing) {
-        onUpdatePrice(activeLine.line_id, value);
-      } else {
-        const quantity = activeLine.quantity > 0 ? activeLine.quantity : 1;
-        onUpdatePrice(activeLine.line_id, Math.max(0, value + (Number(activeLine.discount_amount) || 0)) / quantity);
-      }
+      onUpdatePrice(activeLine.line_id, value);
     } else {
       onUpdateDiscount(activeLine.line_id, value);
     }
     setKeypadBuffer('');
-    if (isEditing) {
-      onFinishEdit();
-      setKeypadMode('QUANTITY');
-    }
-  };
-
-  const cancelEdit = () => {
-    setKeypadBuffer('');
-    setKeypadMode('QUANTITY');
-    onFinishEdit();
   };
 
   return (
@@ -494,37 +451,31 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
         )}
       </div>
 
-      {isEditing && (
+      {activeLine && (
         <section
-          aria-label="Édition de la ligne"
-          className="shrink-0 rounded-xl border border-primary/30 bg-primary/5 p-2 [@media(max-height:820px)]:p-1"
+          aria-label="Ligne active"
+          className="shrink-0 rounded-xl border border-primary/30 bg-primary/5 px-2 py-1.5 [@media(max-height:820px)]:py-1"
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-primary">Édition</span>
-            {activeLine && (
-              <span className="truncate font-mono text-[10px] text-on-surface-variant [@media(max-height:820px)]:hidden">{activeLine.sku.code}</span>
-            )}
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="min-w-0 flex-1 truncate text-xs font-bold text-on-surface">
+              {activeLine.is_quick_add ? activeLine.quick_add_name : activeLine.sku.name}
+            </span>
+            <span className="shrink-0 font-mono text-[10px] text-on-surface-variant [@media(max-height:820px)]:hidden">{activeLine.sku.code}</span>
           </div>
-          <p className="truncate text-xs font-bold text-on-surface [@media(max-height:820px)]:hidden">
-            {activeLine
-              ? (activeLine.is_quick_add ? activeLine.quick_add_name : activeLine.sku.name)
-              : 'Sélectionnez une ligne'}
-          </p>
           {priceApprovalWarning && (
             <p className="mt-0.5 text-[10px] leading-snug text-warning [@media(max-height:820px)]:hidden">
               Une remise ou un prix modifié peut demander l’approbation d’un administrateur.
             </p>
           )}
           {allocation && (
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] leading-snug text-on-surface-variant [@media(max-height:820px)]:hidden">
-              <span data-testid="stock-origin-summary">
+            <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[10px] leading-tight text-on-surface-variant [@media(max-height:820px)]:hidden">
+              <span className="min-w-0 truncate" data-testid="stock-origin-summary">
                 Stock : {libreAvailable.toFixed(2)} libre + {invoiceAvailable.toFixed(2)} facturé
-                {` · ${allocation.libre_qty_base.toFixed(2)} libre + ${allocation.invoice_qty_base.toFixed(2)} facturé`}
               </span>
               {allocation.invoice_qty > 0.0005 && (
                 <span
                   data-testid="stock-origin-to-invoice"
-                  className="rounded-full border border-warning/30 bg-warning/15 px-1.5 py-0.5 font-bold text-warning"
+                  className="shrink-0 rounded-full border border-warning/30 bg-warning/15 px-1.5 py-0.5 font-bold text-warning"
                 >
                   {allocation.invoice_qty.toFixed(2)} à facturer
                 </span>
@@ -541,10 +492,7 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
               key={mode}
               type="button"
               aria-pressed={keypadMode === mode}
-              onClick={() => {
-                if (mode === 'QUANTITY' && isEditing) cancelEdit();
-                else setKeypadMode(mode);
-              }}
+              onClick={() => setKeypadMode(mode)}
               className={`h-9 [@media(max-height:820px)]:h-8 rounded-md text-[11px] font-bold ${
                 keypadMode === mode ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant'
               }`}
@@ -558,15 +506,10 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
             {readoutLabel}
           </span>
           <span className="font-mono text-lg font-bold text-primary tabular-nums">
-            {displayValue}{isEditing && keypadMode !== 'QUANTITY' ? ' DT' : ''}
+            {displayValue}{keypadMode !== 'QUANTITY' ? ' DT' : ''}
           </span>
         </div>
-        {!isEditing && (
-          <p className="truncate text-[11px] font-bold text-on-surface-variant">
-            {activeLine ? activeLine.sku.name : 'Sélectionnez une ligne du panier'}
-          </p>
-        )}
-        {!isEditing && documentType !== 'FACTURE' && keypadMode === 'QUANTITY' && activeLine && (
+        {documentType !== 'FACTURE' && keypadMode === 'QUANTITY' && activeLine && (
           <div className="grid grid-cols-3 gap-1 [@media(max-height:820px)]:hidden">
             {[1, 6, 12].map(value => (
               <button
@@ -600,34 +543,14 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
             </button>
           ))}
         </div>
-        {isEditing ? (
-          <div className="grid grid-cols-2 gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={cancelEdit}
-              className="h-11 [@media(max-height:820px)]:h-10 rounded-lg bg-surface-container text-xs font-bold text-on-surface-variant"
-            >
-              Annuler
-            </button>
-            <button
-              type="button"
-              onClick={applyKeypad}
-              disabled={!activeLine || !keypadBuffer}
-              className="h-11 [@media(max-height:820px)]:h-10 rounded-lg bg-primary-container text-on-primary-container text-xs font-bold disabled:opacity-40"
-            >
-              {keypadMode === 'AMOUNT' ? 'Valider le prix' : keypadMode === 'DISCOUNT' ? 'Valider la remise' : 'Valider la quantité'}
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={applyKeypad}
-            disabled={!activeLine || !keypadBuffer}
-            className="h-11 [@media(max-height:820px)]:h-10 shrink-0 rounded-lg bg-primary-container text-on-primary-container text-xs font-bold disabled:opacity-40"
-          >
-            {keypadMode === 'QUANTITY' ? 'Valider la quantité' : keypadMode === 'AMOUNT' ? 'Valider le montant' : 'Valider la remise'}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={applyKeypad}
+          disabled={!activeLine || !keypadBuffer}
+          className="h-11 [@media(max-height:820px)]:h-10 shrink-0 rounded-lg bg-primary-container text-on-primary-container text-xs font-bold disabled:opacity-40"
+        >
+          {keypadMode === 'AMOUNT' ? 'Valider le prix' : keypadMode === 'DISCOUNT' ? 'Valider la remise' : 'Valider la quantité'}
+        </button>
       </section>
     </aside>
   );

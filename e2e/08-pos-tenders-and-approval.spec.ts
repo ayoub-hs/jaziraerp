@@ -16,6 +16,10 @@ async function chooseCustomer(page: Page, name: string) {
   await page.getByTestId('pos-customer-option').filter({ hasText: name }).click();
 }
 
+async function selectKeypadMode(page: Page, mode: 'Prix' | 'Remise' | 'Quantité') {
+  await page.getByRole('group', { name: 'Mode du pavé numérique' }).getByRole('button', { name: mode }).click();
+}
+
 async function openCheckout(page: Page) {
   await page.getByRole('button', { name: /Encaisser/ }).click();
   await expect(page.getByRole('dialog', { name: 'Encaisser la vente' })).toBeVisible();
@@ -102,10 +106,11 @@ test.describe('POS tenders, discounts and approval', () => {
     await addProduct(page);
     const line = page.getByTestId('pos-cart-line').first();
     await line.getByTestId('pos-cart-line-summary').click();
+    await selectKeypadMode(page, 'Prix');
     await page.getByRole('button', { name: /^5$/ }).click();
     await page.getByRole('button', { name: 'Valider le prix' }).click();
     await line.getByTestId('pos-cart-line-summary').click();
-    await page.getByRole('group', { name: 'Mode du pavé numérique' }).getByRole('button', { name: 'Remise' }).click();
+    await selectKeypadMode(page, 'Remise');
     await page.getByRole('button', { name: /^0$/ }).click();
     await page.getByRole('button', { name: /^\.$/ }).click();
     await page.getByRole('button', { name: /^5$/ }).click();
@@ -146,6 +151,7 @@ test.describe('POS tenders, discounts and approval', () => {
       await addProduct(page);
       const line = page.getByTestId('pos-cart-line').first();
       await line.getByTestId('pos-cart-line-summary').click();
+      await selectKeypadMode(page, 'Prix');
       await page.getByRole('button', { name: /^5$/ }).click();
       await page.getByRole('button', { name: 'Valider le prix' }).click();
 

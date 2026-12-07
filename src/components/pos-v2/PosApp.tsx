@@ -192,7 +192,6 @@ export const PosApp: React.FC = () => {
   const [exportReference, setExportReference] = useState('');
   const [vatRetentionOverride, setVatRetentionOverride] = useState<'AUTO' | 'NONE'>('AUTO');
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
-  const [editingLineId, setEditingLineId] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const centerSearchRef = useRef<HTMLInputElement>(null);
   const lastAddedSkuRef = useRef<string | null>(null);
@@ -258,12 +257,6 @@ export const PosApp: React.FC = () => {
     }
     setActiveLineId(current => current && cart.some(line => line.line_id === current) ? current : cart[0].line_id);
   }, [cart, scrollLineIntoView]);
-  useEffect(() => {
-    if (!editingLineId) return;
-    if (!cart.some(line => line.line_id === editingLineId) || activeLineId !== editingLineId) {
-      setEditingLineId(null);
-    }
-  }, [activeLineId, cart, editingLineId]);
   const favoriteIds = useMemo(() => {
     const stored = new Set(getFavoriteProductIds());
     return new Set(
@@ -1004,11 +997,6 @@ export const PosApp: React.FC = () => {
 
   const updateQuantity = (lineId: string, quantity: number) =>
     setCart(prev => updateLineQuantity(prev, lineId, quantity));
-  const editLineInDock = (lineId: string) => {
-    setActiveLineId(lineId);
-    setEditingLineId(current => current === lineId ? null : lineId);
-  };
-  const finishDockEdit = () => setEditingLineId(null);
   const canCheckoutNow = Boolean(session) && !factureStockError && !exportVatError;
 
   const cartPanelProps: PosCartPanelProps = {
@@ -1077,7 +1065,6 @@ export const PosApp: React.FC = () => {
       centerSummary={posTheme === 'keycap'}
       activeLineId={activeLineId}
       onActivateLine={setActiveLineId}
-      onEditLine={editLineInDock}
       mobile={false}
     />
   );
@@ -1119,8 +1106,6 @@ export const PosApp: React.FC = () => {
       cart={cart}
       totals={totalsWithTimbre}
       activeLineId={activeLineId}
-      editingLineId={editingLineId}
-      onFinishEdit={finishDockEdit}
       customer={selectedCustomer}
       onOpenCustomer={() => setCustomerPickerOpen(true)}
       optionsContent={centerOptionsContent}

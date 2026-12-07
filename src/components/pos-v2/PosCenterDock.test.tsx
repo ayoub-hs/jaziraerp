@@ -79,12 +79,11 @@ const proCustomer = {
 
 function renderDock(
   theme: 'lumina' | 'keycap' = 'lumina',
-  options: { editingLineId?: string | null; cart?: SkuCartLine[]; customer?: PosCustomer | null; documentType?: 'TICKET' | 'FACTURE'; totals?: PosTotals; stockOriginEnabled?: boolean; stockError?: string | null; vatRetentionAmount?: number } = {}
+  options: { cart?: SkuCartLine[]; customer?: PosCustomer | null; documentType?: 'TICKET' | 'FACTURE'; totals?: PosTotals; stockOriginEnabled?: boolean; stockError?: string | null; vatRetentionAmount?: number } = {}
 ) {
   const onUpdateQuantity = vi.fn();
   const onUpdatePrice = vi.fn();
   const onUpdateDiscount = vi.fn();
-  const onFinishEdit = vi.fn();
   const onSaleDiscountChange = vi.fn();
   render(
     <PosCenterDock
@@ -104,8 +103,6 @@ function renderDock(
       cart={options.cart ?? [line]}
       totals={options.totals ?? totals}
       activeLineId="line-1"
-      editingLineId={options.editingLineId ?? null}
-      onFinishEdit={onFinishEdit}
       onOpenCustomer={vi.fn()}
       optionsContent={null}
       customer={options.customer ?? null}
@@ -130,7 +127,6 @@ function renderDock(
     onUpdateQuantity,
     onUpdatePrice,
     onUpdateDiscount,
-    onFinishEdit,
     onSaleDiscountChange
   };
 }
@@ -144,14 +140,14 @@ describe('PosCenterDock', () => {
     expect(onUpdateQuantity).toHaveBeenCalledWith('line-1', 3);
   });
 
-  it('edits the active line total from the amount mode', () => {
+  it('edits the active line unit price from the price mode', () => {
     const { onUpdatePrice } = renderDock();
-    fireEvent.click(within(screen.getByRole('group', { name: 'Mode du pavé numérique' })).getByRole('button', { name: 'Montant' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Mode du pavé numérique' })).getByRole('button', { name: 'Prix' }));
     fireEvent.click(screen.getByRole('button', { name: /^1$/ }));
     fireEvent.click(screen.getByRole('button', { name: /^0$/ }));
     fireEvent.click(screen.getByRole('button', { name: /^0$/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Valider le montant' }));
-    expect(onUpdatePrice).toHaveBeenCalledWith('line-1', 50);
+    fireEvent.click(screen.getByRole('button', { name: 'Valider le prix' }));
+    expect(onUpdatePrice).toHaveBeenCalledWith('line-1', 100);
   });
 
   it('edits the active line discount from the remise mode', () => {
@@ -162,39 +158,16 @@ describe('PosCenterDock', () => {
     expect(onUpdateDiscount).toHaveBeenCalledWith('line-1', 1);
   });
 
-  it('opens the dock editor on the line price and validates the unit price', () => {
-    const { onUpdatePrice, onFinishEdit } = renderDock('lumina', {
-      editingLineId: 'line-1',
+  it('shows the active line and validates a unit price from the permanent editor', () => {
+    const { onUpdatePrice } = renderDock('lumina', {
       cart: [editableLine]
     });
-    expect(screen.getByText('Édition')).toBeTruthy();
+    expect(screen.getByLabelText('Ligne active')).toBeTruthy();
+    expect(screen.getByText('Eau de Javel 5L')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Mode du pavé numérique' })).getByRole('button', { name: 'Prix' }));
     fireEvent.click(screen.getByRole('button', { name: /^5$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Valider le prix' }));
     expect(onUpdatePrice).toHaveBeenCalledWith('line-1', 5);
-    expect(onFinishEdit).toHaveBeenCalled();
-  });
-
-  it('cancels the dock editor without applying the draft', () => {
-    const { onUpdatePrice, onFinishEdit } = renderDock('lumina', {
-      editingLineId: 'line-1',
-      cart: [editableLine]
-    });
-    fireEvent.click(screen.getByRole('button', { name: /^5$/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
-    expect(onUpdatePrice).not.toHaveBeenCalled();
-    expect(onFinishEdit).toHaveBeenCalled();
-  });
-
-  it('switches to the remise mode and validates the line discount', () => {
-    const { onUpdateDiscount, onFinishEdit } = renderDock('lumina', {
-      editingLineId: 'line-1',
-      cart: [editableLine]
-    });
-    fireEvent.click(within(screen.getByRole('group', { name: 'Mode du pavé numérique' })).getByRole('button', { name: 'Remise' }));
-    fireEvent.click(screen.getByRole('button', { name: /^1$/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Valider la remise' }));
-    expect(onUpdateDiscount).toHaveBeenCalledWith('line-1', 1);
-    expect(onFinishEdit).toHaveBeenCalled();
   });
 
   it('opens the held carts, switches the document and commits the global discount', () => {
