@@ -26,6 +26,7 @@
 | [`plans/multi-business-notes.md`](plans/multi-business-notes.md) | Confirmed one-install-per-business model |
 | [`plans/phase-b-tax-compliance.md`](plans/phase-b-tax-compliance.md) | Phase B tax/documents plan |
 | [`plans/decisions.md`](plans/decisions.md) | Approved decision log |
+| [`plans/pos-platform-handover-2026-12-08.md`](plans/pos-platform-handover-2026-12-08.md) | POS platform handover: MANAGER, profiles, vertical packs, UX charter, phases, regression gates |
 
 ## 2. Historical — do not treat as current
 

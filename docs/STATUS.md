@@ -2,10 +2,10 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-03 |
+| Last updated | 2026-12-08 |
 | Branch | `inventory-v2` |
-| Code HEAD | `dff7158` |
-| Origin | `origin/inventory-v2` (check `git status -sb` for sync) |
+| Code HEAD | `4b01679` |
+| Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
 > records are history; they are indexed in [`docs/README.md`](README.md).
@@ -14,18 +14,23 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (latest run)
+## Verification (last full run at `a4bf811`)
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **257 files / 1,642 tests passed**, 0 skipped |
-| `npm run test:e2e` | **70 passed**, exit 0, retries 0 |
-| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures |
-| `npm run build` | exit 0; **82 precompressed siblings** |
-| `npm run test:5k:measure` | cold **628 / 1,191 ms**, warm **473 / 868 ms** (desktop / 4× CPU), search 53 ms, DOM 100 |
+| `npx vitest run` | **1,666 passed / 5 failed / 1,671** at `a4bf811`; failures in `tests/seed.test.ts` (2), `server/routes/readiness.test.ts` (2), `SecurityTab.test.tsx` (1) |
+| `npm run test:e2e` | **45 passed** in the latest affected batch; **17 passed** after `4b01679`; full E2E not rerun after the latest commits |
+| `npm run test:invariants` | last recorded **20 seeds × 300 steps**, 0 failures; not rerun after the latest commits |
+| `npm run build` | exit 0 at `4b01679`; live serves `index-DCpDh7QF.js` |
+| `npm run test:5k:measure` | last recorded cold **628 / 1,191 ms**, warm **473 / 868 ms** (desktop / 4× CPU), search 53 ms, DOM 100; not rerun after the latest commits |
 
-The test run used throwaway `/tmp` databases; the live `data/erp.sqlite` was
-not opened during verification and was reset to a fresh v2 database afterwards
+> **2026-12-08 handover:** the five failures above are known and predate the
+> platform program. Re-run the full suite before Phase 1; do not call a gate
+> green until they are triaged. The detailed baseline and next steps are in
+> [`plans/pos-platform-handover-2026-12-08.md`](plans/pos-platform-handover-2026-12-08.md).
+
+The full test run used throwaway `/tmp` databases; the live `data/erp.sqlite`
+was not opened during verification and was reset to a fresh v2 database afterwards
 (see Product model).
 
 ## Gates
@@ -74,6 +79,10 @@ not opened during verification and was reset to a fresh v2 database afterwards
 - The capability and pilot decisions are recorded in
   [`ADR-001-capabilities-and-pilot.md`](plans/ADR-001-capabilities-and-pilot.md).
   Arabic/RTL is deferred for the pilot; the bookshop is the pilot trade.
+- The next POS platform program (MANAGER role, profiles/vertical packs,
+  variant/serial/lot inventory, orders/B2B/mobile, UX gates) is planned in
+  [`plans/pos-platform-handover-2026-12-08.md`](plans/pos-platform-handover-2026-12-08.md);
+  it is **not implemented** and must start with Phase 0 (capability audit + ADRs).
 
 ## Canonical documents
 
@@ -89,3 +98,4 @@ not opened during verification and was reset to a fresh v2 database afterwards
 | Module gate matrix | [`docs/operations/module-gate-matrix.md`](operations/module-gate-matrix.md) |
 | CSV article import | [`docs/operations/csv-article-import.md`](operations/csv-article-import.md) |
 | Capability & pilot decisions | [`docs/plans/ADR-001-capabilities-and-pilot.md`](plans/ADR-001-capabilities-and-pilot.md) |
+| POS platform handover | [`docs/plans/pos-platform-handover-2026-12-08.md`](plans/pos-platform-handover-2026-12-08.md) |
