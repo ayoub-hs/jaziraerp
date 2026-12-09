@@ -14,7 +14,7 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (last full run at `6c36495`)
+## Verification (unit/API at `6c36495`; full E2E at `370b025`)
 
 | Check | Result |
 |---|---|
