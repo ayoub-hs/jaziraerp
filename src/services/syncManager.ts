@@ -9,7 +9,8 @@ import {
   broadcastLocalSaleSeq,
   bumpFlushGeneration,
   bumpLocalSaleSeq,
-  bumpSyncMetaNumber
+  bumpSyncMetaNumber,
+  markLastSyncAt
 } from './syncMeta.js';
 
 export type SyncState = 'ONLINE_SYNCED' | 'OFFLINE_PENDING' | 'SYNCING';
@@ -1112,6 +1113,7 @@ export class SyncManager {
             rememberReceiptNumber(row.receipt_number);
           }
         }
+        markLastSyncAt();
         if (generation > 0) broadcastFlushGeneration(generation);
 
         const remainingCount = await this.getPendingCount();

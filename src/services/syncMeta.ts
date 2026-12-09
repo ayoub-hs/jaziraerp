@@ -25,8 +25,7 @@ export type SyncBroadcastEvent =
   | { type: 'local_sale_seq'; value: number }
   | { type: 'catalog_applied'; value: number };
 
-const TAB_ID = (() => {
-  try {
+const TAB_ID = (() => {  try {
     if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
       return crypto.randomUUID();
     }
@@ -130,4 +129,26 @@ export function subscribeSyncBroadcast(
   };
   broadcastChannel.addEventListener('message', handler);
   return () => broadcastChannel.removeEventListener('message', handler);
+}
+
+const LAST_SYNC_KEY = 'jazira_pos_last_sync_at';
+
+/** Records the last successful outbox flush for the sync-health panel. */
+export function markLastSyncAt(at: string = new Date().toISOString()): void {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(LAST_SYNC_KEY, at);
+  } catch {
+    // A read-only storage must not block sync.
+  }
+}
+
+export function readLastSyncAt(): string | null {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const value = localStorage.getItem(LAST_SYNC_KEY);
+    return value && Number.isFinite(Date.parse(value)) ? value : null;
+  } catch {
+    return null;
+  }
 }

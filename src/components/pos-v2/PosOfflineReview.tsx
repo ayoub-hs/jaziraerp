@@ -4,6 +4,7 @@ import { formatDateTime } from '../../utils/formatters.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { syncManager } from '../../services/syncManager.js';
+import { readLastSyncAt } from '../../services/syncMeta.js';
 import type { PendingSyncItem } from '../../db/clientDb.js';
 import { isAdminAuthenticated } from '../../services/adminSession.js';
 
@@ -21,6 +22,7 @@ export const PosOfflineReview: React.FC<PosOfflineReviewProps> = ({ isOpen, onCl
   const [error, setError] = useState<string | null>(null);
   const [voiding, setVoiding] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
 
   const load = async () => {
     setItems(await syncManager.getReviewItems());
@@ -29,6 +31,7 @@ export const PosOfflineReview: React.FC<PosOfflineReviewProps> = ({ isOpen, onCl
   useEffect(() => {
     if (isOpen) {
       void load();
+      setLastSyncAt(readLastSyncAt());
       setError(null);
       setVoiding(null);
       setReason('');
@@ -81,6 +84,20 @@ export const PosOfflineReview: React.FC<PosOfflineReviewProps> = ({ isOpen, onCl
         <p className="text-xs text-on-surface-variant">
           Les opérations terminées hors-ligne sont rejouées une seule fois. Une opération refusée reste ici jusqu’à correction ou annulation par un administrateur.
         </p>
+        <div data-testid="pos-sync-health" className="grid grid-cols-3 gap-2 rounded-xl border border-surface-container-highest/60 bg-surface-container-lowest p-3 text-[11px]">
+          <div>
+            <p className="font-bold uppercase tracking-wider text-on-surface-variant">Réseau</p>
+            <p className="font-bold">{typeof navigator !== 'undefined' && navigator.onLine === false ? 'Hors-ligne' : 'En ligne'}</p>
+          </div>
+          <div>
+            <p className="font-bold uppercase tracking-wider text-on-surface-variant">Dernière synchro</p>
+            <p className="font-mono">{lastSyncAt ? formatDateTime(lastSyncAt) : 'Jamais'}</p>
+          </div>
+          <div>
+            <p className="font-bold uppercase tracking-wider text-on-surface-variant">À revoir</p>
+            <p className="font-mono">{items.length}</p>
+          </div>
+        </div>
         {error && <div role="alert" className="rounded-xl bg-error/10 border border-error/20 px-3 py-2 text-xs font-bold text-error flex items-center gap-2"><AlertTriangle className="w-4 h-4" /> {error}</div>}
         <div className="flex-1 min-h-0 overflow-y-auto space-y-2">
           {items.map(item => (
