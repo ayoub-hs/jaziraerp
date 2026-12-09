@@ -105,6 +105,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { tab: 'CASHIERS', label: 'Caissiers', icon: UserCheck },
       { tab: 'SECURITY', label: 'Sécurité & journal', icon: ShieldAlert },
+      { tab: 'EXCEPTIONS', label: 'Journal des exceptions', icon: ShieldAlert },
       { tab: 'BACKUPS', label: 'Sauvegardes', icon: Database },
       { tab: 'SETTINGS', label: 'Paramètres', icon: Settings },
       { tab: 'ARCHIVES', label: 'Historique', icon: Archive }

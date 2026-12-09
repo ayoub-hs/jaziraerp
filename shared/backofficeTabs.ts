@@ -30,6 +30,7 @@ export const BACKOFFICE_TABS = [
   'CASHIERS',
   'SESSIONS',
   'SECURITY',
+  'EXCEPTIONS',
   'ACCOUNTING',
   'REPORTS',
   'BACKUPS',
@@ -115,6 +116,12 @@ export const BACKOFFICE_TAB_DEFINITIONS: Readonly<
   },
   SESSIONS: { module: null, whenModuleDisabled: 'HIDE', adminOnly: true },
   SECURITY: { module: null, whenModuleDisabled: 'HIDE', adminOnly: true },
+  EXCEPTIONS: {
+    module: null,
+    whenModuleDisabled: 'HIDE',
+    requiresSession: true,
+    capability: 'view_reports'
+  },
   ACCOUNTING: {
     module: 'management_reporting',
     whenModuleDisabled: 'HIDE',

@@ -59,6 +59,9 @@ const SessionsTab = React.lazy(() =>
 const SecurityTab = React.lazy(() =>
   import('./tabs/SecurityTab.js').then(module => ({ default: module.SecurityTab }))
 );
+const ExceptionLogPanel = React.lazy(() =>
+  import('./tabs/ExceptionLogPanel.js').then(module => ({ default: module.ExceptionLogPanel }))
+);
 const AccountingTab = React.lazy(() =>
   import('./tabs/AccountingTab.js').then(module => ({ default: module.AccountingTab }))
 );
@@ -288,6 +291,7 @@ export const Backoffice: React.FC<BackofficeProps> = ({
             visibleTab === 'CASHIERS' ||
             visibleTab === 'SESSIONS' ||
             visibleTab === 'SECURITY' ||
+            visibleTab === 'EXCEPTIONS' ||
             visibleTab === 'SETTINGS' ||
             visibleTab === 'BACKUPS' ||
             visibleTab === 'REPORTS' ||
@@ -415,6 +419,9 @@ export const Backoffice: React.FC<BackofficeProps> = ({
 
         {/* 8d-bis. SECURITY & AUDIT TAB */}
         {visibleTab === 'SECURITY' && isAdmin && <SecurityTab />}
+
+        {/* 8d-ter. MANAGER EXCEPTION LOG */}
+        {visibleTab === 'EXCEPTIONS' && caps.view_reports && <ExceptionLogPanel />}
 
         {/* 8e. READ-ONLY MODULE ARCHIVES */}
         {visibleTab === 'ARCHIVES' && isAdmin && (
