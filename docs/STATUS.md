@@ -57,7 +57,7 @@ promotions, loyalty, mobile field or pack work. See the
 | Quantity × scan | Active-line keypad is controlled by `PosApp`; a scan consumes the typed QUANTITY buffer, adds it in the scanned UoM, clears it and reports the result | Scan-to-increment setting |
 | Scan feedback | Beep, toast and a short success ring on the scanned cart line | Configurable sound/visual preference |
 | Pack/unit prompt | A scan that resolves to a different UoM for a SKU already in the cart opens an explicit conditionnement dialog: add a separate line or cancel; never silently mixes | Remember the choice per product; offer a unit/pack conversion preview |
-| Percent discounts | `shared/discounts.ts` percent→TND (3 decimals, clamped); line and global DT/% editors; the stored truth remains TND | Approval reason codes; employee purchase |
+| Percent discounts | `shared/discounts.ts` percent→TND (3 decimals, clamped); line and global DT/% editors; the stored truth remains TND | Employee purchase; promotion stacking |
 | Cash rounding | `cash_rounding_mode` default `NONE`; `NEAREST_50` cash-change rounding; sale/refund columns, Z expected-cash, sync freeze/mismatch audit, settings selector; no printed line | Owner sign-off before enabling on the live counter |
 | Exception log UI | Security tab shows severity/type/actor/device/counter, before/after/metadata, severity/search filters, pagination and CSV export | Date/action/actor filters; manager-only tab; retention/PII policy |
 | Approval UX | Checkout modal shows requester/counter/before-after and a reason code; the grant stores it and the audit records it | Refund approval reason; approval timeout countdown |
