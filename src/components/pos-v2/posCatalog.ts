@@ -94,7 +94,12 @@ export function mapModelSku(rawSku: any, model: any): PosSku | null {
     item_type: text(model?.item_type || rawSku.item_type || 'SIMPLE'),
     active: Number(rawSku.active ?? model?.active) === 0 ? 0 : 1,
     uoms,
-    barcodes
+    barcodes,
+    option_values: (Array.isArray(rawSku.option_values) ? rawSku.option_values : []).map((row: any) => ({
+      option_code: text(row.option_code),
+      value_code: text(row.value_code),
+      value_label: text(row.value_label)
+    }))
   };
 }
 
@@ -123,6 +128,14 @@ export function normalizePosCatalogue(models: unknown): PosProductGroup[] {
       category: text(source.category_name ?? source.category),
       item_type: text(source.item_type || 'SIMPLE'),
       active: Number(source.active) === 0 ? 0 : 1,
+      options: (Array.isArray(source.options) ? source.options : []).map((option: any) => ({
+        code: text(option.code),
+        name: text(option.name),
+        values: (Array.isArray(option.values) ? option.values : []).map((value: any) => ({
+          code: text(value.code),
+          value: text(value.value)
+        }))
+      })),
       skus
     });
   }
@@ -141,6 +154,7 @@ export function groupCachedSkus(skus: LocalSku[]): PosProductGroup[] {
         category: (row as any).category_name || '',
         item_type: row.item_type || 'SIMPLE',
         active: 1,
+        options: Array.isArray((row as any).options) ? (row as any).options : [],
         skus: []
       };
       groups.set(row.model_id, group);

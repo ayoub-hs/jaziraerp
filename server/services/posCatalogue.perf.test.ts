@@ -191,10 +191,10 @@ describe('POS catalogue set-based reader', () => {
     return db;
   }
 
-  it('reads the 5k-style snapshot in six bounded queries, with no per-row getSku', () => {
+  it('reads the 5k-style snapshot in nine bounded queries, with no per-row getSku', () => {
     const db = seedCatalogue();
     const { result: snapshot, prepared } = withPreparedCount(db, () => listPosCatalogueSnapshot(db));
-    expect(prepared).toBe(6);
+    expect(prepared).toBe(9);
     expect(snapshot.map((product: any) => product.id)).toEqual(['product-alpha']);
     expect(snapshot[0].skus.map((sku: any) => sku.id)).toEqual(['alpha-1', 'alpha-5']);
   });
@@ -226,7 +226,7 @@ describe('POS catalogue set-based reader', () => {
     `).run();
     const snapshot = listPosCatalogueSnapshot(db);
     const keys = new Set(collectKeys(snapshot));
-    for (const forbidden of ['cost_reference', 'cost', 'purchase_tax_profile_id', 'identifiers', 'option_values', 'options', 'attributes_json']) {
+    for (const forbidden of ['cost_reference', 'cost', 'purchase_tax_profile_id', 'identifiers', 'attributes_json']) {
       expect(keys.has(forbidden), `snapshot must not contain ${forbidden}`).toBe(false);
     }
     const skuIds = snapshot.flatMap((product: any) => product.skus.map((sku: any) => sku.id));
@@ -249,7 +249,7 @@ describe('POS catalogue set-based reader', () => {
     expect(ids).toEqual(Array.from({ length: 120 }, (_, index) => `perf-sku-${index + 1}`));
 
     const searched = withPreparedCount(db, () => listPosCataloguePage(db, { limit: 20, search: 'perf-sku-42' }));
-    expect(searched.prepared).toBe(6);
+    expect(searched.prepared).toBe(9);
     expect(searched.result.products).toHaveLength(1);
     expect(searched.result.products[0].skus[0].id).toBe('perf-sku-42');
 
@@ -260,7 +260,7 @@ describe('POS catalogue set-based reader', () => {
   it('loads delta products by id set in one bounded pass', () => {
     const db = seedCatalogue();
     const { result: rows, prepared } = withPreparedCount(db, () => listPosCatalogueProducts(db, ['product-alpha', 'beta-only-hidden']));
-    expect(prepared).toBe(6);
+    expect(prepared).toBe(9);
     expect(rows.map((product: any) => product.id)).toEqual(['product-alpha']);
   });
 });

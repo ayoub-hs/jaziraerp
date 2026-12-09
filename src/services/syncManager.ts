@@ -130,7 +130,9 @@ export function flattenCatalogForOffline(models: any[]): LocalSku[] {
           barcode: barcode.barcode,
           sku_uom_id: barcode.sku_uom_id ?? null,
           is_primary: barcode.is_primary ?? 0
-        }))
+        })),
+        option_values: Array.isArray(sku.option_values) ? sku.option_values : [],
+        options: Array.isArray(model.options) ? model.options : []
       });
     }
   }

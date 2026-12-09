@@ -312,13 +312,36 @@ interface PosProductPickerProps {
 
 export const PosProductPicker: React.FC<PosProductPickerProps> = ({ group, customer, resellerEnabled = true, onClose, onSelect }) => {
   const [expandedSku, setExpandedSku] = useState<string | null>(null);
+  const [selectedOptions, setSelectedOptions] = useState<Record<string, string>>({});
   useModalScanPause(Boolean(group));
   const dialogRef = useDialogA11y<HTMLDivElement>(Boolean(group), onClose);
   const skus = useMemo(() => (group ? sellableSkus(group) : []), [group]);
+  const optionRows = Array.isArray(group?.options) ? group.options : [];
+  const matchingSkus = useMemo(() => skus.filter(sku =>
+    optionRows.every(option => {
+      const selected = selectedOptions[option.code];
+      if (!selected) return true;
+      return (sku.option_values || []).some(
+        row => row.option_code === option.code && row.value_code === selected
+      );
+    })
+  ), [skus, optionRows, selectedOptions]);
   useEffect(() => {
-    setExpandedSku(group && skus.length > 1 ? null : group?.skus[0]?.id || null);
-  }, [group?.id, skus.length]);
+    setSelectedOptions({});
+  }, [group?.id]);
+  useEffect(() => {
+    setExpandedSku(group && matchingSkus.length === 1 ? matchingSkus[0].id : null);
+  }, [group?.id, matchingSkus.length, selectedOptions]);
   if (!group) return null;
+
+  const toggleOption = (optionCode: string, valueCode: string) => {
+    setSelectedOptions(previous => {
+      const next = { ...previous };
+      if (next[optionCode] === valueCode) delete next[optionCode];
+      else next[optionCode] = valueCode;
+      return next;
+    });
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="presentation">
@@ -327,23 +350,53 @@ export const PosProductPicker: React.FC<PosProductPickerProps> = ({ group, custo
           <div>
             <h3 id="pos-picker-title" className="font-headline font-bold text-base">{group.name}</h3>
             <p className="text-xs text-on-surface-variant">
-              {skus.length > 1 ? 'Choisir la variante et le conditionnement' : 'Choisir le conditionnement'}
+              {matchingSkus.length > 1 ? 'Choisir la variante et le conditionnement' : 'Choisir le conditionnement'}
             </p>
           </div>
           <button type="button" onClick={onClose} aria-label="Fermer" className="min-w-[44px] min-h-[44px] rounded-xl hover:bg-surface-container-high flex items-center justify-center text-on-surface-variant">
             <X className="w-5 h-5" />
           </button>
         </div>
+        {optionRows.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-surface-container-highest/60 bg-surface-container-lowest p-2" aria-label="Filtrer la variante">
+            {optionRows.map(option => (
+              <div key={option.code}>
+                <p className="px-1 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">{option.name}</p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {option.values.map(value => {
+                    const active = selectedOptions[option.code] === value.code;
+                    return (
+                      <button
+                        key={value.code}
+                        type="button"
+                        aria-pressed={active}
+                        data-testid="pos-variant-option"
+                        onClick={() => toggleOption(option.code, value.code)}
+                        className={`min-h-[36px] rounded-lg border px-2.5 text-xs font-bold ${
+                          active
+                            ? 'border-primary bg-primary-container text-on-primary-container'
+                            : 'border-surface-container-highest/60 bg-surface-container text-on-surface-variant'
+                        }`}
+                      >
+                        {value.value}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="space-y-2">
-          {skus.map(sku => {
-            const open = expandedSku === sku.id || skus.length === 1;
+          {matchingSkus.map(sku => {
+            const open = expandedSku === sku.id || matchingSkus.length === 1;
             const price = resolveLinePrice(sku, baseUom(sku), customer, resellerEnabled);
             return (
               <div key={sku.id} className="rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 overflow-hidden">
                 <div className="flex items-stretch">
                   <button
                     type="button"
-                    onClick={() => setExpandedSku(open && skus.length > 1 ? null : sku.id)}
+                    onClick={() => setExpandedSku(open && matchingSkus.length > 1 ? null : sku.id)}
                     className="flex-1 text-left px-3 py-2.5 min-h-[52px]"
                     aria-expanded={open}
                   >

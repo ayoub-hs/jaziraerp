@@ -36,6 +36,8 @@ export interface LocalSku {
   active: number;
   uoms?: LocalSkuUom[];
   barcodes?: Array<{ barcode: string; sku_uom_id?: string | null; is_primary?: number }>;
+  option_values?: Array<{ option_code: string; value_code: string; value_label: string }>;
+  options?: Array<{ code: string; name: string; values: Array<{ code: string; value: string }> }>;
 }
 
 export interface LocalCustomer {

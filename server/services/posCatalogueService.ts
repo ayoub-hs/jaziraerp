@@ -46,6 +46,11 @@ export function projectPublicSku(sku: Row): Row {
       barcode: barcode.barcode,
       sku_uom_id: barcode.sku_uom_id ?? null,
       is_primary: Number(barcode.is_primary) === 1 ? 1 : 0
+    })),
+    option_values: (Array.isArray(sku.option_values) ? sku.option_values : []).map((row: Row) => ({
+      option_code: row.option_code,
+      value_code: row.value_code,
+      value_label: row.value_label
     }))
   };
 }
@@ -58,6 +63,14 @@ export function projectPublicProduct(model: Row): Row {
     category_name: model.category_name ?? null,
     item_type: model.item_type || 'SIMPLE',
     active: Number(model.active) === 0 ? 0 : 1,
+    options: (Array.isArray(model.options) ? model.options : []).map((option: Row) => ({
+      code: option.code,
+      name: option.name,
+      values: (Array.isArray(option.values) ? option.values : []).map((value: Row) => ({
+        code: value.code,
+        value: value.value
+      }))
+    })),
     skus: (Array.isArray(model.skus) ? model.skus : []).map(projectPublicSku)
   };
 }
@@ -80,10 +93,30 @@ function assembleCatalogue(
   uomRows: Row[],
   barcodeRows: Row[],
   stockRows: Row[],
-  originRows: Row[]
+  originRows: Row[],
+  optionRows: Row[] = [],
+  optionValueRows: Row[] = [],
+  skuOptionRows: Row[] = []
 ): Row[] {
   const uomsBySku = toMap(uomRows, row => String(row.sku_id));
   const barcodesBySku = toMap(barcodeRows, row => String(row.sku_id));
+  const skuOptionsBySku = toMap(skuOptionRows, row => String(row.sku_id));
+  const valuesByOption = toMap(optionValueRows, row => String(row.option_id));
+  const optionsByProduct = new Map<string, Row[]>();
+  for (const option of optionRows) {
+    const shaped = {
+      code: option.code,
+      name: option.name,
+      position: Number(option.position) || 0,
+      values: (valuesByOption.get(String(option.id)) || [])
+        .sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0))
+        .map(value => ({ code: value.code, value: value.value }))
+    };
+    const productId = String(option.product_id);
+    const list = optionsByProduct.get(productId);
+    if (list) list.push(shaped);
+    else optionsByProduct.set(productId, [shaped]);
+  }
   const stockBySku = new Map(stockRows.map(row => [String(row.sku_id), round3(Number(row.qty) || 0)]));
   const originsBySku = new Map<string, { invoice: number; libre: number }>();
   for (const row of originRows) {
@@ -105,6 +138,7 @@ function assembleCatalogue(
       stock_quantity: stock,
       stock_invoice_quantity: round3(origins.invoice),
       stock_libre_quantity: round3(origins.libre),
+      option_values: skuOptionsBySku.get(String(sku.id)) || [],
       uoms: uomsBySku.get(String(sku.id)) || [],
       barcodes: barcodesBySku.get(String(sku.id)) || []
     };
@@ -116,6 +150,7 @@ function assembleCatalogue(
   return productRows
     .map(product => ({
       ...product,
+      options: optionsByProduct.get(String(product.id)) || [],
       skus: skusByProduct.get(String(product.id)) || []
     }))
     .filter(product => product.skus.length > 0)
@@ -125,7 +160,7 @@ function assembleCatalogue(
 const ACTIVE_PRODUCT_SKU_FILTER = 'pm.active = 1 AND s.active = 1 AND s.is_sellable = 1';
 const PRODUCT_SET_FILTER = `${ACTIVE_PRODUCT_SKU_FILTER} AND s.product_id IN (SELECT value FROM json_each(?))`;
 
-function loadScopedRows(db: any, filter: string, params: any[]) {
+function loadScopedRows(db: any, filter: string, params: any[], productIdsJson?: string) {
   const skus = db.prepare(`
     SELECT s.id, s.product_id, s.code, s.name, s.variant_label, s.base_uom,
            s.retail_price, s.wholesale_price, s.min_stock, s.stock_policy,
@@ -135,7 +170,6 @@ function loadScopedRows(db: any, filter: string, params: any[]) {
     WHERE ${filter}
     ORDER BY s.product_id ASC, s.variant_label ASC, s.code ASC
   `).all(...params);
-
   const uoms = db.prepare(`
     SELECT u.id, u.sku_id, u.uom, u.factor_to_base, u.use_for_sale,
            u.retail_price_override, u.wholesale_price_override
@@ -173,12 +207,49 @@ function loadScopedRows(db: any, filter: string, params: any[]) {
     GROUP BY sol.sku_id, sol.origin
   `).all(...params);
 
-  return { skus, uoms, barcodes, stock, origins };
+  const optionScope = productIdsJson
+    ? 'pm.id IN (SELECT value FROM json_each(?))'
+    : `pm.active = 1 AND EXISTS (
+        SELECT 1 FROM skus sx
+        WHERE sx.product_id = pm.id AND sx.active = 1 AND sx.is_sellable = 1
+      )`;
+  const optionParams = productIdsJson ? [productIdsJson] : [];
+  const options = db.prepare(`
+    SELECT po.id, po.product_id, po.code, po.name, po.position
+    FROM product_options po
+    JOIN products pm ON pm.id = po.product_id
+    WHERE ${optionScope}
+    ORDER BY po.product_id ASC, po.position ASC, po.code ASC
+  `).all(...optionParams);
+
+  const optionValues = db.prepare(`
+    SELECT ov.id, ov.option_id, ov.code, ov.value, ov.position
+    FROM option_values ov
+    JOIN product_options po ON po.id = ov.option_id
+    JOIN products pm ON pm.id = po.product_id
+    WHERE ${optionScope}
+    ORDER BY ov.option_id ASC, ov.position ASC, ov.code ASC
+  `).all(...optionParams);
+
+  const skuOptions = db.prepare(`
+    SELECT sov.sku_id, po.code AS option_code, po.name AS option_name,
+           po.position AS option_position, ov.code AS value_code,
+           ov.value AS value_label, ov.position AS value_position
+    FROM sku_option_values sov
+    JOIN product_options po ON po.id = sov.option_id
+    JOIN option_values ov ON ov.id = sov.value_id
+    JOIN skus s ON s.id = sov.sku_id
+    JOIN products pm ON pm.id = s.product_id
+    WHERE ${filter}
+    ORDER BY sov.sku_id ASC, po.position ASC, ov.position ASC
+  `).all(...params);
+
+  return { skus, uoms, barcodes, stock, origins, options, optionValues, skuOptions };
 }
 
 /**
  * Full catalogue snapshot used by `/api/pos/bootstrap`, `/api/sync/pull` and
- * the unfiltered `/api/sync/delta`. Six bounded queries, no per-row reader.
+ * the unfiltered `/api/sync/delta`. Nine bounded queries, no per-row reader.
  */
 export function listPosCatalogueSnapshot(db: any): Row[] {
   const products = db.prepare(`
@@ -194,8 +265,9 @@ export function listPosCatalogueSnapshot(db: any): Row[] {
   `).all() as Row[];
   if (products.length === 0) return [];
 
-  const { skus, uoms, barcodes, stock, origins } = loadScopedRows(db, ACTIVE_PRODUCT_SKU_FILTER, []);
-  return assembleCatalogue(products, skus, uoms, barcodes, stock, origins);
+  const { skus, uoms, barcodes, stock, origins, options, optionValues, skuOptions } =
+    loadScopedRows(db, ACTIVE_PRODUCT_SKU_FILTER, []);
+  return assembleCatalogue(products, skus, uoms, barcodes, stock, origins, options, optionValues, skuOptions);
 }
 
 /**
@@ -220,8 +292,9 @@ export function listPosCatalogueProducts(db: any, productIds: string[]): Row[] {
   `).all(idsJson) as Row[];
   if (products.length === 0) return [];
 
-  const { skus, uoms, barcodes, stock, origins } = loadScopedRows(db, PRODUCT_SET_FILTER, [idsJson]);
-  return assembleCatalogue(products, skus, uoms, barcodes, stock, origins);
+  const { skus, uoms, barcodes, stock, origins, options, optionValues, skuOptions } =
+    loadScopedRows(db, PRODUCT_SET_FILTER, [idsJson], idsJson);
+  return assembleCatalogue(products, skus, uoms, barcodes, stock, origins, options, optionValues, skuOptions);
 }
 
 export interface PosCataloguePageOptions {
@@ -311,9 +384,12 @@ export function listPosCataloguePage(
   if (pageRows.length === 0) return { products: [], next_cursor: null };
 
   const idsJson = JSON.stringify(pageRows.map(row => String(row.id)));
-  const { skus, uoms, barcodes, stock, origins } = loadScopedRows(db, PRODUCT_SET_FILTER, [idsJson]);
+  const {
+    skus, uoms, barcodes, stock, origins,
+    options: optionRows, optionValues, skuOptions
+  } = loadScopedRows(db, PRODUCT_SET_FILTER, [idsJson], idsJson);
   return {
-    products: assembleCatalogue(pageRows, skus, uoms, barcodes, stock, origins),
+    products: assembleCatalogue(pageRows, skus, uoms, barcodes, stock, origins, optionRows, optionValues, skuOptions),
     next_cursor: hasMore ? encodeCursor(pageRows[pageRows.length - 1]) : null
   };
 }

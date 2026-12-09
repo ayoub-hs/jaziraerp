@@ -86,8 +86,43 @@ describe('GET /api/pos/catalogue', () => {
     expect(byBarcode.body.products.map((product: any) => product.id)).toEqual(['prod-sku-the-1']);
   });
 
-  it('filters by category and rejects an invalid cursor', async () => {
-    const category = await request(app).get('/api/pos/catalogue?category=Boissons');
+  it('exposes variant options and SKU option values for the matrix picker', async () => {
+    const created = await request(app).post('/api/catalog-v2/products').send({
+      name: 'Tee Matrice',
+      item_type: 'VARIABLE',
+      stock_role: 'GOODS',
+      options: [
+        { code: 'SIZE', name: 'Taille', values: [{ code: 'S', value: 'S' }, { code: 'M', value: 'M' }] },
+        { code: 'COLOR', name: 'Couleur', values: [{ code: 'ROUGE', value: 'Rouge' }] }
+      ],
+      skus: [
+        { code: 'TEE-S', base_uom: 'pc', retail_price: 10, option_values: { SIZE: 'S', COLOR: 'ROUGE' } },
+        { code: 'TEE-M', base_uom: 'pc', retail_price: 12, option_values: { SIZE: 'M', COLOR: 'ROUGE' } }
+      ]
+    });
+    expect(created.status).toBe(201);
+
+    const res = await request(app).get('/api/pos/catalogue?search=Tee%20Matrice');
+    expect(res.status).toBe(200);
+    expect(res.body.products).toHaveLength(1);
+    expect(res.body.products[0].options).toEqual([
+      { code: 'SIZE', name: 'Taille', values: [{ code: 'S', value: 'S' }, { code: 'M', value: 'M' }] },
+      { code: 'COLOR', name: 'Couleur', values: [{ code: 'ROUGE', value: 'Rouge' }] }
+    ]);
+    const optionValuesByCode = Object.fromEntries(
+      res.body.products[0].skus.map((sku: any) => [sku.code, sku.option_values])
+    );
+    expect(optionValuesByCode['TEE-S']).toEqual([
+      { option_code: 'SIZE', value_code: 'S', value_label: 'S' },
+      { option_code: 'COLOR', value_code: 'ROUGE', value_label: 'Rouge' }
+    ]);
+    expect(optionValuesByCode['TEE-M']).toEqual([
+      { option_code: 'SIZE', value_code: 'M', value_label: 'M' },
+      { option_code: 'COLOR', value_code: 'ROUGE', value_label: 'Rouge' }
+    ]);
+  });
+
+  it('filters by category and rejects an invalid cursor', async () => {    const category = await request(app).get('/api/pos/catalogue?category=Boissons');
     expect(category.status).toBe(200);
     expect(category.body.products).toHaveLength(3);
 

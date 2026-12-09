@@ -19,6 +19,17 @@ export interface PosBarcode {
 }
 
 /** A v2 SKU enriched with the UoM, barcode and category data the POS needs. */
+export interface PosVariantOptionValue {
+  code: string;
+  value: string;
+}
+
+export interface PosVariantOption {
+  code: string;
+  name: string;
+  values: PosVariantOptionValue[];
+}
+
 export interface PosSku {
   id: string;
   product_model_id: string;
@@ -44,6 +55,7 @@ export interface PosSku {
   active: number;
   uoms: PosUom[];
   barcodes: PosBarcode[];
+  option_values?: Array<{ option_code: string; value_code: string; value_label: string }>;
 }
 
 /** A products row from the v2 Products -> SKUs model. */
@@ -53,6 +65,7 @@ export interface PosProductGroup {
   category: string;
   item_type: string;
   active: number;
+  options?: PosVariantOption[];
   skus: PosSku[];
 }
 
@@ -277,6 +290,7 @@ export function cachedSkuToPos(sku: LocalSku): PosSku {
       wholesale_price_override?: number | null;
     }>;
     barcodes?: Array<{ barcode: string; sku_uom_id?: string | null; is_primary?: number }>;
+    option_values?: Array<{ option_code: string; value_code: string; value_label: string }>;
   };
   const barcodes = (raw.barcodes || (sku.barcode ? [{ barcode: sku.barcode, is_primary: 1 }] : []))
     .map(row => ({
@@ -335,6 +349,7 @@ export function cachedSkuToPos(sku: LocalSku): PosSku {
     item_type: sku.item_type || 'SIMPLE',
     active: Number(sku.active) === 0 ? 0 : 1,
     uoms,
-    barcodes
+    barcodes,
+    option_values: raw.option_values || []
   };
 }
