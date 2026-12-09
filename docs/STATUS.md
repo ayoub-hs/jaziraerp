@@ -108,7 +108,7 @@ promotions, loyalty, mobile field or pack work. See the
 - The capability and pilot decisions are recorded in
   [`ADR-001-capabilities-and-pilot.md`](plans/ADR-001-capabilities-and-pilot.md).
   Arabic/RTL is deferred for the pilot; the bookshop is the pilot trade.
-- Cash rounding is **decided but not implemented**: [`ADR-006-cash-rounding.md`](plans/ADR-006-cash-rounding.md) records owner choices — default `NONE`, cash change only, no printed line, reverse the original rounding on refunds, enable only after owner sign-off. The money path stays unchanged until that sign-off.
+- Cash rounding is **decided but not implemented**: [`ADR-006-cash-rounding.md`](plans/ADR-006-cash-rounding.md) records owner choices — default `NONE`, enable mode `NEAREST_50`, cash change only, no printed line, internal `cash_rounding_amount`, reverse the original rounding on refunds, enable only after owner sign-off. The money path stays unchanged until that sign-off.
 - The POS platform program is active. **Phase 0 is implemented** (MANAGER role,
   capabilities, manager approvals, audit/exception context, profile/flag
   registry, capability matrix + ADRs). **Phase 1 is in progress**: server

@@ -10,9 +10,9 @@ sign-off. Default `NONE`.
 
 | Question | Decision |
 |---|---|
-| Rounding mode | `NONE` by default; the setting is implemented only after sign-off |
-| What is rounded | The **cash tender/change only**; sale total, VAT, timbre, card, credit, cheque, traite and transfer stay exact |
-| Receipt / Z display | **No visible rounding line**; the internal amount is kept for audit/refunds and the Z cash reflects the actual rounded change |
+| Rounding mode | `NONE` by default; when enabled, **NEAREST_50** (nearest 0.050 DT) |
+| What is rounded | The **cash change only**; sale total, VAT, timbre, card, credit, cheque, traite and transfer stay exact |
+| Receipt / Z display | **No visible rounding line**; `cash_rounding_amount` is stored internally for audit/refunds and the Z cash reflects the actual rounded change |
 | Refund | Reverse the original cash rounding; never create a new rounding gain |
 | Activation gate | **Owner sign-off only**; accountant review is advisory, not blocking |
 
@@ -46,6 +46,8 @@ fiscal sign-off.
 1. **Default `NONE`.** No behaviour change for existing installs.
 2. A new setting `cash_rounding_mode` (`NONE | NEAREST_100 | NEAREST_50 | UP_100`)
    is ADMIN-only, server-resolved and returned by `/api/capabilities`/settings.
+   The owner’s enablement choice is **NEAREST_50**; the setting stays `NONE`
+   until the written sign-off.
 3. Rounding applies **only to the cash change**, never to the sale total, tax,
    timbre, credit, card, cheque, traite or transfer. `cash_paid` remains the
    exact amount applied to the sale; `change_given` is the rounded change.
@@ -72,9 +74,9 @@ separate, reviewed change with its own migration/restore evidence.
 ## Acceptance tests (when approved)
 
 - `NONE` keeps the current exact total and change.
-- `NEAREST_100` on a 12.537 DT sale with 12.600 DT cash stores the exact
-  `cash_paid=12.537`, rounded `change_given=0.100`, and
-  `cash_rounding_amount=+0.037`; tax/HT/TVA are unchanged.
+- `NEAREST_50` on a 12.537 DT sale with 12.600 DT cash stores the exact
+  `cash_paid=12.537`, rounded `change_given=0.050`, and
+  `cash_rounding_amount=-0.013`; tax/HT/TVA are unchanged.
 - A split card+cash sale rounds only the cash change.
 - A full refund returns the net cash the shop received and reverses
   `cash_rounding_amount`; a partial refund allocates it proportionally.
