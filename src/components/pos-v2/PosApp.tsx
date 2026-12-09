@@ -1336,6 +1336,16 @@ export const PosApp: React.FC = () => {
             {data.error && data.error !== dismissedDataError && (
               <div role="alert" className="pointer-events-auto rounded-xl bg-error/15 border border-error/30 text-error text-xs font-bold px-3 py-2 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" /> <span className="min-w-0 flex-1">{data.error}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDismissedDataError(data.error);
+                    void data.refresh({ silent: true, keepSession: true });
+                  }}
+                  className="min-h-[32px] px-2 rounded-lg border border-error/30 hover:bg-error/10"
+                >
+                  Réessayer
+                </button>
                 <button type="button" onClick={() => setDismissedDataError(data.error)} aria-label="Fermer l'alerte" className="min-w-[32px] min-h-[32px] rounded-lg hover:bg-error/10 flex items-center justify-center"><X className="w-4 h-4" /></button>
               </div>
             )}
