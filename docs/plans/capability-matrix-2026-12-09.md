@@ -1,0 +1,83 @@
+# Capability matrix — Phase 0
+
+**Date:** 2026-12-09  
+**Branch:** `inventory-v2`  
+**Scope:** one installation = one business, one legal entity. No multi-tenancy.  
+**Source plan:** [`pos-platform-handover-2026-12-08.md`](pos-platform-handover-2026-12-08.md)
+
+This is the Phase 0 ticket 1 evidence table: every requested capability marked
+**EXISTS / PARTIAL / MISSING**, with the current owner, phase and risk. It is a
+snapshot, not a promise. A capability is **EXISTS** only when the flow is
+end-to-end (data + API + UI + tests); schema-only foundations are **PARTIAL**.
+
+## Reading the states
+
+| State | Meaning |
+|---|---|
+| **EXISTS** | Data, server enforcement and a usable UI flow are shipped and tested. |
+| **PARTIAL** | Some layers exist (often schema/service), but the end-to-end flow, UI, enforcement or tests are incomplete. |
+| **MISSING** | No implementation beyond a placeholder, setting or plan. |
+
+## Matrix
+
+| # | Capability | State | Current owner (tables / routes / services / UI) | Phase | Risk | Main gap |
+|---|---|---|---|---|---|---|
+| 1 | MANAGER role | **PARTIAL** | `cashiers`, `auth_sessions`; `shared/roles.ts`, `server/db/migrations.ts`, `sessionService`, `requireManager`/`requireCapability`; `CashiersView`, `PosCashierModal` | P0 | High | Role, session, migration and capability map exist. Most operational routes still call `requireAdmin`; no manager back-office tab or lane supervision. |
+| 2 | Manager approval (PIN, single-use grant) | **PARTIAL** | `approval_grants`, `approvalService`, `POST /api/auth/approve`, sale/refund consumers; `requestApprovalGrant` | P0 | High | ADMIN/MANAGER PINs issue scoped grants; manager direct capability works for price/refund. Seven declared scopes have no consumer yet. |
+| 3 | Immutable exception log | **PARTIAL** | `audit_log` + `writeAudit`; `GET /api/security/exceptions`; sale/approval context | P0 | High | Columns, context, hash chain and manager read model exist. No exception UI/export, retention/PII policy or DB-level append-only trigger. |
+| 4 | Employee purchase / employee discount | **MISSING** | Only `EMPLOYEE_PURCHASE` approval scope; `EmployeePreview` is a capability preview, not a sale flow | P0 | Medium | No employee flag, discount rule, limit, excluded products, sale marker, report, self-approval block or return path. |
+| 5 | Business profile, flags, progressive disclosure | **PARTIAL** | `settings`, `business_preset`, `enabled_modules`, `shared/capabilities.ts`, `shared/posProfile.ts`, `GET /api/capabilities` | P0/P1 | Medium | Server-resolved profile + 14 default-off flags with dependencies/conflicts. No settings UI, pack manifest, vertical disclosure matrix wiring or kill switch. |
+| 6 | Server search / pagination (5k–50k SKUs) | **PARTIAL** | `posCatalogueService.listPosCataloguePage` (keyset), `listProductModels`; POS still downloads full bootstrap | P1 | Medium | Back office is server-paginated; POS filters client-side. The 5k keyset service has no HTTP route/UI yet. |
+| 7 | Variant matrix | **PARTIAL** | `product_options`, `option_values`, `sku_option_values`, `skus.variant_*`; `CatalogV2Tab` text parser | P2 | High | Model supports arbitrary options and per-SKU stock/price/barcode. No matrix picker, per-variant bulk edit/image or POS size/colour tile. |
+| 8 | Serials / IMEI | **MISSING** | `product_identifiers` is an alias/ISBN lookup, not a serial ledger | P2 | High | No per-unit serial status, sale/return/repair links, warranty, activation, trade-in or RMA. |
+| 9 | Lots / expiry | **PARTIAL** | `lots`, `skus.track_lots`, `stock_moves.lot_id`; `ensureDefaultLot` | P2 | High | Guard exists (`LOT_REQUIRED`), but all callers omit `lotId`; no lot creation/selection UI, FEFO, expiry or recall report. |
+| 10 | Kits / bundles | **PARTIAL** | v2 `bundle_items` + `BUNDLE` SKU; legacy `product_bundles`; `boms` | P2 | High | Virtual bundle sale works. No composition UI; legacy bundle system is a duplicate; a SKU can have both a bundle recipe and a BOM. |
+| 11 | Stock locations / ATP / reservations | **PARTIAL** | `stock_locations`, `stock_moves.location_id`; only `loc-main` used | P2/P4 | High | No location CRUD/UI, transfers, reservations or ATP. POS stock sums all locations while sales check `loc-main`. |
+| 12 | Price lists | **MISSING** | `shared/pricing.ts` tiers; `sku_price_history` (bulk only) | P2 | High | No named customer/channel/location/date price list or scheduled pricing. Single-SKU edits bypass price history. |
+| 13 | Promotions / coupons | **MISSING** | None | P2 | High | No rule engine, stacking/exclusion, coupon redemption, promotion snapshot or server enforcement. |
+| 14 | Returns / exchanges / gift receipts | **PARTIAL** | `refunds`, `refund_items`, `credit_notes`; `RefundModal`; refund API/tests | P2 | High | Strong partial-return/avoir flow. No exchange wizard, gift receipt, return-without-receipt or restocking reason taxonomy. |
+| 15 | Quotes / deposits / layaway | **MISSING** | `client_orders` is a delivery order; held carts are local drafts | P3 | High | No quote, deposit, layaway balance, expiry or proforma; no unified order state machine. |
+| 16 | Loyalty / gift cards | **MISSING** | `customer_wallet_transactions` is store credit only | P3 | Medium | No points/tiers, gift-card issuance/redemption, expiry or liability accounting. |
+| 17 | B2B portal | **PARTIAL** | `client_orders`, `delivery_zones`, `portal_ingest_token_*`, `POST /api/portal/orders` | P3 | Medium | ERP ingest, pricing, token rotation and conversion exist. Customer-facing portal is a separate node; no account/quote portal here. |
+| 18 | Mobile field flows | **PARTIAL** | Capacitor/PWA, responsive POS, offline queue, camera | P3 | High | No route/visit, van stock, POD, BOPIS pick, field payments or device management. |
+| 19 | Multi-lane / supervisor / cash pickup | **PARTIAL** | `counters`, `register_sessions`, `register_cash_movements` | P4 | High | Multi-counter sessions exist. No supervisor station, lane dashboard, safe drop/dual control or pickup reconciliation. |
+| 20 | Hardware abstraction | **PARTIAL** | ESC/POS USB/serial/BT/native SPP, drawer, scanner; `/api/hardware` | P4 | Medium | No TPE/card terminal, scale/PLU, customer display, label printer or device registry. Two ESC/POS builders. |
+| 21 | Forecasting / replenishment | **MISSING** | `skus.min_stock`, low-stock filter, negative-stock report | P4 | Medium | No sales-history forecast, reorder point, lead time or purchase proposal. |
+| 22 | Installer / CI / release seal | **PARTIAL** | systemd/logrotate templates, GitHub Actions, Capacitor Android | P4 | High | No installer/appliance, Windows decision, signed APK/AAB, compiled server artifact, EULA/LICENSE or confirmed first CI run. |
+
+**Summary:** 0 **EXISTS**, 13 **PARTIAL**, 9 **MISSING**. Phase 0 deliberately
+ships foundations (role, approvals, audit/exception, profile registry) without
+claiming the vertical features are complete.
+
+## Phase 0 exit criteria vs current state
+
+| Exit criterion | State | Evidence |
+|---|---|---|
+| Capability matrix + ADRs approved | **In review** | This file + ADR-002…005 |
+| Manager role migration tested on a DB copy | **Done** | `server/db/migrations.test.ts` (legacy CHECK rebuild, row counts, indexes, foreign keys, idempotency) |
+| Approval/audit tests pass | **Done** | `approvalGrants.test.ts`, `security.test.ts`, `authSession.test.ts` |
+| Baseline tests recorded; known failures triaged | **In progress** | [`docs/testing/baseline-2026-12-09.md`](../testing/baseline-2026-12-09.md) |
+| No schema change without rollback/restore evidence | **Open** | Role migration is additive/widening; serials/lots/locations still need preflight + restore drill |
+
+## Deliberate non-goals in this pass
+
+No Phase 1 feature code, no serial/lot/location schema change, no order
+unification, no promotion engine, no pack installer. Those are gated behind the
+ADRs and their migration evidence.
+
+## Evidence index
+
+- Roles/session: `shared/roles.ts`, `server/services/sessionService.ts`,
+  `server/middleware/adminGuard.ts`, `server/db/migrations.ts`.
+- Approvals: `server/services/approvalService.ts`, `server/routes/auth.ts`,
+  `server/services/saleService.ts`, `server/routes/sales.ts`.
+- Audit: `server/services/auditLog.ts`, `server/services/auditContext.ts`,
+  `server/routes/security.ts`, `server/db/schema.sql` (`audit_log`).
+- Profile: `shared/posProfile.ts`, `server/services/capabilityService.ts`,
+  `server/routes/settings.ts`, `GET /api/capabilities`.
+- Catalogue/stock: `server/services/catalogV2Service.ts`,
+  `server/services/posCatalogueService.ts`, `server/services/stockLedgerService.ts`,
+  `server/db/schema.sql`.
+- Orders: `server/routes/clientOrders.ts`, `server/services/clientOrderService.ts`,
+  `server/db/schema.sql` (`client_orders`).
+- Duplication: [`duplicate-audit-2026-12-09.md`](duplicate-audit-2026-12-09.md).
