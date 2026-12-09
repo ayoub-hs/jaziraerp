@@ -464,7 +464,7 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
         </button>
         {discountEditing && (
           <div className="absolute bottom-full left-0 right-0 z-30 mb-2 flex items-center gap-2 rounded-xl border border-surface-container-highest/70 bg-surface-container-low p-2 shadow-xl">
-            <div role="group" aria-label="Mode de remise globale" className="flex shrink-0 items-center rounded-lg bg-surface-container p-0.5">
+            <div role="group" aria-label="Unité de remise" className="flex shrink-0 items-center rounded-lg bg-surface-container p-0.5">
               <button
                 type="button"
                 aria-pressed={!globalDiscountPercent}

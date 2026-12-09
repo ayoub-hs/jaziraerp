@@ -198,7 +198,7 @@ describe('PosCenterDock', () => {
   it('converts a global discount percent to TND before committing it', () => {
     const { onSaleDiscountChange } = renderDock();
     fireEvent.click(screen.getByTestId('pos-global-discount'));
-    fireEvent.click(within(screen.getByRole('group', { name: 'Mode de remise globale' })).getByRole('button', { name: '%' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Unité de remise' })).getByRole('button', { name: '%' }));
     fireEvent.change(screen.getByLabelText('Remise globale'), { target: { value: '10' } });
     fireEvent.click(screen.getByRole('button', { name: 'Valider' }));
     // One line: 2 × 2.200 DT = 4.400 DT; 10% = 0.440 DT.
