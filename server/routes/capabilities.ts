@@ -16,7 +16,7 @@ capabilitiesRouter.get('/', (req: Request, res: Response) => {
   const snapshot = getCapabilitySnapshot();
   res.json({
     ...snapshot,
-    flags: getPosProfileManifest(),
+    flag_definitions: getPosProfileManifest(),
     role: req.auth?.role || null
   });
 });

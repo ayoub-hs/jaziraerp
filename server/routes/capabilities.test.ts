@@ -38,8 +38,8 @@ describe('capability API', () => {
       activeFlags: [],
       warnings: []
     });
-    expect(res.body.flags).toHaveLength(14);
-    expect(res.body.flags[0]).toMatchObject({
+    expect(res.body.flag_definitions).toHaveLength(14);
+    expect(res.body.flag_definitions[0]).toMatchObject({
       key: 'pos.images',
       settingKey: 'pos_flag_images',
       phase: 'P1',
