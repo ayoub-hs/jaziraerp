@@ -203,6 +203,8 @@ export const PosApp: React.FC = () => {
   // the quantity that was typed before the scan.
   const [keypadMode, setKeypadMode] = useState<'QUANTITY' | 'AMOUNT' | 'DISCOUNT'>('QUANTITY');
   const [keypadBuffer, setKeypadBuffer] = useState('');
+  const [scanFlashSkuId, setScanFlashSkuId] = useState<string | null>(null);
+  const scanFlashTimer = useRef<number | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const centerSearchRef = useRef<HTMLInputElement>(null);
   const lastAddedSkuRef = useRef<string | null>(null);
@@ -633,6 +635,7 @@ export const PosApp: React.FC = () => {
   useEffect(() => () => {
     if (undoTimer.current) window.clearTimeout(undoTimer.current);
     if (removeUndoTimer.current) window.clearTimeout(removeUndoTimer.current);
+    if (scanFlashTimer.current) window.clearTimeout(scanFlashTimer.current);
   }, []);
 
   const flashError = (message: string) => {
@@ -672,6 +675,11 @@ export const PosApp: React.FC = () => {
       containersEnabled,
       quantity: addQuantity
     }));
+    if (source === 'scan') {
+      setScanFlashSkuId(sku.id);
+      if (scanFlashTimer.current) window.clearTimeout(scanFlashTimer.current);
+      scanFlashTimer.current = window.setTimeout(() => setScanFlashSkuId(null), 650);
+    }
     playBeep();
     setPickerGroup(null);
     setSearch('');
@@ -1157,6 +1165,7 @@ export const PosApp: React.FC = () => {
     documentType,
     onDocumentTypeChange: setDocumentType,
     stockOriginEnabled: data.settings.fiscalOriginMode === 'ENABLED',
+    flashSkuId: scanFlashSkuId,
     vatRetentionAmount: totalsWithTimbre.vatRetentionAmount || 0,
     vatRetentionRate: data.settings.vatRetentionRate,
     vatRetentionEligible: Number(selectedCustomer?.public_entity) === 1 && totals.totalTTC >= 1000,

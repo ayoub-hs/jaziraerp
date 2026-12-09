@@ -59,6 +59,8 @@ export interface PosCartPanelProps {
   vatRetentionOverride: 'AUTO' | 'NONE';
   onVatRetentionOverrideChange: (value: 'AUTO' | 'NONE') => void;
   stockOriginEnabled: boolean;
+  /** SKU id to flash briefly after a scan/quantity add. */
+  flashSkuId?: string | null;
 }
 
 export const PosCartPanel: React.FC<PosCartPanelProps> = ({
@@ -107,6 +109,7 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
   vatRetentionOverride,
   onVatRetentionOverrideChange,
   stockOriginEnabled,
+  flashSkuId,
 }) => {
   const [editing, setEditing] = useState<string | null>(null);
   const [priceDraft, setPriceDraft] = useState('');
@@ -271,13 +274,14 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
             key={line.line_id}
             data-testid="pos-cart-line"
             data-line-id={line.line_id}
+            data-scan-flash={flashSkuId === line.sku.id ? 'true' : undefined}
             onClick={() => {
               onActivateLine?.(line.line_id);
               if (!isCenter) beginEdit(line);
             }}
-            className={`p-0.5 cursor-pointer rounded-xl bg-surface-container border border-surface-container-highest/50 text-xs ${
+            className={`p-0.5 cursor-pointer rounded-xl bg-surface-container border border-surface-container-highest/50 text-xs transition-shadow ${
               activeLineId === line.line_id ? 'ring-2 ring-primary/70' : ''
-            }`}
+            } ${flashSkuId === line.sku.id ? 'ring-2 ring-success shadow-[0_0_0_4px_rgba(34,197,94,0.18)]' : ''}`}
           >
             <div className="flex justify-between gap-2" data-testid="pos-cart-line-summary">
               <div className="min-w-0">
