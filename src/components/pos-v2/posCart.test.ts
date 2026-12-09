@@ -5,6 +5,7 @@ import {
   calculateCartTotals,
   changeLineUom,
   createCartLine,
+  findUomConflict,
   recalculateForCustomer,
   updateLineDiscount,
   updateLineQuantity,
@@ -133,6 +134,14 @@ describe('posCart UoM and pricing', () => {
     cart = addSkuToCart(cart, product, product.uoms[0], null, { quantity: 1 });
     expect(cart).toHaveLength(2);
     expect(cart[1].uom.id).toBe('uom-base');
+  });
+
+  it('detects a pack/unit conflict without mixing the UoMs', () => {
+    const product = sku();
+    const cart = addSkuToCart([], product, product.uoms[0], null);
+    expect(findUomConflict(cart, product.id, product.uoms[1].id)?.uom.id).toBe('uom-base');
+    expect(findUomConflict(cart, product.id, product.uoms[0].id)).toBeNull();
+    expect(findUomConflict([], product.id, product.uoms[1].id)).toBeNull();
   });
 
   it('applies reseller discount and reprices when the customer changes', () => {

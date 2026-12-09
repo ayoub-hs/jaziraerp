@@ -69,6 +69,7 @@ import {
   calculateCartTotals,
   cartHasPriceOverride,
   changeLineUom,
+  findUomConflict,
   POS_QUICK_DELIVERY_NAME,
   recalculateForCustomer,
   removeLine,
@@ -88,7 +89,9 @@ import {
   saveDraft
 } from './posDraft.js';
 import { findBarcodeMatch, findSearchMatch, filterPosGroups, categoriesOf, sellableSkus, buildPosSearchIndex, normalizePosCode } from './posCatalog.js';
+import type { PosBarcodeMatch } from './posCatalog.js';
 import { searchPosCatalogue } from './posCatalogueSearch.js';
+import { PosUomPrompt, type PosUomPromptState } from './PosUomPrompt.js';
 import { PosSaleError, mapCompletedSale, submitPosSale } from './posSale.js';
 import { getFavoriteProductIds, recordFavoriteProduct } from './posFavorites.js';
 import {
@@ -124,6 +127,7 @@ export const PosApp: React.FC = () => {
   const [search, setSearch] = useState('');
   const [searchDebounced, setSearchDebounced] = useState('');
   const [serverCatalogue, setServerCatalogue] = useState<{ term: string; groups: PosProductGroup[] } | null>(null);
+  const [uomPrompt, setUomPrompt] = useState<PosUomPromptState | null>(null);
   const [displayLimit, setDisplayLimit] = useState(100);
   const [category, setCategory] = useState('ALL');
   const [favoritesVersion, setFavoritesVersion] = useState(0);
@@ -666,6 +670,30 @@ export const PosApp: React.FC = () => {
     setTimeout(() => focusSearch(), 30);
   }, [cart, selectedCustomer, resellerEnabled, containersEnabled]);
 
+  const addScannedMatch = useCallback((
+    match: PosBarcodeMatch,
+    quantity: number,
+    source: 'catalog' | 'scan' = 'scan'
+  ) => {
+    const conflict = findUomConflict(cart, match.sku.id, match.uom.id);
+    if (conflict) {
+      setUomPrompt({ match, quantity, existingUom: conflict.uom });
+      setKeypadBuffer('');
+      return;
+    }
+    addSku(match.sku, match.uom, source, quantity);
+    setKeypadBuffer('');
+    setNotice(`Ajouté : ${quantity !== 1 ? `${quantity} × ` : ''}${match.sku.name}${match.uom.factor_to_base !== 1 ? ` (${match.uom.uom})` : ''}`);
+  }, [addSku, cart]);
+
+  const confirmUomPrompt = () => {
+    if (!uomPrompt) return;
+    addSku(uomPrompt.match.sku, uomPrompt.match.uom, 'scan', uomPrompt.quantity);
+    setKeypadBuffer('');
+    setNotice(`Ajouté : ${uomPrompt.quantity !== 1 ? `${uomPrompt.quantity} × ` : ''}${uomPrompt.match.sku.name} (${uomPrompt.match.uom.uom})`);
+    setUomPrompt(null);
+  };
+
   const handleBarcode = useCallback((code: string) => {
     const normalized = normalizePosCode(code);
     const searchIndex = getPosSearchIndex();
@@ -676,11 +704,8 @@ export const PosApp: React.FC = () => {
       flashError(`Code-barres introuvable : ${code}`);
       return;
     }
-    const quantity = pendingScanQuantity();
-    addSku(match.sku, match.uom, 'scan', quantity);
-    setKeypadBuffer('');
-    setNotice(`Ajouté : ${quantity !== 1 ? `${quantity} × ` : ''}${match.sku.name}${match.uom.factor_to_base !== 1 ? ` (${match.uom.uom})` : ''}`);
-  }, [addSku, getPosSearchIndex, pendingScanQuantity]);
+    addScannedMatch(match, pendingScanQuantity(), 'scan');
+  }, [addScannedMatch, getPosSearchIndex, pendingScanQuantity]);
 
   usePosScanner({
     onScan: handleBarcode,
@@ -714,25 +739,26 @@ export const PosApp: React.FC = () => {
     const quantity = pendingScanQuantity();
     if (exact) {
       event.preventDefault();
-      addSku(exact.sku, exact.uom, 'scan', quantity);
-      setKeypadBuffer('');
-      setNotice(`Ajouté : ${quantity !== 1 ? `${quantity} × ` : ''}${exact.sku.name}${exact.uom.factor_to_base !== 1 ? ` (${exact.uom.uom})` : ''}`);
+      addScannedMatch(exact, quantity, 'scan');
       return;
     }
     const current = filterPosGroups(data.groups, term, 'ALL');
     const only = current.length === 1 ? findSearchMatch(data.groups, term) : null;
     if (only) {
       event.preventDefault();
-      addSku(only.sku, only.uom, 'catalog', quantity);
-      setKeypadBuffer('');
+      addScannedMatch(only, quantity, 'catalog');
       return;
     }
     if (current.length === 1) {
       const skus = sellableSkus(current[0]);
       if (skus.length === 1 && skus[0].uoms.length === 1) {
         event.preventDefault();
-        addSku(skus[0], skus[0].uoms[0], 'catalog', quantity);
-        setKeypadBuffer('');
+        addScannedMatch({
+          group: current[0],
+          sku: skus[0],
+          uom: skus[0].uoms[0],
+          barcode: skus[0].code
+        }, quantity, 'catalog');
       }
     }
   };
@@ -1537,6 +1563,11 @@ export const PosApp: React.FC = () => {
       <PosHardwareModal isOpen={hardwareOpen} onClose={() => setHardwareOpen(false)} hardware={hardware} />
       <PosShortcutsModal isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <PosOfflineReview isOpen={offlineReviewOpen} onClose={() => setOfflineReviewOpen(false)} onChanged={() => data.refresh({ silent: true, keepSession: true })} />
+      <PosUomPrompt
+        prompt={uomPrompt}
+        onAddSeparate={confirmUomPrompt}
+        onCancel={() => setUomPrompt(null)}
+      />
       <PosCashierModal isOpen={cashierOpen} onClose={() => setCashierOpen(false)} onSessionChanged={setCashier} />
       <PosSaleSuccessModal
         sale={receiptSale}

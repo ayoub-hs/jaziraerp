@@ -87,6 +87,23 @@ export function createCartLine(
   };
 }
 
+/**
+ * Returns an existing cart line for the same SKU in a different UoM. Scanning
+ * a pack while the unit is already in the cart must prompt instead of silently
+ * mixing the two conditionnements.
+ */
+export function findUomConflict(
+  cart: SkuCartLine[],
+  skuId: string,
+  scannedUomId: string
+): SkuCartLine | null {
+  return cart.find(line =>
+    !line.is_quick_add
+    && line.sku.id === skuId
+    && line.uom.id !== scannedUomId
+  ) || null;
+}
+
 export function addSkuToCart(
   cart: SkuCartLine[],
   sku: PosSku,
