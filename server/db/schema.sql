@@ -1132,6 +1132,7 @@ CREATE TABLE IF NOT EXISTS approval_grants (
     approver_name TEXT NOT NULL,
     approver_role TEXT NOT NULL,
     entity_hash TEXT,
+    reason_code TEXT,
     expires_at TEXT NOT NULL,
     used_at TEXT,
     created_at TEXT NOT NULL

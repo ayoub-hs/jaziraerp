@@ -321,11 +321,13 @@ describe('Scoped approval grants', () => {
         secret: '2468',
         scope: 'PRICE_OVERRIDE',
         entity_hash: 'req-manager-1',
+        reason_code: 'CUSTOMER_GESTURE',
         device_id: 'DEV-MGR',
         register_session_id: 'ses-grant'
       });
     expect(approved.status).toBe(200);
     expect(approved.body.approver_role).toBe('MANAGER');
+    expect(approved.body.reason_code).toBe('CUSTOMER_GESTURE');
     expect(approved.body.approver_id).toBe(manager.id);
     expect(approved.body.approval_token).toMatch(/^[a-f0-9]{64}$/);
 
@@ -340,9 +342,9 @@ describe('Scoped approval grants', () => {
     expect(sale.body.approved_by).toBe('Responsable Grant');
 
     const row: any = getDb()
-      .prepare('SELECT approver_role FROM approval_grants WHERE approver_id = ? ORDER BY created_at DESC LIMIT 1')
+      .prepare('SELECT approver_role, reason_code FROM approval_grants WHERE approver_id = ? ORDER BY created_at DESC LIMIT 1')
       .get(manager.id);
-    expect(row.approver_role).toBe('MANAGER');
+    expect(row).toMatchObject({ approver_role: 'MANAGER', reason_code: 'CUSTOMER_GESTURE' });
 
     const audit: any = getDb()
       .prepare("SELECT actor_name, actor_role, device_id, counter_name, register_session_id, severity, exception_type FROM audit_log WHERE action = 'SALE_APPROVED' ORDER BY rowid DESC LIMIT 1")
@@ -400,6 +402,13 @@ describe('Scoped approval grants', () => {
       .send({ secret: '2468', scope: 'MASTER_PASSWORD_CHANGE', entity_hash: 'entity-invalid' });
     expect(invalid.status).toBe(400);
     expect(invalid.body.code).toBe('INVALID_APPROVAL_SCOPE');
+
+    const invalidReason = await unauthenticatedRequest(app)
+      .post('/api/auth/approve')
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ secret: '2468', scope: 'PRICE_OVERRIDE', entity_hash: 'entity-bad-reason', reason_code: 'BECAUSE' });
+    expect(invalidReason.status).toBe(400);
+    expect(invalidReason.body.code).toBe('INVALID_APPROVAL_REASON');
   });
 
   it('allows a MANAGER session to price-override directly, but keeps cashier approval required', async () => {

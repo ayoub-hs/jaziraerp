@@ -59,6 +59,7 @@ promotions, loyalty, mobile field or pack work. See the
 | Percent discounts | `shared/discounts.ts` percent→TND (3 decimals, clamped); line and global DT/% editors; the stored truth remains TND | Approval reason codes; employee purchase |
 | Cash rounding | `cash_rounding_mode` default `NONE`; `NEAREST_50` cash-change rounding; sale/refund columns, Z expected-cash, sync freeze/mismatch audit, settings selector; no printed line | Owner sign-off before enabling on the live counter |
 | Exception log UI | Security tab shows severity/type/actor/device/counter, before/after/metadata, severity/search filters, pagination and CSV export | Date/action/actor filters; manager-only tab; retention/PII policy |
+| Approval UX | Checkout modal shows requester/counter/before-after and a reason code; the grant stores it and the audit records it | Refund approval reason; approval timeout countdown |
 | Sync health | Offline panel shows network state, last successful flush and review count; a failed flush keeps the previous timestamp | Per-item last error/age; pause/resume; observability export |
 | Error recovery | POS catalogue alert offers Réessayer (silent refresh, cart/session kept) | Support code on every error; offline retry banner |
 | Regression | 1,720 unit/API, 77 E2E, 20×300 invariants, build | 5k re-run: search debounce passes; 4× warm boot misses on this host (also misses at Phase 0 baseline); 20k not rerun |
@@ -116,8 +117,7 @@ promotions, loyalty, mobile field or pack work. See the
   catalogue search + POS online search, quantity×scan, pack/unit prompts,
   percent→TND discounts, exception log UI, sync-health panel and error retry are
   landed. Remaining Phase 1 work: paged/bootstrap for 50k, cash-rounding owner
-  sign-off, training/onboarding, approval reason codes and the target-hardware
-  performance gate. See
+  sign-off, training/onboarding and the target-hardware performance gate. See
   [`plans/pos-platform-handover-2026-12-08.md`](plans/pos-platform-handover-2026-12-08.md)
   and [`plans/capability-matrix-2026-12-09.md`](plans/capability-matrix-2026-12-09.md).
 

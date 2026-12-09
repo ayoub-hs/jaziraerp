@@ -12,6 +12,7 @@ import {
   isApprovalScope,
   type ApprovalScope
 } from '../services/approvalService.js';
+import { isApprovalReason, type ApprovalReason } from '../../shared/approvalReasons.js';
 import { capabilitiesForRole, isApproverRole, isSessionRole, type ApproverRole } from '../../shared/roles.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 
@@ -628,6 +629,7 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
   const secret = String(req.body?.secret || '').trim();
   const rawScope = String(req.body?.scope || '').trim().toUpperCase();
   const entityHash = String(req.body?.entity_hash || '').trim();
+  const rawReason = String(req.body?.reason_code || '').trim().toUpperCase();
 
   if (!secret) {
     res.status(400).json({ error: 'PIN responsable ou mot de passe maître requis.', code: 'SECRET_REQUIRED' });
@@ -635,6 +637,10 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
   }
   if (!isApprovalScope(rawScope)) {
     res.status(400).json({ error: 'Périmètre d’approbation invalide.', code: 'INVALID_APPROVAL_SCOPE' });
+    return;
+  }
+  if (rawReason && !isApprovalReason(rawReason)) {
+    res.status(400).json({ error: 'Motif d’approbation invalide.', code: 'INVALID_APPROVAL_REASON' });
     return;
   }
   if (!entityHash || entityHash.length > 200) {
@@ -720,7 +726,8 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
     cashierId: req.auth?.cashier_id ?? null,
     approverId: approver.id,
     approverName: approver.name,
-    approverRole: approver.role
+    approverRole: approver.role,
+    reasonCode: rawReason ? rawReason as ApprovalReason : null
   });
 
   writeAudit(db, { ...actorFromContext(req.auth), ...auditContextFromRequest(req, db) }, {
@@ -735,6 +742,7 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
       approver_id: approver.id,
       approver_name: approver.name,
       approver_role: approver.role,
+      reason_code: rawReason || null,
       expires_at: grant.expires_at
     }
   });
@@ -744,6 +752,7 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
     approver_id: approver.id,
     approver_name: grant.approver_name,
     approver_role: grant.approver_role,
+    reason_code: grant.reason_code,
     expires_at: grant.expires_at
   });
 });

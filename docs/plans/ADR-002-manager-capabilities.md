@@ -72,6 +72,10 @@ enforces.
 - Master password remains ADMIN-only and is checked after PINs.
 - Grants remain 120-second, single-use, cashier/entity-bound and consumed inside
   the business transaction.
+- A grant may carry a reason code (`PRICE_MATCH`, `CUSTOMER_GESTURE`, `DAMAGED`,
+  `LOYALTY`, `EMPLOYEE`, `OTHER`). The approval modal shows the requester,
+  counter, before/after amounts and the reason; the reason is stored on the
+  grant and in the audit metadata.
 - A manager may perform a capability it holds directly (e.g. price override)
   without a grant. A cashier still needs a grant for that action.
 - No admin bearer is minted, shared or cached for an approval.

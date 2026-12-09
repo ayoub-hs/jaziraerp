@@ -5,6 +5,11 @@ import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { paymentMethodLabel, type PaymentMethod } from '../../../shared/paymentMethods.js';
 import type { CashRoundingMode } from '../../../shared/cashRounding.js';
+import {
+  APPROVAL_REASONS,
+  APPROVAL_REASON_LABELS,
+  type ApprovalReason
+} from '../../../shared/approvalReasons.js';
 import { validateSplitTender } from './posCart.js';
 import type { PosCustomer, PosSession, PosTenderInput, PosTotals } from './posTypes.js';
 import { PosSaleError } from './posSale.js';
@@ -25,8 +30,14 @@ interface PosCheckoutModalProps {
   session: PosSession | null;
   enabledMethods: PaymentMethod[];
   cashRoundingMode?: CashRoundingMode;
+  approvalContext?: {
+    requester: string;
+    counter: string;
+    before: number;
+    after: number;
+  };
   onOpenSession: () => void;
-  onComplete: (tender: Partial<PosTenderInput>, approvalPassword?: string) => Promise<void>;
+  onComplete: (tender: Partial<PosTenderInput>, approvalPassword?: string, approvalReason?: ApprovalReason) => Promise<void>;
 }
 
 function today(): string {
@@ -53,6 +64,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
   session,
   enabledMethods,
   cashRoundingMode = 'NONE',
+  approvalContext,
   onOpenSession,
   onComplete
 }) => {
@@ -85,6 +97,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
   const [slow, setSlow] = useState(false);
   const [approvalRequired, setApprovalRequired] = useState(false);
   const [approvalPassword, setApprovalPassword] = useState('');
+  const [approvalReason, setApprovalReason] = useState<ApprovalReason>('CUSTOMER_GESTURE');
   const [approvalError, setApprovalError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -112,6 +125,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
     setSlow(false);
     setApprovalRequired(false);
     setApprovalPassword('');
+    setApprovalReason('CUSTOMER_GESTURE');
     setApprovalError(null);
   }, [isOpen, amountDue]);
 
@@ -230,7 +244,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
     setApprovalError(null);
     setBusy(true);
     try {
-      await onComplete(tender, approvalPassword.trim());
+      await onComplete(tender, approvalPassword.trim(), approvalReason);
     } catch (err: any) {
       setApprovalError(err?.message || 'Approbation refusée.');
     } finally {
@@ -506,6 +520,31 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
               <p className="text-xs text-on-surface-variant">
                 Une remise ou un prix modifié doit être approuvé. Saisissez le PIN d’un responsable ou d’un administrateur, ou le mot de passe maître.
               </p>
+              {approvalContext && (
+                <div className="grid grid-cols-2 gap-2 rounded-lg bg-surface-container-lowest/70 p-2 text-[11px]">
+                  <span className="text-on-surface-variant">Caissier</span>
+                  <span className="text-right font-bold">{approvalContext.requester}</span>
+                  <span className="text-on-surface-variant">Caisse</span>
+                  <span className="text-right font-bold">{approvalContext.counter}</span>
+                  <span className="text-on-surface-variant">Avant / après</span>
+                  <span className="text-right font-mono font-bold">
+                    {formatMoney(approvalContext.before)} → {formatMoney(approvalContext.after)}
+                  </span>
+                </div>
+              )}
+              <label className="block text-xs font-bold text-on-surface-variant">
+                Motif
+                <select
+                  aria-label="Motif d’approbation"
+                  value={approvalReason}
+                  onChange={event => setApprovalReason(event.target.value as ApprovalReason)}
+                  className="mt-1 w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 text-xs font-semibold"
+                >
+                  {APPROVAL_REASONS.map(reason => (
+                    <option key={reason} value={reason}>{APPROVAL_REASON_LABELS[reason]}</option>
+                  ))}
+                </select>
+              </label>
               <input
                 autoFocus
                 aria-label="PIN responsable ou administrateur"

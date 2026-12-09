@@ -1,4 +1,5 @@
 export type AdminRole = 'ADMIN' | 'MANAGER' | 'CASHIER';
+import type { ApprovalReason } from '../../shared/approvalReasons.js';
 
 export type ApprovalScope =
   | 'PRICE_OVERRIDE'
@@ -17,6 +18,7 @@ export interface ApprovalGrant {
   approver_id?: string;
   approver_name: string;
   approver_role: 'ADMIN' | 'MANAGER';
+  reason_code?: ApprovalReason | null;
   expires_at: string;
 }
 
@@ -263,6 +265,7 @@ export interface ApprovalContext {
   device_id?: string;
   counter_name?: string;
   register_session_id?: string;
+  reason_code?: ApprovalReason;
 }
 
 /**
@@ -289,7 +292,8 @@ export async function requestApprovalGrant(
         entity_hash: entityHash,
         device_id: deviceId,
         ...(context.counter_name ? { counter_name: context.counter_name } : {}),
-        ...(context.register_session_id ? { register_session_id: context.register_session_id } : {})
+        ...(context.register_session_id ? { register_session_id: context.register_session_id } : {}),
+        ...(context.reason_code ? { reason_code: context.reason_code } : {})
       })
     });
   } catch {
@@ -308,6 +312,7 @@ export async function requestApprovalGrant(
     approver_id: data.approver_id ? String(data.approver_id) : undefined,
     approver_name: String(data.approver_name || 'Responsable'),
     approver_role: data.approver_role,
+    reason_code: data.reason_code || null,
     expires_at: String(data.expires_at || '')
   };
 }

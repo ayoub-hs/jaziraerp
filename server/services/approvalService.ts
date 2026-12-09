@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import type { ApproverRole } from '../../shared/roles.js';
+import type { ApprovalReason } from '../../shared/approvalReasons.js';
 
 /**
  * Operational approval scopes. Every scope can be approved by an ADMIN or a
@@ -79,6 +80,7 @@ export interface ApprovalGrant {
   approver_name: string;
   approver_role: ApproverRole;
   entity_hash: string | null;
+  reason_code: ApprovalReason | null;
   expires_at: string;
   used_at: string | null;
   created_at: string;
@@ -92,6 +94,7 @@ export interface CreateApprovalGrantInput {
   approverId: string;
   approverName: string;
   approverRole: ApproverRole;
+  reasonCode?: ApprovalReason | null;
 }
 
 export interface ConsumeApprovalGrantInput {
@@ -116,6 +119,7 @@ export function createApprovalGrant(db: any, input: CreateApprovalGrantInput): {
   expires_at: string;
   approver_name: string;
   approver_role: string;
+  reason_code: ApprovalReason | null;
   approval_id: string;
 } {
   const token = crypto.randomBytes(32).toString('hex');
@@ -127,8 +131,8 @@ export function createApprovalGrant(db: any, input: CreateApprovalGrantInput): {
     INSERT INTO approval_grants (
       id, token_hash, scope, session_id, cashier_id,
       approver_id, approver_name, approver_role, entity_hash,
-      expires_at, used_at, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+      reason_code, expires_at, used_at, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
   `).run(
     id,
     hashToken(token),
@@ -139,6 +143,7 @@ export function createApprovalGrant(db: any, input: CreateApprovalGrantInput): {
     input.approverName,
     input.approverRole,
     input.entityHash,
+    input.reasonCode ?? null,
     expiresAt,
     now
   );
@@ -148,6 +153,7 @@ export function createApprovalGrant(db: any, input: CreateApprovalGrantInput): {
     expires_at: expiresAt,
     approver_name: input.approverName,
     approver_role: input.approverRole,
+    reason_code: input.reasonCode ?? null,
     approval_id: id
   };
 }

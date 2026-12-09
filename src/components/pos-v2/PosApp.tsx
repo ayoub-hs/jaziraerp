@@ -93,6 +93,7 @@ import type { PosBarcodeMatch } from './posCatalog.js';
 import { searchPosCatalogue } from './posCatalogueSearch.js';
 import { PosUomPrompt, type PosUomPromptState } from './PosUomPrompt.js';
 import { PosSaleError, mapCompletedSale, submitPosSale } from './posSale.js';
+import type { ApprovalReason } from '../../../shared/approvalReasons.js';
 import { getFavoriteProductIds, recordFavoriteProduct } from './posFavorites.js';
 import {
   baseUom,
@@ -287,6 +288,13 @@ export const PosApp: React.FC = () => {
   const totals = useMemo(
     () => calculateCartTotals(cart, saleDiscount, data.taxCatalog),
     [cart, saleDiscount, data.taxCatalog]
+  );
+  const approvalBeforeTotal = useMemo(
+    () => cart.reduce(
+      (sum, line) => sum + (Number(line.catalog_unit_price ?? line.unit_price) || 0) * line.quantity,
+      0
+    ),
+    [cart]
   );
   const totalsWithTimbre = useMemo(() => {
     const timbreAmount = computeSaleTimbre(totals.totalTTC, data.settings.saleTimbreMode, {
@@ -870,7 +878,11 @@ export const PosApp: React.FC = () => {
     }
   };
 
-  const completeSaleInner = async (tender: Partial<PosTenderInput>, approvalPassword?: string) => {
+  const completeSaleInner = async (
+    tender: Partial<PosTenderInput>,
+    approvalPassword?: string,
+    approvalReason?: ApprovalReason
+  ) => {
     if (!session || session.status !== 'OPEN') {
       throw new PosSaleError({ message: 'La caisse est fermée. Ouvrez une session avant d’encaisser.' });
     }
@@ -903,7 +915,8 @@ export const PosApp: React.FC = () => {
         {
           device_id: getDeviceId(),
           ...(data.session?.counter_name ? { counter_name: data.session.counter_name } : {}),
-          ...(data.session?.id ? { register_session_id: data.session.id } : {})
+          ...(data.session?.id ? { register_session_id: data.session.id } : {}),
+          ...(approvalReason ? { reason_code: approvalReason } : {})
         }
       );
     }
@@ -979,13 +992,30 @@ export const PosApp: React.FC = () => {
     setTimeout(() => focusSearch(), 80);
   };
 
-  const completeSale = async (tender: Partial<PosTenderInput>, approvalPassword?: string) => {
+  const completeSale = async (
+    tender: Partial<PosTenderInput>,
+    approvalPassword?: string,
+    approvalReason?: ApprovalReason
+  ) => {
     if (saleInFlight.current) return;
     saleInFlight.current = true;
     try {
-      await completeSaleInner(tender, approvalPassword);
+      await completeSaleInner(tender, approvalPassword, approvalReason);
     } finally {
       saleInFlight.current = false;
+    }
+  };
+
+  const runCheckout = async (
+    tender: Partial<PosTenderInput>,
+    approvalPassword?: string,
+    approvalReason?: ApprovalReason
+  ) => {
+    setCheckoutBusy(true);
+    try {
+      await completeSale(tender, approvalPassword, approvalReason);
+    } finally {
+      setCheckoutBusy(false);
     }
   };
 
@@ -1049,15 +1079,6 @@ export const PosApp: React.FC = () => {
       } else {
         flashError(err.message || 'Échec de l’encaissement rapide.');
       }
-    } finally {
-      setCheckoutBusy(false);
-    }
-  };
-
-  const runCheckout = async (tender: Partial<PosTenderInput>, approvalPassword?: string) => {
-    setCheckoutBusy(true);
-    try {
-      await completeSale(tender, approvalPassword);
     } finally {
       setCheckoutBusy(false);
     }
@@ -1534,6 +1555,12 @@ export const PosApp: React.FC = () => {
           instrumentsEnabled || !['CHECK', 'TRAITE', 'TRANSFER'].includes(method)
         )}
         cashRoundingMode={data.settings.cashRoundingMode}
+        approvalContext={{
+          requester: cashier?.name || 'Caissier',
+          counter: session?.counter_name || 'Caisse',
+          before: approvalBeforeTotal,
+          after: totalsWithTimbre.amountToCollect ?? totalsWithTimbre.totalDue ?? totalsWithTimbre.totalTTC
+        }}
         onOpenSession={() => { setCheckoutOpen(false); setRegisterOpen(true); }}
         onComplete={runCheckout}
       />
