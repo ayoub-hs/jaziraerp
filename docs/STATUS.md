@@ -22,7 +22,7 @@ Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 | `npm run build` | exit 0; TypeScript + Vite; 66 SW URLs precached |
 | `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (72.1 s) |
 | `npm run ops:restore-drill` | **pass** (backup, restore, marker/SKU/supplier, integrity) |
-| `npm run test:e2e` | affected spec `08` **10 passed / 10**; full E2E not rerun after Phase 0 |
+| `npm run test:e2e` | **77 passed / 77** across 22 specs (desktop, tablet, 384/790 mobile) |
 | `npm run test:5k:measure` | last recorded cold **628 / 1,191 ms**, warm **473 / 868 ms** (desktop / 4× CPU), search 53 ms, DOM 100; not rerun after Phase 0 |
 
 > **2026-12-09 Phase 0:** the five handover failures were re-run and triaged.
