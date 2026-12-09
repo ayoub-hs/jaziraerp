@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-09 |
 | Branch | `inventory-v2` |
-| Code HEAD | `b29551f` (Phase 1 work + cash rounding); docs follow |
+| Code HEAD | `29acc90` (Phase 1 work + approval context); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -14,13 +14,13 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (last full run at `b29551f`)
+## Verification (last full run at `29acc90`)
 
 | Check | Result |
 |---|---|
 | `npx vitest run` | **1,720 passed / 1,720; 270 files** — exit 0, no failures |
 | `npm run build` | exit 0; TypeScript + Vite; 66 SW URLs precached |
-| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (83.7 s) |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (87.4 s) |
 | `npm run ops:restore-drill` | **pass** at Phase 0; no schema change in Phase 1 |
 | `npm run test:e2e` | **77 passed / 77** across 22 specs (desktop, tablet, 384/790 mobile) |
 | `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
