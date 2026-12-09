@@ -1,6 +1,8 @@
 # POS platform handover — Manager, profiles, vertical packs, and UX-first scale-up
 
-**Status:** Draft implementation handover. No production feature work started.
+**Status:** Draft implementation handover. Phase 0 (tickets 1–12) is
+implemented as of 2026-12-09; see [`../STATUS.md`](../STATUS.md) for current
+facts. This document remains the programme plan, not the status page.
 **Date:** 2026-12-08
 **Branch at handover:** `inventory-v2`
 **HEAD at handover:** `4b01679 feat(pos): focus the keypad on quantity` (verify before starting)
