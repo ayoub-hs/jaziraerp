@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, HandCoins, Menu, PauseCircle, Store, Tag, User } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
+import { percentToTnd } from '../../../shared/discounts.js';
+import { lineGross } from './posCart.js';
 import type { PosTheme } from '../../services/posTheme.js';
 import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../../../shared/stockOrigin.js';
 import { customerTierLabel, type PosCustomer, type PosTotals, type SkuCartLine } from './posTypes.js';
@@ -102,6 +104,8 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
   const setKeypadMode = onKeypadModeChange ?? setLocalKeypadMode;
   const [discountEditing, setDiscountEditing] = useState(false);
   const [discountDraft, setDiscountDraft] = useState(saleDiscountInput);
+  const [globalDiscountPercent, setGlobalDiscountPercent] = useState(false);
+  const [lineDiscountPercent, setLineDiscountPercent] = useState(false);
   const activeLine = useMemo(
     () => cart.find(line => line.line_id === activeLineId) ?? cart[0] ?? null,
     [cart, activeLineId]
@@ -141,7 +145,9 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
     ? 'Quantité'
     : keypadMode === 'AMOUNT'
       ? 'Prix unitaire'
-      : 'Remise ligne';
+      : lineDiscountPercent
+        ? 'Remise ligne (%)'
+        : 'Remise ligne';
   const keypadModes = [
     ['QUANTITY', 'Quantité'],
     ['AMOUNT', 'Prix'],
@@ -205,7 +211,16 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
   }, [saleDiscountInput, discountEditing]);
 
   const applyDiscount = () => {
-    onSaleDiscountChange(discountDraft);
+    const parsed = Number(discountDraft);
+    if (globalDiscountPercent && Number.isFinite(parsed)) {
+      const base = cart.reduce(
+        (sum, line) => sum + Math.max(0, lineGross(line) - Number(line.discount_amount || 0)),
+        0
+      );
+      onSaleDiscountChange(percentToTnd(base, parsed).toFixed(3));
+    } else {
+      onSaleDiscountChange(discountDraft);
+    }
     setDiscountEditing(false);
   };
 
@@ -229,7 +244,8 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
     } else if (keypadMode === 'AMOUNT') {
       onUpdatePrice(activeLine.line_id, value);
     } else {
-      onUpdateDiscount(activeLine.line_id, value);
+      const discount = lineDiscountPercent ? percentToTnd(lineGross(activeLine), value) : value;
+      onUpdateDiscount(activeLine.line_id, discount);
     }
     setKeypadBuffer('');
   };
@@ -445,9 +461,27 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
         </button>
         {discountEditing && (
           <div className="absolute bottom-full left-0 right-0 z-30 mb-2 flex items-center gap-2 rounded-xl border border-surface-container-highest/70 bg-surface-container-low p-2 shadow-xl">
+            <div role="group" aria-label="Mode de remise globale" className="flex shrink-0 items-center rounded-lg bg-surface-container p-0.5">
+              <button
+                type="button"
+                aria-pressed={!globalDiscountPercent}
+                onClick={() => setGlobalDiscountPercent(false)}
+                className={`min-h-[40px] rounded-md px-2 text-[11px] font-bold ${!globalDiscountPercent ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant'}`}
+              >
+                DT
+              </button>
+              <button
+                type="button"
+                aria-pressed={globalDiscountPercent}
+                onClick={() => setGlobalDiscountPercent(true)}
+                className={`min-h-[40px] rounded-md px-2 text-[11px] font-bold ${globalDiscountPercent ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant'}`}
+              >
+                %
+              </button>
+            </div>
             <input
               aria-label="Remise globale"
-              placeholder="Remise (DT)"
+              placeholder={globalDiscountPercent ? 'Remise (%)' : 'Remise (DT)'}
               value={discountDraft}
               onChange={event => setDiscountDraft(event.target.value)}
               inputMode="decimal"
@@ -520,9 +554,29 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
             {readoutLabel}
           </span>
           <span className="font-mono text-lg font-bold text-primary tabular-nums">
-            {displayValue}{keypadMode !== 'QUANTITY' ? ' DT' : ''}
+            {displayValue}{keypadMode === 'DISCOUNT' && lineDiscountPercent ? ' %' : keypadMode !== 'QUANTITY' ? ' DT' : ''}
           </span>
         </div>
+        {keypadMode === 'DISCOUNT' && (
+          <div role="group" aria-label="Mode de remise ligne" className="flex items-center gap-1 rounded-lg bg-surface-container p-1">
+            <button
+              type="button"
+              aria-pressed={!lineDiscountPercent}
+              onClick={() => setLineDiscountPercent(false)}
+              className={`h-8 flex-1 rounded-md text-[11px] font-bold ${!lineDiscountPercent ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant'}`}
+            >
+              Remise en DT
+            </button>
+            <button
+              type="button"
+              aria-pressed={lineDiscountPercent}
+              onClick={() => setLineDiscountPercent(true)}
+              className={`h-8 flex-1 rounded-md text-[11px] font-bold ${lineDiscountPercent ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant'}`}
+            >
+              Remise en %
+            </button>
+          </div>
+        )}
         {documentType !== 'FACTURE' && keypadMode === 'QUANTITY' && activeLine && (
           <div className="grid grid-cols-3 gap-1 [@media(max-height:820px)]:hidden">
             {[1, 6, 12].map(value => (

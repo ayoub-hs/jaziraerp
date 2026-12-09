@@ -161,6 +161,18 @@ describe('PosCenterDock', () => {
     expect(onUpdateDiscount).toHaveBeenCalledWith('line-1', 1);
   });
 
+  it('converts a line discount percent to TND before applying it', () => {
+    const { onUpdateDiscount } = renderDock();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Mode du pavé numérique' })).getByRole('button', { name: 'Remise' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remise en %' }));
+    fireEvent.click(screen.getByRole('button', { name: /^1$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^0$/ }));
+    expect(screen.getByText(/Remise ligne \(%\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Valider la remise' }));
+    // 2 × 2.200 DT = 4.400 DT; 10% = 0.440 DT.
+    expect(onUpdateDiscount).toHaveBeenCalledWith('line-1', 0.44);
+  });
+
   it('shows the active line and validates a unit price from the permanent editor', () => {
     const { onUpdatePrice } = renderDock('lumina', {
       cart: [editableLine]
@@ -181,6 +193,16 @@ describe('PosCenterDock', () => {
     fireEvent.change(screen.getByLabelText('Remise globale'), { target: { value: '0.2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Valider' }));
     expect(onSaleDiscountChange).toHaveBeenCalledWith('0.2');
+  });
+
+  it('converts a global discount percent to TND before committing it', () => {
+    const { onSaleDiscountChange } = renderDock();
+    fireEvent.click(screen.getByTestId('pos-global-discount'));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Mode de remise globale' })).getByRole('button', { name: '%' }));
+    fireEvent.change(screen.getByLabelText('Remise globale'), { target: { value: '10' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Valider' }));
+    // One line: 2 × 2.200 DT = 4.400 DT; 10% = 0.440 DT.
+    expect(onSaleDiscountChange).toHaveBeenCalledWith('0.440');
   });
 
   it('shows the B2B customer and the facture timbre/stock summary', () => {
