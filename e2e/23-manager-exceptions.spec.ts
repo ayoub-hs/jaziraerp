@@ -25,7 +25,7 @@ test.describe('MANAGER exception access', () => {
     }, { token: managerToken, session: meBody.session });
 
     await page.goto('/backoffice/exceptions');
-    await expect(page.getByText('Journal des exceptions')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'Journal des exceptions' })).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId('security-exceptions')).toBeVisible();
 
     await page.goto('/backoffice/security');
