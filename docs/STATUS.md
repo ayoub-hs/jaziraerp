@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-09 |
 | Branch | `inventory-v2` |
-| Code HEAD | `2478e51` (Phase 1 work + scan feedback); docs follow |
+| Code HEAD | `6c36495` (Phase 1 work + manager exception tab); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -14,13 +14,13 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (last full run at `2478e51`)
+## Verification (last full run at `6c36495`)
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **1,720 passed / 1,720; 270 files** — exit 0, no failures |
-| `npm run build` | exit 0; TypeScript + Vite; 66 SW URLs precached |
-| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (72.8 s) |
+| `npx vitest run` | **1,721 passed / 1,721; 271 files** — exit 0, no failures |
+| `npm run build` | exit 0; TypeScript + Vite; 67 SW URLs precached |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (80.9 s) |
 | `npm run ops:restore-drill` | **pass** at Phase 0; no schema change in Phase 1 |
 | `npm run test:e2e` | **77 passed / 77** across 22 specs (desktop, tablet, 384/790 mobile) |
 | `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
@@ -59,11 +59,11 @@ promotions, loyalty, mobile field or pack work. See the
 | Pack/unit prompt | A scan that resolves to a different UoM for a SKU already in the cart opens an explicit conditionnement dialog: add a separate line or cancel; never silently mixes | Remember the choice per product; offer a unit/pack conversion preview |
 | Percent discounts | `shared/discounts.ts` percent→TND (3 decimals, clamped); line and global DT/% editors; the stored truth remains TND | Employee purchase; promotion stacking |
 | Cash rounding | `cash_rounding_mode` default `NONE`; `NEAREST_50` cash-change rounding; sale/refund columns, Z expected-cash, sync freeze/mismatch audit, settings selector; no printed line | Owner sign-off before enabling on the live counter |
-| Exception log UI | Security tab shows severity/type/actor/device/counter, before/after/metadata, severity/search filters, pagination and CSV export | Date/action/actor filters; manager-only tab; retention/PII policy |
+| Exception log UI | Shared read-only panel in Security and a dedicated `EXCEPTIONS` tab for ADMIN/MANAGER (session + `view_reports`); severity/type/actor/device/counter, before/after/metadata, severity/search filters, pagination and CSV export | Date/action/actor filters; retention/PII policy; dashboard counters |
 | Approval UX | Checkout modal shows requester/counter/before-after and a reason code; the grant stores it and the audit records it | Refund approval reason; approval timeout countdown |
 | Sync health | Offline panel shows network state, last successful flush and review count; a failed flush keeps the previous timestamp | Per-item last error/age; pause/resume; observability export |
 | Error recovery | POS catalogue alert offers Réessayer (silent refresh, cart/session kept) | Support code on every error; offline retry banner |
-| Regression | 1,720 unit/API, 77 E2E, 20×300 invariants, build | 5k re-run: search debounce passes; 4× warm boot misses on this host (also misses at Phase 0 baseline); 20k not rerun |
+| Regression | 1,721 unit/API, 77 E2E, 20×300 invariants, build | 5k re-run: search debounce passes; 4× warm boot misses on this host (also misses at Phase 0 baseline); 20k not rerun |
 
 ## Gates
 
