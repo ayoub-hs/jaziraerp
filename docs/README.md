@@ -27,6 +27,14 @@
 | [`plans/phase-b-tax-compliance.md`](plans/phase-b-tax-compliance.md) | Phase B tax/documents plan |
 | [`plans/decisions.md`](plans/decisions.md) | Approved decision log |
 | [`plans/pos-platform-handover-2026-12-08.md`](plans/pos-platform-handover-2026-12-08.md) | POS platform handover: MANAGER, profiles, vertical packs, UX charter, phases, regression gates |
+| [`plans/capability-matrix-2026-12-09.md`](plans/capability-matrix-2026-12-09.md) | Phase 0 capability matrix: EXISTS/PARTIAL/MISSING, owner, phase, risk |
+| [`plans/duplicate-audit-2026-12-09.md`](plans/duplicate-audit-2026-12-09.md) | Phase 0 duplicate/legacy systems audit and single-owner decisions |
+| [`plans/ADR-002-manager-capabilities.md`](plans/ADR-002-manager-capabilities.md) | MANAGER role, capability matrix, session/approval rules |
+| [`plans/ADR-003-stock-locations-serials-lots.md`](plans/ADR-003-stock-locations-serials-lots.md) | Locations/VAN/POP_UP/MARKET, serials, lots/FEFO, reservations/ATP |
+| [`plans/ADR-004-order-document-model.md`](plans/ADR-004-order-document-model.md) | Extending `client_orders` for quotes/deposits/orders/layaway/BOPIS |
+| [`plans/ADR-005-discount-approval.md`](plans/ADR-005-discount-approval.md) | Percent→TND discounts, bases/rounding, employee purchase, promotions |
+| [`design/ux-inventory-2026-12-09.md`](design/ux-inventory-2026-12-09.md) | Screen/state inventory, approval/exception/pack wireframes, UX acceptance and test plan |
+| [`testing/baseline-2026-12-09.md`](testing/baseline-2026-12-09.md) | Phase 0 test/build baseline and known-failure triage |
 
 ## 2. Historical — do not treat as current
 

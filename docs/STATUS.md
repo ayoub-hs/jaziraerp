@@ -2,9 +2,9 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-08 |
+| Last updated | 2026-12-09 |
 | Branch | `inventory-v2` |
-| Code HEAD | `4b01679` |
+| Code HEAD | `a592a7b` (Phase 0 code/tests); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -14,24 +14,40 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (last full run at `a4bf811`)
+## Verification (last full run at `a592a7b`)
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **1,666 passed / 5 failed / 1,671** at `a4bf811`; failures in `tests/seed.test.ts` (2), `server/routes/readiness.test.ts` (2), `SecurityTab.test.tsx` (1) |
-| `npm run test:e2e` | **45 passed** in the latest affected batch; **17 passed** after `4b01679`; full E2E not rerun after the latest commits |
-| `npm run test:invariants` | last recorded **20 seeds × 300 steps**, 0 failures; not rerun after the latest commits |
-| `npm run build` | exit 0 at `4b01679`; live serves `index-DCpDh7QF.js` |
-| `npm run test:5k:measure` | last recorded cold **628 / 1,191 ms**, warm **473 / 868 ms** (desktop / 4× CPU), search 53 ms, DOM 100; not rerun after the latest commits |
+| `npx vitest run` | **1,688 passed / 1,688; 263 files** — exit 0, no failures |
+| `npm run build` | exit 0; TypeScript + Vite; 66 SW URLs precached |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (72.1 s) |
+| `npm run ops:restore-drill` | **pass** (backup, restore, marker/SKU/supplier, integrity) |
+| `npm run test:e2e` | affected spec `08` **10 passed / 10**; full E2E not rerun after Phase 0 |
+| `npm run test:5k:measure` | last recorded cold **628 / 1,191 ms**, warm **473 / 868 ms** (desktop / 4× CPU), search 53 ms, DOM 100; not rerun after Phase 0 |
 
-> **2026-12-08 handover:** the five failures above are known and predate the
-> platform program. Re-run the full suite before Phase 1; do not call a gate
-> green until they are triaged. The detailed baseline and next steps are in
-> [`plans/pos-platform-handover-2026-12-08.md`](plans/pos-platform-handover-2026-12-08.md).
+> **2026-12-09 Phase 0:** the five handover failures were re-run and triaged.
+> Two real fixture bugs were fixed (seed product count 53→54; SecurityTab
+> session expiry date). `readiness` and the opening-wallet customer case passed
+> in the clean full run. No test is skipped or weakened. See
+> [`testing/baseline-2026-12-09.md`](testing/baseline-2026-12-09.md).
 
 The full test run used throwaway `/tmp` databases; the live `data/erp.sqlite`
-was not opened during verification and was reset to a fresh v2 database afterwards
-(see Product model).
+was not opened during verification.
+
+## Phase 0 — shipped 2026-12-09
+
+| Area | Landed | Not yet |
+|---|---|---|
+| Roles | `ADMIN`, `MANAGER`, `CASHIER`, shared capability matrix, tested SQLite CHECK rebuild, manager session TTL/idle, device tokens stay CASHIER-only | Manager back-office tabs; most operational routes still `requireAdmin` |
+| Approvals | MANAGER PIN for 10 operational scopes; single-use/entity-bound grants; manager direct price-override/refund capability; master stays ADMIN | Consumers for void/no-sale/credit/stock-adjust/employee/price-floor; biometric |
+| Audit | `device_id`, `counter_name`, `register_session_id`, `severity`, `exception_type`; hash chain; `GET /api/security/exceptions` for ADMIN/MANAGER | Exception UI/export, retention/PII policy, DB append-only trigger |
+| Profile | `shared/posProfile.ts`: profile/modes + 14 default-off flags with owner/phase/dependencies/conflicts; `/api/capabilities` returns the resolved profile; settings validation | Settings UI, progressive-disclosure wiring, pack manifest/installer |
+| Safety | `/api/catalog-v2/sales` no longer trusts `actor_role` from the payload | v2 sale engine still needs register/tender/idempotency parity with `createSale` |
+| Docs | capability matrix, duplicate audit, ADR-002…005, UX inventory, baseline record | Owner/accountant sign-off for the ADRs |
+
+Phase 0 deliberately did **not** start variant/serial/lot, orders/quotes,
+promotions, loyalty, mobile field or pack work. See the
+[capability matrix](plans/capability-matrix-2026-12-09.md).
 
 ## Gates
 
@@ -79,10 +95,13 @@ was not opened during verification and was reset to a fresh v2 database afterwar
 - The capability and pilot decisions are recorded in
   [`ADR-001-capabilities-and-pilot.md`](plans/ADR-001-capabilities-and-pilot.md).
   Arabic/RTL is deferred for the pilot; the bookshop is the pilot trade.
-- The next POS platform program (MANAGER role, profiles/vertical packs,
-  variant/serial/lot inventory, orders/B2B/mobile, UX gates) is planned in
-  [`plans/pos-platform-handover-2026-12-08.md`](plans/pos-platform-handover-2026-12-08.md);
-  it is **not implemented** and must start with Phase 0 (capability audit + ADRs).
+- The POS platform program is active. **Phase 0 is implemented** (MANAGER role,
+  capabilities, manager approvals, audit/exception context, profile/flag
+  registry, capability matrix + ADRs). Phase 1 (server search, quantity×scan,
+  percent discounts, approval/exception UI, sync health) is next and still
+  gated on the owner/accountant review of the ADRs and a full E2E run. See
+  [`plans/pos-platform-handover-2026-12-08.md`](plans/pos-platform-handover-2026-12-08.md)
+  and [`plans/capability-matrix-2026-12-09.md`](plans/capability-matrix-2026-12-09.md).
 
 ## Canonical documents
 
@@ -99,3 +118,11 @@ was not opened during verification and was reset to a fresh v2 database afterwar
 | CSV article import | [`docs/operations/csv-article-import.md`](operations/csv-article-import.md) |
 | Capability & pilot decisions | [`docs/plans/ADR-001-capabilities-and-pilot.md`](plans/ADR-001-capabilities-and-pilot.md) |
 | POS platform handover | [`docs/plans/pos-platform-handover-2026-12-08.md`](plans/pos-platform-handover-2026-12-08.md) |
+| Phase 0 capability matrix | [`docs/plans/capability-matrix-2026-12-09.md`](plans/capability-matrix-2026-12-09.md) |
+| Phase 0 duplicate audit | [`docs/plans/duplicate-audit-2026-12-09.md`](plans/duplicate-audit-2026-12-09.md) |
+| Manager role ADR | [`docs/plans/ADR-002-manager-capabilities.md`](plans/ADR-002-manager-capabilities.md) |
+| Stock/serials/lots ADR | [`docs/plans/ADR-003-stock-locations-serials-lots.md`](plans/ADR-003-stock-locations-serials-lots.md) |
+| Order model ADR | [`docs/plans/ADR-004-order-document-model.md`](plans/ADR-004-order-document-model.md) |
+| Discount/employee ADR | [`docs/plans/ADR-005-discount-approval.md`](plans/ADR-005-discount-approval.md) |
+| UX inventory | [`docs/design/ux-inventory-2026-12-09.md`](design/ux-inventory-2026-12-09.md) |
+| Phase 0 baseline | [`docs/testing/baseline-2026-12-09.md`](testing/baseline-2026-12-09.md) |
