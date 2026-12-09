@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { app, getDb, request, resetTestDb, unauthenticatedRequest } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
+import { recordStockMove } from '../services/stockLedgerService.js';
+
+async function cashierToken(): Promise<string> {
+  const setup = await unauthenticatedRequest(app)
+    .post('/api/auth/setup')
+    .send({ pin: '9999', password: 'masterPass123' });
+  expect(setup.status).toBe(200);
+  const created = await request(app)
+    .post('/api/cashiers')
+    .send({ name: 'Caissier Location', pin: '4321', role: 'CASHIER' });
+  expect(created.status).toBe(201);
+  const login = await unauthenticatedRequest(app)
+    .post('/api/auth/session')
+    .send({ pin: '4321', cashier_id: created.body.id });
+  expect(login.status).toBe(200);
+  return login.body.token as string;
+}
+
+describe('stock locations API', () => {
+  beforeEach(() => {
+    resetTestDb();
+  });
+
+  it('creates VAN, POP_UP and MARKET locations with an ADMIN session', async () => {
+    for (const type of ['VAN', 'POP_UP', 'MARKET']) {
+      const res = await request(app)
+        .post('/api/inventory/locations')
+        .send({ name: `Emplacement ${type}`, type });
+      expect(res.status, type).toBe(201);
+      expect(res.body).toMatchObject({ name: `Emplacement ${type}`, type, active: 1 });
+    }
+
+    const list = await request(app).get('/api/inventory/locations?active=all');
+    expect(list.status).toBe(200);
+    expect(list.body.filter((row: any) => row.type === 'VAN')).toHaveLength(1);
+  });
+
+  it('rejects an invalid type, a missing name and a parent cycle', async () => {
+    const invalid = await request(app)
+      .post('/api/inventory/locations')
+      .send({ name: 'Inconnu', type: 'MOON' });
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.code).toBe('INVALID_LOCATION_TYPE');
+
+    const missing = await request(app)
+      .post('/api/inventory/locations')
+      .send({ name: ' ', type: 'STORE' });
+    expect(missing.status).toBe(400);
+
+    const parent = await request(app)
+      .post('/api/inventory/locations')
+      .send({ name: 'Parent', type: 'WAREHOUSE' });
+    expect(parent.status).toBe(201);
+    const child = await request(app)
+      .post('/api/inventory/locations')
+      .send({ name: 'Enfant', type: 'SHELF', parent_id: parent.body.id });
+    expect(child.status).toBe(201);
+
+    const cycle = await request(app)
+      .put(`/api/inventory/locations/${parent.body.id}`)
+      .send({ parent_id: child.body.id });
+    expect(cycle.status).toBe(409);
+    expect(cycle.body.code).toBe('LOCATION_CYCLE');
+  });
+
+  it('soft-deactivates a referenced location and deletes an unused one', async () => {
+    seedSku(getDb(), {
+      skuId: 'sku-location',
+      productName: 'Article emplacement',
+      retailPrice: 2,
+      stockQty: 1,
+      stockCost: 1
+    });
+    const created = await request(app)
+      .post('/api/inventory/locations')
+      .send({ name: 'Camion', type: 'VAN' });
+    expect(created.status).toBe(201);
+    recordStockMove(getDb(), {
+      skuId: 'sku-location',
+      locationId: created.body.id,
+      qtyBase: 2,
+      unitCost: 1,
+      moveType: 'OPENING'
+    });
+
+    const removed = await request(app).delete(`/api/inventory/locations/${created.body.id}`);
+    expect(removed.status).toBe(200);
+    expect(removed.body.deactivated).toBe(true);
+    expect(removed.body.location.active).toBe(0);
+
+    const unused = await request(app)
+      .post('/api/inventory/locations')
+      .send({ name: 'Bureau', type: 'STORE' });
+    const deleted = await request(app).delete(`/api/inventory/locations/${unused.body.id}`);
+    expect(deleted.status).toBe(200);
+    expect(deleted.body.deleted).toBe(true);
+  });
+
+  it('keeps loc-main and admin writes protected', async () => {
+    const protectedRes = await request(app).delete('/api/inventory/locations/loc-main');
+    expect(protectedRes.status).toBe(409);
+    expect(protectedRes.body.code).toBe('LOCATION_DEFAULT');
+
+    const token = await cashierToken();
+    const cashierWrite = await unauthenticatedRequest(app)
+      .post('/api/inventory/locations')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ name: 'Interdit', type: 'STORE' });
+    expect(cashierWrite.status).toBe(403);
+  });
+});

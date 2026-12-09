@@ -101,3 +101,49 @@ export function migrateRoleConstraints(db: DatabaseType, schemaSql: string): {
   }
   return { migrated };
 }
+
+/**
+ * Widens `stock_locations.type` with VAN, POP_UP and MARKET. SQLite needs a
+ * table rebuild; ids are preserved so stock_moves/stock_levels foreign keys and
+ * the seeded `loc-main` remain valid.
+ */
+export function migrateStockLocationTypes(db: DatabaseType, schemaSql: string): boolean {
+  const currentSql = tableSql(db, 'stock_locations');
+  if (!currentSql || /VAN/i.test(currentSql)) return false;
+
+  const definition = canonicalDefinition(schemaSql, 'stock_locations');
+  if (!definition || !/VAN/i.test(definition)) {
+    throw new Error('[db] schema.sql does not declare the VAN location type');
+  }
+
+  const nextTable = 'stock_locations_type_migration';
+  db.pragma('foreign_keys = OFF');
+  try {
+    const migrate = db.transaction(() => {
+      db.exec(definition.replace(
+        'CREATE TABLE IF NOT EXISTS stock_locations (',
+        `CREATE TABLE ${nextTable} (`
+      ));
+      const columns = sharedColumns(db, 'stock_locations', nextTable);
+      if (columns.length === 0) {
+        throw new Error('[db] no shared columns while migrating stock_locations');
+      }
+      const list = columns.map(column => `"${column}"`).join(', ');
+      db.exec(`INSERT INTO ${nextTable} (${list}) SELECT ${list} FROM stock_locations`);
+      db.exec('DROP TABLE stock_locations');
+      db.exec(`ALTER TABLE ${nextTable} RENAME TO stock_locations`);
+
+      const violations = db.prepare('PRAGMA foreign_key_check').all();
+      if (violations.length > 0) {
+        throw new Error(
+          `[db] foreign key check failed after the stock_locations migration: ${JSON.stringify(violations)}`
+        );
+      }
+    });
+    migrate();
+    return true;
+  } finally {
+    db.pragma('foreign_keys = ON');
+  }
+}
+

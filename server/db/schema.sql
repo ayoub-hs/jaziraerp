@@ -1337,7 +1337,7 @@ CREATE INDEX IF NOT EXISTS idx_sku_price_history_sku ON sku_price_history(sku_id
 CREATE TABLE IF NOT EXISTS stock_locations (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    type TEXT NOT NULL DEFAULT 'STORE' CHECK (type IN ('STORE', 'WAREHOUSE', 'SHELF', 'PRODUCTION')),
+    type TEXT NOT NULL DEFAULT 'STORE' CHECK (type IN ('STORE', 'WAREHOUSE', 'SHELF', 'PRODUCTION', 'VAN', 'POP_UP', 'MARKET')),
     parent_id TEXT REFERENCES stock_locations(id) ON DELETE SET NULL,
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
     created_at TEXT NOT NULL

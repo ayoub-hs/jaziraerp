@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { verifyPinHash } from '../services/cashierPin.js';
-import { migrateRoleConstraints } from './migrations.js';
+import { migrateRoleConstraints, migrateStockLocationTypes } from './migrations.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -162,6 +162,7 @@ export function getDb(customPath?: string): DatabaseType {
   // from schema.sql; older databases are rebuilt once, before any session or
   // cashier write can reach the new role.
   migrateRoleConstraints(db, schemaSql);
+  migrateStockLocationTypes(db, schemaSql);
 
   // Fiscal origin rollout (stock facturé / stock libre). Pre-existing stock is
   // document-backed by definition (the historical flow required a supplier

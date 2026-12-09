@@ -10,6 +10,161 @@ import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const inventoryRouter = Router();
 
+const LOCATION_TYPES = ['STORE', 'WAREHOUSE', 'SHELF', 'PRODUCTION', 'VAN', 'POP_UP', 'MARKET'] as const;
+type LocationType = (typeof LOCATION_TYPES)[number];
+
+function validLocationType(value: unknown): value is LocationType {
+  return LOCATION_TYPES.includes(String(value || '').toUpperCase() as LocationType);
+}
+
+function locationParentIsCyclic(db: any, id: string, parentId: string | null): boolean {
+  if (!parentId) return false;
+  if (parentId === id) return true;
+  let current = parentId;
+  const seen = new Set<string>();
+  while (current) {
+    if (current === id) return true;
+    if (seen.has(current)) return true;
+    seen.add(current);
+    const row: any = db.prepare('SELECT parent_id FROM stock_locations WHERE id = ?').get(current);
+    current = row?.parent_id || '';
+  }
+  return false;
+}
+
+inventoryRouter.get('/locations', (req: Request, res: Response) => {
+  const db = getDb();
+  const activeOnly = String(req.query.active || '') !== 'all';
+  const rows = db.prepare(`
+    SELECT id, name, type, parent_id, active, created_at
+    FROM stock_locations
+    ${activeOnly ? 'WHERE active = 1' : ''}
+    ORDER BY active DESC, name ASC
+  `).all();
+  res.json(rows);
+});
+
+inventoryRouter.post('/locations', (req: Request, res: Response) => {
+  const db = getDb();
+  const name = String(req.body?.name || '').trim();
+  const type = String(req.body?.type || 'STORE').trim().toUpperCase();
+  const parentId = req.body?.parent_id ? String(req.body.parent_id) : null;
+  if (!name) {
+    res.status(400).json({ error: 'Le nom de l’emplacement est obligatoire.' });
+    return;
+  }
+  if (!validLocationType(type)) {
+    res.status(400).json({ error: `Type d’emplacement invalide: ${type}.`, code: 'INVALID_LOCATION_TYPE' });
+    return;
+  }
+  if (parentId && !db.prepare('SELECT id FROM stock_locations WHERE id = ?').get(parentId)) {
+    res.status(404).json({ error: 'Emplacement parent introuvable.' });
+    return;
+  }
+  const id = `loc-${crypto.randomUUID()}`;
+  const now = new Date().toISOString();
+  db.prepare(`
+    INSERT INTO stock_locations (id, name, type, parent_id, active, created_at)
+    VALUES (?, ?, ?, ?, 1, ?)
+  `).run(id, name, type, parentId, now);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'STOCK_LOCATION_CREATED',
+    entity_type: 'STOCK_LOCATION',
+    entity_id: id,
+    after: { name, type, parent_id: parentId, active: 1 }
+  });
+  res.status(201).json(db.prepare('SELECT * FROM stock_locations WHERE id = ?').get(id));
+});
+
+inventoryRouter.put('/locations/:id', (req: Request, res: Response) => {
+  const db = getDb();
+  const existing: any = db.prepare('SELECT * FROM stock_locations WHERE id = ?').get(req.params.id);
+  if (!existing) {
+    res.status(404).json({ error: 'Emplacement introuvable.' });
+    return;
+  }
+  const name = req.body?.name === undefined ? existing.name : String(req.body.name).trim();
+  const type = req.body?.type === undefined ? existing.type : String(req.body.type).trim().toUpperCase();
+  const parentId = req.body?.parent_id === undefined
+    ? existing.parent_id
+    : (req.body.parent_id ? String(req.body.parent_id) : null);
+  const active = req.body?.active === undefined ? existing.active : (req.body.active ? 1 : 0);
+  if (!name) {
+    res.status(400).json({ error: 'Le nom de l’emplacement est obligatoire.' });
+    return;
+  }
+  if (!validLocationType(type)) {
+    res.status(400).json({ error: `Type d’emplacement invalide: ${type}.`, code: 'INVALID_LOCATION_TYPE' });
+    return;
+  }
+  if (parentId && !db.prepare('SELECT id FROM stock_locations WHERE id = ?').get(parentId)) {
+    res.status(404).json({ error: 'Emplacement parent introuvable.' });
+    return;
+  }
+  if (locationParentIsCyclic(db, existing.id, parentId)) {
+    res.status(409).json({ error: 'Un emplacement ne peut pas être son propre parent.', code: 'LOCATION_CYCLE' });
+    return;
+  }
+  if (existing.id === 'loc-main' && active === 0) {
+    res.status(409).json({ error: 'L’emplacement principal ne peut pas être désactivé.', code: 'LOCATION_DEFAULT' });
+    return;
+  }
+  db.prepare(`
+    UPDATE stock_locations SET name = ?, type = ?, parent_id = ?, active = ? WHERE id = ?
+  `).run(name, type, parentId, active, existing.id);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'STOCK_LOCATION_UPDATED',
+    entity_type: 'STOCK_LOCATION',
+    entity_id: existing.id,
+    before: existing,
+    after: { name, type, parent_id: parentId, active }
+  });
+  res.json(db.prepare('SELECT * FROM stock_locations WHERE id = ?').get(existing.id));
+});
+
+inventoryRouter.delete('/locations/:id', (req: Request, res: Response) => {
+  const db = getDb();
+  const existing: any = db.prepare('SELECT * FROM stock_locations WHERE id = ?').get(req.params.id);
+  if (!existing) {
+    res.status(404).json({ error: 'Emplacement introuvable.' });
+    return;
+  }
+  if (existing.id === 'loc-main') {
+    res.status(409).json({ error: 'L’emplacement principal ne peut pas être supprimé.', code: 'LOCATION_DEFAULT' });
+    return;
+  }
+  const referenced = Boolean(
+    db.prepare(`
+      SELECT 1 FROM stock_moves WHERE location_id = ?
+      UNION ALL
+      SELECT 1 FROM stock_levels WHERE location_id = ?
+      UNION ALL
+      SELECT 1 FROM stock_origin_levels WHERE location_id = ?
+      LIMIT 1
+    `).get(existing.id, existing.id, existing.id)
+  );
+  if (referenced) {
+    db.prepare('UPDATE stock_locations SET active = 0 WHERE id = ?').run(existing.id);
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'STOCK_LOCATION_DEACTIVATED',
+      entity_type: 'STOCK_LOCATION',
+      entity_id: existing.id,
+      before: existing,
+      after: { active: 0 }
+    });
+    res.json({ deactivated: true, location: db.prepare('SELECT * FROM stock_locations WHERE id = ?').get(existing.id) });
+    return;
+  }
+  db.prepare('DELETE FROM stock_locations WHERE id = ?').run(existing.id);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'STOCK_LOCATION_DELETED',
+    entity_type: 'STOCK_LOCATION',
+    entity_id: existing.id,
+    before: existing
+  });
+  res.json({ deleted: true, id: existing.id });
+});
+
 /** Same ceiling as the checkout path: a larger single movement is a keying error. */
 const MAX_STOCK_MOVEMENT = 1_000_000;
 

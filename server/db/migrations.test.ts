@@ -97,8 +97,7 @@ afterEach(() => {
   }
 });
 
-describe('MANAGER role migration', () => {
-  it('rebuilds the old CHECK constraints, preserves rows and accepts MANAGER', () => {
+describe('MANAGER role migration', () => {  it('rebuilds the old CHECK constraints, preserves rows and accepts MANAGER', () => {
     const file = tempDbFile();
     createLegacyDatabase(file);
 
@@ -162,6 +161,46 @@ describe('MANAGER role migration', () => {
       expect(typeof (second.prepare('SELECT COUNT(*) AS c FROM cashiers').get() as any).c).toBe('number');
     } finally {
       second.close();
+    }
+  });
+
+  it('widens stock location types and preserves the seeded location', () => {
+    const file = tempDbFile();
+    const legacy = new Database(file);
+    legacy.exec(`
+      CREATE TABLE stock_locations (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        type TEXT NOT NULL DEFAULT 'STORE' CHECK (type IN ('STORE', 'WAREHOUSE', 'SHELF', 'PRODUCTION')),
+        parent_id TEXT REFERENCES stock_locations(id) ON DELETE SET NULL,
+        active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+        created_at TEXT NOT NULL
+      );
+      INSERT INTO stock_locations (id, name, type, parent_id, active, created_at)
+      VALUES ('loc-main', 'Magasin', 'STORE', NULL, 1, '2026-01-01T00:00:00.000Z');
+      INSERT INTO stock_locations (id, name, type, parent_id, active, created_at)
+      VALUES ('loc-warehouse', 'Dépôt', 'WAREHOUSE', NULL, 1, '2026-01-01T00:00:00.000Z');
+    `);
+    legacy.close();
+
+    const db = getDb(file);
+    try {
+      const sql = String(
+        (db.prepare("SELECT sql FROM sqlite_master WHERE name = 'stock_locations'").get() as any).sql
+      );
+      expect(sql).toContain('VAN');
+      expect((db.prepare("SELECT COUNT(*) AS c FROM stock_locations WHERE id IN ('loc-main', 'loc-warehouse')").get() as any).c)
+        .toBe(2);
+
+      const now = new Date().toISOString();
+      db.prepare(`
+        INSERT INTO stock_locations (id, name, type, parent_id, active, created_at)
+        VALUES ('loc-van', 'Camion 1', 'VAN', NULL, 1, ?)
+      `).run(now);
+      expect((db.prepare("SELECT type FROM stock_locations WHERE id = 'loc-van'").get() as any).type).toBe('VAN');
+      expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    } finally {
+      db.close();
     }
   });
 });
