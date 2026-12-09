@@ -1,6 +1,6 @@
 # ADR-003 — Stock locations, serials, lots and reservations
 
-**Status:** Proposed (Phase 0); no schema change in this pass  
+**Status:** Partially implemented (2026-12-09: location types/API); serials, lots and reservations pending  
 **Date:** 2026-12-09  
 **Decision owners:** Inventory (E3), Platform (E14)  
 **Related:** [`capability-matrix-2026-12-09.md`](capability-matrix-2026-12-09.md), [`duplicate-audit-2026-12-09.md`](duplicate-audit-2026-12-09.md)
