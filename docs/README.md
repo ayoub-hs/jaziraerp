@@ -33,6 +33,7 @@
 | [`plans/ADR-003-stock-locations-serials-lots.md`](plans/ADR-003-stock-locations-serials-lots.md) | Locations/VAN/POP_UP/MARKET, serials, lots/FEFO, reservations/ATP |
 | [`plans/ADR-004-order-document-model.md`](plans/ADR-004-order-document-model.md) | Extending `client_orders` for quotes/deposits/orders/layaway/BOPIS |
 | [`plans/ADR-005-discount-approval.md`](plans/ADR-005-discount-approval.md) | Percent→TND discounts, bases/rounding, employee purchase, promotions |
+| [`plans/ADR-006-cash-rounding.md`](plans/ADR-006-cash-rounding.md) | Cash rounding policy; proposed default `NONE`, not implemented |
 | [`design/ux-inventory-2026-12-09.md`](design/ux-inventory-2026-12-09.md) | Screen/state inventory, approval/exception/pack wireframes, UX acceptance and test plan |
 | [`testing/baseline-2026-12-09.md`](testing/baseline-2026-12-09.md) | Phase 0 test/build baseline and known-failure triage |
 

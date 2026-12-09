@@ -105,6 +105,7 @@ promotions, loyalty, mobile field or pack work. See the
 - The capability and pilot decisions are recorded in
   [`ADR-001-capabilities-and-pilot.md`](plans/ADR-001-capabilities-and-pilot.md).
   Arabic/RTL is deferred for the pilot; the bookshop is the pilot trade.
+- Cash rounding is **not implemented**: [`ADR-006-cash-rounding.md`](plans/ADR-006-cash-rounding.md) proposes a default-off setting and the receipt/Z treatment, pending the accountant/owner sign-off.
 - The POS platform program is active. **Phase 0 is implemented** (MANAGER role,
   capabilities, manager approvals, audit/exception context, profile/flag
   registry, capability matrix + ADRs). **Phase 1 is in progress**: server
@@ -136,5 +137,6 @@ promotions, loyalty, mobile field or pack work. See the
 | Stock/serials/lots ADR | [`docs/plans/ADR-003-stock-locations-serials-lots.md`](plans/ADR-003-stock-locations-serials-lots.md) |
 | Order model ADR | [`docs/plans/ADR-004-order-document-model.md`](plans/ADR-004-order-document-model.md) |
 | Discount/employee ADR | [`docs/plans/ADR-005-discount-approval.md`](plans/ADR-005-discount-approval.md) |
+| Cash rounding ADR | [`docs/plans/ADR-006-cash-rounding.md`](plans/ADR-006-cash-rounding.md) |
 | UX inventory | [`docs/design/ux-inventory-2026-12-09.md`](design/ux-inventory-2026-12-09.md) |
 | Phase 0 baseline | [`docs/testing/baseline-2026-12-09.md`](testing/baseline-2026-12-09.md) |
