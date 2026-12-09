@@ -93,6 +93,29 @@ Boot/load breakdown (latest run, desktop):
 | IndexedDB eager open | 26 ms | 20 ms |
 | Cached read / grouping | — | 81 / 12 ms |
 | Watchdog + flush | — | 134 ms |
+
+## 2026-12-09 re-measurement (Phase 1)
+
+Re-run after the Phase 1 search/scan/discount work, and again at the Phase 0
+commit `7a15b3d` in a separate worktree to separate a regression from host
+variance. Both runs used the same 5k UUID seed and the built app.
+
+| Metric | Phase 1 HEAD | Phase 0 `7a15b3d` | Gate |
+|---|---:|---:|---|
+| Cold navigation → first card, desktop | 1,106 ms | 1,343 ms | < 2,500 ms |
+| Warm steady state, desktop | 745 ms | 621 ms | < 1,000 ms |
+| Cold navigation → first card, 4× CPU | 2,122 ms | 2,091 ms | < 2,500 ms |
+| Warm steady state, 4× CPU | 1,202–1,664 ms | 1,247–1,430 ms | < 1,000 ms — **miss on this host** |
+| Search after 150 ms debounce | 117 ms | 86 ms | < 150 ms |
+| Search total | 267 ms | 236 ms | diagnostic |
+| Add to cart | 352 ms | 260 ms | diagnostic |
+| DOM cards | 100 | 100 | ≤ 100 |
+
+The 4× CPU warm-boot miss reproduces on the Phase 0 commit, so it is host
+variance (CPU/thermal/load), not a Phase 1 code regression. The historical
+868 ms pass above remains the recorded pass on a quieter host. Do not waive the
+budget: re-run on the target counter hardware before calling the Phase 1
+performance gate green. The search debounce gate passes in both runs.
 | Bootstrap prefetch (after auth) | 222 ms | 146 ms (304) |
 | Cache-ready → first card paint | — | 30 ms |
 

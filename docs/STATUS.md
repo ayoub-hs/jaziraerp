@@ -23,7 +23,7 @@ Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 | `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (88.8 s) |
 | `npm run ops:restore-drill` | **pass** at Phase 0; no schema change in Phase 1 |
 | `npm run test:e2e` | **77 passed / 77** across 22 specs (desktop, tablet, 384/790 mobile) |
-| `npm run test:5k:measure` | last recorded cold **628 / 1,191 ms**, warm **473 / 868 ms** (desktop / 4× CPU), search 53 ms, DOM 100; not rerun after Phase 1 |
+| `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
 
 > **2026-12-09 Phase 0:** the five handover failures were re-run and triaged.
 > Two real fixture bugs were fixed (seed product count 53→54; SecurityTab
@@ -57,7 +57,7 @@ promotions, loyalty, mobile field or pack work. See the
 | Quantity × scan | Active-line keypad is controlled by `PosApp`; a scan consumes the typed QUANTITY buffer, adds it in the scanned UoM, clears it and reports the result | Scan-to-increment setting; pack/unit confirmation prompt |
 | Percent discounts | `shared/discounts.ts` percent→TND (3 decimals, clamped); line and global DT/% editors; the stored truth remains TND | Cash rounding policy; approval reason codes; employee purchase |
 | Exception log UI | Security tab shows severity/type/actor/device/counter, before/after/metadata, severity/search filters, pagination and CSV export | Date/action/actor filters; manager-only tab; retention/PII policy |
-| Regression | 1,703 unit/API, 77 E2E, 20×300 invariants, build | Full `test:e2e` is green; performance 5k/20k not rerun |
+| Regression | 1,703 unit/API, 77 E2E, 20×300 invariants, build | 5k re-run: search debounce passes; 4× warm boot misses on this host (also misses at Phase 0 baseline); 20k not rerun |
 
 ## Gates
 
