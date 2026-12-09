@@ -165,12 +165,127 @@ inventoryRouter.delete('/locations/:id', (req: Request, res: Response) => {
   res.json({ deleted: true, id: existing.id });
 });
 
+const LOT_STATUSES = ['AVAILABLE', 'QUARANTINE', 'EXPIRED', 'CONSUMED'] as const;
+
+/**
+ * Lots are the real expiry inventory behind `skus.track_lots`. The default lot
+ * for untracked SKUs is never exposed or edited.
+ */
+inventoryRouter.get('/lots', (req: Request, res: Response) => {
+  const db = getDb();
+  const skuId = String(req.query.sku_id || '').trim();
+  const status = String(req.query.status || '').trim().toUpperCase();
+  const clauses = ['l.is_default_lot = 0'];
+  const params: any[] = [];
+  if (skuId) {
+    clauses.push('l.sku_id = ?');
+    params.push(skuId);
+  }
+  if (status) {
+    clauses.push('l.status = ?');
+    params.push(status);
+  }
+  const includeEmpty = String(req.query.include_empty || '') === '1';
+  const rows = db.prepare(`
+    SELECT l.*, COALESCE(SUM(sl.qty), 0) AS qty_base
+    FROM lots l
+    LEFT JOIN stock_levels sl ON sl.lot_id = l.id
+    WHERE ${clauses.join(' AND ')}
+    GROUP BY l.id
+    ${includeEmpty ? '' : 'HAVING COALESCE(SUM(sl.qty), 0) <> 0'}
+    ORDER BY l.expiry_date ASC NULLS LAST, l.created_at ASC
+  `).all(...params);
+  res.json(rows);
+});
+
+inventoryRouter.post('/lots', (req: Request, res: Response) => {
+  const db = getDb();
+  const skuId = String(req.body?.sku_id || '').trim();
+  const lotCode = String(req.body?.lot_code || '').trim();
+  const expiryDate = req.body?.expiry_date ? String(req.body.expiry_date).trim() : null;
+  const status = String(req.body?.status || 'AVAILABLE').trim().toUpperCase();
+  if (!skuId || !lotCode) {
+    res.status(400).json({ error: 'sku_id et lot_code sont obligatoires.' });
+    return;
+  }
+  if (expiryDate && !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)) {
+    res.status(400).json({ error: 'expiry_date doit être YYYY-MM-DD.' });
+    return;
+  }
+  if (!LOT_STATUSES.includes(status as any)) {
+    res.status(400).json({ error: `Statut de lot invalide: ${status}.`, code: 'INVALID_LOT_STATUS' });
+    return;
+  }
+  const sku: any = db.prepare('SELECT id, track_stock, track_lots FROM skus WHERE id = ?').get(skuId);
+  if (!sku) {
+    res.status(404).json({ error: 'SKU introuvable.' });
+    return;
+  }
+  if (Number(sku.track_lots) !== 1) {
+    res.status(422).json({ error: 'Ce SKU ne suit pas les lots.', code: 'LOTS_NOT_TRACKED' });
+    return;
+  }
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  try {
+    db.prepare(`
+      INSERT INTO lots (id, sku_id, lot_code, is_default_lot, expiry_date, status, created_at, updated_at)
+      VALUES (?, ?, ?, 0, ?, ?, ?, ?)
+    `).run(id, skuId, lotCode, expiryDate, status, now, now);
+  } catch (err: any) {
+    if (String(err?.message || '').includes('UNIQUE constraint failed')) {
+      res.status(409).json({ error: `Le lot ${lotCode} existe déjà pour ce SKU.`, code: 'LOT_EXISTS' });
+      return;
+    }
+    throw err;
+  }
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'LOT_CREATED',
+    entity_type: 'LOT',
+    entity_id: id,
+    after: { sku_id: skuId, lot_code: lotCode, expiry_date: expiryDate, status }
+  });
+  res.status(201).json(db.prepare('SELECT * FROM lots WHERE id = ?').get(id));
+});
+
+inventoryRouter.put('/lots/:id', (req: Request, res: Response) => {
+  const db = getDb();
+  const existing: any = db.prepare('SELECT * FROM lots WHERE id = ?').get(req.params.id);
+  if (!existing || Number(existing.is_default_lot) === 1) {
+    res.status(404).json({ error: 'Lot introuvable.' });
+    return;
+  }
+  const expiryDate = req.body?.expiry_date === undefined
+    ? existing.expiry_date
+    : (req.body.expiry_date ? String(req.body.expiry_date).trim() : null);
+  const status = req.body?.status === undefined
+    ? existing.status
+    : String(req.body.status).trim().toUpperCase();
+  if (expiryDate && !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)) {
+    res.status(400).json({ error: 'expiry_date doit être YYYY-MM-DD.' });
+    return;
+  }
+  if (!LOT_STATUSES.includes(status as any)) {
+    res.status(400).json({ error: `Statut de lot invalide: ${status}.`, code: 'INVALID_LOT_STATUS' });
+    return;
+  }
+  db.prepare('UPDATE lots SET expiry_date = ?, status = ?, updated_at = ? WHERE id = ?')
+    .run(expiryDate, status, new Date().toISOString(), existing.id);
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'LOT_UPDATED',
+    entity_type: 'LOT',
+    entity_id: existing.id,
+    before: { expiry_date: existing.expiry_date, status: existing.status },
+    after: { expiry_date: expiryDate, status }
+  });
+  res.json(db.prepare('SELECT * FROM lots WHERE id = ?').get(existing.id));
+});
+
 /**
  * Atomic location transfer. The source leg is costed from its origin pool and
  * the destination leg reuses that exact unit cost, so a transfer never changes
  * the stock value or the INVOICE/NO_INVOICE split.
- */
-inventoryRouter.post('/transfers', (req: Request, res: Response) => {
+ */inventoryRouter.post('/transfers', (req: Request, res: Response) => {
   const db = getDb();
   const skuId = String(req.body?.sku_id || '').trim();
   const fromId = String(req.body?.from_location_id || '').trim();

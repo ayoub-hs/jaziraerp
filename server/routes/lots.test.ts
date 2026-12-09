@@ -1,0 +1,97 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
+import { seedSku } from '../../tests/fixtures/catalogV2.js';
+
+function seed(): void {
+  seedSku(getDb(), {
+    skuId: 'sku-lot',
+    productName: 'Article lot',
+    retailPrice: 4,
+    stockQty: 0,
+    trackLots: true
+  });
+  seedSku(getDb(), {
+    skuId: 'sku-no-lot',
+    productName: 'Article sans lot',
+    retailPrice: 4,
+    stockQty: 1,
+    trackLots: false
+  });
+}
+
+describe('lots API', () => {
+  beforeEach(() => {
+    resetTestDb();
+    seed();
+  });
+
+  it('creates a lot and lists it with its stock quantity', async () => {
+    const created = await request(app)
+      .post('/api/inventory/lots')
+      .send({ sku_id: 'sku-lot', lot_code: 'LOT-2026-01', expiry_date: '2027-01-31' });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({
+      sku_id: 'sku-lot',
+      lot_code: 'LOT-2026-01',
+      expiry_date: '2027-01-31',
+      status: 'AVAILABLE',
+      is_default_lot: 0
+    });
+
+    const listed = await request(app).get('/api/inventory/lots?sku_id=sku-lot&include_empty=1');
+    expect(listed.status).toBe(200);
+    expect(listed.body).toHaveLength(1);
+    expect(listed.body[0].qty_base).toBe(0);
+  });
+
+  it('rejects untracked SKUs, duplicate codes and invalid status/date', async () => {
+    const untracked = await request(app)
+      .post('/api/inventory/lots')
+      .send({ sku_id: 'sku-no-lot', lot_code: 'X' });
+    expect(untracked.status).toBe(422);
+    expect(untracked.body.code).toBe('LOTS_NOT_TRACKED');
+
+    const first = await request(app)
+      .post('/api/inventory/lots')
+      .send({ sku_id: 'sku-lot', lot_code: 'LOT-A' });
+    expect(first.status).toBe(201);
+    const duplicate = await request(app)
+      .post('/api/inventory/lots')
+      .send({ sku_id: 'sku-lot', lot_code: 'LOT-A' });
+    expect(duplicate.status).toBe(409);
+    expect(duplicate.body.code).toBe('LOT_EXISTS');
+
+    const badStatus = await request(app)
+      .post('/api/inventory/lots')
+      .send({ sku_id: 'sku-lot', lot_code: 'LOT-B', status: 'LOST' });
+    expect(badStatus.status).toBe(400);
+    expect(badStatus.body.code).toBe('INVALID_LOT_STATUS');
+
+    const badDate = await request(app)
+      .post('/api/inventory/lots')
+      .send({ sku_id: 'sku-lot', lot_code: 'LOT-C', expiry_date: '31/01/2027' });
+    expect(badDate.status).toBe(400);
+  });
+
+  it('updates expiry/status and never exposes the default lot', async () => {
+    const created = await request(app)
+      .post('/api/inventory/lots')
+      .send({ sku_id: 'sku-lot', lot_code: 'LOT-U', expiry_date: '2027-06-30' });
+    const updated = await request(app)
+      .put(`/api/inventory/lots/${created.body.id}`)
+      .send({ status: 'QUARANTINE', expiry_date: '2027-07-31' });
+    expect(updated.status).toBe(200);
+    expect(updated.body).toMatchObject({ status: 'QUARANTINE', expiry_date: '2027-07-31' });
+
+    const defaultLot = getDb()
+      .prepare("SELECT id FROM lots WHERE sku_id = 'sku-no-lot' AND is_default_lot = 1")
+      .get() as any;
+    expect(defaultLot).toBeTruthy();
+    const list = await request(app).get('/api/inventory/lots?sku_id=sku-no-lot&include_empty=1');
+    expect(list.body).toEqual([]);
+    const protectedUpdate = await request(app)
+      .put(`/api/inventory/lots/${defaultLot.id}`)
+      .send({ status: 'EXPIRED' });
+    expect(protectedUpdate.status).toBe(404);
+  });
+});

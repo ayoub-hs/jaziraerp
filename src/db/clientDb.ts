@@ -30,6 +30,7 @@ export interface LocalSku {
   min_stock: number;
   stock_policy: 'ALLOW_NEGATIVE' | 'BLOCK';
   track_stock: number;
+  track_lots?: number;
   is_sellable: number;
   tax_profile_id?: string | null;
   container_type_id?: string | null;

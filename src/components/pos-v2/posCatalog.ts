@@ -89,6 +89,7 @@ export function mapModelSku(rawSku: any, model: any): PosSku | null {
     stock_policy: rawSku.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE',
     is_sellable: Number(rawSku.is_sellable) === 0 ? 0 : 1,
     track_stock: Number(rawSku.track_stock) === 0 ? 0 : 1,
+    track_lots: Number(rawSku.track_lots) === 0 ? 0 : 1,
     tax_profile_id: rawSku.tax_profile_id ?? null,
     container_type_id: rawSku.container_type_id ?? null,
     item_type: text(model?.item_type || rawSku.item_type || 'SIMPLE'),
