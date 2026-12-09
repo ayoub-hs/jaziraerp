@@ -57,6 +57,24 @@ describe('requestApprovalGrant', () => {
     expect(stored.cashier_id).toBe('cashier-1');
   });
 
+  it('accepts a MANAGER approver without replacing the cashier session', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response({
+      approval_token: 'b'.repeat(64),
+      approver_id: 'manager-1',
+      approver_name: 'Responsable',
+      approver_role: 'MANAGER',
+      expires_at: new Date(Date.now() + 120_000).toISOString()
+    })));
+
+    const grant = await requestApprovalGrant('2468', 'REFUND_OVER_CASH', 'req-44');
+    expect(grant).toMatchObject({
+      approval_token: 'b'.repeat(64),
+      approver_name: 'Responsable',
+      approver_role: 'MANAGER'
+    });
+    expect(JSON.parse(localStorage.getItem(SESSION_KEY) || 'null').role).toBe('CASHIER');
+  });
+
   it('leaves the cashier session untouched when approval is refused', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({
       error: 'Seul un administrateur peut approuver cette action.',

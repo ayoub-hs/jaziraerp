@@ -944,7 +944,7 @@ clientOrdersRouter.post('/:id/convert', requireSession, (req: Request, res: Resp
         credit_amount: creditAmount
       }, {
         allowDeliveryFee: true,
-        actorRole: req.auth?.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
+        actorRole: req.auth?.role ?? 'CASHIER',
         actorName: req.auth?.cashier_name,
         actorSessionId: req.auth?.session_id,
         actorCashierId: req.auth?.cashier_id

@@ -12,6 +12,7 @@ import { recordStockMove, getSkuOriginStock } from './stockLedgerService.js';
 import { ensurePeriodOpen, FiscalPeriodError } from './fiscalPeriodService.js';
 import { writeAudit } from './auditLog.js';
 import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
+import { roleHasCapability, type SessionRole } from '../../shared/roles.js';
 
 export class CatalogV2SaleError extends Error {
   status: number;
@@ -96,7 +97,7 @@ export interface CatalogV2SaleInput {
   device_id?: string;
   receipt_number?: string;
   cashier_name?: string;
-  actor_role?: 'ADMIN' | 'CASHIER';
+  actor_role?: SessionRole;
   document_type?: 'TICKET' | 'FACTURE';
 }
 
@@ -227,8 +228,8 @@ export function createCatalogV2Sale(db: any = getDb(), input: CatalogV2SaleInput
   const approvalRow: any = db.prepare("SELECT value FROM settings WHERE key = 'pos_price_approval_enabled'").get();
   const approvalEnabled = approvalRow?.value === '1';
   const hasOverride = lines.some(line => line.overridden || line.discount > 0) || globalDiscount > 0;
-  if (approvalEnabled && hasOverride && input.actor_role !== 'ADMIN') {
-    throw new CatalogV2SaleError(403, 'Un remise ou une modification de prix requiert l’approbation d’un administrateur.', 'APPROVAL_REQUIRED');
+  if (approvalEnabled && hasOverride && !roleHasCapability(input.actor_role, 'price_override')) {
+    throw new CatalogV2SaleError(403, 'Un remise ou une modification de prix requiert l’approbation d’un responsable ou d’un administrateur.', 'APPROVAL_REQUIRED');
   }
 
   const cash = round3(Number(input.cash_paid) || 0);

@@ -18,6 +18,7 @@ import { resolvePrice } from '../../shared/pricing.js';
 import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 import { writeAudit } from './auditLog.js';
 import { consumeApprovalGrant, type ApprovalGrant, type ApprovalScope } from './approvalService.js';
+import { roleHasCapability, type SessionRole } from '../../shared/roles.js';
 import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../../shared/stockOrigin.js';
 import type { NegativeStockItem, StockPolicy } from '../../shared/stock.js';
 import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
@@ -308,7 +309,7 @@ export interface CreateSaleOptions {
   shopName?: string;
   paperNoteSuffix?: string;
   /** Role of the authenticated actor, for approval rules and audit. */
-  actorRole?: 'ADMIN' | 'CASHIER';
+  actorRole?: SessionRole;
   actorName?: string | null;
   actorSessionId?: string | null;
   actorCashierId?: string | null;
@@ -963,7 +964,7 @@ export function createSale(
     Boolean(item.overridden) || round3(Number(item.discount_amount) || 0) > 0
   );
   const hasPriceOverride = overrideItems.length > 0 || globalDiscount > 0;
-  let priceApproved = options.actorRole === 'ADMIN';
+  let priceApproved = roleHasCapability(options.actorRole, 'price_override');
   let approvalGrant: ApprovalGrant | null = null;
   if (
     priceApprovalEnabled
@@ -973,7 +974,7 @@ export function createSale(
     && !options.approval
   ) {
     throw new SaleError(403, {
-      error: 'Un remise ou une modification de prix requiert l’approbation d’un administrateur.',
+      error: 'Un remise ou une modification de prix requiert l’approbation d’un responsable ou d’un administrateur.',
       code: 'APPROVAL_REQUIRED'
     });
   }
@@ -1327,7 +1328,7 @@ export function createSale(
     if (priceApprovalEnabled && hasPriceOverride && !priceApproved && !syncMode) {
       if (!options.approval) {
         throw new SaleError(403, {
-          error: 'Un remise ou une modification de prix requiert l’approbation d’un administrateur.',
+          error: 'Un remise ou une modification de prix requiert l’approbation d’un responsable ou d’un administrateur.',
           code: 'APPROVAL_REQUIRED'
         });
       }
@@ -1906,7 +1907,9 @@ export function createSale(
           session_id: options.actorSessionId ?? session?.id ?? null,
           cashier_id: options.actorCashierId ?? resolvedCashierId,
           cashier_name: options.actorName || resolvedCashierName || 'Système',
-          role: priceApproved ? 'ADMIN' : 'CASHIER'
+          role: priceApproved
+            ? (approvalGrant?.approver_role ?? options.actorRole ?? 'ADMIN')
+            : 'CASHIER'
         },
         {
           action: 'SALE_PRICE_OVERRIDE',
@@ -1939,7 +1942,7 @@ export function createSale(
           session_id: options.actorSessionId ?? session?.id ?? null,
           cashier_id: approvalGrant.approver_id,
           cashier_name: approvalGrant.approver_name,
-          role: 'ADMIN'
+          role: approvalGrant.approver_role
         },
         {
           action: 'SALE_APPROVED',

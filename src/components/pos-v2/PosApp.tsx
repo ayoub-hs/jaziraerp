@@ -790,12 +790,12 @@ export const PosApp: React.FC = () => {
         status: 409
       });
     }
-    const cashierIsAdmin = cashier?.role === 'ADMIN';
-    const needsApproval = data.settings.priceApprovalEnabled && cartHasPriceOverride(cart, saleDiscount) && !cashierIsAdmin;
+    const cashierIsSupervisor = cashier?.role === 'ADMIN' || cashier?.role === 'MANAGER';
+    const needsApproval = data.settings.priceApprovalEnabled && cartHasPriceOverride(cart, saleDiscount) && !cashierIsSupervisor;
     const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
     if (needsApproval && offlineNow) {
       throw new PosSaleError({
-        message: 'Une remise ou une modification de prix hors-ligne requiert une session administrateur. Reconnectez-vous pour faire approuver cette vente.',
+        message: 'Une remise ou une modification de prix hors-ligne requiert une session responsable ou administrateur. Reconnectez-vous pour faire approuver cette vente.',
         code: 'APPROVAL_OFFLINE'
       });
     }
@@ -804,12 +804,12 @@ export const PosApp: React.FC = () => {
     // changes and the server records the approver separately.
     const clientRequestId = newRequestId();
     let approvalGrant: ApprovalGrant | null = null;
-    if (approvalPassword && !cashierIsAdmin) {
+    if (approvalPassword && !cashierIsSupervisor) {
       approvalGrant = await requestApprovalGrant(approvalPassword, 'PRICE_OVERRIDE', clientRequestId);
     }
     if (needsApproval && !approvalGrant) {
       throw new PosSaleError({
-        message: 'Une remise ou une modification de prix requiert l’approbation d’un administrateur.',
+        message: 'Une remise ou une modification de prix requiert l’approbation d’un responsable ou d’un administrateur.',
         code: 'APPROVAL_REQUIRED',
         status: 403
       });
@@ -927,7 +927,7 @@ export const PosApp: React.FC = () => {
       setRegisterOpen(true);
       return;
     }
-    if (data.settings.priceApprovalEnabled && cartHasPriceOverride(cart, saleDiscount) && cashier?.role !== 'ADMIN') {
+    if (data.settings.priceApprovalEnabled && cartHasPriceOverride(cart, saleDiscount) && cashier?.role !== 'ADMIN' && cashier?.role !== 'MANAGER') {
       setCheckoutOpen(true);
       return;
     }
@@ -1150,7 +1150,7 @@ export const PosApp: React.FC = () => {
           >
             <CircleUserRound className="w-4 h-4 shrink-0" />
             <span className="truncate">{cashier?.name || 'Caissier'}</span>
-            {cashier?.role === 'ADMIN' && <BadgeCheck className="w-3.5 h-3.5 text-primary shrink-0" />}
+            {(cashier?.role === 'ADMIN' || cashier?.role === 'MANAGER') && <BadgeCheck className="w-3.5 h-3.5 text-primary shrink-0" />}
           </button>
           {session ? (
             <button

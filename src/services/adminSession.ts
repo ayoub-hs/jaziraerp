@@ -1,12 +1,22 @@
 export type AdminRole = 'ADMIN' | 'MANAGER' | 'CASHIER';
 
-export type ApprovalScope = 'PRICE_OVERRIDE' | 'DISCOUNT' | 'REFUND_OVER_CASH';
+export type ApprovalScope =
+  | 'PRICE_OVERRIDE'
+  | 'DISCOUNT'
+  | 'REFUND_OVER_CASH'
+  | 'REFUND_NO_RECEIPT'
+  | 'VOID'
+  | 'NO_SALE'
+  | 'CREDIT_OVERRIDE'
+  | 'STOCK_ADJUST'
+  | 'EMPLOYEE_PURCHASE'
+  | 'PRICE_FLOOR';
 
 export interface ApprovalGrant {
   approval_token: string;
   approver_id?: string;
   approver_name: string;
-  approver_role: 'ADMIN';
+  approver_role: 'ADMIN' | 'MANAGER';
   expires_at: string;
 }
 
@@ -267,21 +277,21 @@ export async function requestApprovalGrant(
       body: JSON.stringify({ secret, scope, entity_hash: entityHash })
     });
   } catch {
-    throw new Error('Approbation impossible : serveur injoignable. Une session administrateur est requise hors-ligne.');
+    throw new Error('Approbation impossible : serveur injoignable. Une session responsable ou administrateur est requise hors-ligne.');
   }
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.approval_token) {
-    throw new Error(data.error || 'Approbation administrateur refusée.');
+    throw new Error(data.error || 'Approbation refusée.');
   }
-  if (data.approver_role !== 'ADMIN') {
-    throw new Error('Approbation administrateur refusée.');
+  if (data.approver_role !== 'ADMIN' && data.approver_role !== 'MANAGER') {
+    throw new Error('Approbation refusée.');
   }
   return {
     approval_token: String(data.approval_token),
     approver_id: data.approver_id ? String(data.approver_id) : undefined,
-    approver_name: String(data.approver_name || 'Administrateur'),
-    approver_role: 'ADMIN',
+    approver_name: String(data.approver_name || 'Responsable'),
+    approver_role: data.approver_role,
     expires_at: String(data.expires_at || '')
   };
 }

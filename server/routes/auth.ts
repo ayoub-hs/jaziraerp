@@ -5,8 +5,13 @@ import { hashPin, verifyPinHash } from '../services/cashierPin.js';
 import { createSession, createDeviceToken, revokeSession, revokeDeviceToken, revokeAllDeviceTokens } from '../services/sessionService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { bearerToken, deviceToken, requireSession } from '../middleware/adminGuard.js';
-import { createApprovalGrant, isApprovalScope, type ApprovalScope } from '../services/approvalService.js';
-import { capabilitiesForRole, isSessionRole } from '../../shared/roles.js';
+import {
+  canRoleApproveScope,
+  createApprovalGrant,
+  isApprovalScope,
+  type ApprovalScope
+} from '../services/approvalService.js';
+import { capabilitiesForRole, isApproverRole, isSessionRole, type ApproverRole } from '../../shared/roles.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 
 export const authRouter = Router();
@@ -623,7 +628,7 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
   const entityHash = String(req.body?.entity_hash || '').trim();
 
   if (!secret) {
-    res.status(400).json({ error: 'PIN administrateur ou mot de passe maître requis.', code: 'SECRET_REQUIRED' });
+    res.status(400).json({ error: 'PIN responsable ou mot de passe maître requis.', code: 'SECRET_REQUIRED' });
     return;
   }
   if (!isApprovalScope(rawScope)) {
@@ -663,11 +668,18 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
     }
   }
 
-  let approver: { id: string; name: string; role: string } | null = null;
+  let approver: { id: string; name: string; role: ApproverRole } | null = null;
   if (matched) {
-    if (matched.role !== 'ADMIN') {
+    if (!isApproverRole(matched.role)) {
       res.status(403).json({
-        error: 'Seul un administrateur peut approuver cette action.',
+        error: 'Seul un responsable ou un administrateur peut approuver cette action.',
+        code: 'NOT_AUTHORIZED'
+      });
+      return;
+    }
+    if (!canRoleApproveScope(matched.role, rawScope as ApprovalScope)) {
+      res.status(403).json({
+        error: 'Ce périmètre requiert un administrateur.',
         code: 'NOT_AUTHORIZED'
       });
       return;
@@ -675,7 +687,7 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
     if (matched.needsRehash) {
       db.prepare('UPDATE cashiers SET pin = ? WHERE id = ?').run(hashPin(secret), matched.id);
     }
-    approver = { id: matched.id, name: matched.name, role: 'ADMIN' };
+    approver = { id: matched.id, name: matched.name, role: matched.role };
   } else {
     const masterRow = db.prepare("SELECT value FROM settings WHERE key = 'master_password_hash'").get() as
       | { value?: string }
@@ -694,7 +706,7 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
       });
       return;
     }
-    res.status(401).json({ error: 'PIN administrateur invalide.', code: 'APPROVAL_DENIED' });
+    res.status(401).json({ error: 'PIN responsable ou administrateur invalide.', code: 'APPROVAL_DENIED' });
     return;
   }
 
@@ -706,7 +718,7 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
     cashierId: req.auth?.cashier_id ?? null,
     approverId: approver.id,
     approverName: approver.name,
-    approverRole: 'ADMIN'
+    approverRole: approver.role
   });
 
   writeAudit(db, actorFromContext(req.auth), {

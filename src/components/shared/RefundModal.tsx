@@ -248,7 +248,8 @@ export const RefundModal: React.FC<RefundModalProps> = ({
   const isCreditOverCap = numCredit > maxDebtCap + 0.0001;
   const isCashWithNoSession = numCash > 0 && openSessions.length === 0;
   const isMultipleSessionsUnselected = numCash > 0 && openSessions.length > 1 && !selectedSessionId;
-  const isAdmin = getCashierSession()?.role === 'ADMIN';
+  const cashierRole = getCashierSession()?.role;
+  const canSupervise = cashierRole === 'ADMIN' || cashierRole === 'MANAGER';
 
   const currentItem = selectedSale?.items?.find(i => i.id === selectedItemId);
   const currentRemaining = currentItem ? (currentItem.quantity || 0) - (currentItem.quantity_refunded ?? currentItem.refunded_quantity ?? 0) : 0;
@@ -305,9 +306,9 @@ export const RefundModal: React.FC<RefundModalProps> = ({
       };
       const clientRequestId = keyFor(JSON.stringify(refundBase));
       let approvalToken: string | undefined;
-      if (isCashOverCap && !isAdmin) {
+      if (isCashOverCap && !canSupervise) {
         if (!approvalPassword.trim()) {
-          setApprovalError('Saisissez le PIN administrateur pour ce dépassement d’espèces.');
+          setApprovalError('Saisissez le PIN responsable ou administrateur pour ce dépassement d’espèces.');
           return;
         }
         setApprovalError(null);
@@ -319,7 +320,7 @@ export const RefundModal: React.FC<RefundModalProps> = ({
           );
           approvalToken = grant.approval_token;
         } catch (err: any) {
-          setApprovalError(err?.message || 'Approbation administrateur refusée.');
+          setApprovalError(err?.message || 'Approbation responsable ou administrateur refusée.');
           return;
         }
       }
@@ -712,17 +713,17 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                   <div className="rounded-xl border border-warning/30 bg-warning/10 p-3 space-y-2">
                     <p className="text-xs font-bold text-warning">
                       Ce remboursement dépasse la capacité d'espèces ({maxCashCap.toFixed(3)} DT).
-                      {isAdmin ? ' Votre session administrateur autorise ce dépassement.' : ' Une approbation administrateur est requise.'}
+                      {canSupervise ? ' Votre session responsable ou administrateur autorise ce dépassement.' : ' Une approbation responsable ou administrateur est requise.'}
                     </p>
-                    {!isAdmin && (
+                    {!canSupervise && (
                       <>
                         <input
-                          aria-label="PIN administrateur"
+                          aria-label="PIN responsable ou administrateur"
                           type="password"
                           inputMode="numeric"
                           value={approvalPassword}
                           onChange={e => { setApprovalPassword(e.target.value); setApprovalError(null); }}
-                          placeholder="PIN administrateur ou mot de passe maître"
+                          placeholder="PIN responsable ou mot de passe maître"
                           className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60 text-on-surface font-mono"
                         />
                         {approvalError && <p role="alert" className="text-xs font-bold text-error">{approvalError}</p>}

@@ -29,6 +29,7 @@ import {
   type ApprovalScope
 } from '../services/approvalService.js';
 import { previewSale } from '../services/salePreviewService.js';
+import { roleHasCapability } from '../../shared/roles.js';
 
 export {
   SaleError,
@@ -911,7 +912,7 @@ salesRouter.post('/', (req: Request, res: Response) => {
       vat_retention_override,
       request_id: requestId
     }, {
-      actorRole: auth?.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
+      actorRole: auth?.role ?? 'CASHIER',
       actorName: auth?.cashier_name,
       actorSessionId: auth?.session_id,
       actorCashierId: auth?.cashier_id,
@@ -1606,11 +1607,12 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     0,
     round3((Number(sale.cash_paid) || 0) - capacities.prior_cash)
   );
-  const needsRefundApproval = cashPayout > cashTenderedRemaining && req.auth?.role !== 'ADMIN';
+  const needsRefundApproval = cashPayout > cashTenderedRemaining
+    && !roleHasCapability(req.auth?.role, 'refund_over_cash');
   const refundApprovalEntityHash = String(client_request_id || sale.id).trim();
   if (needsRefundApproval && !approval_token) {
     res.status(403).json({
-      error: `Un remboursement en espèces supérieur aux espèces encaissées (${cashTenderedRemaining.toFixed(3)} DT) requiert l'approbation d'un administrateur.`,
+      error: `Un remboursement en espèces supérieur aux espèces encaissées (${cashTenderedRemaining.toFixed(3)} DT) requiert l'approbation d'un responsable ou d'un administrateur.`,
       code: 'ADMIN_REQUIRED'
     });
     return;
@@ -1862,7 +1864,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       if (!approval_token) {
         throw new ApprovalError(
           403,
-          'Approbation administrateur requise pour ce remboursement.',
+          'Approbation d’un responsable ou d’un administrateur requise pour ce remboursement.',
           'APPROVAL_REQUIRED'
         );
       }
@@ -2216,7 +2218,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
         session_id: req.auth?.session_id ?? null,
         cashier_id: refundApprovalRef.value.approver_id,
         cashier_name: refundApprovalRef.value.approver_name,
-        role: 'ADMIN'
+        role: refundApprovalRef.value.approver_role
       }, {
         action: 'REFUND_APPROVED',
         entity_type: 'REFUND',

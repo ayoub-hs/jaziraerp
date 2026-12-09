@@ -41,6 +41,20 @@ async function setupUsers(): Promise<{ cashierToken: string; cashierId: string }
   return { cashierToken: login.body.token as string, cashierId: created.body.id };
 }
 
+async function createManager(pin = '2468'): Promise<{ token: string; id: string }> {
+  const created = await request(app)
+    .post('/api/cashiers')
+    .send({ name: 'Responsable Grant', pin, role: 'MANAGER' });
+  expect(created.status).toBe(201);
+
+  const login = await unauthenticatedRequest(app)
+    .post('/api/auth/session')
+    .send({ pin, cashier_id: created.body.id });
+  expect(login.status).toBe(200);
+  expect(login.body.session.role).toBe('MANAGER');
+  return { token: login.body.token as string, id: created.body.id };
+}
+
 function saleBody(overrides: Record<string, unknown> = {}) {
   return {
     session_id: 'ses-grant',
@@ -292,5 +306,94 @@ describe('Scoped approval grants', () => {
       .get();
     expect(audit.actor_name).toBe('Administrateur');
     expect(audit.actor_role).toBe('ADMIN');
+  });
+
+  it('lets a MANAGER PIN issue an operational grant without an admin session', async () => {
+    await request(app).put('/api/settings').send({ pos_price_approval_enabled: '1' });
+    const { cashierToken } = await setupUsers();
+    const manager = await createManager();
+
+    const approved = await unauthenticatedRequest(app)
+      .post('/api/auth/approve')
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .send({ secret: '2468', scope: 'PRICE_OVERRIDE', entity_hash: 'req-manager-1' });
+    expect(approved.status).toBe(200);
+    expect(approved.body.approver_role).toBe('MANAGER');
+    expect(approved.body.approver_id).toBe(manager.id);
+    expect(approved.body.approval_token).toMatch(/^[a-f0-9]{64}$/);
+
+    const sale = await unauthenticatedRequest(app)
+      .post('/api/sales')
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .send(saleBody({
+        client_request_id: 'req-manager-1',
+        approval_token: approved.body.approval_token
+      }));
+    expect(sale.status).toBe(201);
+    expect(sale.body.approved_by).toBe('Responsable Grant');
+
+    const row: any = getDb()
+      .prepare('SELECT approver_role FROM approval_grants WHERE approver_id = ? ORDER BY created_at DESC LIMIT 1')
+      .get(manager.id);
+    expect(row.approver_role).toBe('MANAGER');
+
+    const audit: any = getDb()
+      .prepare("SELECT actor_name, actor_role FROM audit_log WHERE action = 'SALE_APPROVED' ORDER BY rowid DESC LIMIT 1")
+      .get();
+    expect(audit.actor_name).toBe('Responsable Grant');
+    expect(audit.actor_role).toBe('MANAGER');
+  });
+
+  it('accepts every operational approval scope and rejects unknown scopes', async () => {
+    await setupUsers();
+    const { token: managerToken } = await createManager();
+
+    const scopes = [
+      'PRICE_OVERRIDE',
+      'DISCOUNT',
+      'REFUND_OVER_CASH',
+      'REFUND_NO_RECEIPT',
+      'VOID',
+      'NO_SALE',
+      'CREDIT_OVERRIDE',
+      'STOCK_ADJUST',
+      'EMPLOYEE_PURCHASE',
+      'PRICE_FLOOR'
+    ];
+    for (const scope of scopes) {
+      const res = await unauthenticatedRequest(app)
+        .post('/api/auth/approve')
+        .set('Authorization', `Bearer ${managerToken}`)
+        .send({ secret: '2468', scope, entity_hash: `entity-${scope}` });
+      expect(res.status, scope).toBe(200);
+      expect(res.body.approver_role, scope).toBe('MANAGER');
+    }
+
+    const invalid = await unauthenticatedRequest(app)
+      .post('/api/auth/approve')
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send({ secret: '2468', scope: 'MASTER_PASSWORD_CHANGE', entity_hash: 'entity-invalid' });
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.code).toBe('INVALID_APPROVAL_SCOPE');
+  });
+
+  it('allows a MANAGER session to price-override directly, but keeps cashier approval required', async () => {
+    await request(app).put('/api/settings').send({ pos_price_approval_enabled: '1' });
+    const { cashierToken } = await setupUsers();
+    const { token: managerToken } = await createManager();
+
+    const managerSale = await unauthenticatedRequest(app)
+      .post('/api/sales')
+      .set('Authorization', `Bearer ${managerToken}`)
+      .send(saleBody({ client_request_id: 'req-manager-direct' }));
+    expect(managerSale.status).toBe(201);
+    expect(managerSale.body.approved_by).toBeNull();
+
+    const cashierSale = await unauthenticatedRequest(app)
+      .post('/api/sales')
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .send(saleBody({ client_request_id: 'req-cashier-direct' }));
+    expect(cashierSale.status).toBe(403);
+    expect(cashierSale.body.code).toBe('APPROVAL_REQUIRED');
   });
 });

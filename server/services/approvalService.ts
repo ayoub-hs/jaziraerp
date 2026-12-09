@@ -1,15 +1,61 @@
 import crypto from 'crypto';
+import type { ApproverRole } from '../../shared/roles.js';
 
-export type ApprovalScope = 'PRICE_OVERRIDE' | 'DISCOUNT' | 'REFUND_OVER_CASH';
+/**
+ * Operational approval scopes. Every scope can be approved by an ADMIN or a
+ * MANAGER; master/security/settings changes never go through this flow and
+ * stay behind `requireAdmin`.
+ */
+export type ApprovalScope =
+  | 'PRICE_OVERRIDE'
+  | 'DISCOUNT'
+  | 'REFUND_OVER_CASH'
+  | 'REFUND_NO_RECEIPT'
+  | 'VOID'
+  | 'NO_SALE'
+  | 'CREDIT_OVERRIDE'
+  | 'STOCK_ADJUST'
+  | 'EMPLOYEE_PURCHASE'
+  | 'PRICE_FLOOR';
 
-export const APPROVAL_SCOPES: readonly ApprovalScope[] = [
-  'PRICE_OVERRIDE',
-  'DISCOUNT',
-  'REFUND_OVER_CASH'
+export interface ApprovalScopeDefinition {
+  scope: ApprovalScope;
+  label: string;
+  /** Only ADMIN may issue this scope. Reserved for future security actions. */
+  adminOnly: boolean;
+}
+
+export const APPROVAL_SCOPE_DEFINITIONS: readonly ApprovalScopeDefinition[] = [
+  { scope: 'PRICE_OVERRIDE', label: 'Modification de prix', adminOnly: false },
+  { scope: 'DISCOUNT', label: 'Remise', adminOnly: false },
+  { scope: 'REFUND_OVER_CASH', label: 'Remboursement au-delà des espèces', adminOnly: false },
+  { scope: 'REFUND_NO_RECEIPT', label: 'Remboursement sans ticket', adminOnly: false },
+  { scope: 'VOID', label: 'Annulation', adminOnly: false },
+  { scope: 'NO_SALE', label: 'Ouverture de tiroir sans vente', adminOnly: false },
+  { scope: 'CREDIT_OVERRIDE', label: 'Dépassement de plafond de crédit', adminOnly: false },
+  { scope: 'STOCK_ADJUST', label: 'Ajustement de stock', adminOnly: false },
+  { scope: 'EMPLOYEE_PURCHASE', label: 'Achat salarié', adminOnly: false },
+  { scope: 'PRICE_FLOOR', label: 'Prix plancher', adminOnly: false }
 ];
+
+export const APPROVAL_SCOPES: readonly ApprovalScope[] =
+  APPROVAL_SCOPE_DEFINITIONS.map(definition => definition.scope);
 
 export function isApprovalScope(value: unknown): value is ApprovalScope {
   return APPROVAL_SCOPES.includes(String(value || '').toUpperCase() as ApprovalScope);
+}
+
+export function approvalScopeDefinition(scope: string): ApprovalScopeDefinition | undefined {
+  return APPROVAL_SCOPE_DEFINITIONS.find(
+    definition => definition.scope === String(scope || '').toUpperCase()
+  );
+}
+
+/** ADMIN may issue every scope; MANAGER only the operational ones. */
+export function canRoleApproveScope(role: ApproverRole, scope: ApprovalScope): boolean {
+  const definition = approvalScopeDefinition(scope);
+  if (!definition) return false;
+  return role === 'ADMIN' || !definition.adminOnly;
 }
 
 export class ApprovalError extends Error {
@@ -31,7 +77,7 @@ export interface ApprovalGrant {
   cashier_id: string | null;
   approver_id: string;
   approver_name: string;
-  approver_role: string;
+  approver_role: ApproverRole;
   entity_hash: string | null;
   expires_at: string;
   used_at: string | null;
@@ -45,7 +91,7 @@ export interface CreateApprovalGrantInput {
   cashierId?: string | null;
   approverId: string;
   approverName: string;
-  approverRole: 'ADMIN';
+  approverRole: ApproverRole;
 }
 
 export interface ConsumeApprovalGrantInput {
