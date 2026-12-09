@@ -50,6 +50,32 @@ describe('SecurityTab', () => {
           offset: 0
         });
       }
+      if (url.includes('/api/security/exceptions')) {
+        return json({
+          rows: [{
+            id: 'exc-1',
+            at: '2026-11-27T09:05:00.000Z',
+            actor_name: 'Amine',
+            actor_role: 'CASHIER',
+            action: 'STOCK_WENT_NEGATIVE',
+            entity_type: 'SALE',
+            entity_id: 'sale-9',
+            metadata_json: JSON.stringify({ reason: 'test' }),
+            before_json: JSON.stringify({ qty: 1 }),
+            after_json: JSON.stringify({ qty: -1 }),
+            device_id: 'DEV-EX',
+            counter_name: 'Caisse 2',
+            register_session_id: 'ses-9',
+            severity: 'WARNING',
+            exception_type: 'NEGATIVE_STOCK'
+          }],
+          total: 1,
+          limit: 20,
+          offset: 0,
+          counts: [{ severity: 'WARNING', count: 1 }],
+          actions: [{ action: 'STOCK_WENT_NEGATIVE', count: 1 }]
+        });
+      }
       if (url.includes('/api/security/audit')) {
         return json({
           rows: [{
@@ -87,6 +113,21 @@ describe('SecurityTab', () => {
     expect(screen.getAllByText('Actif').length).toBe(2);
     await waitFor(() => expect(screen.getByText('PURCHASE_VOIDED')).toBeTruthy());
     expect(screen.getByText(/reason: Erreur de saisie/)).toBeTruthy();
+  });
+
+  it('shows the read-only exception log with severity, device and before/after', async () => {
+    render(<SecurityTab />);
+    const section = screen.getByTestId('security-exceptions');
+    await waitFor(() => expect(within(section).getByText('NEGATIVE_STOCK')).toBeTruthy());
+    expect(within(section).getByText('WARNING')).toBeTruthy();
+    expect(within(section).getByText('DEV-EX')).toBeTruthy();
+    expect(within(section).getByText('Caisse 2')).toBeTruthy();
+    expect(within(section).getByText('Lecture seule')).toBeTruthy();
+
+    const summary = within(section).getByText(/reason: test/);
+    fireEvent.click(summary);
+    expect(within(section).getByText(/"qty": -1/)).toBeTruthy();
+    expect(within(section).getByText(/"qty": 1/)).toBeTruthy();
   });
 
   it('revokes a device only after confirmation', async () => {
