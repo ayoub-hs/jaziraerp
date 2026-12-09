@@ -29,6 +29,49 @@ describe('capability API', () => {
       'services.copy_tiers': true
     });
     expect(res.body.definitions).toHaveLength(10);
+    expect(res.body.profile).toMatchObject({
+      pos_profile: 'STANDARD',
+      catalogue_mode: 'CARDS',
+      pricing_mode: 'RETAIL',
+      stock_mode: 'ORIGIN',
+      receipt_mode: 'THERMAL',
+      activeFlags: [],
+      warnings: []
+    });
+    expect(res.body.flags).toHaveLength(14);
+    expect(res.body.flags[0]).toMatchObject({
+      key: 'pos.images',
+      settingKey: 'pos_flag_images',
+      phase: 'P1',
+      owner: 'E2'
+    });
+    expect(res.body.profile.flags['pos.images']).toBe(false);
+  });
+
+  it('resolves an explicitly enabled profile and flag set server-side', async () => {
+    getDb().prepare(`
+      INSERT OR REPLACE INTO settings (key, value) VALUES
+        ('pos_profile', 'ADVANCED'),
+        ('catalogue_mode', 'LIST'),
+        ('pricing_mode', 'PRICE_LISTS'),
+        ('stock_mode', 'LOCATIONS'),
+        ('receipt_mode', 'BOTH'),
+        ('pos_flag_images', '1'),
+        ('pos_flag_variant_matrix', '1')
+    `).run();
+
+    const res = await request(app).get('/api/capabilities');
+    expect(res.status).toBe(200);
+    expect(res.body.profile).toMatchObject({
+      pos_profile: 'ADVANCED',
+      catalogue_mode: 'CARDS',
+      pricing_mode: 'PRICE_LISTS',
+      stock_mode: 'LOCATIONS',
+      receipt_mode: 'BOTH',
+      activeFlags: ['pos.images', 'pos.variant_matrix']
+    });
+    expect(res.body.profile.flags['pos.images']).toBe(true);
+    expect(res.body.profile.flags['pos.serials']).toBe(false);
   });
 
   it('fails closed for a core-only configuration', async () => {

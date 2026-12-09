@@ -15,6 +15,15 @@ import {
 } from '../../shared/paymentMethods.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
 import { parseServiceTiers } from '../../shared/servicePricing.js';
+import {
+  POS_PROFILE_SETTING_DEFAULTS,
+  POS_PROFILES,
+  CATALOGUE_MODES,
+  PRICING_MODES,
+  STOCK_MODES,
+  RECEIPT_MODES,
+  POS_FLAG_DEFINITIONS
+} from '../../shared/posProfile.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const settingsRouter = Router();
@@ -220,6 +229,7 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
 }
 
 const GENERAL_SETTINGS_DEFAULTS: Record<string, string> = {
+  ...POS_PROFILE_SETTING_DEFAULTS,
   pos_delivery_enabled: '0',
   pos_price_approval_enabled: '0',
   default_delivery_fee: '5.000',
@@ -272,6 +282,35 @@ function isWritableGeneralKey(key: string): boolean {
   );
 }
 
+const POS_PROFILE_VALUE_SETS: Record<string, readonly string[]> = {
+  pos_profile: POS_PROFILES,
+  catalogue_mode: CATALOGUE_MODES,
+  pricing_mode: PRICING_MODES,
+  stock_mode: STOCK_MODES,
+  receipt_mode: RECEIPT_MODES
+};
+
+/**
+ * Profile/mode values are validated at the write boundary so a typo cannot
+ * silently become the default later. Flags are strict 0/1.
+ */
+function validateGeneralSettingValue(key: string, value: unknown): string | null {
+  const allowed = POS_PROFILE_VALUE_SETS[key];
+  if (allowed) {
+    const normalized = String(value ?? '').trim().toUpperCase();
+    return allowed.includes(normalized)
+      ? null
+      : `${key} doit être l'une des valeurs: ${allowed.join(', ')}.`;
+  }
+  if (POS_FLAG_DEFINITIONS.some(definition => definition.settingKey === key)) {
+    const normalized = String(value ?? '').trim();
+    return normalized === '0' || normalized === '1'
+      ? null
+      : `${key} doit être 0 ou 1.`;
+  }
+  return null;
+}
+
 // POST/PUT /api/settings - update general key-value settings (whitelist only)
 const handleSettingsUpdate = (req: Request, res: Response) => {
   const db = getDb();
@@ -296,6 +335,11 @@ const handleSettingsUpdate = (req: Request, res: Response) => {
 
   const normalizedEntries: [string, any][] = [];
   for (const [key, value] of entries) {
+    const validationError = validateGeneralSettingValue(key, value);
+    if (validationError) {
+      res.status(400).json({ error: validationError });
+      return;
+    }
     if (key === 'service_pricing_tiers') {
       const parsed = parseServiceTiers(value);
       if (!parsed.ok) {

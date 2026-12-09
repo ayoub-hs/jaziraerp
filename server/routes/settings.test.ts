@@ -506,6 +506,40 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
     expect(res.body.service_price_laser_color).toBe('0.900');
   });
 
+  it('validates POS profile modes and feature flags at the settings boundary', async () => {
+    const valid = await request(app).put('/api/settings').send({
+      pos_profile: 'ADVANCED',
+      catalogue_mode: 'TEXT',
+      pricing_mode: 'PRICE_LISTS',
+      stock_mode: 'LOCATIONS',
+      receipt_mode: 'BOTH',
+      pos_flag_images: '1',
+      pos_flag_variant_matrix: '0'
+    });
+    expect(valid.status).toBe(200);
+    expect(valid.body).toMatchObject({
+      pos_profile: 'ADVANCED',
+      catalogue_mode: 'TEXT',
+      pricing_mode: 'PRICE_LISTS',
+      stock_mode: 'LOCATIONS',
+      receipt_mode: 'BOTH',
+      pos_flag_images: '1',
+      pos_flag_variant_matrix: '0'
+    });
+
+    const invalidMode = await request(app).put('/api/settings').send({ pos_profile: 'ENTERPRISE' });
+    expect(invalidMode.status).toBe(400);
+    expect(invalidMode.body.error).toContain('pos_profile');
+
+    const invalidFlag = await request(app).put('/api/settings').send({ pos_flag_images: '2' });
+    expect(invalidFlag.status).toBe(400);
+    expect(invalidFlag.body.error).toContain('pos_flag_images');
+
+    const unchanged = await request(app).get('/api/settings');
+    expect(unchanged.body.pos_profile).toBe('ADVANCED');
+    expect(unchanged.body.pos_flag_images).toBe('1');
+  });
+
   it('validates service pricing tiers', async () => {
     const valid = await request(app).put('/api/settings').send({
       service_pricing_tiers: [

@@ -10,10 +10,16 @@ import {
   type CapabilitySnapshot
 } from '../../shared/capabilities.js';
 import { normalizeStoredPaymentMethods } from '../../shared/paymentMethods.js';
+import {
+  POS_FLAG_DEFINITIONS,
+  resolvePosProfile,
+  type ResolvedPosProfile
+} from '../../shared/posProfile.js';
 
 export interface CapabilitySnapshotResponse {
   version: 1;
   capabilities: CapabilitySnapshot;
+  profile: ResolvedPosProfile;
   definitions: Array<{
     key: CapabilityKey;
     label: string;
@@ -28,6 +34,7 @@ export function getCapabilitySnapshot(db = getDb()): CapabilitySnapshotResponse 
   return {
     version: 1,
     capabilities: resolveCapabilities(modules, settings),
+    profile: resolvePosProfile(settings),
     definitions: CAPABILITY_DEFINITIONS.map(definition => ({
       key: definition.key,
       label: definition.label,
@@ -35,6 +42,26 @@ export function getCapabilitySnapshot(db = getDb()): CapabilitySnapshotResponse 
       kind: definition.kind
     }))
   };
+}
+
+export function getPosProfileManifest(): Array<{
+  key: string;
+  label: string;
+  settingKey: string;
+  phase: string;
+  owner: string;
+  dependsOn: readonly string[];
+  conflictsWith: readonly string[];
+}> {
+  return POS_FLAG_DEFINITIONS.map(definition => ({
+    key: definition.key,
+    label: definition.label,
+    settingKey: definition.settingKey,
+    phase: definition.phase,
+    owner: definition.owner,
+    dependsOn: definition.dependsOn,
+    conflictsWith: definition.conflictsWith
+  }));
 }
 
 export interface CapabilityUsageRow {

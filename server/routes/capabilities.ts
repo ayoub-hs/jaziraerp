@@ -3,7 +3,8 @@ import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import {
   getCapabilityHealth,
   getCapabilitySnapshot,
-  getCapabilityUsage
+  getCapabilityUsage,
+  getPosProfileManifest
 } from '../services/capabilityService.js';
 
 export const capabilitiesRouter = Router();
@@ -15,6 +16,7 @@ capabilitiesRouter.get('/', (req: Request, res: Response) => {
   const snapshot = getCapabilitySnapshot();
   res.json({
     ...snapshot,
+    flags: getPosProfileManifest(),
     role: req.auth?.role || null
   });
 });
