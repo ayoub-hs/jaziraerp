@@ -465,7 +465,7 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
           </div>
           {priceApprovalWarning && (
             <p className="mt-0.5 text-[10px] leading-snug text-warning [@media(max-height:820px)]:hidden">
-              Une remise ou un prix modifié peut demander l’approbation d’un administrateur.
+              Une remise ou un prix modifié peut demander l’approbation d’un responsable ou d’un administrateur.
             </p>
           )}
           {allocation && (

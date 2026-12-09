@@ -120,7 +120,7 @@ export const PosCartOptions: React.FC<PosCartOptionsProps> = ({
         </div>
       ))}
       {priceApprovalEnabled && cart.some(line => line.overridden || line.discount_amount > 0) && (
-        <p className="text-[10px] text-warning">Une remise ou un prix modifié peut demander l’approbation d’un administrateur.</p>
+        <p className="text-[10px] text-warning">Une remise ou un prix modifié peut demander l’approbation d’un responsable ou d’un administrateur.</p>
       )}
     </>
   );

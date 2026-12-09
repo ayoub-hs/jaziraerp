@@ -158,8 +158,8 @@ test.describe('POS tenders, discounts and approval', () => {
       await openCheckout(page);
       await page.getByLabel('Montant espèces').fill('5');
       await page.getByRole('button', { name: 'Valider et ouvrir le tiroir' }).click();
-      await expect(page.getByText('Approbation administrateur requise')).toBeVisible();
-      await page.getByLabel('PIN administrateur').fill('0000');
+      await expect(page.getByText('Approbation responsable ou administrateur requise')).toBeVisible();
+      await page.getByLabel('PIN responsable ou administrateur').fill('0000');
       await page.getByRole('button', { name: 'Approuver et encaisser' }).click();
       const receipt = page.getByRole('dialog', { name: /Vente enregistrée/ });
       await expect(receipt).toBeVisible({ timeout: 15000 });

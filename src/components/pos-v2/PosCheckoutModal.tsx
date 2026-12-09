@@ -220,7 +220,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
 
   const submitApproval = async () => {
     if (!approvalPassword.trim()) {
-      setApprovalError('Saisissez le PIN administrateur ou le mot de passe maître.');
+      setApprovalError('Saisissez le PIN responsable ou administrateur, ou le mot de passe maître.');
       return;
     }
     setApprovalError(null);
@@ -497,14 +497,14 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
           {approvalRequired && (
             <section className="rounded-xl bg-warning/10 border border-warning/30 p-3 space-y-2">
               <div className="flex items-center gap-2 text-warning font-bold text-sm">
-                <AlertCircle className="w-4 h-4" /> Approbation administrateur requise
+                <AlertCircle className="w-4 h-4" /> Approbation responsable ou administrateur requise
               </div>
               <p className="text-xs text-on-surface-variant">
-                Une remise ou un prix modifié doit être approuvé. Saisissez le PIN d’un administrateur ou le mot de passe maître.
+                Une remise ou un prix modifié doit être approuvé. Saisissez le PIN d’un responsable ou d’un administrateur, ou le mot de passe maître.
               </p>
               <input
                 autoFocus
-                aria-label="PIN administrateur"
+                aria-label="PIN responsable ou administrateur"
                 value={approvalPassword}
                 onChange={event => setApprovalPassword(event.target.value)}
                 onKeyDown={event => { if (event.key === 'Enter') void submitApproval(); }}
