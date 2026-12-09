@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
+import { app, getDb, request, resetTestDb, unauthenticatedRequest } from '../../tests/testApp.js';
 import { getSkuStock, recordStockMove } from '../services/stockLedgerService.js';
 import { businessDateKey } from '../utils/businessDate.js';
 
@@ -101,8 +101,41 @@ describe('catalogue v2 sales vertical slice', () => {
     expect(moves.c).toBe(0);
   });
 
-  it('sells a carton UoM and deducts the base quantity', async () => {
-    const product = await createProduct({}, {
+  it('ignores a client-supplied actor_role on the catalogue v2 sale route', async () => {
+    const product = await createProduct();
+    const sku = product.skus[0];
+    recordStockMove(getDb(), { skuId: sku.id, qtyBase: 10, unitCost: 1, moveType: 'OPENING' });
+    getDb()
+      .prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('pos_price_approval_enabled', '1')")
+      .run();
+    const setup = await unauthenticatedRequest(app)
+      .post('/api/auth/setup')
+      .send({ pin: '9999', password: 'masterPass123' });
+    expect(setup.status).toBe(200);
+
+    const created = await request(app)
+      .post('/api/cashiers')
+      .send({ name: 'Caissier V2', pin: '4321', role: 'CASHIER' });
+    expect(created.status).toBe(201);
+    const login = await unauthenticatedRequest(app)
+      .post('/api/auth/session')
+      .send({ pin: '4321', cashier_id: created.body.id });
+    expect(login.status).toBe(200);
+
+    const spoofed = await unauthenticatedRequest(app)
+      .post('/api/catalog-v2/sales')
+      .set('Authorization', `Bearer ${login.body.token}`)
+      .send({
+        items: [{ sku_id: sku.id, quantity: 1, unit_price: 1 }],
+        cash_paid: 1,
+        actor_role: 'ADMIN'
+      });
+    expect(spoofed.status).toBe(403);
+    expect(spoofed.body.code).toBe('APPROVAL_REQUIRED');
+    expect(getSkuStock(getDb(), sku.id)).toBe(10);
+  });
+
+  it('sells a carton UoM and deducts the base quantity', async () => {    const product = await createProduct({}, {
       base_uom: 'pc',
       retail_price: 2.5,
       uoms: [{ uom: 'carton', factor_to_base: 12, use_for_sale: true }]

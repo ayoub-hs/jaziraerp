@@ -242,8 +242,12 @@ catalogV2Router.post('/purchases', requireAdmin, (req: Request, res: Response) =
 
 catalogV2Router.post('/sales', (req: Request, res: Response) => {
   try {
+    // Never trust a role/approver identity from the payload: the session is the
+    // only authority. The fields are stripped before the service runs.
+    const { actor_role: _ignoredActorRole, ...payload } = req.body || {};
     const sale = createCatalogV2Sale(getDb(), {
-      ...req.body,
+      ...payload,
+      actor_role: req.auth?.role ?? 'CASHIER',
       cashier_name: req.auth?.cashier_name
     });
     writeAudit(getDb(), actorFromContext(req.auth), {
