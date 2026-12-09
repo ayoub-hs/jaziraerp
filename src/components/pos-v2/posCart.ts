@@ -96,8 +96,12 @@ export function addSkuToCart(
     stockOrigin?: 'AUTO' | 'INVOICE' | 'NO_INVOICE';
     resellerEnabled?: boolean;
     containersEnabled?: boolean;
+    /** Entered quantity for this add; defaults to one unit (the catalog click). */
+    quantity?: number;
   } = {}
 ): SkuCartLine[] {
+  const quantity = Math.max(0, Number(options.quantity ?? 1) || 0);
+  if (quantity <= 0) return cart;
   const existing = cart.find(line =>
     !line.is_quick_add
     && line.sku.id === sku.id
@@ -108,10 +112,15 @@ export function addSkuToCart(
   );
   if (existing) {
     return cart.map(line => line === existing
-      ? { ...line, quantity: line.quantity + 1, qty_base: qtyBaseFor(line.uom, line.quantity + 1) }
+      ? {
+          ...line,
+          quantity: round3(line.quantity + quantity),
+          qty_base: qtyBaseFor(line.uom, line.quantity + quantity)
+        }
       : line);
   }
   return [...cart, createCartLine(sku, uom, customer, {
+    quantity,
     loanContainer: Boolean(customer),
     stockOrigin: options.stockOrigin,
     resellerEnabled: options.resellerEnabled,

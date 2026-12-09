@@ -163,6 +163,26 @@ describe('PosV2 SKU/UoM shell', () => {
     expect(screen.getByLabelText('Quantité Savon Test')).toBeTruthy();
   });
 
+  it('uses the keypad quantity for the next scan and clears it', async () => {
+    installFetch();
+    render(<PosV2 />);
+    expect(await screen.findByText('Savon Test')).toBeTruthy();
+    const search = screen.getByLabelText('Rechercher un produit ou scanner un code-barres');
+
+    fireEvent.click(screen.getByRole('button', { name: /^3$/ }));
+    fireEvent.change(search, { target: { value: '619000000001' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+
+    const quantity = await screen.findByLabelText('Quantité Savon Test') as HTMLInputElement;
+    await waitFor(() => expect(quantity.value).toBe('3'));
+    expect(screen.getByText(/3 × Savon Test/)).toBeTruthy();
+
+    // The buffer is consumed by the scan: a second scan adds one unit.
+    fireEvent.change(search, { target: { value: '619000000001' } });
+    fireEvent.keyDown(search, { key: 'Enter' });
+    await waitFor(() => expect(quantity.value).toBe('4'));
+  });
+
   it('completes a cash sale through the checkout modal and shows the receipt', async () => {
     installFetch();
     render(<PosV2 />);

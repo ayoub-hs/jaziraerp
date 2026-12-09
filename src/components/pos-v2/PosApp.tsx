@@ -192,6 +192,10 @@ export const PosApp: React.FC = () => {
   const [exportReference, setExportReference] = useState('');
   const [vatRetentionOverride, setVatRetentionOverride] = useState<'AUTO' | 'NONE'>('AUTO');
   const [activeLineId, setActiveLineId] = useState<string | null>(null);
+  // The active-line keypad is controlled here so a scanned barcode can consume
+  // the quantity that was typed before the scan.
+  const [keypadMode, setKeypadMode] = useState<'QUANTITY' | 'AMOUNT' | 'DISCOUNT'>('QUANTITY');
+  const [keypadBuffer, setKeypadBuffer] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const centerSearchRef = useRef<HTMLInputElement>(null);
   const lastAddedSkuRef = useRef<string | null>(null);
@@ -581,11 +585,19 @@ export const PosApp: React.FC = () => {
     playErrorBeep();
   };
 
-  const addSku = useCallback((sku: PosSku, uom: PosUom, source: 'catalog' | 'scan' = 'catalog') => {
+  const pendingScanQuantity = useCallback((): number => {
+    if (keypadMode !== 'QUANTITY') return 1;
+    const value = Number(keypadBuffer);
+    return Number.isFinite(value) && value > 0 ? value : 1;
+  }, [keypadMode, keypadBuffer]);
+
+  const addSku = useCallback((sku: PosSku, uom: PosUom, source: 'catalog' | 'scan' = 'catalog', quantity = 1) => {
+    const addQuantity = Math.max(0, Number(quantity) || 0);
+    if (addQuantity <= 0) return;
     const inCartBase = cart
       .filter(line => !line.is_quick_add && line.sku.id === sku.id)
       .reduce((sum, line) => sum + line.qty_base, 0);
-    const nextBase = inCartBase + uom.factor_to_base;
+    const nextBase = inCartBase + uom.factor_to_base * addQuantity;
     if (sku.track_stock === 1 && sku.stock_policy === 'BLOCK' && nextBase > sku.stock_quantity + 0.0001) {
       flashError(`Stock insuffisant pour ${sku.name} : ${sku.stock_quantity} disponible(s).`);
       return;
@@ -600,7 +612,11 @@ export const PosApp: React.FC = () => {
       setFavoritesVersion(version => version + 1);
     }
     lastAddedSkuRef.current = sku.id;
-    setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer, { resellerEnabled, containersEnabled }));
+    setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer, {
+      resellerEnabled,
+      containersEnabled,
+      quantity: addQuantity
+    }));
     playBeep();
     setPickerGroup(null);
     setSearch('');
@@ -617,9 +633,11 @@ export const PosApp: React.FC = () => {
       flashError(`Code-barres introuvable : ${code}`);
       return;
     }
-    addSku(match.sku, match.uom, 'scan');
-    setNotice(`Ajouté : ${match.sku.name}${match.uom.factor_to_base !== 1 ? ` (${match.uom.uom})` : ''}`);
-  }, [addSku, getPosSearchIndex]);
+    const quantity = pendingScanQuantity();
+    addSku(match.sku, match.uom, 'scan', quantity);
+    setKeypadBuffer('');
+    setNotice(`Ajouté : ${quantity !== 1 ? `${quantity} × ` : ''}${match.sku.name}${match.uom.factor_to_base !== 1 ? ` (${match.uom.uom})` : ''}`);
+  }, [addSku, getPosSearchIndex, pendingScanQuantity]);
 
   usePosScanner({
     onScan: handleBarcode,
@@ -650,24 +668,28 @@ export const PosApp: React.FC = () => {
     const exact = searchIndex.byBarcode.get(normalizedTerm)
       || searchIndex.bySkuCode.get(normalizedTerm)
       || findBarcodeMatch(data.groups, term);
+    const quantity = pendingScanQuantity();
     if (exact) {
       event.preventDefault();
-      addSku(exact.sku, exact.uom, 'scan');
-      setNotice(`Ajouté : ${exact.sku.name}${exact.uom.factor_to_base !== 1 ? ` (${exact.uom.uom})` : ''}`);
+      addSku(exact.sku, exact.uom, 'scan', quantity);
+      setKeypadBuffer('');
+      setNotice(`Ajouté : ${quantity !== 1 ? `${quantity} × ` : ''}${exact.sku.name}${exact.uom.factor_to_base !== 1 ? ` (${exact.uom.uom})` : ''}`);
       return;
     }
     const current = filterPosGroups(data.groups, term, 'ALL');
     const only = current.length === 1 ? findSearchMatch(data.groups, term) : null;
     if (only) {
       event.preventDefault();
-      addSku(only.sku, only.uom);
+      addSku(only.sku, only.uom, 'catalog', quantity);
+      setKeypadBuffer('');
       return;
     }
     if (current.length === 1) {
       const skus = sellableSkus(current[0]);
       if (skus.length === 1 && skus[0].uoms.length === 1) {
         event.preventDefault();
-        addSku(skus[0], skus[0].uoms[0]);
+        addSku(skus[0], skus[0].uoms[0], 'catalog', quantity);
+        setKeypadBuffer('');
       }
     }
   };
@@ -1128,6 +1150,10 @@ export const PosApp: React.FC = () => {
       onUpdateQuantity={updateQuantity}
       onUpdatePrice={(lineId, price) => setCart(prev => updateLineUnitPrice(prev, lineId, price))}
       onUpdateDiscount={(lineId, discount) => setCart(prev => updateLineDiscount(prev, lineId, discount))}
+      keypadMode={keypadMode}
+      keypadBuffer={keypadBuffer}
+      onKeypadModeChange={setKeypadMode}
+      onKeypadBufferChange={setKeypadBuffer}
       onCheckout={openCheckout}
       onFastCash={() => void fastCash()}
       onOpenRegister={() => setRegisterOpen(true)}

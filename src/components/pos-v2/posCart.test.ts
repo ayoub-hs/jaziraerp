@@ -116,6 +116,25 @@ describe('posCart UoM and pricing', () => {
     expect(packLine.qty_base).toBe(12);
   });
 
+  it('adds a scanned quantity to a new or existing line without losing the UoM', () => {
+    const product = sku();
+    let cart = addSkuToCart([], product, product.uoms[1], null, { quantity: 3 });
+    expect(cart).toHaveLength(1);
+    expect(cart[0].quantity).toBe(3);
+    expect(cart[0].qty_base).toBe(36);
+    expect(cart[0].uom.id).toBe('uom-12');
+
+    cart = addSkuToCart(cart, product, product.uoms[1], null, { quantity: 2 });
+    expect(cart).toHaveLength(1);
+    expect(cart[0].quantity).toBe(5);
+    expect(cart[0].qty_base).toBe(60);
+
+    // The unit is a separate line, never silently mixed into the pack.
+    cart = addSkuToCart(cart, product, product.uoms[0], null, { quantity: 1 });
+    expect(cart).toHaveLength(2);
+    expect(cart[1].uom.id).toBe('uom-base');
+  });
+
   it('applies reseller discount and reprices when the customer changes', () => {
     const product = sku();
     let cart = addSkuToCart([], product, product.uoms[0], reseller);

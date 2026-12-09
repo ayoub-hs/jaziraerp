@@ -36,6 +36,11 @@ interface PosCenterDockProps {
   onUpdateQuantity: (lineId: string, quantity: number) => void;
   onUpdatePrice: (lineId: string, price: number) => void;
   onUpdateDiscount: (lineId: string, discount: number) => void;
+  /** Controlled keypad state; omit for the standalone/legacy dock. */
+  keypadMode?: 'QUANTITY' | 'AMOUNT' | 'DISCOUNT';
+  keypadBuffer?: string;
+  onKeypadModeChange?: (mode: 'QUANTITY' | 'AMOUNT' | 'DISCOUNT') => void;
+  onKeypadBufferChange?: (value: string) => void;
   onCheckout: () => void;
   onFastCash: () => void;
   onOpenRegister: () => void;
@@ -79,14 +84,22 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
   onUpdateQuantity,
   onUpdatePrice,
   onUpdateDiscount,
+  keypadMode: controlledKeypadMode,
+  keypadBuffer: controlledKeypadBuffer,
+  onKeypadModeChange,
+  onKeypadBufferChange,
   onCheckout,
   onFastCash,
   onOpenRegister,
   onOpenTools,
   onSelectTheme,
 }) => {
-  const [keypadBuffer, setKeypadBuffer] = useState('');
-  const [keypadMode, setKeypadMode] = useState<'QUANTITY' | 'AMOUNT' | 'DISCOUNT'>('QUANTITY');
+  const [localKeypadBuffer, setLocalKeypadBuffer] = useState('');
+  const [localKeypadMode, setLocalKeypadMode] = useState<'QUANTITY' | 'AMOUNT' | 'DISCOUNT'>('QUANTITY');
+  const keypadBuffer = controlledKeypadBuffer ?? localKeypadBuffer;
+  const keypadMode = controlledKeypadMode ?? localKeypadMode;
+  const setKeypadBuffer = onKeypadBufferChange ?? setLocalKeypadBuffer;
+  const setKeypadMode = onKeypadModeChange ?? setLocalKeypadMode;
   const [discountEditing, setDiscountEditing] = useState(false);
   const [discountDraft, setDiscountDraft] = useState(saleDiscountInput);
   const activeLine = useMemo(
@@ -203,7 +216,7 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
     }
     if (key === '.' && keypadBuffer.includes('.')) return;
     if (keypadBuffer.length >= 8) return;
-    setKeypadBuffer(current => `${current}${key}`);
+    setKeypadBuffer(`${keypadBuffer}${key}`);
   };
 
   const applyKeypad = () => {
