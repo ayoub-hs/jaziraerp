@@ -11,6 +11,7 @@ const selectShop = (info: ShopInfo) => ({
   default_wholesale_markup_percent: info.default_wholesale_markup_percent || '',
   pos_delivery_enabled: '',
   pos_price_approval_enabled: '',
+  cash_rounding_mode: 'NONE',
   default_delivery_fee: '',
   service_price_copy_bw: '',
   service_price_copy_color: '',
@@ -24,6 +25,7 @@ const selectShop = (info: ShopInfo) => ({
 const selectGeneral = (general: Record<string, string>) => ({
   pos_delivery_enabled: general.pos_delivery_enabled || '0',
   pos_price_approval_enabled: general.pos_price_approval_enabled || '0',
+  cash_rounding_mode: general.cash_rounding_mode || 'NONE',
   default_delivery_fee: general.default_delivery_fee || '',
   service_price_copy_bw: general.service_price_copy_bw || '',
   service_price_copy_color: general.service_price_copy_color || '',
@@ -63,6 +65,7 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
       {
         pos_delivery_enabled: form.pos_delivery_enabled === '1' ? '1' : '0',
         pos_price_approval_enabled: form.pos_price_approval_enabled === '1' ? '1' : '0',
+        cash_rounding_mode: form.cash_rounding_mode || 'NONE',
         default_delivery_fee: form.default_delivery_fee,
         service_price_copy_bw: form.service_price_copy_bw,
         service_price_copy_color: form.service_price_copy_color,
@@ -176,6 +179,30 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
             </span>
           </span>
         </label>
+
+        <div className="rounded-xl border border-surface-container-highest/60 bg-surface-container-high/50 p-3 space-y-2">
+          <label className="block text-xs font-bold text-on-surface" htmlFor="cash-rounding-mode">
+            Arrondi de la monnaie en espèces
+          </label>
+          <select
+            id="cash-rounding-mode"
+            aria-label="Arrondi de la monnaie en espèces"
+            value={form.cash_rounding_mode}
+            onChange={e => update('cash_rounding_mode', e.target.value)}
+            disabled={isLoading || isSaving}
+            className="w-full min-h-[44px] px-3 rounded-xl border border-surface-container-highest/60 bg-surface-container-lowest text-sm font-semibold text-on-surface disabled:opacity-50"
+          >
+            <option value="NONE">Désactivé (défaut)</option>
+            <option value="NEAREST_50">Arrondi au 0,050 DT</option>
+            <option value="NEAREST_100">Arrondi au 0,100 DT</option>
+            <option value="UP_100">Toujours au 0,100 DT supérieur</option>
+          </select>
+          <p className="text-pos-badge text-on-surface-variant/70">
+            Arrondit uniquement la monnaie rendue en espèces. Le total, la TVA et les autres
+            moyens de paiement restent exacts. Aucun arrondi n’est imprimé sur le ticket.
+            Activer seulement après signature du propriétaire.
+          </p>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>

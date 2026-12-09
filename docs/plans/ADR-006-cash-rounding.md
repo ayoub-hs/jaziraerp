@@ -1,7 +1,7 @@
 # ADR-006 — Cash rounding
 
-**Status:** Decided by the owner on 2026-12-09; implementation gated on owner
-sign-off. Default `NONE`.  
+**Status:** Implemented default-off 2026-12-09; owner sign-off required before
+enabling on a real counter. Default `NONE`.  
 **Date:** 2026-12-09  
 **Decision owners:** Fiscal (E10), Payments/Register (E6), owner/accountant  
 **Related:** [`ADR-005-discount-approval.md`](ADR-005-discount-approval.md), [`../compliance/tn-2026-legal-register.md`](../compliance/tn-2026-legal-register.md)
@@ -63,13 +63,21 @@ fiscal sign-off.
    reconciliation includes the effect even though no line is printed.
 8. No historical sale is recalculated. The setting applies to new sales only.
 
-## Why not implement now
+## Implementation status
+
+The code is merged with `cash_rounding_mode=NONE` as the default: the setting,
+`roundCashChange`, sale/refund columns, Z/expected-cash reconciliation, offline
+mode freeze/audit and the settings selector exist. No production value changes
+until the owner sets `NEAREST_50` after signing. The sale/refund path is covered
+by `server/routes/cashRounding.test.ts`, `server/utils/payments.test.ts` and
+`tests/cashRounding.test.ts`.
+
+## Why the default stays NONE
 
 The owner selected “default NONE until signed” and “owner sign-off only”. The
-money path must not change before that signature. The legal register has no
-signed row for cash rounding, and the no-visible-line choice makes the internal
-amount the only explanation for a drawer difference. Implementation is a
-separate, reviewed change with its own migration/restore evidence.
+legal register has no signed row for cash rounding, and the no-visible-line
+choice makes the internal amount the only explanation for a drawer difference.
+Do not flip the setting on the live install before that signature.
 
 ## Acceptance tests (when approved)
 

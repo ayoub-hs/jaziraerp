@@ -27,6 +27,10 @@ import {
   writeCatalogEtag
 } from '../../services/posPrefetch.js';
 import { readPosCounter, writePosCounter } from '../../services/posCounter.js';
+import {
+  normalizeCashRoundingMode,
+  type CashRoundingMode
+} from '../../../shared/cashRounding.js';
 
 export type { PosSession, PosCounter } from './posTypes.js';
 
@@ -41,6 +45,7 @@ export interface PosSettings {
   fiscalOriginMode: 'LEGACY' | 'ENABLED';
   servicePricingTiers: ServiceTier[];
   serviceFallbackPrices: Record<ServiceKind, number>;
+  cashRoundingMode: CashRoundingMode;
 }
 
 const SESSION_CACHE_KEY = 'jazira_pos_active_session';
@@ -121,7 +126,8 @@ function parseSettings(raw: any): PosSettings {
     vatRetentionRate: Number.isFinite(Number(raw?.vat_retention_rate)) ? Number(raw.vat_retention_rate) : 25,
     fiscalOriginMode: String(raw?.fiscal_origin_mode || 'LEGACY').toUpperCase() === 'ENABLED' ? 'ENABLED' : 'LEGACY',
     servicePricingTiers: parsedTiers.ok ? parsedTiers.tiers : [],
-    serviceFallbackPrices
+    serviceFallbackPrices,
+    cashRoundingMode: normalizeCashRoundingMode(raw?.cash_rounding_mode)
   };
 }
 

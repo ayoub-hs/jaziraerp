@@ -535,6 +535,14 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
     expect(invalidFlag.status).toBe(400);
     expect(invalidFlag.body.error).toContain('pos_flag_images');
 
+    const invalidRounding = await request(app).put('/api/settings').send({ cash_rounding_mode: 'ROUND_SOMETHING' });
+    expect(invalidRounding.status).toBe(400);
+    expect(invalidRounding.body.error).toContain('cash_rounding_mode');
+
+    const validRounding = await request(app).put('/api/settings').send({ cash_rounding_mode: 'NEAREST_50' });
+    expect(validRounding.status).toBe(200);
+    expect(validRounding.body.cash_rounding_mode).toBe('NEAREST_50');
+
     const unchanged = await request(app).get('/api/settings');
     expect(unchanged.body.pos_profile).toBe('ADVANCED');
     expect(unchanged.body.pos_flag_images).toBe('1');

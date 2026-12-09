@@ -25,6 +25,48 @@ describe('validateSalePayment (shared online + sync validation)', () => {
     const r = validateSalePayment({ total_ttc: 30, subtotal: 30, cash_paid: 30, cash_tendered: 50 });
     expect(r.ok).toBe(true);
     expect(r.change_given).toBe(20);
+    expect(r.cash_rounding_amount).toBe(0);
+  });
+
+  it('rounds only the cash change and records the internal difference', () => {
+    const none = validateSalePayment({
+      total_ttc: 12.537,
+      subtotal: 12.537,
+      cash_paid: 12.537,
+      cash_tendered: 12.6
+    });
+    expect(none.change_given).toBe(0.063);
+    expect(none.cash_rounding_amount).toBe(0);
+
+    const nearest = validateSalePayment({
+      total_ttc: 12.537,
+      subtotal: 12.537,
+      cash_paid: 12.537,
+      cash_tendered: 12.6,
+      cash_rounding_mode: 'NEAREST_50'
+    });
+    expect(nearest.change_given).toBe(0.05);
+    expect(nearest.cash_rounding_amount).toBe(-0.013);
+
+    const up = validateSalePayment({
+      total_ttc: 10,
+      subtotal: 10,
+      cash_paid: 10,
+      cash_tendered: 10.001,
+      cash_rounding_mode: 'UP_100'
+    });
+    expect(up.change_given).toBe(0.1);
+    expect(up.cash_rounding_amount).toBe(0.099);
+
+    const exact = validateSalePayment({
+      total_ttc: 10,
+      subtotal: 10,
+      cash_paid: 10,
+      cash_tendered: 10,
+      cash_rounding_mode: 'NEAREST_50'
+    });
+    expect(exact.change_given).toBe(0);
+    expect(exact.cash_rounding_amount).toBe(0);
   });
 
   it('defaults absent cash_tendered to exact tender', () => {

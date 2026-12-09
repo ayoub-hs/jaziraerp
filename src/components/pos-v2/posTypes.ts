@@ -203,6 +203,8 @@ export interface PosCompletedSale {
   vat_retention_paid?: number;
   amount_to_collect?: number;
   change_given: number;
+  cash_rounding_amount?: number;
+  cash_rounding_mode?: string;
   subtotal_ht?: number;
   tva_amount?: number;
   tva_rate?: number;

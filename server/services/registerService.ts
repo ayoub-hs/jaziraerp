@@ -25,14 +25,14 @@ export function calculateSessionExpectedCash(db: any, sessionId: string): Sessio
 
   const openingCash = round3(session.opening_cash || 0);
 
-  // 1. Cash received from sales (cash_paid is net applied cash)
+  // 1. Cash received from sales (cash_paid is net applied cash; subtract the
+  // internal cash-change rounding so the drawer reconciles).
   const salesCashRow: any = db.prepare(`
-    SELECT COALESCE(SUM(cash_paid), 0) as total_cash_sales
+    SELECT COALESCE(SUM(cash_paid - cash_rounding_amount), 0) as total_cash_sales
     FROM sales
     WHERE session_id = ?
   `).get(sessionId);
   const cashSales = round3(salesCashRow?.total_cash_sales || 0);
-
   // 2. Cash paid out in refunds processed during this session
   const refundsCashRow: any = db.prepare(`
     SELECT COALESCE(SUM(cash_refunded), 0) as total_cash_refunds
@@ -87,6 +87,7 @@ export interface SessionReportX {
     timbre_total: number;
     vat_retention_total: number;
     cash_paid: number;
+    cash_rounding_total: number;
     check_paid: number;
     traite_paid: number;
     transfer_paid: number;
@@ -119,7 +120,8 @@ export function calculateSessionReportX(db: any, sessionId: string): SessionRepo
       COALESCE(SUM(total_ttc), 0) as total_sales_ttc,
       COALESCE(SUM(timbre_amount), 0) as timbre_total,
       COALESCE(SUM(vat_retention_paid), 0) as vat_retention_total,
-      COALESCE(SUM(cash_paid), 0) as total_cash_paid,
+      COALESCE(SUM(cash_paid - cash_rounding_amount), 0) as total_cash_paid,
+      COALESCE(SUM(cash_rounding_amount), 0) as total_cash_rounding,
       COALESCE(SUM(check_paid), 0) as total_check_paid,
       COALESCE(SUM(traite_paid), 0) as total_traite_paid,
       COALESCE(SUM(transfer_paid), 0) as total_transfer_paid,
@@ -135,7 +137,7 @@ export function calculateSessionReportX(db: any, sessionId: string): SessionRepo
       COALESCE(cashier_name, 'Non assigné') as cashier_name,
       COUNT(*) as sales_count,
       COALESCE(SUM(total_ttc), 0) as total_sales,
-      COALESCE(SUM(cash_paid), 0) as cash_paid
+      COALESCE(SUM(cash_paid - cash_rounding_amount), 0) as cash_paid
     FROM sales
     WHERE session_id = ? AND status != 'CANCELLED'
     GROUP BY cashier_name
@@ -160,6 +162,7 @@ export function calculateSessionReportX(db: any, sessionId: string): SessionRepo
       timbre_total: round3(Number(paymentsRow?.timbre_total) || 0),
       vat_retention_total: round3(Number(paymentsRow?.vat_retention_total) || 0),
       cash_paid: round3(Number(paymentsRow?.total_cash_paid) || 0),
+      cash_rounding_total: round3(Number(paymentsRow?.total_cash_rounding) || 0),
       check_paid: round3(Number(paymentsRow?.total_check_paid) || 0),
       traite_paid: round3(Number(paymentsRow?.total_traite_paid) || 0),
       transfer_paid: round3(Number(paymentsRow?.total_transfer_paid) || 0),

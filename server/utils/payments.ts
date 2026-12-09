@@ -1,4 +1,9 @@
 import { round3 } from './money.js';
+import {
+  normalizeCashRoundingMode,
+  roundCashChange,
+  type CashRoundingMode
+} from '../../shared/cashRounding.js';
 
 export interface SalePaymentInput {
   total_ttc: number;
@@ -14,6 +19,8 @@ export interface SalePaymentInput {
   transfer_paid?: number | null;
   /** VAT withheld by a public entity (Code TVA art. 19 bis); a non-cash tender. */
   vat_retention_paid?: number | null;
+  /** Cash-change rounding policy; the server resolves it from settings or sync. */
+  cash_rounding_mode?: CashRoundingMode | string | null;
 }
 
 export interface SalePaymentResult {
@@ -29,6 +36,8 @@ export interface SalePaymentResult {
   transfer_paid: number;
   vat_retention_paid: number;
   change_given: number;
+  /** rounded cash change - exact change; internal drawer adjustment. */
+  cash_rounding_amount: number;
 }
 
 function toFiniteNumber(value: unknown, field: string): { ok: boolean; value: number; error?: string } {
@@ -47,7 +56,8 @@ function toFiniteNumber(value: unknown, field: string): { ok: boolean; value: nu
  * - All amounts must be finite and non-negative.
  * - cash_paid + check_paid + card_paid + wallet_paid + credit_amount + traite_paid + transfer_paid must equal total_ttc.
  * - cash_tendered must cover cash_paid (defaults to cash_paid when absent = exact tender).
- * - change_given is always computed server-side as cash_tendered - cash_paid, never trusted.
+ * - change_given is the cash change after the configured cash-only rounding.
+ * - cash_rounding_amount is the internal rounded-minus-exact difference.
  * - total_discount must be finite and between 0 and the subtotal.
  */
 export function validateSalePayment(input: SalePaymentInput): SalePaymentResult {
@@ -63,7 +73,8 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     traite_paid: 0,
     transfer_paid: 0,
     vat_retention_paid: 0,
-    change_given: 0
+    change_given: 0,
+    cash_rounding_amount: 0
   });
 
   const totalRes = toFiniteNumber(input.total_ttc, 'total_ttc');
@@ -149,6 +160,11 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     return fail('Impossible de rendre de la monnaie en espèces sur une vente comportant du crédit client (change cannot be given when credit is issued)');
   }
 
+  const roundedChange = roundCashChange(
+    round3(cashTendered - cashPaid),
+    normalizeCashRoundingMode(input.cash_rounding_mode)
+  );
+
   return {
     ok: true,
     cash_paid: cashPaid,
@@ -160,6 +176,7 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     traite_paid: traitePaid,
     transfer_paid: transferPaid,
     vat_retention_paid: vatRetentionPaid,
-    change_given: round3(cashTendered - cashPaid)
+    change_given: roundedChange.rounded,
+    cash_rounding_amount: roundedChange.amount
   };
 }

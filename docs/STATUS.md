@@ -56,7 +56,8 @@ promotions, loyalty, mobile field or pack work. See the
 | Catalogue search | `GET /api/pos/catalogue` keyset page (limit ≤200, search by name/code/barcode, category, cursor); POS online search (2+ chars, 100 results) with local-stock overlay and offline/error fallback | Full paged bootstrap for 50k; virtualized list; recent-item telemetry |
 | Quantity × scan | Active-line keypad is controlled by `PosApp`; a scan consumes the typed QUANTITY buffer, adds it in the scanned UoM, clears it and reports the result | Scan-to-increment setting |
 | Pack/unit prompt | A scan that resolves to a different UoM for a SKU already in the cart opens an explicit conditionnement dialog: add a separate line or cancel; never silently mixes | Remember the choice per product; offer a unit/pack conversion preview |
-| Percent discounts | `shared/discounts.ts` percent→TND (3 decimals, clamped); line and global DT/% editors; the stored truth remains TND | Cash rounding policy (ADR-006, default `NONE`); approval reason codes; employee purchase |
+| Percent discounts | `shared/discounts.ts` percent→TND (3 decimals, clamped); line and global DT/% editors; the stored truth remains TND | Approval reason codes; employee purchase |
+| Cash rounding | `cash_rounding_mode` default `NONE`; `NEAREST_50` cash-change rounding; sale/refund columns, Z expected-cash, sync freeze/mismatch audit, settings selector; no printed line | Owner sign-off before enabling on the live counter |
 | Exception log UI | Security tab shows severity/type/actor/device/counter, before/after/metadata, severity/search filters, pagination and CSV export | Date/action/actor filters; manager-only tab; retention/PII policy |
 | Sync health | Offline panel shows network state, last successful flush and review count; a failed flush keeps the previous timestamp | Per-item last error/age; pause/resume; observability export |
 | Error recovery | POS catalogue alert offers Réessayer (silent refresh, cart/session kept) | Support code on every error; offline retry banner |
@@ -108,15 +109,15 @@ promotions, loyalty, mobile field or pack work. See the
 - The capability and pilot decisions are recorded in
   [`ADR-001-capabilities-and-pilot.md`](plans/ADR-001-capabilities-and-pilot.md).
   Arabic/RTL is deferred for the pilot; the bookshop is the pilot trade.
-- Cash rounding is **decided but not implemented**: [`ADR-006-cash-rounding.md`](plans/ADR-006-cash-rounding.md) records owner choices — default `NONE`, enable mode `NEAREST_50`, cash change only, no printed line, internal `cash_rounding_amount`, reverse the original rounding on refunds, enable only after owner sign-off. The money path stays unchanged until that sign-off.
+- Cash rounding is **implemented default-off**: `cash_rounding_mode=NONE`, with `NEAREST_50` available for when the owner signs. It rounds the cash change only, stores `cash_rounding_amount` internally, prints no line, reverses on refunds, and freezes/audits the mode on sync. See [`ADR-006-cash-rounding.md`](plans/ADR-006-cash-rounding.md).
 - The POS platform program is active. **Phase 0 is implemented** (MANAGER role,
   capabilities, manager approvals, audit/exception context, profile/flag
   registry, capability matrix + ADRs). **Phase 1 is in progress**: server
   catalogue search + POS online search, quantity×scan, pack/unit prompts,
   percent→TND discounts, exception log UI, sync-health panel and error retry are
-  landed. Remaining Phase 1 work: paged/bootstrap for 50k, cash rounding
-  sign-off/implementation, training/onboarding, approval reason codes and the
-  target-hardware performance gate. See
+  landed. Remaining Phase 1 work: paged/bootstrap for 50k, cash-rounding owner
+  sign-off, training/onboarding, approval reason codes and the target-hardware
+  performance gate. See
   [`plans/pos-platform-handover-2026-12-08.md`](plans/pos-platform-handover-2026-12-08.md)
   and [`plans/capability-matrix-2026-12-09.md`](plans/capability-matrix-2026-12-09.md).
 

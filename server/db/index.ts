@@ -143,6 +143,9 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('cashiers', 'shift_start_time', 'TEXT');
   ensureColumn('cashiers', 'shift_end_time', 'TEXT');
   ensureColumn('cashiers', 'auto_shift', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'cash_rounding_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'cash_rounding_mode', "TEXT NOT NULL DEFAULT 'NONE'");
+  ensureColumn('refunds', 'cash_rounding_amount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('audit_log', 'device_id', 'TEXT');
   ensureColumn('audit_log', 'counter_name', 'TEXT');
   ensureColumn('audit_log', 'register_session_id', 'TEXT');

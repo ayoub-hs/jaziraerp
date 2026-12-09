@@ -19,6 +19,7 @@ import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 import { writeAudit } from './auditLog.js';
 import { consumeApprovalGrant, type ApprovalGrant, type ApprovalScope } from './approvalService.js';
 import { roleHasCapability, type SessionRole } from '../../shared/roles.js';
+import { normalizeCashRoundingMode } from '../../shared/cashRounding.js';
 import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../../shared/stockOrigin.js';
 import type { NegativeStockItem, StockPolicy } from '../../shared/stock.js';
 import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
@@ -227,6 +228,8 @@ export interface CreateSaleInput {
   total_discount?: number | string;
   cash_paid?: number | string;
   cash_tendered?: number | string;
+  /** Cash-change rounding mode captured by an offline device; SYNC freezes it. */
+  cash_rounding_mode?: string | null;
   check_paid?: number | string;
   card_paid?: number | string;
   wallet_paid?: number | string;
@@ -362,6 +365,8 @@ export interface CreateSaleResult {
   traite_paid: number;
   transfer_paid: number;
   change_given: number;
+  cash_rounding_amount: number;
+  cash_rounding_mode: string;
   check_number: string | null;
   check_bank: string | null;
   card_reference: string | null;
@@ -1056,12 +1061,24 @@ export function createSale(
   }
 
   // 2. Validate Payment Breakdown (shared with offline sync flush)
+  const roundingSetting: any = db
+    .prepare("SELECT value FROM settings WHERE key = 'cash_rounding_mode'")
+    .get();
+  const configuredRoundingMode = normalizeCashRoundingMode(roundingSetting?.value);
+  const frozenRoundingMode = input.cash_rounding_mode
+    ? normalizeCashRoundingMode(input.cash_rounding_mode)
+    : null;
+  const cashRoundingMode = syncMode && frozenRoundingMode ? frozenRoundingMode : configuredRoundingMode;
+  const cashRoundingMismatch = Boolean(
+    syncMode && frozenRoundingMode && frozenRoundingMode !== configuredRoundingMode
+  );
   const payment = validateSalePayment({
     total_ttc: totalDue,
     subtotal: computedSubtotal,
     total_discount: globalDiscount,
     cash_paid: cash_paid as any,
     cash_tendered: cash_tendered as any,
+    cash_rounding_mode: cashRoundingMode,
     check_paid: check_paid as any,
     card_paid: card_paid as any,
     wallet_paid: wallet_paid as any,
@@ -1076,6 +1093,7 @@ export function createSale(
   }
 
   const cashAmount = payment.cash_paid;
+  const cashRoundingAmount = payment.cash_rounding_amount;
   const checkAmount = payment.check_paid;
   const cardAmount = payment.card_paid;
   const walletAmount = payment.wallet_paid;
@@ -1247,6 +1265,8 @@ export function createSale(
     traite_paid: traiteAmount,
     transfer_paid: transferAmount,
     change_given: changeGiven,
+    cash_rounding_amount: cashRoundingAmount,
+    cash_rounding_mode: cashRoundingMode,
     check_number: check_number ? String(check_number).trim() : null,
     check_bank: check_bank ? String(check_bank).trim() : null,
     card_reference: card_reference ? String(card_reference).trim() : null,
@@ -1296,6 +1316,8 @@ export function createSale(
       traite_paid: traiteAmount,
       transfer_paid: transferAmount,
       change_given: changeGiven,
+      cash_rounding_amount: cashRoundingAmount,
+      cash_rounding_mode: cashRoundingMode,
       check_number: check_number ? String(check_number).trim() : null,
       check_bank: check_bank ? String(check_bank).trim() : null,
       card_reference: card_reference ? String(card_reference).trim() : null,
@@ -1520,8 +1542,9 @@ export function createSale(
         snapshot_source, document_type, is_export, export_reference,
         vat_retention_paid, vat_retention_base, vat_retention_rate, vat_retention_override,
         approved_by, approval_id,
+        cash_rounding_amount, cash_rounding_mode,
         created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) `).run(
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) `).run(
       saleId,
       receiptNumber,
       session?.id ?? null,
@@ -1588,6 +1611,8 @@ export function createSale(
       retentionOverride,
       approvalGrant?.approver_name ?? null,
       approvalGrant?.id ?? null,
+      cashRoundingAmount,
+      cashRoundingMode,
       now
     );
 
@@ -1615,6 +1640,8 @@ export function createSale(
           item_count: processedItems.length,
           customer_id: customer_id || null,
           late_offline: Boolean(lateOfflinePeriod),
+          cash_rounding_amount: cashRoundingAmount,
+          cash_rounding_mode: cashRoundingMode,
           tenders: {
             cash: cashAmount,
             cheque: checkAmount,
@@ -1627,6 +1654,34 @@ export function createSale(
         }
       }
     );
+
+    if (cashRoundingMismatch) {
+      writeAudit(
+        db,
+        {
+          session_id: options.actorSessionId ?? session?.id ?? null,
+          cashier_id: options.actorCashierId ?? resolvedCashierId,
+          cashier_name: options.actorName || resolvedCashierName || 'SYNC',
+          role: options.actorRole || 'CASHIER',
+          device_id: input.device_id ?? null,
+          counter_name: session?.counter_name ?? null,
+          register_session_id: session?.id ?? null
+        },
+        {
+          action: 'SYNC_CASH_ROUNDING_MODE_MISMATCH',
+          entity_type: 'SALE',
+          entity_id: saleId,
+          severity: 'WARNING',
+          exception_type: 'CASH_ROUNDING_MODE_MISMATCH',
+          metadata: {
+            configured_mode: configuredRoundingMode,
+            frozen_mode: cashRoundingMode,
+            cash_rounding_amount: cashRoundingAmount
+          }
+        }
+      );
+    }
+
     writeAudit(
       db,
       {
@@ -2032,6 +2087,7 @@ export function createSale(
     // audit trail explicit and reconcile the closed session without losing the
     // adjustment.
     if (session && session.status === 'CLOSED') {
+      const cashDrawerAmount = round3(cashAmount - cashRoundingAmount);
       db.prepare(`
         INSERT INTO register_session_adjustments
           (id, session_id, sale_id, amount, reason, actor, created_at)
@@ -2040,17 +2096,17 @@ export function createSale(
         crypto.randomUUID(),
         session.id,
         saleId,
-        cashAmount,
+        cashDrawerAmount,
         resolvedCashierName || 'SYNC',
         now
       );
 
-      const newExpected = round3((Number(session.expected_cash) || 0) + cashAmount);
+      const newExpected = round3((Number(session.expected_cash) || 0) + cashDrawerAmount);
       const counted = session.counted_cash;
       const newDifference = counted !== null && counted !== undefined
         ? round3(Number(counted) - newExpected)
         : session.difference;
-      const syncNote = `[Sync ${now}] Vente ${receiptNumber}${cashAmount > 0 ? ` +${cashAmount.toFixed(3)} DT` : ''}`;
+      const syncNote = `[Sync ${now}] Vente ${receiptNumber}${cashDrawerAmount > 0 ? ` +${cashDrawerAmount.toFixed(3)} DT` : ''}`;
       const mergedNotes = session.notes ? `${session.notes}\n${syncNote}` : syncNote;
       db.prepare('UPDATE register_sessions SET expected_cash = ?, difference = ?, notes = ? WHERE id = ?')
         .run(newExpected, newDifference, mergedNotes, session.id);

@@ -4,6 +4,7 @@ import { formatMoney, roundMoney } from '../../utils/formatters.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { paymentMethodLabel, type PaymentMethod } from '../../../shared/paymentMethods.js';
+import type { CashRoundingMode } from '../../../shared/cashRounding.js';
 import { validateSplitTender } from './posCart.js';
 import type { PosCustomer, PosSession, PosTenderInput, PosTotals } from './posTypes.js';
 import { PosSaleError } from './posSale.js';
@@ -23,6 +24,7 @@ interface PosCheckoutModalProps {
   customer: PosCustomer | null;
   session: PosSession | null;
   enabledMethods: PaymentMethod[];
+  cashRoundingMode?: CashRoundingMode;
   onOpenSession: () => void;
   onComplete: (tender: Partial<PosTenderInput>, approvalPassword?: string) => Promise<void>;
 }
@@ -50,6 +52,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
   customer,
   session,
   enabledMethods,
+  cashRoundingMode = 'NONE',
   onOpenSession,
   onComplete
 }) => {
@@ -141,7 +144,8 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
 
   const validation = validateSplitTender(amountDue, tender, customer, {
     rawCashString: cash,
-    highChangeConfirmed
+    highChangeConfirmed,
+    cashRoundingMode
   });
 
   const selectMode = (next: TenderMode) => {

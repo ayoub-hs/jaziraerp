@@ -237,7 +237,9 @@ export const RefundModal: React.FC<RefundModalProps> = ({
   const numCash = Math.max(0, parseFloat(splitCash) || 0);
   const numWallet = Math.max(0, parseFloat(splitWallet) || 0);
   const sumSplit = Math.round((numCredit + numCash + numWallet) * 1000) / 1000;
-  const expectedTotal = previewData ? previewData.total_refunded : 0;
+  const expectedTotal = previewData
+    ? Math.max(0, Math.round((previewData.total_refunded - (previewData.cash_rounding_amount || 0)) * 1000) / 1000)
+    : 0;
   const isTotalBalanced = Math.abs(sumSplit - expectedTotal) < 0.001;
 
   const maxCashCap = previewData?.capacities?.max_cash ?? 0;
@@ -617,7 +619,7 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                   </span>
                   {previewData && (
                     <span className="text-xs font-bold font-mono text-primary bg-primary/15 border border-primary/30 px-2 py-0.5 rounded">
-                      Total : {formatMoney(previewData.total_refunded)}
+                      Total : {formatMoney(expectedTotal)}
                     </span>
                   )}
                 </div>

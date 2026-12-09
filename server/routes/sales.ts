@@ -1031,6 +1031,7 @@ export interface RefundCapacities {
   prior_wallet: number;
   prior_credit: number;
   prior_retention: number;
+  prior_rounding: number;
   debt_paid_on_ticket: number;
   actual_paid: number;
   wallet_paid_remaining: number;
@@ -1049,7 +1050,8 @@ export function computeRefundCapacities(db: any, sale: any): RefundCapacities {
       COALESCE(SUM(cash_refunded), 0) as prior_cash,
       COALESCE(SUM(wallet_refunded), 0) as prior_wallet,
       COALESCE(SUM(credit_reduced), 0) as prior_credit,
-      COALESCE(SUM(vat_retention_reversed), 0) as prior_retention
+      COALESCE(SUM(vat_retention_reversed), 0) as prior_retention,
+      COALESCE(SUM(cash_rounding_amount), 0) as prior_rounding
     FROM refunds
     WHERE sale_id = ?
   `).get(sale.id);
@@ -1059,6 +1061,7 @@ export function computeRefundCapacities(db: any, sale: any): RefundCapacities {
   const priorWallet = round3(Number(priorRefundsRow?.prior_wallet) || 0);
   const priorCredit = round3(Number(priorRefundsRow?.prior_credit) || 0);
   const priorRetention = round3(Number(priorRefundsRow?.prior_retention) || 0);
+  const priorRounding = round3(Number(priorRefundsRow?.prior_rounding) || 0);
 
   const targetTicket: any = db.prepare(`
     SELECT * FROM customer_debt_tickets
@@ -1094,7 +1097,8 @@ export function computeRefundCapacities(db: any, sale: any): RefundCapacities {
     (Number(clearedPaperRow?.cleared) || 0) +
     (Number(sale.card_paid) || 0) +
     (Number(sale.transfer_paid) || 0) +
-    debtPaidOnTicket
+    debtPaidOnTicket -
+    (Number(sale.cash_rounding_amount) || 0)
   );
   const priorCashAndWallet = round3(priorCash + priorWallet);
   const maxRefundableMoney = Math.max(0, round3(actualPaid - priorCashAndWallet));
@@ -1117,6 +1121,7 @@ export function computeRefundCapacities(db: any, sale: any): RefundCapacities {
     prior_wallet: priorWallet,
     prior_credit: priorCredit,
     prior_retention: priorRetention,
+    prior_rounding: priorRounding,
     debt_paid_on_ticket: debtPaidOnTicket,
     actual_paid: actualPaid,
     wallet_paid_remaining: walletPaidRemaining
@@ -1152,6 +1157,19 @@ export function suggestRefundAllocation(
     cash_refunded: round3(cashRefunded),
     wallet_refunded: round3(walletRefunded + walletExtra)
   };
+}
+
+export function computeRefundRoundingReversal(
+  sale: any,
+  totalRefunded: number,
+  capacities: RefundCapacities
+): number {
+  const saleRounding = round3(Number(sale.cash_rounding_amount) || 0);
+  if (saleRounding === 0 || !(Number(sale.total_ttc) > 0)) return 0;
+  const proportional = round3(saleRounding * totalRefunded / Number(sale.total_ttc));
+  const remaining = round3(saleRounding - capacities.prior_rounding);
+  if (Math.abs(remaining) < Math.abs(proportional)) return remaining;
+  return proportional;
 }
 
 export function computeNetLineTotals(allSaleItems: any[], globalDiscount: number): Map<string, number> {
@@ -1279,11 +1297,16 @@ export function previewRefund(saleId: string, req: Request, res: Response) {
     return;
   }
 
-  const suggestedAllocation = suggestRefundAllocation(calc.totalRefunded, capacities);
+  const roundingReversal = computeRefundRoundingReversal(sale, calc.totalRefunded, capacities);
+  const suggestedAllocation = {
+    ...suggestRefundAllocation(round3(calc.totalRefunded - roundingReversal), capacities),
+    cash_rounding_amount: roundingReversal
+  };
 
   res.json({
     sale_id: sale.id,
     total_refunded: calc.totalRefunded,
+    cash_rounding_amount: roundingReversal,
     items: calc.processedItems.map(i => ({
       sale_item_id: i.sale_item_id,
       quantity_refunded: i.quantity_refunded,
@@ -1530,6 +1553,9 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     return;
   }
 
+  const roundingReversal = computeRefundRoundingReversal(sale, totalRefunded, capacities);
+  const refundableWithoutRounding = round3(totalRefunded - roundingReversal);
+
   // 2. Validate or auto-calculate payout methods equal total refunded
   const hasExplicitPayout = (
     cash_refunded !== undefined ||
@@ -1558,7 +1584,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
   if (!hasExplicitPayout) {
     retentionReversal = autoRetention;
     const suggested = suggestRefundAllocation(
-      round3(totalRefunded - retentionReversal),
+      round3(refundableWithoutRounding - retentionReversal),
       capacities
     );
     creditReduction = suggested.credit_reduced;
@@ -1584,11 +1610,11 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     return;
   }
 
-  const totalPayout = round3(cashPayout + walletPayout + creditReduction + retentionReversal);
+  const totalPayout = round3(cashPayout + walletPayout + creditReduction + retentionReversal + roundingReversal);
 
   if (toMillimes(totalPayout) !== toMillimes(totalRefunded)) {
     res.status(400).json({
-      error: `Le total ventilé (${totalPayout.toFixed(3)} DT) ne correspond pas au total des articles remboursés (${totalRefunded.toFixed(3)} DT). (Payout total does not equal refunded item total. Cash: ${cashPayout}, Wallet: ${walletPayout}, Credit: ${creditReduction}, TVA retenue annulée: ${retentionReversal})`
+      error: `Le total ventilé (${totalPayout.toFixed(3)} DT) ne correspond pas au total des articles remboursés (${totalRefunded.toFixed(3)} DT). (Payout total does not equal refunded item total. Cash: ${cashPayout}, Wallet: ${walletPayout}, Credit: ${creditReduction}, TVA retenue annulée: ${retentionReversal}, Arrondi: ${roundingReversal})`
     });
     return;
   }
@@ -1605,7 +1631,11 @@ export function processRefund(saleId: string, req: Request, res: Response) {
   // able to convert a non-cash tender into drawer cash without approval.
   const cashTenderedRemaining = Math.max(
     0,
-    round3((Number(sale.cash_paid) || 0) - capacities.prior_cash)
+    round3(
+      (Number(sale.cash_paid) || 0) -
+      (Number(sale.cash_rounding_amount) || 0) -
+      capacities.prior_cash
+    )
   );
   const needsRefundApproval = cashPayout > cashTenderedRemaining
     && !roleHasCapability(req.auth?.role, 'refund_over_cash');
@@ -1830,6 +1860,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     fiscal_invoice_id: linkedFiscalInvoiceId,
     tax_breakdown: refundTax.tax_breakdown,
     cash_refunded: cashPayout,
+    cash_rounding_amount: roundingReversal,
     wallet_refunded: walletPayout,
     credit_reduced: creditReduction,
     vat_retention_reversed: retentionReversal,
@@ -1880,12 +1911,12 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     db.prepare(`
       INSERT INTO refunds (
         id, refund_number, sale_id, date, total_refunded,
-        cash_refunded, wallet_refunded, credit_reduced, vat_retention_reversed,
+        cash_refunded, cash_rounding_amount, wallet_refunded, credit_reduced, vat_retention_reversed,
         refunded_ht, refunded_fodec, refunded_tva, tax_breakdown_json,
         fiscal_refunded_ht, fiscal_refunded_fodec, fiscal_refunded_tva,
         fiscal_vat_retention_reversed, fiscal_invoice_id,
         reason, session_id, created_by_cashier_id, created_by_name, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       refundId,
       refundNumber,
@@ -1893,6 +1924,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
       date,
       totalRefunded,
       cashPayout,
+      roundingReversal,
       walletPayout,
       creditReduction,
       retentionReversal,

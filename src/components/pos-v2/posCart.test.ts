@@ -282,6 +282,14 @@ describe('posCart tender validation', () => {
     expect(result.changeDue).toBe(10);
   });
 
+  it('previews the rounded cash change when rounding is enabled', () => {
+    const none = validateSplitTender(12.537, { cash: 12.6 }, null);
+    expect(none.changeDue).toBe(0.063);
+    const rounded = validateSplitTender(12.537, { cash: 12.6 }, null, { cashRoundingMode: 'NEAREST_50' });
+    expect(rounded.valid).toBe(true);
+    expect(rounded.changeDue).toBe(0.05);
+  });
+
   it('rejects an underpayment and wallet without a customer', () => {
     expect(validateSplitTender(10, { cash: 5 }, null).valid).toBe(false);
     expect(validateSplitTender(10, { wallet: 10 }, null).valid).toBe(false);

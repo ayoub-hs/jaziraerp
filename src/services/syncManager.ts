@@ -46,6 +46,7 @@ export interface OfflineSaleInput {
   items: OfflineSaleItemInput[];
   cash_paid?: number;
   cash_tendered?: number;
+  cash_rounding_mode?: string | null;
   card_paid?: number;
   check_paid?: number;
   traite_paid?: number;

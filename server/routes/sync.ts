@@ -289,7 +289,8 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
               document_type: payload.document_type || 'TICKET',
               is_export: payload.is_export ? 1 : 0,
               export_reference: payload.export_reference || null,
-              vat_retention_override: payload.vat_retention_override || 'AUTO'
+              vat_retention_override: payload.vat_retention_override || 'AUTO',
+              cash_rounding_mode: payload.cash_rounding_mode || null
             },
             {
               mode: 'SYNC',

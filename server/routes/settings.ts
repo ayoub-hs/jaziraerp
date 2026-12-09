@@ -24,6 +24,7 @@ import {
   RECEIPT_MODES,
   POS_FLAG_DEFINITIONS
 } from '../../shared/posProfile.js';
+import { CASH_ROUNDING_MODES } from '../../shared/cashRounding.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const settingsRouter = Router();
@@ -58,6 +59,7 @@ const MAX_LENGTHS: Record<string, number> = {
   sale_timbre_mode: 20,
   large_surface_ticket_timbre: 1,
   vat_retention_rate: 3,
+  cash_rounding_mode: 20,
   comptoir_stock_priority: 10,
   deferred_invoice_timbre: 1,
   deferred_invoice_require_customer: 1,
@@ -230,6 +232,7 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
 
 const GENERAL_SETTINGS_DEFAULTS: Record<string, string> = {
   ...POS_PROFILE_SETTING_DEFAULTS,
+  cash_rounding_mode: 'NONE',
   pos_delivery_enabled: '0',
   pos_price_approval_enabled: '0',
   default_delivery_fee: '5.000',
@@ -287,7 +290,8 @@ const POS_PROFILE_VALUE_SETS: Record<string, readonly string[]> = {
   catalogue_mode: CATALOGUE_MODES,
   pricing_mode: PRICING_MODES,
   stock_mode: STOCK_MODES,
-  receipt_mode: RECEIPT_MODES
+  receipt_mode: RECEIPT_MODES,
+  cash_rounding_mode: CASH_ROUNDING_MODES
 };
 
 /**

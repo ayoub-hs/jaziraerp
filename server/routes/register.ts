@@ -555,6 +555,7 @@ registerRouter.get('/sessions/:id/report-x', (req: Request, res: Response) => {
         reportX.status
       ) as any;
       delete (reportX.payments as any).cash_paid;
+      delete (reportX.payments as any).cash_rounding_total;
       reportX.cashiers = reportX.cashiers.map((cashier) => {
         const { cash_paid: _cashPaid, ...rest } = cashier as any;
         return rest;

@@ -1,5 +1,6 @@
 import { allocateDiscount, computeSaleLineTax } from '../../../shared/tax.js';
 import { resolvePrice } from '../../../shared/pricing.js';
+import { roundCashChange, type CashRoundingMode } from '../../../shared/cashRounding.js';
 import { roundMoney } from '../../utils/formatters.js';
 import {
   baseUom,
@@ -420,6 +421,7 @@ export function tenderedTotal(tender: Partial<PosTenderInput>): number {
 export interface SplitValidationOptions {
   rawCashString?: string;
   highChangeConfirmed?: boolean;
+  cashRoundingMode?: CashRoundingMode;
 }
 
 export interface SplitValidationResult {
@@ -514,7 +516,10 @@ export function validateSplitTender(
     };
   }
 
-  const changeDue = roundMoney(Math.max(0, cash - cashNeeded));
+  const changeDue = roundCashChange(
+    roundMoney(Math.max(0, cash - cashNeeded)),
+    options.cashRoundingMode || 'NONE'
+  ).rounded;
   if (changeDue > 500 && !options.highChangeConfirmed) {
     return {
       valid: false,

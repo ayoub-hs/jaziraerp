@@ -10,6 +10,10 @@ import {
   saveCheckoutIntent
 } from '../../services/checkoutIntent.js';
 import { roundMoney } from '../../utils/formatters.js';
+import {
+  normalizeCashRoundingMode,
+  roundCashChange
+} from '../../../shared/cashRounding.js';
 import { buildTenderPayload, calculateCartTotals } from './posCart.js';
 import type {
   PosCompletedSale,
@@ -39,6 +43,7 @@ export interface PosSaleRequest {
   vat_retention_paid?: number;
   vat_retention_override?: 'AUTO' | 'FORCE' | 'NONE';
   fiscal_origin_mode?: 'LEGACY' | 'ENABLED';
+  cash_rounding_mode?: string;
   approval_token?: string;
 }
 
@@ -136,6 +141,7 @@ export function buildSaleRequest(request: PosSaleRequest): OfflineSaleInput {
     vat_retention_paid: roundMoney(request.vat_retention_paid || 0),
     vat_retention_override: request.vat_retention_override || 'AUTO',
     fiscal_origin_mode: request.fiscal_origin_mode || 'LEGACY',
+    cash_rounding_mode: request.cash_rounding_mode || 'NONE',
     total_due: roundMoney(amountDue),
     cash_paid: tender.cashPaid,
     cash_tendered: tender.cashTendered,
@@ -266,6 +272,10 @@ async function queueOffline(payload: OfflineSaleInput, clientRequestId: string, 
   // completed sale, never a stale approval token.
   const { approval_token: _approvalToken, ...offlinePayload } = payload;
   const withTax = attachOfflineTaxSnapshot(offlinePayload, effectiveTax);
+  const offlineChange = roundCashChange(
+    roundMoney(Math.max(0, Number(withTax.cash_tendered || 0) - Number(withTax.cash_paid || 0))),
+    normalizeCashRoundingMode(withTax.cash_rounding_mode)
+  );
   const tempId = await syncManager.queueOfflineSale(withTax, clientRequestId);
   return {
     id: tempId,
@@ -281,7 +291,9 @@ async function queueOffline(payload: OfflineSaleInput, clientRequestId: string, 
     tva_amount: Number(withTax.tva_amount) || 0,
     tva_rate: Number(withTax.tva_rate) || 0,
     tax_breakdown: withTax.tax_breakdown,
-    change_given: roundMoney(Math.max(0, Number(withTax.cash_tendered || 0) - Number(withTax.cash_paid || 0))),
+    change_given: offlineChange.rounded,
+    cash_rounding_amount: offlineChange.amount,
+    cash_rounding_mode: normalizeCashRoundingMode(withTax.cash_rounding_mode),
     customer_id: withTax.customer_id || null,
     offline: true,
     temp_client_id: tempId

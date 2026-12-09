@@ -14,6 +14,7 @@ const baseShop = {
 const generalSettings = {
   pos_delivery_enabled: '0',
   pos_price_approval_enabled: '0',
+  cash_rounding_mode: 'NEAREST_50',
   default_delivery_fee: '7.000',
   service_price_copy_bw: '0.100',
   service_price_copy_color: '0.500',
@@ -84,6 +85,22 @@ describe('SalesDefaultsPanel', () => {
       service_price_copy_bw: '0.100',
       service_price_reliure: '2.500'
     });
+  });
+
+  it('saves the cash rounding mode to the general settings endpoint', async () => {
+    render(<SalesDefaultsPanel />);
+    await waitFor(() => expect(screen.getByLabelText('Arrondi de la monnaie en espèces')).toBeTruthy());
+    const select = screen.getByLabelText('Arrondi de la monnaie en espèces') as HTMLSelectElement;
+    expect(select.value).toBe('NEAREST_50');
+
+    fireEvent.change(select, { target: { value: 'NONE' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(screen.getByText('Tarifs et marges enregistrés.')).toBeTruthy());
+
+    const generalPut = (global.fetch as any).mock.calls.find(([url, opts]: any[]) =>
+      url === '/api/settings' && opts?.method === 'PUT'
+    );
+    expect(JSON.parse(generalPut[1].body)).toMatchObject({ cash_rounding_mode: 'NONE' });
   });
 
   it('saves the per-install counter delivery toggle', async () => {

@@ -934,6 +934,7 @@ export const PosApp: React.FC = () => {
         total_due: totalsWithTimbre.amountToCollect ?? totalsWithTimbre.totalDue ?? totalsWithTimbre.totalTTC,
         document_type: documentType,
         fiscal_origin_mode: data.settings.fiscalOriginMode,
+        cash_rounding_mode: data.settings.cashRoundingMode,
         is_export: isExport,
         export_reference: isExport ? (exportReference.trim() || null) : null,
         vat_retention_paid: totalsWithTimbre.vatRetentionAmount || 0,
@@ -1532,6 +1533,7 @@ export const PosApp: React.FC = () => {
         enabledMethods={data.settings.enabledPaymentMethods.filter(method =>
           instrumentsEnabled || !['CHECK', 'TRAITE', 'TRANSFER'].includes(method)
         )}
+        cashRoundingMode={data.settings.cashRoundingMode}
         onOpenSession={() => { setCheckoutOpen(false); setRegisterOpen(true); }}
         onComplete={runCheckout}
       />
