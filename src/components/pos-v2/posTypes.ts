@@ -125,6 +125,9 @@ export interface SkuCartLine {
   container_type_id: string | null;
   is_quick_add?: boolean;
   quick_add_name?: string | null;
+  /** Real lot selected for a track_lots SKU. */
+  lot_id?: string | null;
+  lot_code?: string | null;
   /** Preferred fiscal pool for a vente comptoir line; AUTO uses the counter policy. */
   stock_origin?: 'AUTO' | 'INVOICE' | 'NO_INVOICE';
 }
@@ -345,7 +348,7 @@ export function cachedSkuToPos(sku: LocalSku): PosSku {
     stock_policy: sku.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE',
     is_sellable: Number(sku.is_sellable) === 0 ? 0 : 1,
     track_stock: Number(sku.track_stock) === 0 ? 0 : 1,
-    track_lots: Number(sku.track_lots) === 0 ? 0 : 1,
+    track_lots: Number(sku.track_lots) === 1 ? 1 : 0,
     tax_profile_id: sku.tax_profile_id ?? null,
     container_type_id: sku.container_type_id ?? null,
     item_type: sku.item_type || 'SIMPLE',

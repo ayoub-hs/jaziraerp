@@ -42,6 +42,7 @@ import { FiscalInvoicePrintModal } from '../shared/FiscalInvoicePrintModal.js';
 import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
 import { ContainerTransactionModal } from '../backoffice/ContainerTransactionModal.js';
 import { PosCatalog, PosProductPicker } from './PosCatalog.js';
+import { PosLotPicker, type PosLot } from './PosLotPicker.js';
 import { PosCartPanel } from './PosCartPanel.js';
 import { PosCartOptions } from './PosCartOptions.js';
 import type { PosCartPanelProps } from './PosCartPanel.js';
@@ -129,6 +130,12 @@ export const PosApp: React.FC = () => {
   const [searchDebounced, setSearchDebounced] = useState('');
   const [serverCatalogue, setServerCatalogue] = useState<{ term: string; groups: PosProductGroup[] } | null>(null);
   const [uomPrompt, setUomPrompt] = useState<PosUomPromptState | null>(null);
+  const [lotPrompt, setLotPrompt] = useState<{
+    sku: PosSku;
+    uom: PosUom;
+    source: 'catalog' | 'scan';
+    quantity: number;
+  } | null>(null);
   const [displayLimit, setDisplayLimit] = useState(100);
   const [category, setCategory] = useState('ALL');
   const [favoritesVersion, setFavoritesVersion] = useState(0);
@@ -649,9 +656,19 @@ export const PosApp: React.FC = () => {
     return Number.isFinite(value) && value > 0 ? value : 1;
   }, [keypadMode, keypadBuffer]);
 
-  const addSku = useCallback((sku: PosSku, uom: PosUom, source: 'catalog' | 'scan' = 'catalog', quantity = 1) => {
+  const addSku = useCallback((
+    sku: PosSku,
+    uom: PosUom,
+    source: 'catalog' | 'scan' = 'catalog',
+    quantity = 1,
+    lot: { id: string; code: string } | null = null
+  ) => {
     const addQuantity = Math.max(0, Number(quantity) || 0);
     if (addQuantity <= 0) return;
+    if (Number(sku.track_lots) === 1 && !lot?.id) {
+      setLotPrompt({ sku, uom, source, quantity: addQuantity });
+      return;
+    }
     const inCartBase = cart
       .filter(line => !line.is_quick_add && line.sku.id === sku.id)
       .reduce((sum, line) => sum + line.qty_base, 0);
@@ -673,7 +690,9 @@ export const PosApp: React.FC = () => {
     setCart(prev => addSkuToCart(prev, sku, uom, selectedCustomer, {
       resellerEnabled,
       containersEnabled,
-      quantity: addQuantity
+      quantity: addQuantity,
+      lotId: lot?.id || null,
+      lotCode: lot?.code || null
     }));
     if (source === 'scan') {
       setScanFlashSkuId(sku.id);
@@ -708,6 +727,17 @@ export const PosApp: React.FC = () => {
     setKeypadBuffer('');
     setNotice(`Ajouté : ${uomPrompt.quantity !== 1 ? `${uomPrompt.quantity} × ` : ''}${uomPrompt.match.sku.name} (${uomPrompt.match.uom.uom})`);
     setUomPrompt(null);
+  };
+
+  const confirmLotPrompt = (lot: PosLot) => {
+    if (!lotPrompt) return;
+    addSku(lotPrompt.sku, lotPrompt.uom, lotPrompt.source, lotPrompt.quantity, {
+      id: lot.id,
+      code: lot.lot_code
+    });
+    setKeypadBuffer('');
+    setNotice(`Ajouté : ${lotPrompt.quantity !== 1 ? `${lotPrompt.quantity} × ` : ''}${lotPrompt.sku.name} · lot ${lot.lot_code}`);
+    setLotPrompt(null);
   };
 
   const handleBarcode = useCallback((code: string) => {
@@ -1615,6 +1645,11 @@ export const PosApp: React.FC = () => {
         prompt={uomPrompt}
         onAddSeparate={confirmUomPrompt}
         onCancel={() => setUomPrompt(null)}
+      />
+      <PosLotPicker
+        sku={lotPrompt?.sku || null}
+        onSelect={confirmLotPrompt}
+        onCancel={() => setLotPrompt(null)}
       />
       <PosCashierModal isOpen={cashierOpen} onClose={() => setCashierOpen(false)} onSessionChanged={setCashier} />
       <PosSaleSuccessModal

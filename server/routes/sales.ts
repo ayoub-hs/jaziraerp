@@ -2086,6 +2086,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
               sourceType: 'REFUND',
               sourceId: refundId,
               sourceLineId: item.sale_item.id,
+              lotId: item.sale_item.lot_id || null,
               stockOrigin: 'INVOICE',
               idempotencyKey: `refund:${refundId}:${item.sale_item.id}:INVOICE`
             });
@@ -2099,6 +2100,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
               sourceType: 'REFUND',
               sourceId: refundId,
               sourceLineId: item.sale_item.id,
+              lotId: item.sale_item.lot_id || null,
               stockOrigin: 'NO_INVOICE',
               idempotencyKey: `refund:${refundId}:${item.sale_item.id}:NO_INVOICE`
             });

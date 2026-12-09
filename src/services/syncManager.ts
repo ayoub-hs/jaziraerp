@@ -22,6 +22,7 @@ export interface OfflineSaleItemInput {
   discount_amount?: number;
   tax_profile_id?: string | null;
   uom_id?: string | null;
+  lot_id?: string | null;
   qty_base?: number;
   pack_multiplier?: number | null;
   is_quick_add?: boolean;
@@ -114,7 +115,7 @@ export function flattenCatalogForOffline(models: any[]): LocalSku[] {
         min_stock: Number(sku.min_stock) || 0,
         stock_policy: sku.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE',
         track_stock: Number(sku.track_stock) === 0 ? 0 : 1,
-        track_lots: Number(sku.track_lots) === 0 ? 0 : 1,
+        track_lots: Number(sku.track_lots) === 1 ? 1 : 0,
         is_sellable: Number(sku.is_sellable) === 0 ? 0 : 1,
         tax_profile_id: sku.tax_profile_id ?? null,
         container_type_id: sku.container_type_id ?? null,

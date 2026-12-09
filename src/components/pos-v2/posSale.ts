@@ -94,6 +94,7 @@ export function buildSaleItems(cart: SkuCartLine[]): OfflineSaleItemInput[] {
     return {
       sku_id: line.sku.id,
       uom_id: line.uom.id,
+      lot_id: line.lot_id || null,
       quantity: line.quantity,
       unit_price: line.unit_price,
       discount_amount: line.discount_amount,

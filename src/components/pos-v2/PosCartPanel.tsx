@@ -288,6 +288,7 @@ export const PosCartPanel: React.FC<PosCartPanelProps> = ({
                 <div className="font-bold truncate">{line.is_quick_add ? line.quick_add_name : line.sku.name}</div>
                 <div className="text-on-surface-variant font-mono text-[11px] flex items-center gap-1.5 min-w-0 overflow-hidden">
                   {!line.is_quick_add && <span className="min-w-0 truncate">{line.sku.code} · {line.sku.variant_label || line.sku.base_uom}</span>}
+                  {line.lot_code && <span className="shrink-0 rounded bg-info/10 px-1.5 py-0.5 text-[10px] font-bold text-info">Lot {line.lot_code}</span>}
                   <span className={`shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded border ${
                     line.price_source === 'RETAIL'
                       ? 'bg-surface-container-high text-on-surface-variant border-surface-container-highest'

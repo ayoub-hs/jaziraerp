@@ -146,6 +146,7 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('sales', 'cash_rounding_amount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('sales', 'cash_rounding_mode', "TEXT NOT NULL DEFAULT 'NONE'");
   ensureColumn('refunds', 'cash_rounding_amount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sale_items', 'lot_id', 'TEXT REFERENCES lots(id) ON DELETE SET NULL');
   ensureColumn('approval_grants', 'reason_code', 'TEXT');
   ensureColumn('audit_log', 'device_id', 'TEXT');
   ensureColumn('audit_log', 'counter_name', 'TEXT');

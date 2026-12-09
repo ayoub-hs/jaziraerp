@@ -140,6 +140,7 @@ export function generateTicketNumber(db: any): string {
 export interface CreateSaleItemInput {
   sku_id?: string | null;
   uom_id?: string | null;
+  lot_id?: string | null;
   is_quick_add?: boolean;
   quick_add_name?: string | null;
   name?: string;
@@ -918,6 +919,7 @@ export function createSale(
     processedItems.push({
       id: crypto.randomUUID(),
       sku_id: item.sku_id || null,
+      lot_id: item.lot_id || null,
       uom_id: uom?.id || null,
       sku_code_snapshot: sku?.code || null,
       variant_label_snapshot: sku?.variant_label || null,
@@ -1466,6 +1468,7 @@ export function createSale(
           sourceType: 'SALE',
           sourceId: saleId,
           sourceLineId: item.id,
+          lotId: item.lot_id || null,
           skuUomId: item.uom_id,
           qtyEntered: move.origin === 'INVOICE' && Number(item.invoice_qty) > 0
             ? -Number(item.invoice_qty)
@@ -1787,7 +1790,7 @@ export function createSale(
     // C. Insert sale items
     const insertSaleItem = db.prepare(`
       INSERT INTO sale_items (
-        id, sale_id, sku_id, uom_id, is_quick_add, quick_add_name,
+        id, sale_id, sku_id, lot_id, uom_id, is_quick_add, quick_add_name,
         product_name_snapshot, size_label_snapshot, pack_label_snapshot, barcode_snapshot,
         sku_code_snapshot, variant_label_snapshot,
         pack_multiplier, quantity, qty_entered, qty_base, quantity_refunded,
@@ -1795,7 +1798,7 @@ export function createSale(
         base_stock_deducted, unit_price, catalog_unit_price, overridden,
         discount_amount, line_total,
         tax_profile_id, discount_allocated, net_total, tax_total, fodec_amount, tva_amount, tax_breakdown_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
@@ -1803,6 +1806,7 @@ export function createSale(
         item.id,
         saleId,
         item.sku_id,
+        item.lot_id || null,
         item.uom_id,
         item.is_quick_add,
         item.quick_add_name,

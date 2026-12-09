@@ -117,6 +117,21 @@ describe('posCart UoM and pricing', () => {
     expect(packLine.qty_base).toBe(12);
   });
 
+  it('keeps different lots as separate lines and preserves the lot on re-add', () => {
+    const product = { ...sku(), track_lots: 1 };
+    let cart = addSkuToCart([], product, product.uoms[0], null, { lotId: 'lot-1', lotCode: 'A' });
+    expect(cart).toHaveLength(1);
+    expect(cart[0]).toMatchObject({ lot_id: 'lot-1', lot_code: 'A' });
+
+    cart = addSkuToCart(cart, product, product.uoms[0], null, { lotId: 'lot-1', lotCode: 'A' });
+    expect(cart).toHaveLength(1);
+    expect(cart[0].quantity).toBe(2);
+
+    cart = addSkuToCart(cart, product, product.uoms[0], null, { lotId: 'lot-2', lotCode: 'B' });
+    expect(cart).toHaveLength(2);
+    expect(cart[1]).toMatchObject({ lot_id: 'lot-2', lot_code: 'B' });
+  });
+
   it('adds a scanned quantity to a new or existing line without losing the UoM', () => {
     const product = sku();
     let cart = addSkuToCart([], product, product.uoms[1], null, { quantity: 3 });

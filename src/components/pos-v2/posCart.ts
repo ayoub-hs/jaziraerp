@@ -62,6 +62,8 @@ export function createCartLine(
     stockOrigin?: 'AUTO' | 'INVOICE' | 'NO_INVOICE';
     resellerEnabled?: boolean;
     containersEnabled?: boolean;
+    lotId?: string | null;
+    lotCode?: string | null;
   } = {}
 ): SkuCartLine {
   const quantity = Math.max(0, Number(options.quantity ?? 1) || 0);
@@ -84,6 +86,8 @@ export function createCartLine(
       && sku.container_type_id
     ),
     container_type_id: sku.container_type_id || null,
+    lot_id: options.lotId || null,
+    lot_code: options.lotCode || null,
     stock_origin: options.stockOrigin || 'AUTO'
   };
 }
@@ -116,6 +120,8 @@ export function addSkuToCart(
     containersEnabled?: boolean;
     /** Entered quantity for this add; defaults to one unit (the catalog click). */
     quantity?: number;
+    lotId?: string | null;
+    lotCode?: string | null;
   } = {}
 ): SkuCartLine[] {
   const quantity = Math.max(0, Number(options.quantity ?? 1) || 0);
@@ -126,6 +132,7 @@ export function addSkuToCart(
     && line.uom.id === uom.id
     && !line.overridden
     && line.discount_amount === 0
+    && (line.lot_id || null) === (options.lotId || null)
     && (line.stock_origin || 'AUTO') === (options.stockOrigin || line.stock_origin || 'AUTO')
   );
   if (existing) {
@@ -142,7 +149,9 @@ export function addSkuToCart(
     loanContainer: Boolean(customer),
     stockOrigin: options.stockOrigin,
     resellerEnabled: options.resellerEnabled,
-    containersEnabled: options.containersEnabled
+    containersEnabled: options.containersEnabled,
+    lotId: options.lotId,
+    lotCode: options.lotCode
   })];
 }
 

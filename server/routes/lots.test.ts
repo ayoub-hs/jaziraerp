@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
 import { seedSku } from '../../tests/fixtures/catalogV2.js';
+import { recordStockMove } from '../services/stockLedgerService.js';
 
 function seed(): void {
   seedSku(getDb(), {
@@ -73,8 +74,46 @@ describe('lots API', () => {
     expect(badDate.status).toBe(400);
   });
 
-  it('updates expiry/status and never exposes the default lot', async () => {
-    const created = await request(app)
+  it('sells and refunds a tracked SKU from the selected lot', async () => {
+    const opened = await request(app).post('/api/register/open').send({
+      counter_name: 'Comptoir lot',
+      opening_cash: 100
+    });
+    expect(opened.status).toBe(201);
+    const lot = await request(app)
+      .post('/api/inventory/lots')
+      .send({ sku_id: 'sku-lot', lot_code: 'LOT-SALE', expiry_date: '2027-12-31' });
+    expect(lot.status).toBe(201);
+    recordStockMove(getDb(), {
+      skuId: 'sku-lot',
+      lotId: lot.body.id,
+      qtyBase: 5,
+      unitCost: 2,
+      moveType: 'OPENING'
+    });
+
+    const sale = await request(app).post('/api/sales').send({
+      items: [{ sku_id: 'sku-lot', quantity: 2, unit_price: 4, lot_id: lot.body.id }],
+      cash_paid: 8,
+      cash_tendered: 8
+    });
+    expect(sale.status).toBe(201);
+    const item: any = getDb().prepare('SELECT lot_id FROM sale_items WHERE sale_id = ?').get(sale.body.id);
+    expect(item.lot_id).toBe(lot.body.id);
+    const lotStock: any = getDb().prepare('SELECT qty FROM stock_levels WHERE sku_id = ? AND lot_id = ?')
+      .get('sku-lot', lot.body.id);
+    expect(lotStock.qty).toBe(3);
+
+    const refund = await request(app)
+      .post(`/api/sales/${sale.body.id}/refund`)
+      .send({ items: sale.body.items.map((row: any) => ({ sale_item_id: row.id, quantity: row.quantity })) });
+    expect(refund.status).toBe(201);
+    const restored: any = getDb().prepare('SELECT qty FROM stock_levels WHERE sku_id = ? AND lot_id = ?')
+      .get('sku-lot', lot.body.id);
+    expect(restored.qty).toBe(5);
+  });
+
+  it('updates expiry/status and never exposes the default lot', async () => {    const created = await request(app)
       .post('/api/inventory/lots')
       .send({ sku_id: 'sku-lot', lot_code: 'LOT-U', expiry_date: '2027-06-30' });
     const updated = await request(app)
