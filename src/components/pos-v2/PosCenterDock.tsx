@@ -139,7 +139,9 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
       ? activeLine.quantity.toFixed(3)
       : keypadMode === 'AMOUNT'
         ? activeLine.unit_price.toFixed(3)
-        : Number(activeLine.discount_amount || 0).toFixed(3)
+        : lineDiscountPercent
+          ? '0.000'
+          : Number(activeLine.discount_amount || 0).toFixed(3)
     : '0.000');
   const readoutLabel = keypadMode === 'QUANTITY'
     ? 'Quantité'
@@ -451,6 +453,7 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
           aria-expanded={discountEditing}
           onClick={() => {
             setDiscountDraft(saleDiscountInput);
+            setGlobalDiscountPercent(false);
             setDiscountEditing(open => !open);
           }}
           className={`flex h-11 items-center justify-center gap-1 rounded-xl text-[11px] font-bold ${
@@ -473,7 +476,7 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
               <button
                 type="button"
                 aria-pressed={globalDiscountPercent}
-                onClick={() => setGlobalDiscountPercent(true)}
+                onClick={() => { setGlobalDiscountPercent(true); setDiscountDraft(''); }}
                 className={`min-h-[40px] rounded-md px-2 text-[11px] font-bold ${globalDiscountPercent ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant'}`}
               >
                 %
@@ -570,7 +573,7 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
             <button
               type="button"
               aria-pressed={lineDiscountPercent}
-              onClick={() => setLineDiscountPercent(true)}
+              onClick={() => { setLineDiscountPercent(true); setKeypadBuffer(''); }}
               className={`h-8 flex-1 rounded-md text-[11px] font-bold ${lineDiscountPercent ? 'bg-primary-container text-on-primary-container' : 'text-on-surface-variant'}`}
             >
               Remise en %
