@@ -1,9 +1,25 @@
 # ADR-006 — Cash rounding
 
-**Status:** Proposed; default `NONE` until owner/accountant sign-off  
+**Status:** Decided by the owner on 2026-12-09; implementation gated on owner
+sign-off. Default `NONE`.  
 **Date:** 2026-12-09  
 **Decision owners:** Fiscal (E10), Payments/Register (E6), owner/accountant  
 **Related:** [`ADR-005-discount-approval.md`](ADR-005-discount-approval.md), [`../compliance/tn-2026-legal-register.md`](../compliance/tn-2026-legal-register.md)
+
+## Owner decisions (2026-12-09)
+
+| Question | Decision |
+|---|---|
+| Rounding mode | `NONE` by default; the setting is implemented only after sign-off |
+| What is rounded | The **cash tender/change only**; sale total, VAT, timbre, card, credit, cheque, traite and transfer stay exact |
+| Receipt / Z display | **No visible rounding line**; the internal amount is kept for audit/refunds and the Z cash reflects the actual rounded change |
+| Refund | Reverse the original cash rounding; never create a new rounding gain |
+| Activation gate | **Owner sign-off only**; accountant review is advisory, not blocking |
+
+The no-visible-line choice is the owner’s risk acceptance: the receipt shows the
+sale total and the rounded change, and the internal `cash_rounding_amount`
+explains the difference for audit/refunds. Accounting must not invent a
+customer-facing line.
 
 ## Context
 
@@ -21,51 +37,57 @@ fiscal sign-off.
 | Mode | Rule | Cash effect | Risk |
 |---|---|---|---|
 | `NONE` (default) | Collect exact millimes | Exact drawer | Requires enough small change; no legal change |
-| `NEAREST_100` | Round the cash amount to the nearest 0.100 DT | ±0.050 DT | Needs a visible rounding line and accounting treatment |
-| `NEAREST_50` | Round the cash amount to the nearest 0.050 DT | ±0.025 DT | Smaller effect; still needs a line |
-| `UP_100` | Always round cash up to 0.100 DT | 0…0.099 DT customer cost | Most customer-visible; needs strong disclosure |
+| `NEAREST_100` | Round the cash **change** to the nearest 0.100 DT | ±0.050 DT on the change | Small drawer gain/loss; no visible line |
+| `NEAREST_50` | Round the cash change to the nearest 0.050 DT | ±0.025 DT | Smaller effect |
+| `UP_100` | Always round the cash change up to 0.100 DT | 0…0.099 DT customer gain | Most customer-visible; needs strong disclosure |
 
 ## Proposed decision
 
 1. **Default `NONE`.** No behaviour change for existing installs.
 2. A new setting `cash_rounding_mode` (`NONE | NEAREST_100 | NEAREST_50 | UP_100`)
    is ADMIN-only, server-resolved and returned by `/api/capabilities`/settings.
-3. Rounding applies **only to the cash tender**, never to the sale total, tax,
-   timbre, credit, card, cheque, traite or transfer.
-4. The sale stores `cash_rounding_amount` separately and the receipt prints a
-   line such as `Arrondi espèces +0.020 DT`. The fiscal total remains the exact
-   TND total; the rounding line is a tender adjustment, not a price change.
-5. A card/cash split rounds only the cash portion; the remaining tenders stay
-   exact.
-6. Refunds reverse the original cash rounding proportionally and never create a
-   new rounding gain. A refund cannot round in the customer’s favour beyond the
-   original cash paid.
-7. The Z report shows the rounding total separately and the drawer reconciliation
-   includes it. It is never hidden in the expected cash.
+3. Rounding applies **only to the cash change**, never to the sale total, tax,
+   timbre, credit, card, cheque, traite or transfer. `cash_paid` remains the
+   exact amount applied to the sale; `change_given` is the rounded change.
+4. The sale stores `cash_rounding_amount` separately
+   (`rounded_change - exact_change`) for audit and refunds. It is **not printed**
+   on the receipt and not shown as a separate Z line; the Z cash reflects the
+   actual change paid.
+5. A card/cash split rounds only the cash change; the remaining tenders stay
+   exact. A sale with no cash change (exact cash, card, credit) is unaffected.
+6. Refunds reverse the original cash rounding proportionally. A refund cannot
+   round in the customer’s favour beyond the original cash paid/change.
+7. The Z report’s expected cash uses the rounded change; the drawer
+   reconciliation includes the effect even though no line is printed.
 8. No historical sale is recalculated. The setting applies to new sales only.
 
 ## Why not implement now
 
-The legal register has no signed row for cash rounding. The accountant must
-confirm the treatment (rounding account vs. revenue, receipt mention, refund
-handling) before a single production sale changes. A default-off setting is safe,
-but writing the money path now would be an unverified fiscal behaviour.
+The owner selected “default NONE until signed” and “owner sign-off only”. The
+money path must not change before that signature. The legal register has no
+signed row for cash rounding, and the no-visible-line choice makes the internal
+amount the only explanation for a drawer difference. Implementation is a
+separate, reviewed change with its own migration/restore evidence.
 
 ## Acceptance tests (when approved)
 
-- `NONE` keeps the current exact total and no rounding line.
-- `NEAREST_100` on a 12.537 DT cash sale stores 12.500 or 12.600 according to the
-  rule, with `cash_rounding_amount` and a printed line; tax/HT/TVA are unchanged.
-- A split card+cash sale rounds only the cash leg.
-- A refund reverses the original rounding and cannot exceed the cash tendered.
-- Z expected cash and variance reconcile with the rounding line.
+- `NONE` keeps the current exact total and change.
+- `NEAREST_100` on a 12.537 DT sale with 12.600 DT cash stores the exact
+  `cash_paid=12.537`, rounded `change_given=0.100`, and
+  `cash_rounding_amount=+0.037`; tax/HT/TVA are unchanged.
+- A split card+cash sale rounds only the cash change.
+- A full refund returns the net cash the shop received and reverses
+  `cash_rounding_amount`; a partial refund allocates it proportionally.
+- Z expected cash and variance reconcile with the rounded change, with no
+  printed line.
 - A locked period still rejects a new round; sync replay freezes the mode used
   by the device and audits a mismatch.
-- Reports/legal archive expose the rounding total without recomputing history.
+- Reports/legal archive expose the internal rounding total without recomputing
+  history.
 
 ## Migration/rollout
 
 Additive column + setting, no table rebuild. Preflight on a copy, restore drill,
-then a one-counter pilot with a printed policy notice. Kill switch is
-`cash_rounding_mode=NONE`. Do not enable on the live database before the legal
-register row is signed.
+then a one-counter pilot with the owner’s written sign-off. Kill switch is
+`cash_rounding_mode=NONE`. Do not enable on the live database before the owner
+signs the register row.
