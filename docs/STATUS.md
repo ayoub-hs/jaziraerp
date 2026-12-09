@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-09 |
 | Branch | `inventory-v2` |
-| Code HEAD | `a592a7b` (Phase 0 code/tests); docs follow |
+| Code HEAD | `6095ea3` (Phase 1 work); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -14,16 +14,16 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (last full run at `a592a7b`)
+## Verification (last full run at `6095ea3`)
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **1,688 passed / 1,688; 263 files** — exit 0, no failures |
+| `npx vitest run` | **1,703 passed / 1,703; 266 files** — exit 0, no failures |
 | `npm run build` | exit 0; TypeScript + Vite; 66 SW URLs precached |
-| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (72.1 s) |
-| `npm run ops:restore-drill` | **pass** (backup, restore, marker/SKU/supplier, integrity) |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (88.8 s) |
+| `npm run ops:restore-drill` | **pass** at Phase 0; no schema change in Phase 1 |
 | `npm run test:e2e` | **77 passed / 77** across 22 specs (desktop, tablet, 384/790 mobile) |
-| `npm run test:5k:measure` | last recorded cold **628 / 1,191 ms**, warm **473 / 868 ms** (desktop / 4× CPU), search 53 ms, DOM 100; not rerun after Phase 0 |
+| `npm run test:5k:measure` | last recorded cold **628 / 1,191 ms**, warm **473 / 868 ms** (desktop / 4× CPU), search 53 ms, DOM 100; not rerun after Phase 1 |
 
 > **2026-12-09 Phase 0:** the five handover failures were re-run and triaged.
 > Two real fixture bugs were fixed (seed product count 53→54; SecurityTab
@@ -40,7 +40,7 @@ was not opened during verification.
 |---|---|---|
 | Roles | `ADMIN`, `MANAGER`, `CASHIER`, shared capability matrix, tested SQLite CHECK rebuild, manager session TTL/idle, device tokens stay CASHIER-only | Manager back-office tabs; most operational routes still `requireAdmin` |
 | Approvals | MANAGER PIN for 10 operational scopes; single-use/entity-bound grants; manager direct price-override/refund capability; master stays ADMIN | Consumers for void/no-sale/credit/stock-adjust/employee/price-floor; biometric |
-| Audit | `device_id`, `counter_name`, `register_session_id`, `severity`, `exception_type`; hash chain; `GET /api/security/exceptions` for ADMIN/MANAGER | Exception UI/export, retention/PII policy, DB append-only trigger |
+| Audit | `device_id`, `counter_name`, `register_session_id`, `severity`, `exception_type`; hash chain; `GET /api/security/exceptions` for ADMIN/MANAGER; Security-tab exception log/CSV | Manager-only exception tab; retention/PII policy, DB append-only trigger |
 | Profile | `shared/posProfile.ts`: profile/modes + 14 default-off flags with owner/phase/dependencies/conflicts; `/api/capabilities` returns the resolved profile; settings validation | Settings UI, progressive-disclosure wiring, pack manifest/installer |
 | Safety | `/api/catalog-v2/sales` no longer trusts `actor_role` from the payload | v2 sale engine still needs register/tender/idempotency parity with `createSale` |
 | Docs | capability matrix, duplicate audit, ADR-002…005, UX inventory, baseline record | Owner/accountant sign-off for the ADRs |
@@ -48,6 +48,16 @@ was not opened during verification.
 Phase 0 deliberately did **not** start variant/serial/lot, orders/quotes,
 promotions, loyalty, mobile field or pack work. See the
 [capability matrix](plans/capability-matrix-2026-12-09.md).
+
+## Phase 1 — in progress 2026-12-09
+
+| Ticket | Landed | Not yet |
+|---|---|---|
+| Catalogue search | `GET /api/pos/catalogue` keyset page (limit ≤200, search by name/code/barcode, category, cursor); POS online search (2+ chars, 100 results) with local-stock overlay and offline/error fallback | Full paged bootstrap for 50k; virtualized list; recent-item telemetry |
+| Quantity × scan | Active-line keypad is controlled by `PosApp`; a scan consumes the typed QUANTITY buffer, adds it in the scanned UoM, clears it and reports the result | Scan-to-increment setting; pack/unit confirmation prompt |
+| Percent discounts | `shared/discounts.ts` percent→TND (3 decimals, clamped); line and global DT/% editors; the stored truth remains TND | Cash rounding policy; approval reason codes; employee purchase |
+| Exception log UI | Security tab shows severity/type/actor/device/counter, before/after/metadata, severity/search filters, pagination and CSV export | Date/action/actor filters; manager-only tab; retention/PII policy |
+| Regression | 1,703 unit/API, 77 E2E, 20×300 invariants, build | Full `test:e2e` is green; performance 5k/20k not rerun |
 
 ## Gates
 
@@ -97,9 +107,11 @@ promotions, loyalty, mobile field or pack work. See the
   Arabic/RTL is deferred for the pilot; the bookshop is the pilot trade.
 - The POS platform program is active. **Phase 0 is implemented** (MANAGER role,
   capabilities, manager approvals, audit/exception context, profile/flag
-  registry, capability matrix + ADRs). Phase 1 (server search, quantity×scan,
-  percent discounts, approval/exception UI, sync health) is next and still
-  gated on the owner/accountant review of the ADRs and a full E2E run. See
+  registry, capability matrix + ADRs). **Phase 1 is in progress**: server
+  catalogue search + POS online search, quantity×scan, percent→TND discounts and
+  the exception log UI are landed. Remaining Phase 1 work: paged/bootstrap for
+  50k, scan prompts, cash rounding, sync-health/training UI and the performance
+  gate. See
   [`plans/pos-platform-handover-2026-12-08.md`](plans/pos-platform-handover-2026-12-08.md)
   and [`plans/capability-matrix-2026-12-09.md`](plans/capability-matrix-2026-12-09.md).
 
