@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-09 |
 | Branch | `inventory-v2` |
-| Code HEAD | `6095ea3` (Phase 1 work); docs follow |
+| Code HEAD | `11dfc0b` (Phase 1 work); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -14,13 +14,13 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (last full run at `6095ea3`)
+## Verification (last full run at `11dfc0b`)
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **1,703 passed / 1,703; 266 files** — exit 0, no failures |
+| `npx vitest run` | **1,708 passed / 1,708; 268 files** — exit 0, no failures |
 | `npm run build` | exit 0; TypeScript + Vite; 66 SW URLs precached |
-| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (88.8 s) |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (107.6 s) |
 | `npm run ops:restore-drill` | **pass** at Phase 0; no schema change in Phase 1 |
 | `npm run test:e2e` | **77 passed / 77** across 22 specs (desktop, tablet, 384/790 mobile) |
 | `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
@@ -54,10 +54,13 @@ promotions, loyalty, mobile field or pack work. See the
 | Ticket | Landed | Not yet |
 |---|---|---|
 | Catalogue search | `GET /api/pos/catalogue` keyset page (limit ≤200, search by name/code/barcode, category, cursor); POS online search (2+ chars, 100 results) with local-stock overlay and offline/error fallback | Full paged bootstrap for 50k; virtualized list; recent-item telemetry |
-| Quantity × scan | Active-line keypad is controlled by `PosApp`; a scan consumes the typed QUANTITY buffer, adds it in the scanned UoM, clears it and reports the result | Scan-to-increment setting; pack/unit confirmation prompt |
-| Percent discounts | `shared/discounts.ts` percent→TND (3 decimals, clamped); line and global DT/% editors; the stored truth remains TND | Cash rounding policy; approval reason codes; employee purchase |
+| Quantity × scan | Active-line keypad is controlled by `PosApp`; a scan consumes the typed QUANTITY buffer, adds it in the scanned UoM, clears it and reports the result | Scan-to-increment setting |
+| Pack/unit prompt | A scan that resolves to a different UoM for a SKU already in the cart opens an explicit conditionnement dialog: add a separate line or cancel; never silently mixes | Remember the choice per product; offer a unit/pack conversion preview |
+| Percent discounts | `shared/discounts.ts` percent→TND (3 decimals, clamped); line and global DT/% editors; the stored truth remains TND | Cash rounding policy (ADR-006, default `NONE`); approval reason codes; employee purchase |
 | Exception log UI | Security tab shows severity/type/actor/device/counter, before/after/metadata, severity/search filters, pagination and CSV export | Date/action/actor filters; manager-only tab; retention/PII policy |
-| Regression | 1,703 unit/API, 77 E2E, 20×300 invariants, build | 5k re-run: search debounce passes; 4× warm boot misses on this host (also misses at Phase 0 baseline); 20k not rerun |
+| Sync health | Offline panel shows network state, last successful flush and review count; a failed flush keeps the previous timestamp | Per-item last error/age; pause/resume; observability export |
+| Error recovery | POS catalogue alert offers Réessayer (silent refresh, cart/session kept) | Support code on every error; offline retry banner |
+| Regression | 1,708 unit/API, 77 E2E, 20×300 invariants, build | 5k re-run: search debounce passes; 4× warm boot misses on this host (also misses at Phase 0 baseline); 20k not rerun |
 
 ## Gates
 
@@ -109,10 +112,11 @@ promotions, loyalty, mobile field or pack work. See the
 - The POS platform program is active. **Phase 0 is implemented** (MANAGER role,
   capabilities, manager approvals, audit/exception context, profile/flag
   registry, capability matrix + ADRs). **Phase 1 is in progress**: server
-  catalogue search + POS online search, quantity×scan, percent→TND discounts and
-  the exception log UI are landed. Remaining Phase 1 work: paged/bootstrap for
-  50k, scan prompts, cash rounding, sync-health/training UI and the performance
-  gate. See
+  catalogue search + POS online search, quantity×scan, pack/unit prompts,
+  percent→TND discounts, exception log UI, sync-health panel and error retry are
+  landed. Remaining Phase 1 work: paged/bootstrap for 50k, cash rounding
+  sign-off/implementation, training/onboarding, approval reason codes and the
+  target-hardware performance gate. See
   [`plans/pos-platform-handover-2026-12-08.md`](plans/pos-platform-handover-2026-12-08.md)
   and [`plans/capability-matrix-2026-12-09.md`](plans/capability-matrix-2026-12-09.md).
 
