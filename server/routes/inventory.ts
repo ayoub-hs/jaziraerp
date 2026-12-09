@@ -165,6 +165,114 @@ inventoryRouter.delete('/locations/:id', (req: Request, res: Response) => {
   res.json({ deleted: true, id: existing.id });
 });
 
+/**
+ * Atomic location transfer. The source leg is costed from its origin pool and
+ * the destination leg reuses that exact unit cost, so a transfer never changes
+ * the stock value or the INVOICE/NO_INVOICE split.
+ */
+inventoryRouter.post('/transfers', (req: Request, res: Response) => {
+  const db = getDb();
+  const skuId = String(req.body?.sku_id || '').trim();
+  const fromId = String(req.body?.from_location_id || '').trim();
+  const toId = String(req.body?.to_location_id || '').trim();
+  const qtyBase = round3(Number(req.body?.qty_base));
+  const lotId = req.body?.lot_id ? String(req.body.lot_id) : null;
+  const stockOrigin = String(req.body?.stock_origin || 'INVOICE').toUpperCase() === 'NO_INVOICE'
+    ? 'NO_INVOICE'
+    : 'INVOICE';
+  const idempotencyKey = req.body?.idempotency_key ? String(req.body.idempotency_key).trim() : null;
+
+  if (!skuId || !fromId || !toId) {
+    res.status(400).json({ error: 'sku_id, from_location_id et to_location_id sont obligatoires.' });
+    return;
+  }
+  if (fromId === toId) {
+    res.status(400).json({ error: 'Les emplacements source et destination doivent être différents.', code: 'SAME_LOCATION' });
+    return;
+  }
+  if (!Number.isFinite(qtyBase) || qtyBase <= 0) {
+    res.status(400).json({ error: 'qty_base doit être strictement positif.' });
+    return;
+  }
+  if (idempotencyKey) {
+    const existing: any = db.prepare(
+      "SELECT id FROM stock_moves WHERE source_type = 'TRANSFER' AND idempotency_key = ?"
+    ).get(`${idempotencyKey}:out`);
+    if (existing) {
+      res.status(200).json({ duplicate: true, move_id: existing.id });
+      return;
+    }
+  }
+  try {
+    const transferId = crypto.randomUUID();
+    const result = db.transaction(() => {
+      const source: any = db.prepare(`
+        SELECT COALESCE(SUM(qty), 0) AS qty
+        FROM stock_origin_levels
+        WHERE sku_id = ? AND location_id = ? AND origin = ?
+          ${lotId ? 'AND lot_id = ?' : ''}
+      `).get(...(lotId ? [skuId, fromId, stockOrigin, lotId] : [skuId, fromId, stockOrigin]));
+      if (Number(source?.qty || 0) + 0.0005 < qtyBase) {
+        throw new Error(`INSUFFICIENT_STOCK:${round3(Number(source?.qty || 0))}`);
+      }
+
+      const out = recordStockMove(db, {
+        skuId,
+        locationId: fromId,
+        lotId,
+        qtyBase: -qtyBase,
+        unitCost: 0,
+        moveType: 'TRANSFER_OUT',
+        stockOrigin,
+        sourceType: 'TRANSFER',
+        sourceId: transferId,
+        idempotencyKey: idempotencyKey ? `${idempotencyKey}:out` : undefined,
+        actor: req.auth?.cashier_name || undefined
+      });
+      const outMove: any = db.prepare('SELECT unit_cost, lot_id FROM stock_moves WHERE id = ?').get(out.id);
+      const inbound = recordStockMove(db, {
+        skuId,
+        locationId: toId,
+        lotId: outMove?.lot_id || lotId,
+        qtyBase,
+        unitCost: Number(outMove?.unit_cost) || 0,
+        useProvidedCost: true,
+        moveType: 'TRANSFER_IN',
+        stockOrigin,
+        sourceType: 'TRANSFER',
+        sourceId: transferId,
+        idempotencyKey: idempotencyKey ? `${idempotencyKey}:in` : undefined,
+        actor: req.auth?.cashier_name || undefined
+      });
+      return { transfer_id: transferId, out, inbound };
+    })();
+
+    writeAudit(db, actorFromContext(req.auth), {
+      action: 'STOCK_TRANSFERRED',
+      entity_type: 'STOCK_TRANSFER',
+      entity_id: result.transfer_id,
+      after: {
+        sku_id: skuId,
+        from_location_id: fromId,
+        to_location_id: toId,
+        qty_base: qtyBase,
+        stock_origin: stockOrigin
+      }
+    });
+    res.status(201).json(result);
+  } catch (err: any) {
+    if (String(err?.message || '').startsWith('INSUFFICIENT_STOCK')) {
+      const available = String(err.message).split(':')[1];
+      res.status(409).json({
+        error: `Stock insuffisant à l’emplacement source (${available} disponible(s)).`,
+        code: 'INSUFFICIENT_STOCK'
+      });
+      return;
+    }
+    res.status(400).json({ error: sanitizeErrorMessage(err) });
+  }
+});
+
 /** Same ceiling as the checkout path: a larger single movement is a keying error. */
 const MAX_STOCK_MOVEMENT = 1_000_000;
 
