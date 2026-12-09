@@ -4,6 +4,7 @@ import { getDb } from '../db/index.js';
 import { hashPin, verifyPinHash } from '../services/cashierPin.js';
 import { createSession, createDeviceToken, revokeSession, revokeDeviceToken, revokeAllDeviceTokens } from '../services/sessionService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { auditContextFromRequest } from '../services/auditContext.js';
 import { bearerToken, deviceToken, requireSession } from '../middleware/adminGuard.js';
 import {
   canRoleApproveScope,
@@ -588,7 +589,8 @@ authRouter.post('/session', (req: Request, res: Response) => {
       session_id: created.session.id,
       cashier_id: created.session.cashier_id,
       cashier_name: created.session.cashier_name,
-      role: created.session.role
+      role: created.session.role,
+      device_id: requestedDeviceId || null
     },
     {
       action: 'SESSION_CREATED',
@@ -721,15 +723,18 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
     approverRole: approver.role
   });
 
-  writeAudit(db, actorFromContext(req.auth), {
+  writeAudit(db, { ...actorFromContext(req.auth), ...auditContextFromRequest(req, db) }, {
     action: 'APPROVAL_GRANTED',
     entity_type: 'APPROVAL',
     entity_id: grant.approval_id,
+    severity: 'INFO',
+    exception_type: 'MANUAL_APPROVAL',
     metadata: {
       scope: rawScope,
       entity_hash: entityHash,
       approver_id: approver.id,
       approver_name: approver.name,
+      approver_role: approver.role,
       expires_at: grant.expires_at
     }
   });

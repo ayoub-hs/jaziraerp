@@ -61,6 +61,7 @@ function saleBody(overrides: Record<string, unknown> = {}) {
     items: [{ sku_id: 'prod-grant', quantity: 1, unit_price: 5 }],
     cash_paid: 5,
     cash_tendered: 5,
+    device_id: 'DEV-GRANT',
     ...overrides
   };
 }
@@ -316,7 +317,13 @@ describe('Scoped approval grants', () => {
     const approved = await unauthenticatedRequest(app)
       .post('/api/auth/approve')
       .set('Authorization', `Bearer ${cashierToken}`)
-      .send({ secret: '2468', scope: 'PRICE_OVERRIDE', entity_hash: 'req-manager-1' });
+      .send({
+        secret: '2468',
+        scope: 'PRICE_OVERRIDE',
+        entity_hash: 'req-manager-1',
+        device_id: 'DEV-MGR',
+        register_session_id: 'ses-grant'
+      });
     expect(approved.status).toBe(200);
     expect(approved.body.approver_role).toBe('MANAGER');
     expect(approved.body.approver_id).toBe(manager.id);
@@ -338,10 +345,28 @@ describe('Scoped approval grants', () => {
     expect(row.approver_role).toBe('MANAGER');
 
     const audit: any = getDb()
-      .prepare("SELECT actor_name, actor_role FROM audit_log WHERE action = 'SALE_APPROVED' ORDER BY rowid DESC LIMIT 1")
+      .prepare("SELECT actor_name, actor_role, device_id, counter_name, register_session_id, severity, exception_type FROM audit_log WHERE action = 'SALE_APPROVED' ORDER BY rowid DESC LIMIT 1")
       .get();
-    expect(audit.actor_name).toBe('Responsable Grant');
-    expect(audit.actor_role).toBe('MANAGER');
+    expect(audit).toMatchObject({
+      actor_name: 'Responsable Grant',
+      actor_role: 'MANAGER',
+      device_id: 'DEV-GRANT',
+      counter_name: 'Countertop',
+      register_session_id: 'ses-grant',
+      severity: 'INFO',
+      exception_type: 'MANUAL_APPROVAL'
+    });
+
+    const grantAudit: any = getDb()
+      .prepare("SELECT device_id, counter_name, register_session_id, severity, exception_type FROM audit_log WHERE action = 'APPROVAL_GRANTED' ORDER BY rowid DESC LIMIT 1")
+      .get();
+    expect(grantAudit).toMatchObject({
+      device_id: 'DEV-MGR',
+      counter_name: 'Countertop',
+      register_session_id: 'ses-grant',
+      severity: 'INFO',
+      exception_type: 'MANUAL_APPROVAL'
+    });
   });
 
   it('accepts every operational approval scope and rejects unknown scopes', async () => {

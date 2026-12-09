@@ -1,10 +1,9 @@
 import { Router, type Request, type Response } from 'express';
 import { getDb } from '../db/index.js';
-import { requireAdmin } from '../middleware/adminGuard.js';
+import { requireAdmin, requireManager } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const securityRouter = Router();
-securityRouter.use(requireAdmin);
 
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
@@ -26,7 +25,104 @@ function total(db: any, table: string, where = '', params: unknown[] = []): numb
  * ADMIN-only enterprise controls: audit history, cashier device credentials and
  * login sessions. Token hashes are never selected or returned.
  */
-securityRouter.get('/audit', (req: Request, res: Response) => {
+/**
+ * Read-only operational exception view. It is a projection of audit_log, not a
+ * second log: rows are append-only and carry device/counter/register context,
+ * before/after, severity and the linked approval (if any).
+ */
+securityRouter.get('/exceptions', requireManager, (req: Request, res: Response) => {
+  const db = getDb();
+  const { limit, offset } = paging(req);
+  const clauses: string[] = [
+    "(exception_type IS NOT NULL OR severity IN ('WARNING', 'CRITICAL'))"
+  ];
+  const params: unknown[] = [];
+
+  const from = String(req.query.from || '').trim();
+  if (from) {
+    clauses.push('at >= ?');
+    params.push(from);
+  }
+  const to = String(req.query.to || '').trim();
+  if (to) {
+    clauses.push('at <= ?');
+    params.push(to);
+  }
+  const action = String(req.query.action || '').trim();
+  if (action) {
+    clauses.push('action = ?');
+    params.push(action);
+  }
+  const severity = String(req.query.severity || '').trim().toUpperCase();
+  if (severity) {
+    clauses.push('severity = ?');
+    params.push(severity);
+  }
+  const exceptionType = String(req.query.exception_type || '').trim().toUpperCase();
+  if (exceptionType) {
+    clauses.push('exception_type = ?');
+    params.push(exceptionType);
+  }
+  const deviceId = String(req.query.device_id || '').trim();
+  if (deviceId) {
+    clauses.push('device_id = ?');
+    params.push(deviceId);
+  }
+  const counterName = String(req.query.counter_name || '').trim();
+  if (counterName) {
+    clauses.push('counter_name = ?');
+    params.push(counterName);
+  }
+  const actor = String(req.query.actor || '').trim();
+  if (actor) {
+    clauses.push('(LOWER(actor_name) LIKE LOWER(?) OR LOWER(actor_cashier_id) LIKE LOWER(?))');
+    params.push(`%${actor}%`, `%${actor}%`);
+  }
+  const search = String(req.query.search || '').trim();
+  if (search) {
+    clauses.push('(LOWER(action) LIKE LOWER(?) OR LOWER(entity_id) LIKE LOWER(?) OR LOWER(exception_type) LIKE LOWER(?))');
+    params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+  }
+
+  const where = `WHERE ${clauses.join(' AND ')}`;
+  const rows = db.prepare(`
+    SELECT id, at, actor_session_id, actor_cashier_id, actor_name, actor_role,
+           action, entity_type, entity_id, before_json, after_json, metadata_json,
+           device_id, counter_name, register_session_id, severity, exception_type,
+           prev_hash, entry_hash
+    FROM audit_log
+    ${where}
+    ORDER BY at DESC, rowid DESC
+    LIMIT ? OFFSET ?
+  `).all(...params, limit, offset);
+
+  const counts = (db.prepare(`
+    SELECT severity, COUNT(*) AS count
+    FROM audit_log
+    ${where}
+    GROUP BY severity
+  `).all(...params) as any[]).map(row => ({ severity: row.severity, count: Number(row.count) }));
+
+  const actions = (db.prepare(`
+    SELECT action, COUNT(*) AS count
+    FROM audit_log
+    ${where}
+    GROUP BY action
+    ORDER BY count DESC, action ASC
+    LIMIT 100
+  `).all(...params) as any[]).map(row => ({ action: row.action, count: Number(row.count) }));
+
+  res.json({
+    rows,
+    total: total(db, 'audit_log', where, params),
+    limit,
+    offset,
+    counts,
+    actions
+  });
+});
+
+securityRouter.get('/audit', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const { limit, offset } = paging(req);
   const clauses: string[] = [];
@@ -68,7 +164,7 @@ securityRouter.get('/audit', (req: Request, res: Response) => {
   res.json({ rows, total: total(db, 'audit_log', where, params), limit, offset, actions });
 });
 
-securityRouter.get('/device-tokens', (req: Request, res: Response) => {
+securityRouter.get('/device-tokens', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const { limit, offset } = paging(req);
   const rows = db.prepare(`
@@ -82,7 +178,7 @@ securityRouter.get('/device-tokens', (req: Request, res: Response) => {
   res.json({ rows, total: total(db, 'device_tokens'), limit, offset });
 });
 
-securityRouter.post('/device-tokens/:id/revoke', (req: Request, res: Response) => {
+securityRouter.post('/device-tokens/:id/revoke', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const device: any = db.prepare(
     'SELECT id, cashier_id, device_id, revoked_at FROM device_tokens WHERE id = ?'
@@ -109,7 +205,7 @@ securityRouter.post('/device-tokens/:id/revoke', (req: Request, res: Response) =
   res.json({ device: updated, already_revoked: Boolean(device.revoked_at) });
 });
 
-securityRouter.get('/sessions', (req: Request, res: Response) => {
+securityRouter.get('/sessions', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const { limit, offset } = paging(req);
   const activeOnly = String(req.query.active || '') === '1';

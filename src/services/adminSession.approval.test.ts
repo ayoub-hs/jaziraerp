@@ -45,11 +45,12 @@ describe('requestApprovalGrant', () => {
 
     const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/auth/approve');
-    expect(JSON.parse(String(init.body))).toEqual({
+    expect(JSON.parse(String(init.body))).toMatchObject({
       secret: '0000',
       scope: 'PRICE_OVERRIDE',
       entity_hash: 'req-42'
     });
+    expect(JSON.parse(String(init.body)).device_id).toMatch(/^[A-Z0-9]{4,12}$/);
 
     expect(localStorage.getItem(TOKEN_KEY)).toBe('cashier-bearer');
     const stored = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');

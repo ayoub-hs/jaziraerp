@@ -1600,7 +1600,10 @@ export function createSale(
         session_id: options.actorSessionId ?? session?.id ?? null,
         cashier_id: options.actorCashierId ?? resolvedCashierId,
         cashier_name: options.actorName || resolvedCashierName || 'Système',
-        role: options.actorRole || (resolvedCashierId ? 'CASHIER' : 'SYSTEM')
+        role: options.actorRole || (resolvedCashierId ? 'CASHIER' : 'SYSTEM'),
+        device_id: input.device_id ?? null,
+        counter_name: session?.counter_name ?? null,
+        register_session_id: session?.id ?? null
       },
       {
         action: 'SALE_CREATED',
@@ -1915,6 +1918,8 @@ export function createSale(
           action: 'SALE_PRICE_OVERRIDE',
           entity_type: 'SALE',
           entity_id: saleId,
+          severity: 'INFO',
+          exception_type: 'PRICE_OVERRIDE',
           metadata: {
             receipt_number: receiptNumber,
             approval_enabled: priceApprovalEnabled,
@@ -1942,12 +1947,17 @@ export function createSale(
           session_id: options.actorSessionId ?? session?.id ?? null,
           cashier_id: approvalGrant.approver_id,
           cashier_name: approvalGrant.approver_name,
-          role: approvalGrant.approver_role
+          role: approvalGrant.approver_role,
+          device_id: input.device_id ?? null,
+          counter_name: session?.counter_name ?? null,
+          register_session_id: session?.id ?? null
         },
         {
           action: 'SALE_APPROVED',
           entity_type: 'SALE',
           entity_id: saleId,
+          severity: 'INFO',
+          exception_type: 'MANUAL_APPROVAL',
           metadata: {
             receipt_number: receiptNumber,
             approval_id: approvalGrant.id,
@@ -1969,12 +1979,17 @@ export function createSale(
           session_id: session?.id ?? null,
           cashier_id: resolvedCashierId,
           cashier_name: resolvedCashierName || 'Système',
-          role: resolvedCashierId ? 'CASHIER' : 'SYSTEM'
+          role: resolvedCashierId ? 'CASHIER' : 'SYSTEM',
+          device_id: input.device_id ?? null,
+          counter_name: session?.counter_name ?? null,
+          register_session_id: session?.id ?? null
         },
         {
           action: 'STOCK_WENT_NEGATIVE',
           entity_type: 'SALE',
           entity_id: saleId,
+          severity: 'WARNING',
+          exception_type: 'NEGATIVE_STOCK',
           metadata: {
             receipt_number: receiptNumber,
             items: negativeStockItems
@@ -1993,12 +2008,17 @@ export function createSale(
           session_id: options.actorSessionId ?? session?.id ?? null,
           cashier_id: options.actorCashierId ?? resolvedCashierId,
           cashier_name: options.actorName || resolvedCashierName || 'SYNC',
-          role: options.actorRole || 'CASHIER'
+          role: options.actorRole || 'CASHIER',
+          device_id: input.device_id ?? null,
+          counter_name: session?.counter_name ?? null,
+          register_session_id: session?.id ?? null
         },
         {
           action: 'SALE_SYNCED_LATE',
           entity_type: 'SALE',
           entity_id: saleId,
+          severity: 'WARNING',
+          exception_type: 'LATE_OFFLINE_SALE',
           metadata: {
             receipt_number: receiptNumber,
             period: lateOfflinePeriod,

@@ -20,6 +20,7 @@ export interface AuthContext {
   cashier_id: string | null;
   cashier_name: string;
   role: SessionRole;
+  device_id?: string | null;
 }
 
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -245,7 +246,8 @@ export function findDeviceToken(token: string, db = getDb()): AuthContext | null
     session_id: `device:${row.id}`,
     cashier_id: row.cashier_id,
     cashier_name: row.cashier_name,
-    role: 'CASHIER'
+    role: 'CASHIER',
+    device_id: row.device_id
   };
 }
 

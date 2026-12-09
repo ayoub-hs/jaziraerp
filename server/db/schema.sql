@@ -1150,6 +1150,11 @@ CREATE TABLE IF NOT EXISTS audit_log (
     before_json TEXT,
     after_json TEXT,
     metadata_json TEXT,
+    device_id TEXT,
+    counter_name TEXT,
+    register_session_id TEXT,
+    severity TEXT NOT NULL DEFAULT 'INFO',
+    exception_type TEXT,
     prev_hash TEXT NOT NULL,
     entry_hash TEXT NOT NULL
 );
@@ -1157,6 +1162,8 @@ CREATE TABLE IF NOT EXISTS audit_log (
 CREATE INDEX IF NOT EXISTS idx_audit_log_at ON audit_log(at);
 CREATE INDEX IF NOT EXISTS idx_audit_log_entity ON audit_log(entity_type, entity_id);
 CREATE INDEX IF NOT EXISTS idx_audit_log_action_at ON audit_log(action, at);
+CREATE INDEX IF NOT EXISTS idx_audit_log_exception ON audit_log(exception_type, at);
+CREATE INDEX IF NOT EXISTS idx_audit_log_device ON audit_log(device_id, at);
 
 -- ============================================================
 -- Catalogue v2: product model → sellable/stockable SKU

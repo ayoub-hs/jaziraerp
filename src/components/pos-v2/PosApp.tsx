@@ -805,7 +805,16 @@ export const PosApp: React.FC = () => {
     const clientRequestId = newRequestId();
     let approvalGrant: ApprovalGrant | null = null;
     if (approvalPassword && !cashierIsSupervisor) {
-      approvalGrant = await requestApprovalGrant(approvalPassword, 'PRICE_OVERRIDE', clientRequestId);
+      approvalGrant = await requestApprovalGrant(
+        approvalPassword,
+        'PRICE_OVERRIDE',
+        clientRequestId,
+        {
+          device_id: getDeviceId(),
+          ...(data.session?.counter_name ? { counter_name: data.session.counter_name } : {}),
+          ...(data.session?.id ? { register_session_id: data.session.id } : {})
+        }
+      );
     }
     if (needsApproval && !approvalGrant) {
       throw new PosSaleError({

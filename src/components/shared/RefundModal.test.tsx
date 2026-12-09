@@ -225,8 +225,8 @@ describe('RefundModal Component — F6 Field Names & Split-Payout UI', () => {
     await waitFor(() => {
       expect((screen.getByLabelText(/Espèces/i) as HTMLInputElement).value).toBe('50.000');
     });
-    expect(screen.getByText(/approbation administrateur est requise/i)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('PIN administrateur'), { target: { value: '0000' } });
+    expect(screen.getByText(/approbation responsable ou administrateur est requise/i)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('PIN responsable ou administrateur'), { target: { value: '0000' } });
     fireEvent.click(screen.getByRole('button', { name: /Confirmer le Remboursement/i }));
 
     await waitFor(() => expect(approvalBody).toBeTruthy());

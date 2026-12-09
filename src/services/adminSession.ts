@@ -259,6 +259,12 @@ export async function loginWithCashierPin(
   });
 }
 
+export interface ApprovalContext {
+  device_id?: string;
+  counter_name?: string;
+  register_session_id?: string;
+}
+
 /**
  * Verifies a supervisor and returns a scoped, single-use token. This is not a
  * login: it never writes the token/session keys, so the cashier stays the
@@ -267,14 +273,24 @@ export async function loginWithCashierPin(
 export async function requestApprovalGrant(
   secret: string,
   scope: ApprovalScope,
-  entityHash: string
+  entityHash: string,
+  context: ApprovalContext = {}
 ): Promise<ApprovalGrant> {
+  const { getDeviceId } = await import('./deviceIdentity.js');
+  const deviceId = context.device_id || getDeviceId();
   let res: Response;
   try {
     res = await fetch('/api/auth/approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ secret, scope, entity_hash: entityHash })
+      body: JSON.stringify({
+        secret,
+        scope,
+        entity_hash: entityHash,
+        device_id: deviceId,
+        ...(context.counter_name ? { counter_name: context.counter_name } : {}),
+        ...(context.register_session_id ? { register_session_id: context.register_session_id } : {})
+      })
     });
   } catch {
     throw new Error('Approbation impossible : serveur injoignable. Une session responsable ou administrateur est requise hors-ligne.');
