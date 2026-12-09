@@ -38,6 +38,20 @@ async function cashierSessionToken() {
   return login.body.token as string;
 }
 
+async function managerSessionToken() {
+  const create = await request(app)
+    .post('/api/cashiers')
+    .send({ name: 'Responsable Test', pin: '2468', role: 'MANAGER' });
+  expect(create.status).toBe(201);
+
+  const login = await unauthenticatedRequest(app)
+    .post('/api/auth/session')
+    .send({ pin: '2468' });
+  expect(login.status).toBe(200);
+  expect(login.body.session.role).toBe('MANAGER');
+  return { token: login.body.token as string, cashierId: create.body.id as string };
+}
+
 describe('bearer sessions, admin role and audit', () => {
   beforeEach(() => {
     resetTestDb();
@@ -267,6 +281,75 @@ describe('bearer sessions, admin role and audit', () => {
       .put('/api/settings/shop')
       .set('Authorization', `Bearer ${token}`)
       .send({ shop_name: 'Nope' });
+    expect(settings.status).toBe(403);
+  });
+
+  it('creates a MANAGER session with operational capabilities but no admin settings', async () => {
+    await setupCredentials();
+    const { token, cashierId } = await managerSessionToken();
+
+    const me = await unauthenticatedRequest(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${token}`);
+    expect(me.status).toBe(200);
+    expect(me.body.session.role).toBe('MANAGER');
+    expect(me.body.session.cashier_id).toBe(cashierId);
+    expect(me.body.capabilities).toMatchObject({
+      pos_sell: true,
+      price_override: true,
+      refund_over_cash: true,
+      view_reports: true,
+      approve_operations: true,
+      manage_catalog: false,
+      manage_settings: false,
+      manage_cashiers: false,
+      restore_backup: false
+    });
+
+    const settings = await unauthenticatedRequest(app)
+      .put('/api/settings/shop')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ shop_name: 'Manager Shop' });
+    expect(settings.status).toBe(403);
+    expect(settings.body.code).toBe('ADMIN_REQUIRED');
+  });
+
+  it('idles out a MANAGER session after the manager timeout', async () => {
+    await setupCredentials();
+    const { token } = await managerSessionToken();
+    const stale = new Date(Date.now() - 40 * 60 * 1000).toISOString();
+
+    getDb().prepare("UPDATE auth_sessions SET last_seen_at = ? WHERE role = 'MANAGER'").run(stale);
+    const after = await unauthenticatedRequest(app)
+      .get('/api/auth/me')
+      .set('Authorization', `Bearer ${token}`);
+    expect(after.status).toBe(401);
+  });
+
+  it('never upgrades a device token for a MANAGER profile to manager rights', async () => {
+    await setupCredentials();
+    const create = await request(app)
+      .post('/api/cashiers')
+      .send({ name: 'Manager Terrain', pin: '1357', role: 'MANAGER' });
+    expect(create.status).toBe(201);
+
+    const login = await unauthenticatedRequest(app)
+      .post('/api/auth/session')
+      .send({ pin: '1357', device_id: 'DEV-MGR' });
+    expect(login.status).toBe(200);
+    expect(login.body.session.role).toBe('MANAGER');
+    const device = login.body.device_token as string;
+
+    const me = await unauthenticatedRequest(app)
+      .get('/api/auth/me')
+      .set('X-Device-Token', device);
+    expect(me.status).toBe(200);
+    expect(me.body.session.role).toBe('CASHIER');
+
+    const settings = await unauthenticatedRequest(app)
+      .put('/api/settings/shop')
+      .set('X-Device-Token', device)
+      .send({ shop_name: 'Device Manager Try' });
     expect(settings.status).toBe(403);
   });
 });

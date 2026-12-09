@@ -1,4 +1,4 @@
-export type AdminRole = 'ADMIN' | 'CASHIER';
+export type AdminRole = 'ADMIN' | 'MANAGER' | 'CASHIER';
 
 export type ApprovalScope = 'PRICE_OVERRIDE' | 'DISCOUNT' | 'REFUND_OVER_CASH';
 
@@ -111,7 +111,7 @@ export function getAdminSession(): AdminSessionInfo | null {
     const raw = localStorage.getItem(SESSION_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AdminSessionInfo;
-    if (!parsed || (parsed.role !== 'ADMIN' && parsed.role !== 'CASHIER')) {
+    if (!parsed || (parsed.role !== 'ADMIN' && parsed.role !== 'MANAGER' && parsed.role !== 'CASHIER')) {
       clearAdminSession();
       return null;
     }
@@ -213,7 +213,11 @@ async function requestSession(body: Record<string, unknown>): Promise<AdminSessi
 
   const session: AdminSessionInfo = {
     session_id: data.session.session_id,
-    role: data.session.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
+    role: data.session.role === 'ADMIN'
+      ? 'ADMIN'
+      : data.session.role === 'MANAGER'
+        ? 'MANAGER'
+        : 'CASHIER',
     cashier_id: data.session.cashier_id ?? null,
     name: data.session.name || 'Utilisateur',
     expires_at: data.expires_at

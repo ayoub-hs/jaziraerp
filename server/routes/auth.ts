@@ -6,6 +6,7 @@ import { createSession, createDeviceToken, revokeSession, revokeDeviceToken, rev
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { bearerToken, deviceToken, requireSession } from '../middleware/adminGuard.js';
 import { createApprovalGrant, isApprovalScope, type ApprovalScope } from '../services/approvalService.js';
+import { capabilitiesForRole, isSessionRole } from '../../shared/roles.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
 
 export const authRouter = Router();
@@ -555,7 +556,7 @@ authRouter.post('/session', (req: Request, res: Response) => {
       {
         cashier_id: matched.id,
         cashier_name: matched.name,
-        role: matched.role === 'ADMIN' ? 'ADMIN' : 'CASHIER',
+        role: isSessionRole(matched.role) ? matched.role : 'CASHIER',
         user_agent: req.get('user-agent') ?? null,
         ip: req.ip ?? null
       },
@@ -731,22 +732,7 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
 });
 
 /** Capabilities are UX hints; the API still enforces every role check. */
-export function capabilitiesForRole(role: string | null | undefined): Record<string, boolean> {
-  const admin = role === 'ADMIN';
-  return {
-    pos_sell: true,
-    price_override: admin,
-    refund_cash: true,
-    refund_over_cash: admin,
-    view_all_sales: true,
-    manage_catalog: admin,
-    manage_purchases: admin,
-    view_reports: admin,
-    manage_settings: admin,
-    manage_cashiers: admin,
-    restore_backup: admin
-  };
-}
+export { capabilitiesForRole };
 
 /** GET /api/auth/me - session identity plus capability hints. */
 authRouter.get('/me', requireSession, (req: Request, res: Response) => {

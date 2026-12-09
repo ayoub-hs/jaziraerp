@@ -1,7 +1,8 @@
 import crypto from 'crypto';
 import { getDb } from '../db/index.js';
+import type { SessionRole } from '../../shared/roles.js';
 
-export type SessionRole = 'ADMIN' | 'CASHIER';
+export type { SessionRole } from '../../shared/roles.js';
 
 export interface AuthSession {
   id: string;
@@ -22,6 +23,8 @@ export interface AuthContext {
 }
 
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+/** A manager runs a shift; the session is privileged but not a master session. */
+export const MANAGER_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 /**
  * A cashier device is often offline. A 7-day sliding session is the interim
  * device credential until the dedicated revocable device-token flow lands; the
@@ -33,7 +36,23 @@ export const DEVICE_TOKEN_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 const SLIDING_REFRESH_MS = 5 * 60 * 1000;
 
 function ttlForRole(role: SessionRole): number {
-  return role === 'CASHIER' ? CASHIER_SESSION_TTL_MS : SESSION_TTL_MS;
+  if (role === 'CASHIER') return CASHIER_SESSION_TTL_MS;
+  if (role === 'MANAGER') return MANAGER_SESSION_TTL_MS;
+  return SESSION_TTL_MS;
+}
+
+/**
+ * Privileged sessions idle out. ADMIN defaults to 15 minutes; a MANAGER needs
+ * enough time to serve a queue, so the explicit default is 30 minutes.
+ */
+function privilegedIdleMs(role: SessionRole): number | null {
+  if (role === 'ADMIN') {
+    return Math.max(1, Number(process.env.ADMIN_IDLE_TIMEOUT_MINUTES || 15)) * 60 * 1000;
+  }
+  if (role === 'MANAGER') {
+    return Math.max(1, Number(process.env.MANAGER_IDLE_TIMEOUT_MINUTES || 30)) * 60 * 1000;
+  }
+  return null;
 }
 
 export function hashSessionToken(token: string): string {
@@ -109,10 +128,10 @@ export function findSessionByToken(token: string, db = getDb()): AuthSession | n
 
   // Sliding expiry, but only write when the session has been idle for a while.
   const lastSeen = new Date(row.last_seen_at).getTime();
-  // An ADMIN session on a shared shop PC must not stay open forever. Cashier
-  // sessions keep their long offline TTL; admin/master sessions idle out.
-  const adminIdleMs = Math.max(1, Number(process.env.ADMIN_IDLE_TIMEOUT_MINUTES || 15)) * 60 * 1000;
-  if (row.role === 'ADMIN' && Number.isFinite(lastSeen) && now - lastSeen > adminIdleMs) {
+  // An ADMIN or MANAGER session on a shared shop PC must not stay open forever.
+  // Cashier sessions keep their long offline TTL.
+  const idleMs = privilegedIdleMs(row.role);
+  if (idleMs !== null && Number.isFinite(lastSeen) && now - lastSeen > idleMs) {
     db.prepare("UPDATE auth_sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL")
       .run(`${new Date(now).toISOString()}:idle`, row.id);
     return null;

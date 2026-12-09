@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { verifyPinHash } from '../services/cashierPin.js';
+import { migrateRoleConstraints } from './migrations.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -147,6 +148,11 @@ export function getDb(customPath?: string): DatabaseType {
   const schemaPath = path.join(__dirname, 'schema.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf8');
   db.exec(schemaSql);
+
+  // MANAGER is a wider CHECK on cashiers/auth_sessions. Fresh databases get it
+  // from schema.sql; older databases are rebuilt once, before any session or
+  // cashier write can reach the new role.
+  migrateRoleConstraints(db, schemaSql);
 
   // Fiscal origin rollout (stock facturé / stock libre). Pre-existing stock is
   // document-backed by definition (the historical flow required a supplier

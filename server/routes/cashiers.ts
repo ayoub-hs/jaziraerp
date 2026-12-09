@@ -165,9 +165,9 @@ cashiersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
       return;
     }
 
-    const validRoles = ['CASHIER', 'ADMIN'];
+    const validRoles = ['CASHIER', 'MANAGER', 'ADMIN'];
     if (!validRoles.includes(role)) {
-      res.status(400).json({ error: 'Rôle invalide: CASHIER ou ADMIN attendu.' });
+      res.status(400).json({ error: 'Rôle invalide: CASHIER, MANAGER ou ADMIN attendu.' });
       return;
     }
 
@@ -228,7 +228,7 @@ cashiersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
       pinVal = hashPin(pinStr);
     }
 
-    const roleVal = role && ['CASHIER', 'ADMIN'].includes(role) ? role : existing.role;
+    const roleVal = role && ['CASHIER', 'MANAGER', 'ADMIN'].includes(role) ? role : existing.role;
     const activeVal = active !== undefined ? (active ? 1 : 0) : existing.active;
     const nameVal = name !== undefined && String(name).trim().length > 0 ? String(name).trim() : existing.name;
     const shiftStartVal = shift_start_time !== undefined ? (shift_start_time ? String(shift_start_time).trim() : null) : existing.shift_start_time;

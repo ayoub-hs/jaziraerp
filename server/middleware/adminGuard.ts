@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { findSessionByToken, findDeviceToken, type AuthContext } from '../services/sessionService.js';
+import { roleHasCapability, type RoleCapabilities } from '../../shared/roles.js';
 
 declare global {
   namespace Express {
@@ -96,6 +97,53 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
     return;
   }
   next();
+}
+
+/** Requires an ADMIN or MANAGER session (operational supervision). */
+export function requireManager(req: Request, res: Response, next: NextFunction): void {
+  const auth = resolveSession(req);
+  if (!auth) {
+    res.status(401).json({
+      error: 'Session responsable requise. Connectez-vous pour continuer.',
+      code: 'AUTH_REQUIRED'
+    });
+    return;
+  }
+  if (auth.role !== 'ADMIN' && auth.role !== 'MANAGER') {
+    res.status(403).json({
+      error: 'Privilèges responsable requis.',
+      code: 'MANAGER_REQUIRED'
+    });
+    return;
+  }
+  next();
+}
+
+/**
+ * Requires an explicit operational capability. This is the route-level
+ * replacement for scattered role comparisons; settings/security/master stay on
+ * `requireAdmin`.
+ */
+export function requireCapability(capability: keyof RoleCapabilities) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const auth = resolveSession(req);
+    if (!auth) {
+      res.status(401).json({
+        error: 'Session requise. Connectez-vous pour continuer.',
+        code: 'AUTH_REQUIRED'
+      });
+      return;
+    }
+    if (!roleHasCapability(auth.role, capability)) {
+      res.status(403).json({
+        error: 'Cette action nécessite une autorisation supplémentaire.',
+        code: 'CAPABILITY_REQUIRED',
+        capability
+      });
+      return;
+    }
+    next();
+  };
 }
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);

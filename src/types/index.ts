@@ -477,7 +477,7 @@ export interface Cashier {
   id: string;
   name: string;
   pin?: string;
-  role: 'CASHIER' | 'ADMIN';
+  role: 'CASHIER' | 'MANAGER' | 'ADMIN';
   shift_start_time?: string | null;
   shift_end_time?: string | null;
   auto_shift?: number | boolean;

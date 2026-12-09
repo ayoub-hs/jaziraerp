@@ -13,7 +13,7 @@ interface PosCashierModalProps {
 interface CashierRow {
   id: string;
   name: string;
-  role: 'ADMIN' | 'CASHIER';
+  role: 'ADMIN' | 'MANAGER' | 'CASHIER';
   has_pin: number;
 }
 
