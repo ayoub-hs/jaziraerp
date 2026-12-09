@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { auth, login } from './helpers.js';
 
 test.describe('MANAGER exception access', () => {
@@ -27,6 +28,9 @@ test.describe('MANAGER exception access', () => {
     await page.goto('/backoffice/exceptions');
     await expect(page.getByRole('heading', { name: 'Journal des exceptions' })).toBeVisible({ timeout: 15000 });
     await expect(page.getByTestId('security-exceptions')).toBeVisible();
+    const axe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    const blocking = axe.violations.filter(v => v.impact === 'critical' || v.impact === 'serious');
+    expect(blocking.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) }))).toEqual([]);
 
     await page.goto('/backoffice/security');
     await expect(page).toHaveURL(/\/backoffice\/sales/, { timeout: 15000 });
