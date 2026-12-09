@@ -107,6 +107,7 @@ function installFetch(options: { saleFails?: boolean } = {}) {
     if (url.includes('/api/settings')) return response({ enabled_payment_methods: JSON.stringify(['CASH', 'CARD', 'WALLET', 'CREDIT', 'CHECK', 'TRAITE', 'TRANSFER']), default_delivery_fee: '5.000' });
     if (url.includes('/api/register/counters')) return response([]);
     if (url.includes('/api/hardware/')) return response({ connected: false, detected: false });
+    if (url.includes('/api/pos/catalogue')) return response({ version: 1, products: catalog.products, next_cursor: null, limit: 100 });
     if (url.includes('/api/sales')) {
       if (options.saleFails) throw new TypeError('Failed to fetch');
       return response({
@@ -181,6 +182,17 @@ describe('PosV2 SKU/UoM shell', () => {
     fireEvent.change(search, { target: { value: '619000000001' } });
     fireEvent.keyDown(search, { key: 'Enter' });
     await waitFor(() => expect(quantity.value).toBe('4'));
+  });
+
+  it('queries the server for a typed catalogue search', async () => {
+    const spy = installFetch();
+    render(<PosV2 />);
+    expect(await screen.findByText('Savon Test')).toBeTruthy();
+    const search = screen.getByLabelText('Rechercher un produit ou scanner un code-barres');
+    fireEvent.change(search, { target: { value: 'Savon' } });
+    await waitFor(() => {
+      expect(spy.mock.calls.some(([input]) => String(input).includes('/api/pos/catalogue?search=Savon'))).toBe(true);
+    });
   });
 
   it('completes a cash sale through the checkout modal and shows the receipt', async () => {

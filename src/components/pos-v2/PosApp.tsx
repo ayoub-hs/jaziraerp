@@ -88,6 +88,7 @@ import {
   saveDraft
 } from './posDraft.js';
 import { findBarcodeMatch, findSearchMatch, filterPosGroups, categoriesOf, sellableSkus, buildPosSearchIndex, normalizePosCode } from './posCatalog.js';
+import { searchPosCatalogue } from './posCatalogueSearch.js';
 import { PosSaleError, mapCompletedSale, submitPosSale } from './posSale.js';
 import { getFavoriteProductIds, recordFavoriteProduct } from './posFavorites.js';
 import {
@@ -122,6 +123,7 @@ export const PosApp: React.FC = () => {
   const hardware = usePosHardware();
   const [search, setSearch] = useState('');
   const [searchDebounced, setSearchDebounced] = useState('');
+  const [serverCatalogue, setServerCatalogue] = useState<{ term: string; groups: PosProductGroup[] } | null>(null);
   const [displayLimit, setDisplayLimit] = useState(100);
   const [category, setCategory] = useState('ALL');
   const [favoritesVersion, setFavoritesVersion] = useState(0);
@@ -315,9 +317,30 @@ export const PosApp: React.FC = () => {
     vatRetentionOverride,
     selectedCustomer
   ]);
+  const searchGroups = useMemo(() => {
+    if (!serverCatalogue || serverCatalogue.term !== searchDebounced) return data.groups;
+    const localStock = new Map<string, PosSku>();
+    for (const group of data.groups) {
+      for (const sku of group.skus) localStock.set(sku.id, sku);
+    }
+    return serverCatalogue.groups.map(group => ({
+      ...group,
+      skus: group.skus.map(sku => {
+        const local = localStock.get(sku.id);
+        return local
+          ? {
+              ...sku,
+              stock_quantity: local.stock_quantity,
+              stock_invoice_quantity: local.stock_invoice_quantity,
+              stock_libre_quantity: local.stock_libre_quantity
+            }
+          : sku;
+      })
+    }));
+  }, [serverCatalogue, searchDebounced, data.groups]);
   const filteredGroups = useMemo(
-    () => filterPosGroups(data.groups, searchDebounced, category, favoriteIds),
-    [data.groups, searchDebounced, category, favoriteIds]
+    () => filterPosGroups(searchGroups, searchDebounced, category, favoriteIds),
+    [searchGroups, searchDebounced, category, favoriteIds]
   );
   const visibleGroups = useMemo(
     () => filteredGroups.slice(0, displayLimit),
@@ -441,6 +464,26 @@ export const PosApp: React.FC = () => {
     const timer = setTimeout(() => setSearchDebounced(search), 150);
     return () => clearTimeout(timer);
   }, [search]);
+
+  useEffect(() => {
+    const term = searchDebounced.trim();
+    const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+    if (term.length < 2 || data.offline || !online) {
+      setServerCatalogue(null);
+      return;
+    }
+    const controller = new AbortController();
+    void searchPosCatalogue(term, { limit: 100, signal: controller.signal })
+      .then(result => {
+        if (!controller.signal.aborted) {
+          setServerCatalogue({ term, groups: result.groups });
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setServerCatalogue(null);
+      });
+    return () => controller.abort();
+  }, [searchDebounced, data.offline]);
 
   useEffect(() => {
     setDisplayLimit(100);
