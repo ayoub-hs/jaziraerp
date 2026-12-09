@@ -6,7 +6,7 @@ import {
   listPosContainerTypes,
   listPosCustomers
 } from '../services/posBootstrapService.js';
-import { listPosCatalogueSnapshot } from '../services/posCatalogueService.js';
+import { listPosCatalogueSnapshot, listPosCataloguePage } from '../services/posCatalogueService.js';
 
 export const posRouter = Router();
 
@@ -26,4 +26,36 @@ posRouter.get('/bootstrap', (_req: Request, res: Response) => {
     open_sessions: listOpenSessionSummaries(db),
     server_time: new Date().toISOString()
   });
+});
+
+/**
+ * Keyset-paginated online catalogue search. The POS keeps its full offline
+ * mirror; this endpoint lets a large catalogue be searched without filtering
+ * every local row and gives back-office/price-check a bounded page.
+ */
+posRouter.get('/catalogue', (req: Request, res: Response) => {
+  const rawLimit = Number(req.query.limit);
+  const limit = Number.isFinite(rawLimit) ? Math.min(200, Math.max(1, Math.trunc(rawLimit))) : 50;
+  const search = String(req.query.search || '').trim().slice(0, 120);
+  const category = String(req.query.category || '').trim().slice(0, 80);
+  const cursor = req.query.cursor ? String(req.query.cursor) : null;
+
+  try {
+    const page = listPosCataloguePage(getDb(), {
+      limit,
+      search: search || undefined,
+      category: category || undefined,
+      cursor
+    });
+    res.json({ version: 1, ...page, limit });
+  } catch (err: any) {
+    if (String(err?.message || '').includes('Curseur')) {
+      res.status(400).json({
+        error: 'Curseur de pagination invalide.',
+        code: 'INVALID_CURSOR'
+      });
+      return;
+    }
+    throw err;
+  }
 });
