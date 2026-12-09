@@ -39,7 +39,9 @@ describe('Database Seeder (scripts/seed.ts)', () => {
     const containerCount = (db.prepare('SELECT COUNT(*) as count FROM container_types').get() as any).count;
     const rawCount = (db.prepare("SELECT COUNT(*) as count FROM products WHERE stock_role = 'RAW_MATERIAL'").get() as any).count;
 
-    expect(prodCount).toBe(53);
+    // The realistic seed includes the variable demo product added in ff99870
+    // (54 product models), not the earlier 53.
+    expect(prodCount).toBe(54);
     expect(custCount).toBe(8);
     expect(zoneCount).toBe(6);
     expect(orderCount).toBe(4);
@@ -60,7 +62,7 @@ describe('Database Seeder (scripts/seed.ts)', () => {
     const db = new Database(tempDbPath);
     const prodCount = (db.prepare('SELECT COUNT(*) as count FROM products').get() as any).count;
     const orderCount = (db.prepare('SELECT COUNT(*) as count FROM client_orders').get() as any).count;
-    expect(prodCount).toBe(53);
+    expect(prodCount).toBe(54);
     expect(orderCount).toBe(4);
     db.close();
   });

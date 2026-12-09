@@ -24,7 +24,7 @@ describe('SecurityTab', () => {
             device_id: 'tablet-caisse-1',
             created_at: '2026-11-01T08:00:00.000Z',
             last_seen_at: '2026-11-27T08:00:00.000Z',
-            expires_at: '2027-02-01T08:00:00.000Z',
+            expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
             revoked_at: null
           }],
           total: 1,
@@ -40,7 +40,7 @@ describe('SecurityTab', () => {
             role: 'CASHIER',
             created_at: '2026-11-27T07:00:00.000Z',
             last_seen_at: '2026-11-27T07:30:00.000Z',
-            expires_at: '2026-12-04T07:00:00.000Z',
+            expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
             revoked_at: null,
             user_agent: null,
             ip: null
