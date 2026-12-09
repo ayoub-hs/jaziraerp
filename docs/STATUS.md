@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-09 |
 | Branch | `inventory-v2` |
-| Code HEAD | `7c1eafd` (Phase 2 locations/variants/transfers); docs follow |
+| Code HEAD | `df96cc0` (Phase 2 lots foundation); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -14,13 +14,13 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (unit/API at `7c1eafd`; full E2E at `370b025` + spec 16 recheck)
+## Verification (unit/API at `df96cc0`; full E2E at `370b025` + spec 16 recheck)
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **1,730 passed / 1,730; 273 files** — exit 0 |
+| `npx vitest run` | **1,732 passed / 1,733; 274 files** — one 5s timeout in `backup.test.ts`, passed isolated |
 | `npm run build` | exit 0; TypeScript + Vite; 67 SW URLs precached |
-| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (87.1 s) |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (79.7 s) |
 | `npm run ops:restore-drill` | **pass** at Phase 0; no schema change in Phase 1 |
 | `npm run test:e2e` | **78 passed / 78** across 23 specs (desktop, tablet, 384/790 mobile); manager exception panel is axe-clean |
 | `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
@@ -70,8 +70,8 @@ promotions, loyalty, mobile field or pack work. See the
 | Ticket | Landed | Not yet |
 |---|---|---|
 | Stock locations | `VAN`, `POP_UP`, `MARKET` types behind a tested rebuild; `loc-main` preserved; ADMIN `GET/POST/PUT/DELETE /api/inventory/locations`; atomic `POST /api/inventory/transfers` preserving origin/value; referenced locations soft-deactivate; cycles/default location protected | Location picker/transfer UI, per-location selling, reservations/ATP, per-location cost policy |
-| Variants / serials / lots / kits / price lists / promotions / returns | Variant matrix: POS projection carries product options + per-SKU values; picker filters by Taille/Couleur before UoM | Serial catches, per-variant image/bulk edit, lots, kits, price lists, promotions, returns |
-| Regression | Full suite covers locations, transfers and the variant picker; 1,730 unit/API, 78 E2E, 20×300 invariants | One axe color-contrast hit in the Documents settings section was flaky; spec 16 passes isolated. No Phase 2 E2E; 5k/20k not rerun |
+| Variants / serials / lots / kits / price lists / promotions / returns | Variant matrix: POS projection carries product options + per-SKU values; picker filters by Taille/Couleur before UoM. Lots: create/list/update API, `track_lots` in POS projection/mirror | Serial catches, per-variant image/bulk edit, POS lot/FEFO picker, kits, price lists, promotions, returns |
+| Regression | Full suite covers locations, transfers, variants and lots APIs; 1,733 unit/API, 78 E2E, 20×300 invariants | One 5s backup-test timeout under load passed isolated; one axe color-contrast hit in Documents passed isolated. No Phase 2 E2E; 5k/20k not rerun |
 
 ## Gates
 
