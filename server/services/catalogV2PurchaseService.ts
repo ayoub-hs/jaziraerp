@@ -37,6 +37,7 @@ export interface CatalogV2PurchaseInput {
     uom_id?: string | null;
     lot_code?: string | null;
     expiry_date?: string | null;
+    serial_numbers?: string[] | null;
   }>;
 }
 
@@ -86,6 +87,34 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
     } else if (lotCode || expiryDate) {
       throw new CatalogV2PurchaseError(400, `Ce SKU ne suit pas les lots: ${sku.name}.`, 'LOTS_NOT_TRACKED');
     }
+    const serialNumbers = (Array.isArray(item.serial_numbers) ? item.serial_numbers : [])
+      .map(value => String(value ?? '').trim())
+      .filter(Boolean);
+    if (Number(sku.track_serials) === 1) {
+      const expectedSerials = Math.round(qtyBase);
+      if (Math.abs(qtyBase - expectedSerials) > 0.0005) {
+        throw new CatalogV2PurchaseError(400, `Un article sérialisé s’achète en unités entières: ${sku.name}.`, 'SERIAL_QUANTITY_NOT_INTEGER');
+      }
+      if (serialNumbers.length !== expectedSerials) {
+        throw new CatalogV2PurchaseError(
+          400,
+          `Séries / IMEI de ${sku.name}: ${serialNumbers.length} fourni(s) pour ${expectedSerials} unité(s).`,
+          'SERIAL_COUNT_MISMATCH'
+        );
+      }
+      if (new Set(serialNumbers).size !== serialNumbers.length) {
+        throw new CatalogV2PurchaseError(400, `Un numéro de série est répété sur la ligne ${sku.name}.`, 'SERIAL_DUPLICATE_IN_LINE');
+      }
+      const placeholders = serialNumbers.map(() => '?').join(',');
+      const existing: any = db.prepare(`
+        SELECT serial_number FROM serials WHERE sku_id = ? AND serial_number IN (${placeholders}) LIMIT 1
+      `).get(sku.id, ...serialNumbers);
+      if (existing) {
+        throw new CatalogV2PurchaseError(409, `La série ${existing.serial_number} est déjà enregistrée pour ${sku.name}.`, 'SERIAL_EXISTS');
+      }
+    } else if (serialNumbers.length > 0) {
+      throw new CatalogV2PurchaseError(400, `Ce SKU ne suit pas les numéros de série: ${sku.name}.`, 'SERIALS_NOT_TRACKED');
+    }
     return {
       sku,
       uom,
@@ -95,6 +124,7 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
       lineTotal: round3(qty * unitCost),
       lotCode: lotCode || null,
       expiryDate,
+      serialNumbers,
       taxProfileId: sku.purchase_tax_profile_id || sku.tax_profile_id || null
     };
   });
@@ -179,6 +209,27 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
         taxed.non_recoverable_tax_total, taxed.line_total_ttc, taxed.tax_breakdown_json
       );
       const landedUnitCost = round3(line.unitCost + (Number(taxed.non_recoverable_tax_total) || 0) / line.qtyBase);
+      if (line.serialNumbers.length > 0) {
+        const insertSerial = db.prepare(`
+          INSERT INTO serials (
+            id, sku_id, purchase_item_id, serial_number, status, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, 'IN_STOCK', ?, ?)
+        `);
+        const insertSerialMovement = db.prepare(`
+          INSERT INTO serial_movements (id, serial_id, at, action, metadata_json)
+          VALUES (?, ?, ?, 'RECEIVED', ?)
+        `);
+        for (const serialNumber of line.serialNumbers) {
+          const serialId = crypto.randomUUID();
+          insertSerial.run(serialId, line.sku.id, itemId, serialNumber, now, now);
+          insertSerialMovement.run(
+            crypto.randomUUID(),
+            serialId,
+            now,
+            JSON.stringify({ purchase_id: purchaseId, purchase_number: number })
+          );
+        }
+      }
       if (Number(line.sku.track_stock) === 1) {
         recordStockMove(db, {
           skuId: line.sku.id,

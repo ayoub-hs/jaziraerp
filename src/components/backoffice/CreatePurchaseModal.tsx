@@ -33,6 +33,8 @@ export interface PurchaseLineItem {
   /** Real lot received; required when the SKU tracks lots. */
   lot_code?: string;
   expiry_date?: string;
+  /** One serial/IMEI per line, required when the SKU tracks serials. */
+  serial_numbers?: string;
   /** Explicit line override. Empty means item default, then the purchase profile. */
   tax_profile_id?: string | null;
   /** Selected server-search row; keeps the SKU default tax profile without a full preload. */
@@ -45,6 +47,13 @@ interface CreatePurchaseModalProps {
   onSuccess: () => void;
   suppliers: Supplier[];
   initialSupplierId?: string | null;
+}
+
+function parseSerialNumbers(raw?: string): string[] {
+  return String(raw || '')
+    .split(/[\n,;]+/)
+    .map(value => value.trim())
+    .filter(Boolean);
 }
 
 export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
@@ -368,6 +377,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         tax_profile_id: '',
         lot_code: '',
         expiry_date: '',
+        serial_numbers: '',
         sku: selectedSku
       };
     }));
@@ -382,6 +392,12 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
   const handleLotExpiryChange = (id: string, expiryDate: string) => {
     setItems(prev => prev.map(item =>
       item.id === id ? { ...item, expiry_date: expiryDate } : item
+    ));
+  };
+
+  const handleSerialNumbersChange = (id: string, serialNumbers: string) => {
+    setItems(prev => prev.map(item =>
+      item.id === id ? { ...item, serial_numbers: serialNumbers } : item
     ));
   };
 
@@ -431,6 +447,24 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         setError(`Le numéro de lot est obligatoire pour la ligne #${i + 1} (${it.sku.product_name}).`);
         return;
       }
+      if (it.sku?.track_serials === 1) {
+        const serials = parseSerialNumbers(it.serial_numbers);
+        const expected = Math.round(Number(it.quantity));
+        if (Math.abs(Number(it.quantity) - expected) > 0.0005) {
+          setError(`La ligne #${i + 1} (${it.sku.product_name}) se réceptionne en unités entières.`);
+          return;
+        }
+        if (serials.length !== expected) {
+          setError(
+            `Ligne #${i + 1} (${it.sku.product_name}): ${serials.length} série(s) pour ${expected} unité(s).`
+          );
+          return;
+        }
+        if (new Set(serials).size !== serials.length) {
+          setError(`Ligne #${i + 1}: un numéro de série est répété.`);
+          return;
+        }
+      }
     }
 
     const totalPaidVal = (Number(cashPaid) || 0) + (Number(checkPaid) || 0) + (Number(traitePaid) || 0) + (Number(transferPaid) || 0);
@@ -468,6 +502,7 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
           unit_cost: Number(it.unit_cost),
           lot_code: it.sku?.track_lots === 1 ? String(it.lot_code || '').trim() : undefined,
           expiry_date: it.sku?.track_lots === 1 ? (it.expiry_date || undefined) : undefined,
+          serial_numbers: it.sku?.track_serials === 1 ? parseSerialNumbers(it.serial_numbers) : undefined,
           tax_profile_id: hasInvoice ? it.tax_profile_id || undefined : undefined
         }))
       };
@@ -800,6 +835,21 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                                   valueFormat="ISO"
                                   className="min-h-[36px] text-[10px] font-mono"
                                 />
+                              </div>
+                            )}
+                            {item.sku?.track_serials === 1 && (
+                              <div className="mt-1">
+                                <textarea
+                                  rows={2}
+                                  aria-label={`Numéros de série de la ligne ${itemIndex + 1}`}
+                                  placeholder={`N° de série / IMEI — un par ligne (${Math.max(0, Math.round(Number(item.quantity) || 0))} attendu(s))`}
+                                  value={item.serial_numbers || ''}
+                                  onChange={e => handleSerialNumbersChange(item.id, e.target.value)}
+                                  className="w-full px-2 py-1.5 border border-tertiary/40 rounded-lg text-[10px] font-mono text-on-surface bg-tertiary/5"
+                                />
+                                <p className="mt-0.5 text-[10px] text-on-surface-variant">
+                                  {parseSerialNumbers(item.serial_numbers).length} / {Math.max(0, Math.round(Number(item.quantity) || 0))} série(s)
+                                </p>
                               </div>
                             )}
                           </td>

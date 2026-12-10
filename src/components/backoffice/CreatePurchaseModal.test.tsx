@@ -378,4 +378,78 @@ describe('CreatePurchaseModal purchase tax', () => {
       expect(body.items[0].expiry_date).toBeUndefined();
     });
   });
+
+  it('requires one serial per unit and sends the list', async () => {
+    const serialProduct: SkuCatalogItem = {
+      ...product,
+      id: 'p-serial',
+      product_model_id: 'model-serial',
+      product_name: 'Téléphone',
+      code: 'SKU-SERIAL',
+      variant_label: null,
+      track_serials: 1
+    };
+    const baseFetch = global.fetch as any;
+    global.fetch = vi.fn(async (url: string, options?: any) => {
+      if (url.includes('/api/catalog-v2/products')) {
+        return {
+          ok: true,
+          json: async () => [{
+            id: 'model-serial',
+            name: 'Téléphone',
+            item_type: 'SIMPLE',
+            stock_role: 'GOODS',
+            active: 1,
+            skus: [{ ...serialProduct, active: 1, purchase_tax_profile_id: null, uoms: [], barcodes: [] }]
+          }]
+        };
+      }
+      if (url.includes('/api/catalog-v2/skus/')) {
+        return {
+          ok: true,
+          json: async () => ({
+            ...serialProduct,
+            product_id: 'model-serial',
+            product_name: 'Téléphone',
+            active: 1,
+            uoms: [],
+            barcodes: []
+          })
+        };
+      }
+      return baseFetch(url, options);
+    }) as any;
+
+    render(
+      <CreatePurchaseModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        suppliers={[supplier]}
+        initialSupplierId="s1"
+      />
+    );
+
+    const productInput = screen.getByLabelText('Article de la ligne 1');
+    fireEvent.focus(productInput);
+    const productOption = await screen.findByRole('option', { name: /Téléphone/i });
+    fireEvent.click(productOption);
+    fireEvent.change(screen.getByLabelText('Quantité ligne 1'), { target: { value: '2' } });
+
+    const serialInput = await screen.findByLabelText('Numéros de série de la ligne 1');
+    fireEvent.change(serialInput, { target: { value: '356789012345678\n356789012345679' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Enregistrer la Réception/i }));
+    await waitFor(() => {
+      const calls = (global.fetch as any).mock.calls.filter(
+        ([url, options]: any[]) => url === '/api/purchases' && options?.method === 'POST'
+      );
+      expect(calls).toHaveLength(1);
+      const body = JSON.parse(calls[0][1].body);
+      expect(body.items[0].serial_numbers).toEqual([
+        '356789012345678',
+        '356789012345679'
+      ]);
+    });
+  });
 });

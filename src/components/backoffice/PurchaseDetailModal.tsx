@@ -17,6 +17,7 @@ interface PurchaseItem {
   material_unit?: string | null;
   lot_code?: string | null;
   expiry_date?: string | null;
+  serial_numbers?: string | null;
   quantity: number;
   unit_cost: number;
   total_cost: number;
@@ -460,6 +461,11 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                               <span className="mt-0.5 block text-pos-badge font-mono font-normal text-info">
                                 Lot {item.lot_code}
                                 {item.expiry_date ? ` · péremption ${formatDate(item.expiry_date)}` : ''}
+                              </span>
+                            )}
+                            {item.serial_numbers && (
+                              <span className="mt-0.5 block text-pos-badge font-mono font-normal text-tertiary">
+                                Séries : {item.serial_numbers}
                               </span>
                             )}
                           </td>

@@ -768,6 +768,8 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
       sk.base_uom as material_unit,
       l.lot_code as lot_code,
       l.expiry_date as expiry_date,
+      (SELECT GROUP_CONCAT(se.serial_number, ', ')
+         FROM serials se WHERE se.purchase_item_id = pi.id) as serial_numbers,
       COALESCE((
         SELECT SUM(pri.quantity_returned)
         FROM purchase_return_items pri
@@ -1129,6 +1131,59 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       return;
     }
 
+    // Serialized units are identified per base unit at receipt. The serial
+    // count must match the quantity exactly; the purchase is atomic.
+    const rawSerials = item.serial_numbers ?? item.serials ?? null;
+    let serialNumbers: string[] = [];
+    if (Array.isArray(rawSerials)) {
+      serialNumbers = rawSerials.map((value: any) => String(value ?? '').trim()).filter(Boolean);
+    } else if (typeof rawSerials === 'string' && rawSerials.trim()) {
+      serialNumbers = rawSerials.split(/[\n,;]+/).map(value => value.trim()).filter(Boolean);
+    }
+    if (Number(sku.track_serials) === 1) {
+      const expectedSerials = Math.round(qtyBase);
+      if (Math.abs(qtyBase - expectedSerials) > 0.0005) {
+        res.status(400).json({
+          error: `Un article sérialisé s’achète en unités entières: ${sku.name}.`,
+          code: 'SERIAL_QUANTITY_NOT_INTEGER'
+        });
+        return;
+      }
+      if (serialNumbers.length !== expectedSerials) {
+        res.status(400).json({
+          error: `Séries / IMEI de ${sku.name}: ${serialNumbers.length} fourni(s) pour ${expectedSerials} unité(s).`,
+          code: 'SERIAL_COUNT_MISMATCH'
+        });
+        return;
+      }
+      if (new Set(serialNumbers).size !== serialNumbers.length) {
+        res.status(400).json({
+          error: `Un numéro de série est répété sur la ligne ${sku.name}.`,
+          code: 'SERIAL_DUPLICATE_IN_LINE'
+        });
+        return;
+      }
+      const placeholders = serialNumbers.map(() => '?').join(',');
+      const existingSerial: any = db.prepare(`
+        SELECT serial_number FROM serials
+        WHERE sku_id = ? AND serial_number IN (${placeholders})
+        LIMIT 1
+      `).get(sku.id, ...serialNumbers);
+      if (existingSerial) {
+        res.status(409).json({
+          error: `La série ${existingSerial.serial_number} est déjà enregistrée pour ${sku.name}.`,
+          code: 'SERIAL_EXISTS'
+        });
+        return;
+      }
+    } else if (serialNumbers.length > 0) {
+      res.status(400).json({
+        error: `Ce SKU ne suit pas les numéros de série: ${sku.name}.`,
+        code: 'SERIALS_NOT_TRACKED'
+      });
+      return;
+    }
+
     totalAmount = addMoney(totalAmount, lineTotal);
     processedItems.push({
       ...item,
@@ -1136,6 +1191,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       uom_id: uomId,
       lot_code: lotCode || null,
       expiry_date: expiryDate,
+      serial_numbers: serialNumbers.length > 0 ? serialNumbers : null,
 
       quantity: qty,
       qty_base: qtyBase,
@@ -1349,6 +1405,29 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
 
       // Append the receipt to the SKU stock ledger and refresh the reference cost.
       {
+        if (Array.isArray(item.serial_numbers) && item.serial_numbers.length > 0) {
+          const insertSerial = db.prepare(`
+            INSERT INTO serials (
+              id, sku_id, purchase_item_id, serial_number, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, 'IN_STOCK', ?, ?)
+          `);
+          const insertSerialMovement = db.prepare(`
+            INSERT INTO serial_movements (id, serial_id, at, action, actor_id, metadata_json)
+            VALUES (?, ?, ?, 'RECEIVED', ?, ?)
+          `);
+          for (const serialNumber of item.serial_numbers) {
+            const serialId = crypto.randomUUID();
+            insertSerial.run(serialId, item.sku_id, itemId, String(serialNumber), now, now);
+            insertSerialMovement.run(
+              crypto.randomUUID(),
+              serialId,
+              now,
+              req.auth?.cashier_id || null,
+              JSON.stringify({ purchase_id: purchaseId, purchase_number: purchaseNumber })
+            );
+          }
+        }
+
         const landedUnitCost = round3(
           (item.unit_cost * item.quantity + item.non_recoverable_tax_total) / item.qty_base
         );

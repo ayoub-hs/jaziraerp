@@ -167,6 +167,16 @@ export function createPurchaseReturn(
     if (!item) {
       throw new PurchaseReturnError(404, 'Ligne d’achat introuvable pour ce retour.');
     }
+    const serialCount: any = db.prepare(
+      'SELECT COUNT(*) AS count FROM serials WHERE purchase_item_id = ?'
+    ).get(purchaseItemId);
+    if (Number(serialCount?.count) > 0) {
+      throw new PurchaseReturnError(
+        422,
+        'Le retour fournisseur d’un article sérialisé exige la sélection des séries ; cette étape n’est pas encore disponible.',
+        'SERIAL_RETURN_UNSUPPORTED'
+      );
+    }
 
     const originalQty = Number(item.quantity);
     if (!Number.isFinite(originalQty) || originalQty <= 0) {

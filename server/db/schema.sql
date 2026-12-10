@@ -1372,6 +1372,7 @@ CREATE INDEX IF NOT EXISTS idx_lots_sku_expiry ON lots(sku_id, expiry_date);
 CREATE TABLE IF NOT EXISTS serials (
     id TEXT PRIMARY KEY,
     sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE CASCADE,
+    purchase_item_id TEXT REFERENCES purchase_items(id) ON DELETE SET NULL,
     serial_number TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'IN_STOCK' CHECK (status IN ('IN_STOCK', 'RESERVED', 'SOLD', 'RETURNED', 'IN_REPAIR', 'SCRAPPED')),
     warranty_until TEXT,
