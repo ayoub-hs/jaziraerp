@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-09 |
 | Branch | `inventory-v2` |
-| Code HEAD | `c91e353` (SKU bulk tracking/availability edit); docs follow |
+| Code HEAD | `95eca7e` (location/lot stocktakes); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -14,17 +14,23 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (unit/API + E2E at `c91e353`; ops at `3010ddd`; 2026-12-10)
+## Verification (unit/API + E2E at `95eca7e`; ops at `95eca7e`; 2026-12-10)
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **1,800 passed / 1,802; 295 files** — 2 `customers` failures under load (one timeout + its cascade), pass isolated (11/11); exit 1 |
-| `npm run build` | exit 0 at `c91e353`; TypeScript + Vite; 71 SW URLs precached |
-| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (105.8 s at `3010ddd`; later deltas are catalogue/sales UI and bulk catalog writes) |
-| `npm run ops:preflight` | **13 controls · 0 failures** on 2026-12-10: live snapshot `preflight-2026-12-10_08-40-40.sqlite`, throwaway migration, 81 tables, no row loss |
-| `npm run ops:restore-drill` | **pass** (backup → mutate → restore, marker/SKU/supplier restored, integrity ok) |
-| `npm run test:e2e` | **78 passed / 78** at `c91e353` across 23 specs (desktop, tablet, 384/790 mobile) |
+| `npx vitest run` | **1,806 passed / 1,809; 297 files** — 1 `backup` 5 s timeout (passes isolated) + 2 `readiness` failures because host free space is **1.99 % (<2 % critical)**: `/api/health/ready` correctly returns 503 `down`; exit 1 |
+| `npm run build` | exit 0 at `95eca7e`; TypeScript + Vite; 71 SW URLs precached |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (105.8 s at `3010ddd`; later deltas are inventory/catalog UI and stocktake) |
+| `npm run ops:preflight` | **13 controls · 0 failures** at `95eca7e`: live snapshot `preflight-2026-12-10_16-50-43.sqlite` (sha256 `81f18d2e…`), throwaway migration with `stocktakes`/`stocktake_lines`, no row loss |
+| `npm run ops:restore-drill` | **pass** at `95eca7e` (backup → mutate → restore, marker/SKU/supplier restored, integrity ok) |
+| `npm run test:e2e` | **78 passed / 78** at `95eca7e` across 23 specs (desktop, tablet, 384/790 mobile) |
 | `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. Pre-Phase 2 additions. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
+
+> **Operational alert (2026-12-10):** the host filesystem is at **98 % used
+> (1.99 % free)**; `/api/health/ready` reports `down` with `disk: critical`,
+> which is the designed behavior. This is the cause of the two `readiness`
+> test failures, not a regression. Free disk space or move backups before
+> treating the readiness gate as green.
 
 > **Known flake under load:** single 5-second tests time out in the full suite
 > on this host (`backup`, `sales.characterization`, `saleComptoirSplit`,
@@ -79,7 +85,7 @@ promotions, loyalty, mobile field or pack work. See the
 | Ticket | Landed | Not yet |
 |---|---|---|
 | Stock locations | `VAN`, `POP_UP`, `MARKET` types behind a tested rebuild; `loc-main` preserved; ADMIN `GET/POST/PUT/DELETE /api/inventory/locations`; atomic `POST /api/inventory/transfers` preserving origin/value; referenced locations soft-deactivate; cycles/default location protected | Location picker/transfer UI, per-location selling, reservations/ATP, per-location cost policy |
-| Variants / serials / lots / locations / kits / price lists / promotions / returns | Variant matrix with per-SKU images, bulk flag/policy edit, lot/FEFO sales + purchase lot entry/return + expiry watch/recall report, serial/IMEI registry with purchase receipt + sale/refund + warranty activation + supplier return + SAV lookup, SKU tracking editor, location/transfer panel, VIRTUAL bundle component editor, shrinkage reasons + loss report, recorded gift receipts with code/expiry/refund verification | RMA tickets/trade-in/recall campaign, serialized return without a receipt, POS location picker, reservations/ATP, 2-D matrix grid, lot-level stocktake, bundle substitution + legacy consolidation, price lists (parked), promotions, exchange wizard |
+| Variants / serials / lots / locations / kits / price lists / promotions / returns | Variant matrix with per-SKU images, bulk flag/policy edit, lot/FEFO sales + purchase lot entry/return + expiry watch/recall report + location/lot stocktake, serial/IMEI registry with purchase receipt + sale/refund + warranty activation + supplier return + SAV lookup, SKU tracking editor, location/transfer panel, VIRTUAL bundle component editor, shrinkage reasons + loss report, recorded gift receipts with code/expiry/refund verification | RMA tickets/trade-in/recall campaign, serialized return without a receipt, POS location picker, reservations/ATP, 2-D matrix grid, bundle substitution + legacy consolidation, price lists (parked), promotions, exchange wizard |
 | Regression | Full suite covers locations, transfers, variants, lots, lot-aware sale/refund and serial registry; 1,740 unit/API, 78 E2E, 20×300 invariants | No Phase 2 E2E; 5k/20k performance not rerun; previous isolated timeout/axe flakes recorded |
 
 ## Gates
