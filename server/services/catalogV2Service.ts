@@ -758,6 +758,39 @@ export function addBundleItem(db: any, bundleSkuId: string, componentSkuId: stri
   return { bundle_sku_id: bundle.id, component_sku_id: component.id, qty_base: qty };
 }
 
+export function listBundleItems(db: any, bundleSkuId: string) {
+  const bundle = getSku(db, bundleSkuId);
+  if (bundle.item_type !== 'BUNDLE') {
+    throw new CatalogV2Error(400, 'Ce SKU n’est pas un bundle.');
+  }
+  return db.prepare(`
+    SELECT
+      bi.component_sku_id,
+      bi.qty_base,
+      s.code,
+      s.name,
+      s.variant_label,
+      s.base_uom,
+      s.track_stock,
+      COALESCE((SELECT SUM(sl.qty) FROM stock_levels sl WHERE sl.sku_id = s.id), 0) AS stock_quantity
+    FROM bundle_items bi
+    JOIN skus s ON s.id = bi.component_sku_id
+    WHERE bi.bundle_sku_id = ?
+    ORDER BY s.name ASC, s.code ASC
+  `).all(bundleSkuId);
+}
+
+export function removeBundleItem(db: any, bundleSkuId: string, componentSkuId: string) {
+  getSku(db, bundleSkuId);
+  const result = db.prepare(
+    'DELETE FROM bundle_items WHERE bundle_sku_id = ? AND component_sku_id = ?'
+  ).run(bundleSkuId, componentSkuId);
+  if (Number(result.changes) === 0) {
+    throw new CatalogV2Error(404, 'Composant introuvable dans ce bundle.');
+  }
+  return { bundle_sku_id: bundleSkuId, component_sku_id: componentSkuId };
+}
+
 export function updateSku(db: any, id: string, input: any = {}): Row {
   const sku: any = db.prepare('SELECT * FROM skus WHERE id = ?').get(id);
   if (!sku) throw new CatalogV2Error(404, 'SKU introuvable.');

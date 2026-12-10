@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Boxes, Copy, Hash, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, Upload, Warehouse } from 'lucide-react';
+import { AlertTriangle, Boxes, Copy, Hash, Layers, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, Upload, Warehouse } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import { OpeningStockModal } from '../OpeningStockModal.js';
 import { CsvImportModal } from '../CsvImportModal.js';
 import { SkuEditModal } from '../SkuEditModal.js';
 import { SerialRegistryModal } from '../SerialRegistryModal.js';
 import { StockLocationsPanel } from '../StockLocationsPanel.js';
+import { BundleComponentsModal, type BundleTarget } from '../BundleComponentsModal.js';
 import { safeImageUrl } from '../../../utils/images.js';
 import { useDialogA11y } from '../../../hooks/useDialogA11y.js';
 
@@ -86,6 +87,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const [editSku, setEditSku] = useState<Sku | null>(null);
   const [serialsSku, setSerialsSku] = useState<Sku | null>(null);
   const [locationsOpen, setLocationsOpen] = useState(false);
+  const [bundleTarget, setBundleTarget] = useState<BundleTarget | null>(null);
   useDialogA11y<HTMLDivElement>(isOpen, () => setIsOpen(false), '[data-dialog="catalog-create"]');
   const [form, setForm] = useState({
     name: '',
@@ -382,6 +384,22 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
+                      {product.item_type === 'BUNDLE' && (
+                        <button
+                          type="button"
+                          onClick={() => setBundleTarget({
+                            id: sku.id,
+                            code: sku.code,
+                            name: product.name,
+                            bundle_mode: product.bundle_mode
+                          })}
+                          className="p-1.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface"
+                          title="Composants du bundle"
+                          aria-label={`Composants de ${sku.code}`}
+                        >
+                          <Layers className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {sku.track_serials === 1 && (
                         <button
                           type="button"
@@ -537,6 +555,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
         </div>
       )}
 
+      <BundleComponentsModal bundle={bundleTarget} onClose={() => setBundleTarget(null)} />
       <StockLocationsPanel isOpen={locationsOpen} onClose={() => setLocationsOpen(false)} />
       <SerialRegistryModal
         sku={serialsSku}

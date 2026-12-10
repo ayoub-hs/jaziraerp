@@ -186,6 +186,71 @@ describe('catalogue v2 — product model and SKU', () => {
     expect(history.c).toBe(1);
   });
 
+  it('manages VIRTUAL bundle components and rejects invalid ones', async () => {
+    const simple = await request(app).post('/api/catalog-v2/products').send(simplePayload);
+    expect(simple.status).toBe(201);
+    const componentSkuId = simple.body.skus[0].id;
+
+    const bundle = await request(app).post('/api/catalog-v2/products').send({
+      name: 'Pack test',
+      item_type: 'BUNDLE',
+      bundle_mode: 'VIRTUAL',
+      skus: [{ code: 'SKU-PACK-1', name: 'Pack test', base_uom: 'pc', retail_price: 10 }]
+    });
+    expect(bundle.status).toBe(201);
+    const bundleSkuId = bundle.body.skus[0].id;
+
+    const added = await request(app)
+      .post(`/api/catalog-v2/bundles/${bundleSkuId}/items`)
+      .send({ component_sku_id: componentSkuId, qty_base: 2 });
+    expect(added.status).toBe(201);
+    expect(added.body).toMatchObject({ bundle_sku_id: bundleSkuId, component_sku_id: componentSkuId, qty_base: 2 });
+
+    const updated = await request(app)
+      .post(`/api/catalog-v2/bundles/${bundleSkuId}/items`)
+      .send({ component_sku_id: componentSkuId, qty_base: 3 });
+    expect(updated.status).toBe(201);
+
+    const list = await request(app).get(`/api/catalog-v2/bundles/${bundleSkuId}/items`);
+    expect(list.status).toBe(200);
+    expect(list.body).toHaveLength(1);
+    expect(list.body[0]).toMatchObject({
+      component_sku_id: componentSkuId,
+      code: 'SKU-SAVON-1',
+      qty_base: 3,
+      stock_quantity: 0
+    });
+
+    const self = await request(app)
+      .post(`/api/catalog-v2/bundles/${bundleSkuId}/items`)
+      .send({ component_sku_id: bundleSkuId, qty_base: 1 });
+    expect(self.status).toBe(400);
+
+    const notBundle = await request(app).get(`/api/catalog-v2/bundles/${componentSkuId}/items`);
+    expect(notBundle.status).toBe(400);
+
+    const assembled = await request(app).post('/api/catalog-v2/products').send({
+      name: 'Pack assemblé',
+      item_type: 'BUNDLE',
+      bundle_mode: 'ASSEMBLED',
+      skus: [{ code: 'SKU-PACK-2', name: 'Pack assemblé', base_uom: 'pc', retail_price: 10 }]
+    });
+    expect(assembled.status).toBe(201);
+    const refused = await request(app)
+      .post(`/api/catalog-v2/bundles/${assembled.body.skus[0].id}/items`)
+      .send({ component_sku_id: componentSkuId, qty_base: 1 });
+    expect(refused.status).toBe(400);
+
+    const removed = await request(app)
+      .delete(`/api/catalog-v2/bundles/${bundleSkuId}/items/${componentSkuId}`);
+    expect(removed.status).toBe(200);
+    const empty = await request(app).get(`/api/catalog-v2/bundles/${bundleSkuId}/items`);
+    expect(empty.body).toHaveLength(0);
+    const again = await request(app)
+      .delete(`/api/catalog-v2/bundles/${bundleSkuId}/items/${componentSkuId}`);
+    expect(again.status).toBe(404);
+  });
+
   it('updates tracking flags and clears them when stock tracking is off', async () => {
     const created = await request(app).post('/api/catalog-v2/products').send(simplePayload);
     expect(created.status).toBe(201);

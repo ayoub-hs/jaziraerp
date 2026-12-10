@@ -16,6 +16,8 @@ import {
   getProductModel,
   getSku,
   addBundleItem,
+  listBundleItems,
+  removeBundleItem,
   listProductModels,
   previewBulkPrices
 } from '../services/catalogV2Service.js';
@@ -216,6 +218,29 @@ catalogV2Router.post('/bundles/:bundleSkuId/items', requireAdmin, (req: Request,
       metadata: item
     });
     res.status(201).json(item);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.get('/bundles/:bundleSkuId/items', requireAdmin, (req: Request, res: Response) => {
+  try {
+    res.json(listBundleItems(getDb(), req.params.bundleSkuId));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.delete('/bundles/:bundleSkuId/items/:componentSkuId', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const removed = removeBundleItem(getDb(), req.params.bundleSkuId, req.params.componentSkuId);
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'BUNDLE_ITEM_REMOVED',
+      entity_type: 'SKU',
+      entity_id: req.params.bundleSkuId,
+      metadata: removed
+    });
+    res.json(removed);
   } catch (err) {
     fail(res, err);
   }
