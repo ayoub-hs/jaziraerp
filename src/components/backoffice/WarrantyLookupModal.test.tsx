@@ -31,15 +31,29 @@ function json(body: any, status = 200) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('WarrantyLookupModal', () => {
-  it('finds a sold serial and moves it into repair then back', async () => {
-    let status = 'SOLD';
+  it('opens a repair ticket and advances its status', async () => {
+    let serialStatus = 'SOLD';
+    let repairs: any[] = [];
     const fetchMock = vi.fn(async (url: string, options?: any) => {
       if (url.startsWith('/api/inventory/serials/lookup')) {
-        return json({ serial_number: match.serial_number, matches: [{ ...match, status }] });
+        return json({ serial_number: match.serial_number, matches: [{ ...match, status: serialStatus }] });
       }
-      if (url === '/api/inventory/serials/serial-1' && options?.method === 'PUT') {
-        status = JSON.parse(options.body).status;
-        return json({ ...match, status });
+      if (url.startsWith('/api/inventory/repairs?serial_id=')) {
+        return json(repairs);
+      }
+      if (url === '/api/inventory/serials/serial-1/repairs' && options?.method === 'POST') {
+        repairs = [{
+          id: 'repair-1',
+          ticket_number: 'SAV-20261210-0001',
+          status: 'RECEIVED',
+          fault: JSON.parse(options.body).fault
+        }];
+        serialStatus = 'IN_REPAIR';
+        return json(repairs[0], 201);
+      }
+      if (url === '/api/inventory/repairs/repair-1/status' && options?.method === 'PUT') {
+        repairs = [{ ...repairs[0], status: JSON.parse(options.body).status }];
+        return json(repairs[0]);
       }
       return json({}, 404);
     });
@@ -54,22 +68,33 @@ describe('WarrantyLookupModal', () => {
     await waitFor(() => expect(screen.getByText('Sous garantie')).toBeTruthy());
     expect(screen.getByText('REC-1 · 01/12/2026')).toBeTruthy();
     expect(screen.getByText(/Amine Client/)).toBeTruthy();
-    expect(screen.getByText(/ACH-1/)).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /Envoyer en réparation/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Ouvrir un SAV/ }));
+    fireEvent.change(screen.getByLabelText('Panne du SAV'), { target: { value: 'Écran fissuré' } });
+    fireEvent.click(screen.getByRole('button', { name: /Créer le ticket SAV/ }));
+
+    await waitFor(() => expect(screen.getByText('SAV-20261210-0001')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Reçu')).toBeTruthy());
+    const post = fetchMock.mock.calls.find(
+      ([url, options]: any[]) => url === '/api/inventory/serials/serial-1/repairs' && options?.method === 'POST'
+    );
+    expect(JSON.parse((post as any)[1].body)).toMatchObject({ fault: 'Écran fissuré' });
+
+    fireEvent.click(screen.getByRole('button', { name: /Prise en charge/ }));
     await waitFor(() => {
-      const put = fetchMock.mock.calls.find(([, options]: any[]) => options?.method === 'PUT');
-      expect(put).toBeTruthy();
+      const put = fetchMock.mock.calls.find(
+        ([url, options]: any[]) => url === '/api/inventory/repairs/repair-1/status' && options?.method === 'PUT'
+      );
       expect(JSON.parse((put as any)[1].body)).toEqual({ status: 'IN_REPAIR' });
     });
-    await waitFor(() => expect(screen.getByText(/Retour client \(vendu\)/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Prêt$/ })).toBeTruthy());
   });
 
   it('is read-only without the admin capability', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({
-      serial_number: match.serial_number,
-      matches: [match]
-    })) as any);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.startsWith('/api/inventory/repairs')) return json([]);
+      return json({ serial_number: match.serial_number, matches: [match] });
+    }) as any);
 
     render(<WarrantyLookupModal isOpen canEdit={false} onClose={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Numéro de série / IMEI'), {
@@ -77,6 +102,6 @@ describe('WarrantyLookupModal', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /Rechercher/ }));
     await waitFor(() => expect(screen.getByText('Sous garantie')).toBeTruthy());
-    expect(screen.queryByRole('button', { name: /Envoyer en réparation/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Ouvrir un SAV/ })).toBeNull();
   });
 });

@@ -24,6 +24,14 @@ interface SerialMatch {
   supplier_name: string | null;
 }
 
+const REPAIR_META: Record<string, { label: string; className: string }> = {
+  RECEIVED: { label: 'Reçu', className: 'bg-warning/15 text-warning' },
+  IN_REPAIR: { label: 'En réparation', className: 'bg-info/15 text-info' },
+  READY: { label: 'Prêt', className: 'bg-success/15 text-success' },
+  RETURNED: { label: 'Rendu', className: 'bg-surface-container-high text-on-surface-variant' },
+  CANCELLED: { label: 'Annulé', className: 'bg-surface-container-high text-on-surface-variant' }
+};
+
 const WARRANTY_META: Record<string, { label: string; className: string; icon: React.ReactNode }> = {
   IN_WARRANTY: {
     label: 'Sous garantie',
@@ -61,6 +69,24 @@ export const WarrantyLookupModal: React.FC<{ isOpen: boolean; canEdit: boolean; 
   const [searched, setSearched] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [repairsBySerial, setRepairsBySerial] = useState<Record<string, any[]>>({});
+  const [repairFormSerial, setRepairFormSerial] = useState<string | null>(null);
+  const [fault, setFault] = useState('');
+  const [repairNotes, setRepairNotes] = useState('');
+  const [savingRepair, setSavingRepair] = useState(false);
+
+  const loadRepairs = async (serialIds: string[]) => {
+    const entries = await Promise.all(serialIds.map(async serialId => {
+      try {
+        const res = await fetch(`/api/inventory/repairs?serial_id=${encodeURIComponent(serialId)}&limit=20`);
+        const rows = await res.json().catch(() => []);
+        return [serialId, Array.isArray(rows) ? rows : []] as const;
+      } catch {
+        return [serialId, []] as const;
+      }
+    }));
+    setRepairsBySerial(Object.fromEntries(entries));
+  };
 
   const search = async (event?: React.FormEvent) => {
     event?.preventDefault();
@@ -76,13 +102,57 @@ export const WarrantyLookupModal: React.FC<{ isOpen: boolean; canEdit: boolean; 
       const res = await fetch(`/api/inventory/serials/lookup?serial_number=${encodeURIComponent(term)}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Recherche indisponible.');
-      setMatches(Array.isArray(data.matches) ? data.matches : []);
+      const rows = Array.isArray(data.matches) ? data.matches : [];
+      setMatches(rows);
       setSearched(true);
+      await loadRepairs(rows.map((row: SerialMatch) => row.id));
     } catch (err: any) {
       setError(err?.message || 'Recherche indisponible.');
       setMatches([]);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const submitRepair = async (match: SerialMatch) => {
+    if (!fault.trim()) {
+      setError('La panne ou le motif du SAV est obligatoire.');
+      return;
+    }
+    setSavingRepair(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/inventory/serials/${encodeURIComponent(match.id)}/repairs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fault: fault.trim(), notes: repairNotes.trim() || null })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Ouverture du SAV impossible.');
+      setRepairFormSerial(null);
+      setFault('');
+      setRepairNotes('');
+      await search();
+    } catch (err: any) {
+      setError(err?.message || 'Ouverture du SAV impossible.');
+    } finally {
+      setSavingRepair(false);
+    }
+  };
+
+  const advanceRepair = async (repair: any, status: string) => {
+    setError(null);
+    try {
+      const res = await fetch(`/api/inventory/repairs/${encodeURIComponent(repair.id)}/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Mise à jour du SAV impossible.');
+      await search();
+    } catch (err: any) {
+      setError(err?.message || 'Mise à jour du SAV impossible.');
     }
   };
 
@@ -195,27 +265,138 @@ export const WarrantyLookupModal: React.FC<{ isOpen: boolean; canEdit: boolean; 
                 </div>
               </dl>
 
-              {canEdit && (match.status === 'SOLD' || match.status === 'IN_REPAIR') && (
-                <div className="flex justify-end pt-1 border-t border-surface-container-highest/40">
-                  {match.status === 'SOLD' ? (
-                    <button
-                      type="button"
-                      onClick={() => void changeStatus(match, 'IN_REPAIR')}
-                      className="min-h-[40px] px-3 rounded-xl bg-info/15 border border-info/40 text-info font-bold inline-flex items-center gap-1.5"
-                    >
-                      <Wrench className="w-3.5 h-3.5" /> Envoyer en réparation
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => void changeStatus(match, 'SOLD')}
-                      className="min-h-[40px] px-3 rounded-xl bg-success/15 border border-success/40 text-success font-bold inline-flex items-center gap-1.5"
-                    >
-                      <ShieldCheck className="w-3.5 h-3.5" /> Retour client (vendu)
-                    </button>
-                  )}
-                </div>
-              )}
+              {canEdit && (() => {
+                const repairs = repairsBySerial[match.id] || [];
+                const openRepair = repairs.find(repair =>
+                  ['RECEIVED', 'IN_REPAIR', 'READY'].includes(repair.status)
+                );
+                return (
+                  <div className="pt-1 border-t border-surface-container-highest/40 space-y-2">
+                    {repairs.map(repair => {
+                      const meta = REPAIR_META[repair.status] || REPAIR_META.RECEIVED;
+                      return (
+                        <div key={repair.id} className="rounded-lg bg-surface-container p-2 space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="font-mono font-bold text-on-surface">{repair.ticket_number}</span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${meta.className}`}>
+                              {meta.label}
+                            </span>
+                          </div>
+                          <p className="text-on-surface-variant">{repair.fault}</p>
+                          <div className="flex flex-wrap justify-end gap-1.5">
+                            {repair.status === 'RECEIVED' && (
+                              <button
+                                type="button"
+                                onClick={() => void advanceRepair(repair, 'IN_REPAIR')}
+                                className="min-h-[34px] px-2.5 rounded-lg bg-info/15 border border-info/40 text-info font-bold inline-flex items-center gap-1"
+                              >
+                                <Wrench className="w-3 h-3" /> Prise en charge
+                              </button>
+                            )}
+                            {(repair.status === 'RECEIVED' || repair.status === 'IN_REPAIR') && (
+                              <button
+                                type="button"
+                                onClick={() => void advanceRepair(repair, 'READY')}
+                                className="min-h-[34px] px-2.5 rounded-lg bg-success/15 border border-success/40 text-success font-bold"
+                              >
+                                Prêt
+                              </button>
+                            )}
+                            {repair.status === 'READY' && (
+                              <button
+                                type="button"
+                                onClick={() => void advanceRepair(repair, 'RETURNED')}
+                                className="min-h-[34px] px-2.5 rounded-lg bg-success/15 border border-success/40 text-success font-bold inline-flex items-center gap-1"
+                              >
+                                <ShieldCheck className="w-3 h-3" /> Rendu au client
+                              </button>
+                            )}
+                            {['RECEIVED', 'IN_REPAIR', 'READY'].includes(repair.status) && (
+                              <button
+                                type="button"
+                                onClick={() => void advanceRepair(repair, 'CANCELLED')}
+                                className="min-h-[34px] px-2.5 rounded-lg bg-surface-container-high border border-surface-container-highest/60 font-bold"
+                              >
+                                Annuler
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {match.status === 'SOLD' && !openRepair && repairFormSerial !== match.id && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRepairFormSerial(match.id);
+                            setFault('');
+                            setRepairNotes('');
+                          }}
+                          className="min-h-[40px] px-3 rounded-xl bg-info/15 border border-info/40 text-info font-bold inline-flex items-center gap-1.5"
+                        >
+                          <Wrench className="w-3.5 h-3.5" /> Ouvrir un SAV
+                        </button>
+                      </div>
+                    )}
+
+                    {repairFormSerial === match.id && (
+                      <div className="rounded-lg border border-info/40 bg-info/5 p-2 space-y-2">
+                        <label className="block font-bold text-on-surface">
+                          Panne / motif *
+                          <input
+                            type="text"
+                            aria-label="Panne du SAV"
+                            value={fault}
+                            onChange={event => setFault(event.target.value)}
+                            placeholder="Écran fissuré, ne démarre plus…"
+                            className="mt-1 w-full min-h-[38px] px-2 rounded-lg border border-surface-container-highest/60 bg-surface-container text-xs text-on-surface"
+                          />
+                        </label>
+                        <label className="block font-bold text-on-surface">
+                          Notes
+                          <input
+                            type="text"
+                            value={repairNotes}
+                            onChange={event => setRepairNotes(event.target.value)}
+                            className="mt-1 w-full min-h-[38px] px-2 rounded-lg border border-surface-container-highest/60 bg-surface-container text-xs text-on-surface"
+                          />
+                        </label>
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setRepairFormSerial(null)}
+                            className="min-h-[38px] px-2.5 rounded-lg bg-surface-container border border-surface-container-highest/60 font-bold"
+                          >
+                            Annuler
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingRepair}
+                            onClick={() => void submitRepair(match)}
+                            className="min-h-[38px] px-3 rounded-lg bg-primary-container text-on-primary-container font-bold disabled:opacity-40"
+                          >
+                            {savingRepair ? 'Ouverture…' : 'Créer le ticket SAV'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {match.status === 'IN_REPAIR' && !openRepair && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => void changeStatus(match, 'SOLD')}
+                          className="min-h-[38px] px-3 rounded-lg bg-success/15 border border-success/40 text-success font-bold inline-flex items-center gap-1.5"
+                        >
+                          <ShieldCheck className="w-3.5 h-3.5" /> Retour client (sans ticket)
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           );
         })}

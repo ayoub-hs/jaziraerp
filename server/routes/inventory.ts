@@ -4,6 +4,13 @@ import { getDb } from '../db/index.js';
 import { getSkuStock, recordStockMove } from '../services/stockLedgerService.js';
 import { recordInventoryAdjustment } from '../services/inventoryAdjustmentService.js';
 import {
+  SerialRepairError,
+  createSerialRepair,
+  loadRepair as getSerialRepair,
+  listSerialRepairs,
+  updateSerialRepairStatus
+} from '../services/serialRepairService.js';
+import {
   StocktakeError,
   cancelStocktake,
   createStocktake,
@@ -412,6 +419,79 @@ inventoryRouter.post('/serials', (req: Request, res: Response) => {
     after: { sku_id: skuId, serial_number: serialNumber, status, warranty_until: warrantyUntil }
   });
   res.status(201).json(db.prepare('SELECT * FROM serials WHERE id = ?').get(id));
+});
+
+// ==========================================
+// Serial repairs (SAV / RMA)
+// ==========================================
+
+function failRepair(res: Response, err: any): void {
+  if (err instanceof SerialRepairError) {
+    res.status(err.status).json({ error: err.message, code: err.code });
+    return;
+  }
+  res.status(400).json({ error: sanitizeErrorMessage(err, 'Opération SAV impossible.') });
+}
+
+inventoryRouter.post('/serials/:id/repairs', (req: Request, res: Response) => {
+  try {
+    const repair = createSerialRepair(getDb(), req.params.id, {
+      fault: req.body?.fault,
+      notes: req.body?.notes ?? null,
+      actor: req.auth?.cashier_name || req.auth?.role || null
+    });
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'SERIAL_REPAIR_CREATED',
+      entity_type: 'SERIAL_REPAIR',
+      entity_id: repair.id,
+      after: {
+        ticket_number: repair.ticket_number,
+        serial_id: repair.serial_id,
+        fault: repair.fault
+      }
+    });
+    res.status(201).json(repair);
+  } catch (err) {
+    failRepair(res, err);
+  }
+});
+
+inventoryRouter.get('/repairs', (req: Request, res: Response) => {
+  try {
+    res.json(listSerialRepairs(getDb(), {
+      serialId: req.query.serial_id ? String(req.query.serial_id) : undefined,
+      status: req.query.status ? String(req.query.status) : undefined,
+      open: String(req.query.open || '') === '1' || String(req.query.open || '') === 'true',
+      limit: Number(req.query.limit) || 100
+    }));
+  } catch (err) {
+    failRepair(res, err);
+  }
+});
+
+inventoryRouter.get('/repairs/:id', (req: Request, res: Response) => {
+  try {
+    res.json(getSerialRepair(getDb(), req.params.id));
+  } catch (err) {
+    failRepair(res, err);
+  }
+});
+
+inventoryRouter.put('/repairs/:id/status', (req: Request, res: Response) => {
+  try {
+    const repair = updateSerialRepairStatus(getDb(), req.params.id, req.body?.status, {
+      actor: req.auth?.cashier_name || req.auth?.role || null
+    });
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'SERIAL_REPAIR_STATUS',
+      entity_type: 'SERIAL_REPAIR',
+      entity_id: repair.id,
+      after: { ticket_number: repair.ticket_number, status: repair.status }
+    });
+    res.json(repair);
+  } catch (err) {
+    failRepair(res, err);
+  }
 });
 
 // Serial/IMEI lookup for support and warranty checks. A serial number is

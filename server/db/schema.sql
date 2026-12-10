@@ -1455,6 +1455,30 @@ CREATE TABLE IF NOT EXISTS serial_movements (
 
 CREATE INDEX IF NOT EXISTS idx_serial_movements_serial ON serial_movements(serial_id, at);
 
+-- Repair tickets (RMA) for a sold serial. The serial status moves with the
+-- ticket: SOLD → IN_REPAIR on intake, back to SOLD on return/cancel.
+CREATE TABLE IF NOT EXISTS serial_repairs (
+    id TEXT PRIMARY KEY,
+    ticket_number TEXT NOT NULL UNIQUE,
+    serial_id TEXT NOT NULL REFERENCES serials(id) ON DELETE CASCADE,
+    sku_id TEXT NOT NULL REFERENCES skus(id),
+    sale_id TEXT REFERENCES sales(id) ON DELETE SET NULL,
+    customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'RECEIVED' CHECK (status IN ('RECEIVED', 'IN_REPAIR', 'READY', 'RETURNED', 'CANCELLED')),
+    fault TEXT NOT NULL,
+    notes TEXT,
+    received_at TEXT NOT NULL,
+    ready_at TEXT,
+    returned_at TEXT,
+    cancelled_at TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_serial_repairs_serial ON serial_repairs(serial_id, status);
+CREATE INDEX IF NOT EXISTS idx_serial_repairs_status ON serial_repairs(status, received_at);
+
 CREATE TABLE IF NOT EXISTS stock_moves (
     id TEXT PRIMARY KEY,
     sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE RESTRICT,
