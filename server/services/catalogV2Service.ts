@@ -791,6 +791,105 @@ export function removeBundleItem(db: any, bundleSkuId: string, componentSkuId: s
   return { bundle_sku_id: bundleSkuId, component_sku_id: componentSkuId };
 }
 
+/**
+ * Bulk edit of non-price SKU fields (tracking flags, stock policy, active,
+ * sellable). Costs/prices stay in the dedicated bulk-price batch so history
+ * and rollback keep one owner.
+ */
+export function bulkUpdateSkus(db: any, input: any = {}) {
+  const ids = [...new Set(
+    (Array.isArray(input.sku_ids) ? input.sku_ids : []).map((value: any) => String(value).trim()).filter(Boolean)
+  )];
+  if (ids.length === 0) throw new CatalogV2Error(400, 'sku_ids est obligatoire.', 'SKU_IDS_REQUIRED');
+  if (ids.length > 500) throw new CatalogV2Error(400, 'Maximum 500 SKU par modification groupée.', 'TOO_MANY_SKUS');
+
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(input, key);
+  const bit = (key: string): number | undefined => {
+    if (!has(key)) return undefined;
+    const value = input[key];
+    return value === true || value === 1 || value === '1' ? 1 : 0;
+  };
+  const trackLots = bit('track_lots');
+  const trackSerials = bit('track_serials');
+  const active = bit('active');
+  const isSellable = bit('is_sellable');
+  let stockPolicy: string | undefined;
+  if (has('stock_policy')) {
+    stockPolicy = String(input.stock_policy || '').toUpperCase();
+    if (stockPolicy !== 'ALLOW_NEGATIVE' && stockPolicy !== 'BLOCK') {
+      throw new CatalogV2Error(400, 'stock_policy doit être ALLOW_NEGATIVE ou BLOCK.', 'INVALID_STOCK_POLICY');
+    }
+  }
+  if (
+    trackLots === undefined && trackSerials === undefined && active === undefined
+    && isSellable === undefined && stockPolicy === undefined
+  ) {
+    throw new CatalogV2Error(400, 'Aucun champ à modifier.', 'NO_FIELDS');
+  }
+
+  const placeholders = ids.map(() => '?').join(',');
+  const skus = db.prepare(`
+    SELECT id, code, product_id, track_stock, track_lots, track_serials, active, is_sellable, stock_policy
+    FROM skus WHERE id IN (${placeholders})
+  `).all(...ids) as any[];
+  if (skus.length !== ids.length) {
+    const found = new Set(skus.map(sku => sku.id));
+    const missing = ids.filter(id => !found.has(id));
+    throw new CatalogV2Error(404, `SKU introuvable : ${missing.join(', ')}.`, 'SKU_NOT_FOUND');
+  }
+  if ((trackLots === 1 || trackSerials === 1)) {
+    const withoutStock = skus.filter(sku => Number(sku.track_stock) !== 1);
+    if (withoutStock.length > 0) {
+      throw new CatalogV2Error(
+        422,
+        `Le suivi lots/séries exige le suivi de stock : ${withoutStock.map(sku => sku.code).join(', ')}.`,
+        'TRACKING_REQUIRES_STOCK'
+      );
+    }
+  }
+
+  const now = new Date().toISOString();
+  const productIds = new Set<string>();
+  const tx = db.transaction(() => {
+    for (const sku of skus) {
+      productIds.add(sku.product_id);
+      db.prepare(`
+        UPDATE skus SET
+          track_lots = COALESCE(?, track_lots),
+          track_serials = COALESCE(?, track_serials),
+          stock_policy = COALESCE(?, stock_policy),
+          active = COALESCE(?, active),
+          is_sellable = COALESCE(?, is_sellable),
+          updated_at = ?
+        WHERE id = ?
+      `).run(
+        trackLots ?? null,
+        trackSerials ?? null,
+        stockPolicy ?? null,
+        active ?? null,
+        isSellable ?? null,
+        now,
+        sku.id
+      );
+    }
+  });
+  tx();
+  for (const productId of productIds) {
+    recordCatalogChange(db, 'PRODUCT_MODEL', productId, 'UPSERT', getProductModel(db, productId));
+  }
+  return {
+    count: skus.length,
+    sku_ids: skus.map(sku => sku.id),
+    fields: {
+      track_lots: trackLots ?? null,
+      track_serials: trackSerials ?? null,
+      stock_policy: stockPolicy ?? null,
+      active: active ?? null,
+      is_sellable: isSellable ?? null
+    }
+  };
+}
+
 export function updateSku(db: any, id: string, input: any = {}): Row {
   const sku: any = db.prepare('SELECT * FROM skus WHERE id = ?').get(id);
   if (!sku) throw new CatalogV2Error(404, 'SKU introuvable.');

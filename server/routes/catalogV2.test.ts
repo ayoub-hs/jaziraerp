@@ -251,6 +251,68 @@ describe('catalogue v2 — product model and SKU', () => {
     expect(again.status).toBe(404);
   });
 
+  it('bulk-updates tracking and availability flags on selected SKUs', async () => {
+    const first = await request(app).post('/api/catalog-v2/products').send(simplePayload);
+    const second = await request(app).post('/api/catalog-v2/products').send({
+      name: 'Savon bulk 2',
+      item_type: 'SIMPLE',
+      stock_role: 'GOODS',
+      skus: [{ code: 'SKU-SAVON-2', name: 'Savon bulk 2', base_uom: 'pc', retail_price: 3 }]
+    });
+    const ids = [first.body.skus[0].id, second.body.skus[0].id];
+
+    const updated = await request(app).post('/api/catalog-v2/skus/bulk-update').send({
+      sku_ids: ids,
+      track_lots: 1,
+      track_serials: 1,
+      stock_policy: 'BLOCK',
+      active: 0
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.body.count).toBe(2);
+    expect(updated.body.fields).toMatchObject({ track_lots: 1, track_serials: 1, stock_policy: 'BLOCK', active: 0 });
+    for (const id of ids) {
+      const sku: any = getDb().prepare(
+        'SELECT track_lots, track_serials, stock_policy, active FROM skus WHERE id = ?'
+      ).get(id);
+      expect(sku).toMatchObject({ track_lots: 1, track_serials: 1, stock_policy: 'BLOCK', active: 0 });
+    }
+    const audit: any = getDb().prepare(
+      "SELECT action FROM audit_log WHERE action = 'CATALOG_BULK_SKU_UPDATED' ORDER BY rowid DESC LIMIT 1"
+    ).get();
+    expect(audit.action).toBe('CATALOG_BULK_SKU_UPDATED');
+
+    const empty = await request(app).post('/api/catalog-v2/skus/bulk-update').send({ sku_ids: [] });
+    expect(empty.status).toBe(400);
+    expect(empty.body.code).toBe('SKU_IDS_REQUIRED');
+    const unknown = await request(app)
+      .post('/api/catalog-v2/skus/bulk-update')
+      .send({ sku_ids: ['nope'], active: 1 });
+    expect(unknown.status).toBe(404);
+    const noFields = await request(app)
+      .post('/api/catalog-v2/skus/bulk-update')
+      .send({ sku_ids: ids });
+    expect(noFields.status).toBe(400);
+    expect(noFields.body.code).toBe('NO_FIELDS');
+    const badPolicy = await request(app)
+      .post('/api/catalog-v2/skus/bulk-update')
+      .send({ sku_ids: ids, stock_policy: 'WHATEVER' });
+    expect(badPolicy.status).toBe(400);
+
+    const service = await request(app).post('/api/catalog-v2/products').send({
+      name: 'Service bulk',
+      item_type: 'SERVICE',
+      skus: [{ code: 'SKU-SERVICE-1', name: 'Service bulk', base_uom: 'pc', retail_price: 10 }]
+    });
+    expect(service.status).toBe(201);
+    const refused = await request(app).post('/api/catalog-v2/skus/bulk-update').send({
+      sku_ids: [service.body.skus[0].id],
+      track_lots: 1
+    });
+    expect(refused.status).toBe(422);
+    expect(refused.body.code).toBe('TRACKING_REQUIRES_STOCK');
+  });
+
   it('updates tracking flags and clears them when stock tracking is off', async () => {
     const created = await request(app).post('/api/catalog-v2/products').send(simplePayload);
     expect(created.status).toBe(201);

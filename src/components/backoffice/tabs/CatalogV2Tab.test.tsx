@@ -83,4 +83,19 @@ describe('CatalogV2Tab pagination', () => {
     expect(String((fetchSpy.mock.calls.find(([url]) => String(url).includes('/api/catalog-v2/skus/')) || [])[0]))
       .toContain('/api/catalog-v2/skus/sku-page-1');
   });
+
+  it('selects SKU rows and opens the bulk editor', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => [product]
+    })) as any);
+    render(<CatalogV2Tab isAdmin={true} />);
+    await waitFor(() => expect(screen.getByText('SKU-PAGE-1')).toBeTruthy());
+
+    fireEvent.click(screen.getByLabelText('Sélectionner SKU-PAGE-1'));
+    expect(screen.getByText('1 SKU sélectionné(s)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Modifier la sélection/ }));
+    expect(await screen.findByText('Modifier 1 SKU')).toBeTruthy();
+  });
 });

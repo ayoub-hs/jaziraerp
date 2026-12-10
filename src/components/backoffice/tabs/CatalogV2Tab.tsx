@@ -7,6 +7,7 @@ import { SkuEditModal } from '../SkuEditModal.js';
 import { SerialRegistryModal } from '../SerialRegistryModal.js';
 import { StockLocationsPanel } from '../StockLocationsPanel.js';
 import { BundleComponentsModal, type BundleTarget } from '../BundleComponentsModal.js';
+import { BulkSkuModal } from '../BulkSkuModal.js';
 import { WarrantyLookupModal } from '../WarrantyLookupModal.js';
 import { safeImageUrl } from '../../../utils/images.js';
 import { useDialogA11y } from '../../../hooks/useDialogA11y.js';
@@ -91,6 +92,8 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const [locationsOpen, setLocationsOpen] = useState(false);
   const [bundleTarget, setBundleTarget] = useState<BundleTarget | null>(null);
   const [warrantyOpen, setWarrantyOpen] = useState(false);
+  const [selectedSkuIds, setSelectedSkuIds] = useState<Set<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
   useDialogA11y<HTMLDivElement>(isOpen, () => setIsOpen(false), '[data-dialog="catalog-create"]');
   const [form, setForm] = useState({
     name: '',
@@ -108,6 +111,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
 
   const fetchProducts = useCallback(async (nextOffset = 0, append = false, term = search) => {
     setLoading(true);
+    setSelectedSkuIds(new Set());
     setError(null);
     try {
       const params = new URLSearchParams({
@@ -216,6 +220,26 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
     mode === 'MATERIALS' ? product.stock_role === 'RAW_MATERIAL' : product.stock_role !== 'RAW_MATERIAL'
   );
   const filtered = modeProducts;
+  const visibleSkuIds = filtered.flatMap(product =>
+    (Array.isArray(product.skus) ? product.skus : []).map(sku => sku.id)
+  );
+  const allVisibleSelected = visibleSkuIds.length > 0 && visibleSkuIds.every(id => selectedSkuIds.has(id));
+  const toggleSku = (id: string) => {
+    setSelectedSkuIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const toggleAllVisible = () => {
+    setSelectedSkuIds(prev => {
+      if (visibleSkuIds.length > 0 && visibleSkuIds.every(id => prev.has(id))) {
+        return new Set();
+      }
+      return new Set(visibleSkuIds);
+    });
+  };
 
   return (
     <div className="space-y-5">
@@ -312,11 +336,41 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
         </div>
       )}
 
+      {selectedSkuIds.size > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/40 bg-primary/10 p-2.5 text-xs">
+          <span className="font-bold text-on-surface">{selectedSkuIds.size} SKU sélectionné(s)</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setBulkOpen(true)}
+              className="min-h-[40px] px-3 rounded-xl bg-primary-container text-on-primary-container font-bold inline-flex items-center gap-1.5"
+            >
+              <Layers className="w-3.5 h-3.5" /> Modifier la sélection
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedSkuIds(new Set())}
+              className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 font-bold"
+            >
+              Tout désélectionner
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="rounded-xl bg-surface-container border border-surface-container-highest/60 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[900px]">
             <thead className="bg-surface-container-high text-on-surface-variant uppercase tracking-wider text-[11px]">
               <tr>
+                <th className="p-3 w-10">
+                  <input
+                    type="checkbox"
+                    aria-label="Sélectionner tous les SKU affichés"
+                    checked={allVisibleSelected}
+                    onChange={toggleAllVisible}
+                  />
+                </th>
                 <th className="p-3">Produit</th>
                 <th className="p-3">Type</th>
                 <th className="p-3">SKU</th>
@@ -332,6 +386,14 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
             <tbody className="divide-y divide-surface-container-highest/40">
               {filtered.flatMap(product => (Array.isArray(product.skus) ? product.skus : []).map((sku, index) => (
                 <tr key={sku.id} className={product.active === 0 ? 'opacity-60' : ''}>
+                  <td className="p-3">
+                    <input
+                      type="checkbox"
+                      aria-label={`Sélectionner ${sku.code}`}
+                      checked={selectedSkuIds.has(sku.id)}
+                      onChange={() => toggleSku(sku.id)}
+                    />
+                  </td>
                   <td className="p-3 font-bold text-on-surface">
                     {index === 0 ? (
                       <div className="flex items-center gap-2">
@@ -450,7 +512,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
               )))}
               {loading && filtered.length === 0 && (
                 <tr>
-                  <td colSpan={isAdmin ? 10 : 9} className="p-10 text-center text-on-surface-variant">
+                  <td colSpan={isAdmin ? 11 : 10} className="p-10 text-center text-on-surface-variant">
                     <RefreshCw className="w-6 h-6 mx-auto mb-2 animate-spin text-primary" />
                     Chargement du catalogue…
                   </td>
@@ -458,7 +520,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
               )}
               {filtered.length === 0 && !loading && (
                 <tr>
-                  <td colSpan={isAdmin ? 10 : 9} className="p-10 text-center text-on-surface-variant">
+                  <td colSpan={isAdmin ? 11 : 10} className="p-10 text-center text-on-surface-variant">
                     <Boxes className="w-8 h-8 mx-auto mb-2 opacity-40" />
                     Aucun produit v2.
                   </td>
@@ -568,6 +630,11 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
         </div>
       )}
 
+      <BulkSkuModal
+        skuIds={bulkOpen ? Array.from(selectedSkuIds) : []}
+        onClose={() => setBulkOpen(false)}
+        onApplied={() => { void fetchProducts(0, false, search); }}
+      />
       <WarrantyLookupModal isOpen={warrantyOpen} canEdit={isAdmin} onClose={() => setWarrantyOpen(false)} />
       <BundleComponentsModal bundle={bundleTarget} onClose={() => setBundleTarget(null)} />
       <StockLocationsPanel isOpen={locationsOpen} onClose={() => setLocationsOpen(false)} />

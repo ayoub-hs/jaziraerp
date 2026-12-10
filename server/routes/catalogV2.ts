@@ -17,6 +17,7 @@ import {
   getSku,
   addBundleItem,
   listBundleItems,
+  bulkUpdateSkus,
   removeBundleItem,
   listProductModels,
   previewBulkPrices
@@ -381,6 +382,20 @@ catalogV2Router.put('/skus/:id', requireAdmin, (req: Request, res: Response) => 
       res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
       return;
     }
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/skus/bulk-update', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const result = bulkUpdateSkus(getDb(), req.body || {});
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'CATALOG_BULK_SKU_UPDATED',
+      entity_type: 'SKU',
+      metadata: result
+    });
+    res.json(result);
+  } catch (err) {
     fail(res, err);
   }
 });
