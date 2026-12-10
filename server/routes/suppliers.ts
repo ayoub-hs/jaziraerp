@@ -793,7 +793,15 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
     ORDER BY date DESC, created_at DESC
   `).all(req.params.id);
 
-  res.json({ ...purchase, items, returns });
+  const serials = db.prepare(`
+    SELECT se.id, se.purchase_item_id, se.serial_number, se.status, se.warranty_until
+    FROM serials se
+    JOIN purchase_items pi ON pi.id = se.purchase_item_id
+    WHERE pi.purchase_id = ?
+    ORDER BY se.serial_number ASC
+  `).all(req.params.id);
+
+  res.json({ ...purchase, items, returns, serials });
 });
 
 // GET /api/purchases/:id/returns - supplier credit notes for this purchase
@@ -858,7 +866,14 @@ purchasesRouter.post('/:id/void', (req: Request, res: Response) => {
     return;
   }
 
-  const items = db.prepare('SELECT id, quantity FROM purchase_items WHERE purchase_id = ?').all(purchase.id) as Array<{ id: string; quantity: number }>;
+  const items = db.prepare(`
+    SELECT pi.id, pi.quantity,
+      (SELECT GROUP_CONCAT(se.id)
+         FROM serials se
+         WHERE se.purchase_item_id = pi.id AND se.status = 'IN_STOCK') AS serial_ids
+    FROM purchase_items pi
+    WHERE pi.purchase_id = ?
+  `).all(purchase.id) as Array<{ id: string; quantity: number; serial_ids: string | null }>;
   if (items.length === 0) {
     res.status(409).json({ error: 'Aucune ligne d’achat à annuler.' });
     return;
@@ -885,8 +900,13 @@ purchasesRouter.post('/:id/void', (req: Request, res: Response) => {
       date: now,
       reason: `[ANNULATION] ${reason}`,
       notes: req.body?.notes ?? null,
-      items: items.map((item) => ({ purchase_item_id: item.id, quantity: Number(item.quantity) })),
+      items: items.map((item) => ({
+        purchase_item_id: item.id,
+        quantity: Number(item.quantity),
+        serial_ids: item.serial_ids ? String(item.serial_ids).split(',') : undefined
+      })),
       requestId,
+      actor: req.auth?.cashier_name || null,
       shop: getShopSettingsFromDb(db)
     });
 
@@ -951,6 +971,7 @@ purchasesRouter.post('/:id/returns', (req: Request, res: Response) => {
       notes: req.body?.notes,
       items: req.body?.items,
       requestId,
+      actor: req.auth?.cashier_name || null,
       shop: getShopSettingsFromDb(db)
     });
     writeAudit(db, actorFromContext(req.auth), {

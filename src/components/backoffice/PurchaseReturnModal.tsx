@@ -17,6 +17,13 @@ interface PurchaseReturnItemLine {
   material_unit?: string | null;
 }
 
+interface PurchaseSerialLine {
+  id: string;
+  purchase_item_id: string;
+  serial_number: string;
+  status: string;
+}
+
 interface PurchaseForReturn {
   id: string;
   purchase_number: string;
@@ -25,6 +32,7 @@ interface PurchaseForReturn {
   date: string;
   has_invoice?: number;
   items: PurchaseReturnItemLine[];
+  serials?: PurchaseSerialLine[];
 }
 
 interface PurchaseReturnModalProps {
@@ -52,6 +60,7 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
   const { keyFor, clear: clearRequestKey } = useRequestKey();
   const [purchase, setPurchase] = useState<PurchaseForReturn | null>(null);
   const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const [serialIds, setSerialIds] = useState<Record<string, string[]>>({});
   const [reason, setReason] = useState('');
   const [notes, setNotes] = useState('');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -64,6 +73,7 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
     if (!isOpen || !purchaseId) {
       setPurchase(null);
       setQuantities({});
+      setSerialIds({});
       setReason('');
       setNotes('');
       setError(null);
@@ -89,6 +99,7 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
           initial[item.id] = '';
         }
         setQuantities(initial);
+        setSerialIds({});
       })
       .catch(err => {
         if (!cancelled) setError(err.message || 'Impossible de charger l’achat.');
@@ -113,13 +124,32 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
         ...item,
         returnable,
         requested: quantity,
+        serials: (purchase?.serials || []).filter(serial => serial.purchase_item_id === item.id),
+        selected_serial_ids: serialIds[item.id] || [],
         estimated_ttc: Math.round(unitTtc * quantity * 1000) / 1000
       };
     });
-  }, [purchase, quantities]);
+  }, [purchase, quantities, serialIds]);
 
   const selectedLines = lines.filter(line => line.requested > 0);
   const estimatedTotal = selectedLines.reduce((sum, line) => sum + line.estimated_ttc, 0);
+
+  const handleQuantityChange = (id: string, value: string) => {
+    setQuantities(prev => ({ ...prev, [id]: value }));
+    const qty = Math.max(0, Math.floor(Number(value) || 0));
+    setSerialIds(prev => ({ ...prev, [id]: (prev[id] || []).slice(0, qty) }));
+  };
+
+  const toggleSerial = (lineId: string, serialId: string, max: number) => {
+    setSerialIds(prev => {
+      const current = prev[lineId] || [];
+      if (current.includes(serialId)) {
+        return { ...prev, [lineId]: current.filter(id => id !== serialId) };
+      }
+      if (current.length >= max) return prev;
+      return { ...prev, [lineId]: [...current, serialId] };
+    });
+  };
 
   const dialogRef = useDialogA11y<HTMLDivElement>(isOpen, onClose);
 
@@ -136,6 +166,21 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
       setError('Saisissez au moins une quantité à retourner.');
       return;
     }
+    for (const line of selectedLines) {
+      if (line.serials.length > 0) {
+        if (Math.abs(line.requested - Math.round(line.requested)) > 0.0005) {
+          setError(`La ligne « ${line.item_name} » se retourne en unités entières.`);
+          return;
+        }
+        if (line.selected_serial_ids.length !== Math.round(line.requested)) {
+          setError(
+            `Sélectionnez ${Math.round(line.requested)} série(s) pour « ${line.item_name} » ` +
+            `(${line.selected_serial_ids.length} sélectionnée(s)).`
+          );
+          return;
+        }
+      }
+    }
 
     setSubmitting(true);
     setError(null);
@@ -145,7 +190,11 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
         purchaseId,
         reason: reason.trim(),
         date,
-        items: selectedLines.map(line => ({ id: line.id, quantity: line.requested }))
+        items: selectedLines.map(line => ({
+          id: line.id,
+          quantity: line.requested,
+          serial_ids: line.selected_serial_ids
+        }))
       }));
       const res = await fetch(`/api/purchases/${purchaseId}/returns`, {
         method: 'POST',
@@ -157,7 +206,8 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
           notes: notes.trim() || null,
           items: selectedLines.map(line => ({
             purchase_item_id: line.id,
-            quantity: line.requested
+            quantity: line.requested,
+            serial_ids: line.serials.length > 0 ? line.selected_serial_ids : undefined
           }))
         })
       });
@@ -172,6 +222,11 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
       setQuantities(prev => {
         const next = { ...prev };
         for (const line of selectedLines) next[line.id] = '';
+        return next;
+      });
+      setSerialIds(prev => {
+        const next = { ...prev };
+        for (const line of selectedLines) delete next[line.id];
         return next;
       });
       setReason('');
@@ -263,32 +318,67 @@ export const PurchaseReturnModal: React.FC<PurchaseReturnModalProps> = ({
                   </thead>
                   <tbody className="divide-y divide-surface-container-highest/40">
                     {lines.map(line => (
-                      <tr key={line.id}>
-                        <td className="p-2.5 font-semibold text-on-surface">
-                          {line.item_name}
-                          <span className="ml-1.5 text-[10px] text-on-surface-variant font-normal">
-                            SKU
-                          </span>
-                        </td>
-                        <td className="p-2.5 text-right font-mono">{line.quantity}</td>
-                        <td className="p-2.5 text-right font-mono">
-                          {Math.max(0, line.quantity - line.returnable)}
-                        </td>
-                        <td className="p-2.5 text-right font-mono font-bold">{line.returnable}</td>
-                        <td className="p-2.5 text-right">
-                          <input
-                            type="number"
-                            min={0}
-                            max={line.returnable}
-                            step="0.001"
-                            value={quantities[line.id] ?? ''}
-                            onChange={e => setQuantities(prev => ({ ...prev, [line.id]: e.target.value }))}
-                            disabled={line.returnable <= 0}
-                            className="w-24 min-h-[36px] px-2 rounded-lg bg-surface-container-low border border-surface-container-highest/60 text-right font-mono text-xs text-on-surface outline-none focus:border-primary/60 disabled:opacity-40"
-                          />
-                        </td>
-                        <td className="p-2.5 text-right font-mono">{formatMoney(line.estimated_ttc)}</td>
-                      </tr>
+                      <React.Fragment key={line.id}>
+                        <tr>
+                          <td className="p-2.5 font-semibold text-on-surface">
+                            {line.item_name}
+                            <span className="ml-1.5 text-[10px] text-on-surface-variant font-normal">
+                              SKU
+                            </span>
+                          </td>
+                          <td className="p-2.5 text-right font-mono">{line.quantity}</td>
+                          <td className="p-2.5 text-right font-mono">
+                            {Math.max(0, line.quantity - line.returnable)}
+                          </td>
+                          <td className="p-2.5 text-right font-mono font-bold">{line.returnable}</td>
+                          <td className="p-2.5 text-right">
+                            <input
+                              type="number"
+                              min={0}
+                              max={line.returnable}
+                              step="0.001"
+                              aria-label={`Quantité à retourner ${line.item_name}`}
+                              value={quantities[line.id] ?? ''}
+                              onChange={e => handleQuantityChange(line.id, e.target.value)}
+                              disabled={line.returnable <= 0}
+                              className="w-24 min-h-[36px] px-2 rounded-lg bg-surface-container-low border border-surface-container-highest/60 text-right font-mono text-xs text-on-surface outline-none focus:border-primary/60 disabled:opacity-40"
+                            />
+                          </td>
+                          <td className="p-2.5 text-right font-mono">{formatMoney(line.estimated_ttc)}</td>
+                        </tr>
+                        {line.serials.length > 0 && (
+                          <tr>
+                            <td colSpan={6} className="px-2.5 pb-2.5 bg-surface-container-low/40">
+                              <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant">
+                                Séries / IMEI à retourner — {line.selected_serial_ids.length} / {Math.max(0, Math.round(line.requested))}
+                              </p>
+                              <div className="flex flex-wrap gap-1.5">
+                                {line.serials.map(serial => {
+                                  const selected = line.selected_serial_ids.includes(serial.id);
+                                  const available = serial.status === 'IN_STOCK';
+                                  return (
+                                    <button
+                                      key={serial.id}
+                                      type="button"
+                                      aria-pressed={selected}
+                                      disabled={!available}
+                                      onClick={() => toggleSerial(line.id, serial.id, Math.round(line.requested))}
+                                      className={`min-h-[32px] px-2 rounded-lg border font-mono text-[11px] font-bold ${
+                                        selected
+                                          ? 'bg-primary/15 border-primary/50 text-primary'
+                                          : 'bg-surface-container border-surface-container-highest/60 text-on-surface-variant'
+                                      } disabled:opacity-40`}
+                                      title={available ? serial.serial_number : `${serial.serial_number} (${serial.status})`}
+                                    >
+                                      {serial.serial_number}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
                     ))}
                   </tbody>
                 </table>

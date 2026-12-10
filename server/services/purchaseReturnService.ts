@@ -22,6 +22,8 @@ export class PurchaseReturnError extends Error {
 export interface PurchaseReturnItemInput {
   purchase_item_id: string;
   quantity: number;
+  /** Serial/IMEI units leaving for the supplier (one per returned unit). */
+  serial_ids?: string[];
 }
 
 export interface CreatePurchaseReturnInput {
@@ -31,6 +33,7 @@ export interface CreatePurchaseReturnInput {
   notes?: string | null;
   items: PurchaseReturnItemInput[];
   requestId?: string | null;
+  actor?: string | null;
   shop?: {
     shop_name?: string;
     shop_address?: string;
@@ -167,15 +170,42 @@ export function createPurchaseReturn(
     if (!item) {
       throw new PurchaseReturnError(404, 'Ligne d’achat introuvable pour ce retour.');
     }
-    const serialCount: any = db.prepare(
-      'SELECT COUNT(*) AS count FROM serials WHERE purchase_item_id = ?'
-    ).get(purchaseItemId);
-    if (Number(serialCount?.count) > 0) {
-      throw new PurchaseReturnError(
-        422,
-        'Le retour fournisseur d’un article sérialisé exige la sélection des séries ; cette étape n’est pas encore disponible.',
-        'SERIAL_RETURN_UNSUPPORTED'
-      );
+    const itemSerials = db.prepare(
+      'SELECT id, serial_number, status FROM serials WHERE purchase_item_id = ? ORDER BY serial_number ASC'
+    ).all(purchaseItemId) as Array<{ id: string; serial_number: string; status: string }>;
+    const requestedSerialIds = Array.isArray(requested.serial_ids)
+      ? requested.serial_ids.map(value => String(value)).filter(Boolean)
+      : [];
+    if (itemSerials.length > 0) {
+      if (Math.abs(quantity - Math.round(quantity)) > 0.0005) {
+        throw new PurchaseReturnError(400, 'Un article sérialisé se retourne en unités entières.', 'SERIAL_QUANTITY_NOT_INTEGER');
+      }
+      if (requestedSerialIds.length !== Math.round(quantity)) {
+        throw new PurchaseReturnError(
+          400,
+          `Séries à retourner pour ${item.item_name || 'cet article'}: ${requestedSerialIds.length} sélectionnée(s) pour ${Math.round(quantity)} unité(s).`,
+          'SERIAL_SELECTION_REQUIRED'
+        );
+      }
+      if (new Set(requestedSerialIds).size !== requestedSerialIds.length) {
+        throw new PurchaseReturnError(400, 'Une série est sélectionnée deux fois.', 'SERIAL_DUPLICATE_IN_LINE');
+      }
+      const byId = new Map(itemSerials.map(serial => [serial.id, serial]));
+      for (const serialId of requestedSerialIds) {
+        const serial = byId.get(serialId);
+        if (!serial) {
+          throw new PurchaseReturnError(400, 'Une série sélectionnée n’appartient pas à cette ligne d’achat.', 'SERIAL_NOT_FOUND');
+        }
+        if (serial.status !== 'IN_STOCK') {
+          throw new PurchaseReturnError(
+            409,
+            `La série ${serial.serial_number} n’est pas en stock (${serial.status}).`,
+            'SERIAL_NOT_AVAILABLE'
+          );
+        }
+      }
+    } else if (requestedSerialIds.length > 0) {
+      throw new PurchaseReturnError(400, 'Cette ligne d’achat ne suit pas les numéros de série.', 'SERIALS_NOT_TRACKED');
     }
 
     const originalQty = Number(item.quantity);
@@ -300,6 +330,7 @@ export function createPurchaseReturn(
       sku_id: item.sku_id,
       uom_id: item.uom_id,
       lot_id: item.lot_id || null,
+      serial_ids: requestedSerialIds,
       item_name: item.item_name || 'Article',
       quantity_returned: quantity,
       quantity: originalQty,
@@ -439,6 +470,21 @@ export function createPurchaseReturn(
         stockOrigin,
         idempotencyKey: `purchase-return:${id}:${line.purchase_item_id}`
       });
+
+      for (const serialId of line.serial_ids || []) {
+        db.prepare("UPDATE serials SET status = 'SCRAPPED', updated_at = ? WHERE id = ?")
+          .run(now, serialId);
+        db.prepare(`
+          INSERT INTO serial_movements (id, serial_id, at, action, actor_id, metadata_json)
+          VALUES (?, ?, ?, 'RETURNED_TO_SUPPLIER', ?, ?)
+        `).run(
+          crypto.randomUUID(),
+          serialId,
+          now,
+          input.actor || null,
+          JSON.stringify({ return_id: id, return_number: returnNumber })
+        );
+      }
     }
 
     if (debtTicket && debtReduced > 0) {

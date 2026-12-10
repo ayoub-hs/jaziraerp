@@ -89,20 +89,64 @@ describe('purchase serial receipt', () => {
     expect(purchases.count).toBe(1);
   });
 
-  it('blocks a supplier return of a serialized line until serial selection exists', async () => {
-    const created = await purchase('sku-phone', 1, ['356789012345678']);
+  it('returns selected serials to the supplier and scraps their identity', async () => {
+    const created = await purchase('sku-phone', 2, ['356789012345678', '356789012345679']);
     expect(created.status).toBe(201);
     const detail = await request(app).get(`/api/purchases/${created.body.id}`);
     const item = detail.body.items[0];
+    const serials = detail.body.serials as any[];
+    expect(serials).toHaveLength(2);
+    expect(serials.map(row => row.status)).toEqual(['IN_STOCK', 'IN_STOCK']);
 
-    const returned = await request(app)
+    const missing = await request(app)
       .post(`/api/purchases/${created.body.id}/returns`)
       .send({ reason: 'Retour fournisseur', items: [{ purchase_item_id: item.id, quantity: 1 }] });
-    expect(returned.status).toBe(422);
-    expect(returned.body.code).toBe('SERIAL_RETURN_UNSUPPORTED');
-    const serial: any = getDb().prepare('SELECT status FROM serials WHERE serial_number = ?')
-      .get('356789012345678');
-    expect(serial.status).toBe('IN_STOCK');
+    expect(missing.status).toBe(400);
+    expect(missing.body.code).toBe('SERIAL_SELECTION_REQUIRED');
+
+    const wrong = await request(app)
+      .post(`/api/purchases/${created.body.id}/returns`)
+      .send({
+        reason: 'Retour fournisseur',
+        items: [{ purchase_item_id: item.id, quantity: 1, serial_ids: ['nope'] }]
+      });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.code).toBe('SERIAL_NOT_FOUND');
+
+    const selected = serials.find(row => row.id);
+    const returned = await request(app)
+      .post(`/api/purchases/${created.body.id}/returns`)
+      .send({
+        reason: 'Retour fournisseur',
+        items: [{ purchase_item_id: item.id, quantity: 1, serial_ids: [selected.id] }]
+      });
+    expect(returned.status).toBe(201);
+    const scrapped: any = getDb().prepare('SELECT status FROM serials WHERE id = ?').get(selected.id);
+    expect(scrapped.status).toBe('SCRAPPED');
+    const movement: any = getDb().prepare(
+      "SELECT action, metadata_json FROM serial_movements WHERE serial_id = ? AND action = 'RETURNED_TO_SUPPLIER'"
+    ).get(selected.id);
+    expect(movement.action).toBe('RETURNED_TO_SUPPLIER');
+    expect(JSON.parse(movement.metadata_json).return_number).toBe(returned.body.return.return_number);
+
+    const remaining: any = getDb().prepare(
+      "SELECT COUNT(*) AS count FROM serials WHERE sku_id = 'sku-phone' AND status = 'IN_STOCK'"
+    ).get();
+    expect(remaining.count).toBe(1);
+  });
+
+  it('includes every in-stock serial when a purchase is voided', async () => {
+    const created = await purchase('sku-phone', 1, ['356789012345681']);
+    expect(created.status).toBe(201);
+
+    const voided = await request(app)
+      .post(`/api/purchases/${created.body.id}/void`)
+      .send({ reason: 'Erreur de saisie' });
+    expect(voided.status).toBe(201);
+    const serial: any = getDb().prepare(
+      "SELECT status FROM serials WHERE serial_number = '356789012345681'"
+    ).get();
+    expect(serial.status).toBe('SCRAPPED');
   });
 
   it('applies the same serial rules on the catalog-v2 purchase path', async () => {
