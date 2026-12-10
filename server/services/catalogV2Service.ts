@@ -796,6 +796,82 @@ export function removeBundleItem(db: any, bundleSkuId: string, componentSkuId: s
  * sellable). Costs/prices stay in the dedicated bulk-price batch so history
  * and rollback keep one owner.
  */
+/**
+ * 2-D variant matrix price editor. One atomic batch with price history, so a
+ * matrix edit is as auditable/revertible as a bulk price batch.
+ */
+export function updateVariantMatrix(db: any, productId: string, input: any = {}) {
+  const model = getProductModel(db, productId);
+  if (model.item_type !== 'VARIABLE') {
+    throw new CatalogV2Error(400, 'La matrice ne s’applique qu’aux produits variables.', 'MATRIX_NOT_VARIABLE');
+  }
+  if (!Array.isArray(model.options) || model.options.length !== 2) {
+    throw new CatalogV2Error(400, 'La matrice exige exactement deux options.', 'MATRIX_TWO_OPTIONS');
+  }
+  const skuById = new Map(model.skus.map((sku: any) => [sku.id, sku]));
+  const updates = Array.isArray(input.updates) ? input.updates : [];
+  if (updates.length === 0) {
+    throw new CatalogV2Error(400, 'Aucune modification de matrice.', 'MATRIX_EMPTY');
+  }
+  const clean: Array<{ sku: any; retail?: number; wholesale?: number }> = updates.map((update: any) => {
+    const sku: any = skuById.get(String(update?.sku_id || ''));
+    if (!sku) {
+      throw new CatalogV2Error(404, `SKU hors de ce produit : ${update?.sku_id}.`, 'SKU_NOT_IN_PRODUCT');
+    }
+    const retail = update.retail_price !== undefined && update.retail_price !== null
+      ? nonNegative(update.retail_price, 'retail_price')
+      : undefined;
+    const wholesale = update.wholesale_price !== undefined && update.wholesale_price !== null
+      ? nonNegative(update.wholesale_price, 'wholesale_price')
+      : undefined;
+    if (retail === undefined && wholesale === undefined) {
+      throw new CatalogV2Error(400, 'Chaque ligne de matrice doit porter un prix.', 'MATRIX_NO_PRICE');
+    }
+    return { sku, retail, wholesale };
+  });
+
+  const batchId = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const tx = db.transaction(() => {
+    db.prepare('INSERT INTO price_update_batches (id, reason, actor, created_at) VALUES (?, ?, ?, ?)')
+      .run(batchId, 'Matrice variantes', input.actor || null, now);
+    for (const line of clean) {
+      if (line.retail !== undefined && line.retail !== line.sku.retail_price) {
+        db.prepare(`
+          INSERT INTO sku_price_history (id, sku_id, field, old_value, new_value, batch_id, reason, changed_by, changed_at)
+          VALUES (?, ?, 'RETAIL', ?, ?, ?, ?, ?, ?)
+        `).run(
+          crypto.randomUUID(), line.sku.id, line.sku.retail_price, line.retail,
+          batchId, 'Matrice variantes', input.actor || null, now
+        );
+      }
+      if (line.wholesale !== undefined && line.wholesale !== line.sku.wholesale_price) {
+        db.prepare(`
+          INSERT INTO sku_price_history (id, sku_id, field, old_value, new_value, batch_id, reason, changed_by, changed_at)
+          VALUES (?, ?, 'WHOLESALE', ?, ?, ?, ?, ?, ?)
+        `).run(
+          crypto.randomUUID(), line.sku.id, line.sku.wholesale_price, line.wholesale,
+          batchId, 'Matrice variantes', input.actor || null, now
+        );
+      }
+      db.prepare(`
+        UPDATE skus SET
+          retail_price = COALESCE(?, retail_price),
+          wholesale_price = COALESCE(?, wholesale_price),
+          updated_at = ?
+        WHERE id = ?
+      `).run(line.retail ?? null, line.wholesale ?? null, now, line.sku.id);
+    }
+  });
+  tx();
+  recordCatalogChange(db, 'PRODUCT_MODEL', model.id, 'UPSERT', getProductModel(db, model.id));
+  return {
+    batch_id: batchId,
+    count: clean.length,
+    sku_ids: clean.map(line => line.sku.id)
+  };
+}
+
 export function bulkUpdateSkus(db: any, input: any = {}) {
   const ids = [...new Set(
     (Array.isArray(input.sku_ids) ? input.sku_ids : []).map((value: any) => String(value).trim()).filter(Boolean)

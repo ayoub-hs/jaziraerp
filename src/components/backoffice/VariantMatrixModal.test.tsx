@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { VariantMatrixModal } from './VariantMatrixModal.js';
+
+const product = {
+  id: 'prod-ts',
+  name: 'T-shirt',
+  item_type: 'VARIABLE',
+  options: [
+    { code: 'SIZE', name: 'Taille', values: [{ code: 'S', value: 'S' }, { code: 'M', value: 'M' }] },
+    { code: 'COLOR', name: 'Couleur', values: [{ code: 'RED', value: 'Rouge' }, { code: 'BLUE', value: 'Bleu' }] }
+  ],
+  skus: [
+    { id: 'sku-s-red', code: 'SKU-S-RED', name: 'T-shirt S Rouge', variant_label: 'S / Rouge', retail_price: 10, wholesale_price: 8, stock_quantity: 5, active: 1, option_values: [{ option_code: 'SIZE', value_code: 'S' }, { option_code: 'COLOR', value_code: 'RED' }] },
+    { id: 'sku-s-blue', code: 'SKU-S-BLUE', name: 'T-shirt S Bleu', variant_label: 'S / Bleu', retail_price: 10, wholesale_price: 8, stock_quantity: 3, active: 1, option_values: [{ option_code: 'SIZE', value_code: 'S' }, { option_code: 'COLOR', value_code: 'BLUE' }] },
+    { id: 'sku-m-red', code: 'SKU-M-RED', name: 'T-shirt M Rouge', variant_label: 'M / Rouge', retail_price: 11, wholesale_price: 9, stock_quantity: 0, active: 1, option_values: [{ option_code: 'SIZE', value_code: 'M' }, { option_code: 'COLOR', value_code: 'RED' }] }
+  ]
+};
+
+function json(body: any, status = 200) {
+  return { ok: status >= 200 && status < 300, status, json: async () => body };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('VariantMatrixModal', () => {
+  it('renders the two-option grid and saves changed prices', async () => {
+    const fetchMock = vi.fn(async (url: string, options?: any) => {
+      if (url === '/api/catalog-v2/products/prod-ts' && !options?.method) return json(product);
+      if (url === '/api/catalog-v2/products/prod-ts/variant-matrix' && options?.method === 'POST') {
+        return json({ batch_id: 'b1', count: 1 });
+      }
+      return json({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock as any);
+    const onSaved = vi.fn();
+
+    render(<VariantMatrixModal productId="prod-ts" productName="T-shirt" onClose={vi.fn()} onSaved={onSaved} />);
+    await waitFor(() => expect(screen.getByRole('columnheader', { name: 'Taille' })).toBeTruthy());
+    expect(screen.getByText('Rouge')).toBeTruthy();
+    expect(screen.getByText('Bleu')).toBeTruthy();
+    expect(screen.getByText('—')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Prix détail SKU-S-RED'), { target: { value: '12.5' } });
+    fireEvent.click(screen.getByRole('button', { name: /Enregistrer les prix/ }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const post = fetchMock.mock.calls.find(
+      ([url, options]: any[]) => url === '/api/catalog-v2/products/prod-ts/variant-matrix' && options?.method === 'POST'
+    );
+    expect(JSON.parse((post as any)[1].body)).toEqual({
+      updates: [{ sku_id: 'sku-s-red', retail_price: 12.5 }]
+    });
+  });
+
+  it('refuses a product without exactly two options', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({
+      ...product,
+      options: [product.options[0]],
+      skus: [product.skus[0]]
+    })) as any);
+
+    render(<VariantMatrixModal productId="prod-ts" productName="T-shirt" onClose={vi.fn()} onSaved={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText(/exige exactement deux options/)).toBeTruthy());
+    expect((screen.getByRole('button', { name: /Enregistrer les prix/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});

@@ -18,6 +18,7 @@ import {
   addBundleItem,
   listBundleItems,
   bulkUpdateSkus,
+  updateVariantMatrix,
   removeBundleItem,
   listProductModels,
   previewBulkPrices
@@ -382,6 +383,24 @@ catalogV2Router.put('/skus/:id', requireAdmin, (req: Request, res: Response) => 
       res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
       return;
     }
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/products/:id/variant-matrix', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const result = updateVariantMatrix(getDb(), req.params.id, {
+      ...(req.body || {}),
+      actor: req.auth?.cashier_name || req.auth?.role || null
+    });
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'CATALOG_MATRIX_UPDATED',
+      entity_type: 'PRODUCT_MODEL',
+      entity_id: req.params.id,
+      metadata: result
+    });
+    res.json(result);
+  } catch (err) {
     fail(res, err);
   }
 });

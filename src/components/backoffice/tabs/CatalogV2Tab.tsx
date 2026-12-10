@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Boxes, ClipboardList, Copy, Hash, Layers, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, ShieldCheck, Upload, Warehouse } from 'lucide-react';
+import { AlertTriangle, Boxes, ClipboardList, Copy, Grid3x3, Hash, Layers, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, ShieldCheck, Upload, Warehouse } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import { OpeningStockModal } from '../OpeningStockModal.js';
 import { CsvImportModal } from '../CsvImportModal.js';
@@ -9,6 +9,7 @@ import { StockLocationsPanel } from '../StockLocationsPanel.js';
 import { BundleComponentsModal, type BundleTarget } from '../BundleComponentsModal.js';
 import { BulkSkuModal } from '../BulkSkuModal.js';
 import { StocktakePanel } from '../StocktakePanel.js';
+import { VariantMatrixModal } from '../VariantMatrixModal.js';
 import { WarrantyLookupModal } from '../WarrantyLookupModal.js';
 import { safeImageUrl } from '../../../utils/images.js';
 import { useDialogA11y } from '../../../hooks/useDialogA11y.js';
@@ -46,6 +47,11 @@ interface ProductModel {
   bundle_mode?: string | null;
   category_id?: string | null;
   active: number;
+  options?: Array<{
+    code: string;
+    name: string;
+    values: Array<{ code: string; value: string }>;
+  }>;
   skus: Sku[];
 }
 
@@ -96,6 +102,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const [selectedSkuIds, setSelectedSkuIds] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
   const [stocktakeOpen, setStocktakeOpen] = useState(false);
+  const [matrixProduct, setMatrixProduct] = useState<{ id: string; name: string } | null>(null);
   useDialogA11y<HTMLDivElement>(isOpen, () => setIsOpen(false), '[data-dialog="catalog-create"]');
   const [form, setForm] = useState({
     name: '',
@@ -471,6 +478,17 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
+                      {index === 0 && product.item_type === 'VARIABLE' && (product.options?.length || 0) === 2 && (
+                        <button
+                          type="button"
+                          onClick={() => setMatrixProduct({ id: product.id, name: product.name })}
+                          className="p-1.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface"
+                          title="Matrice variantes"
+                          aria-label={`Matrice ${product.name}`}
+                        >
+                          <Grid3x3 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {product.item_type === 'BUNDLE' && (
                         <button
                           type="button"
@@ -643,6 +661,12 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
       )}
 
       <StocktakePanel isOpen={stocktakeOpen} onClose={() => setStocktakeOpen(false)} />
+      <VariantMatrixModal
+        productId={matrixProduct?.id || null}
+        productName={matrixProduct?.name}
+        onClose={() => setMatrixProduct(null)}
+        onSaved={() => { void fetchProducts(0, false, search); }}
+      />
       <BulkSkuModal
         skuIds={bulkOpen ? Array.from(selectedSkuIds) : []}
         onClose={() => setBulkOpen(false)}

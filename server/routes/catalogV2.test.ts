@@ -251,6 +251,83 @@ describe('catalogue v2 — product model and SKU', () => {
     expect(again.status).toBe(404);
   });
 
+  it('edits a two-option variant matrix atomically with price history', async () => {
+    const created = await request(app).post('/api/catalog-v2/products').send({
+      name: 'T-shirt test',
+      item_type: 'VARIABLE',
+      stock_role: 'GOODS',
+      options: [
+        { code: 'SIZE', name: 'Taille', values: [{ code: 'S', value: 'S' }, { code: 'M', value: 'M' }] },
+        { code: 'COLOR', name: 'Couleur', values: [{ code: 'RED', value: 'Rouge' }, { code: 'BLUE', value: 'Bleu' }] }
+      ],
+      skus: [
+        { code: 'SKU-TS-S-RED', base_uom: 'pc', retail_price: 10, wholesale_price: 8, option_values: { SIZE: 'S', COLOR: 'RED' } },
+        { code: 'SKU-TS-S-BLUE', base_uom: 'pc', retail_price: 10, wholesale_price: 8, option_values: { SIZE: 'S', COLOR: 'BLUE' } },
+        { code: 'SKU-TS-M-RED', base_uom: 'pc', retail_price: 11, wholesale_price: 9, option_values: { SIZE: 'M', COLOR: 'RED' } },
+        { code: 'SKU-TS-M-BLUE', base_uom: 'pc', retail_price: 11, wholesale_price: 9, option_values: { SIZE: 'M', COLOR: 'BLUE' } }
+      ]
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.options).toHaveLength(2);
+    const byCode = new Map(created.body.skus.map((sku: any) => [sku.code, sku]));
+
+    const updated = await request(app)
+      .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
+      .send({
+        updates: [
+          { sku_id: (byCode.get('SKU-TS-S-RED') as any).id, retail_price: 12.5 },
+          { sku_id: (byCode.get('SKU-TS-M-BLUE') as any).id, retail_price: 13, wholesale_price: 10 }
+        ]
+      });
+    expect(updated.status).toBe(200);
+    expect(updated.body.count).toBe(2);
+    const red: any = getDb().prepare("SELECT retail_price, wholesale_price FROM skus WHERE code = 'SKU-TS-S-RED'").get();
+    expect(red).toMatchObject({ retail_price: 12.5, wholesale_price: 8 });
+    const blue: any = getDb().prepare("SELECT retail_price, wholesale_price FROM skus WHERE code = 'SKU-TS-M-BLUE'").get();
+    expect(blue).toMatchObject({ retail_price: 13, wholesale_price: 10 });
+
+    const history: any = getDb().prepare(
+      'SELECT COUNT(*) AS count FROM sku_price_history WHERE batch_id = ?'
+    ).get(updated.body.batch_id);
+    expect(history.count).toBe(3);
+    const audit: any = getDb().prepare(
+      "SELECT action FROM audit_log WHERE action = 'CATALOG_MATRIX_UPDATED' ORDER BY rowid DESC LIMIT 1"
+    ).get();
+    expect(audit.action).toBe('CATALOG_MATRIX_UPDATED');
+
+    const badSku = await request(app)
+      .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
+      .send({ updates: [{ sku_id: 'nope', retail_price: 1 }] });
+    expect(badSku.status).toBe(404);
+    const noPrice = await request(app)
+      .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
+      .send({ updates: [{ sku_id: (byCode.get('SKU-TS-S-RED') as any).id }] });
+    expect(noPrice.status).toBe(400);
+    const negative = await request(app)
+      .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
+      .send({ updates: [{ sku_id: (byCode.get('SKU-TS-S-RED') as any).id, retail_price: -1 }] });
+    expect(negative.status).toBe(400);
+
+    const simple = await request(app).post('/api/catalog-v2/products').send(simplePayload);
+    const notVariable = await request(app)
+      .post(`/api/catalog-v2/products/${simple.body.id}/variant-matrix`)
+      .send({ updates: [{ sku_id: simple.body.skus[0].id, retail_price: 3 }] });
+    expect(notVariable.status).toBe(400);
+    expect(notVariable.body.code).toBe('MATRIX_NOT_VARIABLE');
+
+    const oneOption = await request(app).post('/api/catalog-v2/products').send({
+      name: 'One option',
+      item_type: 'VARIABLE',
+      options: [{ code: 'SIZE', name: 'Taille', values: [{ code: 'S', value: 'S' }] }],
+      skus: [{ code: 'SKU-ONE-S', base_uom: 'pc', retail_price: 5, option_values: { SIZE: 'S' } }]
+    });
+    const twoRequired = await request(app)
+      .post(`/api/catalog-v2/products/${oneOption.body.id}/variant-matrix`)
+      .send({ updates: [{ sku_id: oneOption.body.skus[0].id, retail_price: 6 }] });
+    expect(twoRequired.status).toBe(400);
+    expect(twoRequired.body.code).toBe('MATRIX_TWO_OPTIONS');
+  });
+
   it('bulk-updates tracking and availability flags on selected SKUs', async () => {
     const first = await request(app).post('/api/catalog-v2/products').send(simplePayload);
     const second = await request(app).post('/api/catalog-v2/products').send({
