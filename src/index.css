@@ -691,6 +691,11 @@ html, body {
     max-width: 80mm !important;
   }
 
+  .printable-receipt.receipt-80 {
+    width: 80mm !important;
+    max-width: 80mm !important;
+  }
+
   /* Barcode Label Sheets */
   .printable-barcode {
     display: block !important;

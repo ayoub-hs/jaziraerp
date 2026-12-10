@@ -12,12 +12,14 @@ import {
   RefreshCw,
   Plus,
   Truck,
-  Ban
+  Ban,
+  Gift
 } from 'lucide-react';
 import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 import { RefundModal } from '../shared/RefundModal.js';
 import { CreditNotePrintModal } from '../shared/CreditNotePrintModal.js';
 import { DocumentCancelModal } from '../shared/DocumentCancelModal.js';
+import { GiftReceiptModal } from '../shared/GiftReceiptModal.js';
 import { FiscalInvoiceModal } from './FiscalInvoiceModal.js';
 import { FiscalInvoicePrintModal } from '../shared/FiscalInvoicePrintModal.js';
 import { getCashierSession, isAdminAuthenticated } from '../../services/adminSession.js';
@@ -63,6 +65,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
   const [refundModalSaleId, setRefundModalSaleId] = useState<string | null>(null);
   const [creditNoteId, setCreditNoteId] = useState<string | null>(null);
   const [fiscalInvoiceSaleId, setFiscalInvoiceSaleId] = useState<string | null>(null);
+  const [giftReceiptSaleId, setGiftReceiptSaleId] = useState<string | null>(null);
   const [fiscalInvoicePrintId, setFiscalInvoicePrintId] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<{
     type: 'INVOICE' | 'DELIVERY_NOTE' | 'FISCAL_INVOICE';
@@ -317,6 +320,15 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                           className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
                         >
                           <Printer className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setGiftReceiptSaleId(s.id)}
+                          title="Imprimer un bon cadeau sans prix"
+                          aria-label={`Bon cadeau ${s.receipt_number}`}
+                          className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
+                        >
+                          <Gift className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
@@ -619,6 +631,16 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                   <Printer className="w-3.5 h-3.5" />
                   <span>Imprimer Ticket</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (saleDetail) setGiftReceiptSaleId(saleDetail.id);
+                  }}
+                  className="min-h-[44px] px-3 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <Gift className="w-3.5 h-3.5" />
+                  <span>Bon cadeau</span>
+                </button>
                 {isAdminAuthenticated() && saleDetail?.document_type === 'TICKET' && (saleDetail.items || []).some((item: any) =>
                   ((Number(item.invoice_qty) || 0) - (Number(item.invoiced_qty) || 0) -
                     Math.max(0, (Number(item.invoice_qty_returned) || 0) - (Number(item.invoiced_qty_returned) || 0))) > 0.0005
@@ -757,6 +779,11 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
         isOpen={Boolean(creditNoteId)}
         creditNoteId={creditNoteId}
         onClose={() => setCreditNoteId(null)}
+      />
+      <GiftReceiptModal
+        isOpen={Boolean(giftReceiptSaleId)}
+        saleId={giftReceiptSaleId}
+        onClose={() => setGiftReceiptSaleId(null)}
       />
     </>
   );

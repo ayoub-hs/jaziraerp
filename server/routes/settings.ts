@@ -54,6 +54,7 @@ const MAX_LENGTHS: Record<string, number> = {
   receipt_legal_mentions: 500,
   invoice_legal_mentions: 1000,
   delivery_note_legal_mentions: 1000,
+  gift_receipt_terms: 500,
   document_retention_years: 4,
   document_retention_note: 500,
   sale_timbre_mode: 20,
@@ -96,6 +97,7 @@ const WHITELIST_KEYS = [
   'receipt_legal_mentions',
   'invoice_legal_mentions',
   'delivery_note_legal_mentions',
+  'gift_receipt_terms',
   'document_retention_years',
   'document_retention_note',
   'sale_timbre_mode',
@@ -138,6 +140,7 @@ export interface ShopSettings {
   receipt_legal_mentions: string;
   invoice_legal_mentions: string;
   delivery_note_legal_mentions: string;
+  gift_receipt_terms: string;
   document_retention_years: string;
   document_retention_note: string;
   sale_timbre_mode: string;
@@ -156,7 +159,7 @@ export interface ShopSettings {
 export function getShopSettingsFromDb(db = getDb()): ShopSettings {
   const rows: any[] = db.prepare(`
     SELECT key, value FROM settings 
-    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_city', 'shop_postal_code', 'shop_country', 'shop_rib', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'withholding_agent', 'legal_form', 'taxpayer_category', 'tax_residence', 'activity', 'email', 'fiscal_year_start_month', 'vat_regime', 'default_sale_tax_profile_id', 'default_purchase_tax_profile_id', 'receipt_legal_mentions', 'invoice_legal_mentions', 'delivery_note_legal_mentions', 'document_retention_years', 'document_retention_note', 'sale_timbre_mode', 'large_surface_ticket_timbre', 'vat_retention_rate', 'comptoir_stock_priority', 'deferred_invoice_timbre', 'deferred_invoice_require_customer', 'comptoir_vat_treatment', 'fiscal_origin_mode', 'enabled_modules', 'enabled_payment_methods', 'printer_width')
+    WHERE key IN ('shop_name', 'shop_subtitle', 'shop_address', 'shop_city', 'shop_postal_code', 'shop_country', 'shop_rib', 'shop_phone', 'tax_id', 'default_retail_markup_percent', 'default_wholesale_markup_percent', 'business_preset', 'modules_configured', 'withholding_agent', 'legal_form', 'taxpayer_category', 'tax_residence', 'activity', 'email', 'fiscal_year_start_month', 'vat_regime', 'default_sale_tax_profile_id', 'default_purchase_tax_profile_id', 'receipt_legal_mentions', 'invoice_legal_mentions', 'delivery_note_legal_mentions', 'gift_receipt_terms', 'document_retention_years', 'document_retention_note', 'sale_timbre_mode', 'large_surface_ticket_timbre', 'vat_retention_rate', 'comptoir_stock_priority', 'deferred_invoice_timbre', 'deferred_invoice_require_customer', 'comptoir_vat_treatment', 'fiscal_origin_mode', 'enabled_modules', 'enabled_payment_methods', 'printer_width')
   `).all();
 
   const settings: ShopSettings = {
@@ -186,6 +189,7 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     receipt_legal_mentions: '',
     invoice_legal_mentions: '',
     delivery_note_legal_mentions: '',
+    gift_receipt_terms: '',
     document_retention_years: '',
     document_retention_note: '',
     sale_timbre_mode: 'NONE',

@@ -8,6 +8,7 @@ const selectDocuments = (info: ShopInfo) => ({
   receipt_legal_mentions: info.receipt_legal_mentions || '',
   invoice_legal_mentions: info.invoice_legal_mentions || '',
   delivery_note_legal_mentions: info.delivery_note_legal_mentions || '',
+  gift_receipt_terms: info.gift_receipt_terms || '',
   document_retention_years: info.document_retention_years || '',
   document_retention_note: info.document_retention_note || '',
   printer_width: info.printer_width === '80' ? '80' : '58'
@@ -98,6 +99,24 @@ export const DocumentsSettingsPanel: React.FC<DocumentsSettingsPanelProps> = ({ 
           disabled={isLoading || isSaving}
           className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-xs font-medium text-on-surface bg-surface-container-high disabled:opacity-50"
         />
+      </div>
+
+      <div>
+        <label className="block text-xs font-bold text-on-surface-variant mb-1">
+          Bon cadeau — conditions d’échange
+        </label>
+        <textarea
+          rows={2}
+          maxLength={500}
+          value={form.gift_receipt_terms}
+          onChange={e => update('gift_receipt_terms', e.target.value)}
+          placeholder="Ex: Échange sous 7 jours sur présentation du bon, hors articles soldés…"
+          disabled={isLoading || isSaving}
+          className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-xs font-medium text-on-surface bg-surface-container-high disabled:opacity-50"
+        />
+        <p className="text-pos-badge text-on-surface-variant mt-1">
+          Imprimé sur le bon cadeau (sans prix, ni TVA, ni mentions fiscales).
+        </p>
       </div>
 
       <div>

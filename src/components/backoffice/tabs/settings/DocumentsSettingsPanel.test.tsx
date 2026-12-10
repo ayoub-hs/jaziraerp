@@ -9,6 +9,7 @@ const shop = {
   receipt_legal_mentions: 'RC 12345',
   invoice_legal_mentions: 'SARL au capital de 10 000 DT',
   delivery_note_legal_mentions: 'Réserves à signaler',
+  gift_receipt_terms: 'Échange sous 7 jours',
   document_retention_years: '10',
   document_retention_note: 'À confirmer',
   printer_width: '80'
@@ -35,6 +36,7 @@ describe('DocumentsSettingsPanel', () => {
     await waitFor(() => {
       expect(screen.getByDisplayValue('RC 12345')).toBeTruthy();
       expect(screen.getByDisplayValue('SARL au capital de 10 000 DT')).toBeTruthy();
+      expect(screen.getByDisplayValue('Échange sous 7 jours')).toBeTruthy();
       expect(screen.getByDisplayValue('10')).toBeTruthy();
       expect((screen.getByLabelText('Largeur du ticket thermique') as HTMLSelectElement).value).toBe('80');
     });
@@ -53,6 +55,7 @@ describe('DocumentsSettingsPanel', () => {
       receipt_legal_mentions: 'RC 99999',
       invoice_legal_mentions: 'SARL au capital de 10 000 DT',
       delivery_note_legal_mentions: 'Réserves à signaler',
+      gift_receipt_terms: 'Échange sous 7 jours',
       document_retention_years: '10',
       document_retention_note: 'À confirmer',
       printer_width: '80'
