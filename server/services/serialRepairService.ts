@@ -25,7 +25,7 @@ const TRANSITIONS: Record<string, string[]> = {
 export function loadRepair(db: any, id: string) {
   const repair: any = db.prepare(`
     SELECT
-      r.*, se.serial_number, se.status AS serial_status,
+      r.*, se.serial_number, se.status AS serial_status, se.warranty_until,
       sk.code AS sku_code, sk.name AS sku_name, sk.variant_label,
       p.name AS product_name,
       COALESCE(c.name, s.customer_name_snapshot) AS customer_name,
@@ -197,7 +197,7 @@ export function listSerialRepairs(
   const limit = Math.max(1, Math.min(200, Number(filters.limit) || 100));
   return db.prepare(`
     SELECT
-      r.*, se.serial_number, se.status AS serial_status,
+      r.*, se.serial_number, se.status AS serial_status, se.warranty_until,
       sk.code AS sku_code, sk.name AS sku_name, sk.variant_label,
       p.name AS product_name,
       COALESCE(c.name, s.customer_name_snapshot) AS customer_name,

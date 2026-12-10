@@ -90,6 +90,43 @@ describe('WarrantyLookupModal', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /^Prêt$/ })).toBeTruthy());
   });
 
+  it('lists open SAV tickets and prints a deposit slip', async () => {
+    const openRepair = {
+      id: 'repair-2',
+      ticket_number: 'SAV-20261210-0002',
+      status: 'IN_REPAIR',
+      fault: 'Batterie',
+      received_at: '2026-12-09T09:00:00.000Z',
+      serial_number: '356789012345999',
+      warranty_until: '2027-06-30',
+      sku_code: 'SKU-PHONE',
+      sku_name: 'Téléphone',
+      variant_label: null,
+      product_name: 'Téléphone',
+      customer_name: 'Amine Client',
+      customer_phone: '+216 98 111 222',
+      receipt_number: 'REC-9'
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.startsWith('/api/inventory/repairs?open=1')) return json([openRepair]);
+      return json({ serial_number: '', matches: [] });
+    }) as any);
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+
+    render(<WarrantyLookupModal isOpen canEdit onClose={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText('SAV en cours (1)')).toBeTruthy());
+    expect(screen.getByText('SAV-20261210-0002')).toBeTruthy();
+    expect(screen.getByText('En réparation')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Bon/ }));
+    await waitFor(() => expect(screen.getAllByText('Bon de dépôt SAV').length).toBeGreaterThan(0));
+    expect(screen.getByText('356789012345999')).toBeTruthy();
+    expect(screen.getAllByText(/Batterie/).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /Imprimer/ }));
+    expect(print).toHaveBeenCalledTimes(1);
+    print.mockRestore();
+  });
+
   it('is read-only without the admin capability', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url.startsWith('/api/inventory/repairs')) return json([]);
