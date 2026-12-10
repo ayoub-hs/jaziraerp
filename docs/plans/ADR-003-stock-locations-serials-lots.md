@@ -1,6 +1,6 @@
 # ADR-003 — Stock locations, serials, lots and reservations
 
-**Status:** Partially implemented (2026-12-09/10: location types/API, transfers, lots API + FEFO sale capture + purchase lot entry + expiry/recall report, serial registry + purchase receipt + sale/refund capture + registry dialog, SKU tracking editor); reservations pending  
+**Status:** Partially implemented (2026-12-09/10: location types/API + Emplacements panel + transfers, lots API + FEFO sale capture + purchase lot entry + expiry/recall report, serial registry + purchase receipt + sale/refund capture + registry dialog, SKU tracking editor); reservations pending  
 **Date:** 2026-12-09  
 **Decision owners:** Inventory (E3), Platform (E14)  
 **Related:** [`capability-matrix-2026-12-09.md`](capability-matrix-2026-12-09.md), [`duplicate-audit-2026-12-09.md`](duplicate-audit-2026-12-09.md)

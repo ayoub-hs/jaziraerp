@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-09 |
 | Branch | `inventory-v2` |
-| Code HEAD | `880b68e` (lot expiry/recall report); docs follow |
+| Code HEAD | `ddb1db0` (stock locations & transfer panel); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -14,16 +14,16 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (unit/API at `880b68e`; E2E at `880b68e`; ops at `3010ddd`; 2026-12-10)
+## Verification (unit/API + E2E at `ddb1db0`; ops at `3010ddd`; 2026-12-10)
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **1,763 passed / 1,765; 282 files** — 2 five-second failures under load in `customers.test`, both pass isolated (11/11); exit 1 |
-| `npm run build` | exit 0 at `880b68e`; TypeScript + Vite; 69 SW URLs precached |
-| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (105.8 s at `3010ddd`; later deltas are read-only reports/UI) |
+| `npx vitest run` | **1,768 passed / 1,768; 283 files** — exit 0 |
+| `npm run build` | exit 0 at `ddb1db0`; TypeScript + Vite; 70 SW URLs precached |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (105.8 s at `3010ddd`; later deltas are reports/locations UI and a read-only stock query) |
 | `npm run ops:preflight` | **13 controls · 0 failures** on 2026-12-10: live snapshot `preflight-2026-12-10_08-40-40.sqlite`, throwaway migration, 81 tables, no row loss |
 | `npm run ops:restore-drill` | **pass** (backup → mutate → restore, marker/SKU/supplier restored, integrity ok) |
-| `npm run test:e2e` | **78 passed / 78** at `880b68e` across 23 specs (desktop, tablet, 384/790 mobile) |
+| `npm run test:e2e` | **78 passed / 78** at `ddb1db0` across 23 specs (desktop, tablet, 384/790 mobile) |
 | `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. Pre-Phase 2 additions. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
 
 > **Known flake under load:** single 5-second tests time out in the full suite
@@ -77,7 +77,7 @@ promotions, loyalty, mobile field or pack work. See the
 | Ticket | Landed | Not yet |
 |---|---|---|
 | Stock locations | `VAN`, `POP_UP`, `MARKET` types behind a tested rebuild; `loc-main` preserved; ADMIN `GET/POST/PUT/DELETE /api/inventory/locations`; atomic `POST /api/inventory/transfers` preserving origin/value; referenced locations soft-deactivate; cycles/default location protected | Location picker/transfer UI, per-location selling, reservations/ATP, per-location cost policy |
-| Variants / serials / lots / kits / price lists / promotions / returns | Variant matrix, lot/FEFO sales + purchase lot entry/return + expiry watch/recall report, serial/IMEI registry with purchase receipt + sale/refund capture + catalogue dialog, SKU tracking editor | Warranty/activation/RMA/trade-in/recall, serialized supplier return (blocked), per-variant image/bulk edit, lot-level stocktake, kits, price lists, promotions, returns |
+| Variants / serials / lots / locations / kits / price lists / promotions / returns | Variant matrix, lot/FEFO sales + purchase lot entry/return + expiry watch/recall report, serial/IMEI registry with purchase receipt + sale/refund capture + catalogue dialog, SKU tracking editor, location/transfer panel | Warranty/activation/RMA/trade-in/recall, serialized supplier return (blocked), POS location picker, reservations/ATP, per-variant image/bulk edit, lot-level stocktake, kits, price lists, promotions, returns |
 | Regression | Full suite covers locations, transfers, variants, lots, lot-aware sale/refund and serial registry; 1,740 unit/API, 78 E2E, 20×300 invariants | No Phase 2 E2E; 5k/20k performance not rerun; previous isolated timeout/axe flakes recorded |
 
 ## Gates
