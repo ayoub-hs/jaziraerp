@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Boxes, Copy, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, Upload } from 'lucide-react';
+import { AlertTriangle, Boxes, Copy, Hash, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, Upload } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import { OpeningStockModal } from '../OpeningStockModal.js';
 import { CsvImportModal } from '../CsvImportModal.js';
 import { SkuEditModal } from '../SkuEditModal.js';
+import { SerialRegistryModal } from '../SerialRegistryModal.js';
 import { useDialogA11y } from '../../../hooks/useDialogA11y.js';
 
 interface Sku {
@@ -80,6 +81,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const pageSize = 50;
   const [isOpen, setIsOpen] = useState(false);
   const [editSku, setEditSku] = useState<Sku | null>(null);
+  const [serialsSku, setSerialsSku] = useState<Sku | null>(null);
   useDialogA11y<HTMLDivElement>(isOpen, () => setIsOpen(false), '[data-dialog="catalog-create"]');
   const [form, setForm] = useState({
     name: '',
@@ -342,6 +344,17 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
+                      {sku.track_serials === 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setSerialsSku(sku)}
+                          className="p-1.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface"
+                          title="Séries / IMEI"
+                          aria-label={`Séries de ${sku.code}`}
+                        >
+                          <Hash className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       {index === 0 && (
                         <button
                           type="button"
@@ -486,6 +499,11 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
         </div>
       )}
 
+      <SerialRegistryModal
+        sku={serialsSku}
+        canEdit={isAdmin}
+        onClose={() => setSerialsSku(null)}
+      />
       <SkuEditModal
         sku={editSku}
         onClose={() => setEditSku(null)}
