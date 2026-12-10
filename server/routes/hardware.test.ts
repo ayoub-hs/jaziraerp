@@ -47,13 +47,35 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
   });
 
   it('POST /api/hardware/drawer/kick safely fails with 500 when port is nonexistent', async () => {
-    const res = await request(app)
-      .post('/api/hardware/drawer/kick')
-      .send({ port: '/dev/ttyUSB99' });
+    const previous = process.env.HARDWARE_DISABLED;
+    delete process.env.HARDWARE_DISABLED;
+    try {
+      const res = await request(app)
+        .post('/api/hardware/drawer/kick')
+        .send({ port: '/dev/ttyUSB99' });
 
-    expect(res.status).toBe(500);
-    expect(res.body.success).toBe(false);
-    expect(res.body.error).toContain('not found');
+      expect(res.status).toBe(500);
+      expect(res.body.success).toBe(false);
+      expect(res.body.error).toContain('not found');
+    } finally {
+      if (previous === undefined) delete process.env.HARDWARE_DISABLED;
+      else process.env.HARDWARE_DISABLED = previous;
+    }
+  });
+
+  it('returns a soft disabled result instead of 500 when the drawer is intentionally disabled', async () => {
+    const previous = process.env.HARDWARE_DISABLED;
+    process.env.HARDWARE_DISABLED = '1';
+    try {
+      const res = await request(app)
+        .post('/api/hardware/drawer/kick')
+        .send({});
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({ success: false, disabled: true });
+    } finally {
+      if (previous === undefined) delete process.env.HARDWARE_DISABLED;
+      else process.env.HARDWARE_DISABLED = previous;
+    }
   });
 
   it('POST /api/hardware/drawer/kick ignores non-serial paths and does not overwrite arbitrary files', async () => {

@@ -50,7 +50,7 @@ export function findSerialPort(): string | null {
 /**
  * Triggers the solenoid kick pulse on a serial port
  */
-export function kickSerialDrawer(portPath?: string): { success: boolean; port: string; error?: string } {
+export function kickSerialDrawer(portPath?: string): { success: boolean; port: string; disabled?: boolean; error?: string } {
   const isValidPort = typeof portPath === 'string' && /^\/dev\/(ttyUSB|ttyACM|ttyS)\d+$/.test(portPath.trim());
   const validatedPort = isValidPort ? portPath.trim() : null;
   const targetPort = validatedPort || findSerialPort() || '/dev/ttyUSB0';
@@ -58,8 +58,9 @@ export function kickSerialDrawer(portPath?: string): { success: boolean; port: s
   if (process.env.HARDWARE_DISABLED === '1') {
     return {
       success: false,
+      disabled: true,
       port: targetPort,
-      error: `Serial port ${targetPort} not found. Ensure USB cash drawer is plugged in.`
+      error: 'Le tiroir-caisse est désactivé sur cette installation (HARDWARE_DISABLED=1).'
     };
   }
 
@@ -133,6 +134,14 @@ hardwareRouter.post('/drawer/kick', requireLocalHardware, requireSession, (req: 
     res.json({
       success: true,
       message: `Cash drawer kicked via ${result.port}`,
+      port: result.port
+    });
+  } else if (result.disabled) {
+    // Intentional no-hardware install: a soft result, not a server error.
+    res.json({
+      success: false,
+      disabled: true,
+      error: result.error,
       port: result.port
     });
   } else {

@@ -126,7 +126,7 @@ export function usePosHardware(): PosHardwareState {
     try {
       const res = await fetch('/api/hardware/drawer/kick', { method: 'POST' });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Impossible d’ouvrir le tiroir.');
+      if (!res.ok || data.success === false) throw new Error(data.error || 'Impossible d’ouvrir le tiroir.');
       setFeedback('Tiroir-caisse ouvert.');
     } catch (err: any) {
       setFeedback(err?.message || 'Impossible d’ouvrir le tiroir.');
