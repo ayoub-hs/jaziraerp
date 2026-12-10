@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-09 |
 | Branch | `inventory-v2` |
-| Code HEAD | `22c3489` (Phase 2 lot-aware sales); docs follow |
+| Code HEAD | `c361222` (Phase 2 serial/IMEI registry); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -14,13 +14,13 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (unit/API at `22c3489`; full E2E at `370b025` + spec 16 recheck)
+## Verification (unit/API at `c361222`; full E2E at `370b025` + spec 16 recheck)
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **1,737 passed / 1,737; 275 files** — exit 0 |
+| `npx vitest run` | **1,740 passed / 1,740; 276 files** — exit 0 |
 | `npm run build` | exit 0; TypeScript + Vite; 67 SW URLs precached |
-| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (80.4 s) |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (109.2 s) |
 | `npm run ops:restore-drill` | **pass** at Phase 0; no schema change in Phase 1 |
 | `npm run test:e2e` | **78 passed / 78** across 23 specs (desktop, tablet, 384/790 mobile); manager exception panel is axe-clean |
 | `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
@@ -70,8 +70,8 @@ promotions, loyalty, mobile field or pack work. See the
 | Ticket | Landed | Not yet |
 |---|---|---|
 | Stock locations | `VAN`, `POP_UP`, `MARKET` types behind a tested rebuild; `loc-main` preserved; ADMIN `GET/POST/PUT/DELETE /api/inventory/locations`; atomic `POST /api/inventory/transfers` preserving origin/value; referenced locations soft-deactivate; cycles/default location protected | Location picker/transfer UI, per-location selling, reservations/ATP, per-location cost policy |
-| Variants / serials / lots / kits / price lists / promotions / returns | Variant matrix: options + picker filtering. Lots: create/list/update API, FEFO POS picker, `lot_id` persisted on sale lines and restored on refund | Serial/IMEI, per-variant image/bulk edit, lot purchase UI, expiry/recall report, kits, price lists, promotions, returns |
-| Regression | Full suite covers locations, transfers, variants, lots and lot-aware sale/refund; 1,737 unit/API, 78 E2E, 20×300 invariants | No Phase 2 E2E; 5k/20k performance not rerun; previous isolated timeout/axe flakes recorded |
+| Variants / serials / lots / kits / price lists / promotions / returns | Variant matrix, lot/FEFO sales, serial/IMEI registry (`serials` + movements, `track_serials`) | Serial capture at sale/return/warranty/RMA, per-variant image/bulk edit, lot purchase UI, expiry/recall report, kits, price lists, promotions, returns |
+| Regression | Full suite covers locations, transfers, variants, lots, lot-aware sale/refund and serial registry; 1,740 unit/API, 78 E2E, 20×300 invariants | No Phase 2 E2E; 5k/20k performance not rerun; previous isolated timeout/axe flakes recorded |
 
 ## Gates
 
