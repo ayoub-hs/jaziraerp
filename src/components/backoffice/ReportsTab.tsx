@@ -14,13 +14,15 @@ import {
   ArrowUpRight,
   TrendingUp,
   PieChart,
-  AlertTriangle
+  AlertTriangle,
+  Clock
 } from 'lucide-react';
 import { formatMoney, formatDate, formatDateTime, parseDateToISO } from '../../utils/formatters.js';
 import { exportToCsv } from '../../utils/csv.js';
 import { AgingReturnsPanel } from './AgingReturnsPanel.js';
+import { LotExpiryPanel } from './LotExpiryPanel.js';
 
-type ReportType = 'SALES_CUSTOMER' | 'SALES_REGISTER' | 'DEBT_PAYMENTS' | 'INVENTORY_VALUATION' | 'NEGATIVE_STOCK' | 'AGING_RETURNS';
+type ReportType = 'SALES_CUSTOMER' | 'SALES_REGISTER' | 'DEBT_PAYMENTS' | 'INVENTORY_VALUATION' | 'NEGATIVE_STOCK' | 'AGING_RETURNS' | 'LOT_EXPIRY';
 
 const toLocalDMYString = (d: Date): string => {
   const day = String(d.getDate()).padStart(2, '0');
@@ -90,7 +92,7 @@ export const ReportsTab: React.FC = () => {
   }, [startDate, endDate]);
 
   const fetchReportData = async () => {
-    if (activeReport === 'AGING_RETURNS') return;
+    if (activeReport === 'AGING_RETURNS' || activeReport === 'LOT_EXPIRY') return;
     if (activeReport !== 'INVENTORY_VALUATION') {
       const isoStart = parseDateToISO(startDate);
       const isoEnd = parseDateToISO(endDate);
@@ -765,7 +767,7 @@ export const ReportsTab: React.FC = () => {
         </div>
 
         {/* Export CSV Button */}
-        {activeReport !== 'AGING_RETURNS' && (
+        {activeReport !== 'AGING_RETURNS' && activeReport !== 'LOT_EXPIRY' && (
           <button
             type="button"
             onClick={handleExportCsv}
@@ -902,10 +904,23 @@ export const ReportsTab: React.FC = () => {
           <PieChart className="w-4 h-4" />
           <span>6. Âges & Retours</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveReport('LOT_EXPIRY')}
+          className={`px-3.5 py-2 rounded-lg flex items-center gap-2 transition-all ${
+            activeReport === 'LOT_EXPIRY'
+              ? 'bg-warning/20 text-warning font-bold shadow-[0_0_15px_rgba(255,185,95,0.25)]'
+              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+          }`}
+        >
+          <Clock className="w-4 h-4" />
+          <span>7. Lots & Péremption</span>
+        </button>
       </div>
 
       {/* Filter Control Bar (only for time-ranged reports) */}
-      {activeReport !== 'INVENTORY_VALUATION' && activeReport !== 'NEGATIVE_STOCK' && activeReport !== 'AGING_RETURNS' && (
+      {activeReport !== 'INVENTORY_VALUATION' && activeReport !== 'NEGATIVE_STOCK' && activeReport !== 'AGING_RETURNS' && activeReport !== 'LOT_EXPIRY' && (
         <div className="bg-surface-container p-3.5 rounded-xl shadow-sm border border-surface-container-highest/60 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-1.5 text-on-surface font-bold text-xs uppercase tracking-wider">
@@ -1166,6 +1181,8 @@ export const ReportsTab: React.FC = () => {
       {/* Main Report Data Tables */}
       {activeReport === 'AGING_RETURNS' ? (
         <AgingReturnsPanel />
+      ) : activeReport === 'LOT_EXPIRY' ? (
+        <LotExpiryPanel />
       ) : (
       <div className="rounded-xl bg-surface-container border border-surface-container-highest/60 shadow-xl overflow-hidden flex flex-col max-h-[calc(100vh-280px)]">
         {/* 1. SALES BY CUSTOMER TABLE */}

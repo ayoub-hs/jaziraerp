@@ -1435,3 +1435,175 @@ reportsRouter.get('/purchase-returns', requireAdmin, (req: Request, res: Respons
     res.status(500).json({ error: 'Erreur lors du calcul du rapport des retours fournisseur.' });
   }
 });
+
+// ==========================================
+// Lots: expiry watch and recall trace
+// ==========================================
+
+function addDaysISO(iso: string, days: number): string {
+  const date = new Date(`${iso}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function daysBetweenISO(from: string, to: string): number {
+  const a = new Date(`${from}T12:00:00Z`).getTime();
+  const b = new Date(`${to}T12:00:00Z`).getTime();
+  return Math.round((b - a) / 86_400_000);
+}
+
+// Real lots with remaining stock, their expiry horizon and value. Default lot
+// rows are synthetic and never appear. `days=0` shows everything not expired.
+reportsRouter.get('/lot-expiry', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const requestedDays = Number(req.query.days);
+    const days = Number.isFinite(requestedDays) ? Math.max(0, Math.min(3650, Math.round(requestedDays))) : 30;
+    const includeExpired = String(req.query.include_expired ?? '') === '1'
+      || String(req.query.include_expired ?? '').toLowerCase() === 'true';
+    const today = businessDateISO();
+    const horizon = addDaysISO(today, days);
+
+    const rows = db.prepare(`
+      SELECT
+        l.id AS lot_id, l.lot_code, l.expiry_date, l.status,
+        s.id AS sku_id, s.code AS sku_code, s.name AS sku_name,
+        s.variant_label, p.name AS product_name,
+        ROUND(COALESCE(SUM(sl.qty), 0), 3) AS qty,
+        ROUND(COALESCE(SUM(sl.value), 0), 3) AS value
+      FROM lots l
+      JOIN skus s ON s.id = l.sku_id
+      JOIN products p ON p.id = s.product_id
+      LEFT JOIN stock_levels sl ON sl.lot_id = l.id
+      WHERE l.is_default_lot = 0 AND s.track_lots = 1
+      GROUP BY l.id
+      HAVING qty > 0
+      ORDER BY CASE WHEN l.expiry_date IS NULL THEN 1 ELSE 0 END, l.expiry_date ASC, p.name ASC
+    `).all() as any[];
+
+    const allLots = rows
+      .filter(row => row.expiry_date)
+      .map(row => {
+        const daysToExpiry = daysBetweenISO(today, String(row.expiry_date).slice(0, 10));
+        return {
+          ...row,
+          qty: round3(Number(row.qty) || 0),
+          value: round3(Number(row.value) || 0),
+          days_to_expiry: daysToExpiry
+        };
+      });
+    const lots = allLots.filter(
+      row => row.days_to_expiry <= days && (includeExpired || row.days_to_expiry >= 0)
+    );
+
+    const bucket = (min: number, max: number) => lots.filter(
+      row => row.days_to_expiry >= min && row.days_to_expiry <= max
+    );
+    const expired = allLots.filter(row => row.days_to_expiry < 0);
+    const within7 = bucket(0, 7);
+    const within30 = bucket(0, 30);
+    const valueOf = (rowsToSum: any[]) => round3(rowsToSum.reduce((sum, row) => sum + row.value, 0));
+
+    res.json({
+      generated_at: new Date().toISOString(),
+      today,
+      horizon,
+      days,
+      include_expired: includeExpired,
+      summary: {
+        lots: lots.length,
+        expired_lots: expired.length,
+        expired_value: valueOf(expired),
+        within_7_days: within7.length,
+        within_30_days: within30.length,
+        total_value: valueOf(lots)
+      },
+      lots
+    });
+  } catch (err: any) {
+    console.error('Error generating lot expiry report:', err);
+    res.status(500).json({ error: 'Erreur lors du calcul des lots à péremption.' });
+  }
+});
+
+// Traceability for one lot: receipts, sales and the customers to contact.
+reportsRouter.get('/lot-recall', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const lotId = String(req.query.lot_id || '').trim();
+    if (!lotId) {
+      res.status(400).json({ error: 'lot_id est obligatoire.' });
+      return;
+    }
+    const lot: any = db.prepare(`
+      SELECT l.*, s.code AS sku_code, s.name AS sku_name, s.variant_label,
+             p.name AS product_name
+      FROM lots l
+      JOIN skus s ON s.id = l.sku_id
+      JOIN products p ON p.id = s.product_id
+      WHERE l.id = ?
+    `).get(lotId);
+    if (!lot) {
+      res.status(404).json({ error: 'Lot introuvable.' });
+      return;
+    }
+
+    const stock: any = db.prepare(`
+      SELECT ROUND(COALESCE(SUM(qty), 0), 3) AS qty,
+             ROUND(COALESCE(SUM(value), 0), 3) AS value
+      FROM stock_levels WHERE lot_id = ?
+    `).get(lotId);
+
+    const purchases = db.prepare(`
+      SELECT p.id AS purchase_id, p.purchase_number, p.date, p.has_invoice,
+             sup.name AS supplier_name,
+             ROUND(COALESCE(pi.qty_base, pi.quantity), 3) AS qty_base,
+             pi.unit_cost
+      FROM purchase_items pi
+      JOIN purchases p ON p.id = pi.purchase_id
+      JOIN suppliers sup ON sup.id = p.supplier_id
+      WHERE pi.lot_id = ?
+      ORDER BY p.date ASC
+    `).all(lotId) as any[];
+
+    const sales = db.prepare(`
+      SELECT s.id AS sale_id, s.receipt_number, s.date, s.document_type,
+             s.customer_id,
+             COALESCE(c.name, s.customer_name_snapshot) AS customer_name,
+             c.phone AS customer_phone,
+             ROUND(COALESCE(si.qty_base, si.quantity), 3) AS qty_base,
+             ROUND(COALESCE(si.quantity_refunded, 0), 3) AS quantity_refunded,
+             si.unit_price
+      FROM sale_items si
+      JOIN sales s ON s.id = si.sale_id
+      LEFT JOIN customers c ON c.id = s.customer_id
+      WHERE si.lot_id = ?
+      ORDER BY s.date DESC
+    `).all(lotId) as any[];
+
+    const purchasedQty = round3(purchases.reduce((sum, row) => sum + (Number(row.qty_base) || 0), 0));
+    const soldQty = round3(sales.reduce((sum, row) => sum + (Number(row.qty_base) || 0), 0));
+    const refundedQty = round3(sales.reduce((sum, row) => sum + (Number(row.quantity_refunded) || 0), 0));
+
+    res.json({
+      generated_at: new Date().toISOString(),
+      lot: {
+        ...lot,
+        remaining_qty: round3(Number(stock?.qty) || 0),
+        remaining_value: round3(Number(stock?.value) || 0)
+      },
+      summary: {
+        purchased_qty: purchasedQty,
+        sold_qty: soldQty,
+        refunded_qty: refundedQty,
+        remaining_qty: round3(Number(stock?.qty) || 0),
+        customers: new Set(sales.map(row => row.customer_id || '__COUNTER__')).size
+      },
+      purchases,
+      sales
+    });
+  } catch (err: any) {
+    console.error('Error generating lot recall report:', err);
+    res.status(500).json({ error: 'Erreur lors de la traçabilité du lot.' });
+  }
+});
