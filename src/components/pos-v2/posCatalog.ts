@@ -91,6 +91,7 @@ export function mapModelSku(rawSku: any, model: any): PosSku | null {
     track_stock: Number(rawSku.track_stock) === 0 ? 0 : 1,
     track_lots: Number(rawSku.track_lots) === 1 ? 1 : 0,
     track_serials: Number(rawSku.track_serials) === 1 ? 1 : 0,
+    image_url: rawSku.image_url ?? null,
     tax_profile_id: rawSku.tax_profile_id ?? null,
     container_type_id: rawSku.container_type_id ?? null,
     item_type: text(model?.item_type || rawSku.item_type || 'SIMPLE'),

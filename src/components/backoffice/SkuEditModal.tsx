@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, Save } from 'lucide-react';
 import { Modal } from '../shared/Modal.js';
 import { NumericInput } from '../shared/NumericInput.js';
 import { useBackButton } from '../../utils/backButton.js';
+import { safeImageUrl } from '../../utils/images.js';
 
 export interface EditableSku {
   id: string;
@@ -19,6 +20,7 @@ export interface EditableSku {
   cost_reference: number;
   active: number;
   is_sellable?: number;
+  image_url?: string | null;
 }
 
 interface SkuEditModalProps {
@@ -57,6 +59,7 @@ export const SkuEditModal: React.FC<SkuEditModalProps> = ({ sku, onClose, onSave
   const [trackSerials, setTrackSerials] = useState(false);
   const [sellable, setSellable] = useState(true);
   const [active, setActive] = useState(true);
+  const [imageUrl, setImageUrl] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,6 +76,7 @@ export const SkuEditModal: React.FC<SkuEditModalProps> = ({ sku, onClose, onSave
     setTrackSerials(Number(sku.track_serials) === 1);
     setSellable(Number(sku.is_sellable) !== 0);
     setActive(Number(sku.active) !== 0);
+    setImageUrl(sku.image_url || '');
     setSaving(false);
     setError(null);
   }, [sku?.id]);
@@ -111,7 +115,8 @@ export const SkuEditModal: React.FC<SkuEditModalProps> = ({ sku, onClose, onSave
           track_lots: trackStock && trackLots ? 1 : 0,
           track_serials: trackStock && trackSerials ? 1 : 0,
           is_sellable: sellable ? 1 : 0,
-          active: active ? 1 : 0
+          active: active ? 1 : 0,
+          image_url: imageUrl.trim() ? imageUrl.trim() : null
         })
       });
       const data = await res.json().catch(() => ({}));
@@ -223,6 +228,33 @@ export const SkuEditModal: React.FC<SkuEditModalProps> = ({ sku, onClose, onSave
               <option value="BLOCK">Bloquer la vente sans stock</option>
             </select>
           </label>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-[1fr_72px] gap-3 items-end">
+          <label className="block font-bold text-on-surface">
+            Image du SKU (URL https ou /chemin)
+            <input
+              type="text"
+              inputMode="url"
+              value={imageUrl}
+              onChange={event => setImageUrl(event.target.value)}
+              placeholder="https://… ou /uploads/article.jpg"
+              className="mt-1 w-full min-h-[44px] px-3 rounded-xl border border-surface-container-highest/60 bg-surface-container-lowest text-xs font-mono text-on-surface"
+            />
+          </label>
+          <div className="h-[44px] w-[72px] rounded-xl border border-surface-container-highest/60 bg-surface-container-high overflow-hidden flex items-center justify-center">
+            {safeImageUrl(imageUrl) ? (
+              <img
+                src={safeImageUrl(imageUrl) as string}
+                alt=""
+                className="h-full w-full object-cover"
+                referrerPolicy="no-referrer"
+                onError={event => { event.currentTarget.style.display = 'none'; }}
+              />
+            ) : (
+              <span className="text-[9px] text-on-surface-variant text-center px-1">Aperçu</span>
+            )}
+          </div>
         </div>
 
         <fieldset className="space-y-2">

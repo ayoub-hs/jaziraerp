@@ -275,6 +275,7 @@ describe('SyncManager outbox', () => {
         min_stock: 2,
         stock_policy: 'BLOCK',
         track_stock: 1,
+        image_url: 'https://cdn.example.test/lavender.jpg',
         is_sellable: 1,
         active: 1,
         barcodes: [{ barcode: '619123', is_primary: 1 }]
@@ -288,7 +289,8 @@ describe('SyncManager outbox', () => {
       variant_label: '1 L',
       stock_quantity: 12,
       stock_policy: 'BLOCK',
-      barcode: '619123'
+      barcode: '619123',
+      image_url: 'https://cdn.example.test/lavender.jpg'
     });
   });
 

@@ -51,6 +51,7 @@ export interface PosSku {
   track_stock: number;
   track_lots?: number;
   track_serials?: number;
+  image_url?: string | null;
   tax_profile_id?: string | null;
   container_type_id?: string | null;
   item_type: string;
@@ -353,6 +354,7 @@ export function cachedSkuToPos(sku: LocalSku): PosSku {
     track_stock: Number(sku.track_stock) === 0 ? 0 : 1,
     track_lots: Number(sku.track_lots) === 1 ? 1 : 0,
     track_serials: Number((sku as any).track_serials) === 1 ? 1 : 0,
+    image_url: sku.image_url ?? null,
     tax_profile_id: sku.tax_profile_id ?? null,
     container_type_id: sku.container_type_id ?? null,
     item_type: sku.item_type || 'SIMPLE',

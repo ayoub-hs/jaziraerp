@@ -72,6 +72,15 @@ describe('GET /api/pos/catalogue', () => {
     expect(third.body.next_cursor).toBeNull();
   });
 
+  it('carries the optional SKU image in the public projection', async () => {
+    getDb().prepare(
+      "UPDATE skus SET image_url = 'https://cdn.example.test/cafe.jpg' WHERE id = 'sku-cafe-1'"
+    ).run();
+    const res = await request(app).get('/api/pos/catalogue?search=Caf%C3%A9%2001');
+    expect(res.status).toBe(200);
+    expect(res.body.products[0].skus[0].image_url).toBe('https://cdn.example.test/cafe.jpg');
+  });
+
   it('searches by product name, SKU code and barcode', async () => {
     const byName = await request(app).get('/api/pos/catalogue?search=th%C3%A9');
     expect(byName.body.products.map((product: any) => product.id).sort()).toEqual([

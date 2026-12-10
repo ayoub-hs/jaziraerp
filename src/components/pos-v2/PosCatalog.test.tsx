@@ -132,4 +132,21 @@ describe('PosCatalog DOM budget', () => {
     fireEvent.click(screen.getByRole('button', { name: /Voir plus de produits/ }));
     expect(onShowMore).toHaveBeenCalledTimes(1);
   });
+
+  it('renders a safe SKU image and ignores unsafe URLs', () => {
+    const withImage = [{
+      ...models[0],
+      skus: [{ ...models[0].skus[0], image_url: 'https://cdn.example.test/produit.jpg' }]
+    }];
+    const first = renderCatalog(normalizePosCatalogue(withImage));
+    expect(first.container.querySelector('img[src="https://cdn.example.test/produit.jpg"]')).toBeTruthy();
+    cleanup();
+
+    const unsafe = [{
+      ...models[0],
+      skus: [{ ...models[0].skus[0], image_url: 'javascript:alert(1)' }]
+    }];
+    const second = renderCatalog(normalizePosCatalogue(unsafe));
+    expect(second.container.querySelector('img')).toBeNull();
+  });
 });

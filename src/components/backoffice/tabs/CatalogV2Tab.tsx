@@ -6,6 +6,7 @@ import { CsvImportModal } from '../CsvImportModal.js';
 import { SkuEditModal } from '../SkuEditModal.js';
 import { SerialRegistryModal } from '../SerialRegistryModal.js';
 import { StockLocationsPanel } from '../StockLocationsPanel.js';
+import { safeImageUrl } from '../../../utils/images.js';
 import { useDialogA11y } from '../../../hooks/useDialogA11y.js';
 
 interface Sku {
@@ -23,6 +24,7 @@ interface Sku {
   stock_quantity?: number;
   stock_invoice_quantity?: number;
   stock_libre_quantity?: number;
+  image_url?: string | null;
   retail_price: number;
   wholesale_price: number;
   cost_reference: number;
@@ -318,11 +320,35 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
                   <td className="p-3 font-bold text-on-surface">
                     {index === 0 ? (
                       <div className="flex items-center gap-2">
+                        {safeImageUrl(sku.image_url) && (
+                          <img
+                            src={safeImageUrl(sku.image_url) as string}
+                            alt=""
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="h-8 w-8 rounded-lg object-cover border border-surface-container-highest/60"
+                            onError={event => { event.currentTarget.style.display = 'none'; }}
+                          />
+                        )}
                         <Package className="w-4 h-4 text-primary" />
                         <span>{product.name}</span>
                         {product.active === 0 && <span className="text-[10px] uppercase text-on-surface-variant">Inactif</span>}
                       </div>
-                    ) : <span className="text-on-surface-variant">↳</span>}
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        {safeImageUrl(sku.image_url) && (
+                          <img
+                            src={safeImageUrl(sku.image_url) as string}
+                            alt=""
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="h-8 w-8 rounded-lg object-cover border border-surface-container-highest/60"
+                            onError={event => { event.currentTarget.style.display = 'none'; }}
+                          />
+                        )}
+                        <span className="text-on-surface-variant">↳</span>
+                      </div>
+                    )}
                   </td>
                   <td className="p-3 text-on-surface-variant">{product.item_type}{product.bundle_mode ? ` / ${product.bundle_mode}` : ''}</td>
                   <td className="p-3 font-mono text-on-surface">{sku.code}</td>

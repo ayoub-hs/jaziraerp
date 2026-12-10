@@ -25,6 +25,7 @@ export function mapCatalogSkus(models: any[]): SkuCatalogItem[] {
         track_stock: Number(sku.track_stock) || 0,
         track_lots: Number(sku.track_lots) === 1 ? 1 : 0,
         track_serials: Number(sku.track_serials) === 1 ? 1 : 0,
+        image_url: sku.image_url ?? null,
         tax_profile_id: sku.tax_profile_id ?? null,
         purchase_tax_profile_id: sku.purchase_tax_profile_id ?? null,
         container_type_id: sku.container_type_id ?? null,

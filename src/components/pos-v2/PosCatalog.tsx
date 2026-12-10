@@ -5,6 +5,7 @@ import { resolveLinePrice } from './posCart.js';
 import { categoriesOf, POS_FAVORITES_CATEGORY, sellableSkus } from './posCatalog.js';
 import { baseUom, PRICE_SOURCE_LABELS, type PosCustomer, type PosProductGroup, type PosSku, type PosUom } from './posTypes.js';
 import { lowStockLabel } from './posCatalog.js';
+import { safeImageUrl } from '../../utils/images.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 
@@ -167,6 +168,7 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
           const allServices = skus.every(sku => !sku.track_stock);
           const low = skus.find(sku => lowStockLabel(sku));
           const inCartQty = skus.reduce((sum, sku) => sum + (inCartQuantities?.get(sku.id) ?? 0), 0);
+          const image = safeImageUrl(skus.find(sku => sku.image_url)?.image_url);
           return (
             <button
               key={`list-${group.id}`}
@@ -182,6 +184,15 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
                   : 'border-surface-container-highest/70 bg-surface-container hover:border-primary/50'
               }`}
             >
+              {image && (
+                <img
+                  src={image}
+                  alt=""
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="h-9 w-9 shrink-0 rounded-lg object-cover border border-surface-container-highest/60"
+                />
+              )}
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-bold">{group.name}</div>
                 <div className="mt-0.5 flex min-w-0 items-center gap-1.5 truncate font-mono text-[11px] text-on-surface-variant">
@@ -218,6 +229,7 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
           const allServices = skus.every(sku => !sku.track_stock);
           const low = skus.find(sku => lowStockLabel(sku));
           const inCartQty = skus.reduce((sum, sku) => sum + (inCartQuantities?.get(sku.id) ?? 0), 0);
+          const image = safeImageUrl(skus.find(sku => sku.image_url)?.image_url);
           return (
             <button
               key={group.id}
@@ -229,6 +241,15 @@ export const PosCatalog: React.FC<PosCatalogProps> = ({
               onClick={() => onOpenProduct(group)}
               className={`pos-product-card text-left bg-surface-container border ${inCartQty > 0 ? 'border-primary/60' : 'border-surface-container-highest/70'} hover:border-primary/50 rounded-xl p-3 min-h-[112px] flex flex-col`}
             >
+              {image && (
+                <img
+                  src={image}
+                  alt=""
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="mb-1.5 h-20 w-full rounded-lg object-cover border border-surface-container-highest/60"
+                />
+              )}
               <div className="flex items-center justify-end gap-1 text-[10px] uppercase tracking-wide font-bold text-on-surface-variant">
                 <span className={inCartQty > 0 ? 'rounded bg-primary/10 px-1 text-primary' : low ? 'text-warning' : ''}>
                   {inCartQty > 0

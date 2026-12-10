@@ -32,6 +32,7 @@ export interface LocalSku {
   track_stock: number;
   track_lots?: number;
   track_serials?: number;
+  image_url?: string | null;
   is_sellable: number;
   tax_profile_id?: string | null;
   container_type_id?: string | null;

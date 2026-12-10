@@ -118,6 +118,7 @@ export function flattenCatalogForOffline(models: any[]): LocalSku[] {
         track_stock: Number(sku.track_stock) === 0 ? 0 : 1,
         track_lots: Number(sku.track_lots) === 1 ? 1 : 0,
         track_serials: Number(sku.track_serials) === 1 ? 1 : 0,
+        image_url: sku.image_url ?? null,
         is_sellable: Number(sku.is_sellable) === 0 ? 0 : 1,
         tax_profile_id: sku.tax_profile_id ?? null,
         container_type_id: sku.container_type_id ?? null,
