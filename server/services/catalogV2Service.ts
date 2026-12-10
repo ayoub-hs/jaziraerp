@@ -813,7 +813,7 @@ export function updateVariantMatrix(db: any, productId: string, input: any = {})
   if (updates.length === 0) {
     throw new CatalogV2Error(400, 'Aucune modification de matrice.', 'MATRIX_EMPTY');
   }
-  const clean: Array<{ sku: any; retail?: number; wholesale?: number }> = updates.map((update: any) => {
+  const clean: Array<{ sku: any; retail?: number; wholesale?: number; barcode?: string | null }> = updates.map((update: any) => {
     const sku: any = skuById.get(String(update?.sku_id || ''));
     if (!sku) {
       throw new CatalogV2Error(404, `SKU hors de ce produit : ${update?.sku_id}.`, 'SKU_NOT_IN_PRODUCT');
@@ -824,10 +824,26 @@ export function updateVariantMatrix(db: any, productId: string, input: any = {})
     const wholesale = update.wholesale_price !== undefined && update.wholesale_price !== null
       ? nonNegative(update.wholesale_price, 'wholesale_price')
       : undefined;
-    if (retail === undefined && wholesale === undefined) {
-      throw new CatalogV2Error(400, 'Chaque ligne de matrice doit porter un prix.', 'MATRIX_NO_PRICE');
+    const barcodeProvided = Object.prototype.hasOwnProperty.call(update, 'barcode');
+    let barcode: string | null | undefined;
+    if (barcodeProvided) {
+      if (update.barcode === null) {
+        barcode = null;
+      } else {
+        barcode = String(update.barcode ?? '').trim();
+        if (!/^[A-Za-z0-9._-]{4,64}$/.test(barcode)) {
+          throw new CatalogV2Error(
+            400,
+            `Code-barres invalide pour ${sku.code} (4 à 64 caractères alphanumériques).`,
+            'INVALID_BARCODE'
+          );
+        }
+      }
     }
-    return { sku, retail, wholesale };
+    if (retail === undefined && wholesale === undefined && !barcodeProvided) {
+      throw new CatalogV2Error(400, 'Chaque ligne de matrice doit porter un prix ou un code-barres.', 'MATRIX_NO_PRICE');
+    }
+    return { sku, retail, wholesale, barcode };
   });
 
   const batchId = crypto.randomUUID();
@@ -861,6 +877,44 @@ export function updateVariantMatrix(db: any, productId: string, input: any = {})
           updated_at = ?
         WHERE id = ?
       `).run(line.retail ?? null, line.wholesale ?? null, now, line.sku.id);
+
+      if (line.barcode !== undefined) {
+        const primary: any = db.prepare(`
+          SELECT id, barcode FROM barcodes
+          WHERE sku_id = ? AND is_primary = 1
+          ORDER BY barcode ASC LIMIT 1
+        `).get(line.sku.id);
+        if (line.barcode === null) {
+          if (primary) db.prepare('DELETE FROM barcodes WHERE id = ?').run(primary.id);
+        } else if (!primary || primary.barcode !== line.barcode) {
+          const conflict: any = db.prepare(
+            'SELECT sku_id FROM barcodes WHERE barcode = ? AND sku_id != ? LIMIT 1'
+          ).get(line.barcode, line.sku.id);
+          if (conflict) {
+            throw new CatalogV2Error(
+              409,
+              `Le code-barres ${line.barcode} est déjà utilisé par un autre SKU.`,
+              'BARCODE_IN_USE'
+            );
+          }
+          if (primary) {
+            db.prepare(`
+              UPDATE barcodes SET barcode = ?, barcode_type = 'EAN', is_primary = 1 WHERE id = ?
+            `).run(line.barcode, primary.id);
+          } else {
+            const uom: any = db.prepare(
+              'SELECT id FROM sku_uoms WHERE sku_id = ? ORDER BY factor_to_base ASC LIMIT 1'
+            ).get(line.sku.id);
+            if (!uom) {
+              throw new CatalogV2Error(400, `UoM de base manquante pour ${line.sku.code}.`, 'SKU_UOM_MISSING');
+            }
+            db.prepare(`
+              INSERT INTO barcodes (id, sku_id, sku_uom_id, barcode, barcode_type, is_primary, created_at)
+              VALUES (?, ?, ?, ?, 'EAN', 1, ?)
+            `).run(crypto.randomUUID(), line.sku.id, uom.id, line.barcode, now);
+          }
+        }
+      }
     }
   });
   tx();
@@ -868,7 +922,10 @@ export function updateVariantMatrix(db: any, productId: string, input: any = {})
   return {
     batch_id: batchId,
     count: clean.length,
-    sku_ids: clean.map(line => line.sku.id)
+    sku_ids: clean.map(line => line.sku.id),
+    barcodes: clean
+      .filter(line => line.barcode !== undefined && line.barcode !== null)
+      .map(line => ({ sku_id: line.sku.id, barcode: line.barcode }))
   };
 }
 

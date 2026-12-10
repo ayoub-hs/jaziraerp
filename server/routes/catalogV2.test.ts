@@ -275,12 +275,49 @@ describe('catalogue v2 — product model and SKU', () => {
       .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
       .send({
         updates: [
-          { sku_id: (byCode.get('SKU-TS-S-RED') as any).id, retail_price: 12.5 },
+          { sku_id: (byCode.get('SKU-TS-S-RED') as any).id, retail_price: 12.5, barcode: '619000099001' },
           { sku_id: (byCode.get('SKU-TS-M-BLUE') as any).id, retail_price: 13, wholesale_price: 10 }
         ]
       });
     expect(updated.status).toBe(200);
     expect(updated.body.count).toBe(2);
+    expect(updated.body.barcodes).toEqual([
+      { sku_id: (byCode.get('SKU-TS-S-RED') as any).id, barcode: '619000099001' }
+    ]);
+    const barcodeRow: any = getDb().prepare(
+      "SELECT barcode, is_primary FROM barcodes WHERE sku_id = ?"
+    ).get((byCode.get('SKU-TS-S-RED') as any).id);
+    expect(barcodeRow).toMatchObject({ barcode: '619000099001', is_primary: 1 });
+
+    const duplicateBarcode = await request(app)
+      .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
+      .send({ updates: [{ sku_id: (byCode.get('SKU-TS-S-BLUE') as any).id, barcode: '619000099001' }] });
+    expect(duplicateBarcode.status).toBe(409);
+    expect(duplicateBarcode.body.code).toBe('BARCODE_IN_USE');
+
+    const invalidBarcode = await request(app)
+      .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
+      .send({ updates: [{ sku_id: (byCode.get('SKU-TS-S-BLUE') as any).id, barcode: 'abc' }] });
+    expect(invalidBarcode.status).toBe(400);
+    expect(invalidBarcode.body.code).toBe('INVALID_BARCODE');
+
+    const replaced = await request(app)
+      .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
+      .send({ updates: [{ sku_id: (byCode.get('SKU-TS-S-RED') as any).id, barcode: '619000099003' }] });
+    expect(replaced.status).toBe(200);
+    const replacedRow: any = getDb().prepare(
+      "SELECT id, barcode FROM barcodes WHERE sku_id = ?"
+    ).get((byCode.get('SKU-TS-S-RED') as any).id);
+    expect(replacedRow.barcode).toBe('619000099003');
+
+    const cleared = await request(app)
+      .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
+      .send({ updates: [{ sku_id: (byCode.get('SKU-TS-S-RED') as any).id, barcode: null }] });
+    expect(cleared.status).toBe(200);
+    const clearedCount: any = getDb().prepare(
+      'SELECT COUNT(*) AS count FROM barcodes WHERE sku_id = ?'
+    ).get((byCode.get('SKU-TS-S-RED') as any).id);
+    expect(clearedCount.count).toBe(0);
     const red: any = getDb().prepare("SELECT retail_price, wholesale_price FROM skus WHERE code = 'SKU-TS-S-RED'").get();
     expect(red).toMatchObject({ retail_price: 12.5, wholesale_price: 8 });
     const blue: any = getDb().prepare("SELECT retail_price, wholesale_price FROM skus WHERE code = 'SKU-TS-M-BLUE'").get();

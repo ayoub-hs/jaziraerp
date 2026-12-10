@@ -13,7 +13,7 @@ const product = {
     { code: 'COLOR', name: 'Couleur', values: [{ code: 'RED', value: 'Rouge' }, { code: 'BLUE', value: 'Bleu' }] }
   ],
   skus: [
-    { id: 'sku-s-red', code: 'SKU-S-RED', name: 'T-shirt S Rouge', variant_label: 'S / Rouge', retail_price: 10, wholesale_price: 8, stock_quantity: 5, active: 1, option_values: [{ option_code: 'SIZE', value_code: 'S' }, { option_code: 'COLOR', value_code: 'RED' }] },
+    { id: 'sku-s-red', code: 'SKU-S-RED', name: 'T-shirt S Rouge', variant_label: 'S / Rouge', retail_price: 10, wholesale_price: 8, stock_quantity: 5, active: 1, option_values: [{ option_code: 'SIZE', value_code: 'S' }, { option_code: 'COLOR', value_code: 'RED' }], barcodes: [{ barcode: '619000000001', is_primary: 1 }] },
     { id: 'sku-s-blue', code: 'SKU-S-BLUE', name: 'T-shirt S Bleu', variant_label: 'S / Bleu', retail_price: 10, wholesale_price: 8, stock_quantity: 3, active: 1, option_values: [{ option_code: 'SIZE', value_code: 'S' }, { option_code: 'COLOR', value_code: 'BLUE' }] },
     { id: 'sku-m-red', code: 'SKU-M-RED', name: 'T-shirt M Rouge', variant_label: 'M / Rouge', retail_price: 11, wholesale_price: 9, stock_quantity: 0, active: 1, option_values: [{ option_code: 'SIZE', value_code: 'M' }, { option_code: 'COLOR', value_code: 'RED' }] }
   ]
@@ -44,6 +44,7 @@ describe('VariantMatrixModal', () => {
     expect(screen.getByText('—')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('Prix détail SKU-S-RED'), { target: { value: '12.5' } });
+    fireEvent.change(screen.getByLabelText('Code-barres SKU-S-RED'), { target: { value: '619000000099' } });
     fireEvent.click(screen.getByRole('button', { name: /Enregistrer les prix/ }));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
@@ -51,7 +52,7 @@ describe('VariantMatrixModal', () => {
       ([url, options]: any[]) => url === '/api/catalog-v2/products/prod-ts/variant-matrix' && options?.method === 'POST'
     );
     expect(JSON.parse((post as any)[1].body)).toEqual({
-      updates: [{ sku_id: 'sku-s-red', retail_price: 12.5 }]
+      updates: [{ sku_id: 'sku-s-red', retail_price: 12.5, barcode: '619000000099' }]
     });
   });
 

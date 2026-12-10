@@ -25,6 +25,7 @@ interface MatrixSku {
   stock_quantity: number;
   active: number;
   option_values?: Array<{ option_code: string; value_code: string; value_label: string }>;
+  barcodes?: Array<{ barcode: string; is_primary?: number }>;
 }
 
 interface MatrixProduct {
@@ -57,7 +58,7 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
   }, Boolean(productId));
 
   const [product, setProduct] = useState<MatrixProduct | null>(null);
-  const [edits, setEdits] = useState<Record<string, { retail: string; wholesale: string }>>({});
+  const [edits, setEdits] = useState<Record<string, { retail: string; wholesale: string; barcode: string }>>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,7 +86,13 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
         setEdits(Object.fromEntries(
           (data.skus || []).map((sku: MatrixSku) => [
             sku.id,
-            { retail: String(sku.retail_price ?? 0), wholesale: String(sku.wholesale_price ?? 0) }
+            {
+              retail: String(sku.retail_price ?? 0),
+              wholesale: String(sku.wholesale_price ?? 0),
+              barcode: String((sku.barcodes || []).find(barcode => Number(barcode.is_primary) === 1)?.barcode
+                || (sku.barcodes || [])[0]?.barcode
+                || '')
+            }
           ])
         ));
       })
@@ -131,12 +138,17 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
       const changed: Record<string, unknown> = {};
       if (retail !== sku.retail_price) changed.retail_price = retail;
       if (wholesale !== sku.wholesale_price) changed.wholesale_price = wholesale;
+      const barcode = edit.barcode.trim();
+      const originalBarcode = String((sku.barcodes || []).find(row => Number(row.is_primary) === 1)?.barcode
+        || (sku.barcodes || [])[0]?.barcode
+        || '');
+      if (barcode && barcode !== originalBarcode) changed.barcode = barcode;
       if (Object.keys(changed).length > 0) {
         updates.push({ sku_id: sku.id, ...changed });
       }
     }
     if (updates.length === 0) {
-      setError('Aucun prix modifié.');
+      setError('Aucune modification de prix ou de code-barres.');
       return;
     }
     setSaving(true);
@@ -272,6 +284,17 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
                                   [sku.id]: { ...edit, wholesale: event.target.value }
                                 }))}
                                 className="w-24 min-h-[34px] px-1.5 rounded-lg border border-surface-container-highest/60 bg-surface-container text-right font-mono text-[11px] text-on-surface"
+                              />
+                              <input
+                                type="text"
+                                aria-label={`Code-barres ${sku.code}`}
+                                value={edit.barcode}
+                                onChange={event => setEdits(prev => ({
+                                  ...prev,
+                                  [sku.id]: { ...edit, barcode: event.target.value }
+                                }))}
+                                placeholder="Code-barres"
+                                className="w-24 min-h-[34px] px-1.5 rounded-lg border border-surface-container-highest/60 bg-surface-container text-center font-mono text-[10px] text-on-surface"
                               />
                               <p className={`text-[10px] text-center ${sku.stock_quantity > 0 ? 'text-on-surface-variant' : 'text-error'}`}>
                                 {sku.stock_quantity} en stock · {formatMoney(sku.retail_price)}
