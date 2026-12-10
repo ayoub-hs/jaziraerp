@@ -10,10 +10,17 @@ interface GiftReceiptItem {
   variant_label: string | null;
   pack_label: string | null;
   quantity: number;
+  quantity_refunded: number;
+  remaining_quantity: number;
   base_uom: string;
 }
 
 interface GiftReceiptData {
+  gift_code: string;
+  issued_at: string;
+  valid_until: string;
+  status: string;
+  sale_status: string;
   receipt_number: string;
   date: string;
   customer_name: string | null;
@@ -55,7 +62,10 @@ export const GiftReceiptModal: React.FC<{ isOpen: boolean; saleId: string | null
     let cancelled = false;
     setLoading(true);
     setError(null);
-    fetch(`/api/sales/${encodeURIComponent(saleId)}/gift-receipt`)
+    fetch(`/api/sales/${encodeURIComponent(saleId)}/gift-receipt`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    })
       .then(async res => {
         const body = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(body.error || 'Bon cadeau indisponible.');
@@ -142,6 +152,8 @@ export const GiftReceiptModal: React.FC<{ isOpen: boolean; saleId: string | null
               <p className="text-center text-[10px]">
                 Ticket n° {data.receipt_number} · {formatDate(data.date)}
               </p>
+              <p className="mt-1 text-center font-bold text-[11px]">Code : {data.gift_code}</p>
+              <p className="text-center text-[10px]">Valable jusqu’au {formatDate(data.valid_until)}</p>
               {data.customer_name && (
                 <p className="text-center text-[10px]">Client : {data.customer_name}</p>
               )}
@@ -152,7 +164,7 @@ export const GiftReceiptModal: React.FC<{ isOpen: boolean; saleId: string | null
                   {data.items.map((item, index) => (
                     <tr key={`${item.name}-${index}`}>
                       <td className="py-0.5 align-top">
-                        <span className="font-bold">{item.quantity} × </span>
+                        <span className="font-bold">{item.remaining_quantity} × </span>
                         {item.name}
                         {item.variant_label ? ` · ${item.variant_label}` : ''}
                         {item.pack_label ? ` (${item.pack_label})` : ''}

@@ -16,6 +16,7 @@ import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodSer
 import { fiscalIdentityErrorMessage, getFiscalIdentity } from '../services/fiscalIdentity.js';
 import { recordStockMove } from '../services/stockLedgerService.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
+import { GiftReceiptError, issueGiftReceipt, normalizeGiftCode, verifyGiftReceipt } from '../services/giftReceiptService.js';
 import {
   SaleError,
   createSale,
@@ -483,63 +484,81 @@ salesRouter.get('/refundable', (req: Request, res: Response) => {
 });
 
 /**
- * Non-fiscal gift receipt: item names and quantities only, no prices, taxes,
- * timbre, payment or legal mentions. Used for exchanges; never an invoice.
+ * Issues (or reuses) the non-fiscal gift receipt record for a sale. The
+ * response is price-free and carries a stable verification code plus the
+ * validity window anchored to the sale date.
  */
-salesRouter.get('/:id/gift-receipt', (req: Request, res: Response) => {
-  const db = getDb();
-  const sale: any = db.prepare(`
-    SELECT s.id, s.receipt_number, s.date, s.document_type,
-           s.customer_name_snapshot,
-           s.shop_name_snapshot, s.shop_address_snapshot, s.shop_city_snapshot,
-           s.shop_postal_code_snapshot, s.shop_phone_snapshot, s.shop_tax_id_snapshot
-    FROM sales s
-    WHERE s.id = ? OR s.receipt_number = ?
-  `).get(req.params.id, req.params.id);
-  if (!sale) {
-    res.status(404).json({ error: 'Vente introuvable.' });
-    return;
+salesRouter.post('/:id/gift-receipt', (req: Request, res: Response) => {
+  try {
+    const result = issueGiftReceipt(
+      getDb(),
+      req.params.id,
+      req.auth?.cashier_name || req.auth?.role || null
+    );
+    if (result.created) {
+      writeAudit(getDb(), actorFromContext(req.auth), {
+        action: 'GIFT_RECEIPT_ISSUED',
+        entity_type: 'GIFT_RECEIPT',
+        entity_id: result.record.id,
+        after: {
+          code: result.record.code,
+          sale_id: result.record.sale_id,
+          valid_until: result.record.valid_until
+        }
+      });
+    }
+    res.status(result.created ? 201 : 200).json(result.payload);
+  } catch (err) {
+    if (err instanceof GiftReceiptError) {
+      writeAudit(getDb(), actorFromContext(req.auth), {
+        action: 'GIFT_RECEIPT_ISSUE_REFUSED',
+        entity_type: 'SALE',
+        entity_id: req.params.id,
+        metadata: { code: err.code || 'GIFT_RECEIPT_REFUSED', status: err.status }
+      });
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
   }
-  const items = db.prepare(`
-    SELECT
-      COALESCE(si.product_name_snapshot, sk.name, si.quick_add_name, 'Article') AS name,
-      COALESCE(si.variant_label_snapshot, sk.variant_label) AS variant_label,
-      si.pack_label_snapshot,
-      si.quantity,
-      COALESCE(sk.base_uom, 'u') AS base_uom
-    FROM sale_items si
-    LEFT JOIN skus sk ON sk.id = si.sku_id
-    WHERE si.sale_id = ?
-    ORDER BY si.rowid ASC
-  `).all(sale.id);
-  const shop = getShopSettingsFromDb(db);
-  const terms = String(shop.gift_receipt_terms || '').trim()
-    || 'Échange possible sous 7 jours sur présentation de ce bon, hors articles soldés ou périssables.';
-  res.json({
-    sale_id: sale.id,
-    receipt_number: sale.receipt_number,
-    date: sale.date,
-    document_type: sale.document_type,
-    customer_name: sale.customer_name_snapshot || null,
-    shop: {
-      name: sale.shop_name_snapshot || shop.shop_name || DEFAULT_SHOP_NAME,
-      address: sale.shop_address_snapshot || shop.shop_address || '',
-      city: sale.shop_city_snapshot || shop.shop_city || '',
-      postal_code: sale.shop_postal_code_snapshot || shop.shop_postal_code || '',
-      phone: sale.shop_phone_snapshot || shop.shop_phone || '',
-      tax_id: sale.shop_tax_id_snapshot || shop.tax_id || ''
-    },
-    printer_width: shop.printer_width === '80' ? 80 : 58,
-    terms,
-    not_invoice_note: 'Bon cadeau — ce document n’est pas une facture.',
-    items: items.map((item: any) => ({
-      name: item.name,
-      variant_label: item.variant_label ?? null,
-      pack_label: item.pack_label_snapshot ?? null,
-      quantity: Number(item.quantity) || 0,
-      base_uom: item.base_uom
-    }))
-  });
+});
+
+/**
+ * Counter verification of a presented gift receipt: valid only while ISSUED,
+ * before valid_until, and while the sale is not fully refunded.
+ */
+salesRouter.get('/gift-receipts/:code', (req: Request, res: Response) => {
+  try {
+    const result = verifyGiftReceipt(getDb(), req.params.code);
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'GIFT_RECEIPT_VERIFIED',
+      entity_type: 'GIFT_RECEIPT',
+      entity_id: result.gift.gift_code,
+      metadata: {
+        code: result.gift.gift_code,
+        sale_id: result.gift.sale_id,
+        valid: result.valid,
+        status: result.status
+      }
+    });
+    res.json(result);
+  } catch (err) {
+    if (err instanceof GiftReceiptError) {
+      writeAudit(getDb(), actorFromContext(req.auth), {
+        action: 'GIFT_RECEIPT_VERIFY_FAILED',
+        entity_type: 'GIFT_RECEIPT',
+        entity_id: normalizeGiftCode(req.params.code),
+        metadata: {
+          code: normalizeGiftCode(req.params.code),
+          error: err.code || 'GIFT_RECEIPT_INVALID',
+          status: err.status
+        }
+      });
+      res.status(err.status).json({ error: err.message, code: err.code });
+      return;
+    }
+    throw err;
+  }
 });
 
 salesRouter.get('/:id', (req: Request, res: Response) => {

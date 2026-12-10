@@ -10,6 +10,7 @@ const shop = {
   invoice_legal_mentions: 'SARL au capital de 10 000 DT',
   delivery_note_legal_mentions: 'Réserves à signaler',
   gift_receipt_terms: 'Échange sous 7 jours',
+  gift_receipt_validity_days: '30',
   document_retention_years: '10',
   document_retention_note: 'À confirmer',
   printer_width: '80'
@@ -56,6 +57,7 @@ describe('DocumentsSettingsPanel', () => {
       invoice_legal_mentions: 'SARL au capital de 10 000 DT',
       delivery_note_legal_mentions: 'Réserves à signaler',
       gift_receipt_terms: 'Échange sous 7 jours',
+      gift_receipt_validity_days: '30',
       document_retention_years: '10',
       document_retention_note: 'À confirmer',
       printer_width: '80'

@@ -30,6 +30,7 @@ export interface ShopInfo {
   invoice_legal_mentions?: string;
   delivery_note_legal_mentions?: string;
   gift_receipt_terms?: string;
+  gift_receipt_validity_days?: string;
   document_retention_years?: string;
   document_retention_note?: string;
   sale_timbre_mode?: string;
@@ -76,6 +77,7 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   invoice_legal_mentions: '',
   delivery_note_legal_mentions: '',
   gift_receipt_terms: '',
+  gift_receipt_validity_days: '30',
   sale_timbre_mode: 'NONE',
   large_surface_ticket_timbre: '0',
   vat_retention_rate: '25',
@@ -137,6 +139,7 @@ export function getShopInfo(): ShopInfo {
           invoice_legal_mentions: parsed.invoice_legal_mentions ?? '',
           delivery_note_legal_mentions: parsed.delivery_note_legal_mentions ?? '',
           gift_receipt_terms: parsed.gift_receipt_terms ?? '',
+          gift_receipt_validity_days: parsed.gift_receipt_validity_days ?? '30',
           sale_timbre_mode: parsed.sale_timbre_mode ?? 'NONE',
           vat_retention_rate: parsed.vat_retention_rate ?? '25',
           comptoir_stock_priority: parsed.comptoir_stock_priority ?? 'LIBRE',

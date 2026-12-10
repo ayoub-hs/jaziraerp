@@ -9,6 +9,7 @@ const selectDocuments = (info: ShopInfo) => ({
   invoice_legal_mentions: info.invoice_legal_mentions || '',
   delivery_note_legal_mentions: info.delivery_note_legal_mentions || '',
   gift_receipt_terms: info.gift_receipt_terms || '',
+  gift_receipt_validity_days: info.gift_receipt_validity_days || '30',
   document_retention_years: info.document_retention_years || '',
   document_retention_note: info.document_retention_note || '',
   printer_width: info.printer_width === '80' ? '80' : '58'
@@ -116,6 +117,26 @@ export const DocumentsSettingsPanel: React.FC<DocumentsSettingsPanelProps> = ({ 
         />
         <p className="text-pos-badge text-on-surface-variant mt-1">
           Imprimé sur le bon cadeau (sans prix, ni TVA, ni mentions fiscales).
+        </p>
+      </div>
+
+      <div>
+        <label className="block text-xs font-bold text-on-surface-variant mb-1">
+          Bon cadeau — validité (jours)
+        </label>
+        <input
+          type="number"
+          min={1}
+          max={365}
+          step={1}
+          aria-label="Validité du bon cadeau en jours"
+          value={form.gift_receipt_validity_days}
+          onChange={e => update('gift_receipt_validity_days', e.target.value)}
+          disabled={isLoading || isSaving}
+          className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-xs font-medium text-on-surface bg-surface-container-high disabled:opacity-50"
+        />
+        <p className="text-pos-badge text-on-surface-variant mt-1">
+          Fenêtre d’échange comptée depuis la date de la vente (1 à 365 jours).
         </p>
       </div>
 

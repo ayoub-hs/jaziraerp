@@ -795,6 +795,23 @@ CREATE TABLE IF NOT EXISTS inventory_adjustments (
     created_at TEXT NOT NULL
 );
 
+-- Non-fiscal gift receipts are issued records, not a reprint of the sale:
+-- a stable code lets the counter verify expiry/use/refunds before exchanging.
+CREATE TABLE IF NOT EXISTS gift_receipts (
+    id TEXT PRIMARY KEY,
+    sale_id TEXT NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+    code TEXT NOT NULL UNIQUE,
+    issued_at TEXT NOT NULL,
+    issued_by TEXT,
+    valid_until TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ISSUED' CHECK (status IN ('ISSUED', 'USED', 'VOID')),
+    used_sale_id TEXT REFERENCES sales(id) ON DELETE SET NULL,
+    used_at TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_gift_receipts_sale ON gift_receipts(sale_id, status);
+
 -- 12. Accounting & Cashflow Ledger
 CREATE TABLE IF NOT EXISTS general_expenses (
     id TEXT PRIMARY KEY,

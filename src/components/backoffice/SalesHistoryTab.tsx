@@ -13,13 +13,15 @@ import {
   Plus,
   Truck,
   Ban,
-  Gift
+  Gift,
+  ShieldCheck
 } from 'lucide-react';
 import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 import { RefundModal } from '../shared/RefundModal.js';
 import { CreditNotePrintModal } from '../shared/CreditNotePrintModal.js';
 import { DocumentCancelModal } from '../shared/DocumentCancelModal.js';
 import { GiftReceiptModal } from '../shared/GiftReceiptModal.js';
+import { GiftReceiptVerifyModal } from '../shared/GiftReceiptVerifyModal.js';
 import { FiscalInvoiceModal } from './FiscalInvoiceModal.js';
 import { FiscalInvoicePrintModal } from '../shared/FiscalInvoicePrintModal.js';
 import { getCashierSession, isAdminAuthenticated } from '../../services/adminSession.js';
@@ -66,6 +68,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
   const [creditNoteId, setCreditNoteId] = useState<string | null>(null);
   const [fiscalInvoiceSaleId, setFiscalInvoiceSaleId] = useState<string | null>(null);
   const [giftReceiptSaleId, setGiftReceiptSaleId] = useState<string | null>(null);
+  const [verifyGiftOpen, setVerifyGiftOpen] = useState(false);
   const [fiscalInvoicePrintId, setFiscalInvoicePrintId] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<{
     type: 'INVOICE' | 'DELIVERY_NOTE' | 'FISCAL_INVOICE';
@@ -255,6 +258,15 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
               <option value="FULLY_REFUNDED">Totalement remboursée</option>
             </select>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setVerifyGiftOpen(true)}
+            className="min-h-[44px] px-3 py-1.5 bg-surface-container-high hover:bg-surface-container-highest text-on-surface border border-surface-container-highest/60 font-bold rounded-xl text-xs flex items-center gap-1.5"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Vérifier un bon cadeau
+          </button>
         </div>
       </div>
 
@@ -785,6 +797,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
         saleId={giftReceiptSaleId}
         onClose={() => setGiftReceiptSaleId(null)}
       />
+      <GiftReceiptVerifyModal isOpen={verifyGiftOpen} onClose={() => setVerifyGiftOpen(false)} />
     </>
   );
 };
