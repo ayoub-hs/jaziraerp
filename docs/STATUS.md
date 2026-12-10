@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-09 |
 | Branch | `inventory-v2` |
-| Code HEAD | `5425ba7` (serial warranty activation + SAV lookup); docs follow |
+| Code HEAD | `7ab48db` (shrinkage reasons + loss report); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -14,23 +14,24 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (unit/API + E2E at `5425ba7`; ops at `3010ddd`; 2026-12-10)
+## Verification (unit/API + E2E at `7ab48db`; ops at `3010ddd`; 2026-12-10)
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **1,784 passed / 1,784; 288 files** — exit 0 |
-| `npm run build` | exit 0 at `5425ba7`; TypeScript + Vite; 71 SW URLs precached |
-| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (105.8 s at `3010ddd`; later deltas are catalogue/serial features) |
+| `npx vitest run` | **1,788 passed / 1,789; 291 files** — 1 POS keypad assertion failed under load (`PosV2.test`), passes isolated 3× (7/7); exit 1 |
+| `npm run build` | exit 0 at `7ab48db`; TypeScript + Vite; 71 SW URLs precached |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (105.8 s at `3010ddd`; later deltas are catalogue/inventory UI and report reads) |
 | `npm run ops:preflight` | **13 controls · 0 failures** on 2026-12-10: live snapshot `preflight-2026-12-10_08-40-40.sqlite`, throwaway migration, 81 tables, no row loss |
 | `npm run ops:restore-drill` | **pass** (backup → mutate → restore, marker/SKU/supplier restored, integrity ok) |
-| `npm run test:e2e` | **78 passed / 78** at `5425ba7` across 23 specs (desktop, tablet, 384/790 mobile) |
+| `npm run test:e2e` | **78 passed / 78** at `7ab48db` across 23 specs (desktop, tablet, 384/790 mobile) |
 | `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. Pre-Phase 2 additions. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
 
 > **Known flake under load:** single 5-second tests time out in the full suite
 > on this host (`backup`, `sales.characterization`, `saleComptoirSplit`,
 > `suppliers`, `posCatalogue.perf`, `customers`, `stockLedgerService`,
-> `fiscalInvoice` across runs); each passes isolated. No test is skipped or
-> weakened, and no threshold was raised.
+> `fiscalInvoice`) and one POS keypad assertion is load-sensitive; each
+> passes isolated (PosV2 3×). No test is skipped or weakened, and no
+> threshold was raised.
 
 > **2026-12-09 Phase 0:** the five handover failures were re-run and triaged.
 > Two real fixture bugs were fixed (seed product count 53→54; SecurityTab
@@ -78,7 +79,7 @@ promotions, loyalty, mobile field or pack work. See the
 | Ticket | Landed | Not yet |
 |---|---|---|
 | Stock locations | `VAN`, `POP_UP`, `MARKET` types behind a tested rebuild; `loc-main` preserved; ADMIN `GET/POST/PUT/DELETE /api/inventory/locations`; atomic `POST /api/inventory/transfers` preserving origin/value; referenced locations soft-deactivate; cycles/default location protected | Location picker/transfer UI, per-location selling, reservations/ATP, per-location cost policy |
-| Variants / serials / lots / locations / kits / price lists / promotions / returns | Variant matrix with per-SKU images in catalogue/POS, lot/FEFO sales + purchase lot entry/return + expiry watch/recall report, serial/IMEI registry with purchase receipt + sale/refund + warranty activation + supplier return + SAV lookup, SKU tracking editor, location/transfer panel, VIRTUAL bundle component editor | RMA tickets/trade-in/recall campaign, serialized return without a receipt, POS location picker, reservations/ATP, matrix bulk edit, lot-level stocktake, bundle substitution + legacy consolidation, price lists (parked), promotions, returns |
+| Variants / serials / lots / locations / kits / price lists / promotions / returns | Variant matrix with per-SKU images in catalogue/POS, lot/FEFO sales + purchase lot entry/return + expiry watch/recall report, serial/IMEI registry with purchase receipt + sale/refund + warranty activation + supplier return + SAV lookup, SKU tracking editor, location/transfer panel, VIRTUAL bundle component editor, shrinkage reasons + loss report | RMA tickets/trade-in/recall campaign, serialized return without a receipt, POS location picker, reservations/ATP, matrix bulk edit, lot-level stocktake, bundle substitution + legacy consolidation, price lists (parked), promotions, returns |
 | Regression | Full suite covers locations, transfers, variants, lots, lot-aware sale/refund and serial registry; 1,740 unit/API, 78 E2E, 20×300 invariants | No Phase 2 E2E; 5k/20k performance not rerun; previous isolated timeout/axe flakes recorded |
 
 ## Gates
