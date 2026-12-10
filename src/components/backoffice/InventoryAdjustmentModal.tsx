@@ -23,6 +23,7 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
   const [selectedSku, setSelectedSku] = useState<SkuCatalogItem | null>(null);
   const [quantityDelta, setQuantityDelta] = useState('-1');
   const [reason, setReason] = useState('');
+  const [reasonCode, setReasonCode] = useState('OTHER');
   const [stockOrigin, setStockOrigin] = useState<'INVOICE' | 'NO_INVOICE'>('INVOICE');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -81,6 +82,7 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
           item_id: selectedItemId,
           quantity_delta: delta,
           stock_origin: stockOrigin,
+          reason_code: reasonCode,
           reason: finalReason
         })
       });
@@ -92,6 +94,7 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
 
       setQuantityDelta('-1');
       setReason('');
+      setReasonCode('OTHER');
       onSuccess();
       onClose();
     } catch (err: any) {
@@ -202,6 +205,24 @@ export const InventoryAdjustmentModal: React.FC<InventoryAdjustmentModalProps> =
               onChange={e => setQuantityDelta(e.target.value)}
               className="w-full font-bold font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl focus:border-primary focus:ring-1 focus:ring-primary/20 outline-none"
             />
+          </div>
+
+          <div>
+            <label className="block font-bold text-on-surface-variant mb-1">Motif de la perte</label>
+            <select
+              aria-label="Motif de la perte"
+              value={reasonCode}
+              onChange={e => setReasonCode(e.target.value)}
+              className="w-full font-semibold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl outline-none"
+            >
+              <option value="DAMAGED">Casse / endommagé</option>
+              <option value="EXPIRED">Périmé</option>
+              <option value="THEFT">Vol / démarque inconnue</option>
+              <option value="COUNT_ERROR">Erreur de comptage</option>
+              <option value="SAMPLE">Échantillon / dégustation</option>
+              <option value="SUPPLIER_ERROR">Erreur fournisseur</option>
+              <option value="OTHER">Autre</option>
+            </select>
           </div>
 
           <div>

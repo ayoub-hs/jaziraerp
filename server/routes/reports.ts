@@ -1607,3 +1607,101 @@ reportsRouter.get('/lot-recall', requireAdmin, (req: Request, res: Response) => 
     res.status(500).json({ error: 'Erreur lors de la traçabilité du lot.' });
   }
 });
+
+// ==========================================
+// Shrinkage / losses by structured reason
+// ==========================================
+
+const SHRINKAGE_LABELS: Record<string, string> = {
+  DAMAGED: 'Casse / endommagé',
+  EXPIRED: 'Périmé',
+  THEFT: 'Vol / démarque inconnue',
+  COUNT_ERROR: 'Erreur de comptage',
+  SAMPLE: 'Échantillon / dégustation',
+  SUPPLIER_ERROR: 'Erreur fournisseur',
+  OTHER: 'Autre'
+};
+
+function monthStartISO(iso: string): string {
+  return `${iso.slice(0, 7)}-01`;
+}
+
+reportsRouter.get('/shrinkage', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const today = businessDateISO();
+    const from = normalizeFilterDay(req.query.from) || monthStartISO(today);
+    const to = normalizeFilterDay(req.query.to) || today;
+    if (from > to) {
+      res.status(400).json({ error: 'La date de début doit précéder la date de fin.' });
+      return;
+    }
+
+    const rows = db.prepare(`
+      SELECT
+        ia.id, ia.date, ia.sku_id, ia.quantity_delta, ia.reason_code, ia.reason,
+        sk.code AS sku_code, sk.name AS sku_name,
+        p.name AS product_name,
+        sm.unit_cost, sm.total_cost
+      FROM inventory_adjustments ia
+      JOIN skus sk ON sk.id = ia.sku_id
+      JOIN products p ON p.id = sk.product_id
+      LEFT JOIN stock_moves sm
+        ON sm.source_type = 'INVENTORY_ADJUSTMENT' AND sm.source_id = ia.id
+      WHERE ia.quantity_delta < 0
+        AND ia.reversed_at IS NULL
+        AND date(ia.date) >= date(?)
+        AND date(ia.date) <= date(?)
+      ORDER BY ia.date DESC, ia.created_at DESC
+    `).all(from, to) as any[];
+
+    const details = rows.map(row => {
+      const quantity = round3(Math.abs(Number(row.quantity_delta) || 0));
+      const value = round3(Math.abs(Number(row.total_cost) || 0));
+      return {
+        id: row.id,
+        date: row.date,
+        sku_id: row.sku_id,
+        sku_code: row.sku_code,
+        sku_name: row.sku_name,
+        product_name: row.product_name,
+        quantity,
+        value,
+        reason_code: row.reason_code || 'OTHER',
+        reason_label: SHRINKAGE_LABELS[row.reason_code] || SHRINKAGE_LABELS.OTHER,
+        reason: row.reason
+      };
+    });
+
+    const byCode = new Map<string, { reason_code: string; label: string; quantity: number; value: number; count: number }>();
+    for (const row of details) {
+      const current = byCode.get(row.reason_code) || {
+        reason_code: row.reason_code,
+        label: row.reason_label,
+        quantity: 0,
+        value: 0,
+        count: 0
+      };
+      current.quantity = round3(current.quantity + row.quantity);
+      current.value = round3(current.value + row.value);
+      current.count += 1;
+      byCode.set(row.reason_code, current);
+    }
+
+    res.json({
+      generated_at: new Date().toISOString(),
+      from,
+      to,
+      summary: {
+        count: details.length,
+        quantity: round3(details.reduce((sum, row) => sum + row.quantity, 0)),
+        value: round3(details.reduce((sum, row) => sum + row.value, 0)),
+        by_code: [...byCode.values()].sort((a, b) => b.value - a.value)
+      },
+      rows: details
+    });
+  } catch (err: any) {
+    console.error('Error generating shrinkage report:', err);
+    res.status(500).json({ error: 'Erreur lors du calcul des pertes et démarques.' });
+  }
+});

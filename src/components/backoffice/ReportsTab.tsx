@@ -15,14 +15,16 @@ import {
   TrendingUp,
   PieChart,
   AlertTriangle,
-  Clock
+  Clock,
+  TrendingDown
 } from 'lucide-react';
 import { formatMoney, formatDate, formatDateTime, parseDateToISO } from '../../utils/formatters.js';
 import { exportToCsv } from '../../utils/csv.js';
 import { AgingReturnsPanel } from './AgingReturnsPanel.js';
 import { LotExpiryPanel } from './LotExpiryPanel.js';
+import { ShrinkagePanel } from './ShrinkagePanel.js';
 
-type ReportType = 'SALES_CUSTOMER' | 'SALES_REGISTER' | 'DEBT_PAYMENTS' | 'INVENTORY_VALUATION' | 'NEGATIVE_STOCK' | 'AGING_RETURNS' | 'LOT_EXPIRY';
+type ReportType = 'SALES_CUSTOMER' | 'SALES_REGISTER' | 'DEBT_PAYMENTS' | 'INVENTORY_VALUATION' | 'NEGATIVE_STOCK' | 'AGING_RETURNS' | 'LOT_EXPIRY' | 'SHRINKAGE';
 
 const toLocalDMYString = (d: Date): string => {
   const day = String(d.getDate()).padStart(2, '0');
@@ -92,7 +94,7 @@ export const ReportsTab: React.FC = () => {
   }, [startDate, endDate]);
 
   const fetchReportData = async () => {
-    if (activeReport === 'AGING_RETURNS' || activeReport === 'LOT_EXPIRY') return;
+    if (activeReport === 'AGING_RETURNS' || activeReport === 'LOT_EXPIRY' || activeReport === 'SHRINKAGE') return;
     if (activeReport !== 'INVENTORY_VALUATION') {
       const isoStart = parseDateToISO(startDate);
       const isoEnd = parseDateToISO(endDate);
@@ -767,7 +769,7 @@ export const ReportsTab: React.FC = () => {
         </div>
 
         {/* Export CSV Button */}
-        {activeReport !== 'AGING_RETURNS' && activeReport !== 'LOT_EXPIRY' && (
+        {activeReport !== 'AGING_RETURNS' && activeReport !== 'LOT_EXPIRY' && activeReport !== 'SHRINKAGE' && (
           <button
             type="button"
             onClick={handleExportCsv}
@@ -917,10 +919,23 @@ export const ReportsTab: React.FC = () => {
           <Clock className="w-4 h-4" />
           <span>7. Lots & Péremption</span>
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveReport('SHRINKAGE')}
+          className={`px-3.5 py-2 rounded-lg flex items-center gap-2 transition-all ${
+            activeReport === 'SHRINKAGE'
+              ? 'bg-error-container/40 text-error font-bold shadow-[0_0_15px_rgba(239,68,68,0.2)]'
+              : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high'
+          }`}
+        >
+          <TrendingDown className="w-4 h-4" />
+          <span>8. Pertes & Démarque</span>
+        </button>
       </div>
 
       {/* Filter Control Bar (only for time-ranged reports) */}
-      {activeReport !== 'INVENTORY_VALUATION' && activeReport !== 'NEGATIVE_STOCK' && activeReport !== 'AGING_RETURNS' && activeReport !== 'LOT_EXPIRY' && (
+      {activeReport !== 'INVENTORY_VALUATION' && activeReport !== 'NEGATIVE_STOCK' && activeReport !== 'AGING_RETURNS' && activeReport !== 'LOT_EXPIRY' && activeReport !== 'SHRINKAGE' && (
         <div className="bg-surface-container p-3.5 rounded-xl shadow-sm border border-surface-container-highest/60 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-1.5 text-on-surface font-bold text-xs uppercase tracking-wider">
@@ -1183,6 +1198,8 @@ export const ReportsTab: React.FC = () => {
         <AgingReturnsPanel />
       ) : activeReport === 'LOT_EXPIRY' ? (
         <LotExpiryPanel />
+      ) : activeReport === 'SHRINKAGE' ? (
+        <ShrinkagePanel />
       ) : (
       <div className="rounded-xl bg-surface-container border border-surface-container-highest/60 shadow-xl overflow-hidden flex flex-col max-h-[calc(100vh-280px)]">
         {/* 1. SALES BY CUSTOMER TABLE */}

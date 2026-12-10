@@ -787,6 +787,7 @@ CREATE TABLE IF NOT EXISTS inventory_adjustments (
     quantity_delta REAL NOT NULL,
     stock_origin TEXT NOT NULL DEFAULT 'INVOICE' CHECK (stock_origin IN ('INVOICE', 'NO_INVOICE')),
     reason TEXT NOT NULL,
+    reason_code TEXT NOT NULL DEFAULT 'OTHER',
     reversal_of_id TEXT REFERENCES inventory_adjustments(id),
     reversed_at TEXT,
     reversed_by TEXT,

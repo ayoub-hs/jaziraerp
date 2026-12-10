@@ -730,6 +730,16 @@ inventoryRouter.get('/adjustments', (req: Request, res: Response) => {
 });
 
 // POST /api/inventory/adjust & /api/inventory/adjustment - record manual stock adjustment (shrinkage, damage, miscount)
+const SHRINKAGE_REASON_CODES = [
+  'DAMAGED',
+  'EXPIRED',
+  'THEFT',
+  'COUNT_ERROR',
+  'SAMPLE',
+  'SUPPLIER_ERROR',
+  'OTHER'
+] as const;
+
 const handleAdjust = (req: Request, res: Response) => {
   const {
     sku_id,
@@ -741,9 +751,17 @@ const handleAdjust = (req: Request, res: Response) => {
 
   const itemId = sku_id;
   const stockOrigin = stock_origin === 'NO_INVOICE' ? 'NO_INVOICE' : 'INVOICE';
+  const reasonCode = String(req.body?.reason_code || 'OTHER').trim().toUpperCase();
 
   if (!itemId || quantity_delta === undefined || !reason) {
     res.status(400).json({ error: 'sku_id, quantity_delta, and reason are required' });
+    return;
+  }
+  if (!SHRINKAGE_REASON_CODES.includes(reasonCode as any)) {
+    res.status(400).json({
+      error: `Motif de perte invalide: ${reasonCode}.`,
+      code: 'INVALID_REASON_CODE'
+    });
     return;
   }
 
@@ -799,9 +817,9 @@ const handleAdjust = (req: Request, res: Response) => {
       });
 
       db.prepare(`
-        INSERT INTO inventory_adjustments (id, date, sku_id, quantity_delta, stock_origin, reason, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(adjustmentId, validDate, itemId, delta, stockOrigin, reason.trim(), now);
+        INSERT INTO inventory_adjustments (id, date, sku_id, quantity_delta, stock_origin, reason, reason_code, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(adjustmentId, validDate, itemId, delta, stockOrigin, reason.trim(), reasonCode, now);
 
       updatedStock = getSkuStock(db, itemId);
     }
@@ -823,6 +841,7 @@ const handleAdjust = (req: Request, res: Response) => {
       sku_id: itemId,
       quantity_delta: delta,
       reason: reason.trim(),
+      reason_code: reasonCode,
       date: validDate,
       stock_origin: stockOrigin,
       new_stock: updatedStock
