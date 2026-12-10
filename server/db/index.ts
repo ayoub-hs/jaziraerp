@@ -151,6 +151,7 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('purchase_items', 'lot_id', 'TEXT REFERENCES lots(id) ON DELETE SET NULL');
   ensureColumn('serials', 'purchase_item_id', 'TEXT REFERENCES purchase_items(id) ON DELETE SET NULL');
   ensureColumn('skus', 'track_serials', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('skus', 'warranty_months', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('approval_grants', 'reason_code', 'TEXT');
   ensureColumn('audit_log', 'device_id', 'TEXT');
   ensureColumn('audit_log', 'counter_name', 'TEXT');

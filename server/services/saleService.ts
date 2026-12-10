@@ -541,6 +541,18 @@ function buildTaxSummaryFromSnapshot(
   };
 }
 
+/** Adds calendar months to a YYYY-MM-DD date, clamping to the target month end. */
+export function addWarrantyMonths(isoDate: string, months: number): string {
+  const [year, month, day] = String(isoDate).slice(0, 10).split('-').map(Number);
+  if (!year || !month || !day || !Number.isFinite(months) || months <= 0) {
+    return String(isoDate).slice(0, 10);
+  }
+  const targetMonthIndex = month - 1 + Math.round(months);
+  const lastDay = new Date(Date.UTC(year, targetMonthIndex + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(day, lastDay);
+  return new Date(Date.UTC(year, targetMonthIndex, clampedDay)).toISOString().slice(0, 10);
+}
+
 export function createSale(
   db: any,
   input: CreateSaleInput,
@@ -1370,7 +1382,7 @@ export function createSale(
     // A. Deduct stock through the append-only SKU ledger. The policy gate is
     // checked before the move: a BLOCK SKU can never be taken negative by an
     // online sale.
-    const serialsToSell: Array<{ id: string; serial_number: string }> = [];
+    const serialsToSell: Array<{ id: string; serial_number: string; warrantyUntil: string | null }> = [];
     for (const item of processedItems) {
       if (!(item.base_stock_deducted > 0) || !item.sku_id) continue;
 
@@ -1408,7 +1420,14 @@ export function createSale(
             sku_id: item.sku_id
           });
         }
-        serialsToSell.push({ id: serial.id, serial_number: serial.serial_number });
+        const warrantyMonths = Number(skuRow.warranty_months) || 0;
+        serialsToSell.push({
+          id: serial.id,
+          serial_number: serial.serial_number,
+          warrantyUntil: warrantyMonths > 0
+            ? addWarrantyMonths(String(date).slice(0, 10), warrantyMonths)
+            : null
+        });
       } else if (item.serial_id) {
         throw new SaleError(400, {
           error: 'Ce SKU ne suit pas les numéros de série.',
@@ -1665,9 +1684,10 @@ export function createSale(
     const serialAt = new Date().toISOString();
     for (const serial of serialsToSell) {
       db.prepare(`
-        UPDATE serials SET status = 'SOLD', sold_sale_id = ?, sold_at = ?, updated_at = ?
+        UPDATE serials SET status = 'SOLD', sold_sale_id = ?, sold_at = ?,
+          warranty_until = COALESCE(?, warranty_until), updated_at = ?
         WHERE id = ? AND status = 'IN_STOCK'
-      `).run(saleId, serialAt, serialAt, serial.id);
+      `).run(saleId, serialAt, serial.warrantyUntil, serialAt, serial.id);
       db.prepare(`
         INSERT INTO serial_movements (id, serial_id, at, action, sale_id, actor_id, metadata_json)
         VALUES (?, ?, ?, 'SOLD', ?, ?, ?)
@@ -1677,7 +1697,11 @@ export function createSale(
         serialAt,
         saleId,
         options.actorCashierId ?? resolvedCashierId ?? null,
-        JSON.stringify({ receipt_number: receiptNumber, serial_number: serial.serial_number })
+        JSON.stringify({
+          receipt_number: receiptNumber,
+          serial_number: serial.serial_number,
+          warranty_until: serial.warrantyUntil
+        })
       );
     }
 

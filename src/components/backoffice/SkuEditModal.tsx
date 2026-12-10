@@ -21,6 +21,7 @@ export interface EditableSku {
   active: number;
   is_sellable?: number;
   image_url?: string | null;
+  warranty_months?: number;
 }
 
 interface SkuEditModalProps {
@@ -60,6 +61,7 @@ export const SkuEditModal: React.FC<SkuEditModalProps> = ({ sku, onClose, onSave
   const [sellable, setSellable] = useState(true);
   const [active, setActive] = useState(true);
   const [imageUrl, setImageUrl] = useState('');
+  const [warrantyMonths, setWarrantyMonths] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -77,6 +79,7 @@ export const SkuEditModal: React.FC<SkuEditModalProps> = ({ sku, onClose, onSave
     setSellable(Number(sku.is_sellable) !== 0);
     setActive(Number(sku.active) !== 0);
     setImageUrl(sku.image_url || '');
+    setWarrantyMonths(Number(sku.warranty_months) || 0);
     setSaving(false);
     setError(null);
   }, [sku?.id]);
@@ -116,7 +119,8 @@ export const SkuEditModal: React.FC<SkuEditModalProps> = ({ sku, onClose, onSave
           track_serials: trackStock && trackSerials ? 1 : 0,
           is_sellable: sellable ? 1 : 0,
           active: active ? 1 : 0,
-          image_url: imageUrl.trim() ? imageUrl.trim() : null
+          image_url: imageUrl.trim() ? imageUrl.trim() : null,
+          warranty_months: Number(warrantyMonths) || 0
         })
       });
       const data = await res.json().catch(() => ({}));
@@ -206,7 +210,7 @@ export const SkuEditModal: React.FC<SkuEditModalProps> = ({ sku, onClose, onSave
           </label>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label className="block font-bold text-on-surface">
             Stock minimum
             <NumericInput
@@ -227,6 +231,21 @@ export const SkuEditModal: React.FC<SkuEditModalProps> = ({ sku, onClose, onSave
               <option value="ALLOW_NEGATIVE">Autoriser le stock négatif</option>
               <option value="BLOCK">Bloquer la vente sans stock</option>
             </select>
+          </label>
+          <label className={`block font-bold ${trackSerials ? 'text-on-surface' : 'text-on-surface-variant/60'}`}>
+            Garantie (mois)
+            <NumericInput
+              min={0}
+              step="1"
+              aria-label="Garantie en mois"
+              value={warrantyMonths}
+              onValueChange={setWarrantyMonths}
+              disabled={!trackSerials}
+              className="mt-1 w-full min-h-[44px] px-3 rounded-xl border border-surface-container-highest/60 bg-surface-container-lowest text-right font-mono text-xs disabled:opacity-40"
+            />
+            <span className="mt-0.5 block text-[10px] font-normal text-on-surface-variant">
+              Appliquée à la vente d’une série (0 = aucune).
+            </span>
           </label>
         </div>
 

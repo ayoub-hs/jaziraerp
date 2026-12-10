@@ -827,13 +827,16 @@ export function updateSku(db: any, id: string, input: any = {}): Row {
       ? (input.track_serials === true || input.track_serials === 1 ? 1 : 0)
       : (Number(sku.track_serials) === 1 ? 1 : 0))
     : 0;
+  const warrantyMonths = input.warranty_months !== undefined
+    ? Math.max(0, Math.min(120, Math.round(Number(input.warranty_months) || 0)))
+    : (Number(sku.warranty_months) || 0);
   try {
     db.prepare(`
       UPDATE skus SET
         code = ?, name = ?, variant_label = ?, base_uom = ?, quantity_precision = ?,
         tax_profile_id = ?, purchase_tax_profile_id = ?, container_type_id = ?,
         track_stock = ?, is_sellable = ?, stock_policy = ?, track_lots = ?,
-        track_serials = ?,
+        track_serials = ?, warranty_months = ?,
         min_stock = ?, retail_price = ?, wholesale_price = ?, cost_reference = ?,
         image_url = ?, active = ?, updated_at = ?
       WHERE id = ?
@@ -853,6 +856,7 @@ export function updateSku(db: any, id: string, input: any = {}): Row {
       requestedPolicy,
       trackLots,
       trackSerials,
+      warrantyMonths,
       nonNegativeOrCurrent(input.min_stock, sku.min_stock, 'min_stock'),
       nonNegativeOrCurrent(input.retail_price, sku.retail_price, 'retail_price'),
       nonNegativeOrCurrent(input.wholesale_price, sku.wholesale_price, 'wholesale_price'),

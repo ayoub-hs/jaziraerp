@@ -1216,6 +1216,7 @@ CREATE TABLE IF NOT EXISTS skus (
     stock_policy TEXT NOT NULL DEFAULT 'ALLOW_NEGATIVE' CHECK (stock_policy IN ('ALLOW_NEGATIVE', 'BLOCK')),
     track_lots INTEGER NOT NULL DEFAULT 0 CHECK (track_lots IN (0, 1)),
     track_serials INTEGER NOT NULL DEFAULT 0 CHECK (track_serials IN (0, 1)),
+    warranty_months INTEGER NOT NULL DEFAULT 0,
     min_stock REAL NOT NULL DEFAULT 0 CHECK (min_stock >= 0),
     retail_price REAL NOT NULL DEFAULT 0 CHECK (retail_price >= 0),
     wholesale_price REAL NOT NULL DEFAULT 0 CHECK (wholesale_price >= 0),

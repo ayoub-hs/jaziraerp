@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Boxes, Copy, Hash, Layers, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, Upload, Warehouse } from 'lucide-react';
+import { AlertTriangle, Boxes, Copy, Hash, Layers, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, ShieldCheck, Upload, Warehouse } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import { OpeningStockModal } from '../OpeningStockModal.js';
 import { CsvImportModal } from '../CsvImportModal.js';
@@ -7,6 +7,7 @@ import { SkuEditModal } from '../SkuEditModal.js';
 import { SerialRegistryModal } from '../SerialRegistryModal.js';
 import { StockLocationsPanel } from '../StockLocationsPanel.js';
 import { BundleComponentsModal, type BundleTarget } from '../BundleComponentsModal.js';
+import { WarrantyLookupModal } from '../WarrantyLookupModal.js';
 import { safeImageUrl } from '../../../utils/images.js';
 import { useDialogA11y } from '../../../hooks/useDialogA11y.js';
 
@@ -26,6 +27,7 @@ interface Sku {
   stock_invoice_quantity?: number;
   stock_libre_quantity?: number;
   image_url?: string | null;
+  warranty_months?: number;
   retail_price: number;
   wholesale_price: number;
   cost_reference: number;
@@ -88,6 +90,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const [serialsSku, setSerialsSku] = useState<Sku | null>(null);
   const [locationsOpen, setLocationsOpen] = useState(false);
   const [bundleTarget, setBundleTarget] = useState<BundleTarget | null>(null);
+  const [warrantyOpen, setWarrantyOpen] = useState(false);
   useDialogA11y<HTMLDivElement>(isOpen, () => setIsOpen(false), '[data-dialog="catalog-create"]');
   const [form, setForm] = useState({
     name: '',
@@ -269,6 +272,16 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             Actualiser
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setWarrantyOpen(true)}
+              className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 text-on-surface text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <ShieldCheck className="w-4 h-4" />
+              SAV / Garantie
+            </button>
+          )}
           {isAdmin && (
             <button
               type="button"
@@ -555,6 +568,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
         </div>
       )}
 
+      <WarrantyLookupModal isOpen={warrantyOpen} canEdit={isAdmin} onClose={() => setWarrantyOpen(false)} />
       <BundleComponentsModal bundle={bundleTarget} onClose={() => setBundleTarget(null)} />
       <StockLocationsPanel isOpen={locationsOpen} onClose={() => setLocationsOpen(false)} />
       <SerialRegistryModal

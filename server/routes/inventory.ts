@@ -404,6 +404,51 @@ inventoryRouter.post('/serials', (req: Request, res: Response) => {
   res.status(201).json(db.prepare('SELECT * FROM serials WHERE id = ?').get(id));
 });
 
+// Serial/IMEI lookup for support and warranty checks. A serial number is
+// unique per SKU, not globally, so the response is a list of matches.
+inventoryRouter.get('/serials/lookup', (req: Request, res: Response) => {
+  const db = getDb();
+  const serialNumber = String(req.query.serial_number || '').trim();
+  if (!serialNumber) {
+    res.status(400).json({ error: 'serial_number est obligatoire.' });
+    return;
+  }
+  const rows = db.prepare(`
+    SELECT
+      se.id, se.sku_id, se.serial_number, se.status, se.warranty_until,
+      se.sold_sale_id, se.sold_at, se.created_at,
+      s.code AS sku_code, s.name AS sku_name, s.variant_label,
+      p.name AS product_name,
+      sa.receipt_number, sa.date AS sale_date, sa.customer_id,
+      COALESCE(c.name, sa.customer_name_snapshot) AS customer_name,
+      c.phone AS customer_phone,
+      pu.purchase_number, pu.date AS purchase_date, sup.name AS supplier_name
+    FROM serials se
+    JOIN skus s ON s.id = se.sku_id
+    JOIN products p ON p.id = s.product_id
+    LEFT JOIN sales sa ON sa.id = se.sold_sale_id
+    LEFT JOIN customers c ON c.id = sa.customer_id
+    LEFT JOIN purchase_items pi ON pi.id = se.purchase_item_id
+    LEFT JOIN purchases pu ON pu.id = pi.purchase_id
+    LEFT JOIN suppliers sup ON sup.id = pu.supplier_id
+    WHERE se.serial_number = ?
+    ORDER BY se.created_at DESC
+    LIMIT 20
+  `).all(serialNumber);
+  const today = businessDateISO();
+  res.json({
+    serial_number: serialNumber,
+    matches: rows.map((row: any) => ({
+      ...row,
+      warranty_status: !row.warranty_until
+        ? 'NONE'
+        : String(row.warranty_until) >= today
+          ? 'IN_WARRANTY'
+          : 'EXPIRED'
+    }))
+  });
+});
+
 inventoryRouter.put('/serials/:id', (req: Request, res: Response) => {
   const db = getDb();
   const existing: any = db.prepare('SELECT * FROM serials WHERE id = ?').get(req.params.id);
