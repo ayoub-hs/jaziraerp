@@ -15,6 +15,8 @@ interface PurchaseItem {
   item_name: string;
   item_category_or_size?: string | null;
   material_unit?: string | null;
+  lot_code?: string | null;
+  expiry_date?: string | null;
   quantity: number;
   unit_cost: number;
   total_cost: number;
@@ -452,6 +454,12 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                             {item.item_category_or_size && (
                               <span className="text-pos-badge text-on-surface-variant font-normal ml-1.5">
                                 ({item.item_category_or_size})
+                              </span>
+                            )}
+                            {item.lot_code && (
+                              <span className="mt-0.5 block text-pos-badge font-mono font-normal text-info">
+                                Lot {item.lot_code}
+                                {item.expiry_date ? ` · péremption ${formatDate(item.expiry_date)}` : ''}
                               </span>
                             )}
                           </td>

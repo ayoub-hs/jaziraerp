@@ -30,6 +30,9 @@ export interface PurchaseLineItem {
   item_id: string;
   quantity: number;
   unit_cost: number;
+  /** Real lot received; required when the SKU tracks lots. */
+  lot_code?: string;
+  expiry_date?: string;
   /** Explicit line override. Empty means item default, then the purchase profile. */
   tax_profile_id?: string | null;
   /** Selected server-search row; keeps the SKU default tax profile without a full preload. */
@@ -363,9 +366,23 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         item_id: selectedSku?.id || '',
         unit_cost: defaultCost,
         tax_profile_id: '',
+        lot_code: '',
+        expiry_date: '',
         sku: selectedSku
       };
     }));
+  };
+
+  const handleLotCodeChange = (id: string, lotCode: string) => {
+    setItems(prev => prev.map(item =>
+      item.id === id ? { ...item, lot_code: lotCode } : item
+    ));
+  };
+
+  const handleLotExpiryChange = (id: string, expiryDate: string) => {
+    setItems(prev => prev.map(item =>
+      item.id === id ? { ...item, expiry_date: expiryDate } : item
+    ));
   };
 
   const handleLineTaxProfileChange = (id: string, profileId: string) => {
@@ -410,6 +427,10 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
         setError(`Le coût unitaire de la ligne #${i + 1} ne peut pas être négatif.`);
         return;
       }
+      if (it.sku?.track_lots === 1 && !String(it.lot_code || '').trim()) {
+        setError(`Le numéro de lot est obligatoire pour la ligne #${i + 1} (${it.sku.product_name}).`);
+        return;
+      }
     }
 
     const totalPaidVal = (Number(cashPaid) || 0) + (Number(checkPaid) || 0) + (Number(traitePaid) || 0) + (Number(transferPaid) || 0);
@@ -445,6 +466,8 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
           sku_id: it.item_id,
           quantity: Number(it.quantity),
           unit_cost: Number(it.unit_cost),
+          lot_code: it.sku?.track_lots === 1 ? String(it.lot_code || '').trim() : undefined,
+          expiry_date: it.sku?.track_lots === 1 ? (it.expiry_date || undefined) : undefined,
           tax_profile_id: hasInvoice ? it.tax_profile_id || undefined : undefined
         }))
       };
@@ -760,6 +783,25 @@ export const CreatePurchaseModal: React.FC<CreatePurchaseModalProps> = ({
                                 </option>
                               ))}
                             </select>
+                            {item.sku?.track_lots === 1 && (
+                              <div className="mt-1 grid grid-cols-1 sm:grid-cols-2 gap-1">
+                                <input
+                                  type="text"
+                                  aria-label={`Numéro de lot de la ligne ${itemIndex + 1}`}
+                                  placeholder="N° de lot *"
+                                  value={item.lot_code || ''}
+                                  onChange={e => handleLotCodeChange(item.id, e.target.value)}
+                                  className="w-full min-h-[36px] px-2 py-1 border border-info/40 rounded-lg text-[10px] font-mono font-bold text-on-surface bg-info/5"
+                                />
+                                <DateInput
+                                  aria-label={`Péremption du lot de la ligne ${itemIndex + 1}`}
+                                  value={item.expiry_date || ''}
+                                  onChange={value => handleLotExpiryChange(item.id, value)}
+                                  valueFormat="ISO"
+                                  className="min-h-[36px] text-[10px] font-mono"
+                                />
+                              </div>
+                            )}
                           </td>
 
                           <td className="p-2">

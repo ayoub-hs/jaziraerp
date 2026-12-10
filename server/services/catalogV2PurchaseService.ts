@@ -3,7 +3,7 @@ import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { computePurchaseTax } from './taxService.js';
 import { getSku } from './catalogV2Service.js';
-import { recordStockMove } from './stockLedgerService.js';
+import { recordStockMove, resolvePurchaseLot } from './stockLedgerService.js';
 
 export class CatalogV2PurchaseError extends Error {
   status: number;
@@ -30,7 +30,14 @@ export interface CatalogV2PurchaseInput {
   payment_status?: 'PAID' | 'CREDIT';
   has_invoice?: boolean | number;
   notes?: string;
-  items: Array<{ sku_id: string; quantity: number; unit_cost: number; uom_id?: string | null }>;
+  items: Array<{
+    sku_id: string;
+    quantity: number;
+    unit_cost: number;
+    uom_id?: string | null;
+    lot_code?: string | null;
+    expiry_date?: string | null;
+  }>;
 }
 
 /**
@@ -65,6 +72,20 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
     if (!Number.isFinite(unitCost) || unitCost < 0) throw new CatalogV2PurchaseError(400, 'Coût unitaire invalide.');
     const factor = Number(uom.factor_to_base) || 1;
     const qtyBase = round3(qty * factor);
+    const lotCode = item.lot_code === null || item.lot_code === undefined ? '' : String(item.lot_code).trim();
+    const expiryDate = item.expiry_date === null || item.expiry_date === undefined || String(item.expiry_date).trim() === ''
+      ? null
+      : String(item.expiry_date).trim();
+    if (Number(sku.track_lots) === 1) {
+      if (!lotCode) {
+        throw new CatalogV2PurchaseError(400, `Un numéro de lot est obligatoire pour ${sku.name}.`, 'LOT_REQUIRED');
+      }
+      if (expiryDate && !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)) {
+        throw new CatalogV2PurchaseError(400, 'expiry_date doit être YYYY-MM-DD.', 'INVALID_LOT_EXPIRY');
+      }
+    } else if (lotCode || expiryDate) {
+      throw new CatalogV2PurchaseError(400, `Ce SKU ne suit pas les lots: ${sku.name}.`, 'LOTS_NOT_TRACKED');
+    }
     return {
       sku,
       uom,
@@ -72,6 +93,8 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
       unitCost: round3(unitCost),
       qtyBase,
       lineTotal: round3(qty * unitCost),
+      lotCode: lotCode || null,
+      expiryDate,
       taxProfileId: sku.purchase_tax_profile_id || sku.tax_profile_id || null
     };
   });
@@ -136,19 +159,20 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
 
     const insertItem = db.prepare(`
       INSERT INTO purchase_items (
-        id, purchase_id, sku_id, uom_id,
+        id, purchase_id, sku_id, uom_id, lot_id,
         quantity, qty_entered, qty_base, unit_cost, total_cost, tax_profile_id,
         subtotal_ht, tva_amount, other_tax_amount, tax_total,
         non_recoverable_tax_total, line_total_ttc, tax_breakdown_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
       const taxed = tax.lines[index];
       const itemId = crypto.randomUUID();
+      const lotId = resolvePurchaseLot(db, line.sku.id, line.lotCode, line.expiryDate);
       insertItem.run(
-        itemId, purchaseId, line.sku.id, line.uom.id,
+        itemId, purchaseId, line.sku.id, line.uom.id, lotId,
         line.qty, line.qty, line.qtyBase, line.unitCost, line.lineTotal,
         hasInvoice === 1 ? line.taxProfileId : null,
         taxed.subtotal_ht, taxed.tva_amount, taxed.other_tax_amount, taxed.tax_total,
@@ -164,6 +188,7 @@ export function createCatalogV2Purchase(db: any = getDb(), input: CatalogV2Purch
           sourceType: 'PURCHASE',
           sourceId: purchaseId,
           sourceLineId: itemId,
+          lotId,
           skuUomId: line.uom.id,
           qtyEntered: line.qty,
           stockOrigin,

@@ -289,4 +289,93 @@ describe('CreatePurchaseModal purchase tax', () => {
       expect(body.items[0].tax_profile_id).toBe('pp2');
     });
   });
+
+  it('requires and submits a real lot for a lot-tracked SKU', async () => {
+    const lotProduct: SkuCatalogItem = {
+      ...product,
+      id: 'p-lot',
+      product_model_id: 'model-lot',
+      product_name: 'Yaourt',
+      code: 'SKU-LOT',
+      variant_label: null,
+      track_lots: 1
+    };
+    const baseFetch = global.fetch as any;
+    global.fetch = vi.fn(async (url: string, options?: any) => {
+      if (url.includes('/api/catalog-v2/products')) {
+        return {
+          ok: true,
+          json: async () => [{
+            id: 'model-lot',
+            name: 'Yaourt',
+            item_type: 'SIMPLE',
+            stock_role: 'GOODS',
+            active: 1,
+            skus: [{ ...lotProduct, active: 1, purchase_tax_profile_id: null, uoms: [], barcodes: [] }]
+          }]
+        };
+      }
+      if (url.includes('/api/catalog-v2/skus/')) {
+        return {
+          ok: true,
+          json: async () => ({
+            ...lotProduct,
+            product_id: 'model-lot',
+            product_name: 'Yaourt',
+            active: 1,
+            uoms: [],
+            barcodes: []
+          })
+        };
+      }
+      return baseFetch(url, options);
+    }) as any;
+
+    render(
+      <CreatePurchaseModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        suppliers={[supplier]}
+        initialSupplierId="s1"
+      />
+    );
+
+    const productInput = screen.getByLabelText('Article de la ligne 1');
+    fireEvent.focus(productInput);
+    const productOption = await screen.findByRole('option', { name: /Yaourt/i });
+    fireEvent.click(productOption);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Numéro de lot de la ligne 1')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Enregistrer la Réception/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/numéro de lot est obligatoire/i)).toBeTruthy();
+    });
+    const blocked = (global.fetch as any).mock.calls.filter(
+      ([url, options]: any[]) => url === '/api/purchases' && options?.method === 'POST'
+    );
+    expect(blocked).toHaveLength(0);
+
+    fireEvent.change(screen.getByLabelText('Numéro de lot de la ligne 1'), {
+      target: { value: 'LOT-2027' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Enregistrer la Réception/i }));
+
+    await waitFor(() => {
+      const calls = (global.fetch as any).mock.calls.filter(
+        ([url, options]: any[]) => url === '/api/purchases' && options?.method === 'POST'
+      );
+      expect(calls).toHaveLength(1);
+      const body = JSON.parse(calls[0][1].body);
+      expect(body.items[0]).toMatchObject({
+        sku_id: 'p-lot',
+        quantity: 1,
+        lot_code: 'LOT-2027'
+      });
+      expect(body.items[0].expiry_date).toBeUndefined();
+    });
+  });
 });

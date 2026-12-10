@@ -253,6 +253,7 @@ CREATE TABLE IF NOT EXISTS purchase_items (
     purchase_id TEXT NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
     sku_id TEXT NOT NULL REFERENCES skus(id),
     uom_id TEXT REFERENCES sku_uoms(id),
+    lot_id TEXT REFERENCES lots(id) ON DELETE SET NULL,
     quantity REAL NOT NULL CHECK (quantity > 0),
     qty_entered REAL,
     qty_base REAL,

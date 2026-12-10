@@ -96,6 +96,50 @@ export function getLot(db: any, skuId: string, lotId: string): any {
   return lot;
 }
 
+/**
+ * Creates or reuses the real lot received on a purchase line. The lot code is
+ * per SKU; a received lot starts AVAILABLE and carries the printed expiry. An
+ * existing lot can fill a missing expiry but never silently change one.
+ */
+export function resolvePurchaseLot(
+  db: any,
+  skuId: string,
+  lotCodeRaw: string | null | undefined,
+  expiryDateRaw: string | null | undefined
+): string | null {
+  const lotCode = lotCodeRaw === null || lotCodeRaw === undefined ? '' : String(lotCodeRaw).trim();
+  if (!lotCode) return null;
+  const expiryDate = expiryDateRaw === null || expiryDateRaw === undefined || String(expiryDateRaw).trim() === ''
+    ? null
+    : String(expiryDateRaw).trim();
+  const now = new Date().toISOString();
+  const existing: any = db.prepare('SELECT * FROM lots WHERE sku_id = ? AND lot_code = ?')
+    .get(skuId, lotCode);
+  if (existing) {
+    if (Number(existing.is_default_lot) === 1 || existing.status !== 'AVAILABLE') {
+      throw new StockError(409, `Le lot ${lotCode} n’est pas disponible pour une réception.`, 'LOT_NOT_AVAILABLE');
+    }
+    if (expiryDate && existing.expiry_date && String(existing.expiry_date) !== expiryDate) {
+      throw new StockError(
+        409,
+        `Le lot ${lotCode} a déjà une péremption (${existing.expiry_date}).`,
+        'LOT_EXPIRY_CONFLICT'
+      );
+    }
+    if (expiryDate && !existing.expiry_date) {
+      db.prepare('UPDATE lots SET expiry_date = ?, updated_at = ? WHERE id = ?')
+        .run(expiryDate, now, existing.id);
+    }
+    return existing.id;
+  }
+  const id = crypto.randomUUID();
+  db.prepare(`
+    INSERT INTO lots (id, sku_id, lot_code, is_default_lot, expiry_date, status, created_at, updated_at)
+    VALUES (?, ?, ?, 0, ?, 'AVAILABLE', ?, ?)
+  `).run(id, skuId, lotCode, expiryDate, now, now);
+  return id;
+}
+
 function applyLevel(db: any, move: any): void {
   const current: any = db.prepare(`
     SELECT qty, value FROM stock_levels

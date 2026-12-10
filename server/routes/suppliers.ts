@@ -17,7 +17,7 @@ import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 import { getShopSettingsFromDb } from './settings.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
-import { recordStockMove } from '../services/stockLedgerService.js';
+import { recordStockMove, resolvePurchaseLot } from '../services/stockLedgerService.js';
 
 export const suppliersRouter = Router();
 export const purchasesRouter = Router();
@@ -766,6 +766,8 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
       COALESCE(pr.name, sk.name) as item_name,
       sk.base_uom as item_category_or_size,
       sk.base_uom as material_unit,
+      l.lot_code as lot_code,
+      l.expiry_date as expiry_date,
       COALESCE((
         SELECT SUM(pri.quantity_returned)
         FROM purchase_return_items pri
@@ -779,6 +781,7 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
     FROM purchase_items pi
     JOIN skus sk ON pi.sku_id = sk.id
     LEFT JOIN products pr ON pr.id = sk.product_id
+    LEFT JOIN lots l ON l.id = pi.lot_id
     WHERE pi.purchase_id = ?
   `).all(req.params.id);
 
@@ -1098,11 +1101,42 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       qtyBase = round3(qty * Number(uom.factor_to_base || 1));
     }
 
+    // A lot-tracked SKU must name the real lot received. The lot is created (or
+    // reused) inside the purchase transaction so stock never lands untraced.
+    const rawLotCode = item.lot_code ?? item.lot ?? null;
+    const lotCode = rawLotCode === null || rawLotCode === undefined ? '' : String(rawLotCode).trim();
+    const rawExpiry = item.expiry_date ?? null;
+    const expiryDate = rawExpiry === null || rawExpiry === undefined || String(rawExpiry).trim() === ''
+      ? null
+      : String(rawExpiry).trim();
+    if (Number(sku.track_lots) === 1) {
+      if (!lotCode) {
+        res.status(400).json({
+          error: `Un numéro de lot est obligatoire pour ${sku.name}.`,
+          code: 'LOT_REQUIRED'
+        });
+        return;
+      }
+      if (expiryDate && !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)) {
+        res.status(400).json({ error: 'expiry_date doit être YYYY-MM-DD.', code: 'INVALID_LOT_EXPIRY' });
+        return;
+      }
+    } else if (lotCode || expiryDate) {
+      res.status(400).json({
+        error: `Ce SKU ne suit pas les lots: ${sku.name}.`,
+        code: 'LOTS_NOT_TRACKED'
+      });
+      return;
+    }
+
     totalAmount = addMoney(totalAmount, lineTotal);
     processedItems.push({
       ...item,
       sku_id: item.sku_id || null,
       uom_id: uomId,
+      lot_code: lotCode || null,
+      expiry_date: expiryDate,
+
       quantity: qty,
       qty_base: qtyBase,
       unit_cost: unitCost,
@@ -1279,22 +1313,25 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     // 2. Insert items and update inventory immediately (single-step stock intake)
     const insertItem = db.prepare(`
       INSERT INTO purchase_items (
-        id, purchase_id, sku_id, uom_id,
+        id, purchase_id, sku_id, uom_id, lot_id,
         quantity, qty_entered, qty_base,
         unit_cost, total_cost, subtotal_ht, tva_amount, other_tax_amount,
         tax_total, non_recoverable_tax_total, line_total_ttc, tax_breakdown_json,
         tax_profile_id
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
       const itemId = crypto.randomUUID();
+      const lotId = resolvePurchaseLot(db, item.sku_id, item.lot_code, item.expiry_date);
+      item.lot_id = lotId;
       insertItem.run(
         itemId,
         purchaseId,
         item.sku_id,
         item.uom_id || null,
+        lotId,
         item.quantity,
         item.quantity,
         item.qty_base,
@@ -1323,6 +1360,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
           sourceType: 'PURCHASE',
           sourceId: purchaseId,
           sourceLineId: itemId,
+          lotId: item.lot_id || null,
           skuUomId: item.uom_id,
           qtyEntered: item.uom_id ? item.quantity : null,
           stockOrigin,

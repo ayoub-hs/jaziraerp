@@ -146,6 +146,8 @@ export interface SkuCatalogItem {
   stock_policy?: string | null;
   is_sellable: number;
   track_stock: number;
+  track_lots?: number;
+  track_serials?: number;
   tax_profile_id?: string | null;
   purchase_tax_profile_id?: string | null;
   container_type_id?: string | null;
