@@ -2107,6 +2107,26 @@ export function processRefund(saleId: string, req: Request, res: Response) {
           }
         }
       }
+      if (item.sale_item.serial_id && Number(item.quantity_refunded) >= 1) {
+        const serial: any = db.prepare('SELECT * FROM serials WHERE id = ?').get(item.sale_item.serial_id);
+        if (serial && serial.status === 'SOLD') {
+          db.prepare(`
+            UPDATE serials SET status = 'RETURNED', updated_at = ? WHERE id = ?
+          `).run(now, serial.id);
+          db.prepare(`
+            INSERT INTO serial_movements (id, serial_id, at, action, sale_id, refund_id, actor_id, metadata_json)
+            VALUES (?, ?, ?, 'RETURNED', ?, ?, ?, ?)
+          `).run(
+            crypto.randomUUID(),
+            serial.id,
+            now,
+            sale.id,
+            refundId,
+            req.auth?.cashier_id ?? null,
+            JSON.stringify({ refund_number: refundNumber })
+          );
+        }
+      }
     }
 
     // C. Payout handling: Wallet credit

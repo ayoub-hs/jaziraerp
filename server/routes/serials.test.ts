@@ -80,8 +80,49 @@ describe('serials API', () => {
     expect(badDate.status).toBe(400);
   });
 
-  it('records a STATUS_CHANGE movement and audits the update', async () => {
-    const created = await request(app)
+  it('sells one serial and returns it on refund', async () => {
+    const opened = await request(app).post('/api/register/open').send({
+      counter_name: 'Comptoir série',
+      opening_cash: 100
+    });
+    expect(opened.status).toBe(201);
+    const serial = await request(app)
+      .post('/api/inventory/serials')
+      .send({ sku_id: 'sku-serial', serial_number: 'SN-SALE' });
+    expect(serial.status).toBe(201);
+
+    const missing = await request(app).post('/api/sales').send({
+      items: [{ sku_id: 'sku-serial', quantity: 1, unit_price: 500 }],
+      cash_paid: 500,
+      cash_tendered: 500
+    });
+    expect(missing.status).toBe(400);
+    expect(missing.body.code).toBe('SERIAL_REQUIRED');
+
+    const sale = await request(app).post('/api/sales').send({
+      items: [{ sku_id: 'sku-serial', quantity: 1, unit_price: 500, serial_id: serial.body.id }],
+      cash_paid: 500,
+      cash_tendered: 500
+    });
+    expect(sale.status).toBe(201);
+    const sold: any = getDb().prepare('SELECT status, sold_sale_id FROM serials WHERE id = ?').get(serial.body.id);
+    expect(sold).toMatchObject({ status: 'SOLD', sold_sale_id: sale.body.id });
+    const item: any = getDb().prepare('SELECT serial_id FROM sale_items WHERE sale_id = ?').get(sale.body.id);
+    expect(item.serial_id).toBe(serial.body.id);
+
+    const refund = await request(app)
+      .post(`/api/sales/${sale.body.id}/refund`)
+      .send({ items: [{ sale_item_id: sale.body.items[0].id, quantity: 1 }] });
+    expect(refund.status).toBe(201);
+    const returned: any = getDb().prepare('SELECT status FROM serials WHERE id = ?').get(serial.body.id);
+    expect(returned.status).toBe('RETURNED');
+    const movements = getDb().prepare(
+      'SELECT action FROM serial_movements WHERE serial_id = ? ORDER BY at ASC'
+    ).all(serial.body.id) as any[];
+    expect(movements.map(row => row.action)).toEqual(['CREATED', 'SOLD', 'RETURNED']);
+  });
+
+  it('records a STATUS_CHANGE movement and audits the update', async () => {    const created = await request(app)
       .post('/api/inventory/serials')
       .send({ sku_id: 'sku-serial', serial_number: 'SN-4' });
     const updated = await request(app)

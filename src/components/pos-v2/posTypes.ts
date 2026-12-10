@@ -129,6 +129,8 @@ export interface SkuCartLine {
   /** Real lot selected for a track_lots SKU. */
   lot_id?: string | null;
   lot_code?: string | null;
+  serial_id?: string | null;
+  serial_number?: string | null;
   /** Preferred fiscal pool for a vente comptoir line; AUTO uses the counter policy. */
   stock_origin?: 'AUTO' | 'INVOICE' | 'NO_INVOICE';
 }

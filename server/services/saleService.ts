@@ -141,6 +141,7 @@ export interface CreateSaleItemInput {
   sku_id?: string | null;
   uom_id?: string | null;
   lot_id?: string | null;
+  serial_id?: string | null;
   is_quick_add?: boolean;
   quick_add_name?: string | null;
   name?: string;
@@ -920,6 +921,7 @@ export function createSale(
       id: crypto.randomUUID(),
       sku_id: item.sku_id || null,
       lot_id: item.lot_id || null,
+      serial_id: item.serial_id || null,
       uom_id: uom?.id || null,
       sku_code_snapshot: sku?.code || null,
       variant_label_snapshot: sku?.variant_label || null,
@@ -1368,11 +1370,52 @@ export function createSale(
     // A. Deduct stock through the append-only SKU ledger. The policy gate is
     // checked before the move: a BLOCK SKU can never be taken negative by an
     // online sale.
+    const serialsToSell: Array<{ id: string; serial_number: string }> = [];
     for (const item of processedItems) {
       if (!(item.base_stock_deducted > 0) || !item.sku_id) continue;
 
       const skuRow: any = db.prepare('SELECT * FROM skus WHERE id = ?').get(item.sku_id);
       if (!skuRow) continue;
+
+      if (Number(skuRow.track_serials) === 1) {
+        if (!item.serial_id) {
+          throw new SaleError(400, {
+            error: `Un numéro de série est obligatoire pour ${skuRow.name}.`,
+            code: 'SERIAL_REQUIRED',
+            sku_id: item.sku_id
+          });
+        }
+        if (Number(item.quantity) !== 1) {
+          throw new SaleError(400, {
+            error: 'Un article sérialisé se vend à l’unité : une ligne = un numéro de série.',
+            code: 'SERIAL_QUANTITY_ONE',
+            sku_id: item.sku_id
+          });
+        }
+        const serial: any = db.prepare('SELECT * FROM serials WHERE id = ? AND sku_id = ?')
+          .get(item.serial_id, item.sku_id);
+        if (!serial) {
+          throw new SaleError(400, {
+            error: 'Numéro de série introuvable pour ce SKU.',
+            code: 'SERIAL_NOT_FOUND',
+            sku_id: item.sku_id
+          });
+        }
+        if (serial.status !== 'IN_STOCK') {
+          throw new SaleError(409, {
+            error: `La série ${serial.serial_number} n’est pas disponible (${serial.status}).`,
+            code: 'SERIAL_NOT_AVAILABLE',
+            sku_id: item.sku_id
+          });
+        }
+        serialsToSell.push({ id: serial.id, serial_number: serial.serial_number });
+      } else if (item.serial_id) {
+        throw new SaleError(400, {
+          error: 'Ce SKU ne suit pas les numéros de série.',
+          code: 'SERIALS_NOT_TRACKED',
+          sku_id: item.sku_id
+        });
+      }
 
       if (item.item_type === 'BUNDLE' && item.bundle_mode === 'VIRTUAL') {
         const components: any[] = db.prepare(`
@@ -1619,6 +1662,25 @@ export function createSale(
       now
     );
 
+    const serialAt = new Date().toISOString();
+    for (const serial of serialsToSell) {
+      db.prepare(`
+        UPDATE serials SET status = 'SOLD', sold_sale_id = ?, sold_at = ?, updated_at = ?
+        WHERE id = ? AND status = 'IN_STOCK'
+      `).run(saleId, serialAt, serialAt, serial.id);
+      db.prepare(`
+        INSERT INTO serial_movements (id, serial_id, at, action, sale_id, actor_id, metadata_json)
+        VALUES (?, ?, ?, 'SOLD', ?, ?, ?)
+      `).run(
+        crypto.randomUUID(),
+        serial.id,
+        serialAt,
+        saleId,
+        options.actorCashierId ?? resolvedCashierId ?? null,
+        JSON.stringify({ receipt_number: receiptNumber, serial_number: serial.serial_number })
+      );
+    }
+
     // Every sale is a money/stock write: keep the hash-chained audit trail
     // even when no price override or negative stock applies. The catalog-v2
     // sale path already did this; the POS path must not be the exception.
@@ -1790,7 +1852,7 @@ export function createSale(
     // C. Insert sale items
     const insertSaleItem = db.prepare(`
       INSERT INTO sale_items (
-        id, sale_id, sku_id, lot_id, uom_id, is_quick_add, quick_add_name,
+        id, sale_id, sku_id, lot_id, serial_id, uom_id, is_quick_add, quick_add_name,
         product_name_snapshot, size_label_snapshot, pack_label_snapshot, barcode_snapshot,
         sku_code_snapshot, variant_label_snapshot,
         pack_multiplier, quantity, qty_entered, qty_base, quantity_refunded,
@@ -1798,7 +1860,7 @@ export function createSale(
         base_stock_deducted, unit_price, catalog_unit_price, overridden,
         discount_amount, line_total,
         tax_profile_id, discount_allocated, net_total, tax_total, fodec_amount, tva_amount, tax_breakdown_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const item of processedItems) {
@@ -1807,6 +1869,7 @@ export function createSale(
         saleId,
         item.sku_id,
         item.lot_id || null,
+        item.serial_id || null,
         item.uom_id,
         item.is_quick_add,
         item.quick_add_name,

@@ -43,6 +43,7 @@ import { CreateCustomerModal } from '../backoffice/CreateCustomerModal.js';
 import { ContainerTransactionModal } from '../backoffice/ContainerTransactionModal.js';
 import { PosCatalog, PosProductPicker } from './PosCatalog.js';
 import { PosLotPicker, type PosLot } from './PosLotPicker.js';
+import { PosSerialPicker, type PosSerial } from './PosSerialPicker.js';
 import { PosCartPanel } from './PosCartPanel.js';
 import { PosCartOptions } from './PosCartOptions.js';
 import type { PosCartPanelProps } from './PosCartPanel.js';
@@ -135,6 +136,13 @@ export const PosApp: React.FC = () => {
     uom: PosUom;
     source: 'catalog' | 'scan';
     quantity: number;
+  } | null>(null);
+  const [serialPrompt, setSerialPrompt] = useState<{
+    sku: PosSku;
+    uom: PosUom;
+    source: 'catalog' | 'scan';
+    quantity: number;
+    lot: { id: string; code: string } | null;
   } | null>(null);
   const [displayLimit, setDisplayLimit] = useState(100);
   const [category, setCategory] = useState('ALL');
@@ -661,12 +669,25 @@ export const PosApp: React.FC = () => {
     uom: PosUom,
     source: 'catalog' | 'scan' = 'catalog',
     quantity = 1,
-    lot: { id: string; code: string } | null = null
+    lot: { id: string; code: string } | null = null,
+    serial: { id: string; number: string } | null = null
   ) => {
     const addQuantity = Math.max(0, Number(quantity) || 0);
     if (addQuantity <= 0) return;
+    if (Number(sku.track_serials) === 1 && addQuantity !== 1) {
+      flashError(`Un article sérialisé se vend à l’unité : ${sku.name}.`);
+      return;
+    }
     if (Number(sku.track_lots) === 1 && !lot?.id) {
       setLotPrompt({ sku, uom, source, quantity: addQuantity });
+      return;
+    }
+    if (Number(sku.track_serials) === 1 && !serial?.id) {
+      setSerialPrompt({ sku, uom, source, quantity: addQuantity, lot });
+      return;
+    }
+    if (serial?.id && cart.some(line => line.serial_id === serial.id)) {
+      flashError(`La série ${serial.number} est déjà au panier.`);
       return;
     }
     const inCartBase = cart
@@ -692,7 +713,9 @@ export const PosApp: React.FC = () => {
       containersEnabled,
       quantity: addQuantity,
       lotId: lot?.id || null,
-      lotCode: lot?.code || null
+      lotCode: lot?.code || null,
+      serialId: serial?.id || null,
+      serialNumber: serial?.number || null
     }));
     if (source === 'scan') {
       setScanFlashSkuId(sku.id);
@@ -738,6 +761,21 @@ export const PosApp: React.FC = () => {
     setKeypadBuffer('');
     setNotice(`Ajouté : ${lotPrompt.quantity !== 1 ? `${lotPrompt.quantity} × ` : ''}${lotPrompt.sku.name} · lot ${lot.lot_code}`);
     setLotPrompt(null);
+  };
+
+  const confirmSerialPrompt = (serial: PosSerial) => {
+    if (!serialPrompt) return;
+    addSku(
+      serialPrompt.sku,
+      serialPrompt.uom,
+      serialPrompt.source,
+      serialPrompt.quantity,
+      serialPrompt.lot,
+      { id: serial.id, number: serial.serial_number }
+    );
+    setKeypadBuffer('');
+    setNotice(`Ajouté : ${serialPrompt.sku.name} · série ${serial.serial_number}`);
+    setSerialPrompt(null);
   };
 
   const handleBarcode = useCallback((code: string) => {
@@ -1650,6 +1688,11 @@ export const PosApp: React.FC = () => {
         sku={lotPrompt?.sku || null}
         onSelect={confirmLotPrompt}
         onCancel={() => setLotPrompt(null)}
+      />
+      <PosSerialPicker
+        sku={serialPrompt?.sku || null}
+        onSelect={confirmSerialPrompt}
+        onCancel={() => setSerialPrompt(null)}
       />
       <PosCashierModal isOpen={cashierOpen} onClose={() => setCashierOpen(false)} onSessionChanged={setCashier} />
       <PosSaleSuccessModal

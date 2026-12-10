@@ -557,6 +557,7 @@ CREATE TABLE IF NOT EXISTS sale_items (
     sale_id TEXT NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
     sku_id TEXT REFERENCES skus(id),
     lot_id TEXT REFERENCES lots(id) ON DELETE SET NULL,
+    serial_id TEXT REFERENCES serials(id) ON DELETE SET NULL,
     uom_id TEXT REFERENCES sku_uoms(id),
     is_quick_add INTEGER NOT NULL DEFAULT 0,
     quick_add_name TEXT,

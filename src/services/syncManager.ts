@@ -23,6 +23,7 @@ export interface OfflineSaleItemInput {
   tax_profile_id?: string | null;
   uom_id?: string | null;
   lot_id?: string | null;
+  serial_id?: string | null;
   qty_base?: number;
   pack_multiplier?: number | null;
   is_quick_add?: boolean;
