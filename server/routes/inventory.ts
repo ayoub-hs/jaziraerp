@@ -2,6 +2,16 @@ import { Router, Request, Response } from 'express';
 import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { getSkuStock, recordStockMove } from '../services/stockLedgerService.js';
+import { recordInventoryAdjustment } from '../services/inventoryAdjustmentService.js';
+import {
+  StocktakeError,
+  cancelStocktake,
+  createStocktake,
+  finalizeStocktake,
+  getStocktake,
+  listStocktakes,
+  saveStocktakeCounts
+} from '../services/stocktakeService.js';
 import { round3 } from '../utils/money.js';
 import { tunisDayRangeUTC, isFilterDay, businessDateISO } from '../utils/businessDate.js';
 import { requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
@@ -729,6 +739,112 @@ inventoryRouter.get('/adjustments', (req: Request, res: Response) => {
   res.json(rows);
 });
 
+// ==========================================
+// Stocktakes (location + lot cycle counts)
+// ==========================================
+
+function failStocktake(res: Response, err: any): void {
+  if (err instanceof StocktakeError) {
+    res.status(err.status).json({ error: err.message, code: err.code });
+    return;
+  }
+  if (err instanceof FiscalPeriodError) {
+    res.status(err.status).json({ error: err.message, code: err.code });
+    return;
+  }
+  res.status(400).json({ error: sanitizeErrorMessage(err, 'Inventaire impossible.') });
+}
+
+inventoryRouter.get('/stocktakes', (req: Request, res: Response) => {
+  try {
+    res.json(listStocktakes(getDb(), Number(req.query.limit) || 50));
+  } catch (err) {
+    failStocktake(res, err);
+  }
+});
+
+inventoryRouter.post('/stocktakes', (req: Request, res: Response) => {
+  try {
+    const stocktake = createStocktake(getDb(), {
+      locationId: String(req.body?.location_id || ''),
+      notes: req.body?.notes ?? null,
+      createdBy: req.auth?.cashier_name || req.auth?.role || null
+    });
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'STOCKTAKE_CREATED',
+      entity_type: 'STOCKTAKE',
+      entity_id: stocktake.id,
+      after: {
+        stocktake_number: stocktake.stocktake_number,
+        location_id: stocktake.location_id,
+        line_count: stocktake.lines.length
+      }
+    });
+    res.status(201).json(stocktake);
+  } catch (err) {
+    failStocktake(res, err);
+  }
+});
+
+inventoryRouter.get('/stocktakes/:id', (req: Request, res: Response) => {
+  try {
+    res.json(getStocktake(getDb(), req.params.id));
+  } catch (err) {
+    failStocktake(res, err);
+  }
+});
+
+inventoryRouter.put('/stocktakes/:id/counts', (req: Request, res: Response) => {
+  try {
+    const stocktake = saveStocktakeCounts(getDb(), req.params.id, req.body?.counts);
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'STOCKTAKE_COUNTS_SAVED',
+      entity_type: 'STOCKTAKE',
+      entity_id: stocktake.id,
+      metadata: { counted: Array.isArray(req.body?.counts) ? req.body.counts.length : 0 }
+    });
+    res.json(stocktake);
+  } catch (err) {
+    failStocktake(res, err);
+  }
+});
+
+inventoryRouter.post('/stocktakes/:id/finalize', (req: Request, res: Response) => {
+  try {
+    const result = finalizeStocktake(
+      getDb(),
+      req.params.id,
+      req.auth?.cashier_name || req.auth?.role || null
+    );
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'STOCKTAKE_FINALIZED',
+      entity_type: 'STOCKTAKE',
+      entity_id: result.stocktake.id,
+      after: {
+        stocktake_number: result.stocktake.stocktake_number,
+        posted_adjustments: result.posted
+      }
+    });
+    res.json(result);
+  } catch (err) {
+    failStocktake(res, err);
+  }
+});
+
+inventoryRouter.post('/stocktakes/:id/cancel', (req: Request, res: Response) => {
+  try {
+    const stocktake = cancelStocktake(getDb(), req.params.id);
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'STOCKTAKE_CANCELLED',
+      entity_type: 'STOCKTAKE',
+      entity_id: stocktake.id
+    });
+    res.json(stocktake);
+  } catch (err) {
+    failStocktake(res, err);
+  }
+});
+
 // POST /api/inventory/adjust & /api/inventory/adjustment - record manual stock adjustment (shrinkage, damage, miscount)
 const SHRINKAGE_REASON_CODES = [
   'DAMAGED',
@@ -795,40 +911,27 @@ const handleAdjust = (req: Request, res: Response) => {
     }
     throw err;
   }
-  const adjustmentId = crypto.randomUUID();
-  const now = new Date().toISOString();
+  let adjustmentId = '';
   let updatedStock = 0;
 
   const adjustTx = db.transaction(() => {
-    {
-      const sku: any = db.prepare('SELECT id FROM skus WHERE id = ?').get(itemId);
-      if (!sku) {
-        throw new Error(`Product SKU not found: ${itemId}`);
-      }
-
-      recordStockMove(db, {
-        skuId: itemId,
-        qtyBase: delta,
-        moveType: 'ADJUSTMENT',
-        sourceType: 'INVENTORY_ADJUSTMENT',
-        sourceId: adjustmentId,
-        stockOrigin,
-        idempotencyKey: `adjustment:${adjustmentId}`
-      });
-
-      db.prepare(`
-        INSERT INTO inventory_adjustments (id, date, sku_id, quantity_delta, stock_origin, reason, reason_code, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(adjustmentId, validDate, itemId, delta, stockOrigin, reason.trim(), reasonCode, now);
-
-      updatedStock = getSkuStock(db, itemId);
-    }
+    const result = recordInventoryAdjustment(db, {
+      skuId: itemId,
+      delta,
+      stockOrigin,
+      lotId: req.body?.lot_id ? String(req.body.lot_id) : null,
+      reason: reason.trim(),
+      reasonCode,
+      date: validDate
+    });
+    adjustmentId = result.id;
+    updatedStock = result.newStock;
   });
 
   try {
     adjustTx();
   } catch (err: any) {
-    res.status(404).json({ error: err.message });
+    res.status(err.status || 404).json({ error: err.message });
     return;
   }
 

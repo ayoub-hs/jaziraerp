@@ -812,6 +812,42 @@ CREATE TABLE IF NOT EXISTS gift_receipts (
 
 CREATE INDEX IF NOT EXISTS idx_gift_receipts_sale ON gift_receipts(sale_id, status);
 
+-- Location/lot-aware stocktake. A draft snapshots expected quantities; the
+-- finalize step posts one INVENTORY_ADJUSTMENT per origin leg (libre first for
+-- losses, found stock to libre), so stock and the journal stay append-only.
+CREATE TABLE IF NOT EXISTS stocktakes (
+    id TEXT PRIMARY KEY,
+    stocktake_number TEXT NOT NULL UNIQUE,
+    location_id TEXT NOT NULL REFERENCES stock_locations(id),
+    status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'FINALIZED', 'CANCELLED')),
+    notes TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL,
+    finalized_at TEXT,
+    finalized_by TEXT,
+    cancelled_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_stocktakes_status ON stocktakes(status, created_at);
+
+CREATE TABLE IF NOT EXISTS stocktake_lines (
+    id TEXT PRIMARY KEY,
+    stocktake_id TEXT NOT NULL REFERENCES stocktakes(id) ON DELETE CASCADE,
+    sku_id TEXT NOT NULL REFERENCES skus(id),
+    lot_id TEXT REFERENCES lots(id) ON DELETE SET NULL,
+    expected_qty REAL NOT NULL,
+    invoice_qty REAL NOT NULL DEFAULT 0,
+    libre_qty REAL NOT NULL DEFAULT 0,
+    cost REAL NOT NULL DEFAULT 0,
+    counted_qty REAL,
+    variance_qty REAL,
+    posted_variance_qty REAL,
+    adjustment_ids TEXT,
+    UNIQUE (stocktake_id, sku_id, lot_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_stocktake_lines ON stocktake_lines(stocktake_id);
+
 -- 12. Accounting & Cashflow Ledger
 CREATE TABLE IF NOT EXISTS general_expenses (
     id TEXT PRIMARY KEY,

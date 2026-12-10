@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Boxes, Copy, Hash, Layers, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, ShieldCheck, Upload, Warehouse } from 'lucide-react';
+import { AlertTriangle, Boxes, ClipboardList, Copy, Hash, Layers, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, ShieldCheck, Upload, Warehouse } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import { OpeningStockModal } from '../OpeningStockModal.js';
 import { CsvImportModal } from '../CsvImportModal.js';
@@ -8,6 +8,7 @@ import { SerialRegistryModal } from '../SerialRegistryModal.js';
 import { StockLocationsPanel } from '../StockLocationsPanel.js';
 import { BundleComponentsModal, type BundleTarget } from '../BundleComponentsModal.js';
 import { BulkSkuModal } from '../BulkSkuModal.js';
+import { StocktakePanel } from '../StocktakePanel.js';
 import { WarrantyLookupModal } from '../WarrantyLookupModal.js';
 import { safeImageUrl } from '../../../utils/images.js';
 import { useDialogA11y } from '../../../hooks/useDialogA11y.js';
@@ -94,6 +95,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const [warrantyOpen, setWarrantyOpen] = useState(false);
   const [selectedSkuIds, setSelectedSkuIds] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [stocktakeOpen, setStocktakeOpen] = useState(false);
   useDialogA11y<HTMLDivElement>(isOpen, () => setIsOpen(false), '[data-dialog="catalog-create"]');
   const [form, setForm] = useState({
     name: '',
@@ -296,6 +298,16 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             Actualiser
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setStocktakeOpen(true)}
+              className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 text-on-surface text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <ClipboardList className="w-4 h-4" />
+              Inventaire
+            </button>
+          )}
           {isAdmin && (
             <button
               type="button"
@@ -630,6 +642,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
         </div>
       )}
 
+      <StocktakePanel isOpen={stocktakeOpen} onClose={() => setStocktakeOpen(false)} />
       <BulkSkuModal
         skuIds={bulkOpen ? Array.from(selectedSkuIds) : []}
         onClose={() => setBulkOpen(false)}
