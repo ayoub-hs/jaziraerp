@@ -31,6 +31,7 @@ export function projectPublicSku(sku: Row): Row {
     stock_policy: sku.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE',
     track_stock: Number(sku.track_stock) === 0 ? 0 : 1,
     track_lots: Number(sku.track_lots) === 1 ? 1 : 0,
+    track_serials: Number(sku.track_serials) === 1 ? 1 : 0,
     is_sellable: Number(sku.is_sellable) === 0 ? 0 : 1,
     tax_profile_id: sku.tax_profile_id ?? null,
     container_type_id: sku.container_type_id ?? null,
@@ -165,7 +166,7 @@ function loadScopedRows(db: any, filter: string, params: any[], productIdsJson?:
   const skus = db.prepare(`
     SELECT s.id, s.product_id, s.code, s.name, s.variant_label, s.base_uom,
            s.retail_price, s.wholesale_price, s.min_stock, s.stock_policy,
-           s.track_stock, s.track_lots, s.is_sellable, s.tax_profile_id, s.container_type_id, s.active
+           s.track_stock, s.track_lots, s.track_serials, s.is_sellable, s.tax_profile_id, s.container_type_id, s.active
     FROM skus s
     JOIN products pm ON pm.id = s.product_id
     WHERE ${filter}

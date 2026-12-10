@@ -281,6 +281,136 @@ inventoryRouter.put('/lots/:id', (req: Request, res: Response) => {
   res.json(db.prepare('SELECT * FROM lots WHERE id = ?').get(existing.id));
 });
 
+const SERIAL_STATUSES = ['IN_STOCK', 'RESERVED', 'SOLD', 'RETURNED', 'IN_REPAIR', 'SCRAPPED'] as const;
+
+inventoryRouter.get('/serials', (req: Request, res: Response) => {
+  const db = getDb();
+  const skuId = String(req.query.sku_id || '').trim();
+  const status = String(req.query.status || '').trim().toUpperCase();
+  const clauses: string[] = [];
+  const params: any[] = [];
+  if (skuId) {
+    clauses.push('s.sku_id = ?');
+    params.push(skuId);
+  }
+  if (status) {
+    clauses.push('s.status = ?');
+    params.push(status);
+  }
+  const rows = db.prepare(`
+    SELECT s.*, sk.name AS sku_name, sk.code AS sku_code
+    FROM serials s
+    JOIN skus sk ON sk.id = s.sku_id
+    ${clauses.length ? `WHERE ${clauses.join(' AND ')}` : ''}
+    ORDER BY s.created_at DESC
+    LIMIT 500
+  `).all(...params);
+  res.json(rows);
+});
+
+inventoryRouter.post('/serials', (req: Request, res: Response) => {
+  const db = getDb();
+  const skuId = String(req.body?.sku_id || '').trim();
+  const serialNumber = String(req.body?.serial_number || '').trim();
+  const status = String(req.body?.status || 'IN_STOCK').trim().toUpperCase();
+  const warrantyUntil = req.body?.warranty_until ? String(req.body.warranty_until).trim() : null;
+  const notes = req.body?.notes ? String(req.body.notes).trim() : null;
+  if (!skuId || !serialNumber) {
+    res.status(400).json({ error: 'sku_id et serial_number sont obligatoires.' });
+    return;
+  }
+  if (!SERIAL_STATUSES.includes(status as any)) {
+    res.status(400).json({ error: `Statut de série invalide: ${status}.`, code: 'INVALID_SERIAL_STATUS' });
+    return;
+  }
+  if (warrantyUntil && !/^\d{4}-\d{2}-\d{2}$/.test(warrantyUntil)) {
+    res.status(400).json({ error: 'warranty_until doit être YYYY-MM-DD.' });
+    return;
+  }
+  const sku: any = db.prepare('SELECT id, track_serials FROM skus WHERE id = ?').get(skuId);
+  if (!sku) {
+    res.status(404).json({ error: 'SKU introuvable.' });
+    return;
+  }
+  if (Number(sku.track_serials) !== 1) {
+    res.status(422).json({ error: 'Ce SKU ne suit pas les numéros de série.', code: 'SERIALS_NOT_TRACKED' });
+    return;
+  }
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  try {
+    db.prepare(`
+      INSERT INTO serials (id, sku_id, serial_number, status, warranty_until, notes, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, skuId, serialNumber, status, warrantyUntil, notes, now, now);
+  } catch (err: any) {
+    if (String(err?.message || '').includes('UNIQUE constraint failed')) {
+      res.status(409).json({ error: `La série ${serialNumber} existe déjà pour ce SKU.`, code: 'SERIAL_EXISTS' });
+      return;
+    }
+    throw err;
+  }
+  db.prepare(`
+    INSERT INTO serial_movements (id, serial_id, at, action, actor_id, metadata_json)
+    VALUES (?, ?, ?, 'CREATED', ?, ?)
+  `).run(crypto.randomUUID(), id, now, req.auth?.cashier_id || null, JSON.stringify({ status }));
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'SERIAL_CREATED',
+    entity_type: 'SERIAL',
+    entity_id: id,
+    after: { sku_id: skuId, serial_number: serialNumber, status, warranty_until: warrantyUntil }
+  });
+  res.status(201).json(db.prepare('SELECT * FROM serials WHERE id = ?').get(id));
+});
+
+inventoryRouter.put('/serials/:id', (req: Request, res: Response) => {
+  const db = getDb();
+  const existing: any = db.prepare('SELECT * FROM serials WHERE id = ?').get(req.params.id);
+  if (!existing) {
+    res.status(404).json({ error: 'Numéro de série introuvable.' });
+    return;
+  }
+  const status = req.body?.status === undefined
+    ? existing.status
+    : String(req.body.status).trim().toUpperCase();
+  const warrantyUntil = req.body?.warranty_until === undefined
+    ? existing.warranty_until
+    : (req.body.warranty_until ? String(req.body.warranty_until).trim() : null);
+  const notes = req.body?.notes === undefined ? existing.notes : (req.body.notes ? String(req.body.notes).trim() : null);
+  if (!SERIAL_STATUSES.includes(status as any)) {
+    res.status(400).json({ error: `Statut de série invalide: ${status}.`, code: 'INVALID_SERIAL_STATUS' });
+    return;
+  }
+  if (warrantyUntil && !/^\d{4}-\d{2}-\d{2}$/.test(warrantyUntil)) {
+    res.status(400).json({ error: 'warranty_until doit être YYYY-MM-DD.' });
+    return;
+  }
+  const now = new Date().toISOString();
+  db.prepare(`
+    UPDATE serials SET status = ?, warranty_until = ?, notes = ?, updated_at = ? WHERE id = ?
+  `).run(status, warrantyUntil, notes, now, existing.id);
+  if (status !== existing.status) {
+    db.prepare(`
+      INSERT INTO serial_movements (id, serial_id, at, action, actor_id, metadata_json)
+      VALUES (?, ?, ?, 'STATUS_CHANGE', ?, ?)
+    `).run(
+      crypto.randomUUID(),
+      existing.id,
+      now,
+      req.auth?.cashier_id || null,
+      JSON.stringify({ before: existing.status, after: status })
+    );
+  }
+  writeAudit(db, actorFromContext(req.auth), {
+    action: 'SERIAL_UPDATED',
+    entity_type: 'SERIAL',
+    entity_id: existing.id,
+    before: { status: existing.status, warranty_until: existing.warranty_until, notes: existing.notes },
+    after: { status, warranty_until: warrantyUntil, notes }
+  });
+  res.json(db.prepare('SELECT * FROM serials WHERE id = ?').get(existing.id));
+});
+
 /**
  * Atomic location transfer. The source leg is costed from its origin pool and
  * the destination leg reuses that exact unit cost, so a transfer never changes

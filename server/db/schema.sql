@@ -1213,6 +1213,7 @@ CREATE TABLE IF NOT EXISTS skus (
     is_sellable INTEGER NOT NULL DEFAULT 1 CHECK (is_sellable IN (0, 1)),
     stock_policy TEXT NOT NULL DEFAULT 'ALLOW_NEGATIVE' CHECK (stock_policy IN ('ALLOW_NEGATIVE', 'BLOCK')),
     track_lots INTEGER NOT NULL DEFAULT 0 CHECK (track_lots IN (0, 1)),
+    track_serials INTEGER NOT NULL DEFAULT 0 CHECK (track_serials IN (0, 1)),
     min_stock REAL NOT NULL DEFAULT 0 CHECK (min_stock >= 0),
     retail_price REAL NOT NULL DEFAULT 0 CHECK (retail_price >= 0),
     wholesale_price REAL NOT NULL DEFAULT 0 CHECK (wholesale_price >= 0),
@@ -1363,6 +1364,38 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_lots_one_default
     ON lots(sku_id) WHERE is_default_lot = 1;
 
 CREATE INDEX IF NOT EXISTS idx_lots_sku_expiry ON lots(sku_id, expiry_date);
+
+-- Per-unit serial/IMEI identity. The SKU stock ledger still counts quantities;
+-- a serial is the identity of one unit and has its own append-only movements.
+CREATE TABLE IF NOT EXISTS serials (
+    id TEXT PRIMARY KEY,
+    sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE CASCADE,
+    serial_number TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'IN_STOCK' CHECK (status IN ('IN_STOCK', 'RESERVED', 'SOLD', 'RETURNED', 'IN_REPAIR', 'SCRAPPED')),
+    warranty_until TEXT,
+    sold_sale_id TEXT REFERENCES sales(id) ON DELETE SET NULL,
+    sold_at TEXT,
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (sku_id, serial_number)
+);
+
+CREATE INDEX IF NOT EXISTS idx_serials_sku_status ON serials(sku_id, status);
+CREATE INDEX IF NOT EXISTS idx_serials_sale ON serials(sold_sale_id);
+
+CREATE TABLE IF NOT EXISTS serial_movements (
+    id TEXT PRIMARY KEY,
+    serial_id TEXT NOT NULL REFERENCES serials(id) ON DELETE CASCADE,
+    at TEXT NOT NULL,
+    action TEXT NOT NULL,
+    sale_id TEXT,
+    refund_id TEXT,
+    actor_id TEXT,
+    metadata_json TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_serial_movements_serial ON serial_movements(serial_id, at);
 
 CREATE TABLE IF NOT EXISTS stock_moves (
     id TEXT PRIMARY KEY,
