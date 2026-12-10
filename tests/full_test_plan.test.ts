@@ -565,10 +565,20 @@ describe('Full Acceptance Test Plan — Al Jazira SHSP ERP (v2)', () => {
 
     it('cash drawer kick command builder generates exact ESC/POS pulse and the route responds', async () => {
       expect(Array.from(buildDrawerKickCommand(0))).toEqual([0x1b, 0x70, 0x00, 0x19, 0xfa]);
-      const kickRes = await request(app).post('/api/hardware/drawer/kick').send({ port: '/dev/ttyUSB99' });
-      expect(kickRes.status).toBe(500);
-      expect(kickRes.body.success).toBe(false);
-      expect(kickRes.body.error).toContain('not found');
+      const previous = process.env.HARDWARE_DISABLED;
+      delete process.env.HARDWARE_DISABLED;
+      try {
+        const kickRes = await request(app).post('/api/hardware/drawer/kick').send({ port: '/dev/ttyUSB99' });
+        expect(kickRes.status).toBe(500);
+        expect(kickRes.body.success).toBe(false);
+        expect(kickRes.body.error).toContain('not found');
+      } finally {
+        if (previous === undefined) delete process.env.HARDWARE_DISABLED;
+        else process.env.HARDWARE_DISABLED = previous;
+      }
+      const disabled = await request(app).post('/api/hardware/drawer/kick').send({});
+      expect(disabled.status).toBe(200);
+      expect(disabled.body).toMatchObject({ success: false, disabled: true });
     });
 
     it('generates Code-128 scannable barcodes in SVG format for shelf labels', () => {
