@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-09 |
 | Branch | `inventory-v2` |
-| Code HEAD | `c361222` (Phase 2 serial/IMEI registry); docs follow |
+| Code HEAD | `3010ddd` (purchase serial/IMEI receipt + SKU tracking editor); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -14,25 +14,32 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (unit/API at `c361222`; full E2E at `370b025` + spec 16 recheck)
+## Verification (unit/API + E2E at `3010ddd`; 2026-12-10)
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **1,740 passed / 1,740; 276 files** — exit 0 |
-| `npm run build` | exit 0; TypeScript + Vite; 67 SW URLs precached |
-| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (109.2 s) |
-| `npm run ops:restore-drill` | **pass** at Phase 0; no schema change in Phase 1 |
-| `npm run test:e2e` | **78 passed / 78** across 23 specs (desktop, tablet, 384/790 mobile); manager exception panel is axe-clean |
-| `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
+| `npx vitest run` | **1,755 passed / 1,756; 279 files** — 1 five-second timeout under load (`posCatalogue.perf`), passes isolated; exit 1 |
+| `npm run build` | exit 0; TypeScript + Vite; 68 SW URLs precached |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (105.8 s) |
+| `npm run ops:preflight` | **13 controls · 0 failures** on 2026-12-10: live snapshot `preflight-2026-12-10_08-40-40.sqlite`, throwaway migration, 81 tables, no row loss |
+| `npm run ops:restore-drill` | **pass** (backup → mutate → restore, marker/SKU/supplier restored, integrity ok) |
+| `npm run test:e2e` | **78 passed / 78** across 23 specs (desktop, tablet, 384/790 mobile) |
+| `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. Pre-Phase 2 additions. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
+
+> **Known flake under load:** single 5-second tests time out in the full suite
+> on this host (`backup`, `sales.characterization`, `saleComptoirSplit`,
+> `suppliers`, `posCatalogue.perf` across runs); each passes isolated. No test
+> is skipped or weakened, and no threshold was raised.
 
 > **2026-12-09 Phase 0:** the five handover failures were re-run and triaged.
 > Two real fixture bugs were fixed (seed product count 53→54; SecurityTab
 > session expiry date). `readiness` and the opening-wallet customer case passed
-> in the clean full run. No test is skipped or weakened. See
+> in the clean full run. See
 > [`testing/baseline-2026-12-09.md`](testing/baseline-2026-12-09.md).
 
-The full test run used throwaway `/tmp` databases; the live `data/erp.sqlite`
-was not opened during verification.
+Unit/API and E2E runs used throwaway `/tmp` databases. `ops:preflight` took a
+read-only snapshot of `data/erp.sqlite` and migrated a throwaway copy; no live
+row was written and the service was not restarted.
 
 ## Phase 0 — shipped 2026-12-09
 
@@ -70,7 +77,7 @@ promotions, loyalty, mobile field or pack work. See the
 | Ticket | Landed | Not yet |
 |---|---|---|
 | Stock locations | `VAN`, `POP_UP`, `MARKET` types behind a tested rebuild; `loc-main` preserved; ADMIN `GET/POST/PUT/DELETE /api/inventory/locations`; atomic `POST /api/inventory/transfers` preserving origin/value; referenced locations soft-deactivate; cycles/default location protected | Location picker/transfer UI, per-location selling, reservations/ATP, per-location cost policy |
-| Variants / serials / lots / kits / price lists / promotions / returns | Variant matrix, lot/FEFO sales, serial/IMEI registry (`serials` + movements, `track_serials`) | Serial capture at sale/return/warranty/RMA, per-variant image/bulk edit, lot purchase UI, expiry/recall report, kits, price lists, promotions, returns |
+| Variants / serials / lots / kits / price lists / promotions / returns | Variant matrix, lot/FEFO sales + purchase lot entry/return, serial/IMEI registry with purchase receipt + sale/refund capture, SKU tracking editor | Warranty/activation/RMA/trade-in/recall, serialized supplier return (blocked) + registry list UI, per-variant image/bulk edit, expiry/recall report, lot-level stocktake, kits, price lists, promotions, returns |
 | Regression | Full suite covers locations, transfers, variants, lots, lot-aware sale/refund and serial registry; 1,740 unit/API, 78 E2E, 20×300 invariants | No Phase 2 E2E; 5k/20k performance not rerun; previous isolated timeout/axe flakes recorded |
 
 ## Gates

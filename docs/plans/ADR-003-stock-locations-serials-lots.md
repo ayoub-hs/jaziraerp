@@ -1,6 +1,6 @@
 # ADR-003 — Stock locations, serials, lots and reservations
 
-**Status:** Partially implemented (2026-12-09: location types/API, transfers, lots API + FEFO sale capture, serial/IMEI registry); reservations pending  
+**Status:** Partially implemented (2026-12-09: location types/API, transfers, lots API + FEFO sale capture + purchase lot entry, serial registry + purchase receipt + sale/refund capture, SKU tracking editor); reservations pending  
 **Date:** 2026-12-09  
 **Decision owners:** Inventory (E3), Platform (E14)  
 **Related:** [`capability-matrix-2026-12-09.md`](capability-matrix-2026-12-09.md), [`duplicate-audit-2026-12-09.md`](duplicate-audit-2026-12-09.md)
@@ -8,10 +8,11 @@
 ## Context
 
 `stock_locations`, `lots`, `stock_moves`, `stock_levels` and
-`stock_origin_levels` already exist. Only `loc-main` is used, every stock-move
-caller omits `lotId`, and no endpoint creates a lot or location. Serials and
-reservations do not exist. The handover program needs vans, pop-ups, markets,
-FEFO, IMEI/warranty and BOPIS/ATP without creating parallel stock tables.
+`stock_origin_levels` already exist. At the handover baseline only `loc-main`
+was used, stock-move callers omitted `lotId`, and no endpoint created a lot or
+location; serials and reservations did not exist. The handover program needs
+vans, pop-ups, markets, FEFO, IMEI/warranty and BOPIS/ATP without creating
+parallel stock tables.
 
 The hard invariant remains:
 
