@@ -165,8 +165,49 @@ inventoryRouter.delete('/locations/:id', (req: Request, res: Response) => {
   res.json({ deleted: true, id: existing.id });
 });
 
-const LOT_STATUSES = ['AVAILABLE', 'QUARANTINE', 'EXPIRED', 'CONSUMED'] as const;
+// Per-location, per-lot stock for the transfer picker. Pool quantities come
+// from stock_origin_levels so a transfer can never cross INVOICE/NO_INVOICE.
+inventoryRouter.get('/stock-by-location', (req: Request, res: Response) => {
+  const db = getDb();
+  const skuId = String(req.query.sku_id || '').trim();
+  if (!skuId) {
+    res.status(400).json({ error: 'sku_id est obligatoire.' });
+    return;
+  }
+  const sku: any = db.prepare('SELECT id FROM skus WHERE id = ?').get(skuId);
+  if (!sku) {
+    res.status(404).json({ error: 'SKU introuvable.' });
+    return;
+  }
+  const rows = db.prepare(`
+    SELECT
+      sl.location_id,
+      l.name AS location_name,
+      l.type AS location_type,
+      sl.lot_id,
+      lo.lot_code,
+      COALESCE(lo.is_default_lot, 0) AS is_default_lot,
+      lo.expiry_date,
+      ROUND(sl.qty, 3) AS qty,
+      ROUND(sl.value, 3) AS value,
+      ROUND(COALESCE(i.qty, 0), 3) AS invoice_qty,
+      ROUND(COALESCE(n.qty, 0), 3) AS libre_qty
+    FROM stock_levels sl
+    JOIN stock_locations l ON l.id = sl.location_id
+    LEFT JOIN lots lo ON lo.id = sl.lot_id
+    LEFT JOIN stock_origin_levels i
+      ON i.sku_id = sl.sku_id AND i.location_id = sl.location_id
+      AND i.lot_id = sl.lot_id AND i.origin = 'INVOICE'
+    LEFT JOIN stock_origin_levels n
+      ON n.sku_id = sl.sku_id AND n.location_id = sl.location_id
+      AND n.lot_id = sl.lot_id AND n.origin = 'NO_INVOICE'
+    WHERE sl.sku_id = ? AND sl.qty != 0
+    ORDER BY l.name ASC, lo.lot_code ASC
+  `).all(skuId);
+  res.json(rows);
+});
 
+const LOT_STATUSES = ['AVAILABLE', 'QUARANTINE', 'EXPIRED', 'CONSUMED'] as const;
 /**
  * Lots are the real expiry inventory behind `skus.track_lots`. The default lot
  * for untracked SKUs is never exposed or edited.

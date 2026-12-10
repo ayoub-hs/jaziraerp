@@ -180,6 +180,55 @@ describe('stock locations API', () => {
     expect(same.body.code).toBe('SAME_LOCATION');
   });
 
+  it('reports stock per location and origin for the transfer picker', async () => {
+    seedSku(getDb(), {
+      skuId: 'sku-by-loc',
+      productName: 'Article par emplacement',
+      retailPrice: 3,
+      stockQty: 10,
+      stockCost: 2
+    });
+    recordStockMove(getDb(), {
+      skuId: 'sku-by-loc',
+      qtyBase: 3,
+      unitCost: 1,
+      moveType: 'OPENING',
+      stockOrigin: 'NO_INVOICE',
+      idempotencyKey: 'by-loc:libre'
+    });
+    const van = await request(app)
+      .post('/api/inventory/locations')
+      .send({ name: 'Camion stock', type: 'VAN' });
+    expect(van.status).toBe(201);
+    const moved = await request(app)
+      .post('/api/inventory/transfers')
+      .send({
+        sku_id: 'sku-by-loc',
+        from_location_id: 'loc-main',
+        to_location_id: van.body.id,
+        qty_base: 4,
+        stock_origin: 'INVOICE'
+      });
+    expect(moved.status).toBe(201);
+
+    const res = await request(app).get('/api/inventory/stock-by-location?sku_id=sku-by-loc');
+    expect(res.status).toBe(200);
+    const main = res.body.find((row: any) => row.location_id === 'loc-main');
+    expect(main).toMatchObject({
+      location_name: 'Magasin',
+      invoice_qty: 6,
+      libre_qty: 3,
+      qty: 9
+    });
+    const truck = res.body.find((row: any) => row.location_id === van.body.id);
+    expect(truck).toMatchObject({ location_type: 'VAN', invoice_qty: 4, libre_qty: 0, qty: 4 });
+
+    const missing = await request(app).get('/api/inventory/stock-by-location');
+    expect(missing.status).toBe(400);
+    const unknown = await request(app).get('/api/inventory/stock-by-location?sku_id=nope');
+    expect(unknown.status).toBe(404);
+  });
+
   it('keeps loc-main and admin writes protected', async () => {    const protectedRes = await request(app).delete('/api/inventory/locations/loc-main');
     expect(protectedRes.status).toBe(409);
     expect(protectedRes.body.code).toBe('LOCATION_DEFAULT');

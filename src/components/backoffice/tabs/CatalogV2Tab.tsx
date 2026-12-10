@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Boxes, Copy, Hash, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, Upload } from 'lucide-react';
+import { AlertTriangle, Boxes, Copy, Hash, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, Upload, Warehouse } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import { OpeningStockModal } from '../OpeningStockModal.js';
 import { CsvImportModal } from '../CsvImportModal.js';
 import { SkuEditModal } from '../SkuEditModal.js';
 import { SerialRegistryModal } from '../SerialRegistryModal.js';
+import { StockLocationsPanel } from '../StockLocationsPanel.js';
 import { useDialogA11y } from '../../../hooks/useDialogA11y.js';
 
 interface Sku {
@@ -82,6 +83,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const [isOpen, setIsOpen] = useState(false);
   const [editSku, setEditSku] = useState<Sku | null>(null);
   const [serialsSku, setSerialsSku] = useState<Sku | null>(null);
+  const [locationsOpen, setLocationsOpen] = useState(false);
   useDialogA11y<HTMLDivElement>(isOpen, () => setIsOpen(false), '[data-dialog="catalog-create"]');
   const [form, setForm] = useState({
     name: '',
@@ -263,6 +265,16 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             Actualiser
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setLocationsOpen(true)}
+              className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 text-on-surface text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Warehouse className="w-4 h-4" />
+              Emplacements
+            </button>
+          )}
           {isAdmin && (
             <button
               type="button"
@@ -499,6 +511,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
         </div>
       )}
 
+      <StockLocationsPanel isOpen={locationsOpen} onClose={() => setLocationsOpen(false)} />
       <SerialRegistryModal
         sku={serialsSku}
         canEdit={isAdmin}
