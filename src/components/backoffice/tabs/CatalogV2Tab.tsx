@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Boxes, Copy, Package, PauseCircle, Plus, RefreshCw, Search, Upload } from 'lucide-react';
+import { AlertTriangle, Boxes, Copy, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, Upload } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import { OpeningStockModal } from '../OpeningStockModal.js';
 import { CsvImportModal } from '../CsvImportModal.js';
+import { SkuEditModal } from '../SkuEditModal.js';
 import { useDialogA11y } from '../../../hooks/useDialogA11y.js';
 
 interface Sku {
@@ -12,6 +13,11 @@ interface Sku {
   variant_label?: string | null;
   base_uom: string;
   track_stock: number;
+  track_lots?: number;
+  track_serials?: number;
+  min_stock?: number;
+  stock_policy?: string | null;
+  is_sellable?: number;
   stock_quantity?: number;
   stock_invoice_quantity?: number;
   stock_libre_quantity?: number;
@@ -73,6 +79,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const [hasMore, setHasMore] = useState(false);
   const pageSize = 50;
   const [isOpen, setIsOpen] = useState(false);
+  const [editSku, setEditSku] = useState<Sku | null>(null);
   useDialogA11y<HTMLDivElement>(isOpen, () => setIsOpen(false), '[data-dialog="catalog-create"]');
   const [form, setForm] = useState({
     name: '',
@@ -326,6 +333,15 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
                   </td>
                   {isAdmin && (
                     <td className="p-3 text-right whitespace-nowrap space-x-1">
+                      <button
+                        type="button"
+                        onClick={() => setEditSku(sku)}
+                        className="p-1.5 rounded-lg bg-surface-container-high text-on-surface-variant hover:text-on-surface"
+                        title="Modifier le SKU"
+                        aria-label={`Modifier ${sku.code}`}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </button>
                       {index === 0 && (
                         <button
                           type="button"
@@ -470,6 +486,14 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
         </div>
       )}
 
+      <SkuEditModal
+        sku={editSku}
+        onClose={() => setEditSku(null)}
+        onSaved={() => {
+          setEditSku(null);
+          void fetchProducts(0, false, search);
+        }}
+      />
       <OpeningStockModal
         isOpen={openingOpen}
         onClose={() => setOpeningOpen(false)}

@@ -780,12 +780,27 @@ export function updateSku(db: any, id: string, input: any = {}): Row {
   }
   const code = input.code !== undefined && input.code !== null ? text(input.code) : String(sku.code);
   if (!code) throw new CatalogV2Error(400, 'Le code SKU est obligatoire.');
+  const trackStock = input.track_stock !== undefined
+    ? (input.track_stock === false || input.track_stock === 0 ? 0 : 1)
+    : Number(sku.track_stock);
+  // A non-stock SKU cannot require a lot or a serial; the flags fall with it.
+  const trackLots = trackStock === 1
+    ? (input.track_lots !== undefined
+      ? (input.track_lots === true || input.track_lots === 1 ? 1 : 0)
+      : (Number(sku.track_lots) === 1 ? 1 : 0))
+    : 0;
+  const trackSerials = trackStock === 1
+    ? (input.track_serials !== undefined
+      ? (input.track_serials === true || input.track_serials === 1 ? 1 : 0)
+      : (Number(sku.track_serials) === 1 ? 1 : 0))
+    : 0;
   try {
     db.prepare(`
       UPDATE skus SET
         code = ?, name = ?, variant_label = ?, base_uom = ?, quantity_precision = ?,
         tax_profile_id = ?, purchase_tax_profile_id = ?, container_type_id = ?,
         track_stock = ?, is_sellable = ?, stock_policy = ?, track_lots = ?,
+        track_serials = ?,
         min_stock = ?, retail_price = ?, wholesale_price = ?, cost_reference = ?,
         image_url = ?, active = ?, updated_at = ?
       WHERE id = ?
@@ -800,10 +815,11 @@ export function updateSku(db: any, id: string, input: any = {}): Row {
       saleTaxProfileId,
       purchaseTaxProfileId,
       input.container_type_id !== undefined ? input.container_type_id : sku.container_type_id,
-      input.track_stock !== undefined ? (input.track_stock === false || input.track_stock === 0 ? 0 : 1) : sku.track_stock,
+      trackStock,
       input.is_sellable !== undefined ? (input.is_sellable === false || input.is_sellable === 0 ? 0 : 1) : sku.is_sellable,
       requestedPolicy,
-      input.track_lots !== undefined ? (input.track_lots === true || input.track_lots === 1 ? 1 : 0) : sku.track_lots,
+      trackLots,
+      trackSerials,
       nonNegativeOrCurrent(input.min_stock, sku.min_stock, 'min_stock'),
       nonNegativeOrCurrent(input.retail_price, sku.retail_price, 'retail_price'),
       nonNegativeOrCurrent(input.wholesale_price, sku.wholesale_price, 'wholesale_price'),

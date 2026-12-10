@@ -185,6 +185,37 @@ describe('catalogue v2 — product model and SKU', () => {
     const history: any = getDb().prepare('SELECT COUNT(*) AS c FROM sku_price_history WHERE sku_id = ? AND batch_id = ?').get(skuId, applied.body.batch_id);
     expect(history.c).toBe(1);
   });
+
+  it('updates tracking flags and clears them when stock tracking is off', async () => {
+    const created = await request(app).post('/api/catalog-v2/products').send(simplePayload);
+    expect(created.status).toBe(201);
+    const skuId = created.body.skus[0].id;
+
+    const updated = await request(app).put(`/api/catalog-v2/skus/${skuId}`).send({
+      track_lots: 1,
+      track_serials: 1,
+      min_stock: 3,
+      stock_policy: 'BLOCK',
+      retail_price: 3.25
+    });
+    expect(updated.status).toBe(200);
+    expect(updated.body).toMatchObject({
+      track_stock: 1,
+      track_lots: 1,
+      track_serials: 1,
+      stock_policy: 'BLOCK',
+      min_stock: 3,
+      retail_price: 3.25
+    });
+    const stored: any = getDb().prepare(
+      'SELECT track_lots, track_serials FROM skus WHERE id = ?'
+    ).get(skuId);
+    expect(stored).toMatchObject({ track_lots: 1, track_serials: 1 });
+
+    const off = await request(app).put(`/api/catalog-v2/skus/${skuId}`).send({ track_stock: 0 });
+    expect(off.status).toBe(200);
+    expect(off.body).toMatchObject({ track_stock: 0, track_lots: 0, track_serials: 0 });
+  });
 });
 
 

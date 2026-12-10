@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
 import { CatalogV2Tab } from './CatalogV2Tab.js';
 
 const product = {
@@ -49,5 +49,38 @@ describe('CatalogV2Tab pagination', () => {
     expect(url).toContain('limit=50');
     expect(url).toContain('offset=0');
     expect(screen.queryByText('Aucun produit v2.')).toBeNull();
+  });
+
+  it('edits the lot and serial tracking flags from the SKU row', async () => {
+    let putBody: any = null;
+    const fetchSpy = vi.fn(async (url: string, options?: any) => {
+      if (options?.method === 'PUT') {
+        putBody = JSON.parse(options.body);
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ ...product.skus[0], track_serials: 1 })
+        };
+      }
+      return { ok: true, status: 200, json: async () => [product] };
+    });
+    vi.stubGlobal('fetch', fetchSpy as any);
+
+    render(<CatalogV2Tab isAdmin={true} />);
+    await waitFor(() => expect(screen.getByText('Produit Paginé')).toBeTruthy());
+    fireEvent.click(screen.getByLabelText('Modifier SKU-PAGE-1'));
+
+    expect(await screen.findByRole('heading', { name: /Modifier SKU-PAGE-1/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Suivre les séries / IMEI' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+
+    await waitFor(() => expect(putBody).not.toBeNull());
+    expect(putBody).toMatchObject({
+      track_stock: 1,
+      track_lots: 0,
+      track_serials: 1
+    });
+    expect(String((fetchSpy.mock.calls.find(([url]) => String(url).includes('/api/catalog-v2/skus/')) || [])[0]))
+      .toContain('/api/catalog-v2/skus/sku-page-1');
   });
 });
