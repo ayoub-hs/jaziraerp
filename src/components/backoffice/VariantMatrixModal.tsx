@@ -26,6 +26,7 @@ interface MatrixSku {
   active: number;
   option_values?: Array<{ option_code: string; value_code: string; value_label: string }>;
   barcodes?: Array<{ barcode: string; is_primary?: number }>;
+  image_url?: string | null;
 }
 
 interface MatrixProduct {
@@ -58,7 +59,7 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
   }, Boolean(productId));
 
   const [product, setProduct] = useState<MatrixProduct | null>(null);
-  const [edits, setEdits] = useState<Record<string, { retail: string; wholesale: string; barcode: string }>>({});
+  const [edits, setEdits] = useState<Record<string, { retail: string; wholesale: string; barcode: string; image: string }>>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +92,8 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
               wholesale: String(sku.wholesale_price ?? 0),
               barcode: String((sku.barcodes || []).find(barcode => Number(barcode.is_primary) === 1)?.barcode
                 || (sku.barcodes || [])[0]?.barcode
-                || '')
+                || ''),
+              image: sku.image_url || ''
             }
           ])
         ));
@@ -143,12 +145,14 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
         || (sku.barcodes || [])[0]?.barcode
         || '');
       if (barcode && barcode !== originalBarcode) changed.barcode = barcode;
+      const image = edit.image.trim();
+      if (image !== String(sku.image_url || '').trim()) changed.image_url = image || null;
       if (Object.keys(changed).length > 0) {
         updates.push({ sku_id: sku.id, ...changed });
       }
     }
     if (updates.length === 0) {
-      setError('Aucune modification de prix ou de code-barres.');
+      setError('Aucune modification de prix, code-barres ou image.');
       return;
     }
     setSaving(true);
@@ -294,6 +298,17 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
                                   [sku.id]: { ...edit, barcode: event.target.value }
                                 }))}
                                 placeholder="Code-barres"
+                                className="w-24 min-h-[34px] px-1.5 rounded-lg border border-surface-container-highest/60 bg-surface-container text-center font-mono text-[10px] text-on-surface"
+                              />
+                              <input
+                                type="text"
+                                aria-label={`Image ${sku.code}`}
+                                value={edit.image}
+                                onChange={event => setEdits(prev => ({
+                                  ...prev,
+                                  [sku.id]: { ...edit, image: event.target.value }
+                                }))}
+                                placeholder="Image https ou /…"
                                 className="w-24 min-h-[34px] px-1.5 rounded-lg border border-surface-container-highest/60 bg-surface-container text-center font-mono text-[10px] text-on-surface"
                               />
                               <p className={`text-[10px] text-center ${sku.stock_quantity > 0 ? 'text-on-surface-variant' : 'text-error'}`}>

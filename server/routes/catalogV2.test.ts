@@ -289,6 +289,54 @@ describe('catalogue v2 — product model and SKU', () => {
     ).get((byCode.get('SKU-TS-S-RED') as any).id);
     expect(barcodeRow).toMatchObject({ barcode: '619000099001', is_primary: 1 });
 
+    const imageUpdated = await request(app)
+      .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
+      .send({
+        updates: [{
+          sku_id: (byCode.get('SKU-TS-S-BLUE') as any).id,
+          image_url: 'https://cdn.example.test/ts-s-blue.jpg'
+        }]
+      });
+    expect(imageUpdated.status).toBe(200);
+    expect(imageUpdated.body.images).toEqual([
+      { sku_id: (byCode.get('SKU-TS-S-BLUE') as any).id, image_url: 'https://cdn.example.test/ts-s-blue.jpg' }
+    ]);
+    const imageRow: any = getDb().prepare(
+      'SELECT image_url FROM skus WHERE code = ?'
+    ).get('SKU-TS-S-BLUE');
+    expect(imageRow.image_url).toBe('https://cdn.example.test/ts-s-blue.jpg');
+
+    const unsafeImage = await request(app)
+      .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
+      .send({
+        updates: [{
+          sku_id: (byCode.get('SKU-TS-S-BLUE') as any).id,
+          image_url: 'javascript:alert(1)'
+        }]
+      });
+    expect(unsafeImage.status).toBe(400);
+    expect(unsafeImage.body.code).toBe('INVALID_IMAGE_URL');
+    const mixedContent = await request(app)
+      .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
+      .send({
+        updates: [{
+          sku_id: (byCode.get('SKU-TS-S-BLUE') as any).id,
+          image_url: 'http://cdn.example.test/img.jpg'
+        }]
+      });
+    expect(mixedContent.status).toBe(400);
+
+    const imageCleared = await request(app)
+      .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
+      .send({
+        updates: [{ sku_id: (byCode.get('SKU-TS-S-BLUE') as any).id, image_url: null }]
+      });
+    expect(imageCleared.status).toBe(200);
+    const clearedImage: any = getDb().prepare(
+      'SELECT image_url FROM skus WHERE code = ?'
+    ).get('SKU-TS-S-BLUE');
+    expect(clearedImage.image_url).toBeNull();
+
     const duplicateBarcode = await request(app)
       .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
       .send({ updates: [{ sku_id: (byCode.get('SKU-TS-S-BLUE') as any).id, barcode: '619000099001' }] });

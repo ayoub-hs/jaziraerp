@@ -813,7 +813,13 @@ export function updateVariantMatrix(db: any, productId: string, input: any = {})
   if (updates.length === 0) {
     throw new CatalogV2Error(400, 'Aucune modification de matrice.', 'MATRIX_EMPTY');
   }
-  const clean: Array<{ sku: any; retail?: number; wholesale?: number; barcode?: string | null }> = updates.map((update: any) => {
+  const clean: Array<{
+    sku: any;
+    retail?: number;
+    wholesale?: number;
+    barcode?: string | null;
+    image_url?: string | null;
+  }> = updates.map((update: any) => {
     const sku: any = skuById.get(String(update?.sku_id || ''));
     if (!sku) {
       throw new CatalogV2Error(404, `SKU hors de ce produit : ${update?.sku_id}.`, 'SKU_NOT_IN_PRODUCT');
@@ -840,10 +846,34 @@ export function updateVariantMatrix(db: any, productId: string, input: any = {})
         }
       }
     }
-    if (retail === undefined && wholesale === undefined && !barcodeProvided) {
-      throw new CatalogV2Error(400, 'Chaque ligne de matrice doit porter un prix ou un code-barres.', 'MATRIX_NO_PRICE');
+    const imageProvided = Object.prototype.hasOwnProperty.call(update, 'image_url');
+    let imageUrl: string | null | undefined;
+    if (imageProvided) {
+      if (update.image_url === null || String(update.image_url ?? '').trim() === '') {
+        imageUrl = null;
+      } else {
+        imageUrl = String(update.image_url).trim();
+        const safe = (imageUrl.startsWith('/') && !imageUrl.startsWith('//'))
+          || /^https:\/\//i.test(imageUrl);
+        if (!safe || imageUrl.length > 500) {
+          throw new CatalogV2Error(
+            400,
+            `Image invalide pour ${sku.code} : URL https ou chemin / autorisé.`,
+            'INVALID_IMAGE_URL'
+          );
+        }
+      }
     }
-    return { sku, retail, wholesale, barcode };
+    if (
+      retail === undefined && wholesale === undefined && !barcodeProvided && !imageProvided
+    ) {
+      throw new CatalogV2Error(
+        400,
+        'Chaque ligne de matrice doit porter un prix, un code-barres ou une image.',
+        'MATRIX_NO_PRICE'
+      );
+    }
+    return { sku, retail, wholesale, barcode, image_url: imageUrl };
   });
 
   const batchId = crypto.randomUUID();
@@ -874,9 +904,17 @@ export function updateVariantMatrix(db: any, productId: string, input: any = {})
         UPDATE skus SET
           retail_price = COALESCE(?, retail_price),
           wholesale_price = COALESCE(?, wholesale_price),
+          image_url = CASE WHEN ? = 1 THEN ? ELSE image_url END,
           updated_at = ?
         WHERE id = ?
-      `).run(line.retail ?? null, line.wholesale ?? null, now, line.sku.id);
+      `).run(
+        line.retail ?? null,
+        line.wholesale ?? null,
+        line.image_url !== undefined ? 1 : 0,
+        line.image_url ?? null,
+        now,
+        line.sku.id
+      );
 
       if (line.barcode !== undefined) {
         const primary: any = db.prepare(`
@@ -925,7 +963,10 @@ export function updateVariantMatrix(db: any, productId: string, input: any = {})
     sku_ids: clean.map(line => line.sku.id),
     barcodes: clean
       .filter(line => line.barcode !== undefined && line.barcode !== null)
-      .map(line => ({ sku_id: line.sku.id, barcode: line.barcode }))
+      .map(line => ({ sku_id: line.sku.id, barcode: line.barcode })),
+    images: clean
+      .filter(line => line.image_url !== undefined && line.image_url !== null)
+      .map(line => ({ sku_id: line.sku.id, image_url: line.image_url }))
   };
 }
 

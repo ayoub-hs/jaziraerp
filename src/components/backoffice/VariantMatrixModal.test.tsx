@@ -45,6 +45,7 @@ describe('VariantMatrixModal', () => {
 
     fireEvent.change(screen.getByLabelText('Prix détail SKU-S-RED'), { target: { value: '12.5' } });
     fireEvent.change(screen.getByLabelText('Code-barres SKU-S-RED'), { target: { value: '619000000099' } });
+    fireEvent.change(screen.getByLabelText('Image SKU-S-RED'), { target: { value: 'https://cdn.example.test/s-red.jpg' } });
     fireEvent.click(screen.getByRole('button', { name: /Enregistrer les prix/ }));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
@@ -52,7 +53,12 @@ describe('VariantMatrixModal', () => {
       ([url, options]: any[]) => url === '/api/catalog-v2/products/prod-ts/variant-matrix' && options?.method === 'POST'
     );
     expect(JSON.parse((post as any)[1].body)).toEqual({
-      updates: [{ sku_id: 'sku-s-red', retail_price: 12.5, barcode: '619000000099' }]
+      updates: [{
+        sku_id: 'sku-s-red',
+        retail_price: 12.5,
+        barcode: '619000000099',
+        image_url: 'https://cdn.example.test/s-red.jpg'
+      }]
     });
   });
 
