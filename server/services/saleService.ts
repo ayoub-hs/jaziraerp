@@ -1092,6 +1092,10 @@ export function createSale(
     .prepare("SELECT value FROM settings WHERE key = 'pos_price_approval_enabled'")
     .get();
   const priceApprovalEnabled = priceApprovalRow?.value === '1';
+  const reservationPolicyRow: any = db
+    .prepare("SELECT value FROM settings WHERE key = 'stock_reservation_policy'")
+    .get();
+  const reservationPolicy = reservationPolicyRow?.value === 'ALL' ? 'ALL' : 'BLOCK_ONLY';
   const overrideItems = processedItems.filter(item =>
     Boolean(item.overridden) || round3(Number(item.discount_amount) || 0) > 0
   );
@@ -1628,6 +1632,24 @@ export function createSale(
               requested: componentQty
             });
           }
+          if (
+            !syncMode &&
+            targetPolicy !== 'BLOCK' &&
+            reservationPolicy === 'ALL' &&
+            componentReserved > 0.0005 &&
+            available + 0.0005 < componentQty
+          ) {
+            const label = targetVariant ? `${targetName} (${targetVariant})` : targetName;
+            throw new SaleError(409, {
+              error: `Stock réservé pour ${label} : ${available.toFixed(3)} disponible(s)` +
+                ` (${componentReserved.toFixed(3)} réservé(s)), ${componentQty.toFixed(3)} demandé(s).`,
+              code: 'STOCK_RESERVED',
+              sku_id: targetSkuId,
+              available,
+              reserved: componentReserved,
+              requested: componentQty
+            });
+          }
           recordStockMove(db, {
             skuId: targetSkuId,
             qtyBase: -componentQty,
@@ -1668,6 +1690,24 @@ export function createSale(
             (reserved > 0 ? ` (${reserved.toFixed(3)} réservé(s))` : '') +
             `, ${Number(item.base_stock_deducted).toFixed(3)} demandé(s). Cet article est configuré en « bloquer si stock insuffisant ».`,
           code: 'STOCK_BLOCKED',
+          sku_id: item.sku_id,
+          available,
+          reserved,
+          requested: round3(Number(item.base_stock_deducted))
+        });
+      }
+
+      if (
+        !syncMode &&
+        item.stock_policy !== 'BLOCK' &&
+        reservationPolicy === 'ALL' &&
+        reserved > 0.0005 &&
+        available + 0.0005 < Number(item.base_stock_deducted)
+      ) {
+        throw new SaleError(409, {
+          error: `Stock réservé pour ${item.product_name || item.sku_id} : ${available.toFixed(3)} disponible(s)` +
+            ` (${reserved.toFixed(3)} réservé(s)), ${Number(item.base_stock_deducted).toFixed(3)} demandé(s).`,
+          code: 'STOCK_RESERVED',
           sku_id: item.sku_id,
           available,
           reserved,

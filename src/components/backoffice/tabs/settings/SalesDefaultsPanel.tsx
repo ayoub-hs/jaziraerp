@@ -11,6 +11,7 @@ const selectShop = (info: ShopInfo) => ({
   default_wholesale_markup_percent: info.default_wholesale_markup_percent || '',
   pos_delivery_enabled: '',
   pos_price_approval_enabled: '',
+  stock_reservation_policy: '',
   cash_rounding_mode: 'NONE',
   default_delivery_fee: '',
   service_price_copy_bw: '',
@@ -25,6 +26,7 @@ const selectShop = (info: ShopInfo) => ({
 const selectGeneral = (general: Record<string, string>) => ({
   pos_delivery_enabled: general.pos_delivery_enabled || '0',
   pos_price_approval_enabled: general.pos_price_approval_enabled || '0',
+  stock_reservation_policy: general.stock_reservation_policy || 'BLOCK_ONLY',
   cash_rounding_mode: general.cash_rounding_mode || 'NONE',
   default_delivery_fee: general.default_delivery_fee || '',
   service_price_copy_bw: general.service_price_copy_bw || '',
@@ -65,6 +67,7 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
       {
         pos_delivery_enabled: form.pos_delivery_enabled === '1' ? '1' : '0',
         pos_price_approval_enabled: form.pos_price_approval_enabled === '1' ? '1' : '0',
+        stock_reservation_policy: form.stock_reservation_policy === 'ALL' ? 'ALL' : 'BLOCK_ONLY',
         cash_rounding_mode: form.cash_rounding_mode || 'NONE',
         default_delivery_fee: form.default_delivery_fee,
         service_price_copy_bw: form.service_price_copy_bw,
@@ -179,6 +182,28 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
             </span>
           </span>
         </label>
+
+        <div className="rounded-xl border border-surface-container-highest/60 bg-surface-container-high/50 p-3 space-y-2">
+          <label className="block text-xs font-bold text-on-surface" htmlFor="stock-reservation-policy">
+            Politique des réservations de stock
+          </label>
+          <select
+            id="stock-reservation-policy"
+            aria-label="Politique des réservations de stock"
+            value={form.stock_reservation_policy}
+            onChange={e => update('stock_reservation_policy', e.target.value)}
+            disabled={isLoading || isSaving}
+            className="w-full min-h-[44px] px-3 rounded-xl border border-surface-container-highest/60 bg-surface-container-lowest text-sm font-semibold text-on-surface disabled:opacity-50"
+          >
+            <option value="BLOCK_ONLY">Bloquer seulement les articles configurés « bloquer si stock insuffisant » (défaut)</option>
+            <option value="ALL">Respecter les réservations pour tous les articles</option>
+          </select>
+          <p className="text-pos-badge text-on-surface-variant/70">
+            En mode « tous les articles », une vente en ligne refuse la quantité déjà réservée,
+            même pour un article autorisé à passer en stock négatif. Les rejeux hors-ligne
+            déjà terminés ne sont jamais bloqués.
+          </p>
+        </div>
 
         <div className="rounded-xl border border-surface-container-highest/60 bg-surface-container-high/50 p-3 space-y-2">
           <label className="block text-xs font-bold text-on-surface" htmlFor="cash-rounding-mode">
