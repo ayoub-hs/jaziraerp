@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-11 |
 | Branch | `inventory-v2` |
-| Code HEAD | `6896a2b` (supplier replenishment proposal); docs follow |
+| Code HEAD | `2642066` (test runner hardening; production code at `91fc8c0`); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -14,31 +14,32 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (batch gate at `b1c11f7`; 2026-12-11)
+## Verification (batch gate at `2642066`; 2026-12-11)
 
-Per-ticket changes use a targeted gate; the full unit/E2E/ops gate runs per batch and before a push/milestone. Latest per-ticket gates: `b6b39a8` promotions — 79 targeted API/POS/UI tests, build, `e2e/08` 11/11; `9ac6cce` expired-lot refusal — 127 sale/refund/lot/sync tests + build; `93abdd9` full stocktake sweep — 8 stocktake API/UI tests + build; `60acc04` non-restock returns — 55 refund/serial/UI tests + build; `8032ff0` bulk price preview — 29 catalogue/bulk-price API/UI tests + build; `c8bf157` serialized-line guard — 21 cart tests + build; `b1c11f7` stocktake E2E; `4f10d8f` coupon VAT golden — 6/6 promotions tests; `6f30da8` exchange link — 102 sale/refund/UI tests + e2e 09; `ac9d91c` per-device sale location — 118 sale/refund/sync/location tests + e2e 25; `b418ebc` reservation policy — 4 policy tests + build; `2915da2` recall campaigns — 3 API + 2 UI tests + build; `e33941f` loyalty points — 138 sale/refund/loyalty/settings tests + build, e2e 08 12/12; `6896a2b` supplier proposal — 2 report tests + build.
+Per-ticket changes use a targeted gate; the full unit/E2E/ops gate runs per batch and before a push/milestone. Latest per-ticket gates: `b6b39a8` promotions — 79 targeted API/POS/UI tests, build, `e2e/08` 11/11; `9ac6cce` expired-lot refusal — 127 sale/refund/lot/sync tests + build; `93abdd9` full stocktake sweep — 8 stocktake API/UI tests + build; `60acc04` non-restock returns — 55 refund/serial/UI tests + build; `8032ff0` bulk price preview — 29 catalogue/bulk-price API/UI tests + build; `c8bf157` serialized-line guard — 21 cart tests + build; `b1c11f7` stocktake E2E; `4f10d8f` coupon VAT golden — 6/6 promotions tests; `6f30da8` exchange link — 102 sale/refund/UI tests + e2e 09; `ac9d91c` per-device sale location — 118 sale/refund/sync/location tests + e2e 25; `b418ebc` reservation policy — 4 policy tests + build; `2915da2` recall campaigns — 3 API + 2 UI tests + build; `e33941f` loyalty points — 138 sale/refund/loyalty/settings tests + build, e2e 08 12/12; `6896a2b` supplier proposal — 2 report tests + build; `91fc8c0` location projection/readiness test pinning — 7 files, 64 tests; `2642066` test-runner hardening — full suite green.
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **1,852 passed / 1,856; 309 files** — 2 `readiness` failures caused by host free space at **1.75 % (<2 % critical)**, 1 five-second load timeout in `backup.test.ts` (passes isolated 21/21) and 1 picker race fixed in `d696c32` (3/3 isolated after the fix); exit 1 |
-| `npm run build` | exit 0 at `c8bf157`; TypeScript + Vite; 72 SW URLs precached |
+| `npx vitest run` | **1,886 passed / 1,886; 317 files**; **449.68 s**, exit 0 (2026-12-11, after the per-file DB close and single-transaction reset) |
+| `npm run build` | exit 0 at `91fc8c0`; TypeScript + Vite; 73 SW URLs precached |
 | `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (2026-12-11, after promotions, refund restock, expired lots and stocktakes) |
-| `npm run ops:preflight` | **13 controls · 0 failures** at the batch gate: snapshot `preflight-2026-12-11_13-33-40.sqlite` (sha256 `fd833bef…`), throwaway migration with promotions/refund-restock columns, no row loss |
+| `npm run ops:preflight` | **13 controls · 0 failures** at the batch gate: snapshot `preflight-2026-12-11_16-15-39.sqlite` (sha256 `fd833bef…`), throwaway migration with promotions/refund-restock columns, no row loss |
 | `npm run ops:restore-drill` | **pass** (backup → mutate → restore, marker/SKU/supplier restored, integrity ok) |
-| `npm run test:e2e` | **80 passed / 80** across 24 specs (desktop, tablet, 384/790 mobile); spec 08 coupon checkout, spec 24 physical inventory |
+| `npm run test:e2e` | **83 passed / 83** across 25 specs (desktop, tablet, 384/790 mobile); specs 08 coupon + loyalty, 24 physical inventory, 25 per-device sale location |
 | `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. Pre-Phase 2 additions. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
 
-> **Operational alert (2026-12-11):** the host filesystem is at **99 % used
-> (1.75 % free)**; `/api/health/ready` reports `down` with `disk: critical`,
-> which is the designed behavior. This is the cause of the two `readiness`
-> test failures, not a regression. Free disk space or move backups before
-> treating the readiness gate as green.
+> **Test harness (2026-12-11):** the full suite used to accumulate one open
+> SQLite connection (32 MB cache each) per test file until the host swapped and
+> hooks hit the 10 s busy timeout. `tests/setup.ts` now closes the singleton
+> after every file, and `resetTestDb()` drops/recreates the 93-table schema in
+> one transaction (~300 ms → ~25 ms). The same suite that recorded 5–13
+> timeouts now passes 1,886/1,886 in 7.5 min. No timeout threshold was raised.
 
-> **Known flake under load:** single 5-second tests time out in the full suite
-> on this host (`backup`, `sales.characterization`, `saleComptoirSplit`,
-> `suppliers`, `posCatalogue.perf`, `customers`, `stockLedgerService`,
-> `fiscalInvoice`) and one POS keypad assertion is load-sensitive; each
-> passes isolated. No test is skipped or weakened, and no threshold was raised.
+> **Disk cleanup (2026-12-11):** 3,171 stale `/tmp/erp-test-*` databases
+> (5.3 GB) from earlier runs were removed; the root filesystem is now ~87 %
+> used (~30 GB free) instead of 99 %. The readiness tests stub `statfsSync`, so
+> the healthy and critical disk mappings are asserted deterministically on any
+> host.
 
 > **2026-12-09 Phase 0:** the five handover failures were re-run and triaged.
 > Two real fixture bugs were fixed (seed product count 53→54; SecurityTab
@@ -87,7 +88,8 @@ promotions, loyalty, mobile field or pack work. See the
 |---|---|---|
 | Stock locations | `VAN`, `POP_UP`, `MARKET` types behind a tested rebuild; `loc-main` preserved; ADMIN `GET/POST/PUT/DELETE /api/inventory/locations`; atomic `POST /api/inventory/transfers` preserving origin/value; referenced locations soft-deactivate; cycles/default location protected; per-device POS sale location with per-location stock projection and refund restore | Per-location cost policy, per-location reporting drill-down |
 | Variants / serials / lots / locations / kits / price lists / promotions / returns | Variant matrix with per-SKU images, bulk flag/policy edit, any-option price/barcode/image variant editor (2-D or flat) + option-value rename, lot/FEFO sales + expired-lot sale refusal (`LOT_EXPIRED`) + purchase lot entry/return + expiry watch/recall report + location/lot stocktake with optional zero-stock sweep, serial/IMEI registry with purchase receipt + sale/refund + warranty activation + supplier return + SAV lookup + SAV/RMA queue + printable deposit slip, SKU tracking editor, location/transfer panel + reservations/ATP + BLOCK sale enforcement + per-device POS sale location + `stock_reservation_policy=ALL` protection + lot/serial recall campaigns with contact CSV, VIRTUAL bundle component editor + online substitute, server-priced coupons (Settings → Promotions + POS code dialog, frozen redemption), catalogue bulk-price preview/apply with history, shrinkage reasons + loss report, velocity-based replenishment report, recorded gift receipts with code/expiry/refund verification, damaged/expired returns that skip stock restoration with a mandatory reason | Trade-in, automatic recall notification, serialized return without a receipt, per-location cost policy, price lists (parked), promotion stacking/scoping, return-without-receipt, bundle legacy consolidation (excluded by owner) |
-| Regression | Full suite covers locations, transfers, variants, lots, lot-aware sale/refund, serial registry, coupons (including a frozen VAT golden), refund restock choices and physical inventory; 80 E2E at `b1c11f7`; 20×300 invariants | 5k/20k performance not rerun; the readiness tests remain red on the host disk; previous isolated timeout/axe flakes recorded |
+| Returns / exchanges | Refund wizard with restock choice/reason, avoir issuance, gift receipts, exchange as an avoir linked to its replacement sale (`sales.exchange_refund_id`/`refunds.exchange_sale_id`, online-only) | Return without receipt; non-restock returns not counted in the shrinkage report |
+| Regression | Full suite covers locations, transfers, variants, lots, lot-aware sale/refund, serial registry, coupons (including a frozen VAT golden), loyalty points, refund restock choices, exchanges, per-device sale locations, reservations, recalls and physical inventory; **83 E2E over 25 specs at `2642066`**; **1,886/1,886 unit**; 20×300 invariants | 5k/20k performance not rerun |
 
 ## Phase 3 — in progress 2026-12-11
 
