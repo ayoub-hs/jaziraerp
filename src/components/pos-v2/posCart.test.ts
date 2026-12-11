@@ -7,6 +7,7 @@ import {
   createCartLine,
   findUomConflict,
   recalculateForCustomer,
+  serializedUnitOnlyError,
   updateLineDiscount,
   updateLineQuantity,
   updateLineUnitPrice,
@@ -335,5 +336,17 @@ describe('posCart tender validation', () => {
     expect(result.valid).toBe(false);
     expect(result.requiresHighChangeConfirmation).toBe(true);
     expect(validateSplitTender(10, { cash: 600 }, null, { highChangeConfirmed: true }).valid).toBe(true);
+  });
+});
+
+
+describe('serializedUnitOnlyError', () => {
+  it('allows one unit and refuses a quantity or UoM mix on a serialized line', () => {
+    const phone = sku({ track_serials: 1 });
+    expect(serializedUnitOnlyError(phone, 1)).toBeNull();
+    expect(serializedUnitOnlyError(phone, 0)).toBeNull();
+    expect(serializedUnitOnlyError(phone, 2)).toMatch(/à l’unité/);
+    expect(serializedUnitOnlyError(phone, 0.5)).toMatch(/à l’unité/);
+    expect(serializedUnitOnlyError(sku({ track_serials: 0 }), 3)).toBeNull();
   });
 });

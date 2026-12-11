@@ -221,6 +221,19 @@ export function addQuickAddLine(
   return [...cart, line];
 }
 
+/**
+ * A serialized SKU is one physical unit per line: the serial picker creates a
+ * new line per unit, so a quantity/UoM edit on an existing serialized line
+ * must be refused before the server rejects the whole sale.
+ */
+export function serializedUnitOnlyError(sku: PosSku, quantity: number): string | null {
+  if (Number(sku.track_serials) !== 1) return null;
+  if (Number.isFinite(quantity) && quantity > 0 && quantity !== 1) {
+    return `Un article sérialisé se vend à l’unité : ${sku.name}. Ajoutez une nouvelle ligne avec sa série.`;
+  }
+  return null;
+}
+
 export function updateLineQuantity(cart: SkuCartLine[], lineId: string, quantity: number): SkuCartLine[] {
   if (quantity <= 0) return cart.filter(line => line.line_id !== lineId);
   return cart.map(line => line.line_id === lineId

@@ -76,6 +76,7 @@ import {
   lineGross,
   POS_QUICK_DELIVERY_NAME,
   recalculateForCustomer,
+  serializedUnitOnlyError,
   removeLine,
   toggleLineContainerLoan,
   updateLineDiscount,
@@ -1221,8 +1222,23 @@ export const PosApp: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [openCheckout, fastCash]);
 
-  const updateQuantity = (lineId: string, quantity: number) =>
+  const updateQuantity = (lineId: string, quantity: number) => {
+    const line = cart.find(row => row.line_id === lineId);
+    const serialError = line && !line.is_quick_add ? serializedUnitOnlyError(line.sku, quantity) : null;
+    if (serialError) {
+      flashError(serialError);
+      return;
+    }
     setCart(prev => updateLineQuantity(prev, lineId, quantity));
+  };
+  const changeUom = (lineId: string, uom: PosUom) => {
+    const line = cart.find(row => row.line_id === lineId);
+    if (line && Number(line.sku.track_serials) === 1 && uom.id !== line.uom.id) {
+      flashError(`La série ${line.serial_number || ''} est liée au conditionnement ${line.uom.uom}. Retirez la ligne et rescannez-la.`);
+      return;
+    }
+    setCart(prev => changeLineUom(prev, lineId, uom, selectedCustomer, resellerEnabled));
+  };
   const canCheckoutNow = Boolean(session) && !factureStockError && !exportVatError;
 
   const cartPanelProps: PosCartPanelProps = {
@@ -1236,7 +1252,7 @@ export const PosApp: React.FC = () => {
     onRemoveLine: removeLineWithUndo,
     onUpdatePrice: (lineId, price) => setCart(prev => updateLineUnitPrice(prev, lineId, price)),
     onUpdateDiscount: (lineId, discount) => setCart(prev => updateLineDiscount(prev, lineId, discount)),
-    onChangeUom: (lineId, uom) => setCart(prev => changeLineUom(prev, lineId, uom, selectedCustomer, resellerEnabled)),
+    onChangeUom: changeUom,
     onToggleLoan: lineId => setCart(prev => toggleLineContainerLoan(prev, lineId)),
     onHold: holdCurrent,
     onOpenHeld: () => setHeldOpen(true),
