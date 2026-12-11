@@ -17,6 +17,9 @@ import {
   getSku,
   addBundleItem,
   listBundleItems,
+  listBundleSubstitutes,
+  addBundleSubstitute,
+  removeBundleSubstitute,
   bulkUpdateSkus,
   updateVariantMatrix,
   renameOptionValues,
@@ -239,6 +242,50 @@ catalogV2Router.delete('/bundles/:bundleSkuId/items/:componentSkuId', requireAdm
     const removed = removeBundleItem(getDb(), req.params.bundleSkuId, req.params.componentSkuId);
     writeAudit(getDb(), actorFromContext(req.auth), {
       action: 'BUNDLE_ITEM_REMOVED',
+      entity_type: 'SKU',
+      entity_id: req.params.bundleSkuId,
+      metadata: removed
+    });
+    res.json(removed);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.get('/bundles/:bundleSkuId/substitutes', requireAdmin, (req: Request, res: Response) => {
+  try {
+    res.json(listBundleSubstitutes(getDb(), req.params.bundleSkuId));
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.post('/bundles/:bundleSkuId/substitutes', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const substitute = addBundleSubstitute(
+      getDb(),
+      req.params.bundleSkuId,
+      String(req.body?.component_sku_id || ''),
+      String(req.body?.substitute_sku_id || ''),
+      Number(req.body?.priority) || 1
+    );
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'BUNDLE_SUBSTITUTE_ADDED',
+      entity_type: 'SKU',
+      entity_id: req.params.bundleSkuId,
+      metadata: substitute
+    });
+    res.status(201).json(substitute);
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+catalogV2Router.delete('/bundles/:bundleSkuId/substitutes/:id', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const removed = removeBundleSubstitute(getDb(), req.params.bundleSkuId, req.params.id);
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'BUNDLE_SUBSTITUTE_REMOVED',
       entity_type: 'SKU',
       entity_id: req.params.bundleSkuId,
       metadata: removed

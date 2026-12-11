@@ -780,6 +780,85 @@ export function listBundleItems(db: any, bundleSkuId: string) {
   `).all(bundleSkuId);
 }
 
+export function listBundleSubstitutes(db: any, bundleSkuId: string) {
+  const bundle = getSku(db, bundleSkuId);
+  if (bundle.item_type !== 'BUNDLE') {
+    throw new CatalogV2Error(400, 'Ce SKU n’est pas un bundle.', 'NOT_BUNDLE');
+  }
+  return db.prepare(`
+    SELECT
+      bis.id, bis.bundle_sku_id, bis.component_sku_id, bis.substitute_sku_id, bis.priority,
+      comp.code AS component_code, comp.name AS component_name,
+      sub.code AS substitute_code, sub.name AS substitute_name,
+      sub.variant_label AS substitute_variant,
+      COALESCE((SELECT SUM(qty) FROM stock_levels WHERE sku_id = sub.id), 0) AS substitute_stock
+    FROM bundle_item_substitutes bis
+    JOIN skus comp ON comp.id = bis.component_sku_id
+    JOIN skus sub ON sub.id = bis.substitute_sku_id
+    WHERE bis.bundle_sku_id = ?
+    ORDER BY comp.name ASC, bis.priority ASC, sub.name ASC
+  `).all(bundleSkuId);
+}
+
+export function addBundleSubstitute(
+  db: any,
+  bundleSkuId: string,
+  componentSkuId: string,
+  substituteSkuId: string,
+  priority = 1
+) {
+  const bundle = getSku(db, bundleSkuId);
+  if (bundle.item_type !== 'BUNDLE' || bundle.bundle_mode !== 'VIRTUAL') {
+    throw new CatalogV2Error(400, 'Les substituts ne concernent qu’un bundle VIRTUAL.', 'SUBSTITUTES_VIRTUAL_ONLY');
+  }
+  const component: any = db.prepare(
+    'SELECT 1 FROM bundle_items WHERE bundle_sku_id = ? AND component_sku_id = ?'
+  ).get(bundle.id, componentSkuId);
+  if (!component) {
+    throw new CatalogV2Error(404, 'Ce composant n’appartient pas au bundle.', 'COMPONENT_NOT_IN_BUNDLE');
+  }
+  if (!substituteSkuId || substituteSkuId === componentSkuId) {
+    throw new CatalogV2Error(400, 'Le substitut doit être différent du composant.', 'INVALID_SUBSTITUTE');
+  }
+  if (substituteSkuId === bundle.id) {
+    throw new CatalogV2Error(400, 'Un bundle ne peut pas être son propre substitut.', 'INVALID_SUBSTITUTE');
+  }
+  const substitute: any = db.prepare('SELECT id, track_stock FROM skus WHERE id = ?').get(substituteSkuId);
+  if (!substitute) {
+    throw new CatalogV2Error(404, 'SKU substitut introuvable.', 'SUBSTITUTE_NOT_FOUND');
+  }
+  if (Number(substitute.track_stock) !== 1) {
+    throw new CatalogV2Error(400, 'Le substitut doit suivre le stock.', 'SUBSTITUTE_NOT_STOCKED');
+  }
+  const prio = Math.max(1, Math.min(99, Math.round(Number(priority) || 1)));
+  const now = new Date().toISOString();
+  const existing: any = db.prepare(`
+    SELECT id FROM bundle_item_substitutes
+    WHERE bundle_sku_id = ? AND component_sku_id = ? AND substitute_sku_id = ?
+  `).get(bundle.id, componentSkuId, substituteSkuId);
+  if (existing) {
+    db.prepare('UPDATE bundle_item_substitutes SET priority = ? WHERE id = ?').run(prio, existing.id);
+    return { id: existing.id, bundle_sku_id: bundle.id, component_sku_id: componentSkuId, substitute_sku_id: substituteSkuId, priority: prio };
+  }
+  const id = crypto.randomUUID();
+  db.prepare(`
+    INSERT INTO bundle_item_substitutes (
+      id, bundle_sku_id, component_sku_id, substitute_sku_id, priority, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?)
+  `).run(id, bundle.id, componentSkuId, substituteSkuId, prio, now);
+  return { id, bundle_sku_id: bundle.id, component_sku_id: componentSkuId, substitute_sku_id: substituteSkuId, priority: prio };
+}
+
+export function removeBundleSubstitute(db: any, bundleSkuId: string, id: string) {
+  const result = db.prepare(
+    'DELETE FROM bundle_item_substitutes WHERE id = ? AND bundle_sku_id = ?'
+  ).run(id, bundleSkuId);
+  if (Number(result.changes) === 0) {
+    throw new CatalogV2Error(404, 'Substitut introuvable.', 'SUBSTITUTE_NOT_FOUND');
+  }
+  return { id, deleted: true };
+}
+
 export function removeBundleItem(db: any, bundleSkuId: string, componentSkuId: string) {
   getSku(db, bundleSkuId);
   const result = db.prepare(

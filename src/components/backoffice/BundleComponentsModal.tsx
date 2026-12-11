@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, Boxes, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertCircle, Boxes, Plus, RefreshCw, Shuffle, Trash2 } from 'lucide-react';
 import { Modal } from '../shared/Modal.js';
 import { NumericInput } from '../shared/NumericInput.js';
 import { SkuSearchSelect } from './SkuSearchSelect.js';
@@ -45,6 +45,11 @@ export const BundleComponentsModal: React.FC<{ bundle: BundleTarget | null; onCl
   const [selectedSku, setSelectedSku] = useState<SkuCatalogItem | null>(null);
   const [qty, setQty] = useState(1);
   const [adding, setAdding] = useState(false);
+  const [substitutes, setSubstitutes] = useState<any[]>([]);
+  const [subComponent, setSubComponent] = useState('');
+  const [subSku, setSubSku] = useState<SkuCatalogItem | null>(null);
+  const [subPriority, setSubPriority] = useState(1);
+  const [addingSub, setAddingSub] = useState(false);
 
   const editable = bundle?.bundle_mode === 'VIRTUAL';
 
@@ -53,10 +58,15 @@ export const BundleComponentsModal: React.FC<{ bundle: BundleTarget | null; onCl
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/catalog-v2/bundles/${encodeURIComponent(bundle.id)}/items`);
-      const data = await res.json().catch(() => []);
-      if (!res.ok) throw new Error(data.error || 'Échec du chargement des composants.');
+      const [itemsRes, subsRes] = await Promise.all([
+        fetch(`/api/catalog-v2/bundles/${encodeURIComponent(bundle.id)}/items`),
+        fetch(`/api/catalog-v2/bundles/${encodeURIComponent(bundle.id)}/substitutes`)
+      ]);
+      const data = await itemsRes.json().catch(() => []);
+      if (!itemsRes.ok) throw new Error(data.error || 'Échec du chargement des composants.');
       setComponents(Array.isArray(data) ? data : []);
+      const subs = await subsRes.json().catch(() => []);
+      setSubstitutes(subsRes.ok && Array.isArray(subs) ? subs : []);
     } catch (err: any) {
       setError(err?.message || 'Échec du chargement des composants.');
     } finally {
@@ -68,6 +78,9 @@ export const BundleComponentsModal: React.FC<{ bundle: BundleTarget | null; onCl
     if (!bundle) return;
     setSelectedSku(null);
     setQty(1);
+    setSubComponent('');
+    setSubSku(null);
+    setSubPriority(1);
     setError(null);
     void load();
   }, [bundle?.id]);
@@ -99,6 +112,52 @@ export const BundleComponentsModal: React.FC<{ bundle: BundleTarget | null; onCl
       setError(err?.message || 'Échec de l’ajout du composant.');
     } finally {
       setAdding(false);
+    }
+  };
+
+  const handleAddSubstitute = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!bundle || !subComponent || !subSku) {
+      setError('Sélectionnez le composant et son substitut.');
+      return;
+    }
+    setAddingSub(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/catalog-v2/bundles/${encodeURIComponent(bundle.id)}/substitutes`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          component_sku_id: subComponent,
+          substitute_sku_id: subSku.id,
+          priority: Number(subPriority) || 1
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Ajout du substitut impossible.');
+      setSubSku(null);
+      setSubPriority(1);
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Ajout du substitut impossible.');
+    } finally {
+      setAddingSub(false);
+    }
+  };
+
+  const handleRemoveSubstitute = async (substitute: any) => {
+    if (!bundle) return;
+    setError(null);
+    try {
+      const res = await fetch(
+        `/api/catalog-v2/bundles/${encodeURIComponent(bundle.id)}/substitutes/${encodeURIComponent(substitute.id)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Retrait impossible.');
+      await load();
+    } catch (err: any) {
+      setError(err?.message || 'Retrait impossible.');
     }
   };
 
@@ -246,6 +305,7 @@ export const BundleComponentsModal: React.FC<{ bundle: BundleTarget | null; onCl
               </label>
               <button
                 type="submit"
+                aria-label="Ajouter le composant"
                 disabled={adding || !selectedSku}
                 className="min-h-[44px] px-3 rounded-xl bg-primary-container text-on-primary-container font-bold inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
               >
@@ -253,6 +313,98 @@ export const BundleComponentsModal: React.FC<{ bundle: BundleTarget | null; onCl
               </button>
             </div>
           </form>
+        )}
+
+        {editable && (
+          <section className="rounded-xl border border-surface-container-highest/60 bg-surface-container-lowest p-3 space-y-2">
+            <h3 className="font-bold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
+              <Shuffle className="w-4 h-4" /> Substituts (rupture de composant)
+            </h3>
+            <p className="text-on-surface-variant">
+              À la vente en ligne, si le composant manque, le premier substitut en stock (par priorité)
+              est déduit à sa place. Les ventes hors-ligne rejouées gardent le composant d’origine.
+            </p>
+            <div className="space-y-1.5">
+              {substitutes.map(substitute => (
+                <div key={substitute.id} className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg bg-surface-container p-2">
+                  <span className="text-on-surface">
+                    <span className="font-mono text-[10px] text-on-surface-variant">{substitute.component_code}</span>
+                    {' → '}
+                    <span className="font-bold">{substitute.substitute_name}</span>
+                    <span className="font-mono text-[10px] text-on-surface-variant"> ({substitute.substitute_code})</span>
+                    {' · '}
+                    <span className="text-[10px]">priorité {substitute.priority} · stock {substitute.substitute_stock}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleRemoveSubstitute(substitute)}
+                    aria-label={`Retirer le substitut ${substitute.substitute_code}`}
+                    className="min-h-[32px] min-w-[32px] inline-flex items-center justify-center rounded-lg bg-surface-container-high border border-surface-container-highest/60 hover:text-error"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+              {substitutes.length === 0 && (
+                <p className="text-on-surface-variant text-[11px]">Aucun substitut.</p>
+              )}
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_80px_auto] gap-2 items-end">
+              <label className="block font-bold text-on-surface">
+                Composant
+                <select
+                  aria-label="Composant à substituer"
+                  value={subComponent}
+                  onChange={event => setSubComponent(event.target.value)}
+                  className="mt-1 w-full min-h-[40px] px-2 rounded-xl border border-surface-container-highest/60 bg-surface-container text-xs text-on-surface"
+                >
+                  <option value="">Choisir…</option>
+                  {components.map(component => (
+                    <option key={component.component_sku_id} value={component.component_sku_id}>
+                      {component.name} ({component.code})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block font-bold text-on-surface">
+                Substitut
+                <div className="mt-1">
+                  <SkuSearchSelect
+                    value={subSku?.id || ''}
+                    ariaLabel="SKU substitut"
+                    filter={candidate =>
+                      candidate.id !== bundle.id && candidate.id !== subComponent
+                    }
+                    onChange={setSubSku}
+                  />
+                </div>
+              </label>
+              <label className="block font-bold text-on-surface">
+                Priorité
+                <NumericInput
+                  min={1}
+                  step={1}
+                  aria-label="Priorité du substitut"
+                  value={subPriority}
+                  onValueChange={setSubPriority}
+                  className="mt-1 w-full min-h-[40px] px-2 rounded-xl border border-surface-container-highest/60 bg-surface-container text-right font-mono text-xs"
+                />
+              </label>
+              <button
+                type="button"
+                aria-label="Ajouter le substitut"
+                onClick={() => {
+                  const form = document.getElementById('bundle-substitute-form') as HTMLFormElement | null;
+                  form?.requestSubmit();
+                }}
+                disabled={addingSub || !subComponent || !subSku}
+                className="min-h-[40px] px-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60 font-bold disabled:opacity-40"
+              >
+                Ajouter
+              </button>
+            </div>
+            <form id="bundle-substitute-form" onSubmit={handleAddSubstitute} className="hidden" />
+          </section>
         )}
       </div>
       {confirmDeleteModal}

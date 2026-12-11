@@ -1457,39 +1457,70 @@ export function createSale(
           if (Number(component.track_stock) !== 1) continue;
           const componentQty = round3(Number(item.base_stock_deducted) * Number(component.qty_base));
           if (!(componentQty > 0)) continue;
-          const componentReserved = getReservedQty(db, component.component_sku_id);
-          const available = round3(getSkuStock(db, component.component_sku_id) - componentReserved);
-          if (!syncMode && component.stock_policy === 'BLOCK' && available < componentQty) {
-            const label = component.variant_label
-              ? `${component.product_name} (${component.variant_label})`
-              : component.product_name;
+
+          // Online sales may swap a short component for its first in-stock
+          // substitute. SYNC replays keep the device's original component so
+          // the server never contradicts the offline deduction.
+          let targetSkuId = component.component_sku_id;
+          let targetName = component.product_name || String(component.component_sku_id);
+          let targetVariant = component.variant_label;
+          let targetPolicy = component.stock_policy;
+          if (!syncMode) {
+            const originalAvailable = round3(
+              getSkuStock(db, component.component_sku_id) - getReservedQty(db, component.component_sku_id)
+            );
+            if (originalAvailable + 0.0005 < componentQty) {
+              const substitutes: any[] = db.prepare(`
+                SELECT s.id, s.name, s.variant_label, s.stock_policy,
+                       COALESCE((SELECT SUM(qty) FROM stock_levels WHERE sku_id = s.id), 0) AS stock
+                FROM bundle_item_substitutes bis
+                JOIN skus s ON s.id = bis.substitute_sku_id
+                WHERE bis.bundle_sku_id = ? AND bis.component_sku_id = ?
+                ORDER BY bis.priority ASC, bis.created_at ASC
+              `).all(item.sku_id, component.component_sku_id);
+              const chosen = substitutes.find(sub =>
+                (Number(sub.stock) - getReservedQty(db, sub.id)) + 0.0005 >= componentQty
+              );
+              if (chosen) {
+                targetSkuId = chosen.id;
+                targetName = chosen.name;
+                targetVariant = chosen.variant_label ?? null;
+                targetPolicy = chosen.stock_policy;
+              }
+            }
+          }
+
+          const componentReserved = getReservedQty(db, targetSkuId);
+          const available = round3(getSkuStock(db, targetSkuId) - componentReserved);
+          if (!syncMode && targetPolicy === 'BLOCK' && available < componentQty) {
+            const label = targetVariant ? `${targetName} (${targetVariant})` : targetName;
             throw new SaleError(409, {
               error: `Stock insuffisant pour ${label} : ${available.toFixed(3)} disponible(s)` +
                 (componentReserved > 0 ? ` (${componentReserved.toFixed(3)} réservé(s))` : '') +
                 `, ${componentQty.toFixed(3)} demandé(s). Cet article est configuré en « bloquer si stock insuffisant ».`,
               code: 'STOCK_BLOCKED',
-              sku_id: component.component_sku_id,
+              sku_id: targetSkuId,
               available,
               reserved: componentReserved,
               requested: componentQty
             });
           }
           recordStockMove(db, {
-            skuId: component.component_sku_id,
+            skuId: targetSkuId,
             qtyBase: -componentQty,
             moveType: 'SALE_BUNDLE_COMPONENT',
             sourceType: 'SALE',
             sourceId: saleId,
             sourceLineId: item.id,
             stockOrigin: 'INVOICE',
-            idempotencyKey: `${saleId}:${item.id}:${component.component_sku_id}`
+            idempotencyKey: `${saleId}:${item.id}:${targetSkuId}`
           });
-          const componentStockAfter = getSkuStock(db, component.component_sku_id);
+          const componentStockAfter = getSkuStock(db, targetSkuId);
           if (componentStockAfter < 0) {
             negativeStockItems.push({
               product_id: null,
-              sku_id: component.component_sku_id,
-              name: component.product_name || String(component.component_sku_id),
+              sku_id: targetSkuId,
+              name: targetName,
               quantity: componentQty,
               stock_before: round3(componentStockAfter + componentQty),
               stock_after: componentStockAfter

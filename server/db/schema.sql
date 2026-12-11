@@ -1579,6 +1579,24 @@ CREATE TABLE IF NOT EXISTS bundle_items (
     PRIMARY KEY (bundle_sku_id, component_sku_id)
 );
 
+-- Optional substitutes for a VIRTUAL bundle component. Online sales pick the
+-- first in-stock substitute (priority order) when the component is short;
+-- offline/sync replays keep the device's original component.
+CREATE TABLE IF NOT EXISTS bundle_item_substitutes (
+    id TEXT PRIMARY KEY,
+    bundle_sku_id TEXT NOT NULL,
+    component_sku_id TEXT NOT NULL,
+    substitute_sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE CASCADE,
+    priority INTEGER NOT NULL DEFAULT 1 CHECK (priority > 0),
+    created_at TEXT NOT NULL,
+    UNIQUE (bundle_sku_id, component_sku_id, substitute_sku_id),
+    FOREIGN KEY (bundle_sku_id, component_sku_id)
+        REFERENCES bundle_items(bundle_sku_id, component_sku_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_bundle_substitutes
+    ON bundle_item_substitutes(bundle_sku_id, component_sku_id, priority);
+
 -- Manufacturing BOM (one versioned recipe per output SKU).
 CREATE TABLE IF NOT EXISTS boms (
     id TEXT PRIMARY KEY,
