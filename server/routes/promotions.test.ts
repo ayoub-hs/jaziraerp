@@ -150,6 +150,39 @@ describe('promotions and coupons', () => {
     expect(promoRow.used_count).toBe(1);
   });
 
+  it('prices the coupon into the frozen VAT breakdown (golden)', async () => {
+    seedSku(getDb(), {
+      skuId: 'sku-promo-tax',
+      productName: 'Article promo TVA',
+      retailPrice: 119,
+      costReference: 50,
+      stockQty: 10,
+      taxProfileId: 'tax-profile-sale-standard'
+    });
+    const promo = await createPromotion({ code: 'TEN', type: 'PERCENT', value: 10 });
+    expect(promo.status).toBe(201);
+    await openRegister();
+
+    const sale = await sell('TEN', { quantity: 2, price: 119, cash: 214.2 });
+    expect(sale.status).toBe(201);
+    expect(sale.body).toMatchObject({
+      subtotal_ht: 180,
+      tva_amount: 34.2,
+      total_ttc: 214.2,
+      total_discount: 23.8,
+      promotion_discount: 23.8
+    });
+    const vat = sale.body.tax_breakdown.find((component: any) => component.kind === 'VAT');
+    expect(vat).toMatchObject({ rate: 19, amount: 34.2, base: 180 });
+
+    const stored: any = getDb()
+      .prepare('SELECT tax_breakdown_json FROM sales WHERE id = ?')
+      .get(sale.body.id);
+    const frozen = JSON.parse(stored.tax_breakdown_json);
+    expect(frozen.find((component: any) => component.kind === 'VAT'))
+      .toMatchObject({ amount: 34.2, base: 180 });
+  });
+
   it('rejects a coupon on a SYNC replay', async () => {
     const promo = await createPromotion({});
     expect(promo.status).toBe(201);
