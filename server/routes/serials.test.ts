@@ -110,6 +110,21 @@ describe('serials API', () => {
     const item: any = getDb().prepare('SELECT serial_id FROM sale_items WHERE sale_id = ?').get(sale.body.id);
     expect(item.serial_id).toBe(serial.body.id);
 
+    const refusedNoRestock = await request(app)
+      .post(`/api/sales/${sale.body.id}/refund`)
+      .send({
+        items: [{
+          sale_item_id: sale.body.items[0].id,
+          quantity: 1,
+          restock: false,
+          restock_reason: 'DAMAGED'
+        }]
+      });
+    expect(refusedNoRestock.status).toBe(400);
+    expect(refusedNoRestock.body.code).toBe('SERIAL_RESTOCK_REQUIRED');
+    const stillSold: any = getDb().prepare('SELECT status FROM serials WHERE id = ?').get(serial.body.id);
+    expect(stillSold.status).toBe('SOLD');
+
     const refund = await request(app)
       .post(`/api/sales/${sale.body.id}/refund`)
       .send({ items: [{ sale_item_id: sale.body.items[0].id, quantity: 1 }] });

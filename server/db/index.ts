@@ -123,6 +123,8 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('refunds', 'fiscal_vat_retention_reversed', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('refund_items', 'invoiced_qty', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('refund_items', 'invoice_origin_qty', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('refund_items', 'restock', 'INTEGER NOT NULL DEFAULT 1');
+  ensureColumn('refund_items', 'restock_reason', 'TEXT');
   ensureColumn('credit_notes', 'fiscal_invoice_id', 'TEXT REFERENCES fiscal_invoices(id) ON DELETE SET NULL');
   ensureColumn('purchases', 'check_paid', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('purchases', 'traite_paid', 'REAL NOT NULL DEFAULT 0');

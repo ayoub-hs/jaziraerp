@@ -40,6 +40,8 @@ export {
 } from '../services/saleService.js';
 export type { CreateSaleInput, CreateSaleItemInput, CreateSaleResult } from '../services/saleService.js';
 
+const RESTOCK_REASONS = new Set(['DAMAGED', 'EXPIRED', 'WRONG_ITEM', 'OTHER']);
+
 export const salesRouter = Router();
 
 salesRouter.use(requireSession);
@@ -1269,8 +1271,13 @@ export function calculateRefundItems(
   db: any,
   allSaleItems: any[],
   netLineTotals: Map<string, number>,
-  requestedItems: Array<{ sale_item_id: string; quantity: number | string }>
-): { totalRefunded: number; processedItems: any[]; error?: string } {
+  requestedItems: Array<{
+    sale_item_id: string;
+    quantity: number | string;
+    restock?: boolean | number | string;
+    restock_reason?: string | null;
+  }>
+): { totalRefunded: number; processedItems: any[]; error?: string; code?: string } {
   let totalRefunded = 0;
   const processedItems: any[] = [];
   const seenSaleItemIds = new Set<string>();
@@ -1307,6 +1314,32 @@ export function calculateRefundItems(
       return { totalRefunded: 0, processedItems: [], error: `Fractional refund quantity (${qtyToRefund}) is not allowed for integer-quantity item ${saleItem.id}` };
     }
 
+    // A damaged/expired return keeps the avoir and the fiscal reversal but is
+    // not put back on the shelf. A serialized unit needs the serial registry
+    // to be scrapped explicitly, which this flow does not do yet.
+    const restock = !(item.restock === false || item.restock === 0 || item.restock === '0' || item.restock === 'false');
+    let restockReason: string | null = null;
+    if (!restock) {
+      if (saleItem.serial_id) {
+        return {
+          totalRefunded: 0,
+          processedItems: [],
+          code: 'SERIAL_RESTOCK_REQUIRED',
+          error: 'Un article sérialisé doit être remis en stock : la mise au rebut d’un numéro de série n’est pas prise en charge ici.'
+        };
+      }
+      const reasonCode = String(item.restock_reason || '').trim().toUpperCase();
+      if (!RESTOCK_REASONS.has(reasonCode)) {
+        return {
+          totalRefunded: 0,
+          processedItems: [],
+          code: 'RESTOCK_REASON_REQUIRED',
+          error: 'Un motif est obligatoire quand l’article n’est pas remis en stock (DAMAGED, EXPIRED, WRONG_ITEM, OTHER).'
+        };
+      }
+      restockReason = reasonCode;
+    }
+
     const netLineTotal = netLineTotals.get(saleItem.id) ?? round3(Number(saleItem.line_total) || 0);
 
     const alreadyRefundedRow: any = db.prepare(`
@@ -1338,6 +1371,8 @@ export function calculateRefundItems(
       sale_item_id: saleItem.id,
       quantity_refunded: qtyToRefund,
       amount_refunded: amountRefunded,
+      restock: restock ? 1 : 0,
+      restock_reason: restockReason,
       stock_to_restore: (saleItem.sku_id && Number(saleItem.base_stock_deducted) > 0) ? qtyToRefund * (saleItem.pack_multiplier || 1) : 0
     });
   }
@@ -1374,7 +1409,7 @@ export function previewRefund(saleId: string, req: Request, res: Response) {
 
   const calc = calculateRefundItems(db, allSaleItems, netLineTotals, requestedItems);
   if (calc.error) {
-    res.status(400).json({ error: calc.error });
+    res.status(400).json({ error: calc.error, ...(calc.code ? { code: calc.code } : {}) });
     return;
   }
 
@@ -1392,7 +1427,8 @@ export function previewRefund(saleId: string, req: Request, res: Response) {
       sale_item_id: i.sale_item_id,
       quantity_refunded: i.quantity_refunded,
       amount_refunded: i.amount_refunded,
-      stock_restored: i.stock_to_restore
+      stock_restored: i.restock === 0 ? 0 : i.stock_to_restore,
+      restock: i.restock !== 0
     })),
     capacities,
     suggested_allocation: suggestedAllocation
@@ -1613,7 +1649,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
 
   const calc = calculateRefundItems(db, allSaleItems, netLineTotals, items);
   if (calc.error) {
-    res.status(400).json({ error: calc.error });
+    res.status(400).json({ error: calc.error, ...(calc.code ? { code: calc.code } : {}) });
     return;
   }
 
@@ -2073,8 +2109,8 @@ export function processRefund(saleId: string, req: Request, res: Response) {
 
     // B. Insert refund items, update sale_items, restore product stock
     const insertRefundItem = db.prepare(`
-      INSERT INTO refund_items (id, refund_id, sale_item_id, quantity_refunded, amount_refunded, invoiced_qty, invoice_origin_qty)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO refund_items (id, refund_id, sale_item_id, quantity_refunded, amount_refunded, invoiced_qty, invoice_origin_qty, restock, restock_reason)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const updateSaleItem = db.prepare(`
@@ -2099,7 +2135,9 @@ export function processRefund(saleId: string, req: Request, res: Response) {
         item.quantity_refunded,
         item.amount_refunded,
         allocation.invoicedQty,
-        allocation.invoiceOriginQty
+        allocation.invoiceOriginQty,
+        item.restock ? 1 : 0,
+        item.restock_reason || null
       );
 
       updateSaleItem.run(
@@ -2109,7 +2147,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
         item.sale_item.id
       );
 
-      if (item.stock_to_restore > 0 && item.sale_item.sku_id) {
+      if (item.restock !== 0 && item.stock_to_restore > 0 && item.sale_item.sku_id) {
         const skuInfo: any = db.prepare(`
           SELECT s.track_stock, p.item_type, p.bundle_mode
           FROM skus s JOIN products p ON p.id = s.product_id WHERE s.id = ?
@@ -2340,7 +2378,8 @@ export function processRefund(saleId: string, req: Request, res: Response) {
         sale_id: sale.id,
         refund_number: refundNumber,
         credit_note_number: creditNoteNumber,
-        total_refunded: totalRefunded
+        total_refunded: totalRefunded,
+        not_restocked: processedRefundItems.filter((row: any) => row.restock === 0).length
       }
     });
   } catch (auditErr) {

@@ -392,6 +392,8 @@ export interface SaleSummary {
     discount_amount?: number;
     refunded_quantity?: number;
     quantity_refunded?: number;
+    serial_id?: string | null;
+    lot_id?: string | null;
   }>;
   delivery_note?: DeliveryNote | null;
 }

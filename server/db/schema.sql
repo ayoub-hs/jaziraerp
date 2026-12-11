@@ -713,7 +713,9 @@ CREATE TABLE IF NOT EXISTS refund_items (
     quantity_refunded REAL NOT NULL,
     amount_refunded REAL NOT NULL,
     invoiced_qty REAL NOT NULL DEFAULT 0,
-    invoice_origin_qty REAL NOT NULL DEFAULT 0
+    invoice_origin_qty REAL NOT NULL DEFAULT 0,
+    restock INTEGER NOT NULL DEFAULT 1 CHECK (restock IN (0, 1)),
+    restock_reason TEXT
 );
 
 -- Legal credit note (avoir) generated from a refund. Snapshots the shop and

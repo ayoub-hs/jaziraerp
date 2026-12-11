@@ -45,6 +45,8 @@ export const RefundModal: React.FC<RefundModalProps> = ({
   // Refund form state
   const [selectedItemId, setSelectedItemId] = useState<string>('');
   const [refundQuantity, setRefundQuantity] = useState<string>('1');
+  const [restock, setRestock] = useState(true);
+  const [restockReason, setRestockReason] = useState('DAMAGED');
   const [reason, setReason] = useState<string>('Marchandise retournée par le client');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -117,7 +119,17 @@ export const RefundModal: React.FC<RefundModalProps> = ({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        items: [{ sale_item_id: selectedItemId, quantity: qty }]
+        items: [(() => {
+          const item = selectedSale.items?.find(i => i.id === selectedItemId);
+          const serialized = Boolean((item as any)?.serial_id);
+          const restockNow = serialized ? true : restock;
+          return {
+            sale_item_id: selectedItemId,
+            quantity: qty,
+            restock: restockNow,
+            restock_reason: restockNow ? null : restockReason
+          };
+        })()]
       })
     })
       .then(res => res.ok ? res.json() : null)
@@ -140,7 +152,7 @@ export const RefundModal: React.FC<RefundModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [selectedSale?.id, selectedItemId, refundQuantity]);
+  }, [selectedSale?.id, selectedItemId, refundQuantity, restock, restockReason]);
 
   // Default session: POS flow (no initialSaleId) uses the operating counter's
   // own open session; Ventes flow uses the original sale's session if open,
@@ -205,6 +217,8 @@ export const RefundModal: React.FC<RefundModalProps> = ({
       if (res.ok) {
         const fullSale = await res.json();
         setSelectedSale(fullSale);
+        setRestock(true);
+        setRestockReason('DAMAGED');
         setError(null);
         if (fullSale.items && fullSale.items.length > 0) {
           const refundableItem = fullSale.items.find(
@@ -254,6 +268,8 @@ export const RefundModal: React.FC<RefundModalProps> = ({
   const canSupervise = cashierRole === 'ADMIN' || cashierRole === 'MANAGER';
 
   const currentItem = selectedSale?.items?.find(i => i.id === selectedItemId);
+  const currentItemSerialized = Boolean((currentItem as any)?.serial_id);
+  const effectiveRestock = currentItemSerialized ? true : restock;
   const currentRemaining = currentItem ? (currentItem.quantity || 0) - (currentItem.quantity_refunded ?? currentItem.refunded_quantity ?? 0) : 0;
 
   const isSubmitDisabled = (
@@ -302,7 +318,9 @@ export const RefundModal: React.FC<RefundModalProps> = ({
         items: [
           {
             sale_item_id: selectedItemId,
-            quantity: qty
+            quantity: qty,
+            restock: effectiveRestock,
+            restock_reason: effectiveRestock ? null : restockReason
           }
         ]
       };
@@ -609,6 +627,47 @@ export const RefundModal: React.FC<RefundModalProps> = ({
                   onChange={e => setRefundQuantity(e.target.value)}
                   className="w-full text-sm font-bold font-mono px-3 py-2 bg-surface-container-high border border-surface-container-highest text-on-surface rounded-xl focus:ring-1 focus:ring-primary focus:border-primary focus:outline-none"
                 />
+              </div>
+
+              {/* Restock choice */}
+              <div className="bg-surface-container-low border border-surface-container-highest/60 rounded-xl p-3 space-y-2">
+                <label className="flex items-center gap-2 text-xs font-bold text-on-surface">
+                  <input
+                    type="checkbox"
+                    aria-label="Remettre l'article en stock"
+                    checked={effectiveRestock}
+                    disabled={currentItemSerialized}
+                    onChange={e => setRestock(e.target.checked)}
+                    className="w-4 h-4"
+                  />
+                  Remettre l’article en stock
+                </label>
+                {currentItemSerialized && (
+                  <p className="text-[11px] text-warning">
+                    Article sérialisé : il doit être remis en stock ; la mise au rebut du numéro de série se fait depuis le registre SAV.
+                  </p>
+                )}
+                {!effectiveRestock && (
+                  <label className="block text-[11px] font-bold text-on-surface-variant">
+                    Motif de non-remise en stock
+                    <select
+                      aria-label="Motif de non-remise en stock"
+                      value={restockReason}
+                      onChange={e => setRestockReason(e.target.value)}
+                      className="mt-1 w-full min-h-[40px] px-2 rounded-lg border border-surface-container-highest/60 bg-surface-container text-xs text-on-surface"
+                    >
+                      <option value="DAMAGED">Endommagé</option>
+                      <option value="EXPIRED">Périmé</option>
+                      <option value="WRONG_ITEM">Mauvais article</option>
+                      <option value="OTHER">Autre</option>
+                    </select>
+                  </label>
+                )}
+                {!effectiveRestock && (
+                  <p className="text-[11px] text-on-surface-variant">
+                    La quantité reste sortie du stock ; le remboursement et l’avoir sont émis normalement.
+                  </p>
+                )}
               </div>
 
               {/* Split Payout Section */}

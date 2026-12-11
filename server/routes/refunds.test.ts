@@ -152,6 +152,72 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
     expect(updatedSale.status).toBe('PARTIALLY_REFUNDED');
   });
 
+  it('keeps a damaged return out of stock with a mandatory reason', async () => {
+    const db = getDb();
+    const saleRes = await request(app).post('/api/sales').send({
+      items: [{ sku_id: 'prod-bleach', quantity: 3, unit_price: 2 }],
+      cash_paid: 6,
+      cash_tendered: 6
+    });
+    expect(saleRes.status).toBe(201);
+    const item: any = db.prepare('SELECT id FROM sale_items WHERE sale_id = ?').get(saleRes.body.id);
+    expect(skuStock(db, 'prod-bleach')).toBe(47);
+
+    const missingReason = await request(app)
+      .post(`/api/sales/${saleRes.body.id}/refund`)
+      .send({
+        items: [{ sale_item_id: item.id, quantity: 1, restock: false }],
+        cash_refunded: 2,
+        reason: 'Article endommagé'
+      });
+    expect(missingReason.status).toBe(400);
+    expect(missingReason.body.code).toBe('RESTOCK_REASON_REQUIRED');
+    expect(skuStock(db, 'prod-bleach')).toBe(47);
+
+    const invalidReason = await request(app)
+      .post(`/api/sales/${saleRes.body.id}/refund`)
+      .send({
+        items: [{ sale_item_id: item.id, quantity: 1, restock: false, restock_reason: 'BOGUS' }],
+        cash_refunded: 2
+      });
+    expect(invalidReason.status).toBe(400);
+    expect(invalidReason.body.code).toBe('RESTOCK_REASON_REQUIRED');
+
+    const refund = await request(app)
+      .post(`/api/sales/${saleRes.body.id}/refund`)
+      .send({
+        items: [{ sale_item_id: item.id, quantity: 1, restock: false, restock_reason: 'damaged' }],
+        cash_refunded: 2,
+        reason: 'Article endommagé'
+      });
+    expect(refund.status).toBe(201);
+    expect(refund.body.total_refunded).toBe(2);
+    expect(refund.body.credit_note.total_ttc).toBe(2);
+    expect(skuStock(db, 'prod-bleach')).toBe(47);
+    const refundLine: any = db.prepare('SELECT restock, restock_reason FROM refund_items WHERE refund_id = ?')
+      .get(refund.body.id);
+    expect(refundLine).toMatchObject({ restock: 0, restock_reason: 'DAMAGED' });
+    const counter: any = db.prepare('SELECT quantity_refunded FROM sale_items WHERE id = ?').get(item.id);
+    expect(counter.quantity_refunded).toBe(1);
+
+    const preview = await request(app)
+      .post(`/api/sales/${saleRes.body.id}/refund/preview`)
+      .send({
+        items: [{ sale_item_id: item.id, quantity: 1, restock: false, restock_reason: 'EXPIRED' }]
+      });
+    expect(preview.status).toBe(200);
+    expect(preview.body.items[0]).toMatchObject({ stock_restored: 0, restock: false });
+
+    const restocked = await request(app)
+      .post(`/api/sales/${saleRes.body.id}/refund`)
+      .send({ items: [{ sale_item_id: item.id, quantity: 1 }], cash_refunded: 2 });
+    expect(restocked.status).toBe(201);
+    expect(skuStock(db, 'prod-bleach')).toBe(48);
+    const restockedLine: any = db.prepare('SELECT restock FROM refund_items WHERE refund_id = ?')
+      .get(restocked.body.id);
+    expect(restockedLine.restock).toBe(1);
+  });
+
   it('targets specific debt ticket tied to sale_id for credit-reduction refunds, leaving older open tickets untouched', async () => {
     const db = getDb();
 

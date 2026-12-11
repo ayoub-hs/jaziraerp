@@ -318,6 +318,72 @@ describe('RefundModal Component — F6 Field Names & Split-Payout UI', () => {
     expect(capturedBody.cash_refunded).toBe(4);
     expect(capturedBody.wallet_refunded).toBe(0);
     expect(capturedBody.items[0].quantity).toBe(1);
+    expect(capturedBody.items[0].restock).toBe(true);
+    expect(capturedBody.items[0].restock_reason).toBeNull();
     expect(capturedBody.client_request_id).toBeDefined();
+  });
+
+  it('sends a non-restock reason for a damaged return', async () => {
+    const saleWith1Remaining = {
+      ...mockSale,
+      items: [{ ...mockSale.items[0], quantity: 3, quantity_refunded: 2 }]
+    };
+    let capturedBody: any = null;
+    global.fetch = vi.fn().mockImplementation((url: string, init?: any) => {
+      if (url.includes('/api/register/open-sessions')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([
+            { id: 'ses-1', session_number: 'SES-001', counter_name: 'Caisse 1' }
+          ])
+        });
+      }
+      if (url.includes('/api/sales/sale-test-123/refunds')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+      }
+      if (url.includes('/api/sales/sale-test-123/refund/preview')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(mockPreview) });
+      }
+      if (url.includes('/api/sales/sale-test-123/refund')) {
+        capturedBody = JSON.parse(init.body);
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ id: 'ref-new-2', total_refunded: 10 })
+        });
+      }
+      if (url.includes('/api/sales/sale-test-123')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(saleWith1Remaining) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+    });
+
+    render(
+      <RefundModal
+        isOpen={true}
+        onClose={() => {}}
+        onRefundCompleted={() => {}}
+        initialSaleId="sale-test-123"
+        activeSessionId="ses-1"
+      />
+    );
+    await waitFor(() => {
+      expect((screen.getByLabelText(/Réduction de dette/i) as HTMLInputElement).value).toBe('10.000');
+    });
+
+    const restockToggle = screen.getByLabelText("Remettre l'article en stock") as HTMLInputElement;
+    fireEvent.click(restockToggle);
+    expect(restockToggle.checked).toBe(false);
+    fireEvent.change(screen.getByLabelText('Motif de non-remise en stock'), { target: { value: 'DAMAGED' } });
+    await waitFor(() => {
+      expect((screen.getByRole('button', { name: /Confirmer le Remboursement/i }) as HTMLButtonElement).disabled).toBe(false);
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Confirmer le Remboursement/i }));
+
+    await waitFor(() => expect(capturedBody).toBeTruthy());
+    expect(capturedBody.items[0]).toMatchObject({
+      quantity: 1,
+      restock: false,
+      restock_reason: 'DAMAGED'
+    });
   });
 });
