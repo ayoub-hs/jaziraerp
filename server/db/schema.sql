@@ -1543,6 +1543,44 @@ CREATE TABLE IF NOT EXISTS serial_repairs (
 CREATE INDEX IF NOT EXISTS idx_serial_repairs_serial ON serial_repairs(serial_id, status);
 CREATE INDEX IF NOT EXISTS idx_serial_repairs_status ON serial_repairs(status, received_at);
 
+-- Recall campaigns for a real lot or a sold serial. Targets snapshot the
+-- customer contact so a later edit cannot rewrite who was called.
+CREATE TABLE IF NOT EXISTS recall_campaigns (
+    id TEXT PRIMARY KEY,
+    campaign_number TEXT NOT NULL UNIQUE,
+    target_type TEXT NOT NULL CHECK (target_type IN ('LOT', 'SERIAL')),
+    target_id TEXT NOT NULL,
+    target_label TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'CLOSED')),
+    notes TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL,
+    closed_by TEXT,
+    closed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS recall_campaign_targets (
+    id TEXT PRIMARY KEY,
+    campaign_id TEXT NOT NULL REFERENCES recall_campaigns(id) ON DELETE CASCADE,
+    customer_id TEXT,
+    customer_name TEXT,
+    customer_phone TEXT,
+    sale_id TEXT,
+    sale_item_id TEXT,
+    serial_id TEXT,
+    lot_id TEXT,
+    quantity REAL NOT NULL DEFAULT 0,
+    contact_status TEXT NOT NULL DEFAULT 'PENDING'
+        CHECK (contact_status IN ('PENDING', 'CONTACTED', 'RETURNED', 'DISMISSED')),
+    notes TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_recall_campaigns_status ON recall_campaigns(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_recall_targets_campaign ON recall_campaign_targets(campaign_id, contact_status);
+
 CREATE TABLE IF NOT EXISTS stock_moves (
     id TEXT PRIMARY KEY,
     sku_id TEXT NOT NULL REFERENCES skus(id) ON DELETE RESTRICT,

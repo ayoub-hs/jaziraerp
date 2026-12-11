@@ -27,11 +27,20 @@ import {
   listStocktakes,
   saveStocktakeCounts
 } from '../services/stocktakeService.js';
+import {
+  RecallError,
+  closeRecallCampaign,
+  createRecallCampaign,
+  getRecallCampaign,
+  listRecallCampaigns,
+  recallCampaignCsv,
+  updateRecallTarget
+} from '../services/recallService.js';
 import { round3 } from '../utils/money.js';
 import { tunisDayRangeUTC, isFilterDay, businessDateISO } from '../utils/businessDate.js';
 import { requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
-import { requireSession } from '../middleware/adminGuard.js';
+import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const inventoryRouter = Router();
@@ -1332,5 +1341,111 @@ inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+function failRecall(res: Response, err: any): void {
+  if (err instanceof RecallError) {
+    res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
+    return;
+  }
+  res.status(400).json({ error: err?.message || 'Opération de rappel impossible.' });
+}
+
+inventoryRouter.get('/recalls', requireAdmin, (_req: Request, res: Response) => {
+  try {
+    res.json(listRecallCampaigns(getDb()));
+  } catch (err) {
+    failRecall(res, err);
+  }
+});
+
+inventoryRouter.post('/recalls', (req: Request, res: Response) => {
+  try {
+    const campaign = createRecallCampaign(getDb(), {
+      targetType: req.body?.target_type === 'SERIAL' ? 'SERIAL' : 'LOT',
+      targetCode: String(req.body?.target_code || ''),
+      skuCode: req.body?.sku_code ? String(req.body.sku_code) : null,
+      reason: String(req.body?.reason || ''),
+      notes: req.body?.notes ?? null,
+      createdBy: req.auth?.cashier_name || req.auth?.role || null
+    });
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'RECALL_CREATED',
+      entity_type: 'RECALL_CAMPAIGN',
+      entity_id: campaign.id,
+      after: {
+        campaign_number: campaign.campaign_number,
+        target_type: campaign.target_type,
+        target_label: campaign.target_label,
+        target_count: campaign.targets.length
+      }
+    });
+    res.status(201).json(campaign);
+  } catch (err) {
+    failRecall(res, err);
+  }
+});
+
+inventoryRouter.get('/recalls/:id', requireAdmin, (req: Request, res: Response) => {
+  try {
+    res.json(getRecallCampaign(getDb(), req.params.id));
+  } catch (err) {
+    failRecall(res, err);
+  }
+});
+
+inventoryRouter.get('/recalls/:id/export.csv', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const campaign = getRecallCampaign(getDb(), req.params.id);
+    const csv = recallCampaignCsv(getDb(), campaign.id);
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${campaign.campaign_number}.csv"`
+    );
+    res.send(csv);
+  } catch (err) {
+    failRecall(res, err);
+  }
+});
+
+inventoryRouter.put('/recalls/:id/targets/:targetId', (req: Request, res: Response) => {
+  try {
+    const campaign = updateRecallTarget(getDb(), req.params.id, req.params.targetId, {
+      contactStatus: req.body?.contact_status,
+      notes: req.body?.notes
+    });
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'RECALL_TARGET_UPDATED',
+      entity_type: 'RECALL_CAMPAIGN',
+      entity_id: campaign.id,
+      metadata: {
+        target_id: req.params.targetId,
+        contact_status: req.body?.contact_status ?? null
+      }
+    });
+    res.json(campaign);
+  } catch (err) {
+    failRecall(res, err);
+  }
+});
+
+inventoryRouter.post('/recalls/:id/close', (req: Request, res: Response) => {
+  try {
+    const campaign = closeRecallCampaign(
+      getDb(),
+      req.params.id,
+      req.auth?.cashier_name || req.auth?.role || null
+    );
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'RECALL_CLOSED',
+      entity_type: 'RECALL_CAMPAIGN',
+      entity_id: campaign.id,
+      after: { campaign_number: campaign.campaign_number }
+    });
+    res.json(campaign);
+  } catch (err) {
+    failRecall(res, err);
   }
 });
