@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-09 |
 | Branch | `inventory-v2` |
-| Code HEAD | `b85d766` (any-option variant editor); docs follow |
+| Code HEAD | `79a9637` (bundle component substitutes); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -86,7 +86,7 @@ promotions, loyalty, mobile field or pack work. See the
 | Ticket | Landed | Not yet |
 |---|---|---|
 | Stock locations | `VAN`, `POP_UP`, `MARKET` types behind a tested rebuild; `loc-main` preserved; ADMIN `GET/POST/PUT/DELETE /api/inventory/locations`; atomic `POST /api/inventory/transfers` preserving origin/value; referenced locations soft-deactivate; cycles/default location protected | Location picker/transfer UI, per-location selling, reservations/ATP, per-location cost policy |
-| Variants / serials / lots / locations / kits / price lists / promotions / returns | Variant matrix with per-SKU images, bulk flag/policy edit, any-option price/barcode/image variant editor (2-D or flat) + option-value rename, lot/FEFO sales + purchase lot entry/return + expiry watch/recall report + location/lot stocktake, serial/IMEI registry with purchase receipt + sale/refund + warranty activation + supplier return + SAV lookup + SAV/RMA queue + printable deposit slip, SKU tracking editor, location/transfer panel + reservations/ATP + BLOCK sale enforcement, VIRTUAL bundle component editor, shrinkage reasons + loss report, velocity-based replenishment report, recorded gift receipts with code/expiry/refund verification | Trade-in/recall campaign, serialized return without a receipt, POS location picker + ALLOW_NEGATIVE ATP policy, bundle substitution + legacy consolidation, price lists (parked), promotions, exchange wizard |
+| Variants / serials / lots / locations / kits / price lists / promotions / returns | Variant matrix with per-SKU images, bulk flag/policy edit, any-option price/barcode/image variant editor (2-D or flat) + option-value rename, lot/FEFO sales + purchase lot entry/return + expiry watch/recall report + location/lot stocktake, serial/IMEI registry with purchase receipt + sale/refund + warranty activation + supplier return + SAV lookup + SAV/RMA queue + printable deposit slip, SKU tracking editor, location/transfer panel + reservations/ATP + BLOCK sale enforcement, VIRTUAL bundle component editor + online substitute,  shrinkage reasons + loss report, velocity-based replenishment report, recorded gift receipts with code/expiry/refund verification | Trade-in/recall campaign, serialized return without a receipt, POS location picker + ALLOW_NEGATIVE ATP policy, bundle legacy consolidation, price lists (parked), promotions, exchange wizard |
 | Regression | Full suite covers locations, transfers, variants, lots, lot-aware sale/refund and serial registry; 1,740 unit/API, 78 E2E, 20×300 invariants | No Phase 2 E2E; 5k/20k performance not rerun; previous isolated timeout/axe flakes recorded |
 
 ## Gates
