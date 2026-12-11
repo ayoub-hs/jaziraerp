@@ -883,8 +883,8 @@ export function updateVariantMatrix(db: any, productId: string, input: any = {})
   if (model.item_type !== 'VARIABLE') {
     throw new CatalogV2Error(400, 'La matrice ne s’applique qu’aux produits variables.', 'MATRIX_NOT_VARIABLE');
   }
-  if (!Array.isArray(model.options) || model.options.length !== 2) {
-    throw new CatalogV2Error(400, 'La matrice exige exactement deux options.', 'MATRIX_TWO_OPTIONS');
+  if (!Array.isArray(model.options) || model.options.length < 1) {
+    throw new CatalogV2Error(400, 'La matrice exige au moins une option.', 'MATRIX_NO_OPTIONS');
   }
   const skuById = new Map(model.skus.map((sku: any) => [sku.id, sku]));
   const updates = Array.isArray(input.updates) ? input.updates : [];

@@ -89,15 +89,54 @@ describe('VariantMatrixModal', () => {
     await waitFor(() => expect(screen.getByText(/1 libellé\(s\) mis à jour/)).toBeTruthy());
   });
 
-  it('refuses a product without exactly two options', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({
+  it('edits a 3-option product through the flat variant table', async () => {
+    const three = {
       ...product,
-      options: [product.options[0]],
-      skus: [product.skus[0]]
-    })) as any);
+      options: [
+        product.options[0],
+        product.options[1],
+        { code: 'FINISH', name: 'Finition', values: [{ id: 'val-mat', code: 'MAT', value: 'Mat' }] }
+      ],
+      skus: [{
+        id: 'sku-three',
+        code: 'SKU-THREE',
+        name: 'T-shirt S Rouge Mat',
+        variant_label: 'S / Rouge / Mat',
+        retail_price: 20,
+        wholesale_price: 15,
+        stock_quantity: 4,
+        active: 1,
+        option_values: [
+          { option_code: 'SIZE', value_code: 'S' },
+          { option_code: 'COLOR', value_code: 'RED' },
+          { option_code: 'FINISH', value_code: 'MAT' }
+        ]
+      }]
+    };
+    const fetchMock = vi.fn(async (url: string, options?: any) => {
+      if (url === '/api/catalog-v2/products/prod-ts' && !options?.method) return json(three);
+      if (url === '/api/catalog-v2/products/prod-ts/variant-matrix' && options?.method === 'POST') {
+        return json({ batch_id: 'b1', count: 1 });
+      }
+      return json({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock as any);
+    const onSaved = vi.fn();
 
-    render(<VariantMatrixModal productId="prod-ts" productName="T-shirt" onClose={vi.fn()} onSaved={vi.fn()} />);
-    await waitFor(() => expect(screen.getByText(/exige exactement deux options/)).toBeTruthy());
-    expect((screen.getByRole('button', { name: /Enregistrer les prix/ }) as HTMLButtonElement).disabled).toBe(true);
+    render(<VariantMatrixModal productId="prod-ts" productName="T-shirt" onClose={vi.fn()} onSaved={onSaved} />);
+    await waitFor(() => expect(screen.getByText(/3 options/)).toBeTruthy());
+    expect(screen.getByText('S / Rouge / Mat')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('Prix détail SKU-THREE'), { target: { value: '22' } });
+    fireEvent.click(screen.getByRole('button', { name: /Enregistrer les prix/ }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    const post = fetchMock.mock.calls.find(
+      ([url, options]: any[]) => url === '/api/catalog-v2/products/prod-ts/variant-matrix' && options?.method === 'POST'
+    );
+    expect(JSON.parse((post as any)[1].body)).toEqual({
+      updates: [{ sku_id: 'sku-three', retail_price: 22 }]
+    });
   });
+
 });

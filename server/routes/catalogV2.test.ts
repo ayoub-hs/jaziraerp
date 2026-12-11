@@ -441,11 +441,34 @@ describe('catalogue v2 — product model and SKU', () => {
       options: [{ code: 'SIZE', name: 'Taille', values: [{ code: 'S', value: 'S' }] }],
       skus: [{ code: 'SKU-ONE-S', base_uom: 'pc', retail_price: 5, option_values: { SIZE: 'S' } }]
     });
-    const twoRequired = await request(app)
+    const oneOptionUpdate = await request(app)
       .post(`/api/catalog-v2/products/${oneOption.body.id}/variant-matrix`)
       .send({ updates: [{ sku_id: oneOption.body.skus[0].id, retail_price: 6 }] });
-    expect(twoRequired.status).toBe(400);
-    expect(twoRequired.body.code).toBe('MATRIX_TWO_OPTIONS');
+    expect(oneOptionUpdate.status).toBe(200);
+
+    const threeOptions = await request(app).post('/api/catalog-v2/products').send({
+      name: 'Trois options',
+      item_type: 'VARIABLE',
+      options: [
+        { code: 'SIZE', name: 'Taille', values: [{ code: 'S', value: 'S' }] },
+        { code: 'COLOR', name: 'Couleur', values: [{ code: 'RED', value: 'Rouge' }] },
+        { code: 'FINISH', name: 'Finition', values: [{ code: 'MAT', value: 'Mat' }] }
+      ],
+      skus: [{
+        code: 'SKU-THREE',
+        base_uom: 'pc',
+        retail_price: 20,
+        option_values: { SIZE: 'S', COLOR: 'RED', FINISH: 'MAT' }
+      }]
+    });
+    expect(threeOptions.status).toBe(201);
+    const threeUpdate = await request(app)
+      .post(`/api/catalog-v2/products/${threeOptions.body.id}/variant-matrix`)
+      .send({ updates: [{ sku_id: threeOptions.body.skus[0].id, retail_price: 22 }] });
+    expect(threeUpdate.status).toBe(200);
+    const threeSku: any = getDb().prepare('SELECT retail_price FROM skus WHERE code = ?').get('SKU-THREE');
+    expect(threeSku.retail_price).toBe(22);
+
   });
 
   it('bulk-updates tracking and availability flags on selected SKUs', async () => {

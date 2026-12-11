@@ -47,6 +47,59 @@ interface VariantMatrixModalProps {
 
 const pairKey = (rowCode: string, colCode: string) => `${rowCode}|${colCode}`;
 
+interface VariantEditState {
+  retail: string;
+  wholesale: string;
+  barcode: string;
+  image: string;
+}
+
+const VariantPriceFields: React.FC<{
+  sku: MatrixSku;
+  edit: VariantEditState;
+  onChange: (patch: Partial<VariantEditState>) => void;
+}> = ({ sku, edit, onChange }) => (
+  <div className="grid grid-cols-2 gap-1">
+    <input
+      type="number"
+      min={0}
+      step="0.001"
+      aria-label={`Prix détail ${sku.code}`}
+      value={edit.retail}
+      onChange={event => onChange({ retail: event.target.value })}
+      className="w-24 min-h-[34px] px-1.5 rounded-lg border border-surface-container-highest/60 bg-surface-container text-right font-mono text-[11px] text-on-surface"
+    />
+    <input
+      type="number"
+      min={0}
+      step="0.001"
+      aria-label={`Prix gros ${sku.code}`}
+      value={edit.wholesale}
+      onChange={event => onChange({ wholesale: event.target.value })}
+      className="w-24 min-h-[34px] px-1.5 rounded-lg border border-surface-container-highest/60 bg-surface-container text-right font-mono text-[11px] text-on-surface"
+    />
+    <input
+      type="text"
+      aria-label={`Code-barres ${sku.code}`}
+      value={edit.barcode}
+      onChange={event => onChange({ barcode: event.target.value })}
+      placeholder="Code-barres"
+      className="w-24 min-h-[34px] px-1.5 rounded-lg border border-surface-container-highest/60 bg-surface-container text-center font-mono text-[10px] text-on-surface"
+    />
+    <input
+      type="text"
+      aria-label={`Image ${sku.code}`}
+      value={edit.image}
+      onChange={event => onChange({ image: event.target.value })}
+      placeholder="Image https ou /…"
+      className="w-24 min-h-[34px] px-1.5 rounded-lg border border-surface-container-highest/60 bg-surface-container text-center font-mono text-[10px] text-on-surface"
+    />
+    <p className={`col-span-2 text-[10px] text-center ${sku.stock_quantity > 0 ? 'text-on-surface-variant' : 'text-error'}`}>
+      {sku.stock_quantity} en stock · {formatMoney(sku.retail_price)}
+    </p>
+  </div>
+);
+
 /** 2-option price matrix (retail/wholesale) with one atomic, historic save. */
 export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
   productId,
@@ -246,7 +299,7 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
           <button
             type="submit"
             form="variant-matrix-form"
-            disabled={saving || options.length !== 2}
+            disabled={saving || options.length < 1}
             className="min-h-[48px] px-4 rounded-xl bg-primary-container text-on-primary-container text-xs font-bold inline-flex items-center justify-center gap-2 disabled:opacity-40"
           >
             <Save className="w-4 h-4" />
@@ -270,9 +323,9 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
           <p className="p-8 text-center text-on-surface-variant">Chargement de la matrice…</p>
         )}
 
-        {product && options.length !== 2 && (
+        {product && options.length === 0 && (
           <p className="rounded-xl border border-warning/30 bg-warning/10 p-3 font-bold text-warning">
-            La matrice exige exactement deux options sur le produit variable.
+            La matrice exige au moins une option sur le produit variable.
           </p>
         )}
 
@@ -347,60 +400,17 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
                             </td>
                           );
                         }
-                        const edit = edits[sku.id] || { retail: '', wholesale: '' };
+                        const edit = edits[sku.id] || { retail: '', wholesale: '', barcode: '', image: '' };
                         return (
                           <td key={col.code} className="p-2 align-top">
-                            <div className="space-y-1">
-                              <input
-                                type="number"
-                                min={0}
-                                step="0.001"
-                                aria-label={`Prix détail ${sku.code}`}
-                                value={edit.retail}
-                                onChange={event => setEdits(prev => ({
-                                  ...prev,
-                                  [sku.id]: { ...edit, retail: event.target.value }
-                                }))}
-                                className="w-24 min-h-[34px] px-1.5 rounded-lg border border-surface-container-highest/60 bg-surface-container text-right font-mono text-[11px] text-on-surface"
-                              />
-                              <input
-                                type="number"
-                                min={0}
-                                step="0.001"
-                                aria-label={`Prix gros ${sku.code}`}
-                                value={edit.wholesale}
-                                onChange={event => setEdits(prev => ({
-                                  ...prev,
-                                  [sku.id]: { ...edit, wholesale: event.target.value }
-                                }))}
-                                className="w-24 min-h-[34px] px-1.5 rounded-lg border border-surface-container-highest/60 bg-surface-container text-right font-mono text-[11px] text-on-surface"
-                              />
-                              <input
-                                type="text"
-                                aria-label={`Code-barres ${sku.code}`}
-                                value={edit.barcode}
-                                onChange={event => setEdits(prev => ({
-                                  ...prev,
-                                  [sku.id]: { ...edit, barcode: event.target.value }
-                                }))}
-                                placeholder="Code-barres"
-                                className="w-24 min-h-[34px] px-1.5 rounded-lg border border-surface-container-highest/60 bg-surface-container text-center font-mono text-[10px] text-on-surface"
-                              />
-                              <input
-                                type="text"
-                                aria-label={`Image ${sku.code}`}
-                                value={edit.image}
-                                onChange={event => setEdits(prev => ({
-                                  ...prev,
-                                  [sku.id]: { ...edit, image: event.target.value }
-                                }))}
-                                placeholder="Image https ou /…"
-                                className="w-24 min-h-[34px] px-1.5 rounded-lg border border-surface-container-highest/60 bg-surface-container text-center font-mono text-[10px] text-on-surface"
-                              />
-                              <p className={`text-[10px] text-center ${sku.stock_quantity > 0 ? 'text-on-surface-variant' : 'text-error'}`}>
-                                {sku.stock_quantity} en stock · {formatMoney(sku.retail_price)}
-                              </p>
-                            </div>
+                            <VariantPriceFields
+                              sku={sku}
+                              edit={edit}
+                              onChange={patch => setEdits(prev => ({
+                                ...prev,
+                                [sku.id]: { ...edit, ...patch }
+                              }))}
+                            />
                           </td>
                         );
                       })}
@@ -415,6 +425,52 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
             </p>
           </>
         )}
+        {product && options.length >= 1 && options.length !== 2 && (
+          <>
+            <p className="flex items-center gap-1.5 text-on-surface-variant">
+              <Grid3x3 className="w-3.5 h-3.5" />
+              {product.skus.length} variante(s) · {options.length} options · prix détail / gros / code-barres / image
+            </p>
+            <div className="overflow-x-auto rounded-xl border border-surface-container-highest/60 max-h-[55vh] overflow-y-auto">
+              <table className="w-full text-left text-xs min-w-[620px]">
+                <thead className="sticky top-0 bg-surface-container-high text-on-surface-variant uppercase text-[10px]">
+                  <tr>
+                    <th className="p-2">Variante</th>
+                    <th className="p-2">Prix, code-barres et image</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-surface-container-highest/40">
+                  {product.skus.map(sku => {
+                    const edit = edits[sku.id] || { retail: '', wholesale: '', barcode: '', image: '' };
+                    return (
+                      <tr key={sku.id}>
+                        <td className="p-2 align-top">
+                          <p className="font-bold text-on-surface">{sku.variant_label || sku.name}</p>
+                          <p className="font-mono text-[10px] text-on-surface-variant">{sku.code}</p>
+                        </td>
+                        <td className="p-2">
+                          <VariantPriceFields
+                            sku={sku}
+                            edit={edit}
+                            onChange={patch => setEdits(prev => ({
+                              ...prev,
+                              [sku.id]: { ...edit, ...patch }
+                            }))}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[11px] text-on-surface-variant">
+              Chaque enregistrement crée un lot de prix avec historique et reste annulable comme les
+              modifications groupées.
+            </p>
+          </>
+        )}
+
       </form>
     </Modal>
   );
