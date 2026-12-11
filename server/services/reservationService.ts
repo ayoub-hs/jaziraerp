@@ -78,6 +78,25 @@ function resolveLot(db: any, sku: any, lotId: string | null) {
   return lot.id as string;
 }
 
+/** Active reserved quantity for a SKU (optionally one location/lot). */
+export function getReservedQty(
+  db: any,
+  skuId: string,
+  locationId = 'loc-main',
+  lotId?: string | null
+): number {
+  expireDue(db);
+  const lotClause = lotId ? ' AND lot_id = ?' : '';
+  const params = lotId
+    ? [skuId, locationId, lotId]
+    : [skuId, locationId];
+  const row: any = db.prepare(`
+    SELECT COALESCE(SUM(qty_base), 0) AS qty FROM stock_reservations
+    WHERE sku_id = ? AND location_id = ? AND status = 'ACTIVE'${lotClause}
+  `).get(...params);
+  return round3(Number(row?.qty) || 0);
+}
+
 export function createReservation(
   db: any,
   input: {

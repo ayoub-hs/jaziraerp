@@ -14,6 +14,7 @@ import { disabledPaymentMethodError } from './paymentSettingsService.js';
 import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { completeRequest } from './idempotencyService.js';
 import { getSkuStock, getSkuOriginStock, recordStockMove } from './stockLedgerService.js';
+import { getReservedQty } from './reservationService.js';
 import { resolvePrice } from '../../shared/pricing.js';
 import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 import { writeAudit } from './auditLog.js';
@@ -1456,16 +1457,20 @@ export function createSale(
           if (Number(component.track_stock) !== 1) continue;
           const componentQty = round3(Number(item.base_stock_deducted) * Number(component.qty_base));
           if (!(componentQty > 0)) continue;
-          const available = getSkuStock(db, component.component_sku_id);
+          const componentReserved = getReservedQty(db, component.component_sku_id);
+          const available = round3(getSkuStock(db, component.component_sku_id) - componentReserved);
           if (!syncMode && component.stock_policy === 'BLOCK' && available < componentQty) {
             const label = component.variant_label
               ? `${component.product_name} (${component.variant_label})`
               : component.product_name;
             throw new SaleError(409, {
-              error: `Stock insuffisant pour ${label} : ${available.toFixed(3)} disponible(s), ${componentQty.toFixed(3)} demandé(s). Cet article est configuré en « bloquer si stock insuffisant ».`,
+              error: `Stock insuffisant pour ${label} : ${available.toFixed(3)} disponible(s)` +
+                (componentReserved > 0 ? ` (${componentReserved.toFixed(3)} réservé(s))` : '') +
+                `, ${componentQty.toFixed(3)} demandé(s). Cet article est configuré en « bloquer si stock insuffisant ».`,
               code: 'STOCK_BLOCKED',
               sku_id: component.component_sku_id,
               available,
+              reserved: componentReserved,
               requested: componentQty
             });
           }
@@ -1495,7 +1500,8 @@ export function createSale(
       }
 
       if (skuRow.track_stock !== 1) continue;
-      const available = getSkuStock(db, item.sku_id);
+      const reserved = getReservedQty(db, item.sku_id, 'loc-main', item.lot_id || null);
+      const available = round3(getSkuStock(db, item.sku_id) - reserved);
       if (!syncMode && item.stock_policy === 'BLOCK' && available < item.base_stock_deducted) {
         const current: any = db.prepare(`
           SELECT s.code, s.variant_label, p.name
@@ -1503,10 +1509,13 @@ export function createSale(
         `).get(item.sku_id);
         const label = current?.variant_label ? `${current.name} (${current.variant_label})` : (current?.name || item.sku_id);
         throw new SaleError(409, {
-          error: `Stock insuffisant pour ${label} : ${available.toFixed(3)} disponible(s), ${Number(item.base_stock_deducted).toFixed(3)} demandé(s). Cet article est configuré en « bloquer si stock insuffisant ».`,
+          error: `Stock insuffisant pour ${label} : ${available.toFixed(3)} disponible(s)` +
+            (reserved > 0 ? ` (${reserved.toFixed(3)} réservé(s))` : '') +
+            `, ${Number(item.base_stock_deducted).toFixed(3)} demandé(s). Cet article est configuré en « bloquer si stock insuffisant ».`,
           code: 'STOCK_BLOCKED',
           sku_id: item.sku_id,
           available,
+          reserved,
           requested: round3(Number(item.base_stock_deducted))
         });
       }
