@@ -14,18 +14,18 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (last full gate at `3569175`; targeted since)
+## Verification (batch gate at `56c23a7`; 2026-12-11)
 
-**`1c1ccc3` (reservations/ATP):** 16/16 targeted + build. **`56c23a7` (BLOCK sale enforcement):** 61/61 targeted sale/reservation tests + build. Full suite/E2E deliberately deferred to the next batch checkpoint per the lighter gate.
+Per-ticket changes use a targeted gate; the full unit/E2E/ops gate runs per batch and before a push/milestone.
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **1,817 passed / 1,821; 301 files** — 2 five-second timeouts under load (`backup`, `sync`; pass isolated 43/43) + the 2 `readiness` failures caused by host free space at **1.99 % (<2 % critical)**; exit 1 |
-| `npm run build` | exit 0 at `3569175`; TypeScript + Vite; 71 SW URLs precached |
-| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (105.8 s at `3010ddd`; later deltas are inventory/serial/catalog UI and read-only reports) |
-| `npm run ops:preflight` | **13 controls · 0 failures** at `8ad7a14`: live snapshot `preflight-2026-12-10_17-24-04.sqlite` (sha256 `81f18d2e…`), throwaway migration, no row loss |
-| `npm run ops:restore-drill` | **pass** at `8ad7a14` (backup → mutate → restore, marker/SKU/supplier restored, integrity ok) |
-| `npm run test:e2e` | **78 passed / 78** at `3569175` across 23 specs (desktop, tablet, 384/790 mobile) |
+| `npx vitest run` | **1,826 passed / 1,830; 304 files** — 2 five-second timeouts under load (`suppliers`, `posCatalogue.perf`; pass isolated 22/22) + the 2 `readiness` failures caused by host free space at **1.99 % (<2 % critical)**; exit 1 |
+| `npm run build` | exit 0 at `56c23a7`; TypeScript + Vite; 71 SW URLs precached |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (last full run at `3010ddd`; later deltas are inventory/catalog UI, read-only reports and the BLOCK-ATP check) |
+| `npm run ops:preflight` | **13 controls · 0 failures** at the batch gate: snapshot `preflight-2026-12-11_10-21-13.sqlite` (sha256 `fd833bef…`), throwaway migration with `stock_reservations`, no row loss |
+| `npm run ops:restore-drill` | **pass** (backup → mutate → restore, marker/SKU/supplier restored, integrity ok) |
+| `npm run test:e2e` | **78 passed / 78** across 23 specs (desktop, tablet, 384/790 mobile) |
 | `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. Pre-Phase 2 additions. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
 
 > **Operational alert (2026-12-11):** the host filesystem is at **98 % used
@@ -38,8 +38,7 @@ Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 > on this host (`backup`, `sales.characterization`, `saleComptoirSplit`,
 > `suppliers`, `posCatalogue.perf`, `customers`, `stockLedgerService`,
 > `fiscalInvoice`) and one POS keypad assertion is load-sensitive; each
-> passes isolated (PosV2 3×). No test is skipped or weakened, and no
-> threshold was raised.
+> passes isolated. No test is skipped or weakened, and no threshold was raised.
 
 > **2026-12-09 Phase 0:** the five handover failures were re-run and triaged.
 > Two real fixture bugs were fixed (seed product count 53→54; SecurityTab
