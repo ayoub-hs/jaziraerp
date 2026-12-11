@@ -281,6 +281,7 @@ describe('RefundModal Component — F6 Field Names & Split-Payout UI', () => {
     });
 
     const onRefundCompleted = vi.fn();
+    const onStartExchange = vi.fn();
 
     render(
       <RefundModal
@@ -289,6 +290,7 @@ describe('RefundModal Component — F6 Field Names & Split-Payout UI', () => {
         onRefundCompleted={onRefundCompleted}
         initialSaleId="sale-test-123"
         activeSessionId="ses-1"
+        onStartExchange={onStartExchange}
       />
     );
 
@@ -321,6 +323,16 @@ describe('RefundModal Component — F6 Field Names & Split-Payout UI', () => {
     expect(capturedBody.items[0].restock).toBe(true);
     expect(capturedBody.items[0].restock_reason).toBeNull();
     expect(capturedBody.client_request_id).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: /Vendre les articles de remplacement/ }));
+    expect(onStartExchange).toHaveBeenCalledWith({
+      refundId: 'ref-new-1',
+      refundTotal: 10,
+      saleId: 'sale-test-123',
+      receiptNumber: 'REC-20261020-0001',
+      customerId: 'cust-1',
+      customerName: 'Client Fidèle'
+    });
   });
 
   it('sends a non-restock reason for a damaged return', async () => {

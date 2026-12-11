@@ -68,6 +68,8 @@ export interface OfflineSaleInput {
   total_discount?: number;
   /** Online-only coupon; never queued in the offline outbox. */
   promotion_code?: string | null;
+  /** Online-only link to the refund this replacement sale completes. */
+  exchange_refund_id?: string | null;
   device_id?: string | null;
   receipt_number?: string | null;
   subtotal_ht?: number;

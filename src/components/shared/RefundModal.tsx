@@ -10,12 +10,23 @@ import { getCashierSession, requestApprovalGrant } from '../../services/adminSes
 import { PaymentBreakdown } from './PaymentBreakdown.js';
 import { CreditNotePrintModal } from './CreditNotePrintModal.js';
 
+export interface ExchangeStartInfo {
+  refundId: string;
+  refundTotal: number;
+  saleId: string;
+  receiptNumber: string;
+  customerId: string | null;
+  customerName: string | null;
+}
+
 interface RefundModalProps {
   isOpen: boolean;
   onClose: () => void;
   onRefundCompleted: () => void;
   initialSaleId?: string | null;
   activeSessionId?: string | null;
+  /** Present only in the POS: start a linked replacement sale after the avoir. */
+  onStartExchange?: (info: ExchangeStartInfo) => void;
 }
 
 export const RefundModal: React.FC<RefundModalProps> = ({
@@ -23,7 +34,8 @@ export const RefundModal: React.FC<RefundModalProps> = ({
   onClose,
   onRefundCompleted,
   initialSaleId,
-  activeSessionId
+  activeSessionId,
+  onStartExchange
 }) => {
   useModalScanPause(isOpen);
   const { keyFor, clear: clearRequestKey } = useRequestKey();
@@ -38,6 +50,7 @@ export const RefundModal: React.FC<RefundModalProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [creditNoteId, setCreditNoteId] = useState<string | null>(null);
+  const [lastRefund, setLastRefund] = useState<{ id: string; total_refunded: number } | null>(null);
   const [creditNoteOpen, setCreditNoteOpen] = useState(false);
   const [approvalPassword, setApprovalPassword] = useState('');
   const [approvalError, setApprovalError] = useState<string | null>(null);
@@ -240,6 +253,7 @@ export const RefundModal: React.FC<RefundModalProps> = ({
       } else {
         setSaleRefunds([]);
       }
+      setLastRefund(null);
     } catch (err: any) {
       setError(err.message || 'Échec de la récupération des détails de la vente');
     } finally {
@@ -366,6 +380,10 @@ export const RefundModal: React.FC<RefundModalProps> = ({
         : '';
       setSuccess(`Remboursement validé avec succès pour ${qty} x ${item.description}.${avoir}`);
       setCreditNoteId(data?.credit_note?.id || null);
+      setLastRefund({
+        id: String(data?.id || ''),
+        total_refunded: Number(data?.total_refunded) || 0
+      });
       onRefundCompleted();
     } catch (err: any) {
       setError(err.message || 'Erreur lors de l\'enregistrement du remboursement');
@@ -412,6 +430,22 @@ export const RefundModal: React.FC<RefundModalProps> = ({
               <p className="text-sm text-on-surface-variant">{success}</p>
             </div>
             <div className="shrink-0 p-3 sm:p-4 bg-surface-container-low border-t border-surface-container-highest/60 flex flex-wrap justify-end gap-2">
+              {onStartExchange && lastRefund?.id && selectedSale && (
+                <button
+                  type="button"
+                  onClick={() => onStartExchange({
+                    refundId: lastRefund.id,
+                    refundTotal: lastRefund.total_refunded,
+                    saleId: selectedSale.id,
+                    receiptNumber: selectedSale.receipt_number,
+                    customerId: selectedSale.customer_id || null,
+                    customerName: selectedSale.customer_name || null
+                  })}
+                  className="min-h-[44px] py-2.5 px-4 bg-primary-container text-on-primary-container font-bold rounded-xl text-sm flex items-center gap-1.5"
+                >
+                  <ArrowRight className="w-4 h-4" /> Vendre les articles de remplacement
+                </button>
+              )}
               {creditNoteId && (
                 <>
                   <button

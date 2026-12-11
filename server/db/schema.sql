@@ -497,6 +497,7 @@ CREATE TABLE IF NOT EXISTS sales (
     promotion_code TEXT,
     promotion_discount REAL NOT NULL DEFAULT 0,
     promotion_snapshot_json TEXT,
+    exchange_refund_id TEXT,
     cash_paid REAL NOT NULL DEFAULT 0,
     check_paid REAL NOT NULL DEFAULT 0,
     card_paid REAL NOT NULL DEFAULT 0,
@@ -703,6 +704,7 @@ CREATE TABLE IF NOT EXISTS refunds (
     session_id TEXT REFERENCES register_sessions(id),
     created_by_cashier_id TEXT,
     created_by_name TEXT,
+    exchange_sale_id TEXT,
     created_at TEXT NOT NULL
 );
 

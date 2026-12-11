@@ -33,7 +33,7 @@ import {
 } from '../../services/checkoutIntent.js';
 import type { LocalCheckoutIntent } from '../../db/clientDb.js';
 import { syncManager } from '../../services/syncManager.js';
-import { RefundModal } from '../shared/RefundModal.js';
+import { RefundModal, type ExchangeStartInfo } from '../shared/RefundModal.js';
 import { ReceiptPrintModal } from '../shared/ReceiptPrintModal.js';
 import { InvoicePrintModal } from '../shared/InvoicePrintModal.js';
 import { DeliveryNotePrintModal } from '../shared/DeliveryNotePrintModal.js';
@@ -155,6 +155,7 @@ export const PosApp: React.FC = () => {
   const [customerSnapshot, setCustomerSnapshot] = useState<PosCustomer | null>(null);
   const [saleDiscountInput, setSaleDiscountInput] = useState('');
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
+  const [exchange, setExchange] = useState<ExchangeStartInfo | null>(null);
   const [couponOpen, setCouponOpen] = useState(false);
   const [pickerGroup, setPickerGroup] = useState<PosProductGroup | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
@@ -442,6 +443,7 @@ export const PosApp: React.FC = () => {
         setCart([]);
         setSaleDiscountInput('');
         setCoupon(null);
+        setExchange(null);
         setCustomerId('');
         setCustomerSnapshot(null);
         recoveredDraftCleanupRef.current = true;
@@ -460,6 +462,7 @@ export const PosApp: React.FC = () => {
         setCart([]);
         setSaleDiscountInput('');
         setCoupon(null);
+        setExchange(null);
         setCustomerId('');
         setCustomerSnapshot(null);
         setDocumentType('TICKET');
@@ -557,6 +560,7 @@ export const PosApp: React.FC = () => {
     setCustomerSnapshot(null);
     setSaleDiscountInput('');
     setCoupon(null);
+    setExchange(null);
     setUndoSnapshot(null);
     clearDraft(deviceId, session?.id || null);
     setNotice('Panier vidé après changement de caissier.');
@@ -896,6 +900,7 @@ export const PosApp: React.FC = () => {
     setCart([]);
     setSaleDiscountInput('');
     setCoupon(null);
+    setExchange(null);
     clearDraft(deviceId, session?.id || null);
     if (undoTimer.current) window.clearTimeout(undoTimer.current);
     undoTimer.current = window.setTimeout(() => setUndoSnapshot(null), 8000);
@@ -949,6 +954,7 @@ export const PosApp: React.FC = () => {
       setCart([]);
       setSaleDiscountInput('');
       setCoupon(null);
+      setExchange(null);
       setHeldCount(getHeldCarts().length);
       setNotice('Panier mis en attente.');
     } catch (err: any) {
@@ -1040,6 +1046,7 @@ export const PosApp: React.FC = () => {
         saleDiscount,
         promotionCode: coupon?.code || null,
         promotionDiscount: couponDiscount,
+        exchangeRefundId: exchange?.refundId || null,
         tender,
         taxCatalog: data.taxCatalog,
         date: new Date().toISOString(),
@@ -1072,6 +1079,7 @@ export const PosApp: React.FC = () => {
     setCart([]);
     setSaleDiscountInput('');
     setCoupon(null);
+    setExchange(null);
     setCustomerId('');
     setCustomerSnapshot(null);
     setDocumentType('TICKET');
@@ -1122,6 +1130,24 @@ export const PosApp: React.FC = () => {
     } finally {
       setCheckoutBusy(false);
     }
+  };
+
+  const startExchange = (info: ExchangeStartInfo) => {
+    const customer = info.customerId
+      ? data.customers.find(row => row.id === info.customerId) || null
+      : null;
+    setRefundOpen(false);
+    setCart([]);
+    setSaleDiscountInput('');
+    setCoupon(null);
+    setDocumentType('TICKET');
+    setExchange(info);
+    setCustomerId(customer?.id || '');
+    setCustomerSnapshot(customer);
+    setNotice(
+      `Échange lié au remboursement ${formatMoney(info.refundTotal)} (${info.receiptNumber}). Ajoutez les articles de remplacement.`
+    );
+    window.setTimeout(() => focusSearch(), 80);
   };
 
   const openCheckout = () => {
@@ -1385,6 +1411,21 @@ export const PosApp: React.FC = () => {
 
   return (
     <div data-pos-theme={posTheme} className="h-dvh bg-surface text-on-surface flex flex-col overflow-hidden">
+      {exchange && (
+        <div className="shrink-0 flex items-center justify-between gap-2 bg-info/10 border-b border-info/30 px-3 py-1.5 text-[11px] text-info">
+          <span className="min-w-0 truncate">
+            Échange · remboursement {formatMoney(exchange.refundTotal)} ({exchange.receiptNumber}) — ajoutez les articles de remplacement.
+          </span>
+          <button
+            type="button"
+            aria-label="Annuler le lien d’échange"
+            onClick={() => { setExchange(null); setNotice('Lien d’échange annulé : la vente sera une vente normale.'); }}
+            className="min-h-[28px] min-w-[28px] inline-flex items-center justify-center rounded-lg hover:bg-info/20"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
       <header className="pos-main-header shrink-0 bg-surface-container-low border-b border-surface-container-highest/60 px-2.5 sm:px-4 py-2 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-primary-container text-on-primary-container flex items-center justify-center font-black shrink-0">C</div>
@@ -1707,7 +1748,7 @@ export const PosApp: React.FC = () => {
         currentCustomer={selectedCustomer}
         currentSaleDiscount={saleDiscount}
         onResume={resumeHeld}
-        onHoldCurrent={() => { setCart([]); setSaleDiscountInput(''); setCoupon(null); }}
+        onHoldCurrent={() => { setCart([]); setSaleDiscountInput(''); setCoupon(null); setExchange(null); }}
         checkPrices={held => checkHeldCartPrices(held, data.groups, resellerEnabled)}
         onClose={() => setHeldOpen(false)}
       />
@@ -1768,6 +1809,7 @@ export const PosApp: React.FC = () => {
         onClose={() => setRefundOpen(false)}
         onRefundCompleted={() => data.refresh({ silent: true, keepSession: true })}
         activeSessionId={session?.id || null}
+        onStartExchange={startExchange}
       />
       <CreateCustomerModal
         isOpen={createCustomerOpen}

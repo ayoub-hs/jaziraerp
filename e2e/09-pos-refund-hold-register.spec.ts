@@ -52,6 +52,30 @@ test.describe('POS secondary workflows', () => {
     expect(notes.some((note: any) => note.original_document_ref === receiptNumber)).toBeTruthy();
   });
 
+  test('starts a linked replacement sale from the refund success', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+    await addProduct(page);
+    const receiptNumber = await cashSale(page);
+    await page.getByRole('dialog', { name: /Vente enregistrée/ }).getByRole('button', { name: 'Vente suivante' }).click();
+
+    await page.getByRole('button', { name: 'Remboursement', exact: true }).click();
+    const refund = page.getByRole('dialog', { name: /Retours & Remboursements/ });
+    await refund.getByPlaceholder('Filtrer les reçus récents...').fill(receiptNumber);
+    await refund.getByText(receiptNumber, { exact: true }).click();
+    await refund.locator('select').first().selectOption({ index: 0 });
+    await refund.getByRole('button', { name: /Confirmer le Remboursement/ }).click();
+    await expect(page.getByRole('heading', { name: 'Remboursement Validé' })).toBeVisible({ timeout: 15000 });
+
+    await refund.getByRole('button', { name: /Vendre les articles de remplacement/ }).click();
+    await expect(page.getByText(/Échange · remboursement/)).toBeVisible();
+    await expect(page.getByTestId('pos-cart-line')).toHaveCount(0);
+
+    await addProduct(page);
+    await cashSale(page);
+    await expect(page.getByText(/Échange · remboursement/)).toHaveCount(0);
+  });
+
   test('holds and resumes a cart, and keeps the active draft across a reload', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });

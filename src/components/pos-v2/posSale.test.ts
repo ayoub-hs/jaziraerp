@@ -145,6 +145,26 @@ describe('posSale checkout intent', () => {
     expect(payload.cash_tendered).toBe(10);
   });
 
+  it('sends the exchange refund link and never queues it offline', async () => {
+    const line = createCartLine(sku, sku.uoms[0], null);
+    const payload = buildSaleRequest(request({
+      cart: [line],
+      exchangeRefundId: 'refund-1'
+    }));
+    expect(payload.exchange_refund_id).toBe('refund-1');
+
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    await expect(submitPosSale(request({ exchangeRefundId: 'refund-1' })))
+      .rejects.toMatchObject({ code: 'EXCHANGE_ONLINE_ONLY' });
+    expect(queueOfflineSale).not.toHaveBeenCalled();
+
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    await expect(submitPosSale(request({ exchangeRefundId: 'refund-1' })))
+      .rejects.toMatchObject({ code: 'NETWORK' });
+    expect(queueOfflineSale).not.toHaveBeenCalled();
+  });
+
   it('never queues a coupon offline or after a transport failure', async () => {
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     await expect(submitPosSale(request({ promotionCode: 'SAVE10' })))

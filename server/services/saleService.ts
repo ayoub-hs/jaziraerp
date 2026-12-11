@@ -232,6 +232,8 @@ export interface CreateSaleInput {
   total_discount?: number | string;
   /** Online-only coupon code; the server prices and redeems it. */
   promotion_code?: string | null;
+  /** Refund this replacement sale is linked to (exchange wizard). */
+  exchange_refund_id?: string | null;
   cash_paid?: number | string;
   cash_tendered?: number | string;
   /** Cash-change rounding mode captured by an offline device; SYNC freezes it. */
@@ -358,6 +360,7 @@ export interface CreateSaleResult {
   promotion_code?: string | null;
   promotion_discount?: number;
   promotion_snapshot?: Record<string, unknown> | null;
+  exchange_refund_id?: string | null;
   tax_breakdown: Array<{
     component_id: string;
     code: string;
@@ -574,6 +577,7 @@ export function createSale(
     items = [],
     total_discount = 0,
     promotion_code = null,
+    exchange_refund_id = null,
     cash_tendered = undefined,
     cash_paid = 0,
     check_paid = 0,
@@ -682,6 +686,48 @@ export function createSale(
     customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(customer_id);
     if (!customer) {
       throw new SaleError(404, { error: 'Selected customer not found' });
+    }
+  }
+
+  // An exchange is two legal documents: the avoir/refund already issued and
+  // this replacement sale. The link is validated here and written inside the
+  // sale transaction so the pair cannot diverge.
+  let exchangeRefund: any = null;
+  if (exchange_refund_id) {
+    if (syncMode) {
+      throw new SaleError(400, {
+        error: 'Une vente de remplacement d’échange doit être enregistrée en ligne.',
+        code: 'EXCHANGE_ONLINE_ONLY'
+      });
+    }
+    exchangeRefund = db.prepare(
+      'SELECT id, sale_id, date, exchange_sale_id FROM refunds WHERE id = ?'
+    ).get(String(exchange_refund_id));
+    if (!exchangeRefund) {
+      throw new SaleError(404, {
+        error: 'Remboursement d’échange introuvable.',
+        code: 'EXCHANGE_REFUND_NOT_FOUND'
+      });
+    }
+    if (exchangeRefund.exchange_sale_id) {
+      throw new SaleError(409, {
+        error: 'Ce remboursement est déjà lié à une vente de remplacement.',
+        code: 'EXCHANGE_ALREADY_LINKED'
+      });
+    }
+    const refundSale: any = db.prepare('SELECT customer_id FROM sales WHERE id = ?')
+      .get(exchangeRefund.sale_id);
+    if (String(refundSale?.customer_id || '') !== String(customer_id || '')) {
+      throw new SaleError(409, {
+        error: 'La vente de remplacement doit être rattachée au même client que le remboursement.',
+        code: 'EXCHANGE_CUSTOMER_MISMATCH'
+      });
+    }
+    if (String(date).slice(0, 10) < String(exchangeRefund.date || '').slice(0, 10)) {
+      throw new SaleError(409, {
+        error: 'La vente de remplacement ne peut pas précéder le remboursement.',
+        code: 'EXCHANGE_DATE_BEFORE_REFUND'
+      });
     }
   }
 
@@ -1326,6 +1372,7 @@ export function createSale(
     promotion_code: promotion?.promotion.code ?? null,
     promotion_discount: promotion?.discount ?? 0,
     promotion_snapshot: promotion?.snapshot ?? null,
+    exchange_refund_id: exchangeRefund?.id ?? null,
     tax_breakdown: taxSummary.tax_breakdown,
     cash_paid: cashAmount,
     check_paid: checkAmount,
@@ -1381,6 +1428,7 @@ export function createSale(
       promotion_code: promotion?.promotion.code ?? null,
       promotion_discount: promotion?.discount ?? 0,
       promotion_snapshot: promotion?.snapshot ?? null,
+      exchange_refund_id: exchangeRefund?.id ?? null,
       tax_breakdown: taxSummary.tax_breakdown,
       cash_paid: cashAmount,
       check_paid: checkAmount,
@@ -1781,6 +1829,13 @@ export function createSale(
       promotion ? JSON.stringify(promotion.snapshot) : null,
       now
     );
+
+    if (exchangeRefund) {
+      db.prepare('UPDATE sales SET exchange_refund_id = ? WHERE id = ?')
+        .run(exchangeRefund.id, saleId);
+      db.prepare('UPDATE refunds SET exchange_sale_id = ? WHERE id = ?')
+        .run(saleId, exchangeRefund.id);
+    }
 
     if (promotion) {
       try {

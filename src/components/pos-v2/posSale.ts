@@ -31,6 +31,8 @@ export interface PosSaleRequest {
   /** Coupon code validated online; its discount must be included in promotionDiscount. */
   promotionCode?: string | null;
   promotionDiscount?: number;
+  /** Refund this replacement sale is linked to (exchange wizard). */
+  exchangeRefundId?: string | null;
   tender: Partial<PosTenderInput>;
   taxCatalog: PosTaxCatalog | null;
   date: string;
@@ -140,6 +142,7 @@ export function buildSaleRequest(request: PosSaleRequest): OfflineSaleInput {
     items: buildSaleItems(request.cart),
     total_discount: roundMoney(request.saleDiscount || 0),
     promotion_code: request.promotionCode || null,
+    exchange_refund_id: request.exchangeRefundId || null,
     timbre_amount: roundMoney(request.timbre_amount || 0),
     document_type: request.document_type || 'TICKET',
     is_export: request.is_export ? 1 : 0,
@@ -378,6 +381,13 @@ export async function submitPosSale(
       status: 409
     });
   }
+  if (offline && payload.exchange_refund_id) {
+    throw new PosSaleError({
+      message: 'Une vente de remplacement d’échange doit être enregistrée en ligne : reconnectez-vous.',
+      code: 'EXCHANGE_ONLINE_ONLY',
+      status: 409
+    });
+  }
 
   // Persist the intent (request id + reserved receipt) before any network call.
   try {
@@ -408,7 +418,7 @@ export async function submitPosSale(
     return result;
   } catch (err) {
     if (err instanceof PosSaleError && err.retryable) {
-      if (payload.promotion_code) {
+      if (payload.promotion_code || payload.exchange_refund_id) {
         // A coupon is priced by the server; queueing it would replay a sale
         // whose frozen discount does not match its tenders. The request id
         // still makes a retry idempotent if the first POST committed.
