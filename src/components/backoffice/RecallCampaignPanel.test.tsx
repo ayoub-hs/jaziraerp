@@ -83,7 +83,7 @@ describe('RecallCampaignPanel', () => {
   });
 
   it('updates a target contact status', async () => {
-    let current = { ...campaign };
+    let current: any = { ...campaign };
     const fetchMock = vi.fn(async (url: string, options?: any) => {
       if (url === '/api/inventory/recalls' && !options?.method) return json([campaign]);
       if (url === '/api/inventory/recalls/rc-1' && !options?.method) return json(current);
