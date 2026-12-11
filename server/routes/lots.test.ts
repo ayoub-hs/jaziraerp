@@ -113,6 +113,66 @@ describe('lots API', () => {
     expect(restored.qty).toBe(5);
   });
 
+  it('refuses to sell an expired lot without touching stock or sales', async () => {
+    const opened = await request(app).post('/api/register/open').send({
+      counter_name: 'Comptoir périmé',
+      opening_cash: 100
+    });
+    expect(opened.status).toBe(201);
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const lot = await request(app)
+      .post('/api/inventory/lots')
+      .send({ sku_id: 'sku-lot', lot_code: 'LOT-EXPIRED', expiry_date: yesterday });
+    expect(lot.status).toBe(201);
+    recordStockMove(getDb(), {
+      skuId: 'sku-lot',
+      lotId: lot.body.id,
+      qtyBase: 5,
+      unitCost: 2,
+      moveType: 'OPENING'
+    });
+    const before: any = getDb().prepare('SELECT COUNT(*) AS count FROM sales').get();
+
+    const sale = await request(app).post('/api/sales').send({
+      items: [{ sku_id: 'sku-lot', quantity: 1, unit_price: 4, lot_id: lot.body.id }],
+      cash_paid: 4,
+      cash_tendered: 4
+    });
+    expect(sale.status).toBe(409);
+    expect(sale.body.code).toBe('LOT_EXPIRED');
+    expect(sale.body.expiry_date).toBe(yesterday);
+    const after: any = getDb().prepare('SELECT COUNT(*) AS count FROM sales').get();
+    expect(after.count).toBe(before.count);
+    const lotStock: any = getDb().prepare('SELECT qty FROM stock_levels WHERE sku_id = ? AND lot_id = ?')
+      .get('sku-lot', lot.body.id);
+    expect(lotStock.qty).toBe(5);
+
+    // A refund still restores to an expired lot: sell before expiry by freezing
+    // a future lot, then expire it and refund.
+    const future = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+    const futureLot = await request(app)
+      .post('/api/inventory/lots')
+      .send({ sku_id: 'sku-lot', lot_code: 'LOT-FUTURE', expiry_date: future });
+    recordStockMove(getDb(), {
+      skuId: 'sku-lot',
+      lotId: futureLot.body.id,
+      qtyBase: 1,
+      unitCost: 2,
+      moveType: 'OPENING'
+    });
+    const ok = await request(app).post('/api/sales').send({
+      items: [{ sku_id: 'sku-lot', quantity: 1, unit_price: 4, lot_id: futureLot.body.id }],
+      cash_paid: 4,
+      cash_tendered: 4
+    });
+    expect(ok.status).toBe(201);
+    getDb().prepare('UPDATE lots SET expiry_date = ? WHERE id = ?').run(yesterday, futureLot.body.id);
+    const refund = await request(app)
+      .post(`/api/sales/${ok.body.id}/refund`)
+      .send({ items: ok.body.items.map((row: any) => ({ sale_item_id: row.id, quantity: row.quantity })) });
+    expect(refund.status).toBe(201);
+  });
+
   it('updates expiry/status and never exposes the default lot', async () => {    const created = await request(app)
       .post('/api/inventory/lots')
       .send({ sku_id: 'sku-lot', lot_code: 'LOT-U', expiry_date: '2027-06-30' });

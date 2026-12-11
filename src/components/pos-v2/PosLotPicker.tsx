@@ -41,10 +41,20 @@ export const PosLotPicker: React.FC<PosLotPickerProps> = ({ sku, onSelect, onCan
       .then(res => res.json())
       .then(data => {
         if (!alive) return;
-        const rows = Array.isArray(data) ? data.filter((lot: PosLot) => Number(lot.qty_base) > 0) : [];
-        setLots(rows);
-        setSelectedId(rows[0]?.id || '');
-        if (rows.length === 0) setError('Aucun lot disponible avec du stock pour cet article.');
+        const inStock = Array.isArray(data)
+          ? data.filter((lot: PosLot) => Number(lot.qty_base) > 0)
+          : [];
+        const today = new Date().toISOString().slice(0, 10);
+        const sellable = inStock.filter(
+          (lot: PosLot) => !lot.expiry_date || String(lot.expiry_date).slice(0, 10) >= today
+        );
+        setLots(sellable);
+        setSelectedId(sellable[0]?.id || '');
+        if (sellable.length === 0) {
+          setError(inStock.length > 0
+            ? 'Tous les lots en stock sont périmés : vente refusée.'
+            : 'Aucun lot disponible avec du stock pour cet article.');
+        }
       })
       .catch(() => {
         if (alive) setError('Lots indisponibles. Réessayez après connexion.');

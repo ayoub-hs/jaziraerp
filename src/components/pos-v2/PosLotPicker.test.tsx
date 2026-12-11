@@ -34,6 +34,17 @@ describe('PosLotPicker', () => {
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'lot-2', lot_code: 'LOT-B' }));
   });
 
+  it('hides expired lots and explains why nothing can be sold', async () => {
+    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    vi.stubGlobal('fetch', vi.fn(async () => response([
+      { id: 'lot-old', sku_id: 'sku-lot', lot_code: 'LOT-OLD', expiry_date: yesterday, status: 'AVAILABLE', qty_base: 4 }
+    ])));
+    render(<PosLotPicker sku={sku} onSelect={vi.fn()} onCancel={vi.fn()} />);
+    await waitFor(() => expect(screen.getByText(/Tous les lots en stock sont périmés/)).toBeTruthy());
+    expect(screen.queryByText('LOT-OLD')).toBeNull();
+    expect((screen.getByRole('button', { name: /Utiliser ce lot/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('explains when no lot has stock', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response([
       { id: 'lot-1', sku_id: 'sku-lot', lot_code: 'LOT-A', expiry_date: null, status: 'AVAILABLE', qty_base: 0 }

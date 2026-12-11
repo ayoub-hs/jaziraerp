@@ -792,6 +792,24 @@ export function createSale(
         throw new SaleError(400, { error: `Article non vendable: ${sku.code}`, code: 'SKU_NOT_SELLABLE' });
       }
 
+      // An expired lot must never leave the shelf through a sale. Refunds and
+      // stocktake reversals still restore to the original lot.
+      if (sku.track_lots === 1 && item.lot_id) {
+        const lot: any = db.prepare(
+          'SELECT lot_code, expiry_date FROM lots WHERE id = ? AND sku_id = ?'
+        ).get(item.lot_id, sku.id);
+        const saleDay = String(date).slice(0, 10);
+        const expiryDay = lot?.expiry_date ? String(lot.expiry_date).slice(0, 10) : null;
+        if (expiryDay && expiryDay < saleDay) {
+          throw new SaleError(409, {
+            error: `Le lot ${lot.lot_code} est périmé depuis le ${expiryDay} : vente refusée.`,
+            code: 'LOT_EXPIRED',
+            lot_id: item.lot_id,
+            expiry_date: expiryDay
+          });
+        }
+      }
+
       const baseUomRow: any = db.prepare(`
         SELECT * FROM sku_uoms WHERE sku_id = ? ORDER BY factor_to_base ASC LIMIT 1
       `).get(sku.id);
