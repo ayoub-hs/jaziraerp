@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-11 |
 | Branch | `inventory-v2` |
-| Code HEAD | `8032ff0` (bulk price preview/apply); docs follow |
+| Code HEAD | `c8bf157` (serialized-line quantity/UoM guard); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -16,7 +16,7 @@ Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
 ## Verification (batch gate at `93abdd9`; 2026-12-11)
 
-Per-ticket changes use a targeted gate; the full unit/E2E/ops gate runs per batch and before a push/milestone. Latest per-ticket gates: `b6b39a8` promotions — 79 targeted API/POS/UI tests, build, `e2e/08` 11/11; `9ac6cce` expired-lot refusal — 127 sale/refund/lot/sync tests + build; `93abdd9` full stocktake sweep — 8 stocktake API/UI tests + build; `60acc04` non-restock returns — 55 refund/serial/UI tests + build; `8032ff0` bulk price preview — 29 catalogue/bulk-price API/UI tests + build.
+Per-ticket changes use a targeted gate; the full unit/E2E/ops gate runs per batch and before a push/milestone. Latest per-ticket gates: `b6b39a8` promotions — 79 targeted API/POS/UI tests, build, `e2e/08` 11/11; `9ac6cce` expired-lot refusal — 127 sale/refund/lot/sync tests + build; `93abdd9` full stocktake sweep — 8 stocktake API/UI tests + build; `60acc04` non-restock returns — 55 refund/serial/UI tests + build; `8032ff0` bulk price preview — 29 catalogue/bulk-price API/UI tests + build; `c8bf157` serialized-line guard — 21 cart tests + build.
 
 | Check | Result |
 |---|---|
