@@ -23,6 +23,23 @@ interface ReplenishmentRow {
   supplier_name: string | null;
 }
 
+interface ReplenishmentSupplier {
+  supplier_name: string;
+  sku_count: number;
+  suggested_qty: number;
+  suggested_value: number;
+  skus: Array<{
+    sku_id: string;
+    sku_code: string;
+    product_name: string;
+    variant_label: string | null;
+    stock_qty: number;
+    suggested_qty: number;
+    suggested_value: number;
+    last_purchase_date: string | null;
+  }>;
+}
+
 interface ReplenishmentData {
   from: string;
   to: string;
@@ -34,6 +51,7 @@ interface ReplenishmentData {
     suggested_qty: number;
     suggested_value: number;
   };
+  suppliers?: ReplenishmentSupplier[];
   rows: ReplenishmentRow[];
 }
 
@@ -89,6 +107,24 @@ export const ReplenishmentPanel: React.FC = () => {
         row.supplier_name || '',
         row.last_purchase_date || ''
       ])
+    );
+  };
+
+  const handleExportSuppliers = () => {
+    if (!data?.suppliers?.length) return;
+    exportToCsv(
+      `proposition-fournisseurs-${data.to}`,
+      ['Fournisseur', 'SKU', 'Produit', 'Variante', 'Stock', 'Suggestion', 'Valeur', 'Dernier achat'],
+      data.suppliers.flatMap(group => group.skus.map(sku => [
+        group.supplier_name,
+        sku.sku_code,
+        sku.product_name,
+        sku.variant_label || '',
+        sku.stock_qty,
+        sku.suggested_qty,
+        sku.suggested_value,
+        sku.last_purchase_date || ''
+      ]))
     );
   };
 
@@ -164,6 +200,43 @@ export const ReplenishmentPanel: React.FC = () => {
             <p className="text-on-surface-variant">au coût de référence</p>
           </div>
         </div>
+      )}
+
+      {data?.suppliers && data.suppliers.length > 0 && (
+        <section className="rounded-xl border border-surface-container-highest/60 bg-surface-container p-3.5 space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-on-surface-variant">
+              <PackageSearch className="h-4 w-4" /> Proposition par fournisseur
+            </h3>
+            <button
+              type="button"
+              onClick={handleExportSuppliers}
+              className="min-h-[36px] px-2.5 rounded-lg bg-surface-container-high border border-surface-container-highest/60 font-bold inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" /> CSV par fournisseur
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            {data.suppliers.map(group => (
+              <div key={group.supplier_name} className="rounded-lg border border-surface-container-highest/60 bg-surface-container-lowest p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate font-bold text-on-surface">{group.supplier_name}</span>
+                  <span className="shrink-0 font-mono font-bold text-primary">{formatMoney(group.suggested_value)}</span>
+                </div>
+                <p className="text-on-surface-variant">
+                  {group.sku_count} SKU · {group.suggested_qty} unité(s) suggérée(s)
+                </p>
+                <p className="truncate text-[10px] text-on-surface-variant">
+                  {group.skus.map(sku => sku.product_name).join(', ')}
+                </p>
+              </div>
+            ))}
+          </div>
+          <p className="text-on-surface-variant">
+            Proposition indicative au coût de référence et au dernier fournisseur. Aucune commande
+            n’est créée automatiquement.
+          </p>
+        </section>
       )}
 
       {error && (

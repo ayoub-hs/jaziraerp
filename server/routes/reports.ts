@@ -1815,6 +1815,41 @@ reportsRouter.get('/replenishment', requireAdmin, (req: Request, res: Response) 
         return a.product_name.localeCompare(b.product_name);
       });
 
+    const supplierMap = new Map<string, {
+      supplier_name: string;
+      sku_count: number;
+      suggested_qty: number;
+      suggested_value: number;
+      skus: any[];
+    }>();
+    for (const row of lowStock) {
+      const key = row.supplier_name || 'Sans fournisseur';
+      const group = supplierMap.get(key) || {
+        supplier_name: key,
+        sku_count: 0,
+        suggested_qty: 0,
+        suggested_value: 0,
+        skus: [] as any[]
+      };
+      group.sku_count += 1;
+      group.suggested_qty += row.suggested_qty;
+      group.suggested_value = round3(group.suggested_value + row.suggested_value);
+      group.skus.push({
+        sku_id: row.sku_id,
+        sku_code: row.sku_code,
+        product_name: row.product_name,
+        variant_label: row.variant_label,
+        stock_qty: row.stock_qty,
+        suggested_qty: row.suggested_qty,
+        suggested_value: row.suggested_value,
+        last_purchase_date: row.last_purchase_date
+      });
+      supplierMap.set(key, group);
+    }
+    const suppliers = [...supplierMap.values()].sort(
+      (a, b) => b.suggested_value - a.suggested_value || a.supplier_name.localeCompare(b.supplier_name)
+    );
+
     res.json({
       generated_at: new Date().toISOString(),
       today,
@@ -1828,6 +1863,7 @@ reportsRouter.get('/replenishment', requireAdmin, (req: Request, res: Response) 
         suggested_qty: lowStock.reduce((sum, row) => sum + row.suggested_qty, 0),
         suggested_value: round3(lowStock.reduce((sum, row) => sum + row.suggested_value, 0))
       },
+      suppliers,
       rows: lowStock
     });
   } catch (err: any) {

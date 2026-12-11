@@ -97,6 +97,20 @@ describe('replenishment report', () => {
     const zero = res.body.rows[1];
     expect(zero).toMatchObject({ sku_id: 'sku-zero', stock_qty: 0, min_stock: 0, suggested_qty: 0 });
     expect(res.body.rows.some((row: any) => row.sku_id === 'sku-ok')).toBe(false);
+
+    expect(res.body.suppliers).toHaveLength(2);
+    expect(res.body.suppliers[0]).toMatchObject({
+      supplier_name: 'Fournisseur Réappro',
+      sku_count: 1,
+      suggested_qty: 13,
+      suggested_value: 39
+    });
+    expect(res.body.suppliers[0].skus[0]).toMatchObject({ sku_id: 'sku-low', suggested_qty: 13 });
+    expect(res.body.suppliers[1]).toMatchObject({
+      supplier_name: 'Sans fournisseur',
+      sku_count: 1,
+      suggested_qty: 0
+    });
   });
 
   it('clamps the lookback and coverage windows and requires an admin session', async () => {
