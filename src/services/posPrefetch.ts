@@ -10,6 +10,7 @@
  * once by `usePosData`; a second mount falls back to a fresh request.
  */
 import { getFlushGeneration, getLocalSaleSeq } from './syncMeta.js';
+import { getPosLocationId } from './posLocation.js';
 
 const CATALOG_ETAG_KEY = 'jazira_pos_catalog_etag';
 
@@ -56,7 +57,7 @@ export function startPosBootstrapPrefetch(): void {
     mark('pos-prefetch-baseline');
     const etag = readCatalogEtag();
     mark('pos-bootstrap-prefetch-start');
-    const response = await fetch('/api/pos/bootstrap', {
+    const response = await fetch(`/api/pos/bootstrap?location_id=${encodeURIComponent(getPosLocationId())}`, {
       headers: etag ? { 'If-None-Match': etag } : undefined
     }).catch(() => null);
     mark('pos-bootstrap-prefetch-end');

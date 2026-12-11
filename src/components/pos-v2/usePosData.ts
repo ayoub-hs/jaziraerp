@@ -27,6 +27,7 @@ import {
   writeCatalogEtag
 } from '../../services/posPrefetch.js';
 import { readPosCounter, writePosCounter } from '../../services/posCounter.js';
+import { getPosLocationId } from '../../services/posLocation.js';
 import {
   normalizeCashRoundingMode,
   type CashRoundingMode
@@ -180,7 +181,8 @@ async function fetchPosSnapshot(options: { force?: boolean } = {}): Promise<PosS
     if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
       performance.mark('pos-bootstrap-fetch-start');
     }
-    bootstrapRes = await fetch('/api/pos/bootstrap', {
+    const locationId = getPosLocationId();
+    bootstrapRes = await fetch(`/api/pos/bootstrap?location_id=${encodeURIComponent(locationId)}`, {
       headers: conditional ? { 'If-None-Match': conditional } : undefined
     }).catch(() => null);
     if (typeof performance !== 'undefined' && typeof performance.mark === 'function') {
@@ -219,7 +221,7 @@ async function fetchPosSnapshot(options: { force?: boolean } = {}): Promise<PosS
         : '/api/register/active';
       return fetch(url).catch(() => null);
     })(),
-    skipFallback ? Promise.resolve(null) : fetch('/api/sync/pull').catch(() => null),
+    skipFallback ? Promise.resolve(null) : fetch(`/api/sync/pull?location_id=${encodeURIComponent(getPosLocationId())}`).catch(() => null),
     fetch('/api/tax/catalog').catch(() => null),
     skipFallback ? Promise.resolve(null) : fetch('/api/containers').catch(() => null),
     fetch('/api/settings').catch(() => null),

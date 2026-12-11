@@ -1,10 +1,12 @@
 import { normalizePosCatalogue } from './posCatalog.js';
 import type { PosProductGroup } from './posTypes.js';
+import { getPosLocationId } from '../../services/posLocation.js';
 
 export interface PosCatalogueSearchOptions {
   limit?: number;
   category?: string;
   signal?: AbortSignal;
+  locationId?: string;
 }
 
 export interface PosCatalogueSearchResult {
@@ -17,6 +19,7 @@ function buildQuery(term: string, options: PosCatalogueSearchOptions): string {
   params.set('search', term);
   params.set('limit', String(Math.max(1, Math.min(200, Number(options.limit) || 100))));
   if (options.category) params.set('category', options.category);
+  params.set('location_id', options.locationId || getPosLocationId());
   return params.toString();
 }
 

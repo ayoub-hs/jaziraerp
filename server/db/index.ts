@@ -156,6 +156,7 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('sales', 'promotion_discount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('sales', 'promotion_snapshot_json', 'TEXT');
   ensureColumn('sales', 'exchange_refund_id', 'TEXT');
+  ensureColumn('sales', 'location_id', "TEXT NOT NULL DEFAULT 'loc-main'");
   ensureColumn('refunds', 'exchange_sale_id', 'TEXT');
   ensureColumn('skus', 'track_serials', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('skus', 'warranty_months', 'INTEGER NOT NULL DEFAULT 0');

@@ -149,9 +149,11 @@ describe('posSale checkout intent', () => {
     const line = createCartLine(sku, sku.uoms[0], null);
     const payload = buildSaleRequest(request({
       cart: [line],
-      exchangeRefundId: 'refund-1'
+      exchangeRefundId: 'refund-1',
+      locationId: 'loc-van'
     }));
     expect(payload.exchange_refund_id).toBe('refund-1');
+    expect(payload.location_id).toBe('loc-van');
 
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
     await expect(submitPosSale(request({ exchangeRefundId: 'refund-1' })))

@@ -7,6 +7,7 @@ import {
   listPosCustomers
 } from '../services/posBootstrapService.js';
 import { listPosCatalogueSnapshot, listPosCataloguePage } from '../services/posCatalogueService.js';
+import { resolveActiveLocationId } from '../services/stockLedgerService.js';
 
 export const posRouter = Router();
 
@@ -17,10 +18,12 @@ posRouter.use(requireSession);
  * (`/api/catalog-v2/bootstrap` + `/api/sync/pull`) with a single redacted DTO.
  * Cost, supplier, expected-cash and blind-count fields are never included.
  */
-posRouter.get('/bootstrap', (_req: Request, res: Response) => {
+posRouter.get('/bootstrap', (req: Request, res: Response) => {
   const db = getDb();
+  const locationId = resolveActiveLocationId(db, req.query.location_id);
   res.json({
-    products: listPosCatalogueSnapshot(db),
+    location_id: locationId,
+    products: listPosCatalogueSnapshot(db, locationId),
     customers: listPosCustomers(db),
     container_types: listPosContainerTypes(db),
     open_sessions: listOpenSessionSummaries(db),
@@ -39,13 +42,15 @@ posRouter.get('/catalogue', (req: Request, res: Response) => {
   const search = String(req.query.search || '').trim().slice(0, 120);
   const category = String(req.query.category || '').trim().slice(0, 80);
   const cursor = req.query.cursor ? String(req.query.cursor) : null;
+  const db = getDb();
 
   try {
-    const page = listPosCataloguePage(getDb(), {
+    const page = listPosCataloguePage(db, {
       limit,
       search: search || undefined,
       category: category || undefined,
-      cursor
+      cursor,
+      locationId: resolveActiveLocationId(db, req.query.location_id)
     });
     res.json({ version: 1, ...page, limit });
   } catch (err: any) {

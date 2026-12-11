@@ -234,6 +234,8 @@ export interface CreateSaleInput {
   promotion_code?: string | null;
   /** Refund this replacement sale is linked to (exchange wizard). */
   exchange_refund_id?: string | null;
+  /** Stock location the sale consumes and records (default loc-main). */
+  location_id?: string | null;
   cash_paid?: number | string;
   cash_tendered?: number | string;
   /** Cash-change rounding mode captured by an offline device; SYNC freezes it. */
@@ -361,6 +363,7 @@ export interface CreateSaleResult {
   promotion_discount?: number;
   promotion_snapshot?: Record<string, unknown> | null;
   exchange_refund_id?: string | null;
+  location_id: string;
   tax_breakdown: Array<{
     component_id: string;
     code: string;
@@ -578,6 +581,7 @@ export function createSale(
     total_discount = 0,
     promotion_code = null,
     exchange_refund_id = null,
+    location_id = null,
     cash_tendered = undefined,
     cash_paid = 0,
     check_paid = 0,
@@ -729,6 +733,17 @@ export function createSale(
         code: 'EXCHANGE_DATE_BEFORE_REFUND'
       });
     }
+  }
+
+  const saleLocationId = String(location_id || 'loc-main');
+  const saleLocation: any = db.prepare(
+    'SELECT id FROM stock_locations WHERE id = ? AND active = 1'
+  ).get(saleLocationId);
+  if (!saleLocation) {
+    throw new SaleError(400, {
+      error: `Emplacement de vente introuvable ou inactif : ${saleLocationId}`,
+      code: 'SALE_LOCATION_NOT_FOUND'
+    });
   }
 
   // Cashier attribution must point at a real, active profile; the display name
@@ -944,7 +959,7 @@ export function createSale(
         });
       }
       if (sku.track_stock === 1) {
-        const availableInvoice = getSkuOriginStock(db, sku.id, 'INVOICE');
+        const availableInvoice = getSkuOriginStock(db, sku.id, 'INVOICE', saleLocationId);
         if (availableInvoice + 0.0005 < baseStockDeducted) {
           throw new SaleError(409, {
             error: `Stock facturé insuffisant pour ${productName || sku.code} : ${availableInvoice.toFixed(3)} disponible(s), ${baseStockDeducted.toFixed(3)} demandé(s). Une vente facturée ne peut pas utiliser le stock libre.`,
@@ -981,7 +996,7 @@ export function createSale(
         invoiceQtyBase = frozen.invoiceQtyBase;
         libreQtyBase = frozen.libreQtyBase;
       } else {
-        const availablePreferred = Math.max(0, getSkuOriginStock(db, sku.id, TICKET_STOCK_PRIORITY));
+        const availablePreferred = Math.max(0, getSkuOriginStock(db, sku.id, TICKET_STOCK_PRIORITY, saleLocationId));
         const allocation = allocateStockOrigin({
           qty,
           qtyBase: baseStockDeducted,
@@ -1373,6 +1388,7 @@ export function createSale(
     promotion_discount: promotion?.discount ?? 0,
     promotion_snapshot: promotion?.snapshot ?? null,
     exchange_refund_id: exchangeRefund?.id ?? null,
+    location_id: saleLocationId,
     tax_breakdown: taxSummary.tax_breakdown,
     cash_paid: cashAmount,
     check_paid: checkAmount,
@@ -1429,6 +1445,7 @@ export function createSale(
       promotion_discount: promotion?.discount ?? 0,
       promotion_snapshot: promotion?.snapshot ?? null,
       exchange_refund_id: exchangeRefund?.id ?? null,
+      location_id: saleLocationId,
       tax_breakdown: taxSummary.tax_breakdown,
       cash_paid: cashAmount,
       check_paid: checkAmount,
@@ -1572,19 +1589,20 @@ export function createSale(
           let targetPolicy = component.stock_policy;
           if (!syncMode) {
             const originalAvailable = round3(
-              getSkuStock(db, component.component_sku_id) - getReservedQty(db, component.component_sku_id)
+              getSkuStock(db, component.component_sku_id, saleLocationId)
+              - getReservedQty(db, component.component_sku_id, saleLocationId)
             );
             if (originalAvailable + 0.0005 < componentQty) {
               const substitutes: any[] = db.prepare(`
                 SELECT s.id, s.name, s.variant_label, s.stock_policy,
-                       COALESCE((SELECT SUM(qty) FROM stock_levels WHERE sku_id = s.id), 0) AS stock
+                       COALESCE((SELECT SUM(qty) FROM stock_levels WHERE sku_id = s.id AND location_id = ?), 0) AS stock
                 FROM bundle_item_substitutes bis
                 JOIN skus s ON s.id = bis.substitute_sku_id
                 WHERE bis.bundle_sku_id = ? AND bis.component_sku_id = ?
                 ORDER BY bis.priority ASC, bis.created_at ASC
-              `).all(item.sku_id, component.component_sku_id);
+              `).all(saleLocationId, item.sku_id, component.component_sku_id);
               const chosen = substitutes.find(sub =>
-                (Number(sub.stock) - getReservedQty(db, sub.id)) + 0.0005 >= componentQty
+                (Number(sub.stock) - getReservedQty(db, sub.id, saleLocationId)) + 0.0005 >= componentQty
               );
               if (chosen) {
                 targetSkuId = chosen.id;
@@ -1595,8 +1613,8 @@ export function createSale(
             }
           }
 
-          const componentReserved = getReservedQty(db, targetSkuId);
-          const available = round3(getSkuStock(db, targetSkuId) - componentReserved);
+          const componentReserved = getReservedQty(db, targetSkuId, saleLocationId);
+          const available = round3(getSkuStock(db, targetSkuId, saleLocationId) - componentReserved);
           if (!syncMode && targetPolicy === 'BLOCK' && available < componentQty) {
             const label = targetVariant ? `${targetName} (${targetVariant})` : targetName;
             throw new SaleError(409, {
@@ -1617,10 +1635,11 @@ export function createSale(
             sourceType: 'SALE',
             sourceId: saleId,
             sourceLineId: item.id,
+            locationId: saleLocationId,
             stockOrigin: 'INVOICE',
             idempotencyKey: `${saleId}:${item.id}:${targetSkuId}`
           });
-          const componentStockAfter = getSkuStock(db, targetSkuId);
+          const componentStockAfter = getSkuStock(db, targetSkuId, saleLocationId);
           if (componentStockAfter < 0) {
             negativeStockItems.push({
               product_id: null,
@@ -1636,8 +1655,8 @@ export function createSale(
       }
 
       if (skuRow.track_stock !== 1) continue;
-      const reserved = getReservedQty(db, item.sku_id, 'loc-main', item.lot_id || null);
-      const available = round3(getSkuStock(db, item.sku_id) - reserved);
+      const reserved = getReservedQty(db, item.sku_id, saleLocationId, item.lot_id || null);
+      const available = round3(getSkuStock(db, item.sku_id, saleLocationId) - reserved);
       if (!syncMode && item.stock_policy === 'BLOCK' && available < item.base_stock_deducted) {
         const current: any = db.prepare(`
           SELECT s.code, s.variant_label, p.name
@@ -1675,6 +1694,7 @@ export function createSale(
           sourceType: 'SALE',
           sourceId: saleId,
           sourceLineId: item.id,
+          locationId: saleLocationId,
           lotId: item.lot_id || null,
           skuUomId: item.uom_id,
           qtyEntered: move.origin === 'INVOICE' && Number(item.invoice_qty) > 0
@@ -1685,7 +1705,7 @@ export function createSale(
         });
       }
 
-      const stockAfter = getSkuStock(db, item.sku_id);
+      const stockAfter = getSkuStock(db, item.sku_id, saleLocationId);
       if (stockAfter < 0) {
         negativeStockItems.push({
           product_id: null,
@@ -1829,6 +1849,9 @@ export function createSale(
       promotion ? JSON.stringify(promotion.snapshot) : null,
       now
     );
+
+    db.prepare('UPDATE sales SET location_id = ? WHERE id = ?')
+      .run(saleLocationId, saleId);
 
     if (exchangeRefund) {
       db.prepare('UPDATE sales SET exchange_refund_id = ? WHERE id = ?')

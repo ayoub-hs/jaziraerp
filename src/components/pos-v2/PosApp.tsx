@@ -7,6 +7,7 @@ import {
   Copy,
   Keyboard,
   LayoutDashboard,
+  MapPin,
   RotateCcw,
   WifiOff,
   Wrench,
@@ -58,6 +59,8 @@ import { PosOfflineReview } from './PosOfflineReview.js';
 import { PosHardwareModal } from './PosHardwareModal.js';
 import { PosShortcutsModal } from './PosShortcutsModal.js';
 import { PosCouponDialog, type AppliedCoupon } from './PosCouponDialog.js';
+import { PosLocationPicker, type PosStockLocation } from './PosLocationPicker.js';
+import { getPosLocationId, setPosLocationId } from '../../services/posLocation.js';
 import { PosSaleSuccessModal } from './PosSaleSuccessModal.js';
 import { PosPriceLookup } from './PosPriceLookup.js';
 import { PosServiceModal } from './PosServiceModal.js';
@@ -156,6 +159,9 @@ export const PosApp: React.FC = () => {
   const [saleDiscountInput, setSaleDiscountInput] = useState('');
   const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
   const [exchange, setExchange] = useState<ExchangeStartInfo | null>(null);
+  const [saleLocationId, setSaleLocationId] = useState(getPosLocationId);
+  const [stockLocations, setStockLocations] = useState<PosStockLocation[]>([]);
+  const [locationOpen, setLocationOpen] = useState(false);
   const [couponOpen, setCouponOpen] = useState(false);
   const [pickerGroup, setPickerGroup] = useState<PosProductGroup | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
@@ -565,6 +571,41 @@ export const PosApp: React.FC = () => {
     clearDraft(deviceId, session?.id || null);
     setNotice('Panier vidé après changement de caissier.');
   }, [cashier?.cashier_id, deviceId, session?.id]);
+
+  useEffect(() => {
+    let alive = true;
+    fetch('/api/inventory/locations')
+      .then(res => res.ok ? res.json() : [])
+      .then(rows => {
+        if (!alive || !Array.isArray(rows)) return;
+        setStockLocations(rows.filter((row: PosStockLocation) => Number(row.active) !== 0));
+      })
+      .catch(() => {
+        // The header falls back to the stored id until the next refresh.
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const locationName = stockLocations.find(row => row.id === saleLocationId)?.name
+    || (saleLocationId === 'loc-main' ? 'Magasin' : saleLocationId);
+
+  const changeLocation = (location: PosStockLocation) => {
+    if (data.pendingSync > 0) {
+      flashError('Synchronisez les ventes en attente avant de changer d’emplacement.');
+      return;
+    }
+    if (cart.length > 0) {
+      flashError('Videz le panier avant de changer d’emplacement.');
+      return;
+    }
+    setPosLocationId(location.id);
+    setSaleLocationId(location.id);
+    setLocationOpen(false);
+    setNotice(`Emplacement de vente : ${location.name}.`);
+    void data.refresh({ silent: true, keepSession: true });
+  };
 
   useEffect(() => {
     setHeldCount(getHeldCarts().length);
@@ -1047,6 +1088,7 @@ export const PosApp: React.FC = () => {
         promotionCode: coupon?.code || null,
         promotionDiscount: couponDiscount,
         exchangeRefundId: exchange?.refundId || null,
+        locationId: saleLocationId,
         tender,
         taxCatalog: data.taxCatalog,
         date: new Date().toISOString(),
@@ -1458,6 +1500,15 @@ export const PosApp: React.FC = () => {
               Ouvrir la caisse
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setLocationOpen(true)}
+            aria-label={`Emplacement de vente : ${locationName}`}
+            className="flex min-h-[36px] max-w-[140px] items-center gap-1 rounded-lg bg-surface-container px-2 text-[11px] font-bold text-on-surface-variant"
+          >
+            <MapPin className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline truncate">{locationName}</span>
+          </button>
           {data.offlineReady && (
             <span
               data-testid="pos-offline-ready"
@@ -1653,6 +1704,7 @@ export const PosApp: React.FC = () => {
               <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Caisse</p>
               <div className="grid grid-cols-2 gap-2">
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setRegisterOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Caisse / Z</button>
+                <button type="button" onClick={() => { setMobileToolsOpen(false); setLocationOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Stock · {locationName}</button>
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setRefundOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Remboursement</button>
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setHeldOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Paniers en attente</button>
                 <button type="button" onClick={() => { setMobileToolsOpen(false); setQuickAddOpen(true); }} className="min-h-[44px] rounded-xl bg-surface-container-high">Article libre</button>
@@ -1768,6 +1820,14 @@ export const PosApp: React.FC = () => {
       />
       <PosHardwareModal isOpen={hardwareOpen} onClose={() => setHardwareOpen(false)} hardware={hardware} />
       <PosShortcutsModal isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <PosLocationPicker
+        isOpen={locationOpen}
+        onClose={() => setLocationOpen(false)}
+        currentId={saleLocationId}
+        pendingSync={data.pendingSync}
+        offline={data.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)}
+        onSelect={changeLocation}
+      />
       <PosCouponDialog
         isOpen={couponOpen}
         onClose={() => setCouponOpen(false)}

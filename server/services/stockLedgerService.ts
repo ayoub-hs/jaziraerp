@@ -464,6 +464,13 @@ export function getSkuOriginLevels(db: any, skuId: string): Array<{ origin: Stoc
   }));
 }
 
+/** Resolves a requested sale location, falling back to the default when stale. */
+export function resolveActiveLocationId(db: any, raw: unknown): string {
+  const id = String(raw || DEFAULT_LOCATION_ID);
+  const row = db.prepare('SELECT id FROM stock_locations WHERE id = ? AND active = 1').get(id);
+  return row ? id : DEFAULT_LOCATION_ID;
+}
+
 export function getSkuStock(db: any, skuId: string, locationId = DEFAULT_LOCATION_ID): number {
   const row: any = db.prepare(`
     SELECT COALESCE(SUM(qty), 0) AS qty FROM stock_levels WHERE sku_id = ? AND location_id = ?

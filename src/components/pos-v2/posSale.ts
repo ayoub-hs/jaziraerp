@@ -33,6 +33,8 @@ export interface PosSaleRequest {
   promotionDiscount?: number;
   /** Refund this replacement sale is linked to (exchange wizard). */
   exchangeRefundId?: string | null;
+  /** Stock location the device sells from. */
+  locationId?: string | null;
   tender: Partial<PosTenderInput>;
   taxCatalog: PosTaxCatalog | null;
   date: string;
@@ -143,6 +145,7 @@ export function buildSaleRequest(request: PosSaleRequest): OfflineSaleInput {
     total_discount: roundMoney(request.saleDiscount || 0),
     promotion_code: request.promotionCode || null,
     exchange_refund_id: request.exchangeRefundId || null,
+    location_id: request.locationId || null,
     timbre_amount: roundMoney(request.timbre_amount || 0),
     document_type: request.document_type || 'TICKET',
     is_export: request.is_export ? 1 : 0,

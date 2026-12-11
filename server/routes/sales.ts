@@ -863,6 +863,7 @@ salesRouter.post('/', (req: Request, res: Response) => {
     total_discount = 0,
     promotion_code = null,
     exchange_refund_id = null,
+    location_id = null,
     cash_tendered = undefined,
     cash_paid = 0,
     check_paid = 0,
@@ -970,6 +971,7 @@ salesRouter.post('/', (req: Request, res: Response) => {
       total_discount,
       promotion_code,
       exchange_refund_id,
+      location_id,
       cash_paid,
       cash_tendered,
       check_paid,
@@ -2110,6 +2112,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     );
 
     // B. Insert refund items, update sale_items, restore product stock
+    const refundLocationId = String(sale.location_id || 'loc-main');
     const insertRefundItem = db.prepare(`
       INSERT INTO refund_items (id, refund_id, sale_item_id, quantity_refunded, amount_refunded, invoiced_qty, invoice_origin_qty, restock, restock_reason)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -2189,6 +2192,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
               sourceType: 'REFUND',
               sourceId: refundId,
               sourceLineId: item.sale_item.id,
+              locationId: refundLocationId,
               stockOrigin: 'INVOICE',
               idempotencyKey: `refund:${refundId}:${item.sale_item.id}:${component.component_sku_id}`
             });
@@ -2207,6 +2211,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
               sourceType: 'REFUND',
               sourceId: refundId,
               sourceLineId: item.sale_item.id,
+              locationId: refundLocationId,
               lotId: item.sale_item.lot_id || null,
               stockOrigin: 'INVOICE',
               idempotencyKey: `refund:${refundId}:${item.sale_item.id}:INVOICE`
@@ -2221,6 +2226,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
               sourceType: 'REFUND',
               sourceId: refundId,
               sourceLineId: item.sale_item.id,
+              locationId: refundLocationId,
               lotId: item.sale_item.lot_id || null,
               stockOrigin: 'NO_INVOICE',
               idempotencyKey: `refund:${refundId}:${item.sale_item.id}:NO_INVOICE`

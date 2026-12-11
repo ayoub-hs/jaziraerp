@@ -18,6 +18,7 @@ import {
   listPosCustomers
 } from '../services/posBootstrapService.js';
 import { listPosCatalogueProducts, listPosCatalogueSnapshot } from '../services/posCatalogueService.js';
+import { resolveActiveLocationId } from '../services/stockLedgerService.js';
 
 export const syncRouter = Router();
 
@@ -28,8 +29,10 @@ export const syncRouter = Router();
 syncRouter.get('/pull', (req: Request, res: Response) => {
   const db = getDb();
 
+  const locationId = resolveActiveLocationId(db, req.query.location_id);
   const payload: Record<string, unknown> = {
-    products: listPosCatalogueSnapshot(db),
+    location_id: locationId,
+    products: listPosCatalogueSnapshot(db, locationId),
     server_time: new Date().toISOString()
   };
 
@@ -57,14 +60,15 @@ syncRouter.get('/delta', requireSession, (req: Request, res: Response) => {
     since = new Date(parsed).toISOString();
   }
 
+  const locationId = resolveActiveLocationId(db, req.query.location_id);
   const products = since
     ? listPosCatalogueProducts(db, (db.prepare(`
         SELECT DISTINCT pm.id
         FROM products pm
         LEFT JOIN skus s ON s.product_id = pm.id
         WHERE pm.updated_at > ? OR s.updated_at > ?
-      `).all(since, since) as Array<{ id: string }>).map(row => row.id))
-    : listPosCatalogueSnapshot(db);
+      `).all(since, since) as Array<{ id: string }>).map(row => row.id), locationId)
+    : listPosCatalogueSnapshot(db, locationId);
 
   const customerIds = since
     ? new Set((db.prepare('SELECT id FROM customers WHERE updated_at > ?').all(since) as Array<{ id: string }>).map(row => row.id))
@@ -263,6 +267,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
               })),
               customer_snapshot: payload.customer_snapshot || null,
               shop_snapshot: payload.shop_snapshot || null,
+              location_id: payload.location_id || null,
               total_discount: payload.total_discount,
               cash_paid: payload.cash_paid,
               cash_tendered: payload.cash_tendered,

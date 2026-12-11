@@ -494,6 +494,7 @@ CREATE TABLE IF NOT EXISTS sales (
     vat_retention_override TEXT NOT NULL DEFAULT 'AUTO',
     total_ttc REAL NOT NULL,
     total_discount REAL NOT NULL DEFAULT 0,
+    location_id TEXT NOT NULL DEFAULT 'loc-main',
     promotion_code TEXT,
     promotion_discount REAL NOT NULL DEFAULT 0,
     promotion_snapshot_json TEXT,

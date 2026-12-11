@@ -163,7 +163,7 @@ function assembleCatalogue(
 const ACTIVE_PRODUCT_SKU_FILTER = 'pm.active = 1 AND s.active = 1 AND s.is_sellable = 1';
 const PRODUCT_SET_FILTER = `${ACTIVE_PRODUCT_SKU_FILTER} AND s.product_id IN (SELECT value FROM json_each(?))`;
 
-function loadScopedRows(db: any, filter: string, params: any[], productIdsJson?: string) {
+function loadScopedRows(db: any, filter: string, params: any[], productIdsJson?: string, locationId?: string | null) {
   const skus = db.prepare(`
     SELECT s.id, s.product_id, s.code, s.name, s.variant_label, s.base_uom,
            s.retail_price, s.wholesale_price, s.min_stock, s.stock_policy,
@@ -193,23 +193,26 @@ function loadScopedRows(db: any, filter: string, params: any[], productIdsJson?:
     ORDER BY b.sku_id ASC, b.is_primary DESC, b.barcode ASC
   `).all(...params);
 
+  const locationClause = locationId ? ' AND sl.location_id = ?' : '';
+  const locationParams = locationId ? [locationId] : [];
   const stock = db.prepare(`
     SELECT sl.sku_id, COALESCE(SUM(sl.qty), 0) AS qty
     FROM stock_levels sl
     JOIN skus s ON s.id = sl.sku_id
     JOIN products pm ON pm.id = s.product_id
-    WHERE ${filter}
+    WHERE ${filter}${locationClause}
     GROUP BY sl.sku_id
-  `).all(...params);
+  `).all(...params, ...locationParams);
 
+  const originLocationClause = locationId ? ' AND sol.location_id = ?' : '';
   const origins = db.prepare(`
     SELECT sol.sku_id, sol.origin, COALESCE(SUM(sol.qty), 0) AS qty
     FROM stock_origin_levels sol
     JOIN skus s ON s.id = sol.sku_id
     JOIN products pm ON pm.id = s.product_id
-    WHERE ${filter}
+    WHERE ${filter}${originLocationClause}
     GROUP BY sol.sku_id, sol.origin
-  `).all(...params);
+  `).all(...params, ...locationParams);
 
   const optionScope = productIdsJson
     ? 'pm.id IN (SELECT value FROM json_each(?))'
@@ -255,7 +258,7 @@ function loadScopedRows(db: any, filter: string, params: any[], productIdsJson?:
  * Full catalogue snapshot used by `/api/pos/bootstrap`, `/api/sync/pull` and
  * the unfiltered `/api/sync/delta`. Nine bounded queries, no per-row reader.
  */
-export function listPosCatalogueSnapshot(db: any): Row[] {
+export function listPosCatalogueSnapshot(db: any, locationId?: string | null): Row[] {
   const products = db.prepare(`
     SELECT pm.id, pm.name, c.name AS category_name, pm.item_type, pm.active
     FROM products pm
@@ -270,7 +273,7 @@ export function listPosCatalogueSnapshot(db: any): Row[] {
   if (products.length === 0) return [];
 
   const { skus, uoms, barcodes, stock, origins, options, optionValues, skuOptions } =
-    loadScopedRows(db, ACTIVE_PRODUCT_SKU_FILTER, []);
+    loadScopedRows(db, ACTIVE_PRODUCT_SKU_FILTER, [], undefined, locationId);
   return assembleCatalogue(products, skus, uoms, barcodes, stock, origins, options, optionValues, skuOptions);
 }
 
@@ -278,7 +281,7 @@ export function listPosCatalogueSnapshot(db: any): Row[] {
  * Catalogue rows for a bounded set of changed product ids (delta sync).
  * One JSON parameter keeps a large `since` window free of 5k placeholders.
  */
-export function listPosCatalogueProducts(db: any, productIds: string[]): Row[] {
+export function listPosCatalogueProducts(db: any, productIds: string[], locationId?: string | null): Row[] {
   const ids = [...new Set((productIds || []).filter(Boolean).map(String))];
   if (ids.length === 0) return [];
   const idsJson = JSON.stringify(ids);
@@ -297,7 +300,7 @@ export function listPosCatalogueProducts(db: any, productIds: string[]): Row[] {
   if (products.length === 0) return [];
 
   const { skus, uoms, barcodes, stock, origins, options, optionValues, skuOptions } =
-    loadScopedRows(db, PRODUCT_SET_FILTER, [idsJson], idsJson);
+    loadScopedRows(db, PRODUCT_SET_FILTER, [idsJson], idsJson, locationId);
   return assembleCatalogue(products, skus, uoms, barcodes, stock, origins, options, optionValues, skuOptions);
 }
 
@@ -307,6 +310,8 @@ export interface PosCataloguePageOptions {
   search?: string;
   /** Category display name, matching the POS category chips. */
   category?: string;
+  /** Sale location whose stock the page projects (default all locations). */
+  locationId?: string | null;
 }
 
 function encodeCursor(row: Row): string {
