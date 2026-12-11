@@ -1705,3 +1705,133 @@ reportsRouter.get('/shrinkage', requireAdmin, (req: Request, res: Response) => {
     res.status(500).json({ error: 'Erreur lors du calcul des pertes et démarques.' });
   }
 });
+
+
+// ==========================================
+// Replenishment: low stock + sales velocity
+// ==========================================
+
+reportsRouter.get('/replenishment', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const requestedDays = Number(req.query.days);
+    const lookbackDays = Number.isFinite(requestedDays)
+      ? Math.max(1, Math.min(365, Math.round(requestedDays)))
+      : 30;
+    const requestedCoverage = Number(req.query.coverage_days);
+    const coverageDays = Number.isFinite(requestedCoverage)
+      ? Math.max(1, Math.min(90, Math.round(requestedCoverage)))
+      : 15;
+    const today = businessDateISO();
+    const from = addDaysISO(today, -lookbackDays);
+
+    const rows = db.prepare(`
+      SELECT
+        s.id AS sku_id, s.code AS sku_code, s.name AS sku_name, s.variant_label,
+        p.name AS product_name,
+        COALESCE(st.qty, 0) AS stock_qty,
+        COALESCE(inv.qty, 0) AS invoice_qty,
+        COALESCE(lib.qty, 0) AS libre_qty,
+        s.min_stock,
+        s.cost_reference,
+        COALESCE(velocity.qty, 0) AS sold_qty,
+        lp.last_purchase_date,
+        lp.supplier_name
+      FROM skus s
+      JOIN products p ON p.id = s.product_id
+      LEFT JOIN (
+        SELECT sku_id, ROUND(SUM(qty), 3) AS qty FROM stock_levels GROUP BY sku_id
+      ) st ON st.sku_id = s.id
+      LEFT JOIN (
+        SELECT sku_id, ROUND(SUM(qty), 3) AS qty FROM stock_origin_levels
+        WHERE origin = 'INVOICE' GROUP BY sku_id
+      ) inv ON inv.sku_id = s.id
+      LEFT JOIN (
+        SELECT sku_id, ROUND(SUM(qty), 3) AS qty FROM stock_origin_levels
+        WHERE origin = 'NO_INVOICE' GROUP BY sku_id
+      ) lib ON lib.sku_id = s.id
+      LEFT JOIN (
+        SELECT
+          si.sku_id,
+          ROUND(SUM(
+            CASE WHEN si.quantity > 0
+              THEN COALESCE(si.qty_base, si.quantity) *
+                   (si.quantity - COALESCE(si.quantity_refunded, 0)) / si.quantity
+              ELSE 0 END
+          ), 3) AS qty
+        FROM sale_items si
+        JOIN sales sa ON sa.id = si.sale_id
+        WHERE sa.status != 'FULLY_REFUNDED'
+          AND date(sa.date) >= date(?)
+          AND date(sa.date) <= date(?)
+          AND COALESCE(si.is_quick_add, 0) = 0
+        GROUP BY si.sku_id
+      ) velocity ON velocity.sku_id = s.id
+      LEFT JOIN (
+        SELECT pi.sku_id, pu.date AS last_purchase_date, sup.name AS supplier_name,
+               ROW_NUMBER() OVER (PARTITION BY pi.sku_id ORDER BY pu.date DESC, pu.created_at DESC) AS rn
+        FROM purchase_items pi
+        JOIN purchases pu ON pu.id = pi.purchase_id
+        JOIN suppliers sup ON sup.id = pu.supplier_id
+        WHERE pu.voided_at IS NULL
+      ) lp ON lp.sku_id = s.id AND lp.rn = 1
+      WHERE s.track_stock = 1 AND s.active = 1
+      ORDER BY p.name ASC, s.variant_label ASC, s.code ASC
+    `).all(from, today) as any[];
+
+    const lowStock = rows
+      .map(row => {
+        const stock = round3(Number(row.stock_qty) || 0);
+        const minStock = round3(Number(row.min_stock) || 0);
+        const soldQty = round3(Number(row.sold_qty) || 0);
+        const dailyVelocity = round3(soldQty / lookbackDays);
+        const daysOfCover = dailyVelocity > 0 ? round3(stock / dailyVelocity) : null;
+        const suggested = Math.max(0, Math.ceil(round3(dailyVelocity * coverageDays - stock)));
+        return {
+          sku_id: row.sku_id,
+          sku_code: row.sku_code,
+          sku_name: row.sku_name,
+          variant_label: row.variant_label ?? null,
+          product_name: row.product_name,
+          stock_qty: stock,
+          invoice_qty: round3(Number(row.invoice_qty) || 0),
+          libre_qty: round3(Number(row.libre_qty) || 0),
+          min_stock: minStock,
+          sold_qty: soldQty,
+          daily_velocity: dailyVelocity,
+          days_of_cover: daysOfCover,
+          suggested_qty: suggested,
+          cost_reference: round3(Number(row.cost_reference) || 0),
+          suggested_value: round3(suggested * (Number(row.cost_reference) || 0)),
+          last_purchase_date: row.last_purchase_date ?? null,
+          supplier_name: row.supplier_name ?? null
+        };
+      })
+      .filter(row => row.stock_qty <= row.min_stock)
+      .sort((a, b) => {
+        const coverA = a.days_of_cover === null ? Number.POSITIVE_INFINITY : a.days_of_cover;
+        const coverB = b.days_of_cover === null ? Number.POSITIVE_INFINITY : b.days_of_cover;
+        if (coverA !== coverB) return coverA - coverB;
+        return a.product_name.localeCompare(b.product_name);
+      });
+
+    res.json({
+      generated_at: new Date().toISOString(),
+      today,
+      from,
+      to: today,
+      days: lookbackDays,
+      coverage_days: coverageDays,
+      summary: {
+        count: lowStock.length,
+        stockouts: lowStock.filter(row => row.stock_qty <= 0).length,
+        suggested_qty: lowStock.reduce((sum, row) => sum + row.suggested_qty, 0),
+        suggested_value: round3(lowStock.reduce((sum, row) => sum + row.suggested_value, 0))
+      },
+      rows: lowStock
+    });
+  } catch (err: any) {
+    console.error('Error generating replenishment report:', err);
+    res.status(500).json({ error: 'Erreur lors du calcul du réapprovisionnement.' });
+  }
+});
