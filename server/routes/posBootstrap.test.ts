@@ -78,10 +78,12 @@ describe('GET /api/pos/bootstrap', () => {
     expect(Object.keys(res.body).sort()).toEqual([
       'container_types',
       'customers',
+      'location_id',
       'open_sessions',
       'products',
       'server_time'
     ]);
+    expect(res.body.location_id).toBe('loc-main');
     expect(res.body.customers).toHaveLength(1);
     expect(res.body.customers[0]).toMatchObject({
       name: 'Client Bootstrap',

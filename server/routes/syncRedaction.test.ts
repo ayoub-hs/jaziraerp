@@ -95,7 +95,8 @@ describe('GET /api/sync/pull redaction', () => {
     const res = await unauthenticatedRequest(app).get('/api/sync/pull');
     expect(res.status).toBe(200);
 
-    expect(Object.keys(res.body).sort()).toEqual(['products', 'server_time']);
+    expect(Object.keys(res.body).sort()).toEqual(['location_id', 'products', 'server_time']);
+    expect(res.body.location_id).toBe('loc-main');
     expect(Array.isArray(res.body.products)).toBe(true);
     expect(res.body.products.length).toBeGreaterThan(0);
     expect(res.body.customers).toBeUndefined();

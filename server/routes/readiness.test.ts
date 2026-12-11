@@ -1,11 +1,30 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
 
+/**
+ * The readiness probe reads the real host filesystem. Stub it so the suite is
+ * deterministic on a nearly full CI/dev disk instead of asserting that this
+ * machine happens to have free space.
+ */
+function stubDisk(freePercent: number): void {
+  const blocks = 1000;
+  vi.spyOn(fs as any, 'statfsSync').mockReturnValue({
+    blocks,
+    bsize: 4096,
+    bavail: Math.round((freePercent / 100) * blocks)
+  });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 describe('Readiness probe', () => {
   it('reports DB, backup and disk checks without exposing host paths', async () => {
+    stubDisk(50);
     resetTestDb();
     const res = await request(app).get('/api/health/ready');
     expect(res.status).toBe(200);
@@ -18,6 +37,7 @@ describe('Readiness probe', () => {
   });
 
   it('reports the off-machine backup freshness without exposing its path', async () => {
+    stubDisk(50);
     resetTestDb();
     const db = getDb();
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'erp-ready-external-'));
@@ -46,10 +66,20 @@ describe('Readiness probe', () => {
   });
 
   it('marks the external copy disabled when no path is configured', async () => {
+    stubDisk(50);
     resetTestDb();
     const res = await request(app).get('/api/health/ready');
     expect(res.body.checks.external_backup).toBe('disabled');
     expect(['ok', 'degraded']).toContain(res.body.status);
+  });
+
+  it('marks a critically full disk as down', async () => {
+    stubDisk(1);
+    resetTestDb();
+    const res = await request(app).get('/api/health/ready');
+    expect(res.status).toBe(503);
+    expect(res.body.checks.disk).toBe('critical');
+    expect(res.body.status).toBe('down');
   });
 
   it('keeps the simple health endpoint unchanged', async () => {
