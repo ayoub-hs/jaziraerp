@@ -77,6 +77,7 @@ export const StocktakePanel: React.FC<{ isOpen: boolean; onClose: () => void }> 
   const [filter, setFilter] = useState('');
   const [locationId, setLocationId] = useState('loc-main');
   const [notes, setNotes] = useState('');
+  const [includeEmpty, setIncludeEmpty] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -160,7 +161,7 @@ export const StocktakePanel: React.FC<{ isOpen: boolean; onClose: () => void }> 
       const res = await fetch('/api/inventory/stocktakes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ location_id: locationId, notes: notes.trim() || null })
+        body: JSON.stringify({ location_id: locationId, notes: notes.trim() || null, include_empty: includeEmpty })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Création impossible.');
@@ -297,7 +298,7 @@ export const StocktakePanel: React.FC<{ isOpen: boolean; onClose: () => void }> 
                 <Plus className="w-4 h-4" /> Nouvel inventaire
               </h3>
               <p className="mt-1 text-on-surface-variant">
-                Fige les quantités attendues de l’emplacement (SKU et lots avec du stock) pour un comptage.
+                Fige les quantités attendues de l’emplacement (SKU et lots avec du stock) pour un comptage. Cochez l’option pour ajouter aussi les SKU actifs et lots réels sans stock.
               </p>
               <div className="mt-2 grid grid-cols-1 sm:grid-cols-[200px_1fr_auto] gap-2 items-end">
                 <label className="block font-bold text-on-surface">
@@ -331,6 +332,16 @@ export const StocktakePanel: React.FC<{ isOpen: boolean; onClose: () => void }> 
                   <ClipboardList className="w-4 h-4" /> Démarrer
                 </button>
               </div>
+              <label className="mt-2 flex items-center gap-2 font-bold text-on-surface">
+                <input
+                  type="checkbox"
+                  aria-label="Inclure les articles à zéro"
+                  checked={includeEmpty}
+                  onChange={event => setIncludeEmpty(event.target.checked)}
+                  className="w-4 h-4"
+                />
+                Inclure les articles à zéro (SKU actifs et lots réels)
+              </label>
             </form>
 
             <div className="flex items-center justify-between">

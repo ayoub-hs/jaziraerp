@@ -45,7 +45,7 @@ function loadStocktake(db: any, id: string) {
 
 export function createStocktake(
   db: any,
-  input: { locationId: string; notes?: string | null; createdBy?: string | null }
+  input: { locationId: string; notes?: string | null; createdBy?: string | null; includeEmpty?: boolean }
 ) {
   const location: any = db.prepare(
     'SELECT id, name, active FROM stock_locations WHERE id = ?'
@@ -105,6 +105,42 @@ export function createStocktake(
         round3(Number(row.libre_qty) || 0),
         qty > 0 ? round3(value / qty) : 0
       );
+    }
+
+    // A full inventory also lists what the location should hold but does not:
+    // active non-lot SKUs with no stock line, and each active real lot of a
+    // lot-tracked SKU. Counting them turns a found unit into a COUNT_ERROR
+    // adjustment instead of silently leaving it off the sheet.
+    if (input.includeEmpty) {
+      const emptySkus = db.prepare(`
+        SELECT s.id AS sku_id
+        FROM skus s
+        WHERE s.track_stock = 1 AND s.active = 1 AND s.track_lots = 0
+          AND NOT EXISTS (
+            SELECT 1 FROM stock_levels sl
+            WHERE sl.sku_id = s.id AND sl.location_id = ? AND sl.qty != 0
+          )
+        ORDER BY s.name ASC
+      `).all(location.id);
+      for (const row of emptySkus) {
+        insert.run(crypto.randomUUID(), id, row.sku_id, null, 0, 0, 0, 0);
+      }
+      const emptyLots = db.prepare(`
+        SELECT s.id AS sku_id, l.id AS lot_id
+        FROM skus s
+        JOIN lots l ON l.sku_id = s.id
+        WHERE s.track_stock = 1 AND s.active = 1 AND s.track_lots = 1
+          AND l.is_default_lot = 0 AND l.status = 'AVAILABLE'
+          AND NOT EXISTS (
+            SELECT 1 FROM stock_levels sl
+            WHERE sl.sku_id = s.id AND sl.lot_id = l.id
+              AND sl.location_id = ? AND sl.qty != 0
+          )
+        ORDER BY s.name ASC, l.expiry_date ASC, l.lot_code ASC
+      `).all(location.id);
+      for (const row of emptyLots) {
+        insert.run(crypto.randomUUID(), id, row.sku_id, row.lot_id, 0, 0, 0, 0);
+      }
     }
   });
   tx();

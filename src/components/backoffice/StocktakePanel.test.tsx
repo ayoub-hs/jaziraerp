@@ -85,7 +85,7 @@ describe('StocktakePanel', () => {
     const createCall = fetchMock.mock.calls.find(
       ([url, options]: any[]) => url === '/api/inventory/stocktakes' && options?.method === 'POST'
     );
-    expect(JSON.parse((createCall as any)[1].body)).toEqual({ location_id: 'loc-main', notes: null });
+    expect(JSON.parse((createCall as any)[1].body)).toEqual({ location_id: 'loc-main', notes: null, include_empty: false });
 
     fireEvent.change(screen.getByLabelText('Quantité comptée SKU-COUNT'), { target: { value: '8' } });
     fireEvent.click(screen.getByRole('button', { name: /Enregistrer les comptages/ }));

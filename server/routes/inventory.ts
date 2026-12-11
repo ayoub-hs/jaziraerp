@@ -960,6 +960,7 @@ inventoryRouter.post('/stocktakes', (req: Request, res: Response) => {
     const stocktake = createStocktake(getDb(), {
       locationId: String(req.body?.location_id || ''),
       notes: req.body?.notes ?? null,
+      includeEmpty: req.body?.include_empty === true || req.body?.include_empty === 1,
       createdBy: req.auth?.cashier_name || req.auth?.role || null
     });
     writeAudit(getDb(), actorFromContext(req.auth), {

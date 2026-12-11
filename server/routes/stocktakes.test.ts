@@ -69,6 +69,46 @@ describe('stocktakes', () => {
     seed();
   });
 
+  it('optionally includes active SKUs and real lots with no stock', async () => {
+    const db = getDb();
+    const now = new Date().toISOString();
+    seedSku(db, {
+      skuId: 'sku-empty',
+      productName: 'Article vide',
+      retailPrice: 1,
+      stockQty: 0
+    });
+    seedSku(db, {
+      skuId: 'sku-lot-empty',
+      productName: 'Lot vide',
+      trackLots: true,
+      retailPrice: 1
+    });
+    db.prepare(`
+      INSERT INTO lots (id, sku_id, lot_code, is_default_lot, expiry_date, status, created_at, updated_at)
+      VALUES ('lot-empty', 'sku-lot-empty', 'LOT-EMPTY', 0, '2027-03-01', 'AVAILABLE', ?, ?)
+    `).run(now, now);
+
+    const normal = await createStocktake();
+    expect(normal.status).toBe(201);
+    expect(normal.body.lines).toHaveLength(2);
+    expect(normal.body.lines.some((line: any) => line.sku_id === 'sku-empty')).toBe(false);
+
+    const full = await request(app).post('/api/inventory/stocktakes').send({
+      location_id: 'loc-main',
+      include_empty: true
+    });
+    expect(full.status).toBe(201);
+    const empty = full.body.lines.find((line: any) => line.sku_id === 'sku-empty');
+    expect(empty).toMatchObject({ expected_qty: 0, lot_id: null, invoice_qty: 0, libre_qty: 0 });
+    const emptyLot = full.body.lines.find((line: any) => line.lot_id === 'lot-empty');
+    expect(emptyLot).toMatchObject({
+      sku_id: 'sku-lot-empty',
+      lot_code: 'LOT-EMPTY',
+      expected_qty: 0
+    });
+  });
+
   it('snapshots the selected location with lots and expected quantities', async () => {
     await moveToVan(4);
     const res = await createStocktake();
