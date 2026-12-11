@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Bookmark, Boxes, ClipboardList, Copy, Grid3x3, Hash, Layers, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, ShieldCheck, Upload, Warehouse } from 'lucide-react';
+import { AlertTriangle, BadgePercent, Bookmark, Boxes, ClipboardList, Copy, Grid3x3, Hash, Layers, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, ShieldCheck, Upload, Warehouse } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import { OpeningStockModal } from '../OpeningStockModal.js';
 import { CsvImportModal } from '../CsvImportModal.js';
@@ -8,6 +8,7 @@ import { SerialRegistryModal } from '../SerialRegistryModal.js';
 import { StockLocationsPanel } from '../StockLocationsPanel.js';
 import { BundleComponentsModal, type BundleTarget } from '../BundleComponentsModal.js';
 import { BulkSkuModal } from '../BulkSkuModal.js';
+import { BulkPriceModal } from '../BulkPriceModal.js';
 import { StocktakePanel } from '../StocktakePanel.js';
 import { VariantMatrixModal } from '../VariantMatrixModal.js';
 import { ReservationsPanel } from '../ReservationsPanel.js';
@@ -102,6 +103,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const [warrantyOpen, setWarrantyOpen] = useState(false);
   const [selectedSkuIds, setSelectedSkuIds] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkPriceOpen, setBulkPriceOpen] = useState(false);
   const [stocktakeOpen, setStocktakeOpen] = useState(false);
   const [matrixProduct, setMatrixProduct] = useState<{ id: string; name: string } | null>(null);
   const [reservationsOpen, setReservationsOpen] = useState(false);
@@ -377,6 +379,13 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
               className="min-h-[40px] px-3 rounded-xl bg-primary-container text-on-primary-container font-bold inline-flex items-center gap-1.5"
             >
               <Layers className="w-3.5 h-3.5" /> Modifier la sélection
+            </button>
+            <button
+              type="button"
+              onClick={() => setBulkPriceOpen(true)}
+              className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 font-bold inline-flex items-center gap-1.5"
+            >
+              <BadgePercent className="w-3.5 h-3.5" /> Prix
             </button>
             <button
               type="button"
@@ -683,6 +692,11 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
       <BulkSkuModal
         skuIds={bulkOpen ? Array.from(selectedSkuIds) : []}
         onClose={() => setBulkOpen(false)}
+        onApplied={() => { void fetchProducts(0, false, search); }}
+      />
+      <BulkPriceModal
+        skuIds={bulkPriceOpen ? Array.from(selectedSkuIds) : []}
+        onClose={() => setBulkPriceOpen(false)}
         onApplied={() => { void fetchProducts(0, false, search); }}
       />
       <WarrantyLookupModal isOpen={warrantyOpen} canEdit={isAdmin} onClose={() => setWarrantyOpen(false)} />
