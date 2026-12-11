@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-11 |
 | Branch | `inventory-v2` |
-| Code HEAD | `e33941f` (loyalty points); docs follow |
+| Code HEAD | `6896a2b` (supplier replenishment proposal); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -16,7 +16,7 @@ Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
 ## Verification (batch gate at `b1c11f7`; 2026-12-11)
 
-Per-ticket changes use a targeted gate; the full unit/E2E/ops gate runs per batch and before a push/milestone. Latest per-ticket gates: `b6b39a8` promotions — 79 targeted API/POS/UI tests, build, `e2e/08` 11/11; `9ac6cce` expired-lot refusal — 127 sale/refund/lot/sync tests + build; `93abdd9` full stocktake sweep — 8 stocktake API/UI tests + build; `60acc04` non-restock returns — 55 refund/serial/UI tests + build; `8032ff0` bulk price preview — 29 catalogue/bulk-price API/UI tests + build; `c8bf157` serialized-line guard — 21 cart tests + build; `b1c11f7` stocktake E2E; `4f10d8f` coupon VAT golden — 6/6 promotions tests; `6f30da8` exchange link — 102 sale/refund/UI tests + e2e 09; `ac9d91c` per-device sale location — 118 sale/refund/sync/location tests + e2e 25; `b418ebc` reservation policy — 4 policy tests + build; `2915da2` recall campaigns — 3 API + 2 UI tests + build; `e33941f` loyalty points — 138 sale/refund/loyalty/settings tests + build, e2e 08 12/12.
+Per-ticket changes use a targeted gate; the full unit/E2E/ops gate runs per batch and before a push/milestone. Latest per-ticket gates: `b6b39a8` promotions — 79 targeted API/POS/UI tests, build, `e2e/08` 11/11; `9ac6cce` expired-lot refusal — 127 sale/refund/lot/sync tests + build; `93abdd9` full stocktake sweep — 8 stocktake API/UI tests + build; `60acc04` non-restock returns — 55 refund/serial/UI tests + build; `8032ff0` bulk price preview — 29 catalogue/bulk-price API/UI tests + build; `c8bf157` serialized-line guard — 21 cart tests + build; `b1c11f7` stocktake E2E; `4f10d8f` coupon VAT golden — 6/6 promotions tests; `6f30da8` exchange link — 102 sale/refund/UI tests + e2e 09; `ac9d91c` per-device sale location — 118 sale/refund/sync/location tests + e2e 25; `b418ebc` reservation policy — 4 policy tests + build; `2915da2` recall campaigns — 3 API + 2 UI tests + build; `e33941f` loyalty points — 138 sale/refund/loyalty/settings tests + build, e2e 08 12/12; `6896a2b` supplier proposal — 2 report tests + build.
 
 | Check | Result |
 |---|---|
@@ -95,6 +95,13 @@ promotions, loyalty, mobile field or pack work. See the
 |---|---|---|
 | Loyalty points | `loyalty_accounts`/`loyalty_transactions`, settings (enabled/earn rate/point value/min/max cart share), ADMIN adjust + liability report, session quote, sale redemption as a VAT-recomputed discount, earn on net TTC, proportional refund reversal, POS points dialog (online-only), Settings → Ventes fields | Gift cards, tiers, expiry, automatic campaigns, customer-360 points panel |
 | Orders / B2B / mobile | Existing delivery orders, portal ingest, customer/supplier statements, aging, device tokens/revocation, responsive POS, van/market locations | Quotes/deposits/layaway, BOPIS pick/pack, routes/visits, price lists (parked), automatic notifications |
+
+## Phase 4 — in progress 2026-12-11
+
+| Ticket | Landed | Not yet |
+|---|---|---|
+| Replenishment proposal | Velocity report grouped by last supplier (SKU count, suggested qty/value, SKU list), supplier CSV export, read-only | Lead-time forecast, confidence, approval workflow, purchase-order creation, scheduled reports |
+| Scale / hardware / lanes | Multi-counter sessions, hardware drawer/scanner, device-token revocation, stock locations | Supervisor station, cash pickup/dual control, TPE/scale/display/label/KDS, installer/CI, 50k performance |
 
 ## Gates
 

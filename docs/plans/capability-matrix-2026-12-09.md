@@ -42,7 +42,7 @@ end-to-end (data + API + UI + tests); schema-only foundations are **PARTIAL**.
 | 18 | Mobile field flows | **PARTIAL** | Capacitor/PWA, responsive POS, offline queue, camera | P3 | High | No route/visit, van stock, POD, BOPIS pick, field payments or device management. |
 | 19 | Multi-lane / supervisor / cash pickup | **PARTIAL** | `counters`, `register_sessions`, `register_cash_movements` | P4 | High | Multi-counter sessions exist. No supervisor station, lane dashboard, safe drop/dual control or pickup reconciliation. |
 | 20 | Hardware abstraction | **PARTIAL** | ESC/POS USB/serial/BT/native SPP, drawer, scanner; `/api/hardware` | P4 | Medium | No TPE/card terminal, scale/PLU, customer display, label printer or device registry. Two ESC/POS builders. |
-| 21 | Forecasting / replenishment | **MISSING** | `skus.min_stock`, low-stock filter, negative-stock report | P4 | Medium | No sales-history forecast, reorder point, lead time or purchase proposal. |
+| 21 | Forecasting / replenishment | **PARTIAL** | `skus.min_stock`, low-stock filter, negative-stock report; velocity/days-of-cover replenishment with supplier grouping and supplier CSV | P4 | Medium | No lead-time/forecast confidence, approval workflow, purchase-order creation or scheduled reports. |
 | 22 | Installer / CI / release seal | **PARTIAL** | systemd/logrotate templates, GitHub Actions, Capacitor Android | P4 | High | No installer/appliance, Windows decision, signed APK/AAB, compiled server artifact, EULA/LICENSE or confirmed first CI run. |
 
 **Summary:** 0 **EXISTS**, 15 **PARTIAL**, 7 **MISSING**. Phase 0 deliberately
