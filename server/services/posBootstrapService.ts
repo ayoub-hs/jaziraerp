@@ -35,7 +35,8 @@ export function projectPosCustomer(customer: Row): Row {
       ? null
       : round3(Number(customer.credit_limit) || 0),
     total_debt: round3(Number(customer.total_debt) || 0),
-    open_ticket_count: Number(customer.open_ticket_count) || 0
+    open_ticket_count: Number(customer.open_ticket_count) || 0,
+    loyalty_points: Math.trunc(Number(customer.loyalty_points) || 0)
   };
 }
 
@@ -46,8 +47,10 @@ export function listPosCustomers(db: any): Row[] {
       c.matricule_fiscal, c.public_entity, c.reseller_discount_percent,
       c.wallet_balance, c.credit_limit,
       COALESCE(d.total_debt, 0) AS total_debt,
-      COALESCE(d.open_ticket_count, 0) AS open_ticket_count
+      COALESCE(d.open_ticket_count, 0) AS open_ticket_count,
+      COALESCE(la.points_balance, 0) AS loyalty_points
     FROM customers c
+    LEFT JOIN loyalty_accounts la ON la.customer_id = c.id
     LEFT JOIN (
       SELECT customer_id,
              SUM(remaining_amount) AS total_debt,

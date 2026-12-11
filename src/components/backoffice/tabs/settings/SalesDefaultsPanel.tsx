@@ -12,6 +12,11 @@ const selectShop = (info: ShopInfo) => ({
   pos_delivery_enabled: '',
   pos_price_approval_enabled: '',
   stock_reservation_policy: '',
+  loyalty_enabled: '',
+  loyalty_earn_rate: '',
+  loyalty_point_value: '',
+  loyalty_min_redeem_points: '',
+  loyalty_max_redeem_percent: '',
   cash_rounding_mode: 'NONE',
   default_delivery_fee: '',
   service_price_copy_bw: '',
@@ -27,6 +32,11 @@ const selectGeneral = (general: Record<string, string>) => ({
   pos_delivery_enabled: general.pos_delivery_enabled || '0',
   pos_price_approval_enabled: general.pos_price_approval_enabled || '0',
   stock_reservation_policy: general.stock_reservation_policy || 'BLOCK_ONLY',
+  loyalty_enabled: general.loyalty_enabled || '0',
+  loyalty_earn_rate: general.loyalty_earn_rate || '1',
+  loyalty_point_value: general.loyalty_point_value || '0.010',
+  loyalty_min_redeem_points: general.loyalty_min_redeem_points || '100',
+  loyalty_max_redeem_percent: general.loyalty_max_redeem_percent || '50',
   cash_rounding_mode: general.cash_rounding_mode || 'NONE',
   default_delivery_fee: general.default_delivery_fee || '',
   service_price_copy_bw: general.service_price_copy_bw || '',
@@ -68,6 +78,11 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
         pos_delivery_enabled: form.pos_delivery_enabled === '1' ? '1' : '0',
         pos_price_approval_enabled: form.pos_price_approval_enabled === '1' ? '1' : '0',
         stock_reservation_policy: form.stock_reservation_policy === 'ALL' ? 'ALL' : 'BLOCK_ONLY',
+        loyalty_enabled: form.loyalty_enabled === '1' ? '1' : '0',
+        loyalty_earn_rate: form.loyalty_earn_rate,
+        loyalty_point_value: form.loyalty_point_value,
+        loyalty_min_redeem_points: form.loyalty_min_redeem_points,
+        loyalty_max_redeem_percent: form.loyalty_max_redeem_percent,
         cash_rounding_mode: form.cash_rounding_mode || 'NONE',
         default_delivery_fee: form.default_delivery_fee,
         service_price_copy_bw: form.service_price_copy_bw,
@@ -203,6 +218,82 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
             même pour un article autorisé à passer en stock négatif. Les rejeux hors-ligne
             déjà terminés ne sont jamais bloqués.
           </p>
+        </div>
+
+        <div className="rounded-xl border border-surface-container-highest/60 bg-surface-container-high/50 p-3 space-y-3">
+          <label className="flex items-start gap-2.5 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={form.loyalty_enabled === '1'}
+              onChange={e => update('loyalty_enabled', e.target.checked ? '1' : '0')}
+              disabled={isLoading || isSaving}
+              className="mt-0.5 w-4 h-4 rounded border-surface-container-highest text-primary focus:ring-primary accent-primary cursor-pointer"
+            />
+            <span>
+              <span className="block text-xs font-bold text-on-surface">Programme de fidélité</span>
+              <span className="block text-pos-badge text-on-surface-variant/70 mt-0.5">
+                Les clients gagnent des points sur le TTC net payé et peuvent les utiliser en
+                remise commerciale (TVA recalculée). Désactivé par défaut.
+              </span>
+            </span>
+          </label>
+          {form.loyalty_enabled === '1' && (
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block text-xs font-bold text-on-surface">
+                Points par DT
+                <input
+                  aria-label="Points par dinar"
+                  type="number"
+                  min="0"
+                  step="0.1"
+                  value={form.loyalty_earn_rate}
+                  onChange={e => update('loyalty_earn_rate', e.target.value)}
+                  disabled={isLoading || isSaving}
+                  className="mt-1 w-full min-h-[40px] px-3 rounded-lg border border-surface-container-highest/60 bg-surface-container-lowest font-mono text-on-surface disabled:opacity-50"
+                />
+              </label>
+              <label className="block text-xs font-bold text-on-surface">
+                Valeur d’un point (DT)
+                <input
+                  aria-label="Valeur d'un point"
+                  type="number"
+                  min="0.001"
+                  step="0.001"
+                  value={form.loyalty_point_value}
+                  onChange={e => update('loyalty_point_value', e.target.value)}
+                  disabled={isLoading || isSaving}
+                  className="mt-1 w-full min-h-[40px] px-3 rounded-lg border border-surface-container-highest/60 bg-surface-container-lowest font-mono text-on-surface disabled:opacity-50"
+                />
+              </label>
+              <label className="block text-xs font-bold text-on-surface">
+                Minimum à utiliser
+                <input
+                  aria-label="Minimum de points à utiliser"
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={form.loyalty_min_redeem_points}
+                  onChange={e => update('loyalty_min_redeem_points', e.target.value)}
+                  disabled={isLoading || isSaving}
+                  className="mt-1 w-full min-h-[40px] px-3 rounded-lg border border-surface-container-highest/60 bg-surface-container-lowest font-mono text-on-surface disabled:opacity-50"
+                />
+              </label>
+              <label className="block text-xs font-bold text-on-surface">
+                Maximum du panier (%)
+                <input
+                  aria-label="Pourcentage maximum du panier"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="1"
+                  value={form.loyalty_max_redeem_percent}
+                  onChange={e => update('loyalty_max_redeem_percent', e.target.value)}
+                  disabled={isLoading || isSaving}
+                  className="mt-1 w-full min-h-[40px] px-3 rounded-lg border border-surface-container-highest/60 bg-surface-container-lowest font-mono text-on-surface disabled:opacity-50"
+                />
+              </label>
+            </div>
+          )}
         </div>
 
         <div className="rounded-xl border border-surface-container-highest/60 bg-surface-container-high/50 p-3 space-y-2">

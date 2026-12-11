@@ -243,6 +243,12 @@ const GENERAL_SETTINGS_DEFAULTS: Record<string, string> = {
   cash_rounding_mode: 'NONE',
   pos_delivery_enabled: '0',
   pos_price_approval_enabled: '0',
+  stock_reservation_policy: 'BLOCK_ONLY',
+  loyalty_enabled: '0',
+  loyalty_earn_rate: '1',
+  loyalty_point_value: '0.010',
+  loyalty_min_redeem_points: '100',
+  loyalty_max_redeem_percent: '50',
   default_delivery_fee: '5.000',
   printer_width: '58',
   service_price_copy_bw: '0.100',
@@ -299,7 +305,8 @@ const POS_PROFILE_VALUE_SETS: Record<string, readonly string[]> = {
   pricing_mode: PRICING_MODES,
   stock_mode: STOCK_MODES,
   receipt_mode: RECEIPT_MODES,
-  cash_rounding_mode: CASH_ROUNDING_MODES
+  cash_rounding_mode: CASH_ROUNDING_MODES,
+  stock_reservation_policy: ['BLOCK_ONLY', 'ALL'] as const
 };
 
 /**
@@ -319,6 +326,29 @@ function validateGeneralSettingValue(key: string, value: unknown): string | null
     return normalized === '0' || normalized === '1'
       ? null
       : `${key} doit être 0 ou 1.`;
+  }
+  if (key === 'loyalty_enabled') {
+    const normalized = String(value ?? '').trim();
+    return normalized === '0' || normalized === '1'
+      ? null
+      : 'loyalty_enabled doit être 0 ou 1.';
+  }
+  if (key === 'loyalty_earn_rate' || key === 'loyalty_point_value'
+      || key === 'loyalty_min_redeem_points' || key === 'loyalty_max_redeem_percent') {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      return `${key} doit être un nombre positif.`;
+    }
+    if (key === 'loyalty_point_value' && parsed <= 0) {
+      return 'loyalty_point_value doit être strictement positif.';
+    }
+    if (key === 'loyalty_max_redeem_percent' && parsed > 100) {
+      return 'loyalty_max_redeem_percent doit être entre 0 et 100.';
+    }
+    if (key === 'loyalty_min_redeem_points' && !Number.isInteger(parsed)) {
+      return 'loyalty_min_redeem_points doit être un entier.';
+    }
+    return null;
   }
   return null;
 }

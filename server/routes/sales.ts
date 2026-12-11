@@ -31,6 +31,7 @@ import {
 } from '../services/approvalService.js';
 import { previewSale } from '../services/salePreviewService.js';
 import { roleHasCapability } from '../../shared/roles.js';
+import { reverseLoyaltyOnRefund } from '../services/loyaltyService.js';
 
 export {
   SaleError,
@@ -864,6 +865,7 @@ salesRouter.post('/', (req: Request, res: Response) => {
     promotion_code = null,
     exchange_refund_id = null,
     location_id = null,
+    loyalty_points_redeemed = 0,
     cash_tendered = undefined,
     cash_paid = 0,
     check_paid = 0,
@@ -972,6 +974,7 @@ salesRouter.post('/', (req: Request, res: Response) => {
       promotion_code,
       exchange_refund_id,
       location_id,
+      loyalty_points_redeemed,
       cash_paid,
       cash_tendered,
       check_paid,
@@ -2254,6 +2257,20 @@ export function processRefund(saleId: string, req: Request, res: Response) {
           );
         }
       }
+    }
+
+    const loyaltyReversed = reverseLoyaltyOnRefund(db, {
+      customerId: sale.customer_id || null,
+      saleId: sale.id,
+      saleTotal: Number(sale.total_ttc) || 0,
+      refundAmount: totalRefunded,
+      earnedOnSale: Number(sale.loyalty_points_earned) || 0,
+      refundId,
+      actor: req.auth?.cashier_name || req.auth?.cashier_id || null
+    });
+    if (loyaltyReversed > 0) {
+      db.prepare('UPDATE refunds SET loyalty_points_reversed = ? WHERE id = ?')
+        .run(loyaltyReversed, refundId);
     }
 
     // C. Payout handling: Wallet credit

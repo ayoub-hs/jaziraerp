@@ -50,6 +50,7 @@ const CORE_API_MOUNTS = new Set([
   '/api/cashiers',
   '/api/tax',
   '/api/promotions',
+  '/api/loyalty',
   '/api/credit-notes',
   '/api/purchase-returns',
   '/api/exports',

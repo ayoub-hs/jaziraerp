@@ -146,6 +146,46 @@ test.describe('POS tenders, discounts and approval', () => {
     await expect(receipt).toContainText('5.220 DT');
   });
 
+  test('redeems loyalty points as a commercial discount', async ({ page, request }) => {
+    const token = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
+    const settings = await request.put(`${API}/settings`, {
+      headers: auth(token),
+      data: {
+        loyalty_enabled: '1',
+        loyalty_earn_rate: '1',
+        loyalty_point_value: '0.010',
+        loyalty_min_redeem_points: '100',
+        loyalty_max_redeem_percent: '50'
+      }
+    });
+    expect(settings.ok()).toBeTruthy();
+    const grant = await request.post(`${API}/loyalty/adjust`, {
+      headers: auth(token),
+      data: { customer_id: 'cust-2', points: 1000, reason: 'E2E fidélité' }
+    });
+    expect(grant.ok(), await grant.text()).toBeTruthy();
+
+    try {
+      await addProduct(page);
+      await chooseCustomer(page, 'Mme Amel Trabelsi');
+      await page.getByTestId('pos-open-loyalty').click();
+      const dialog = page.getByRole('dialog', { name: 'Points de fidélité' });
+      await expect(dialog).toBeVisible();
+      await dialog.getByLabel('Points à utiliser').fill('200');
+      await dialog.getByRole('button', { name: /Utiliser 200 point/ }).click();
+
+      await openCheckout(page);
+      await page.getByLabel('Montant espèces').fill('3.8');
+      const receipt = await confirm(page);
+      await expect(receipt).toContainText('3.800 DT');
+    } finally {
+      await request.put(`${API}/settings`, {
+        headers: auth(token),
+        data: { loyalty_enabled: '0' }
+      });
+    }
+  });
+
   test('requires administrator approval for a cashier price override and retries after approval', async ({ request, page }) => {
     const token = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
     const setRes = await request.put(`${API}/settings`, {

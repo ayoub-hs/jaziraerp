@@ -499,6 +499,9 @@ CREATE TABLE IF NOT EXISTS sales (
     promotion_discount REAL NOT NULL DEFAULT 0,
     promotion_snapshot_json TEXT,
     exchange_refund_id TEXT,
+    loyalty_points_redeemed INTEGER NOT NULL DEFAULT 0,
+    loyalty_discount REAL NOT NULL DEFAULT 0,
+    loyalty_points_earned INTEGER NOT NULL DEFAULT 0,
     cash_paid REAL NOT NULL DEFAULT 0,
     check_paid REAL NOT NULL DEFAULT 0,
     card_paid REAL NOT NULL DEFAULT 0,
@@ -706,6 +709,7 @@ CREATE TABLE IF NOT EXISTS refunds (
     created_by_cashier_id TEXT,
     created_by_name TEXT,
     exchange_sale_id TEXT,
+    loyalty_points_reversed INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 
@@ -1580,6 +1584,33 @@ CREATE TABLE IF NOT EXISTS recall_campaign_targets (
 
 CREATE INDEX IF NOT EXISTS idx_recall_campaigns_status ON recall_campaigns(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_recall_targets_campaign ON recall_campaign_targets(campaign_id, contact_status);
+
+-- Loyalty points: one account per customer and an append-only points ledger.
+-- A redemption is a commercial discount on the sale (it reduces the taxable
+-- total); earned points are a soft liability, never a payment instrument.
+CREATE TABLE IF NOT EXISTS loyalty_accounts (
+    customer_id TEXT PRIMARY KEY REFERENCES customers(id) ON DELETE CASCADE,
+    points_balance INTEGER NOT NULL DEFAULT 0,
+    lifetime_earned INTEGER NOT NULL DEFAULT 0,
+    lifetime_redeemed INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS loyalty_transactions (
+    id TEXT PRIMARY KEY,
+    customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+    sale_id TEXT REFERENCES sales(id) ON DELETE SET NULL,
+    refund_id TEXT REFERENCES refunds(id) ON DELETE SET NULL,
+    type TEXT NOT NULL CHECK (type IN ('EARN', 'REDEEM', 'REFUND_REVERSAL', 'ADJUST')),
+    points INTEGER NOT NULL,
+    monetary_value REAL NOT NULL DEFAULT 0,
+    note TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_loyalty_transactions_customer ON loyalty_transactions(customer_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_loyalty_transactions_sale ON loyalty_transactions(sale_id);
 
 CREATE TABLE IF NOT EXISTS stock_moves (
     id TEXT PRIMARY KEY,

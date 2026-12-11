@@ -60,6 +60,7 @@ export interface LocalCustomer {
   total_debt?: number;
   open_ticket_count?: number;
   has_overdue_tickets?: boolean;
+  loyalty_points?: number;
 }
 
 export interface LocalTaxComponent extends TaxComponentLike {

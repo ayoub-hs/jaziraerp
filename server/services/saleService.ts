@@ -16,6 +16,13 @@ import { completeRequest } from './idempotencyService.js';
 import { getSkuStock, getSkuOriginStock, recordStockMove } from './stockLedgerService.js';
 import { getReservedQty } from './reservationService.js';
 import { PromotionError, normalizePromotionCode, redeemPromotion, resolvePromotion } from './promotionService.js';
+import {
+  LoyaltyError,
+  earnLoyaltyPoints,
+  getLoyaltyBalance,
+  quoteLoyaltyRedemption,
+  redeemLoyaltyPoints
+} from './loyaltyService.js';
 import { resolvePrice } from '../../shared/pricing.js';
 import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 import { writeAudit } from './auditLog.js';
@@ -236,6 +243,8 @@ export interface CreateSaleInput {
   exchange_refund_id?: string | null;
   /** Stock location the sale consumes and records (default loc-main). */
   location_id?: string | null;
+  /** Points redeemed as a commercial discount (online only). */
+  loyalty_points_redeemed?: number | string;
   cash_paid?: number | string;
   cash_tendered?: number | string;
   /** Cash-change rounding mode captured by an offline device; SYNC freezes it. */
@@ -364,6 +373,10 @@ export interface CreateSaleResult {
   promotion_snapshot?: Record<string, unknown> | null;
   exchange_refund_id?: string | null;
   location_id: string;
+  loyalty_points_redeemed: number;
+  loyalty_discount: number;
+  loyalty_points_earned: number;
+  loyalty_balance: number | null;
   tax_breakdown: Array<{
     component_id: string;
     code: string;
@@ -582,6 +595,7 @@ export function createSale(
     promotion_code = null,
     exchange_refund_id = null,
     location_id = null,
+    loyalty_points_redeemed = 0,
     cash_tendered = undefined,
     cash_paid = 0,
     check_paid = 0,
@@ -1087,7 +1101,31 @@ export function createSale(
       throw err;
     }
   }
-  const globalDiscount = round3(manualGlobalDiscount + (promotion?.discount || 0));
+  const loyaltyPoints = Math.trunc(Number(loyalty_points_redeemed) || 0);
+  let loyaltyQuote: ReturnType<typeof quoteLoyaltyRedemption> | null = null;
+  if (loyaltyPoints > 0) {
+    if (syncMode) {
+      throw new SaleError(400, {
+        error: 'Les points de fidélité s’utilisent uniquement en ligne.',
+        code: 'LOYALTY_ONLINE_ONLY'
+      });
+    }
+    try {
+      loyaltyQuote = quoteLoyaltyRedemption(db, {
+        customerId: String(customer_id || ''),
+        subtotal: goodsTotal,
+        points: loyaltyPoints
+      });
+    } catch (err) {
+      if (err instanceof LoyaltyError) {
+        throw new SaleError(err.status, { error: err.message, code: err.code });
+      }
+      throw err;
+    }
+  }
+  const globalDiscount = round3(
+    manualGlobalDiscount + (promotion?.discount || 0) + (loyaltyQuote?.value || 0)
+  );
   const priceApprovalRow: any = db
     .prepare("SELECT value FROM settings WHERE key = 'pos_price_approval_enabled'")
     .get();
@@ -1362,6 +1400,8 @@ export function createSale(
     ? requestedReceipt
     : generateReceiptNumber(db, deviceId);
   let createdTicket: any = null;
+  let loyaltyEarned = 0;
+  let loyaltyBalance: number | null = null;
   const createdPaperIds: string[] = [];
   const containerLoansCreated: any[] = [];
   const negativeStockItems: NegativeStockItem[] = [];
@@ -1393,6 +1433,10 @@ export function createSale(
     promotion_snapshot: promotion?.snapshot ?? null,
     exchange_refund_id: exchangeRefund?.id ?? null,
     location_id: saleLocationId,
+    loyalty_points_redeemed: loyaltyQuote?.points ?? 0,
+    loyalty_discount: loyaltyQuote?.value ?? 0,
+    loyalty_points_earned: loyaltyEarned,
+    loyalty_balance: loyaltyBalance,
     tax_breakdown: taxSummary.tax_breakdown,
     cash_paid: cashAmount,
     check_paid: checkAmount,
@@ -1450,6 +1494,10 @@ export function createSale(
       promotion_snapshot: promotion?.snapshot ?? null,
       exchange_refund_id: exchangeRefund?.id ?? null,
       location_id: saleLocationId,
+      loyalty_points_redeemed: loyaltyQuote?.points ?? 0,
+      loyalty_discount: loyaltyQuote?.value ?? 0,
+      loyalty_points_earned: loyaltyEarned,
+      loyalty_balance: loyaltyBalance,
       tax_breakdown: taxSummary.tax_breakdown,
       cash_paid: cashAmount,
       check_paid: checkAmount,
@@ -1899,6 +1947,37 @@ export function createSale(
       db.prepare('UPDATE refunds SET exchange_sale_id = ? WHERE id = ?')
         .run(saleId, exchangeRefund.id);
     }
+
+    if (loyaltyQuote) {
+      try {
+        redeemLoyaltyPoints(db, {
+          customerId: String(customer_id),
+          points: loyaltyQuote.points,
+          value: loyaltyQuote.value,
+          saleId,
+          actor: options.actorName || resolvedCashierName || null
+        });
+      } catch (err) {
+        if (err instanceof LoyaltyError) {
+          throw new SaleError(err.status, { error: err.message, code: err.code });
+        }
+        throw err;
+      }
+      db.prepare(`
+        UPDATE sales SET loyalty_points_redeemed = ?, loyalty_discount = ? WHERE id = ?
+      `).run(loyaltyQuote.points, loyaltyQuote.value, saleId);
+    }
+    loyaltyEarned = earnLoyaltyPoints(db, {
+      customerId: customer_id || null,
+      saleId,
+      netGoodsTotal: taxSummary.total_ttc,
+      actor: options.actorName || resolvedCashierName || null
+    });
+    if (loyaltyEarned > 0) {
+      db.prepare('UPDATE sales SET loyalty_points_earned = ? WHERE id = ?')
+        .run(loyaltyEarned, saleId);
+    }
+    loyaltyBalance = customer_id ? getLoyaltyBalance(db, String(customer_id)) : null;
 
     if (promotion) {
       try {

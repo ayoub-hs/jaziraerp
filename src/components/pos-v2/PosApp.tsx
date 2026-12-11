@@ -59,6 +59,7 @@ import { PosOfflineReview } from './PosOfflineReview.js';
 import { PosHardwareModal } from './PosHardwareModal.js';
 import { PosShortcutsModal } from './PosShortcutsModal.js';
 import { PosCouponDialog, type AppliedCoupon } from './PosCouponDialog.js';
+import { PosLoyaltyDialog, type AppliedLoyalty } from './PosLoyaltyDialog.js';
 import { PosLocationPicker, type PosStockLocation } from './PosLocationPicker.js';
 import { getPosLocationId, setPosLocationId } from '../../services/posLocation.js';
 import { PosSaleSuccessModal } from './PosSaleSuccessModal.js';
@@ -163,6 +164,8 @@ export const PosApp: React.FC = () => {
   const [stockLocations, setStockLocations] = useState<PosStockLocation[]>([]);
   const [locationOpen, setLocationOpen] = useState(false);
   const [couponOpen, setCouponOpen] = useState(false);
+  const [loyalty, setLoyalty] = useState<AppliedLoyalty | null>(null);
+  const [loyaltyOpen, setLoyaltyOpen] = useState(false);
   const [pickerGroup, setPickerGroup] = useState<PosProductGroup | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   useDialogA11y<HTMLDivElement>(mobileCartOpen, () => setMobileCartOpen(false), '[data-dialog="pos-mobile-cart"]');
@@ -200,6 +203,7 @@ export const PosApp: React.FC = () => {
   // The server is idempotent only per client_request_id, which is generated
   // inside completeSale, so guard the whole in-flight window here.
   const saleInFlight = useRef(false);
+  const loyaltyBaseRef = useRef(0);
   const [cashier, setCashier] = useState<AdminSessionInfo | null>(() => getAdminSession() || getCashierSession());
   const cashierIdRef = useRef<string | null>(cashier?.cashier_id || null);
   const cashierSessionSeenRef = useRef(false);
@@ -315,6 +319,7 @@ export const PosApp: React.FC = () => {
   }, [cart]);
   const saleDiscount = Math.max(0, Number(String(saleDiscountInput).replace(',', '.')) || 0);
   const couponDiscount = coupon?.discount || 0;
+  const loyaltyDiscount = loyalty?.value || 0;
   // Goods subtotal TTC after line discounts, before the manual sale discount.
   // A coupon is priced on this base and retires as soon as the cart changes.
   const couponBase = useMemo(
@@ -330,9 +335,18 @@ export const PosApp: React.FC = () => {
     setCoupon(null);
     setNotice(`Code ${coupon.code} retiré : le panier a changé, vérifiez-le à nouveau.`);
   }, [coupon, couponBase]);
+  useEffect(() => {
+    if (!loyalty) return;
+    // The server caps points at a share of the goods subtotal; a cart change
+    // must revalidate rather than send a stale discount.
+    if (Math.abs(loyaltyBaseRef.current - couponBase) <= 0.0005) return;
+    setLoyalty(null);
+    loyaltyBaseRef.current = couponBase;
+    setNotice('Points de fidélité retirés : le panier a changé, vérifiez-les à nouveau.');
+  }, [loyalty, couponBase]);
   const totals = useMemo(
-    () => calculateCartTotals(cart, saleDiscount + couponDiscount, data.taxCatalog),
-    [cart, saleDiscount, couponDiscount, data.taxCatalog]
+    () => calculateCartTotals(cart, saleDiscount + couponDiscount + loyaltyDiscount, data.taxCatalog),
+    [cart, saleDiscount, couponDiscount, loyaltyDiscount, data.taxCatalog]
   );
   const approvalBeforeTotal = useMemo(
     () => cart.reduce(
@@ -449,6 +463,7 @@ export const PosApp: React.FC = () => {
         setCart([]);
         setSaleDiscountInput('');
         setCoupon(null);
+        setLoyalty(null);
         setExchange(null);
         setCustomerId('');
         setCustomerSnapshot(null);
@@ -468,6 +483,7 @@ export const PosApp: React.FC = () => {
         setCart([]);
         setSaleDiscountInput('');
         setCoupon(null);
+        setLoyalty(null);
         setExchange(null);
         setCustomerId('');
         setCustomerSnapshot(null);
@@ -566,6 +582,7 @@ export const PosApp: React.FC = () => {
     setCustomerSnapshot(null);
     setSaleDiscountInput('');
     setCoupon(null);
+    setLoyalty(null);
     setExchange(null);
     setUndoSnapshot(null);
     clearDraft(deviceId, session?.id || null);
@@ -941,6 +958,7 @@ export const PosApp: React.FC = () => {
     setCart([]);
     setSaleDiscountInput('');
     setCoupon(null);
+    setLoyalty(null);
     setExchange(null);
     clearDraft(deviceId, session?.id || null);
     if (undoTimer.current) window.clearTimeout(undoTimer.current);
@@ -995,6 +1013,7 @@ export const PosApp: React.FC = () => {
       setCart([]);
       setSaleDiscountInput('');
       setCoupon(null);
+      setLoyalty(null);
       setExchange(null);
       setHeldCount(getHeldCarts().length);
       setNotice('Panier mis en attente.');
@@ -1089,6 +1108,7 @@ export const PosApp: React.FC = () => {
         promotionDiscount: couponDiscount,
         exchangeRefundId: exchange?.refundId || null,
         locationId: saleLocationId,
+        loyaltyPointsRedeemed: loyalty?.points || 0,
         tender,
         taxCatalog: data.taxCatalog,
         date: new Date().toISOString(),
@@ -1121,6 +1141,7 @@ export const PosApp: React.FC = () => {
     setCart([]);
     setSaleDiscountInput('');
     setCoupon(null);
+    setLoyalty(null);
     setExchange(null);
     setCustomerId('');
     setCustomerSnapshot(null);
@@ -1133,6 +1154,9 @@ export const PosApp: React.FC = () => {
     setCheckoutOpen(false);
     setMobileCartOpen(false);
     setReceiptSale(result);
+    if (result.loyalty_balance !== undefined && result.loyalty_balance !== null) {
+      setCustomerSnapshot(prev => prev ? { ...prev, loyalty_points: result.loyalty_balance as number } : prev);
+    }
     const approvalNote = approvalGrant ? ` · Approuvé par ${approvalGrant.approver_name}` : '';
     setNotice(result.offline
       ? `Vente ${result.receipt_number} enregistrée hors-ligne.${approvalNote}`
@@ -1387,6 +1411,9 @@ export const PosApp: React.FC = () => {
       onSaleDiscountChange={setSaleDiscountInput}
       coupon={coupon}
       onOpenCoupon={() => setCouponOpen(true)}
+      loyaltyPoints={selectedCustomer?.loyalty_points || 0}
+      loyaltyValue={loyaltyDiscount}
+      onOpenLoyalty={selectedCustomer ? () => setLoyaltyOpen(true) : undefined}
       deliveryEnabled={data.settings.deliveryEnabled}
       isDeliveryActive={deliveryActive}
       onToggleDelivery={toggleDelivery}
@@ -1419,6 +1446,9 @@ export const PosApp: React.FC = () => {
       coupon={coupon}
       onOpenCoupon={() => setCouponOpen(true)}
       onRemoveCoupon={() => setCoupon(null)}
+      loyaltyPoints={selectedCustomer?.loyalty_points || 0}
+      loyaltyValue={loyaltyDiscount}
+      onOpenLoyalty={selectedCustomer ? () => setLoyaltyOpen(true) : undefined}
       cart={cart}
       totals={totalsWithTimbre}
       activeLineId={activeLineId}
@@ -1800,7 +1830,7 @@ export const PosApp: React.FC = () => {
         currentCustomer={selectedCustomer}
         currentSaleDiscount={saleDiscount}
         onResume={resumeHeld}
-        onHoldCurrent={() => { setCart([]); setSaleDiscountInput(''); setCoupon(null); setExchange(null); }}
+        onHoldCurrent={() => { setCart([]); setSaleDiscountInput(''); setCoupon(null); setLoyalty(null); setExchange(null); }}
         checkPrices={held => checkHeldCartPrices(held, data.groups, resellerEnabled)}
         onClose={() => setHeldOpen(false)}
       />
@@ -1827,6 +1857,20 @@ export const PosApp: React.FC = () => {
         pendingSync={data.pendingSync}
         offline={data.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)}
         onSelect={changeLocation}
+      />
+      <PosLoyaltyDialog
+        isOpen={loyaltyOpen}
+        onClose={() => setLoyaltyOpen(false)}
+        customer={selectedCustomer}
+        subtotal={couponBase}
+        applied={loyalty}
+        offline={data.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)}
+        onApply={value => {
+          setLoyalty(value);
+          loyaltyBaseRef.current = couponBase;
+          setCoupon(null);
+        }}
+        onRemove={() => setLoyalty(null)}
       />
       <PosCouponDialog
         isOpen={couponOpen}

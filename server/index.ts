@@ -13,6 +13,7 @@ import { registerRouter } from './routes/register.js';
 import { salesRouter, refundsRouter } from './routes/sales.js';
 import { inventoryRouter } from './routes/inventory.js';
 import { promotionsRouter } from './routes/promotions.js';
+import { loyaltyRouter } from './routes/loyalty.js';
 import { accountingRouter } from './routes/accounting.js';
 import { syncRouter } from './routes/sync.js';
 import { posRouter } from './routes/pos.js';
@@ -163,6 +164,7 @@ app.use('/api/withholding', requireModule('tej_withholding'), withholdingRouter)
 app.use('/api/commercial-paper', requireModule('commercial_paper'), requireAdmin, commercialPaperRouter);
 app.use('/api/cashiers', cashiersRouter);
 app.use('/api/promotions', promotionsRouter);
+app.use('/api/loyalty', loyaltyRouter);
 app.use('/api/tax', taxRouter);
 app.use('/api/credit-notes', creditNotesRouter);
 app.use('/api/purchase-returns', purchaseReturnsRouter);

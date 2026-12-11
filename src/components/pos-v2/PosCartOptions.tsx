@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { formatMoney } from '../../utils/formatters.js';
-import { BadgePercent, Tag, Truck } from 'lucide-react';
+import { BadgePercent, Coins, Tag, Truck } from 'lucide-react';
 import type { SkuCartLine } from './posTypes.js';
 
 export interface PosCartOptionsProps {
@@ -9,6 +9,9 @@ export interface PosCartOptionsProps {
   onSaleDiscountChange: (value: string) => void;
   coupon?: { code: string; discount: number } | null;
   onOpenCoupon?: () => void;
+  loyaltyPoints?: number;
+  loyaltyValue?: number;
+  onOpenLoyalty?: () => void;
   deliveryEnabled: boolean;
   isDeliveryActive: boolean;
   onToggleDelivery: (value: boolean) => void;
@@ -33,6 +36,9 @@ export const PosCartOptions: React.FC<PosCartOptionsProps> = ({
   onSaleDiscountChange,
   coupon,
   onOpenCoupon,
+  loyaltyPoints,
+  loyaltyValue,
+  onOpenLoyalty,
   deliveryEnabled,
   isDeliveryActive,
   onToggleDelivery,
@@ -124,6 +130,18 @@ export const PosCartOptions: React.FC<PosCartOptionsProps> = ({
           </button>
         </div>
       ))}
+      {showDiscount && onOpenLoyalty && (
+        <button
+          type="button"
+          data-testid="pos-cart-loyalty"
+          onClick={onOpenLoyalty}
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-surface-container text-[11px] font-bold text-on-surface-variant"
+        >
+          <Coins className="h-3.5 w-3.5" />
+          Points : {loyaltyPoints || 0}
+          {(loyaltyValue || 0) > 0 ? ` · −${formatMoney(loyaltyValue || 0)}` : ''}
+        </button>
+      )}
       {showDiscount && onOpenCoupon && (
         <button
           type="button"

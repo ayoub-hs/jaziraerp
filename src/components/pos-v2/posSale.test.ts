@@ -145,6 +145,26 @@ describe('posSale checkout intent', () => {
     expect(payload.cash_tendered).toBe(10);
   });
 
+  it('sends redeemed loyalty points and never queues them offline', async () => {
+    const line = createCartLine(sku, sku.uoms[0], null);
+    const payload = buildSaleRequest(request({
+      cart: [line],
+      loyaltyPointsRedeemed: 500
+    }));
+    expect(payload.loyalty_points_redeemed).toBe(500);
+
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    await expect(submitPosSale(request({ loyaltyPointsRedeemed: 500 })))
+      .rejects.toMatchObject({ code: 'LOYALTY_ONLINE_ONLY' });
+    expect(queueOfflineSale).not.toHaveBeenCalled();
+
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    await expect(submitPosSale(request({ loyaltyPointsRedeemed: 500 })))
+      .rejects.toMatchObject({ code: 'NETWORK' });
+    expect(queueOfflineSale).not.toHaveBeenCalled();
+  });
+
   it('sends the exchange refund link and never queues it offline', async () => {
     const line = createCartLine(sku, sku.uoms[0], null);
     const payload = buildSaleRequest(request({

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, BadgePercent, HandCoins, Menu, PauseCircle, Store, Tag, User, X } from 'lucide-react';
+import { AlertCircle, BadgePercent, Coins, HandCoins, Menu, PauseCircle, Store, Tag, User, X } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
 import { percentToTnd } from '../../../shared/discounts.js';
 import { lineGross } from './posCart.js';
@@ -25,6 +25,9 @@ interface PosCenterDockProps {
   coupon?: { code: string; discount: number } | null;
   onOpenCoupon?: () => void;
   onRemoveCoupon?: () => void;
+  loyaltyPoints?: number;
+  loyaltyValue?: number;
+  onOpenLoyalty?: () => void;
   cart: SkuCartLine[];
   totals: PosTotals;
   activeLineId: string | null;
@@ -76,6 +79,9 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
   coupon,
   onOpenCoupon,
   onRemoveCoupon,
+  loyaltyPoints,
+  loyaltyValue,
+  onOpenLoyalty,
   cart,
   totals,
   activeLineId,
@@ -312,6 +318,18 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
         </span>
         <span className="text-[10px] font-bold uppercase">{customer ? tierLabel : 'Changer'}</span>
       </button>
+      {customer && onOpenLoyalty && (
+        <button
+          type="button"
+          data-testid="pos-open-loyalty"
+          onClick={onOpenLoyalty}
+          className="flex min-h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-surface-container-highest/60 bg-surface-container px-2 text-[11px] font-bold text-on-surface-variant"
+        >
+          <Coins className="h-3.5 w-3.5" />
+          Points : {loyaltyPoints || 0}
+          {(loyaltyValue || 0) > 0 ? ` · −${formatMoney(loyaltyValue || 0)}` : ''}
+        </button>
+      )}
       {customer && (
         <div className="flex justify-between gap-2 px-1 text-[10px] text-on-surface-variant [@media(max-height:820px)]:hidden">
           <span className="min-w-0 truncate">

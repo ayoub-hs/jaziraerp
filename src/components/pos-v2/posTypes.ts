@@ -232,6 +232,10 @@ export interface PosCompletedSale {
   tax_breakdown?: unknown[];
   customer_id?: string | null;
   customer_name?: string | null;
+  loyalty_points_redeemed?: number;
+  loyalty_discount?: number;
+  loyalty_points_earned?: number;
+  loyalty_balance?: number | null;
   offline?: boolean;
   temp_client_id?: string;
   negative_stock_items?: Array<{

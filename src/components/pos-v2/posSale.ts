@@ -35,6 +35,8 @@ export interface PosSaleRequest {
   exchangeRefundId?: string | null;
   /** Stock location the device sells from. */
   locationId?: string | null;
+  /** Loyalty points redeemed as a commercial discount (online only). */
+  loyaltyPointsRedeemed?: number;
   tender: Partial<PosTenderInput>;
   taxCatalog: PosTaxCatalog | null;
   date: string;
@@ -146,6 +148,7 @@ export function buildSaleRequest(request: PosSaleRequest): OfflineSaleInput {
     promotion_code: request.promotionCode || null,
     exchange_refund_id: request.exchangeRefundId || null,
     location_id: request.locationId || null,
+    loyalty_points_redeemed: Math.max(0, Math.trunc(Number(request.loyaltyPointsRedeemed) || 0)),
     timbre_amount: roundMoney(request.timbre_amount || 0),
     document_type: request.document_type || 'TICKET',
     is_export: request.is_export ? 1 : 0,
@@ -391,6 +394,13 @@ export async function submitPosSale(
       status: 409
     });
   }
+  if (offline && Number(payload.loyalty_points_redeemed) > 0) {
+    throw new PosSaleError({
+      message: 'Les points de fidélité s’utilisent en ligne : retirez-les ou reconnectez-vous.',
+      code: 'LOYALTY_ONLINE_ONLY',
+      status: 409
+    });
+  }
 
   // Persist the intent (request id + reserved receipt) before any network call.
   try {
@@ -421,7 +431,7 @@ export async function submitPosSale(
     return result;
   } catch (err) {
     if (err instanceof PosSaleError && err.retryable) {
-      if (payload.promotion_code || payload.exchange_refund_id) {
+      if (payload.promotion_code || payload.exchange_refund_id || Number(payload.loyalty_points_redeemed) > 0) {
         // A coupon is priced by the server; queueing it would replay a sale
         // whose frozen discount does not match its tenders. The request id
         // still makes a retry idempotent if the first POST committed.
