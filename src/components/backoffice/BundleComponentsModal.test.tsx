@@ -102,7 +102,7 @@ describe('BundleComponentsModal', () => {
     const skuInput = screen.getByRole('combobox', { name: 'Article composant' });
     fireEvent.focus(skuInput);
     const listbox = await screen.findByRole('listbox', { name: 'Article composant' });
-    const option = within(listbox).getByRole('option', { name: /Savon test/ });
+    const option = await within(listbox).findByRole('option', { name: /Savon test/ });
     fireEvent.click(option);
     fireEvent.change(screen.getByLabelText('Quantité du composant'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Ajouter le composant' }));
@@ -144,7 +144,7 @@ describe('BundleComponentsModal', () => {
     });
     fireEvent.focus(screen.getByRole('combobox', { name: 'SKU substitut' }));
     const subListbox = await screen.findByRole('listbox', { name: 'SKU substitut' });
-    const option = within(subListbox).getByRole('option', { name: /Savon alternatif/ });
+    const option = await within(subListbox).findByRole('option', { name: /Savon alternatif/ });
     fireEvent.click(option);
     await waitFor(() => {
       expect((screen.getByRole('button', { name: 'Ajouter le substitut' }) as HTMLButtonElement).disabled).toBe(false);
