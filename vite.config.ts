@@ -72,6 +72,7 @@ export default defineConfig({
     environment: 'node',
     fileParallelism: false,
     maxWorkers: 1,
+    setupFiles: ['./tests/setup.ts'],
     include: ['server/**/*.test.ts', 'src/**/*.test.ts', 'src/**/*.test.tsx', 'tests/**/*.test.ts'],
     globalTeardown: './tests/globalTeardown.ts',
     env: {
