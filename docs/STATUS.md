@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-11 |
 | Branch | `inventory-v2` |
-| Code HEAD | `60acc04` (damaged returns stay out of stock); docs follow |
+| Code HEAD | `8032ff0` (bulk price preview/apply); docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 > This is the only file to update for current status. Dated reports and gate
@@ -16,7 +16,7 @@ Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
 ## Verification (batch gate at `93abdd9`; 2026-12-11)
 
-Per-ticket changes use a targeted gate; the full unit/E2E/ops gate runs per batch and before a push/milestone. Latest per-ticket gates: `b6b39a8` promotions — 79 targeted API/POS/UI tests, build, `e2e/08` 11/11; `9ac6cce` expired-lot refusal — 127 sale/refund/lot/sync tests + build; `93abdd9` full stocktake sweep — 8 stocktake API/UI tests + build; `60acc04` non-restock returns — 55 refund/serial/UI tests + build.
+Per-ticket changes use a targeted gate; the full unit/E2E/ops gate runs per batch and before a push/milestone. Latest per-ticket gates: `b6b39a8` promotions — 79 targeted API/POS/UI tests, build, `e2e/08` 11/11; `9ac6cce` expired-lot refusal — 127 sale/refund/lot/sync tests + build; `93abdd9` full stocktake sweep — 8 stocktake API/UI tests + build; `60acc04` non-restock returns — 55 refund/serial/UI tests + build; `8032ff0` bulk price preview — 29 catalogue/bulk-price API/UI tests + build.
 
 | Check | Result |
 |---|---|
@@ -86,7 +86,7 @@ promotions, loyalty, mobile field or pack work. See the
 | Ticket | Landed | Not yet |
 |---|---|---|
 | Stock locations | `VAN`, `POP_UP`, `MARKET` types behind a tested rebuild; `loc-main` preserved; ADMIN `GET/POST/PUT/DELETE /api/inventory/locations`; atomic `POST /api/inventory/transfers` preserving origin/value; referenced locations soft-deactivate; cycles/default location protected | Location picker/transfer UI, per-location selling, reservations/ATP, per-location cost policy |
-| Variants / serials / lots / locations / kits / price lists / promotions / returns | Variant matrix with per-SKU images, bulk flag/policy edit, any-option price/barcode/image variant editor (2-D or flat) + option-value rename, lot/FEFO sales + expired-lot sale refusal (`LOT_EXPIRED`) + purchase lot entry/return + expiry watch/recall report + location/lot stocktake with optional zero-stock sweep, serial/IMEI registry with purchase receipt + sale/refund + warranty activation + supplier return + SAV lookup + SAV/RMA queue + printable deposit slip, SKU tracking editor, location/transfer panel + reservations/ATP + BLOCK sale enforcement, VIRTUAL bundle component editor + online substitute, server-priced coupons (Settings → Promotions + POS code dialog, frozen redemption), shrinkage reasons + loss report, velocity-based replenishment report, recorded gift receipts with code/expiry/refund verification, damaged/expired returns that skip stock restoration with a mandatory reason | Trade-in/recall campaign, serialized return without a receipt, POS location picker + ALLOW_NEGATIVE ATP policy, bundle legacy consolidation, price lists (parked), promotion stacking/scoping, exchange wizard, return-without-receipt |
+| Variants / serials / lots / locations / kits / price lists / promotions / returns | Variant matrix with per-SKU images, bulk flag/policy edit, any-option price/barcode/image variant editor (2-D or flat) + option-value rename, lot/FEFO sales + expired-lot sale refusal (`LOT_EXPIRED`) + purchase lot entry/return + expiry watch/recall report + location/lot stocktake with optional zero-stock sweep, serial/IMEI registry with purchase receipt + sale/refund + warranty activation + supplier return + SAV lookup + SAV/RMA queue + printable deposit slip, SKU tracking editor, location/transfer panel + reservations/ATP + BLOCK sale enforcement, VIRTUAL bundle component editor + online substitute, server-priced coupons (Settings → Promotions + POS code dialog, frozen redemption), catalogue bulk-price preview/apply with history, shrinkage reasons + loss report, velocity-based replenishment report, recorded gift receipts with code/expiry/refund verification, damaged/expired returns that skip stock restoration with a mandatory reason | Trade-in/recall campaign, serialized return without a receipt, POS location picker + ALLOW_NEGATIVE ATP policy, bundle legacy consolidation, price lists (parked), promotion stacking/scoping, exchange wizard, return-without-receipt |
 | Regression | Full suite covers locations, transfers, variants, lots, lot-aware sale/refund and serial registry; 1,740 unit/API before the promotions/pricing tickets, 78 E2E at `56c23a7` (+1 coupon E2E in spec 08), 20×300 invariants | No Phase 2 E2E; 5k/20k performance not rerun; previous isolated timeout/axe flakes recorded |
 
 ## Gates
