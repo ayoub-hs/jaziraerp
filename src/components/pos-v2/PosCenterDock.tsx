@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, HandCoins, Menu, PauseCircle, Store, Tag, User } from 'lucide-react';
+import { AlertCircle, BadgePercent, HandCoins, Menu, PauseCircle, Store, Tag, User, X } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
 import { percentToTnd } from '../../../shared/discounts.js';
 import { lineGross } from './posCart.js';
@@ -22,6 +22,9 @@ interface PosCenterDockProps {
   onOpenHeld: () => void;
   saleDiscountInput: string;
   onSaleDiscountChange: (value: string) => void;
+  coupon?: { code: string; discount: number } | null;
+  onOpenCoupon?: () => void;
+  onRemoveCoupon?: () => void;
   cart: SkuCartLine[];
   totals: PosTotals;
   activeLineId: string | null;
@@ -70,6 +73,9 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
   onOpenHeld,
   saleDiscountInput,
   onSaleDiscountChange,
+  coupon,
+  onOpenCoupon,
+  onRemoveCoupon,
   cart,
   totals,
   activeLineId,
@@ -340,6 +346,30 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
           <span>HT {formatMoney(totals.subtotalHT)}</span>
           <span>TVA {formatMoney(totals.tvaAmount)}</span>
         </div>
+        {coupon && (
+          <div
+            data-testid="pos-applied-coupon"
+            className="mt-1 flex items-center justify-between gap-2 text-[10px] font-bold text-success [@media(max-height:820px)]:hidden"
+          >
+            <span className="flex min-w-0 items-center gap-1">
+              <BadgePercent className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Code {coupon.code}</span>
+            </span>
+            <span className="flex shrink-0 items-center gap-1 font-mono">
+              −{formatMoney(coupon.discount)}
+              {onRemoveCoupon && (
+                <button
+                  type="button"
+                  aria-label="Retirer le code promotionnel"
+                  onClick={onRemoveCoupon}
+                  className="ml-1 inline-flex h-5 w-5 items-center justify-center rounded hover:text-error"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </span>
+          </div>
+        )}
         {(stockError || stockSplit || Number(totals.timbreAmount) > 0) && (
           <div
             role={stockError ? 'alert' : undefined}
@@ -463,7 +493,8 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
           <Tag className="h-4 w-4 shrink-0" /> <span className="truncate">Remise</span>
         </button>
         {discountEditing && (
-          <div className="absolute bottom-full left-0 right-0 z-30 mb-2 flex items-center gap-2 rounded-xl border border-surface-container-highest/70 bg-surface-container-low p-2 shadow-xl">
+          <div className="absolute bottom-full left-0 right-0 z-30 mb-2 flex flex-col gap-2 rounded-xl border border-surface-container-highest/70 bg-surface-container-low p-2 shadow-xl">
+            <div className="flex items-center gap-2">
             <div role="group" aria-label="Unité de remise" className="flex shrink-0 items-center rounded-lg bg-surface-container p-0.5">
               <button
                 type="button"
@@ -498,6 +529,20 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
             >
               Valider
             </button>
+            </div>
+            {onOpenCoupon && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDiscountEditing(false);
+                  onOpenCoupon();
+                }}
+                className="flex min-h-[36px] items-center justify-center gap-1.5 rounded-lg border border-surface-container-highest/60 bg-surface-container px-2 text-[11px] font-bold text-on-surface-variant"
+              >
+                <BadgePercent className="h-3.5 w-3.5" />
+                {coupon ? `Code ${coupon.code} · −${formatMoney(coupon.discount)}` : 'Code promo'}
+              </button>
+            )}
           </div>
         )}
       </div>

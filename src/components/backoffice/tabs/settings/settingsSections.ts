@@ -10,12 +10,14 @@ import {
   Calendar,
   HardDrive,
   ShieldCheck,
-  Palette
+  Palette,
+  BadgePercent
 } from 'lucide-react';
 
 export type SettingsSection =
   | 'COMPANY'
   | 'SALES'
+  | 'PROMOTIONS'
   | 'DOCUMENTS'
   | 'MODULES'
   | 'PAYMENTS'
@@ -41,6 +43,7 @@ export const SETTINGS_GROUPS: ReadonlyArray<{
     items: [
       { id: 'COMPANY', label: 'Entreprise', icon: Store },
       { id: 'SALES', label: 'Ventes & tarifs', icon: Calculator },
+      { id: 'PROMOTIONS', label: 'Promotions', icon: BadgePercent },
       { id: 'DOCUMENTS', label: 'Documents & mentions', icon: FileText }
     ]
   },

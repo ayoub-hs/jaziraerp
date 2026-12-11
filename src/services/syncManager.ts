@@ -66,6 +66,8 @@ export interface OfflineSaleInput {
   cashier_id?: string | null;
   client_request_id?: string;
   total_discount?: number;
+  /** Online-only coupon; never queued in the offline outbox. */
+  promotion_code?: string | null;
   device_id?: string | null;
   receipt_number?: string | null;
   subtotal_ht?: number;

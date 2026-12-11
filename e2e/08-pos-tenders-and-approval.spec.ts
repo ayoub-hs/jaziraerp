@@ -124,6 +124,28 @@ test.describe('POS tenders, discounts and approval', () => {
     await expect(receipt).toContainText('4.300 DT');
   });
 
+  test('applies a server-priced coupon and freezes it on the sale', async ({ page, request }) => {
+    const token = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
+    const code = `E2E${Date.now().toString().slice(-8)}`;
+    const created = await request.post(`${API}/promotions`, {
+      headers: auth(token),
+      data: { code, name: 'E2E coupon', type: 'PERCENT', value: 10, max_uses: 1 }
+    });
+    expect(created.ok()).toBeTruthy();
+
+    await addProduct(page);
+    await page.getByTestId('pos-global-discount').click();
+    await page.getByRole('button', { name: 'Code promo' }).click();
+    await page.getByRole('textbox', { name: 'Code promotionnel' }).fill(code);
+    await page.getByRole('button', { name: 'Appliquer' }).click();
+    await expect(page.getByTestId('pos-applied-coupon')).toContainText(code);
+
+    await openCheckout(page);
+    await page.getByLabel('Montant espèces').fill('5.22');
+    const receipt = await confirm(page);
+    await expect(receipt).toContainText('5.220 DT');
+  });
+
   test('requires administrator approval for a cashier price override and retries after approval', async ({ request, page }) => {
     const token = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
     const setRes = await request.put(`${API}/settings`, {

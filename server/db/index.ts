@@ -150,6 +150,9 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('sale_items', 'serial_id', 'TEXT REFERENCES serials(id) ON DELETE SET NULL');
   ensureColumn('purchase_items', 'lot_id', 'TEXT REFERENCES lots(id) ON DELETE SET NULL');
   ensureColumn('serials', 'purchase_item_id', 'TEXT REFERENCES purchase_items(id) ON DELETE SET NULL');
+  ensureColumn('sales', 'promotion_code', 'TEXT');
+  ensureColumn('sales', 'promotion_discount', 'REAL NOT NULL DEFAULT 0');
+  ensureColumn('sales', 'promotion_snapshot_json', 'TEXT');
   ensureColumn('skus', 'track_serials', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('skus', 'warranty_months', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('inventory_adjustments', 'reason_code', "TEXT NOT NULL DEFAULT 'OTHER'");

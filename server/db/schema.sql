@@ -494,6 +494,9 @@ CREATE TABLE IF NOT EXISTS sales (
     vat_retention_override TEXT NOT NULL DEFAULT 'AUTO',
     total_ttc REAL NOT NULL,
     total_discount REAL NOT NULL DEFAULT 0,
+    promotion_code TEXT,
+    promotion_discount REAL NOT NULL DEFAULT 0,
+    promotion_snapshot_json TEXT,
     cash_paid REAL NOT NULL DEFAULT 0,
     check_paid REAL NOT NULL DEFAULT 0,
     card_paid REAL NOT NULL DEFAULT 0,
@@ -873,6 +876,36 @@ CREATE INDEX IF NOT EXISTS idx_stock_reservations_sku
     ON stock_reservations(sku_id, location_id, status);
 CREATE INDEX IF NOT EXISTS idx_stock_reservations_expiry
     ON stock_reservations(status, expires_at);
+
+-- Promotion/coupon definitions and their immutable redemption log. A sale
+-- snapshots the code/type/value/discount it applied; refunds use frozen totals.
+CREATE TABLE IF NOT EXISTS promotions (
+    id TEXT PRIMARY KEY,
+    code TEXT NOT NULL UNIQUE,
+    name TEXT,
+    type TEXT NOT NULL CHECK (type IN ('PERCENT', 'FIXED')),
+    value REAL NOT NULL CHECK (value > 0),
+    min_subtotal REAL NOT NULL DEFAULT 0 CHECK (min_subtotal >= 0),
+    starts_at TEXT,
+    ends_at TEXT,
+    max_uses INTEGER CHECK (max_uses IS NULL OR max_uses > 0),
+    used_count INTEGER NOT NULL DEFAULT 0 CHECK (used_count >= 0),
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS promotion_redemptions (
+    id TEXT PRIMARY KEY,
+    promotion_id TEXT NOT NULL REFERENCES promotions(id),
+    sale_id TEXT NOT NULL REFERENCES sales(id),
+    code TEXT NOT NULL,
+    discount_amount REAL NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (promotion_id, sale_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_promotion_redemptions_sale ON promotion_redemptions(sale_id);
 
 -- 12. Accounting & Cashflow Ledger
 CREATE TABLE IF NOT EXISTS general_expenses (

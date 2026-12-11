@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createCartLine } from './posCart.js';
-import { submitPosSale } from './posSale.js';
+import { buildSaleRequest, submitPosSale } from './posSale.js';
 import type { PosSaleRequest } from './posSale.js';
 import type { PosSku, PosTaxCatalog } from './posTypes.js';
 
@@ -127,6 +127,35 @@ describe('posSale checkout intent', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('keeps the coupon code separate from the manual discount', () => {
+    const line = createCartLine(sku, sku.uoms[0], null);
+    const payload = buildSaleRequest(request({
+      cart: [line],
+      saleDiscount: 1,
+      promotionCode: 'SAVE10',
+      promotionDiscount: 1,
+      tender: { cash: 10, cashTendered: 10 }
+    }));
+    expect(payload.promotion_code).toBe('SAVE10');
+    expect(payload.total_discount).toBe(1);
+    expect(payload.total_due).toBe(8);
+    expect(payload.cash_paid).toBe(8);
+    expect(payload.cash_tendered).toBe(10);
+  });
+
+  it('never queues a coupon offline or after a transport failure', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    await expect(submitPosSale(request({ promotionCode: 'SAVE10' })))
+      .rejects.toMatchObject({ code: 'PROMOTION_ONLINE_ONLY' });
+    expect(queueOfflineSale).not.toHaveBeenCalled();
+
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    await expect(submitPosSale(request({ promotionCode: 'SAVE10' })))
+      .rejects.toMatchObject({ code: 'NETWORK' });
+    expect(queueOfflineSale).not.toHaveBeenCalled();
   });
 
   it('persists the intent before a successful online sale and leaves it IN_FLIGHT for the local patch', async () => {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Settings } from 'lucide-react';
 import { CompanySettingsPanel } from './settings/CompanySettingsPanel.js';
 import { SalesDefaultsPanel } from './settings/SalesDefaultsPanel.js';
+import { PromotionsPanel } from './settings/PromotionsPanel.js';
 import { DocumentsSettingsPanel } from './settings/DocumentsSettingsPanel.js';
 import { ModulesSettingsPanel } from './settings/ModulesSettingsPanel.js';
 import { PaymentsSettingsPanel } from './settings/PaymentsSettingsPanel.js';
@@ -55,6 +56,8 @@ export const SettingsTab: React.FC = () => {
         return <CompanySettingsPanel onDirtyChange={setDirty} />;
       case 'SALES':
         return <SalesDefaultsPanel onDirtyChange={setDirty} />;
+      case 'PROMOTIONS':
+        return <PromotionsPanel />;
       case 'DOCUMENTS':
         return <DocumentsSettingsPanel onDirtyChange={setDirty} />;
       case 'MODULES':

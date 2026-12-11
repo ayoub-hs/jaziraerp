@@ -28,6 +28,9 @@ export interface PosSaleRequest {
   customer: PosCustomer | null;
   cart: SkuCartLine[];
   saleDiscount: number;
+  /** Coupon code validated online; its discount must be included in promotionDiscount. */
+  promotionCode?: string | null;
+  promotionDiscount?: number;
   tender: Partial<PosTenderInput>;
   taxCatalog: PosTaxCatalog | null;
   date: string;
@@ -121,7 +124,7 @@ export function buildSaleItems(cart: SkuCartLine[]): OfflineSaleItemInput[] {
 export function buildSaleRequest(request: PosSaleRequest): OfflineSaleInput {
   const cartTotals = calculateCartTotals(
     request.cart,
-    request.saleDiscount,
+    request.saleDiscount + (request.promotionDiscount || 0),
     request.taxCatalog,
     request.date.slice(0, 10)
   );
@@ -136,6 +139,7 @@ export function buildSaleRequest(request: PosSaleRequest): OfflineSaleInput {
     client_request_id: request.client_request_id,
     items: buildSaleItems(request.cart),
     total_discount: roundMoney(request.saleDiscount || 0),
+    promotion_code: request.promotionCode || null,
     timbre_amount: roundMoney(request.timbre_amount || 0),
     document_type: request.document_type || 'TICKET',
     is_export: request.is_export ? 1 : 0,
@@ -367,6 +371,13 @@ export async function submitPosSale(
       status: 409
     });
   }
+  if (offline && payload.promotion_code) {
+    throw new PosSaleError({
+      message: 'Un code promotionnel doit être validé en ligne : retirez-le ou reconnectez-vous.',
+      code: 'PROMOTION_ONLINE_ONLY',
+      status: 409
+    });
+  }
 
   // Persist the intent (request id + reserved receipt) before any network call.
   try {
@@ -397,6 +408,12 @@ export async function submitPosSale(
     return result;
   } catch (err) {
     if (err instanceof PosSaleError && err.retryable) {
+      if (payload.promotion_code) {
+        // A coupon is priced by the server; queueing it would replay a sale
+        // whose frozen discount does not match its tenders. The request id
+        // still makes a retry idempotent if the first POST committed.
+        throw err;
+      }
       if (isFacture) return resolveFactureIntent(payload);
       return queueTracked(payload, request.client_request_id, request.taxCatalog);
     }
@@ -408,7 +425,7 @@ export async function submitPosSale(
 export function saleTotalsForRequest(request: PosSaleRequest): ReturnType<typeof calculateCartTotals> {
   return calculateCartTotals(
     request.cart,
-    request.saleDiscount,
+    request.saleDiscount + (request.promotionDiscount || 0),
     request.taxCatalog,
     request.date.slice(0, 10)
   );

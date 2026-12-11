@@ -57,6 +57,7 @@ import { PosCameraScanner } from './PosCameraScanner.js';
 import { PosOfflineReview } from './PosOfflineReview.js';
 import { PosHardwareModal } from './PosHardwareModal.js';
 import { PosShortcutsModal } from './PosShortcutsModal.js';
+import { PosCouponDialog, type AppliedCoupon } from './PosCouponDialog.js';
 import { PosSaleSuccessModal } from './PosSaleSuccessModal.js';
 import { PosPriceLookup } from './PosPriceLookup.js';
 import { PosServiceModal } from './PosServiceModal.js';
@@ -72,6 +73,7 @@ import {
   cartHasPriceOverride,
   changeLineUom,
   findUomConflict,
+  lineGross,
   POS_QUICK_DELIVERY_NAME,
   recalculateForCustomer,
   removeLine,
@@ -151,6 +153,8 @@ export const PosApp: React.FC = () => {
   const [customerId, setCustomerId] = useState('');
   const [customerSnapshot, setCustomerSnapshot] = useState<PosCustomer | null>(null);
   const [saleDiscountInput, setSaleDiscountInput] = useState('');
+  const [coupon, setCoupon] = useState<AppliedCoupon | null>(null);
+  const [couponOpen, setCouponOpen] = useState(false);
   const [pickerGroup, setPickerGroup] = useState<PosProductGroup | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   useDialogA11y<HTMLDivElement>(mobileCartOpen, () => setMobileCartOpen(false), '[data-dialog="pos-mobile-cart"]');
@@ -302,9 +306,25 @@ export const PosApp: React.FC = () => {
     return quantities;
   }, [cart]);
   const saleDiscount = Math.max(0, Number(String(saleDiscountInput).replace(',', '.')) || 0);
+  const couponDiscount = coupon?.discount || 0;
+  // Goods subtotal TTC after line discounts, before the manual sale discount.
+  // A coupon is priced on this base and retires as soon as the cart changes.
+  const couponBase = useMemo(
+    () => roundMoney(cart.reduce(
+      (sum, line) => sum + Math.max(0, roundMoney(lineGross(line) - (line.discount_amount || 0))),
+      0
+    )),
+    [cart]
+  );
+  useEffect(() => {
+    if (!coupon) return;
+    if (Math.abs(coupon.base - couponBase) <= 0.0005) return;
+    setCoupon(null);
+    setNotice(`Code ${coupon.code} retiré : le panier a changé, vérifiez-le à nouveau.`);
+  }, [coupon, couponBase]);
   const totals = useMemo(
-    () => calculateCartTotals(cart, saleDiscount, data.taxCatalog),
-    [cart, saleDiscount, data.taxCatalog]
+    () => calculateCartTotals(cart, saleDiscount + couponDiscount, data.taxCatalog),
+    [cart, saleDiscount, couponDiscount, data.taxCatalog]
   );
   const approvalBeforeTotal = useMemo(
     () => cart.reduce(
@@ -420,6 +440,7 @@ export const PosApp: React.FC = () => {
         setCheckoutRecovery(null);
         setCart([]);
         setSaleDiscountInput('');
+        setCoupon(null);
         setCustomerId('');
         setCustomerSnapshot(null);
         recoveredDraftCleanupRef.current = true;
@@ -437,6 +458,7 @@ export const PosApp: React.FC = () => {
         setCheckoutRecovery(null);
         setCart([]);
         setSaleDiscountInput('');
+        setCoupon(null);
         setCustomerId('');
         setCustomerSnapshot(null);
         setDocumentType('TICKET');
@@ -533,6 +555,7 @@ export const PosApp: React.FC = () => {
     setCustomerId('');
     setCustomerSnapshot(null);
     setSaleDiscountInput('');
+    setCoupon(null);
     setUndoSnapshot(null);
     clearDraft(deviceId, session?.id || null);
     setNotice('Panier vidé après changement de caissier.');
@@ -871,6 +894,7 @@ export const PosApp: React.FC = () => {
     setUndoSnapshot({ items: cart, customer: selectedCustomer, discount: saleDiscountInput });
     setCart([]);
     setSaleDiscountInput('');
+    setCoupon(null);
     clearDraft(deviceId, session?.id || null);
     if (undoTimer.current) window.clearTimeout(undoTimer.current);
     undoTimer.current = window.setTimeout(() => setUndoSnapshot(null), 8000);
@@ -923,6 +947,7 @@ export const PosApp: React.FC = () => {
       holdCart(cart, selectedCustomer, saleDiscount);
       setCart([]);
       setSaleDiscountInput('');
+      setCoupon(null);
       setHeldCount(getHeldCarts().length);
       setNotice('Panier mis en attente.');
     } catch (err: any) {
@@ -1012,6 +1037,8 @@ export const PosApp: React.FC = () => {
         customer: selectedCustomer,
         cart,
         saleDiscount,
+        promotionCode: coupon?.code || null,
+        promotionDiscount: couponDiscount,
         tender,
         taxCatalog: data.taxCatalog,
         date: new Date().toISOString(),
@@ -1043,6 +1070,7 @@ export const PosApp: React.FC = () => {
     playBeep();
     setCart([]);
     setSaleDiscountInput('');
+    setCoupon(null);
     setCustomerId('');
     setCustomerSnapshot(null);
     setDocumentType('TICKET');
@@ -1273,6 +1301,8 @@ export const PosApp: React.FC = () => {
       cart={cart}
       saleDiscountInput={saleDiscountInput}
       onSaleDiscountChange={setSaleDiscountInput}
+      coupon={coupon}
+      onOpenCoupon={() => setCouponOpen(true)}
       deliveryEnabled={data.settings.deliveryEnabled}
       isDeliveryActive={deliveryActive}
       onToggleDelivery={toggleDelivery}
@@ -1302,6 +1332,9 @@ export const PosApp: React.FC = () => {
       onOpenHeld={() => setHeldOpen(true)}
       saleDiscountInput={saleDiscountInput}
       onSaleDiscountChange={setSaleDiscountInput}
+      coupon={coupon}
+      onOpenCoupon={() => setCouponOpen(true)}
+      onRemoveCoupon={() => setCoupon(null)}
       cart={cart}
       totals={totalsWithTimbre}
       activeLineId={activeLineId}
@@ -1658,7 +1691,7 @@ export const PosApp: React.FC = () => {
         currentCustomer={selectedCustomer}
         currentSaleDiscount={saleDiscount}
         onResume={resumeHeld}
-        onHoldCurrent={() => { setCart([]); setSaleDiscountInput(''); }}
+        onHoldCurrent={() => { setCart([]); setSaleDiscountInput(''); setCoupon(null); }}
         checkPrices={held => checkHeldCartPrices(held, data.groups, resellerEnabled)}
         onClose={() => setHeldOpen(false)}
       />
@@ -1678,6 +1711,15 @@ export const PosApp: React.FC = () => {
       />
       <PosHardwareModal isOpen={hardwareOpen} onClose={() => setHardwareOpen(false)} hardware={hardware} />
       <PosShortcutsModal isOpen={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <PosCouponDialog
+        isOpen={couponOpen}
+        onClose={() => setCouponOpen(false)}
+        subtotal={couponBase}
+        applied={coupon}
+        offline={data.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)}
+        onApply={setCoupon}
+        onRemove={() => setCoupon(null)}
+      />
       <PosOfflineReview isOpen={offlineReviewOpen} onClose={() => setOfflineReviewOpen(false)} onChanged={() => data.refresh({ silent: true, keepSession: true })} />
       <PosUomPrompt
         prompt={uomPrompt}

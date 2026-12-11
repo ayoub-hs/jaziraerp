@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { Tag, Truck } from 'lucide-react';
+import { formatMoney } from '../../utils/formatters.js';
+import { BadgePercent, Tag, Truck } from 'lucide-react';
 import type { SkuCartLine } from './posTypes.js';
 
 export interface PosCartOptionsProps {
   cart: SkuCartLine[];
   saleDiscountInput: string;
   onSaleDiscountChange: (value: string) => void;
+  coupon?: { code: string; discount: number } | null;
+  onOpenCoupon?: () => void;
   deliveryEnabled: boolean;
   isDeliveryActive: boolean;
   onToggleDelivery: (value: boolean) => void;
@@ -28,6 +31,8 @@ export const PosCartOptions: React.FC<PosCartOptionsProps> = ({
   cart,
   saleDiscountInput,
   onSaleDiscountChange,
+  coupon,
+  onOpenCoupon,
   deliveryEnabled,
   isDeliveryActive,
   onToggleDelivery,
@@ -119,6 +124,17 @@ export const PosCartOptions: React.FC<PosCartOptionsProps> = ({
           </button>
         </div>
       ))}
+      {showDiscount && onOpenCoupon && (
+        <button
+          type="button"
+          data-testid="pos-cart-coupon"
+          onClick={onOpenCoupon}
+          className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-surface-container text-[11px] font-bold text-on-surface-variant"
+        >
+          <BadgePercent className="h-3.5 w-3.5" />
+          {coupon ? `Code ${coupon.code} · −${formatMoney(coupon.discount)}` : 'Code promo'}
+        </button>
+      )}
       {priceApprovalEnabled && cart.some(line => line.overridden || line.discount_amount > 0) && (
         <p className="text-[10px] text-warning">Une remise ou un prix modifié peut demander l’approbation d’un responsable ou d’un administrateur.</p>
       )}

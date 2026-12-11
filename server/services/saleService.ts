@@ -15,6 +15,7 @@ import { amountToFrenchWordsTND } from '../utils/numberToWordsFrench.js';
 import { completeRequest } from './idempotencyService.js';
 import { getSkuStock, getSkuOriginStock, recordStockMove } from './stockLedgerService.js';
 import { getReservedQty } from './reservationService.js';
+import { PromotionError, normalizePromotionCode, redeemPromotion, resolvePromotion } from './promotionService.js';
 import { resolvePrice } from '../../shared/pricing.js';
 import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 import { writeAudit } from './auditLog.js';
@@ -229,6 +230,8 @@ export interface CreateSaleInput {
   date?: string;
   items: CreateSaleItemInput[];
   total_discount?: number | string;
+  /** Online-only coupon code; the server prices and redeems it. */
+  promotion_code?: string | null;
   cash_paid?: number | string;
   cash_tendered?: number | string;
   /** Cash-change rounding mode captured by an offline device; SYNC freezes it. */
@@ -351,6 +354,10 @@ export interface CreateSaleResult {
   amount_to_collect: number;
   total_ttc: number;
   total_due: number;
+  total_discount: number;
+  promotion_code?: string | null;
+  promotion_discount?: number;
+  promotion_snapshot?: Record<string, unknown> | null;
   tax_breakdown: Array<{
     component_id: string;
     code: string;
@@ -566,6 +573,7 @@ export function createSale(
     date = new Date().toISOString(),
     items = [],
     total_discount = 0,
+    promotion_code = null,
     cash_tendered = undefined,
     cash_paid = 0,
     check_paid = 0,
@@ -977,7 +985,30 @@ export function createSale(
     });
   }
 
-  const globalDiscount = round3(Number(total_discount) || 0);
+  const manualGlobalDiscount = round3(Number(total_discount) || 0);
+  const promotionCode = promotion_code ? normalizePromotionCode(promotion_code) : '';
+  if (syncMode && promotionCode) {
+    throw new SaleError(400, {
+      error: 'Les codes promotionnels sont utilisables uniquement en ligne.',
+      code: 'PROMOTION_ONLINE_ONLY'
+    });
+  }
+  const goodsTotal = round3(processedItems.reduce(
+    (sum, item) => sum + (Number(item.line_total) || 0),
+    0
+  ));
+  let promotion: ReturnType<typeof resolvePromotion> | null = null;
+  if (promotionCode) {
+    try {
+      promotion = resolvePromotion(db, promotionCode, goodsTotal, date.slice(0, 10));
+    } catch (err) {
+      if (err instanceof PromotionError) {
+        throw new SaleError(err.status, { error: err.message, code: err.code });
+      }
+      throw err;
+    }
+  }
+  const globalDiscount = round3(manualGlobalDiscount + (promotion?.discount || 0));
   const priceApprovalRow: any = db
     .prepare("SELECT value FROM settings WHERE key = 'pos_price_approval_enabled'")
     .get();
@@ -985,7 +1016,7 @@ export function createSale(
   const overrideItems = processedItems.filter(item =>
     Boolean(item.overridden) || round3(Number(item.discount_amount) || 0) > 0
   );
-  const hasPriceOverride = overrideItems.length > 0 || globalDiscount > 0;
+  const hasPriceOverride = overrideItems.length > 0 || manualGlobalDiscount > 0;
   let priceApproved = roleHasCapability(options.actorRole, 'price_override');
   let approvalGrant: ApprovalGrant | null = null;
   if (
@@ -1273,6 +1304,10 @@ export function createSale(
     amount_to_collect: amountToCollect,
     total_ttc: taxSummary.total_ttc,
     total_due: totalDue,
+    total_discount: globalDiscount,
+    promotion_code: promotion?.promotion.code ?? null,
+    promotion_discount: promotion?.discount ?? 0,
+    promotion_snapshot: promotion?.snapshot ?? null,
     tax_breakdown: taxSummary.tax_breakdown,
     cash_paid: cashAmount,
     check_paid: checkAmount,
@@ -1324,6 +1359,10 @@ export function createSale(
       amount_to_collect: amountToCollect,
       total_ttc: taxSummary.total_ttc,
       total_due: totalDue,
+      total_discount: globalDiscount,
+      promotion_code: promotion?.promotion.code ?? null,
+      promotion_discount: promotion?.discount ?? 0,
+      promotion_snapshot: promotion?.snapshot ?? null,
       tax_breakdown: taxSummary.tax_breakdown,
       cash_paid: cashAmount,
       check_paid: checkAmount,
@@ -1648,8 +1687,9 @@ export function createSale(
         vat_retention_paid, vat_retention_base, vat_retention_rate, vat_retention_override,
         approved_by, approval_id,
         cash_rounding_amount, cash_rounding_mode,
+        promotion_code, promotion_discount, promotion_snapshot_json,
         created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) `).run(
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) `).run(
       saleId,
       receiptNumber,
       session?.id ?? null,
@@ -1718,8 +1758,22 @@ export function createSale(
       approvalGrant?.id ?? null,
       cashRoundingAmount,
       cashRoundingMode,
+      promotion?.promotion.code ?? null,
+      promotion?.discount ?? 0,
+      promotion ? JSON.stringify(promotion.snapshot) : null,
       now
     );
+
+    if (promotion) {
+      try {
+        redeemPromotion(db, promotion, saleId);
+      } catch (err) {
+        if (err instanceof PromotionError) {
+          throw new SaleError(err.status, { error: err.message, code: err.code });
+        }
+        throw err;
+      }
+    }
 
     const serialAt = new Date().toISOString();
     for (const serial of serialsToSell) {
@@ -1771,6 +1825,8 @@ export function createSale(
           late_offline: Boolean(lateOfflinePeriod),
           cash_rounding_amount: cashRoundingAmount,
           cash_rounding_mode: cashRoundingMode,
+          promotion_code: promotion?.promotion.code ?? null,
+          promotion_discount: promotion?.discount ?? 0,
           tenders: {
             cash: cashAmount,
             cheque: checkAmount,
