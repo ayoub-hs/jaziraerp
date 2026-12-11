@@ -19,6 +19,7 @@ import {
   listBundleItems,
   bulkUpdateSkus,
   updateVariantMatrix,
+  renameOptionValues,
   removeBundleItem,
   listProductModels,
   previewBulkPrices
@@ -383,6 +384,21 @@ catalogV2Router.put('/skus/:id', requireAdmin, (req: Request, res: Response) => 
       res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
       return;
     }
+    fail(res, err);
+  }
+});
+
+catalogV2Router.put('/products/:id/options/values', requireAdmin, (req: Request, res: Response) => {
+  try {
+    const result = renameOptionValues(getDb(), req.params.id, req.body || {});
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'CATALOG_OPTION_VALUES_RENAMED',
+      entity_type: 'PRODUCT_MODEL',
+      entity_id: req.params.id,
+      metadata: result
+    });
+    res.json(result);
+  } catch (err) {
     fail(res, err);
   }
 });

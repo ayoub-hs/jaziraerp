@@ -5,6 +5,7 @@ import { formatMoney } from '../../utils/formatters.js';
 import { useBackButton } from '../../utils/backButton.js';
 
 interface MatrixOptionValue {
+  id: string;
   code: string;
   value: string;
 }
@@ -60,6 +61,8 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
 
   const [product, setProduct] = useState<MatrixProduct | null>(null);
   const [edits, setEdits] = useState<Record<string, { retail: string; wholesale: string; barcode: string; image: string }>>({});
+  const [labels, setLabels] = useState<Record<string, string>>({});
+  const [savingLabels, setSavingLabels] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -84,6 +87,11 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
       .then(data => {
         if (cancelled) return;
         setProduct(data);
+        setLabels(Object.fromEntries(
+          (data.options || []).flatMap((option: MatrixOption) =>
+            (option.values || []).map(value => [value.id, value.value])
+          )
+        ));
         setEdits(Object.fromEntries(
           (data.skus || []).map((sku: MatrixSku) => [
             sku.id,
@@ -123,6 +131,47 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
     }
     return map;
   }, [product, rowOption?.code, colOption?.code]);
+
+  const handleRenameValues = async () => {
+    if (!product) return;
+    const updates = (product.options || []).flatMap(option =>
+      (option.values || [])
+        .filter(value => String(labels[value.id] ?? value.value).trim() !== value.value)
+        .map(value => ({ value_id: value.id, value: String(labels[value.id] ?? value.value).trim() }))
+    );
+    if (updates.length === 0) {
+      setError('Aucun libellé modifié.');
+      return;
+    }
+    setSavingLabels(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/catalog-v2/products/${encodeURIComponent(product.id)}/options/values`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: updates })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Renommage impossible.');
+      setProduct(prev => prev ? {
+        ...prev,
+        options: (prev.options || []).map(option => ({
+          ...option,
+          values: (option.values || []).map(value => ({
+            ...value,
+            value: labels[value.id] !== undefined ? labels[value.id] : value.value
+          }))
+        }))
+      } : prev);
+      setNotice(`${data.count} libellé(s) mis à jour.`);
+      onSaved();
+    } catch (err: any) {
+      setError(err?.message || 'Renommage impossible.');
+    } finally {
+      setSavingLabels(false);
+    }
+  };
 
   const handleSave = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -229,6 +278,43 @@ export const VariantMatrixModal: React.FC<VariantMatrixModalProps> = ({
 
         {product && options.length === 2 && rowOption && colOption && (
           <>
+            <details className="rounded-xl border border-surface-container-highest/60 bg-surface-container-lowest">
+              <summary className="cursor-pointer px-3 py-2 font-bold text-on-surface-variant text-[11px] uppercase tracking-wider">
+                Renommer les valeurs d’options
+              </summary>
+              <div className="px-3 pb-3 space-y-2">
+                {options.map(option => (
+                  <div key={option.code}>
+                    <p className="mb-1 font-bold text-on-surface">{option.name}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {option.values.map(value => (
+                        <label key={value.id} className="block">
+                          <span className="text-[10px] text-on-surface-variant font-mono">{value.code}</span>
+                          <input
+                            type="text"
+                            aria-label={`Libellé ${option.name} ${value.code}`}
+                            value={labels[value.id] ?? value.value}
+                            onChange={event => setLabels(prev => ({ ...prev, [value.id]: event.target.value }))}
+                            className="mt-0.5 w-32 min-h-[34px] px-2 rounded-lg border border-surface-container-highest/60 bg-surface-container text-xs text-on-surface"
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => void handleRenameValues()}
+                    disabled={savingLabels}
+                    className="min-h-[36px] px-3 rounded-lg bg-surface-container-high border border-surface-container-highest/60 font-bold disabled:opacity-40"
+                  >
+                    {savingLabels ? 'Renommage…' : 'Enregistrer les libellés'}
+                  </button>
+                </div>
+              </div>
+            </details>
+
             <div className="flex items-center gap-1.5 text-on-surface-variant">
               <Grid3x3 className="w-3.5 h-3.5" />
               <span>

@@ -9,8 +9,8 @@ const product = {
   name: 'T-shirt',
   item_type: 'VARIABLE',
   options: [
-    { code: 'SIZE', name: 'Taille', values: [{ code: 'S', value: 'S' }, { code: 'M', value: 'M' }] },
-    { code: 'COLOR', name: 'Couleur', values: [{ code: 'RED', value: 'Rouge' }, { code: 'BLUE', value: 'Bleu' }] }
+    { code: 'SIZE', name: 'Taille', values: [{ id: 'val-s', code: 'S', value: 'S' }, { id: 'val-m', code: 'M', value: 'M' }] },
+    { code: 'COLOR', name: 'Couleur', values: [{ id: 'val-red', code: 'RED', value: 'Rouge' }, { id: 'val-blue', code: 'BLUE', value: 'Bleu' }] }
   ],
   skus: [
     { id: 'sku-s-red', code: 'SKU-S-RED', name: 'T-shirt S Rouge', variant_label: 'S / Rouge', retail_price: 10, wholesale_price: 8, stock_quantity: 5, active: 1, option_values: [{ option_code: 'SIZE', value_code: 'S' }, { option_code: 'COLOR', value_code: 'RED' }], barcodes: [{ barcode: '619000000001', is_primary: 1 }] },
@@ -60,6 +60,33 @@ describe('VariantMatrixModal', () => {
         image_url: 'https://cdn.example.test/s-red.jpg'
       }]
     });
+  });
+
+  it('renames option values and sends one batch', async () => {
+    const fetchMock = vi.fn(async (url: string, options?: any) => {
+      if (url === '/api/catalog-v2/products/prod-ts' && !options?.method) return json(product);
+      if (url === '/api/catalog-v2/products/prod-ts/options/values' && options?.method === 'PUT') {
+        return json({ count: 1, values: [{ value_id: 'val-s', value: 'Small' }] });
+      }
+      return json({}, 404);
+    });
+    vi.stubGlobal('fetch', fetchMock as any);
+
+    render(<VariantMatrixModal productId="prod-ts" productName="T-shirt" onClose={vi.fn()} onSaved={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole('columnheader', { name: 'Taille' })).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('Libellé Taille S'), { target: { value: 'Small' } });
+    fireEvent.click(screen.getByRole('button', { name: /Enregistrer les libellés/ }));
+
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(
+        ([url, options]: any[]) => url === '/api/catalog-v2/products/prod-ts/options/values' && options?.method === 'PUT'
+      );
+      expect(put).toBeTruthy();
+      expect(JSON.parse((put as any)[1].body)).toEqual({
+        values: [{ value_id: 'val-s', value: 'Small' }]
+      });
+    });
+    await waitFor(() => expect(screen.getByText(/1 libellé\(s\) mis à jour/)).toBeTruthy());
   });
 
   it('refuses a product without exactly two options', async () => {

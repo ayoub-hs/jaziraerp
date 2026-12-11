@@ -800,6 +800,84 @@ export function removeBundleItem(db: any, bundleSkuId: string, componentSkuId: s
  * 2-D variant matrix price editor. One atomic batch with price history, so a
  * matrix edit is as auditable/revertible as a bulk price batch.
  */
+/**
+ * Renames option value labels (codes stay stable). Every SKU variant label is
+ * recomputed from its option values so the matrix/POS labels never go stale.
+ */
+export function renameOptionValues(db: any, productId: string, input: any = {}) {
+  const model = getProductModel(db, productId);
+  if (model.item_type !== 'VARIABLE') {
+    throw new CatalogV2Error(400, 'Les options ne concernent que les produits variables.', 'MATRIX_NOT_VARIABLE');
+  }
+  const updates = Array.isArray(input.values) ? input.values : [];
+  if (updates.length === 0) {
+    throw new CatalogV2Error(400, 'Aucun libellé à renommer.', 'OPTION_VALUES_EMPTY');
+  }
+  const options: any[] = model.options || [];
+  const valueById = new Map<string, any>();
+  for (const option of options) {
+    for (const value of option.values || []) valueById.set(value.id, { option, value });
+  }
+  const clean: Array<{ option: any; value: any; label: string }> = updates.map((update: any) => {
+    const entry = valueById.get(String(update?.value_id || ''));
+    if (!entry) {
+      throw new CatalogV2Error(404, 'Valeur d’option hors de ce produit.', 'OPTION_VALUE_NOT_FOUND');
+    }
+    const label = String(update.value ?? '').trim();
+    if (!label) {
+      throw new CatalogV2Error(400, 'Un libellé de valeur est obligatoire.', 'EMPTY_OPTION_VALUE');
+    }
+    if (label.length > 60) {
+      throw new CatalogV2Error(400, 'Un libellé de valeur ne peut dépasser 60 caractères.', 'OPTION_VALUE_TOO_LONG');
+    }
+    return { option: entry.option, value: entry.value, label };
+  });
+
+  for (const update of clean) {
+    const finalLabels = new Set(
+      (update.option.values || []).map((other: any) =>
+        other.id === update.value.id ? update.label.toLowerCase() : String(other.value).toLowerCase()
+      )
+    );
+    if (finalLabels.size !== (update.option.values || []).length) {
+      throw new CatalogV2Error(
+        409,
+        `Le libellé « ${update.label} » existe déjà dans l’option ${update.option.name}.`,
+        'DUPLICATE_OPTION_VALUE'
+      );
+    }
+  }
+
+  const now = new Date().toISOString();
+  const tx = db.transaction(() => {
+    for (const update of clean) {
+      db.prepare('UPDATE option_values SET value = ? WHERE id = ? AND option_id = ?')
+        .run(update.label, update.value.id, update.option.id);
+    }
+    const skus = db.prepare('SELECT id FROM skus WHERE product_id = ?').all(productId) as Array<{ id: string }>;
+    for (const sku of skus) {
+      const values = db.prepare(`
+        SELECT ov.value
+        FROM sku_option_values sov
+        JOIN product_options po ON po.id = sov.option_id
+        JOIN option_values ov ON ov.id = sov.value_id
+        WHERE sov.sku_id = ?
+        ORDER BY po.position ASC, ov.position ASC
+      `).all(sku.id) as Array<{ value: string }>;
+      if (values.length === 0) continue;
+      const label = values.map(row => row.value).join(' / ');
+      db.prepare('UPDATE skus SET variant_label = ?, updated_at = ? WHERE id = ?')
+        .run(label, now, sku.id);
+    }
+  });
+  tx();
+  recordCatalogChange(db, 'PRODUCT_MODEL', model.id, 'UPSERT', getProductModel(db, model.id));
+  return {
+    count: clean.length,
+    values: clean.map(update => ({ value_id: update.value.id, value: update.label }))
+  };
+}
+
 export function updateVariantMatrix(db: any, productId: string, input: any = {}) {
   const model = getProductModel(db, productId);
   if (model.item_type !== 'VARIABLE') {

@@ -337,6 +337,41 @@ describe('catalogue v2 — product model and SKU', () => {
     ).get('SKU-TS-S-BLUE');
     expect(clearedImage.image_url).toBeNull();
 
+    const sizeOption = created.body.options.find((option: any) => option.code === 'SIZE');
+    const sValue = sizeOption.values.find((value: any) => value.code === 'S');
+    const mValue = sizeOption.values.find((value: any) => value.code === 'M');
+    const renamed = await request(app)
+      .put(`/api/catalog-v2/products/${created.body.id}/options/values`)
+      .send({ values: [{ value_id: sValue.id, value: 'Small' }] });
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.count).toBe(1);
+    const redLabel: any = getDb().prepare(
+      "SELECT variant_label FROM skus WHERE code = 'SKU-TS-S-RED'"
+    ).get();
+    expect(redLabel.variant_label).toBe('Small / Rouge');
+    const blueLabel: any = getDb().prepare(
+      "SELECT variant_label FROM skus WHERE code = 'SKU-TS-S-BLUE'"
+    ).get();
+    expect(blueLabel.variant_label).toBe('Small / Bleu');
+
+    const duplicateLabel = await request(app)
+      .put(`/api/catalog-v2/products/${created.body.id}/options/values`)
+      .send({ values: [{ value_id: sValue.id, value: 'M' }] });
+    expect(duplicateLabel.status).toBe(409);
+    expect(duplicateLabel.body.code).toBe('DUPLICATE_OPTION_VALUE');
+    const emptyLabel = await request(app)
+      .put(`/api/catalog-v2/products/${created.body.id}/options/values`)
+      .send({ values: [{ value_id: mValue.id, value: '  ' }] });
+    expect(emptyLabel.status).toBe(400);
+    const foreignValue = await request(app)
+      .put(`/api/catalog-v2/products/${created.body.id}/options/values`)
+      .send({ values: [{ value_id: 'nope', value: 'X' }] });
+    expect(foreignValue.status).toBe(404);
+    const renameAudit: any = getDb().prepare(
+      "SELECT action FROM audit_log WHERE action = 'CATALOG_OPTION_VALUES_RENAMED' ORDER BY rowid DESC LIMIT 1"
+    ).get();
+    expect(renameAudit.action).toBe('CATALOG_OPTION_VALUES_RENAMED');
+
     const duplicateBarcode = await request(app)
       .post(`/api/catalog-v2/products/${created.body.id}/variant-matrix`)
       .send({ updates: [{ sku_id: (byCode.get('SKU-TS-S-BLUE') as any).id, barcode: '619000099001' }] });
