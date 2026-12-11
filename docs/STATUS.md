@@ -14,22 +14,22 @@
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (batch gate at `56c23a7`; 2026-12-11)
+## Verification (batch gate at `93abdd9`; 2026-12-11)
 
 Per-ticket changes use a targeted gate; the full unit/E2E/ops gate runs per batch and before a push/milestone. Latest per-ticket gates: `b6b39a8` promotions — 79 targeted API/POS/UI tests, build, `e2e/08` 11/11; `9ac6cce` expired-lot refusal — 127 sale/refund/lot/sync tests + build; `93abdd9` full stocktake sweep — 8 stocktake API/UI tests + build.
 
 | Check | Result |
 |---|---|
-| `npx vitest run` | **1,826 passed / 1,830; 304 files** — 2 five-second timeouts under load (`suppliers`, `posCatalogue.perf`; pass isolated 22/22) + the 2 `readiness` failures caused by host free space at **1.99 % (<2 % critical)**; exit 1 |
-| `npm run build` | exit 0 at `56c23a7`; TypeScript + Vite; 71 SW URLs precached |
+| `npx vitest run` | **1,847 passed / 1,850; 308 files** — 1 five-second load timeout in `backup.test.ts` (passes isolated 21/21) + the 2 `readiness` failures caused by host free space at **1.8 % (<2 % critical)**; exit 1 |
+| `npm run build` | exit 0 at `93abdd9`; TypeScript + Vite; 71 SW URLs precached |
 | `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (last full run at `3010ddd`; later deltas are inventory/catalog UI, read-only reports and the BLOCK-ATP check) |
-| `npm run ops:preflight` | **13 controls · 0 failures** at the batch gate: snapshot `preflight-2026-12-11_10-21-13.sqlite` (sha256 `fd833bef…`), throwaway migration with `stock_reservations`, no row loss |
+| `npm run ops:preflight` | **13 controls · 0 failures** at the batch gate: snapshot `preflight-2026-12-11_12-39-50.sqlite` (sha256 `fd833bef…`), throwaway migration with promotions and refund columns, no row loss |
 | `npm run ops:restore-drill` | **pass** (backup → mutate → restore, marker/SKU/supplier restored, integrity ok) |
-| `npm run test:e2e` | **78 passed / 78** across 23 specs (desktop, tablet, 384/790 mobile) |
+| `npm run test:e2e` | **79 passed / 79** across 23 specs (desktop, tablet, 384/790 mobile); spec 08 adds the coupon checkout |
 | `npm run test:5k:measure` | 2026-12-09 re-run: desktop cold/warm **1,106/745 ms**, 4× CPU cold **2,122 ms**, 4× CPU warm **1,202–1,664 ms** (budget <1,000 ms — miss reproduces at Phase 0 `7a15b3d` too), search debounce **117 ms** (pass), DOM 100. Pre-Phase 2 additions. See [`testing/performance-budgets.md`](testing/performance-budgets.md) |
 
-> **Operational alert (2026-12-11):** the host filesystem is at **98 % used
-> (1.99 % free)**; `/api/health/ready` reports `down` with `disk: critical`,
+> **Operational alert (2026-12-11):** the host filesystem is at **99 % used
+> (1.8 % free)**; `/api/health/ready` reports `down` with `disk: critical`,
 > which is the designed behavior. This is the cause of the two `readiness`
 > test failures, not a regression. Free disk space or move backups before
 > treating the readiness gate as green.
