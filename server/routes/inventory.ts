@@ -4,6 +4,14 @@ import { getDb } from '../db/index.js';
 import { getSkuStock, recordStockMove } from '../services/stockLedgerService.js';
 import { recordInventoryAdjustment } from '../services/inventoryAdjustmentService.js';
 import {
+  ReservationError,
+  cancelReservation,
+  createReservation,
+  fulfillReservation,
+  getAvailability,
+  listReservations
+} from '../services/reservationService.js';
+import {
   SerialRepairError,
   createSerialRepair,
   loadRepair as getSerialRepair,
@@ -23,6 +31,7 @@ import { round3 } from '../utils/money.js';
 import { tunisDayRangeUTC, isFilterDay, businessDateISO } from '../utils/businessDate.js';
 import { requirePastTimestamp, sanitizeErrorMessage } from '../utils/validation.js';
 import { ensurePeriodOpen, FiscalPeriodError } from '../services/fiscalPeriodService.js';
+import { requireSession } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 
 export const inventoryRouter = Router();
@@ -817,6 +826,109 @@ inventoryRouter.get('/adjustments', (req: Request, res: Response) => {
 
   const rows = db.prepare(query).all(...params);
   res.json(rows);
+});
+
+// ==========================================
+// Stock reservations / ATP
+// ==========================================
+
+function failReservation(res: Response, err: any): void {
+  if (err instanceof ReservationError) {
+    res.status(err.status).json({ error: err.message, code: err.code });
+    return;
+  }
+  res.status(400).json({ error: sanitizeErrorMessage(err, 'Opération de réservation impossible.') });
+}
+
+inventoryRouter.get('/availability', requireSession, (req: Request, res: Response) => {
+  try {
+    const skuId = String(req.query.sku_id || '').trim();
+    if (!skuId) {
+      res.status(400).json({ error: 'sku_id est obligatoire.' });
+      return;
+    }
+    res.json(getAvailability(getDb(), {
+      skuId,
+      locationId: req.query.location_id ? String(req.query.location_id) : undefined,
+      lotId: req.query.lot_id ? String(req.query.lot_id) : undefined
+    }));
+  } catch (err) {
+    failReservation(res, err);
+  }
+});
+
+inventoryRouter.get('/reservations', requireSession, (req: Request, res: Response) => {
+  try {
+    res.json(listReservations(getDb(), {
+      status: req.query.status ? String(req.query.status) : undefined,
+      skuId: req.query.sku_id ? String(req.query.sku_id) : undefined,
+      open: String(req.query.open || '') === '1' || String(req.query.open || '') === 'true',
+      limit: Number(req.query.limit) || 100
+    }));
+  } catch (err) {
+    failReservation(res, err);
+  }
+});
+
+inventoryRouter.post('/reservations', (req: Request, res: Response) => {
+  try {
+    const reservation = createReservation(getDb(), {
+      skuId: String(req.body?.sku_id || '').trim(),
+      locationId: req.body?.location_id ? String(req.body.location_id) : undefined,
+      lotId: req.body?.lot_id ? String(req.body.lot_id) : null,
+      customerId: req.body?.customer_id ? String(req.body.customer_id) : null,
+      qtyBase: Number(req.body?.qty_base),
+      expiresAt: req.body?.expires_at ? String(req.body.expires_at) : null,
+      notes: req.body?.notes ?? null,
+      createdBy: req.auth?.cashier_name || req.auth?.role || null
+    });
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'STOCK_RESERVATION_CREATED',
+      entity_type: 'STOCK_RESERVATION',
+      entity_id: reservation.id,
+      after: {
+        reservation_number: reservation.reservation_number,
+        sku_id: reservation.sku_id,
+        location_id: reservation.location_id,
+        lot_id: reservation.lot_id,
+        qty_base: reservation.qty_base,
+        expires_at: reservation.expires_at
+      }
+    });
+    res.status(201).json(reservation);
+  } catch (err) {
+    failReservation(res, err);
+  }
+});
+
+inventoryRouter.post('/reservations/:id/cancel', (req: Request, res: Response) => {
+  try {
+    const reservation = cancelReservation(getDb(), req.params.id);
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'STOCK_RESERVATION_CANCELLED',
+      entity_type: 'STOCK_RESERVATION',
+      entity_id: reservation.id,
+      metadata: { reservation_number: reservation.reservation_number }
+    });
+    res.json(reservation);
+  } catch (err) {
+    failReservation(res, err);
+  }
+});
+
+inventoryRouter.post('/reservations/:id/fulfill', (req: Request, res: Response) => {
+  try {
+    const reservation = fulfillReservation(getDb(), req.params.id);
+    writeAudit(getDb(), actorFromContext(req.auth), {
+      action: 'STOCK_RESERVATION_FULFILLED',
+      entity_type: 'STOCK_RESERVATION',
+      entity_id: reservation.id,
+      metadata: { reservation_number: reservation.reservation_number }
+    });
+    res.json(reservation);
+  } catch (err) {
+    failReservation(res, err);
+  }
 });
 
 // ==========================================

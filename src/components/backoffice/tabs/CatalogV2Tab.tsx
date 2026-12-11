@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Boxes, ClipboardList, Copy, Grid3x3, Hash, Layers, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, ShieldCheck, Upload, Warehouse } from 'lucide-react';
+import { AlertTriangle, Bookmark, Boxes, ClipboardList, Copy, Grid3x3, Hash, Layers, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, ShieldCheck, Upload, Warehouse } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import { OpeningStockModal } from '../OpeningStockModal.js';
 import { CsvImportModal } from '../CsvImportModal.js';
@@ -10,6 +10,7 @@ import { BundleComponentsModal, type BundleTarget } from '../BundleComponentsMod
 import { BulkSkuModal } from '../BulkSkuModal.js';
 import { StocktakePanel } from '../StocktakePanel.js';
 import { VariantMatrixModal } from '../VariantMatrixModal.js';
+import { ReservationsPanel } from '../ReservationsPanel.js';
 import { WarrantyLookupModal } from '../WarrantyLookupModal.js';
 import { safeImageUrl } from '../../../utils/images.js';
 import { useDialogA11y } from '../../../hooks/useDialogA11y.js';
@@ -103,6 +104,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const [bulkOpen, setBulkOpen] = useState(false);
   const [stocktakeOpen, setStocktakeOpen] = useState(false);
   const [matrixProduct, setMatrixProduct] = useState<{ id: string; name: string } | null>(null);
+  const [reservationsOpen, setReservationsOpen] = useState(false);
   useDialogA11y<HTMLDivElement>(isOpen, () => setIsOpen(false), '[data-dialog="catalog-create"]');
   const [form, setForm] = useState({
     name: '',
@@ -305,6 +307,16 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             Actualiser
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setReservationsOpen(true)}
+              className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 text-on-surface text-xs font-bold inline-flex items-center gap-1.5"
+            >
+              <Bookmark className="w-4 h-4" />
+              Réservations
+            </button>
+          )}
           {isAdmin && (
             <button
               type="button"
@@ -661,6 +673,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
       )}
 
       <StocktakePanel isOpen={stocktakeOpen} onClose={() => setStocktakeOpen(false)} />
+      <ReservationsPanel isOpen={reservationsOpen} onClose={() => setReservationsOpen(false)} />
       <VariantMatrixModal
         productId={matrixProduct?.id || null}
         productName={matrixProduct?.name}

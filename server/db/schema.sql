@@ -848,6 +848,32 @@ CREATE TABLE IF NOT EXISTS stocktake_lines (
 
 CREATE INDEX IF NOT EXISTS idx_stocktake_lines ON stocktake_lines(stocktake_id);
 
+-- Stock reservations hold availability without moving stock. They reduce ATP
+-- for the location/lot until cancelled, fulfilled (the sale did the move) or
+-- expired; no stock move is written by the reservation itself.
+CREATE TABLE IF NOT EXISTS stock_reservations (
+    id TEXT PRIMARY KEY,
+    reservation_number TEXT NOT NULL UNIQUE,
+    sku_id TEXT NOT NULL REFERENCES skus(id),
+    location_id TEXT NOT NULL REFERENCES stock_locations(id),
+    lot_id TEXT REFERENCES lots(id) ON DELETE SET NULL,
+    customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
+    qty_base REAL NOT NULL CHECK (qty_base > 0),
+    status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'FULFILLED', 'CANCELLED', 'EXPIRED')),
+    expires_at TEXT,
+    notes TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    fulfilled_at TEXT,
+    cancelled_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_stock_reservations_sku
+    ON stock_reservations(sku_id, location_id, status);
+CREATE INDEX IF NOT EXISTS idx_stock_reservations_expiry
+    ON stock_reservations(status, expires_at);
+
 -- 12. Accounting & Cashflow Ledger
 CREATE TABLE IF NOT EXISTS general_expenses (
     id TEXT PRIMARY KEY,
