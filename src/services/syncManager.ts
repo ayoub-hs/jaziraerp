@@ -70,6 +70,10 @@ export interface OfflineSaleInput {
   promotion_code?: string | null;
   /** Online-only link to the refund this replacement sale completes. */
   exchange_refund_id?: string | null;
+  /** Device stock location; frozen into the queued sale. */
+  location_id?: string | null;
+  /** Points redeemed; online only. */
+  loyalty_points_redeemed?: number;
   device_id?: string | null;
   receipt_number?: string | null;
   subtotal_ht?: number;
