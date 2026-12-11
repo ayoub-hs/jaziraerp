@@ -22,7 +22,7 @@ Per-ticket changes use a targeted gate; the full unit/E2E/ops gate runs per batc
 |---|---|
 | `npx vitest run` | **1,852 passed / 1,856; 309 files** — 2 `readiness` failures caused by host free space at **1.75 % (<2 % critical)**, 1 five-second load timeout in `backup.test.ts` (passes isolated 21/21) and 1 picker race fixed in `d696c32` (3/3 isolated after the fix); exit 1 |
 | `npm run build` | exit 0 at `c8bf157`; TypeScript + Vite; 72 SW URLs precached |
-| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (last full run at `3010ddd`; later deltas are inventory/catalog UI, read-only reports and the BLOCK-ATP check) |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures (2026-12-11, after promotions, refund restock, expired lots and stocktakes) |
 | `npm run ops:preflight` | **13 controls · 0 failures** at the batch gate: snapshot `preflight-2026-12-11_13-33-40.sqlite` (sha256 `fd833bef…`), throwaway migration with promotions/refund-restock columns, no row loss |
 | `npm run ops:restore-drill` | **pass** (backup → mutate → restore, marker/SKU/supplier restored, integrity ok) |
 | `npm run test:e2e` | **80 passed / 80** across 24 specs (desktop, tablet, 384/790 mobile); spec 08 coupon checkout, spec 24 physical inventory |
