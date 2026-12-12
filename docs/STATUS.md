@@ -10,6 +10,16 @@
 > This is the only file to update for current status. Dated reports and gate
 > records are history; they are indexed in [`docs/README.md`](README.md).
 
+## Live database (2026-12-12)
+
+`data/erp.sqlite` was reset to a fresh schema on 2026-12-12 20:33 CET and the
+service restarted with the latest code. It is empty (0 sales/SKUs/customers/
+audit rows; one draft 19% tax profile; `is_auth_configured=false`,
+`fiscal_origin_mode=LEGACY`), so first-run auth setup is required and the
+register stays locked. Pre-reset backup:
+`backups/pre-reset-2026-12-12_20-32-03.sqlite` (integrity ok; 11 sales,
+56 SKUs, 8 customers, 1 purchase, 39 audit rows).
+
 ## Local commits not pushed
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.

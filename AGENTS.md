@@ -4,18 +4,20 @@
 > truth for the current branch, HEAD, test counts, gates and open items. The
 > dated sections below are engineering context, not a status page.
 
-> ## Current production status — v2 on a fresh reset live database (2026-12-03)
+> ## Current production status — v2 on a fresh empty live database (2026-12-12)
 >
-> `data/erp.sqlite` was reset to a fresh v2 schema and seeded with the realistic
-> demo dataset on 2026-12-03; auth is configured and
-> `fiscal_origin_mode=ENABLED`. The previous v2 test database is preserved at
-> `backups/preflight-2026-12-03_11-05-47.sqlite` (3 sales, 26 audit rows, no
-> catalogue). The old pre-v2 data is preserved at
-> `data/erp-pre-v2-20261126.sqlite` and in
-> `backups/pre-v2-live-final-20261126.sqlite`; it was not migrated. The
-> `pre-inventory-v2` worktree at `/home/admin/VibeCoding/JaziraERP-legacy`
-> remains available for rollback but is not used by the service. Do not reset
-> or reseed the fresh live DB without a backup.
+> `data/erp.sqlite` was reset to a fresh v2 schema on 2026-12-12 20:33 CET and
+> the service was restarted with the latest `inventory-v2` code. The database is
+> empty (0 sales/SKUs/customers/audit rows, one draft 19% tax profile,
+> `is_auth_configured=false`, `fiscal_origin_mode=LEGACY`); first-run auth setup
+> is pending and the register stays locked until an ADMIN PIN is created. The
+> previous live database is preserved at
+> `backups/pre-reset-2026-12-12_20-32-03.sqlite` (integrity ok; 11 sales,
+> 56 SKUs, 8 customers, 1 purchase, 39 audit rows). The 2026-12-03 pre-reset
+> snapshot and the pre-v2 data remain in `backups/` and
+> `data/erp-pre-v2-20261126.sqlite`; the `pre-inventory-v2` worktree at
+> `/home/admin/VibeCoding/JaziraERP-legacy` remains available for rollback. Do
+> not reset or reseed the live DB without a backup.
 >
 > ## Hardening status — 2026-11-24
 >
