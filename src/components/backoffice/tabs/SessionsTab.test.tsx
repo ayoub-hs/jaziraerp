@@ -76,18 +76,19 @@ describe('SessionsTab', () => {
 
     expect(screen.getByText('Historique des Clôtures de Caisse')).toBeTruthy();
     await waitFor(() => expect(screen.getByText('Gérer les Caisses (1 Actives)')).toBeTruthy());
-    expect(screen.getByText('SES-001')).toBeTruthy();
-    expect(screen.getByText('Clôturée')).toBeTruthy();
-    expect(screen.getByText('Ouverte')).toBeTruthy();
-    expect(screen.getByText('4')).toBeTruthy();
-    expect(screen.getByText('150.000 DT')).toBeTruthy();
-    expect(screen.getByText('251.500 DT')).toBeTruthy();
-    expect(screen.getByText('250.000 DT')).toBeTruthy();
-    expect(screen.getByText('-1.500 DT')).toBeTruthy();
+    const table = within(screen.getByTestId('sessions-table'));
+    expect(table.getByText('SES-001')).toBeTruthy();
+    expect(table.getByText('Clôturée')).toBeTruthy();
+    expect(table.getByText('Ouverte')).toBeTruthy();
+    expect(table.getByText('4')).toBeTruthy();
+    expect(table.getByText('150.000 DT')).toBeTruthy();
+    expect(table.getByText('251.500 DT')).toBeTruthy();
+    expect(table.getByText('250.000 DT')).toBeTruthy();
+    expect(table.getByText('-1.500 DT')).toBeTruthy();
     // OPEN session must not expose expected/counted/variance; all three are —.
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3);
 
-    fireEvent.click(screen.getAllByRole('button', { name: /Détails/ })[0]);
+    fireEvent.click(within(screen.getByTestId('sessions-table')).getAllByRole('button', { name: /Détails/ })[0]);
     await waitFor(() => {
       expect(screen.getByText('Détail de la Session : SES-001')).toBeTruthy();
       expect(screen.getByText('REC-001')).toBeTruthy();
@@ -141,8 +142,8 @@ describe('SessionsTab', () => {
     });
 
     render(<SessionsTab />);
-    await waitFor(() => expect(screen.getByText('SES-001')).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /Rapport Z/ }));
+    await waitFor(() => expect(within(screen.getByTestId('sessions-table')).getByText('SES-001')).toBeTruthy());
+    fireEvent.click(within(screen.getByTestId('sessions-table')).getByRole('button', { name: /Rapport Z/ }));
 
     await waitFor(() => expect(screen.getByTestId('z-report')).toBeTruthy());
     const z = within(screen.getByTestId('z-report'));

@@ -14,7 +14,8 @@ import {
   Truck,
   Ban,
   Gift,
-  ShieldCheck
+  ShieldCheck,
+  EllipsisVertical
 } from 'lucide-react';
 import { formatMoney, formatDateTime } from '../../utils/formatters.js';
 import { RefundModal } from '../shared/RefundModal.js';
@@ -41,6 +42,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
   onPrintDeliveryNote
 }) => {
   const [sales, setSales] = useState<any[]>([]);
+  const [openMenuSaleId, setOpenMenuSaleId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -185,6 +187,67 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
     await handleOpenDetail({ id: saleDetail.id });
   };
 
+
+  useEffect(() => {
+    if (!openMenuSaleId) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!(event.target as HTMLElement).closest('[data-sale-menu]')) setOpenMenuSaleId(null);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [openMenuSaleId]);
+
+  // T18: one action list shared by the desktop row icons and the phone card menu.
+  const saleActionItems = (sale: any) => {
+    const isFullRefund = sale.status === 'FULLY_REFUNDED';
+    const items = [
+      {
+        key: 'receipt', label: 'Réimprimer le ticket', icon: <Printer className="w-3.5 h-3.5" />,
+        onClick: () => onPrintReceipt(sale.id), disabled: false, className: ''
+      },
+      {
+        key: 'gift', label: 'Bon cadeau', icon: <Gift className="w-3.5 h-3.5" />,
+        ariaLabel: `Bon cadeau ${sale.receipt_number}`,
+        onClick: () => setGiftReceiptSaleId(sale.id), disabled: false, className: ''
+      },
+      {
+        key: 'invoice',
+        label: (sale.document_type === 'FACTURE' || sale.invoice_number) ? 'Facture A4' : 'Facturer le ticket',
+        title: (sale.document_type === 'FACTURE' || sale.invoice_number) ? 'Facture A4 professionnelle' : 'Facturer le ticket (facture différée)',
+        icon: <FileText className="w-3.5 h-3.5" />,
+        onClick: () => {
+          if (sale.document_type === 'FACTURE' || sale.invoice_number) {
+            onPrintInvoice(sale.id);
+            return;
+          }
+          if (isAdminAuthenticated()) {
+            setFiscalInvoiceSaleId(sale.id);
+            return;
+          }
+          void handleOpenDetail(sale);
+        },
+        disabled: false, className: 'hover:text-sky-400'
+      },
+      ...(onPrintDeliveryNote ? [{
+        key: 'delivery-note',
+        label: sale.delivery_note_number ? `BL ${sale.delivery_note_number}` : 'Créer un BL',
+        icon: <Truck className="w-3.5 h-3.5" />,
+        ariaLabel: sale.delivery_note_number ? `BL ${sale.delivery_note_number}` : 'Créer un BL',
+        onClick: () => onPrintDeliveryNote(sale.id), disabled: false, className: 'hover:text-success'
+      }] : []),
+      {
+        key: 'refund', label: 'Remboursement', icon: <RotateCcw className="w-3.5 h-3.5" />,
+        onClick: () => setRefundModalSaleId(sale.id), disabled: isFullRefund,
+        className: isFullRefund ? '' : 'hover:text-error'
+      },
+      {
+        key: 'detail', label: 'Détails de la vente', icon: <Eye className="w-3.5 h-3.5" />,
+        onClick: () => handleOpenDetail(sale), disabled: false, className: ''
+      }
+    ];
+    return items;
+  };
+
   return (
     <>
       <div className="space-y-4">
@@ -279,7 +342,7 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
 
       {/* Sales Table */}
       <div className="bg-surface-container rounded-2xl shadow-sm border border-surface-container-highest/60 overflow-hidden flex flex-col max-h-[calc(100vh-280px)]">
-        <div className="overflow-x-auto overflow-y-auto flex-1">
+        <div data-testid="sales-table" className="hidden md:block overflow-x-auto overflow-y-auto flex-1">
           <table className="w-full text-left border-collapse text-xs min-w-[760px]">
             <thead className="sticky top-0 bg-surface-container-high z-10 shadow-xs">
               <tr className="border-b border-surface-container-highest/60 font-bold text-on-surface-variant uppercase text-pos-caption">
@@ -325,75 +388,19 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
                     </td>
                     <td className="py-2 px-3 text-right sticky right-0 bg-surface-container group-hover:bg-surface-container-high" onClick={e => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onPrintReceipt(s.id)}
-                          title="Réimprimer ticket thermique"
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Printer className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setGiftReceiptSaleId(s.id)}
-                          title="Imprimer un bon cadeau sans prix"
-                          aria-label={`Bon cadeau ${s.receipt_number}`}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Gift className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (s.document_type === 'FACTURE' || s.invoice_number) {
-                              onPrintInvoice(s.id);
-                              return;
-                            }
-                            if (isAdminAuthenticated()) {
-                              setFiscalInvoiceSaleId(s.id);
-                              return;
-                            }
-                            void handleOpenDetail(s);
-                          }}
-                          title={s.document_type === 'FACTURE' || s.invoice_number
-                            ? 'Facture A4 professionnelle'
-                            : 'Facturer le ticket (facture différée)'}
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-sky-400 hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                        </button>
-                        {onPrintDeliveryNote && (
+                        {saleActionItems(s).map(item => (
                           <button
+                            key={item.key}
                             type="button"
-                            onClick={() => onPrintDeliveryNote(s.id)}
-                            title={s.delivery_note_number ? `BL ${s.delivery_note_number}` : 'Créer un BL'}
-                            aria-label={s.delivery_note_number ? `BL ${s.delivery_note_number}` : 'Créer un BL'}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-success hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
+                            onClick={item.onClick}
+                            disabled={item.disabled}
+                            title={item.title || item.label}
+                            aria-label={item.ariaLabel || item.label}
+                            className={`min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 rounded-lg transition-colors cursor-pointer ${item.disabled ? 'text-on-surface-variant/30 cursor-not-allowed' : `text-on-surface-variant hover:bg-surface-container-high ${item.className}`}`}
                           >
-                            <Truck className="w-3.5 h-3.5" />
+                            {item.icon}
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setRefundModalSaleId(s.id)}
-                          disabled={isFullRefund}
-                          title={isFullRefund ? 'Vente déjà totalement remboursée' : 'Remboursement'}
-                          className={`min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 rounded-lg transition-colors ${
-                            isFullRefund
-                              ? 'text-on-surface-variant/30 cursor-not-allowed'
-                              : 'text-on-surface-variant hover:text-error hover:bg-surface-container-high cursor-pointer'
-                          }`}
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenDetail(s)}
-                          title="Détails de la vente"
-                          className="min-h-[44px] min-w-[44px] flex items-center justify-center p-1.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high rounded-lg transition-colors cursor-pointer"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                        </button>
+                        ))}
                       </div>
                     </td>
                   </tr>
@@ -401,6 +408,59 @@ export const SalesHistoryTab: React.FC<SalesHistoryTabProps> = ({
               })}
             </tbody>
           </table>
+        </div>
+
+        {/* T18: phone cards (table takes over from md up) */}
+        <div className="md:hidden flex-1 overflow-y-auto p-2 space-y-2">
+          {sales.map(s => (
+            <article
+              key={s.id}
+              data-testid="sale-card"
+              className="rounded-xl border border-surface-container-highest/60 bg-surface-container-high/60 p-3 space-y-1.5 cursor-pointer"
+              onClick={() => handleOpenDetail(s)}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-mono font-bold text-on-surface truncate">{s.receipt_number}</div>
+                  <div className="text-pos-badge text-on-surface-variant">{formatDateTime(s.date)}</div>
+                </div>
+                <div className="relative flex items-center gap-1.5 shrink-0" data-sale-menu onClick={event => event.stopPropagation()}>
+                  <SettlementBadge sale={s} />
+                  <button
+                    type="button"
+                    aria-label={`Actions ${s.receipt_number}`}
+                    aria-haspopup="menu"
+                    aria-expanded={openMenuSaleId === s.id}
+                    onClick={() => setOpenMenuSaleId(openMenuSaleId === s.id ? null : s.id)}
+                    className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-on-surface-variant hover:bg-surface-container-highest"
+                  >
+                    <EllipsisVertical className="w-4 h-4" />
+                  </button>
+                  {openMenuSaleId === s.id && (
+                    <div role="menu" aria-label={`Actions ${s.receipt_number}`} className="absolute right-0 top-full z-30 mt-1 min-w-[210px] rounded-xl border border-surface-container-highest/60 bg-surface-container p-1.5 shadow-xl">
+                      {saleActionItems(s).map(item => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          role="menuitem"
+                          disabled={item.disabled}
+                          onClick={() => { setOpenMenuSaleId(null); item.onClick(); }}
+                          className="w-full min-h-[44px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-2 text-left text-on-surface hover:bg-surface-container-highest disabled:opacity-40"
+                        >
+                          {item.icon} {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-medium text-on-surface truncate">{s.customer_name || 'Passager'}</span>
+                <span className="font-mono font-bold tabular-nums">{formatMoney(s.total_ttc)}</span>
+              </div>
+              <div className="text-pos-badge text-on-surface-variant">{s.counter_name || s.session_number || '—'}</div>
+            </article>
+          ))}
         </div>
 
         {sales.length === 0 && !loading && (

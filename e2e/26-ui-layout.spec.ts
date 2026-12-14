@@ -48,3 +48,52 @@ test.describe('backoffice layout at 1600×780 and 384×725', () => {
     await page.screenshot({ path: 'test-results/ui-t17-catalog-desktop-light.png' });
   });
 });
+
+test.describe('sales and closures on phone (T18)', () => {
+  test('sales list becomes cards with an actions menu at 384px', async ({ page, request }) => {
+    const { login, auth, ensureOpenSession } = await import('./helpers.js');
+    const admin = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
+    const session = await ensureOpenSession(request, admin);
+    const products = await (await request.get('/api/catalog-v2/products?active=1&limit=5', { headers: auth(admin) })).json();
+    const sku = products.flatMap((p: any) => p.skus || []).find((row: any) => Number(row.is_sellable) === 1 && Number(row.retail_price) > 0);
+    test.skip(!sku, 'no sellable SKU in seed');
+    const saleRes = await request.post('/api/sales', {
+      headers: auth(admin),
+      data: {
+        session_id: session.id,
+        items: [{ sku_id: sku.id, quantity: 1, unit_price: Number(sku.retail_price) }],
+        cash_paid: Number(sku.retail_price),
+        cash_tendered: Number(sku.retail_price)
+      }
+    });
+    expect(saleRes.ok()).toBeTruthy();
+    const sale = await saleRes.json();
+
+    await page.setViewportSize({ width: 384, height: 725 });
+    await page.goto('/backoffice/sales');
+    await expect(page.getByRole('heading', { name: /Historique des Ventes/ })).toBeVisible({ timeout: 20000 });
+
+    const card = page.getByTestId('sale-card').filter({ hasText: sale.receipt_number }).first();
+    await expect(card).toBeVisible({ timeout: 15000 });
+    const cardBox = await card.boundingBox();
+    expect(cardBox).toBeTruthy();
+    expect(cardBox!.x + cardBox!.width).toBeLessThanOrEqual(384);
+    await page.screenshot({ path: 'test-results/ui-t18-sales-mobile-dark.png' });
+
+    await card.getByRole('button', { name: new RegExp(`Actions.*${sale.receipt_number}`) }).click();
+    await expect(page.getByRole('menuitem', { name: 'Détails de la vente' })).toBeVisible();
+    await page.screenshot({ path: 'test-results/ui-t18-sales-mobile-menu.png' });
+  });
+
+  test('sessions list becomes cards at 384px', async ({ page }) => {
+    await page.setViewportSize({ width: 384, height: 725 });
+    await page.goto('/backoffice/sessions');
+    await expect(page.getByRole('heading', { name: /Clôtures de Caisse/ })).toBeVisible({ timeout: 20000 });
+    const card = page.getByTestId('session-card').first();
+    await expect(card).toBeVisible({ timeout: 15000 });
+    const cardBox = await card.boundingBox();
+    expect(cardBox).toBeTruthy();
+    expect(cardBox!.x + cardBox!.width).toBeLessThanOrEqual(384);
+    await page.screenshot({ path: 'test-results/ui-t18-sessions-mobile-dark.png' });
+  });
+});
