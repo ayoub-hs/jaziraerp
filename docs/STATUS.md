@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-14 |
 | Branch | `fix/audit-2026-12` (from `inventory-v2` at `94a1964`) |
-| Code HEAD | Phase 1 complete gate at `b62b430`; docs follow |
+| Code HEAD | Phase 2 complete gate at `757628d`; docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 ## Audit fix programme (2026-12-14)
@@ -45,6 +45,13 @@ register stays locked. Pre-reset backup:
 ## Local commits not pushed
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
+
+## Verification (full Phase 2 gate at `757628d`; 2026-12-14)
+
+Unit **2,032/2,032 (337 files)**, invariants 20×300, E2E 83/83 (full run
+82 passed + spec 07 rerun 4/4 after its T10 fixture fix), build pass,
+preflight 13 controls · 0 failures + restore-drill pass on the temp copy.
+`npm audit` findings unchanged (pre-existing, see below).
 
 ## Verification (full Phase 1 gate at `b62b430`; 2026-12-14)
 
