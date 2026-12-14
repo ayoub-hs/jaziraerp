@@ -53,6 +53,9 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('tax_profile_components', 'effective_from', 'TEXT');
   ensureColumn('skus', 'allow_decimal_qty', 'INTEGER');
   ensureColumn('sku_uoms', 'allow_decimal_qty', 'INTEGER');
+  ensureColumn('production_orders', 'input_cost', 'REAL');
+  ensureColumn('production_orders', 'input_cost_source', 'TEXT');
+  ensureColumn('production_orders', 'input_cost_details', 'TEXT');
   ensureColumn('tax_profile_components', 'effective_to', 'TEXT');
   ensureColumn('inventory_adjustments', 'reversal_of_id', 'TEXT REFERENCES inventory_adjustments(id)');
   ensureColumn('inventory_adjustments', 'reversed_at', 'TEXT');

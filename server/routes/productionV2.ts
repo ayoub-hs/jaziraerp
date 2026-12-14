@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { getDb } from '../db/index.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
-import { createBom, getBom, produce, ProductionV2Error } from '../services/productionV2Service.js';
+import { createBom, getBom, produce, resolveMaterialCost, ProductionV2Error } from '../services/productionV2Service.js';
 import { FiscalPeriodError } from '../services/fiscalPeriodService.js';
 
 export const productionV2Router = Router();
@@ -84,11 +84,8 @@ productionV2Router.post('/cost-preview', (req: Request, res: Response) => {
     let total = 0;
     const lines = bom.lines.map((line: any) => {
       const qty = Number(line.qty_base) * batches * (1 + Number(line.loss_pct || 0) / 100);
-      const level: any = db.prepare(
-        'SELECT COALESCE(SUM(qty), 0) AS qty, COALESCE(SUM(value), 0) AS value FROM stock_levels WHERE sku_id = ?'
-      ).get(line.component_sku_id);
-      const available = Number(level?.qty) || 0;
-      const unitCost = available > 0 ? (Number(level?.value) || 0) / available : 0;
+      const resolution = resolveMaterialCost(db, line.component_sku_id, new Date().toISOString());
+      const unitCost = resolution.unitCost;
       const lineCost = Math.round(qty * unitCost * 1000) / 1000;
       total = Math.round((total + lineCost) * 1000) / 1000;
       return {
@@ -96,6 +93,8 @@ productionV2Router.post('/cost-preview', (req: Request, res: Response) => {
         code: line.code,
         qty: Math.round(qty * 1000) / 1000,
         unit_cost: Math.round(unitCost * 1000) / 1000,
+        source: resolution.source,
+        source_date: resolution.sourceDate,
         line_cost: lineCost
       };
     });
