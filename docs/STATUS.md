@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-14 |
 | Branch | `fix/audit-2026-12` (from `inventory-v2` at `94a1964`) |
-| Code HEAD | Phase 2 complete gate at `757628d`; docs follow |
+| Code HEAD | Phase 3 complete gate at `000e3cd`; docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 ## Audit fix programme (2026-12-14)
@@ -25,9 +25,19 @@ T33 `0373bae` REQUIRE_AUTH removed · T34 `d80630d` fresh-install restore
 recovery code · T29 `5baf236` production origin split + reversal · T30
 `da20cd4` production lots/FEFO/output lots · T31 `34fcdf4` production
 location · T35 `79747e5` symmetric rounding · T36 `aa902ca` close/stock-move
-integrity. Remaining: Phase 2 (T9–T16, with the corrected T10 — no
-stamp-duty threshold), Phase 3 (T17–T22/T37/T38), Phase 4 (T23–T27).
-Phase 5/6 not started (owner approval required).
+integrity. Phase 2 is complete (T9 `10139f3` · T10 `855c067` stamp duty
+with NO threshold per owner correction · T11 `1f3bfa9` · T12 `b427381` ·
+T13 `95d802d` · T14 `51b0e6c` · T15 `238398f` · T16 `124667b`). Phase 3 is
+complete: T17 `c0204d1` catalogue Plus menu · T18 `d31d435` phone cards for
+sales/closures · T19 `497b27c` catalogue cards + drawer menu · T20
+`57dfe98` French everywhere (server messages, Client passager, payment
+labels, Comptoir/Caisse mobile counter names) · T21 `003670d` backoffice
+offline screen/banner · T22 `a5c3e50` formatMoney thousands separator +
+POS bottom-bar icons · T37 `5a4aa14` rejected offline sale correction
+(manager-grant scope, linked resubmission, rejection audits) · T38
+`1cbc383` anonymous sync pull omits stock quantities (D11 default).
+Remaining: Phase 4 (T23–T27). Phase 5/6 not started (owner approval
+required).
 
 > This is the only file to update for current status. Dated reports and gate
 > records are history; they are indexed in [`docs/README.md`](README.md).
@@ -45,6 +55,14 @@ register stays locked. Pre-reset backup:
 ## Local commits not pushed
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
+
+## Verification (full Phase 3 gate at `000e3cd`; 2026-12-14)
+
+Unit **2,048/2,048 (340 files)**, invariants 20×300, E2E **91/91** (83
+baseline + 8 new layout/offline/correction specs), build pass,
+preflight 13 controls · 0 failures + restore-drill pass on the temp copy
+(live DB SHA-256 unchanged). `npm audit` findings unchanged
+(pre-existing, see below; no package/lockfile change in Phase 3).
 
 ## Verification (full Phase 2 gate at `757628d`; 2026-12-14)
 
