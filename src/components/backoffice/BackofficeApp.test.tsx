@@ -66,3 +66,40 @@ describe('BackofficeApp lazy catalogue', () => {
     expect(calls.some(url => url.includes('limit=10000'))).toBe(false);
   });
 });
+
+describe('BackofficeApp offline state (T21)', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    setAdminSession();
+    Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
+  });
+
+  it('shows the server-required message with a POS link when the initial load cannot reach the server', async () => {
+    window.history.pushState({}, '', '/backoffice/sales');
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }) as any);
+    render(<BackofficeApp />);
+
+    expect(await screen.findByText('Le back-office nécessite le serveur. La caisse continue hors-ligne.')).toBeTruthy();
+    const posLink = screen.getByRole('link', { name: /caisse/i });
+    expect(posLink.getAttribute('href')).toBe('/');
+    expect(screen.getByRole('button', { name: 'Réessayer' })).toBeTruthy();
+  });
+
+  it('shows the offline banner after a successful load and hides it when back online', async () => {
+    window.history.pushState({}, '', '/backoffice/sales');
+    installFetch();
+    render(<BackofficeApp />);
+    await waitFor(() => expect(screen.queryByText('Chargement du back-office…')).toBeNull());
+    expect(screen.queryByText('Le back-office nécessite le serveur. La caisse continue hors-ligne.')).toBeNull();
+
+    Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true });
+    window.dispatchEvent(new Event('offline'));
+    expect(await screen.findByText('Le back-office nécessite le serveur. La caisse continue hors-ligne.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /caisse/i }).getAttribute('href')).toBe('/');
+
+    Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() => expect(screen.queryByText('Le back-office nécessite le serveur. La caisse continue hors-ligne.')).toBeNull());
+  });
+});

@@ -145,3 +145,36 @@ test.describe('catalogue and menu on phone (T19)', () => {
     await expectNoHorizontalOverflow(page);
   });
 });
+
+test.describe('backoffice offline (T21)', () => {
+  test('shows the server-required screen with a POS link when the API is unreachable', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 780 });
+    await page.route('**/api/**', route => route.abort());
+    await page.goto('/backoffice/catalog');
+
+    await expect(page.getByText('Le back-office nécessite le serveur. La caisse continue hors-ligne.')).toBeVisible({ timeout: 20000 });
+    const posLink = page.getByRole('link', { name: /Aller à la caisse/ });
+    await expect(posLink).toBeVisible();
+    expect(await posLink.getAttribute('href')).toBe('/');
+    await page.screenshot({ path: 'test-results/ui-t21-backoffice-offline-dark.png' });
+
+    await page.unroute('**/api/**');
+    await page.getByRole('button', { name: 'Réessayer' }).click();
+    await expect(page.getByRole('heading', { name: 'Inventaire & Catalogue' })).toBeVisible({ timeout: 20000 });
+  });
+
+  test('shows the offline banner after load and hides it when back online', async ({ page }) => {
+    await page.setViewportSize({ width: 384, height: 725 });
+    await page.goto('/backoffice/catalog');
+    await expect(page.getByRole('heading', { name: 'Inventaire & Catalogue' })).toBeVisible({ timeout: 20000 });
+
+    await page.context().setOffline(true);
+    const banner = page.getByText('Le back-office nécessite le serveur. La caisse continue hors-ligne.');
+    await expect(banner).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole('link', { name: /Aller à la caisse/ })).toBeVisible();
+    await page.screenshot({ path: 'test-results/ui-t21-backoffice-banner-mobile-dark.png' });
+
+    await page.context().setOffline(false);
+    await expect(banner).toBeHidden({ timeout: 10000 });
+  });
+});
