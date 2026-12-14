@@ -1342,7 +1342,7 @@ export function createSale(
   const ticketTimbreRow: any = db
     .prepare("SELECT value FROM settings WHERE key = 'large_surface_ticket_timbre'")
     .get();
-  const timbreMode = String(timbreRow?.value || 'NONE').toUpperCase() as SaleTimbreMode;
+  const timbreMode = String(timbreRow?.value || 'STANDARD').toUpperCase() as SaleTimbreMode;
   const isExport = input.is_export === true || input.is_export === 1 || input.is_export === '1';
   const exportReference = isExport ? (String(input.export_reference || '').trim() || null) : null;
   if (isExport && taxSummary.tax_breakdown.some(component => component.kind === 'VAT' && Number(component.rate) > 0)) {

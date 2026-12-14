@@ -196,7 +196,7 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     gift_receipt_validity_days: '30',
     document_retention_years: '',
     document_retention_note: '',
-    sale_timbre_mode: 'NONE',
+    sale_timbre_mode: 'STANDARD',
     large_surface_ticket_timbre: '0',
     vat_retention_rate: '25',
     comptoir_stock_priority: 'LIBRE',

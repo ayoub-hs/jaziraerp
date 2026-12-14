@@ -220,7 +220,7 @@ export function previewSale(db: any, input: SalePreviewInput): SalePreviewResult
   }
   const tax = computeSaleTax(db, taxLines, globalDiscount, date.slice(0, 10));
   const timbreMode = String(
-    (db.prepare("SELECT value FROM settings WHERE key = 'sale_timbre_mode'").get() as any)?.value || 'NONE'
+    (db.prepare("SELECT value FROM settings WHERE key = 'sale_timbre_mode'").get() as any)?.value || 'STANDARD'
   ).toUpperCase() as SaleTimbreMode;
   const largeSurface = String(
     (db.prepare("SELECT value FROM settings WHERE key = 'large_surface_ticket_timbre'").get() as any)?.value || '0'

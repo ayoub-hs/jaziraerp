@@ -63,7 +63,8 @@ describe('CompanySettingsPanel', () => {
       shop_rib: '',
       shop_phone: '+216 75 000 000',
       tax_id: '1234567/A/M/000',
-      sale_timbre_mode: 'NONE',
+      // T10: legacy NONE rows normalize to the flat STANDARD duty in the form.
+      sale_timbre_mode: 'STANDARD',
       large_surface_ticket_timbre: '0',
       vat_retention_rate: '25',
       fiscal_origin_mode: 'LEGACY',

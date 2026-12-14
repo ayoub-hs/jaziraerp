@@ -112,7 +112,7 @@ function parseSettings(raw: any): PosSettings {
     }
   })();
   const fee = Number(raw?.default_delivery_fee);
-  const timbre = String(raw?.sale_timbre_mode || 'NONE').toUpperCase();
+  const timbre = String(raw?.sale_timbre_mode || 'STANDARD').toUpperCase();
   const parsedTiers = parseServiceTiers(raw?.service_pricing_tiers);
   const serviceFallbackPrices = Object.fromEntries(
     SERVICE_KINDS.map(kind => [kind, serviceFallbackPrice(raw || {}, kind)])
@@ -122,7 +122,7 @@ function parseSettings(raw: any): PosSettings {
     deliveryEnabled: String(raw?.pos_delivery_enabled ?? '0') === '1',
     deliveryFee: Number.isFinite(fee) && fee >= 0 ? fee : 5,
     priceApprovalEnabled: String(raw?.pos_price_approval_enabled ?? '0') === '1',
-    saleTimbreMode: timbre === 'STANDARD' || timbre === 'LARGE_SURFACE' ? timbre : 'NONE',
+    saleTimbreMode: timbre === 'LARGE_SURFACE' ? 'LARGE_SURFACE' : 'STANDARD',
     largeSurfaceTicketTimbre: String(raw?.large_surface_ticket_timbre ?? '0') === '1',
     vatRetentionRate: Number.isFinite(Number(raw?.vat_retention_rate)) ? Number(raw.vat_retention_rate) : 25,
     fiscalOriginMode: String(raw?.fiscal_origin_mode || 'LEGACY').toUpperCase() === 'ENABLED' ? 'ENABLED' : 'LEGACY',

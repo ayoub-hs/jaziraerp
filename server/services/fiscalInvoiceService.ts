@@ -200,7 +200,7 @@ export function createFiscalInvoice(
     : input.timbre === true
       ? true
       : timbreSetting !== '0';
-  const configuredMode = String(setting(db, 'sale_timbre_mode') || 'NONE').toUpperCase() as SaleTimbreMode;
+  const configuredMode = String(setting(db, 'sale_timbre_mode') || 'STANDARD').toUpperCase() as SaleTimbreMode;
   const timbreMode: SaleTimbreMode = configuredMode === 'NONE' ? 'STANDARD' : configuredMode;
   const timbreAmount = timbreEnabled
     ? computeSaleTimbre(goodsTtc, timbreMode, {

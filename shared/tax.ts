@@ -105,9 +105,14 @@ export const LARGE_SURFACE_TICKET_TIMBRE = 0.1;
  * Tunisian timbre fiscal. It is a document-level duty added after TTC and
  * never enters the VAT or withholding base.
  *
- * - FACTURE, STANDARD: 1.000 DT per invoice (Code timbre art. 117-I-6°).
- * - FACTURE, LARGE_SURFACE: LF 2026 art. 20-6: 1.500 DT for a 50–100 DT
- *   invoice, 2.000 DT above 100 DT; 1.000 DT remains under 50 DT.
+ * Owner-corrected default rule (T10, 2026-12-14): EVERY invoice carries
+ * 1.000 DT — there is NO amount threshold and no customer exemption
+ * (Client passager included). Modes NONE and STANDARD (and any legacy
+ * stored NONE row) therefore both resolve to the flat 1.000 DT duty.
+ *
+ * - FACTURE, LARGE_SURFACE: the separate large-surface regime (LF 2026
+ *   art. 20-6): 1.500 DT for a 50–100 DT invoice, 2.000 DT above 100 DT;
+ *   1.000 DT remains under 50 DT.
  * - TICKET: no 1.000 DT duty; a large-surface ticket is 0.100 DT
  *   (Code timbre art. 117-I-10°).
  * - Export: exempt (Code timbre art. 118-29).
@@ -126,14 +131,14 @@ export function computeSaleTimbre(
   if (documentType === 'TICKET') {
     return options.largeSurfaceTicket ? LARGE_SURFACE_TICKET_TIMBRE : 0;
   }
-  const normalized = String(mode || 'NONE').toUpperCase();
-  if (normalized === 'NONE') return 0;
+  const normalized = String(mode || 'STANDARD').toUpperCase();
   const total = round3(Number(totalTtc) || 0);
   if (normalized === 'LARGE_SURFACE') {
     if (total > 100) return 2;
     if (total >= 50) return 1.5;
     return 1;
   }
+  // Default and STANDARD (and legacy NONE rows): flat 1.000 DT, no threshold.
   return 1;
 }
 
