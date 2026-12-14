@@ -64,12 +64,22 @@ export class TaxCalculationError extends Error {
   }
 }
 
-export function toMillimes(amount: number): number {
-  // Relative epsilon: Number.EPSILON alone is below one ulp at money
-  // magnitudes and can round a true half millime down.
-  const scaled = Number(amount) * 1000;
+/**
+ * Round to the nearest integer, halves away from zero (T35) — symmetric for
+ * negative amounts (refunds, negative stock values), unlike Math.round
+ * which rounds halves towards +Infinity. The relative-epsilon nudge keeps
+ * a true computed half (e.g. 1801.944 / 464 = 3.8835, stored one ulp low)
+ * rounding away instead of down.
+ */
+export function roundHalfAwayFromZero(value: number): number {
+  const scaled = Number(value);
   const nudge = Number.EPSILON * Math.max(1, Math.abs(scaled));
-  return Math.round(scaled + nudge);
+  const rounded = Math.sign(scaled) * Math.round(Math.abs(scaled) + nudge);
+  return rounded === 0 ? 0 : rounded;
+}
+
+export function toMillimes(amount: number): number {
+  return roundHalfAwayFromZero(Number(amount) * 1000);
 }
 
 export function round3(amount: number): number {

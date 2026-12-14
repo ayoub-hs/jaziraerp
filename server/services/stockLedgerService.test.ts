@@ -150,3 +150,17 @@ describe('absolute stock change feed', () => {
     expect(feed.changes[1]).toMatchObject({ sku_id: sku.id, qty: 7 });
   });
 });
+
+describe('negative stock move rounding (T35)', () => {
+  beforeEach(() => resetTestDb());
+
+  it('rounds a negative move total half away from zero', async () => {
+    const sku = await createSimpleSku();
+    // Opening pool at exactly 1.001 so the outbound pool average is a tie source.
+    recordStockMove(getDb(), { skuId: sku.id, qtyBase: 10, unitCost: 1.001, moveType: 'OPENING' });
+    // -2.5 × 1.001 = -2.5025 → -2.503 (away from zero), not -2.502.
+    const move = recordStockMove(getDb(), { skuId: sku.id, qtyBase: -2.5, unitCost: 1.001, moveType: 'SALE' });
+    const row: any = getDb().prepare('SELECT total_cost FROM stock_moves WHERE id = ?').get(move.id);
+    expect(row.total_cost).toBe(-2.503);
+  });
+});

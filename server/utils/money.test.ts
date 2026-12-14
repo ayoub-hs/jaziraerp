@@ -11,6 +11,7 @@ import {
   calculateTaxBreakdown,
   calculateResellerPrice
 } from './money.js';
+import { round3 as sharedRound3, toMillimes as sharedToMillimes } from '../../shared/tax.js';
 
 describe('TND Money Utilities & 3-Decimal Precision', () => {
   it('converts to and from millimes accurately', () => {
@@ -29,6 +30,32 @@ describe('TND Money Utilities & 3-Decimal Precision', () => {
     // 1801.944 / 464 = 3.8835 exactly (see docs/testing/DEFECTS.md D-05).
     expect(toMillimes(1801.944 / 464)).toBe(3884);
     expect(round3(1801.944 / 464)).toBe(3.884);
+  });
+
+  it('rounds half away from zero, symmetrically for negatives (T35)', () => {
+    expect(round3(1.2345)).toBe(1.235);
+    expect(round3(-1.2345)).toBe(-1.235);
+    expect(toMillimes(-1.2345)).toBe(-1235);
+    expect(toMillimes(1.2345)).toBe(1235);
+    // Computed half millime in the negative direction (mirror of D-05).
+    expect(round3(-1801.944 / 464)).toBe(-3.884);
+    expect(round3(1801.944 / 464)).toBe(3.884);
+    // Just below / above the tie, both signs.
+    expect(round3(-1.2344)).toBe(-1.234);
+    expect(round3(-1.2346)).toBe(-1.235);
+    expect(round3(-0.0005)).toBe(-0.001);
+    expect(round3(0.0005)).toBe(0.001);
+    // The shared POS/server implementation agrees exactly.
+    expect(sharedRound3(-1.2345)).toBe(-1.235);
+    expect(sharedToMillimes(-1.2345)).toBe(-1235);
+    expect(sharedRound3(-1801.944 / 464)).toBe(-3.884);
+  });
+
+  it('multiplies half-millime results away from zero for negatives too', () => {
+    expect(multiplyMoney(0.005, 0.5)).toBe(0.003);
+    expect(multiplyMoney(-0.005, 0.5)).toBe(-0.003);
+    expect(divideMoney(-0.005, 2)).toBe(-0.003);
+    expect(divideMoney(0.005, 2)).toBe(0.003);
   });
 
   it('adds and subtracts money amounts cleanly', () => {
