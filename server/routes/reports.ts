@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { tunisDayRangeUTC, normalizeFilterDay, businessDateISO } from '../utils/businessDate.js';
-import { requireAdmin } from '../middleware/adminGuard.js';
+import { requireAdmin, requireManager } from '../middleware/adminGuard.js';
 
 export const reportsRouter = Router();
 
@@ -32,6 +32,71 @@ reportsRouter.get('/late-offline', requireAdmin, (_req: Request, res: Response) 
     res.json({ sales, register_closes: registerCloses, count: sales.length + registerCloses.length });
   } catch (err: any) {
     res.status(500).json({ error: err.message || 'Erreur lors du rapport des synchronisations tardives.' });
+  }
+});
+
+// ==========================================
+// Dashboard day summary (T9)
+// ==========================================
+
+// One server-side aggregate for the back-office dashboard: same netting
+// logic as sales-by-customer (sales in the business day, all of their
+// refunds joined by sale), with no row cap. Manager/admin only, like the
+// other reports — a cashier must never derive open-session cash totals.
+reportsRouter.get('/dashboard-summary', requireManager, (req: Request, res: Response) => {
+  try {
+    const db = getDb();
+    const day = normalizeFilterDay(String(req.query.date || businessDateISO()));
+    if (!day) {
+      return res.status(400).json({ error: 'Date invalide. Format attendu : AAAA-MM-JJ.' });
+    }
+    const range = tunisDayRangeUTC(day);
+    const row: any = db.prepare(`
+      SELECT
+        COUNT(s.id) AS sale_count,
+        ROUND(COALESCE(SUM(s.total_ttc), 0), 3) AS gross_ttc,
+        ROUND(COALESCE(SUM(r.total_refunded), 0), 3) AS refunded_ttc,
+        ROUND(COALESCE(SUM(s.cash_paid - s.cash_rounding_amount), 0), 3) AS gross_cash,
+        ROUND(COALESCE(SUM(r.cash_refunded), 0), 3) AS cash_refunded,
+        ROUND(COALESCE(SUM(s.card_paid), 0), 3) AS card_paid,
+        ROUND(COALESCE(SUM(s.wallet_paid), 0), 3) AS gross_wallet,
+        ROUND(COALESCE(SUM(r.wallet_refunded), 0), 3) AS wallet_refunded,
+        ROUND(COALESCE(SUM(s.credit_amount), 0), 3) AS gross_credit,
+        ROUND(COALESCE(SUM(r.credit_reduced), 0), 3) AS credit_reduced,
+        ROUND(COALESCE(SUM(s.check_paid), 0), 3) AS check_paid,
+        ROUND(COALESCE(SUM(s.traite_paid), 0), 3) AS traite_paid,
+        ROUND(COALESCE(SUM(s.transfer_paid), 0), 3) AS transfer_paid
+      FROM sales s
+      LEFT JOIN (
+        SELECT sale_id,
+          SUM(total_refunded) AS total_refunded,
+          SUM(cash_refunded) AS cash_refunded,
+          SUM(wallet_refunded) AS wallet_refunded,
+          SUM(credit_reduced) AS credit_reduced
+        FROM refunds
+        GROUP BY sale_id
+      ) r ON s.id = r.sale_id
+      WHERE s.status IN ('COMPLETED', 'PARTIALLY_REFUNDED', 'FULLY_REFUNDED')
+        AND s.date >= ? AND s.date < ?
+    `).get(range.start, range.end);
+
+    res.json({
+      date: day,
+      sales_count: Number(row?.sale_count || 0),
+      total_ttc: round3(Number(row?.gross_ttc || 0) - Number(row?.refunded_ttc || 0)),
+      total_gross_ttc: round3(Number(row?.gross_ttc || 0)),
+      total_refunded: round3(Number(row?.refunded_ttc || 0)),
+      cash_paid: round3(Number(row?.gross_cash || 0) - Number(row?.cash_refunded || 0)),
+      card_paid: round3(Number(row?.card_paid || 0)),
+      wallet_paid: round3(Number(row?.gross_wallet || 0) - Number(row?.wallet_refunded || 0)),
+      credit_amount: round3(Number(row?.gross_credit || 0) - Number(row?.credit_reduced || 0)),
+      check_paid: round3(Number(row?.check_paid || 0)),
+      traite_paid: round3(Number(row?.traite_paid || 0)),
+      transfer_paid: round3(Number(row?.transfer_paid || 0))
+    });
+  } catch (err: any) {
+    console.error('Error generating dashboard summary:', err);
+    res.status(500).json({ error: 'Erreur interne lors du résumé du tableau de bord', details: err?.message || String(err) });
   }
 });
 

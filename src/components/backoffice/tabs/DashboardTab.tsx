@@ -48,24 +48,23 @@ export const DashboardTab: React.FC = () => {
     try {
       const today = todayKey();
       const [salesRes, stockRes, pendingRes, healthRes, warnRes, critRes] = await Promise.all([
-        fetch(`/api/sales?date=${today}&limit=500`).catch(() => null),
+        fetch(`/api/reports/dashboard-summary?date=${today}`).catch(() => null),
         fetch('/api/accounting/stock-valuation').catch(() => null),
         fetch('/api/reports/pending-invoices').catch(() => null),
         fetch('/api/health/ready').catch(() => null),
         fetch('/api/security/exceptions?severity=WARNING&limit=1').catch(() => null),
         fetch('/api/security/exceptions?severity=CRITICAL&limit=1').catch(() => null)
       ]);
-      const sales = salesRes?.ok ? await salesRes.json() : [];
+      const summary = salesRes?.ok ? await salesRes.json().catch(() => null) : null;
       const stock = stockRes?.ok ? await stockRes.json() : null;
       const pending = pendingRes?.ok ? await pendingRes.json() : null;
       const health = healthRes?.ok ? await healthRes.json() : null;
-      const rows = Array.isArray(sales) ? sales : [];
       setData({
-        salesCount: rows.length,
-        salesTotal: rows.reduce((sum: number, row: any) => sum + (Number(row.total_ttc) || 0), 0),
-        cashTotal: rows.reduce((sum: number, row: any) => sum + (Number(row.cash_paid) || 0), 0),
-        cardTotal: rows.reduce((sum: number, row: any) => sum + (Number(row.card_paid) || 0), 0),
-        creditTotal: rows.reduce((sum: number, row: any) => sum + (Number(row.credit_amount) || 0), 0),
+        salesCount: Number(summary?.sales_count || 0),
+        salesTotal: Number(summary?.total_ttc || 0),
+        cashTotal: Number(summary?.cash_paid || 0),
+        cardTotal: Number(summary?.card_paid || 0),
+        creditTotal: Number(summary?.credit_amount || 0),
         stockValue: Number(stock?.totals?.value ?? stock?.total_inventory_valuation ?? 0) || 0,
         pendingCount: Number(pending?.rows?.length || 0) || 0,
         pendingTotal: Number(pending?.totals?.remaining_ttc || 0) || 0,

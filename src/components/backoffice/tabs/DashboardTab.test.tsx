@@ -9,15 +9,16 @@ describe('DashboardTab', () => {
     cleanup();
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/api/sales?')) {
+      if (url.includes('/api/reports/dashboard-summary')) {
         return {
           ok: true,
-          json: async () => [{
+          json: async () => ({
+            sales_count: 1,
             total_ttc: 100,
             cash_paid: 60,
             card_paid: 30,
             credit_amount: 10
-          }]
+          })
         };
       }
       if (url.includes('/api/accounting/stock-valuation')) {
