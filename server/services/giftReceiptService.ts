@@ -104,8 +104,11 @@ export function buildGiftReceiptPayload(db: any, saleId: string, record: any) {
         : sale.status === 'FULLY_REFUNDED'
           ? 'REFUNDED'
           : 'ISSUED';
+  // T12: the default terms are built from the same validity setting that
+  // anchors valid_until, so the printed promise always matches the window.
+  const validity = validityDays(db);
   const terms = String(shop.gift_receipt_terms || '').trim()
-    || 'Échange possible sous 7 jours sur présentation de ce bon, hors articles soldés ou périssables.';
+    || `Échange possible sous ${validity} jour${validity > 1 ? 's' : ''} sur présentation de ce bon, hors articles soldés ou périssables.`;
   return {
     gift_code: record.code,
     issued_at: record.issued_at,

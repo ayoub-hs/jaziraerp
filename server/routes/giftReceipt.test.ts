@@ -95,6 +95,34 @@ describe('gift receipt hardening', () => {
     expect(invalidHigh.status).toBe(400);
   });
 
+  it('T12: default terms are built from gift_receipt_validity_days and agree with valid_until', async () => {
+    const sale7 = await seedSale();
+    const saved7 = await request(app).put('/api/settings/shop').send({ gift_receipt_validity_days: '7' });
+    expect(saved7.status).toBe(200);
+    const issued7 = await request(app).post(`/api/sales/${sale7.id}/gift-receipt`).send({});
+    expect(issued7.status).toBe(201);
+    expect(issued7.body.terms).toContain('7 jours');
+    const expected7 = new Date(`${String(sale7.date).slice(0, 10)}T12:00:00Z`);
+    expected7.setUTCDate(expected7.getUTCDate() + 7);
+    expect(issued7.body.valid_until).toBe(expected7.toISOString().slice(0, 10));
+  });
+
+  it('T12: default terms use the 30-day default and singular for 1 day', async () => {
+    const sale30 = await seedSale();
+    const issued30 = await request(app).post(`/api/sales/${sale30.id}/gift-receipt`).send({});
+    expect(issued30.status).toBe(201);
+    expect(issued30.body.terms).toContain('30 jours');
+
+    resetTestDb();
+    const sale1 = await seedSale();
+    const saved1 = await request(app).put('/api/settings/shop').send({ gift_receipt_validity_days: '1' });
+    expect(saved1.status).toBe(200);
+    const issued1 = await request(app).post(`/api/sales/${sale1.id}/gift-receipt`).send({});
+    expect(issued1.status).toBe(201);
+    expect(issued1.body.terms).toContain('1 jour ');
+    expect(issued1.body.terms).not.toContain('1 jours');
+  });
+
   it('refuses a fully refunded sale and trims a partially refunded one', async () => {
     const sale = await seedSale(2);
     await refund(sale, 1);
