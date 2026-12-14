@@ -5,6 +5,7 @@ import path from 'path';
 import { getDb } from '../db/index.js';
 import { getShopSettingsFromDb } from './settings.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
+import { toPrinterText } from '../../shared/printerText.js';
 import { requireSession } from '../middleware/adminGuard.js';
 
 export const hardwareRouter = Router();
@@ -227,9 +228,9 @@ function formatMoneyDinars(val: any): string {
   return `${num.toFixed(3)} DT`;
 }
 
+// T11: one shared conversion for every thermal path (see shared/printerText).
 function cleanAscii(str: string): string {
-  if (!str) return '';
-  return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return toPrinterText(str);
 }
 
 function parseSaleTaxBreakdown(sale: any): any[] {

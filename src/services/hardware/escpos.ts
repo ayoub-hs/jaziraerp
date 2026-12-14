@@ -1,6 +1,7 @@
 import type { SaleSummary } from '../../types/index.js';
 import { formatMoney, formatDateTime, roundMoney } from '../../utils/formatters.js';
 import { getShopInfo } from '../shopInfo.js';
+import { toPrinterText } from '../../../shared/printerText.js';
 
 export const ESC = 0x1b;
 export const GS = 0x1d;
@@ -75,8 +76,10 @@ export class EscPosBuilder {
   }
 
   public text(str: string): this {
+    // T11: convert BEFORE encoding/measuring so every byte is < 0x80 and
+    // column widths below count printed columns, not UTF-8 bytes.
     const encoder = new TextEncoder();
-    const bytes = encoder.encode(str);
+    const bytes = encoder.encode(toPrinterText(str));
     for (let i = 0; i < bytes.length; i++) {
       this.buffer.push(bytes[i]);
     }
@@ -99,11 +102,13 @@ export class EscPosBuilder {
    */
   public twoColumns(left: string, right: string, maxLen?: number): this {
     const colLen = maxLen ?? this.width;
-    const spaceNeeded = colLen - left.length - right.length;
+    const cleanLeft = toPrinterText(left);
+    const cleanRight = toPrinterText(right);
+    const spaceNeeded = colLen - cleanLeft.length - cleanRight.length;
     if (spaceNeeded > 0) {
-      this.line(left + ' '.repeat(spaceNeeded) + right);
+      this.line(cleanLeft + ' '.repeat(spaceNeeded) + cleanRight);
     } else {
-      this.line(left.slice(0, Math.max(0, colLen - right.length - 1)) + ' ' + right);
+      this.line(cleanLeft.slice(0, Math.max(0, colLen - cleanRight.length - 1)) + ' ' + cleanRight);
     }
     return this;
   }
@@ -202,7 +207,8 @@ export function buildReceiptEscPos(
   // Items
   for (const item of sale.items || []) {
     const rawName = item.description || item.name || (item as any).catalog_product_name || (item as any).quick_add_name || 'Article';
-    const name = rawName.length > width ? rawName.slice(0, width - 1) : rawName;
+    const cleanName = toPrinterText(rawName);
+    const name = cleanName.length > width ? cleanName.slice(0, width - 1) : cleanName;
     builder.line(name);
     const detail = `  ${item.quantity} x ${formatMoney(item.unit_price)}${item.pack_multiplier > 1 ? ` (x${item.pack_multiplier})` : ''}`;
     const discount = Number(item.discount_amount) || 0;
@@ -270,8 +276,9 @@ export function buildReceiptEscPos(
   builder.alignCenter();
   const footer = String(getShopInfo().receipt_legal_mentions || 'Merci de votre visite!');
   for (const rawLine of footer.split(/\r?\n/)) {
-    for (let offset = 0; offset < rawLine.length; offset += builder.getLineWidth()) {
-      builder.line(rawLine.slice(offset, offset + builder.getLineWidth()));
+    const cleanLine = toPrinterText(rawLine);
+    for (let offset = 0; offset < cleanLine.length; offset += builder.getLineWidth()) {
+      builder.line(cleanLine.slice(offset, offset + builder.getLineWidth()));
     }
   }
   builder.feed(3).cut(true);

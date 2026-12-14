@@ -221,6 +221,30 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
     expect(text).toContain('TVA (19%):');
   });
 
+it('T11: emits only ASCII bytes and aligned columns for accented French text', () => {
+    const sale = {
+      receipt_number: 'REC-T11-1',
+      date: new Date().toISOString(),
+      customer_name: 'Élodie Œuvre',
+      items: [{ description: 'Épice œuf — spécialité', quantity: 1, unit_price: 10, line_total: 10 }],
+      subtotal_ht: 8.403,
+      tva_amount: 1.597,
+      total_ttc: 10,
+      cash_paid: 10
+    };
+    const buffer = buildReceiptEscPosBuffer(sale, 'Épicerie du Centre');
+    // All bytes are ASCII except the ESC p drawer-kick pulse byte 0xFA.
+    expect([...buffer].every(byte => byte < 128 || byte === 0xfa)).toBe(true);
+    const text = buffer.toString('latin1');
+    expect(text).toContain('Epicerie du Centre');
+    expect(text).toContain('Epice oeuf - specialite');
+    const rawTotal = text.split('\n').find(line => line.includes('TOTAL TTC:'));
+    expect(rawTotal).toBeTruthy();
+    const totalLine = rawTotal!.slice(rawTotal!.indexOf('TOTAL TTC:'));
+    // Default test-DB printer width is 58mm → 32 columns (settings default).
+    expect(totalLine.length).toBe(32);
+  });
+
   it('builds ESC/POS buffer with line discount and global discount', () => {
     const discountedSale = {
       receipt_number: 'REC-TEST-DISC',
