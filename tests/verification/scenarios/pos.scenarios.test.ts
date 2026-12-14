@@ -648,7 +648,8 @@ describe('POS scenarios', () => {
       session_id: sessionId,
       document_type: 'FACTURE',
       items: [{ sku_id: 'sku-a', quantity: 1, unit_price: 10 }],
-      cash_paid: 10
+      // T10: +1.000 timbre collected with the facture.
+      cash_paid: 11
     });
     expect(db.prepare('SELECT invoice_number FROM sales WHERE id = ?').get(created.body.sale_id).invoice_number).toBeNull();
 

@@ -131,7 +131,8 @@ describe('inventory v2 reports and fiscal controls', () => {
       session_id: 'golden-v2-session',
       document_type: 'FACTURE',
       items: [{ sku_id: sku.id, quantity: 2, unit_price: 10 }],
-      cash_paid: 20
+      // T10: +1.000 timbre on the facture.
+      cash_paid: 21
     });
     expect(sale.status).toBe(201);
     expect(sale.body.receipt_number).toMatch(/^REC-\d{8}-\d{4}$/);
@@ -154,10 +155,10 @@ describe('inventory v2 reports and fiscal controls', () => {
 
     const z = await request(app).post('/api/register/close').send({
       session_id: 'golden-v2-session',
-      counted_cash: 20
+      counted_cash: 21
     });
     expect(z.status).toBe(200);
-    expect(z.body.expected_cash).toBe(20);
+    expect(z.body.expected_cash).toBe(21);
     expect(z.body.tax_summary.tva_amount).toBe(3.193);
   });
 

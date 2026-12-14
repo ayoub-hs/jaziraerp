@@ -38,8 +38,9 @@ async function sellFacture(quantity: number) {
     date: new Date().toISOString(),
     document_type: 'FACTURE',
     items: [{ sku_id: 'sku-facture', quantity, unit_price: 10 }],
-    cash_paid: quantity * 10,
-    cash_tendered: quantity * 10
+    // T10: tender the flat 1.000 timbre on top of the TTC total.
+    cash_paid: quantity * 10 + 1,
+    cash_tendered: quantity * 10 + 1
   });
 }
 
@@ -102,7 +103,7 @@ describe('vente facturée — stock facturé only', () => {
       date: new Date().toISOString(),
       document_type: 'FACTURE',
       items: [{ sku_id: 'sku-bundle-facture', quantity: 1, unit_price: 10 }],
-      cash_paid: 10
+      cash_paid: 11
     });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('BUNDLE_ORIGIN_UNSUPPORTED');
@@ -126,7 +127,7 @@ describe('vente facturée — stock facturé only', () => {
       date: new Date().toISOString(),
       document_type: 'FACTURE',
       items: [{ sku_id: 'sku-produced-facture', quantity: 1, unit_price: 10 }],
-      cash_paid: 10
+      cash_paid: 11
     });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('BUNDLE_ORIGIN_UNSUPPORTED');

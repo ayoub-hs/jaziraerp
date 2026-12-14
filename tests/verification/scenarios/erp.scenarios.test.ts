@@ -424,7 +424,8 @@ describe('ERP scenarios', () => {
       session_id: sessionId,
       document_type: 'FACTURE',
       items: [{ sku_id: 'sku-a', quantity: 1, unit_price: 10 }],
-      cash_paid: 10
+      // T10: +1.000 timbre collected with the facture.
+      cash_paid: 11
     });
     expect(sold.status).toBe(201);
     const bought = await purchase({
@@ -444,11 +445,11 @@ describe('ERP scenarios', () => {
 
     const flow = await request(app).get(`/api/accounting/cash-flow?start_date=${today()}&end_date=${today()}`);
     expect(flow.status).toBe(200);
-    // In: 10 cash sale. Out: 24.800 paid purchase + 5.000 expense.
-    expect(m(flow.body.money_in.sales_cash)).toBe(10000);
+    // In: 11 cash sale (10 TTC + 1 timbre). Out: 24.800 paid purchase + 5.000 expense.
+    expect(m(flow.body.money_in.sales_cash)).toBe(11000);
     expect(m(flow.body.money_out.paid_purchases)).toBe(24800);
     expect(m(flow.body.money_out.general_expenses)).toBe(5000);
-    expect(m(flow.body.net_cash_flow)).toBe(10000 - 24800 - 5000);
+    expect(m(flow.body.net_cash_flow)).toBe(11000 - 24800 - 5000);
 
     const valuation = await request(app).get('/api/accounting/stock-valuation');
     expect(valuation.status).toBe(200);

@@ -116,7 +116,8 @@ describe('VAT return fiscal scope A', () => {
     const facture = await sell({
       document_type: 'FACTURE',
       items: [{ sku_id: 'sku-vat-invoice', quantity: 1, unit_price: 119 }],
-      cash_paid: 119
+      // T10: +1.000 timbre on the facture.
+      cash_paid: 120
     });
     expect(facture.document_type).toBe('FACTURE');
 
