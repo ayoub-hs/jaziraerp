@@ -121,4 +121,37 @@ describe('Fiscal reports', () => {
     );
     expect(withholding.status).toBe(401);
   });
+
+  it('T15: adds an all-origins taxable sales figure beside the unchanged fiscal scope', async () => {
+    await seedSale(); // FACTURE 10.000 TTC (+1 timbre, outside VAT bases)
+    const ticket = await request(app).post('/api/sales').send({
+      session_id: 'ses-report',
+      items: [{ sku_id: 'prod-report', quantity: 1, unit_price: 10 }],
+      cash_paid: 10,
+      cash_tendered: 10
+    });
+    expect(ticket.status).toBe(201);
+    const refundTicket = await request(app)
+      .post(`/api/sales/${ticket.body.id}/refund`)
+      .send({
+        session_id: 'ses-report',
+        items: [{ sale_item_id: ticket.body.items[0].id, quantity: 1 }],
+        cash_refunded: 10,
+        reason: 'Rapport TVA toutes origines'
+      });
+    expect(refundTicket.status).toBe(201);
+
+    const report = await request(app).get(`/api/reports/vat-return?from=${today}&to=${today}`);
+    expect(report.status).toBe(200);
+    // Fiscal scope unchanged: only the facture counts.
+    expect(report.body.net_sales.ht).toBe(8.403);
+    expect(report.body.net_sales.vat).toBe(1.597);
+    // All origins: facture + ticket, net of the ticket refund.
+    expect(report.body.all_sales.ht).toBe(8.403);
+    expect(report.body.all_sales.vat).toBe(1.597);
+    expect(report.body.all_sales.ttc).toBe(10);
+    expect(report.body.all_sales.label).toContain('toutes origines');
+    expect(report.body.all_sales.note).toContain('à valider par le comptable');
+    expect(JSON.stringify(report.body)).not.toMatch(/déclaré|non déclaré/i);
+  });
 });

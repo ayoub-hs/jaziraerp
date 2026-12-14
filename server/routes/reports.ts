@@ -1053,6 +1053,29 @@ reportsRouter.get('/vat-return', requireAdmin, (req: Request, res: Response) => 
       JOIN fiscal_invoices fi ON fi.id = fii.invoice_id
       WHERE fi.date >= ? AND fi.date < ? AND fi.status = 'ISSUED'
     `).all(start, end) as any[];
+    // T15/D1: all-sales taxable totals (every document type, stock libre
+    // included), net of refunds of those sales — an extra labelled figure
+    // beside the fiscal scope above, which is unchanged.
+    const allSalesRows = db.prepare(`
+      SELECT s.subtotal_ht, s.fodec_amount, s.tva_amount, s.total_ttc,
+        COALESCE(r.refunded_ht, 0) AS refunded_ht,
+        COALESCE(r.refunded_fodec, 0) AS refunded_fodec,
+        COALESCE(r.refunded_tva, 0) AS refunded_tva,
+        COALESCE(r.total_refunded, 0) AS refunded_ttc
+      FROM sales s
+      LEFT JOIN (
+        SELECT sale_id, SUM(refunded_ht) AS refunded_ht, SUM(refunded_fodec) AS refunded_fodec,
+          SUM(refunded_tva) AS refunded_tva, SUM(total_refunded) AS total_refunded
+        FROM refunds GROUP BY sale_id
+      ) r ON r.sale_id = s.id
+      WHERE s.date >= ? AND s.date < ?
+        AND COALESCE(s.invoice_status, 'NONE') != 'CANCELLED'
+    `).all(start, end) as any[];
+    const allHt = round3(allSalesRows.reduce((sum, row) => sum + (Number(row.subtotal_ht) || 0) - (Number(row.refunded_ht) || 0), 0));
+    const allFodec = round3(allSalesRows.reduce((sum, row) => sum + (Number(row.fodec_amount) || 0) - (Number(row.refunded_fodec) || 0), 0));
+    const allVat = round3(allSalesRows.reduce((sum, row) => sum + (Number(row.tva_amount) || 0) - (Number(row.refunded_tva) || 0), 0));
+    const allTtc = round3(allSalesRows.reduce((sum, row) => sum + (Number(row.total_ttc) || 0) - (Number(row.refunded_ttc) || 0), 0));
+
     const fiscalRefundItems = db.prepare(`
       SELECT ri.invoiced_qty, si.quantity, si.net_total, si.tva_amount, si.fodec_amount,
         si.tax_breakdown_json
@@ -1189,6 +1212,14 @@ reportsRouter.get('/vat-return', requireAdmin, (req: Request, res: Response) => 
           recoverable_vat: returnedRecoverableVat,
           non_recoverable_tax: returnedNonRecoverableTax
         }
+      },
+      all_sales: {
+        label: 'Ventes taxables totales (toutes origines)',
+        note: 'à valider par le comptable',
+        ht: allHt,
+        fodec: allFodec,
+        vat: allVat,
+        ttc: allTtc
       },
       vat_due: round3(outputVat - inputVat),
       rates: rateRows,
