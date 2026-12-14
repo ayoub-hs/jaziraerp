@@ -42,8 +42,8 @@ reporting, TEJ and online-ordering modules.
 > late-offline policy, the MANAGER back-office surface (the role exists; most
 > tabs are still ADMIN), cash-rounding enablement, pagination/bundle
 > splitting, broad accessibility cleanup, off-machine backup by default,
-> installer/Windows, release-signed Android, the first recorded GitHub CI
-> run, and legal sign-off. The product must not
+> installer/Windows, a production-signed Android release, and legal
+> sign-off. The product must not
 > be presented as compliant or certified.
 >
 > Full evidence, impact and fixes: [`docs/audit-2026-11-23/00_SUMMARY.md`](docs/audit-2026-11-23/00_SUMMARY.md).
@@ -279,8 +279,8 @@ HTTPS. First launch asks for the server URL, saved on-device. Bluetooth printing
 uses the Capgo BLE shim, so the WebBluetooth ESC/POS path works with the tested
 MPT-II.
 
-Prerequisites: Android SDK + NDK, JDK 21, Gradle 8.13 (use the project’s expected
-version; do not use `/usr/bin/gradle` 4.x).
+Prerequisites: Android SDK + NDK and JDK 21. Use the checked-in Gradle
+wrapper (`./gradlew`, Gradle 8.14.3) — do not use an older system Gradle.
 
 ```bash
 npm run build

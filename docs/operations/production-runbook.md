@@ -18,8 +18,8 @@ run before go-live. It does **not** replace the accountant/lawyer sign-off in
 >
 > **Still open:** accountant sign-off for the late-offline policy, cash
 > rounding enablement, pagination/bundle splitting, broad accessibility,
-> off-machine backup by default, installer/Windows, release-signed Android
-> and the first recorded GitHub CI run. Full evidence:
+> off-machine backup by default, installer/Windows and a production-signed
+> Android release. Full evidence:
 > `docs/audit-2026-11-23/00_SUMMARY.md`; progress:
 > `docs/audit-2026-11-23/10_FIX_LOG.md`.
 >
@@ -322,10 +322,12 @@ not have. After deploying new hashed assets, each device must load the app
 online once so the new service worker installs; `https://…/?nosw=1` clears an
 old worker and its caches if a device is stuck.
 
-GitHub Actions CI is configured in `.github/workflows/ci.yml` (pushes to
-`master`, `inventory-v2` and `fix/**`, plus pull requests) but no recorded
-run gates this branch yet. Run the full gate manually on every release
-candidate and record the results.
+GitHub Actions CI (`.github/workflows/ci.yml`) runs on pushes to `master`,
+`inventory-v2` and `fix/**` plus pull requests: type-check, unit/integration
+tests, build, Playwright, and a non-blocking runtime audit while the known
+transitive findings via `@capacitor/cli` remain (see §10). Still run the
+full gate manually on every release candidate and record the results in
+`docs/STATUS.md`.
 
 Then smoke-test: login, open a register, one sale, one refund/avoir, purchase
 list, TEJ tab, fiscal periods. Check the browser console for errors.
@@ -465,7 +467,7 @@ lands and a verification test is added.
 | Blind count | Fixed: open-session cash components, `payments.cash_paid`, `cashiers[].cash_paid` and movements are redacted; interim X is `blind` | Do not expose raw JSON as a trusted audit |
 | Offline | Cashier bearer 7 days plus a 90-day revocable device token; credit limit blocked at queue; inactive cashier syncs; atomic outbox; frozen snapshots; offline A4 invoice blocked; offline close queues counted cash; late sale/close accepted with audit. Official Z after sync | Review `GET /api/reports/late-offline`; do not print a Z before sync |
 | Offline documents | Receipts use the device sequence `REC-<DEVICE>-…`; A4 invoices are blocked offline | Do not issue A4 invoices offline; reprint after sync |
-| Sync | A completed offline sale keeps its frozen tax and identity snapshots; the tender/credit policy enforced at checkout is accepted with an audit entry. ADMIN can void a review item; late sale/close is marked and reported | Retry, or ADMIN-void with a reason; review the late-offline report |
+| Sync | A completed offline sale keeps its frozen tax and identity snapshots; the tender/credit policy enforced at checkout is accepted with an audit entry. Rejected operations land in a review queue with the server reason: ADMIN can void with a reason, or the sale can be corrected (manager grant for cashiers) and resubmitted as a new linked record; the original is kept superseded. Late sale/close is marked and reported | Review the queue after reconnects; review the late-offline report |
 | Legal documents | New sales freeze customer/product/shop identity; legacy sales without snapshots fall back to current data | Treat legacy reprints as reconstructed until reissued |
 | Credits | A cashier can read/print the avoir they created; ADMIN can read any. A cash refund above the cash tendered (card/cheque/wallet sale) requires ADMIN | Refund non-cash sales to wallet/credit, or call an ADMIN for cash |
 | Drawer | POS cash debt payments/wallet top-ups insert a linked register `CASH_IN` and count in the Z; back-office cash and POS non-cash only write the customer ledger | POS cash requires an OPEN session; back-office cash requires ADMIN; never add back-office cash to the drawer manually |
@@ -473,7 +475,7 @@ lands and a verification test is added.
 | Packaging | Explicit `packaging_role` drives the double-count guard; startup backfills English/French category synonyms and the material form can set it | Set the role when the category is custom; a legacy row with no role still falls back to its category |
 | Approvals | Optional POS price/discount approval (`pos_price_approval_enabled`, default off). Cash refunds above the cash tendered require ADMIN | Enable the setting for multi-staff shops; review `SALE_PRICE_OVERRIDE` audit entries |
 | Backups | Off-machine copy is optional; restore is refused while a register session is open (`409 OPEN_SESSIONS`) | Configure USB/NAS, enable Z copy; close every session before restore |
-| CI/release | CI exists but its first GitHub run is pending; server runs via `tsx`; Android is debug-signed; no installer/manual/import | Run the manual gate; do not distribute the debug APK |
+| CI/release | CI runs on `master`/`inventory-v2`/`fix/**` pushes and PRs (runtime audit is non-blocking while known transitive findings via `@capacitor/cli` remain); server runs via `tsx`; Android release signing is environment-configured but no production keystore has been issued; no installer exists (user manual and CSV import do) | Keep branches green and record gates in `docs/STATUS.md`; do not distribute debug APKs |
 | Legal | Legal register unsigned; TEJ/TTN/certification open | Pilot only; no official filing/compliance claim |
 
 The audit also lists the exact code locations and remediation tests. Do not
