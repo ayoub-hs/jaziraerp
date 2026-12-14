@@ -57,6 +57,15 @@ const __dirname = path.dirname(__filename);
 export const app = express();
 const PORT = process.env.PORT || 3000;
 
+// T8: forwarded headers are honoured only when a trusted proxy is explicitly
+// configured (TRUST_PROXY=hops|loopback|comma-separated addrs). PIN lockout
+// identity never comes from IP headers — the shop backstop counter is
+// identity-independent — and req.ip is only recorded on sessions.
+if (process.env.TRUST_PROXY) {
+  const trustProxy = process.env.TRUST_PROXY.trim();
+  app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
+}
+
 const allowedOrigins = process.env.ALLOWED_ORIGINS
   ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean)
   : [];
@@ -131,7 +140,7 @@ if (process.env.NODE_ENV !== 'test') {
 app.use('/api', compressJson, apiHeaders, originGuard(allowedOrigins), lockGuard, optionalSession, requireWriteSession);
 
 // Swagger / OpenAPI documentation
-app.use('/api-docs', swaggerRouter);
+app.use('/api-docs', requireAdmin, swaggerRouter);
 
 // Routes
 app.use('/api/auth', authRouter);

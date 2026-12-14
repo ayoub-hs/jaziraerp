@@ -328,19 +328,24 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
     const resDuringLockout = await request(app).post('/api/auth/unlock').send({ pin: '7788' });
     expect(resDuringLockout.status).toBe(429);
 
-    // 6. Fast-forward lockout in DB settings to test recovery
+    // 6. Fast-forward lockouts in DB settings to test recovery. PIN attempts
+    // without a device id count in the shared __no_device__ bucket (T8); the
+    // legacy master key is fast-forwarded too for the pre-T8 assertion path.
     const db = getDb();
-    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_locked_until', ?)").run(
-      new Date(Date.now() - 1000).toISOString()
-    );
+    const past = new Date(Date.now() - 1000).toISOString();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_locked_until', ?)").run(past);
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_device_locked_until:__no_device__', ?)").run(past);
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_shop_locked_until', ?)").run(past);
 
-    // 7. Now correct PIN unlocks successfully and resets failures
+    // 7. Now correct PIN unlocks successfully and resets the device failures
     const resUnlocked = await request(app).post('/api/auth/unlock').send({ pin: '7788' });
     expect(resUnlocked.status).toBe(200);
     expect(resUnlocked.body.unlocked).toBe(true);
 
-    const failRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auth_failed_attempts'").get();
-    expect(failRow?.value).toBe('0');
+    const failRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auth_device_attempts:__no_device__'").get();
+    expect(failRow).toBeUndefined();
+    const shopRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auth_shop_failed_attempts'").get();
+    expect(shopRow?.value).toBe('0');
   });
 
   it('setup returns an ADMIN session that can complete module onboarding', async () => {

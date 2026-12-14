@@ -221,6 +221,103 @@ authRouter.post('/setup', (req: Request, res: Response) => {
 
 const MAX_FAILED_ATTEMPTS = 5;
 
+/** T8: shop-wide PIN backstop — rotating device ids cannot walk past it. */
+const SHOP_BACKSTOP_MAX_FAILED_ATTEMPTS = 20;
+
+function lockSecondsForAttempts(attempts: number, threshold: number): number {
+  const over = attempts - threshold;
+  if (over < 0) return 0;
+  if (over === 0) return 30;
+  if (over === 1) return 60;
+  if (over === 2) return 300;
+  return 900;
+}
+
+function readLockState(db: any, attemptsKey: string, lockedUntilKey: string): { attempts: number; lockedUntilMs: number } {
+  const countRow = db.prepare('SELECT value FROM settings WHERE key = ?').get(attemptsKey) as { value: string } | undefined;
+  const lockRow = db.prepare('SELECT value FROM settings WHERE key = ?').get(lockedUntilKey) as { value: string } | undefined;
+  return {
+    attempts: parseInt(countRow?.value || '0', 10) || 0,
+    lockedUntilMs: lockRow?.value ? new Date(lockRow.value).getTime() : 0
+  };
+}
+
+function bumpCounter(db: any, attemptsKey: string, lockedUntilKey: string, threshold: number): { attempts: number; locked: boolean; retryAfterSeconds: number } {
+  const current = readLockState(db, attemptsKey, lockedUntilKey).attempts;
+  const attempts = current + 1;
+  db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(attemptsKey, String(attempts));
+  const lockSeconds = lockSecondsForAttempts(attempts, threshold);
+  if (lockSeconds > 0) {
+    db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(
+      lockedUntilKey,
+      new Date(Date.now() + lockSeconds * 1000).toISOString()
+    );
+    return { attempts, locked: true, retryAfterSeconds: lockSeconds };
+  }
+  return { attempts, locked: false, retryAfterSeconds: 0 };
+}
+
+function lockStatusFor(db: any, lockedUntilKey: string): { isLocked: boolean; retryAfterSeconds: number } {
+  const lockedUntilMs = readLockState(db, '', lockedUntilKey).lockedUntilMs;
+  if (lockedUntilMs > Date.now()) {
+    return { isLocked: true, retryAfterSeconds: Math.max(1, Math.ceil((lockedUntilMs - Date.now()) / 1000)) };
+  }
+  return { isLocked: false, retryAfterSeconds: 0 };
+}
+
+/**
+ * Device identity for lockout buckets. The id is client-supplied, so it is
+ * sanitized to a settings-key-safe token; a missing id falls back to the
+ * shared legacy bucket instead of escaping counting altogether.
+ */
+export function normalizeLockoutDeviceId(value: unknown): string {
+  const clean = String(value || '').trim().replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64);
+  return clean || '__no_device__';
+}
+
+function deviceLockKeys(deviceId: unknown): { attemptsKey: string; lockedUntilKey: string } {
+  const id = normalizeLockoutDeviceId(deviceId);
+  return {
+    attemptsKey: `auth_device_attempts:${id}`,
+    lockedUntilKey: `auth_device_locked_until:${id}`
+  };
+}
+
+export function checkDeviceLockout(db: any, deviceId: unknown): { isLocked: boolean; retryAfterSeconds: number } {
+  return lockStatusFor(db, deviceLockKeys(deviceId).lockedUntilKey);
+}
+
+export function checkShopBackstop(db: any): { isLocked: boolean; retryAfterSeconds: number } {
+  return lockStatusFor(db, 'auth_shop_locked_until');
+}
+
+/** Combined PIN gate: this device's bucket or the shop-wide backstop. */
+export function checkPinLockout(db: any, deviceId: unknown): { isLocked: boolean; retryAfterSeconds: number } {
+  const device = checkDeviceLockout(db, deviceId);
+  const shop = checkShopBackstop(db);
+  const retryAfterSeconds = Math.max(device.retryAfterSeconds, shop.retryAfterSeconds);
+  return { isLocked: retryAfterSeconds > 0, retryAfterSeconds };
+}
+
+/** Records one PIN failure in both the device bucket and the shop backstop. */
+export function recordPinFailure(db: any, deviceId: unknown): { attempts: number; locked: boolean; retryAfterSeconds: number } {
+  const keys = deviceLockKeys(deviceId);
+  const device = bumpCounter(db, keys.attemptsKey, keys.lockedUntilKey, MAX_FAILED_ATTEMPTS);
+  const shop = bumpCounter(db, 'auth_shop_failed_attempts', 'auth_shop_locked_until', SHOP_BACKSTOP_MAX_FAILED_ATTEMPTS);
+  return {
+    attempts: device.attempts,
+    locked: device.locked || shop.locked,
+    retryAfterSeconds: Math.max(device.retryAfterSeconds, shop.retryAfterSeconds)
+  };
+}
+
+export function clearPinFailures(db: any, deviceId: unknown): void {
+  const keys = deviceLockKeys(deviceId);
+  db.prepare('DELETE FROM settings WHERE key IN (?, ?)').run(keys.attemptsKey, keys.lockedUntilKey);
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_shop_failed_attempts', '0')").run();
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_shop_locked_until', '')").run();
+}
+
 export function checkAuthLockout(db: any): { isLocked: boolean; retryAfterSeconds: number } {
   const lockRow = db.prepare("SELECT value FROM settings WHERE key = 'auth_locked_until'").get() as { value: string } | undefined;
   if (lockRow?.value) {
@@ -235,23 +332,7 @@ export function checkAuthLockout(db: any): { isLocked: boolean; retryAfterSecond
 }
 
 export function recordAuthFailure(db: any): { attempts: number; locked: boolean; retryAfterSeconds: number } {
-  const countRow = db.prepare("SELECT value FROM settings WHERE key = 'auth_failed_attempts'").get() as { value: string } | undefined;
-  const currentAttempts = parseInt(countRow?.value || '0', 10) || 0;
-  const newAttempts = currentAttempts + 1;
-  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_failed_attempts', ?)").run(String(newAttempts));
-
-  if (newAttempts >= MAX_FAILED_ATTEMPTS) {
-    let lockSeconds = 30;
-    if (newAttempts === 6) lockSeconds = 60;
-    else if (newAttempts === 7) lockSeconds = 300;
-    else if (newAttempts >= 8) lockSeconds = 900;
-
-    const lockedUntil = new Date(Date.now() + lockSeconds * 1000).toISOString();
-    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_locked_until', ?)").run(lockedUntil);
-    return { attempts: newAttempts, locked: true, retryAfterSeconds: lockSeconds };
-  }
-
-  return { attempts: newAttempts, locked: false, retryAfterSeconds: 0 };
+  return bumpCounter(db, 'auth_failed_attempts', 'auth_locked_until', MAX_FAILED_ATTEMPTS);
 }
 
 export function clearAuthFailure(db: any): void {
@@ -274,9 +355,15 @@ authRouter.post('/unlock', (req: Request, res: Response) => {
   }
 
   const db = getDb();
+  const deviceId = String(req.body?.device_id || req.body?.deviceId || '');
 
-  const { isLocked, retryAfterSeconds } = checkAuthLockout(db);
-  if (isLocked) {
+  // T8: master-password attempts keep the shop-wide master limit; PIN
+  // attempts are counted per device (plus the shop backstop).
+  const lockChecks = [];
+  if (effectivePassword) lockChecks.push(checkAuthLockout(db));
+  if (effectivePin || !effectivePassword) lockChecks.push(checkPinLockout(db, deviceId));
+  const retryAfterSeconds = Math.max(0, ...lockChecks.map(check => check.retryAfterSeconds));
+  if (retryAfterSeconds > 0) {
     res.status(429).json({
       error: `Trop de tentatives échouées. Veuillez patienter ${retryAfterSeconds} secondes.`,
       retry_after_seconds: retryAfterSeconds
@@ -294,18 +381,23 @@ authRouter.post('/unlock', (req: Request, res: Response) => {
   }
 
   const salt = getInstallSalt(db);
-  let isValid = false;
+  let pinValid = false;
+  let masterValid = false;
 
   if (effectivePin && pinHashRow) {
-    isValid = verifySecret(String(effectivePin), pinHashRow.value, salt);
+    pinValid = verifySecret(String(effectivePin), pinHashRow.value, salt);
   }
 
-  if (!isValid && effectivePassword && masterHashRow) {
-    isValid = verifySecret(String(effectivePassword), masterHashRow.value, salt);
+  if (!pinValid && effectivePassword && masterHashRow) {
+    masterValid = verifySecret(String(effectivePassword), masterHashRow.value, salt);
   }
+
+  const isValid = pinValid || masterValid;
 
   if (!isValid) {
-    const failure = recordAuthFailure(db);
+    const failure = effectivePassword
+      ? recordAuthFailure(db)
+      : recordPinFailure(db, deviceId);
     if (failure.locked) {
       res.status(429).json({
         error: `Trop de tentatives échouées. Verrouillé pour ${failure.retryAfterSeconds} secondes.`,
@@ -320,7 +412,8 @@ authRouter.post('/unlock', (req: Request, res: Response) => {
     return;
   }
 
-  clearAuthFailure(db);
+  if (pinValid) clearPinFailures(db, deviceId);
+  if (masterValid) clearAuthFailure(db);
 
   // Update locked status
   db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('is_locked', 'false')`).run();
@@ -471,7 +564,9 @@ authRouter.post('/session', (req: Request, res: Response) => {
     return;
   }
 
-  const lock = checkAuthLockout(db);
+  const lock = masterPassword
+    ? checkAuthLockout(db)
+    : checkPinLockout(db, requestedDeviceId);
   if (lock.isLocked) {
     res.status(429).json({
       error: `Trop de tentatives échouées. Réessayez dans ${lock.retryAfterSeconds} secondes.`,
@@ -542,7 +637,7 @@ authRouter.post('/session', (req: Request, res: Response) => {
     }
 
     if (!matched) {
-      const failure = recordAuthFailure(db);
+      const failure = recordPinFailure(db, requestedDeviceId);
       if (failure.locked) {
         res.status(429).json({
           error: `Trop de tentatives échouées. Réessayez dans ${failure.retryAfterSeconds} secondes.`,
@@ -554,7 +649,7 @@ authRouter.post('/session', (req: Request, res: Response) => {
       return;
     }
 
-    clearAuthFailure(db);
+    clearPinFailures(db, requestedDeviceId);
     if (matched.needsRehash) {
       db.prepare('UPDATE cashiers SET pin = ? WHERE id = ?').run(hashPin(pin), matched.id);
     }
@@ -649,11 +744,14 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
   }
 
   const db = getDb();
-  const lock = checkAuthLockout(db);
-  if (lock.isLocked) {
+  const approveDeviceId = String(req.body?.device_id || req.body?.deviceId || '');
+  const masterLock = checkAuthLockout(db);
+  const pinLock = checkPinLockout(db, approveDeviceId);
+  const lockRetryAfter = Math.max(masterLock.retryAfterSeconds, pinLock.retryAfterSeconds);
+  if (lockRetryAfter > 0) {
     res.status(429).json({
-      error: `Trop de tentatives échouées. Réessayez dans ${lock.retryAfterSeconds} secondes.`,
-      retry_after_seconds: lock.retryAfterSeconds
+      error: `Trop de tentatives échouées. Réessayez dans ${lockRetryAfter} secondes.`,
+      retry_after_seconds: lockRetryAfter
     });
     return;
   }
@@ -706,7 +804,7 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
   }
 
   if (!approver) {
-    const failure = recordAuthFailure(db);
+    const failure = recordPinFailure(db, approveDeviceId);
     if (failure.locked) {
       res.status(429).json({
         error: `Trop de tentatives échouées. Réessayez dans ${failure.retryAfterSeconds} secondes.`,
@@ -718,7 +816,7 @@ authRouter.post('/approve', requireSession, (req: Request, res: Response) => {
     return;
   }
 
-  clearAuthFailure(db);
+  clearPinFailures(db, approveDeviceId);
   const grant = createApprovalGrant(db, {
     scope: rawScope as ApprovalScope,
     entityHash,
