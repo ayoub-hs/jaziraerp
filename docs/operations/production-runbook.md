@@ -323,8 +323,9 @@ online once so the new service worker installs; `https://…/?nosw=1` clears an
 old worker and its caches if a device is stuck.
 
 GitHub Actions CI is configured in `.github/workflows/ci.yml` (pushes to
-`master` and pull requests) but no recorded run gates this branch yet. Run
-the full gate manually on every release candidate and record the results.
+`master`, `inventory-v2` and `fix/**`, plus pull requests) but no recorded
+run gates this branch yet. Run the full gate manually on every release
+candidate and record the results.
 
 Then smoke-test: login, open a register, one sale, one refund/avoir, purchase
 list, TEJ tab, fiscal periods. Check the browser console for errors.
