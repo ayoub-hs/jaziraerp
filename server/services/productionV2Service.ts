@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { getSku } from './catalogV2Service.js';
-import { getSkuStock, recordStockMove } from './stockLedgerService.js';
+import { getSkuStock, recordStockMove, DEFAULT_LOCATION_ID } from './stockLedgerService.js';
 import { ensurePeriodOpen } from './fiscalPeriodService.js';
 import { writeAudit } from './auditLog.js';
 
@@ -179,6 +179,33 @@ export function produce(db: any = getDb(), input: { bom_id: string; qty_planned:
   let totalInputCost = 0;
 
   const costDetails: Array<Record<string, unknown>> = [];
+  // T29: fiscal-origin mode splits consumption and output between the
+  // invoiced and non-invoiced pools. LEGACY keeps the single-pool behaviour.
+  const originRow: any = db.prepare("SELECT value FROM settings WHERE key = 'fiscal_origin_mode'").get();
+  const fiscalOriginEnabled = String(originRow?.value || 'LEGACY').toUpperCase() === 'ENABLED';
+  const valueByOrigin: Record<string, number> = { INVOICE: 0, NO_INVOICE: 0 };
+  const qtyByOrigin: Record<string, number> = { INVOICE: 0, NO_INVOICE: 0 };
+
+  const auditCostFallback = (line: any, qtyTaken: number, unitCost: number, source: string, sourceDate: string | null) => {
+    if (source === 'POOL_AVERAGE') return;
+    const missing = source === 'NONE';
+    writeAudit(db, { cashier_name: input.actor || 'Système', role: 'SYSTEM' }, {
+      action: missing ? 'PRODUCTION_COST_MISSING' : 'PRODUCTION_INPUT_COST_FALLBACK',
+      entity_type: 'PRODUCTION_ORDER',
+      entity_id: orderId,
+      severity: missing ? 'CRITICAL' : 'WARNING',
+      exception_type: missing ? 'PRODUCTION_COST_MISSING' : 'PRODUCTION_INPUT_COST_FALLBACK',
+      metadata: {
+        component_sku_id: line.component_sku_id,
+        code: line.code,
+        qty_base: qtyTaken,
+        unit_cost: unitCost,
+        source,
+        source_date: sourceDate
+      }
+    });
+  };
+
   const tx = db.transaction(() => {
     for (const line of bom.lines) {
       const qty = round3(Number(line.qty_base) * batches * (1 + Number(line.loss_pct || 0) / 100));
@@ -188,60 +215,166 @@ export function produce(db: any = getDb(), input: { bom_id: string; qty_planned:
       // source is not the pool average, so the order input cost and the
       // consumed ledger value agree to the millime.
       const resolution = resolveMaterialCost(db, line.component_sku_id, date);
-      const ledgerAvg = round3(resolution.unitCost);
-      totalInputCost = round3(totalInputCost + qty * ledgerAvg);
+
+      if (!fiscalOriginEnabled) {
+        const ledgerAvg = round3(resolution.unitCost);
+        totalInputCost = round3(totalInputCost + qty * ledgerAvg);
+        costDetails.push({
+          component_sku_id: line.component_sku_id,
+          code: line.code,
+          qty_base: qty,
+          unit_cost: ledgerAvg,
+          source: resolution.source,
+          source_date: resolution.sourceDate,
+          ...(resolution.conversion ? { conversion: resolution.conversion } : {})
+        });
+        recordStockMove(db, {
+          skuId: line.component_sku_id,
+          qtyBase: -qty,
+          unitCost: resolution.unitCost,
+          useProvidedCost: resolution.source !== 'POOL_AVERAGE',
+          moveType: 'PRODUCTION_CONSUME',
+          sourceType: 'PRODUCTION_ORDER',
+          sourceId: orderId,
+          idempotencyKey: `production:${orderId}:${line.component_sku_id}`,
+          actor: input.actor || null
+        });
+        auditCostFallback(line, qty, ledgerAvg, resolution.source, resolution.sourceDate);
+        continue;
+      }
+
+      // T29 ENABLED: consume only positive pool quantities, invoiced first.
+      // A negative balance is a deficit, never available stock. Any
+      // shortfall becomes negative non-invoiced stock at the T28 fallback
+      // cost and classifies that output share as non-invoiced.
+      const lineOrigins: Array<Record<string, unknown>> = [];
+      let remaining = qty;
+      let lineValue = 0;
+      for (const origin of ['INVOICE', 'NO_INVOICE'] as const) {
+        if (remaining <= 0) break;
+        const pool: any = db.prepare(`
+          SELECT COALESCE(SUM(qty),0) AS qty, COALESCE(SUM(value),0) AS value
+          FROM stock_origin_levels
+          WHERE sku_id = ? AND origin = ? AND location_id = ?
+        `).get(line.component_sku_id, origin, DEFAULT_LOCATION_ID);
+        const available = Math.max(0, round3(Number(pool?.qty) || 0));
+        const take = round3(Math.min(remaining, available));
+        if (take <= 0) continue;
+        const poolAverage = available > 0 ? (Number(pool?.value) || 0) / available : 0;
+        const fromPool = round3(poolAverage) > 0;
+        const unitCost = round3(fromPool ? poolAverage : resolution.unitCost);
+        const source = fromPool ? 'POOL_AVERAGE' : resolution.source;
+        const moveValue = round3(take * unitCost);
+        recordStockMove(db, {
+          skuId: line.component_sku_id,
+          qtyBase: -take,
+          unitCost,
+          useProvidedCost: true,
+          moveType: 'PRODUCTION_CONSUME',
+          sourceType: 'PRODUCTION_ORDER',
+          sourceId: orderId,
+          idempotencyKey: `production:${orderId}:${line.component_sku_id}:${origin}`,
+          stockOrigin: origin,
+          actor: input.actor || null
+        });
+        lineOrigins.push({ origin, qty_base: take, unit_cost: unitCost, source });
+        lineValue = round3(lineValue + moveValue);
+        valueByOrigin[origin] = round3(valueByOrigin[origin] + moveValue);
+        qtyByOrigin[origin] = round3(qtyByOrigin[origin] + take);
+        auditCostFallback(line, take, unitCost, source, resolution.sourceDate);
+        remaining = round3(remaining - take);
+      }
+      let shortfallQty = 0;
+      if (remaining > 0) {
+        shortfallQty = remaining;
+        const unitCost = round3(resolution.unitCost);
+        const moveValue = round3(shortfallQty * unitCost);
+        recordStockMove(db, {
+          skuId: line.component_sku_id,
+          qtyBase: -shortfallQty,
+          unitCost,
+          useProvidedCost: true,
+          moveType: 'PRODUCTION_CONSUME',
+          sourceType: 'PRODUCTION_ORDER',
+          sourceId: orderId,
+          idempotencyKey: `production:${orderId}:${line.component_sku_id}:NO_INVOICE_SHORTFALL`,
+          stockOrigin: 'NO_INVOICE',
+          actor: input.actor || null
+        });
+        lineOrigins.push({ origin: 'NO_INVOICE', qty_base: shortfallQty, unit_cost: unitCost, source: resolution.source, shortfall: true });
+        lineValue = round3(lineValue + moveValue);
+        valueByOrigin.NO_INVOICE = round3(valueByOrigin.NO_INVOICE + moveValue);
+        qtyByOrigin.NO_INVOICE = round3(qtyByOrigin.NO_INVOICE + shortfallQty);
+        auditCostFallback(line, shortfallQty, unitCost, resolution.source, resolution.sourceDate);
+        remaining = 0;
+      }
+      totalInputCost = round3(totalInputCost + lineValue);
+      const lineSource = shortfallQty > 0
+        ? resolution.source
+        : (lineOrigins.every(entry => entry.source === 'POOL_AVERAGE') ? 'POOL_AVERAGE' : resolution.source);
       costDetails.push({
         component_sku_id: line.component_sku_id,
         code: line.code,
         qty_base: qty,
-        unit_cost: ledgerAvg,
-        source: resolution.source,
+        unit_cost: qty > 0 ? round3(lineValue / qty) : 0,
+        source: lineSource,
         source_date: resolution.sourceDate,
+        origins: lineOrigins,
+        shortfall_qty: shortfallQty,
         ...(resolution.conversion ? { conversion: resolution.conversion } : {})
       });
-      recordStockMove(db, {
-        skuId: line.component_sku_id,
-        qtyBase: -qty,
-        unitCost: resolution.unitCost,
-        useProvidedCost: resolution.source !== 'POOL_AVERAGE',
-        moveType: 'PRODUCTION_CONSUME',
-        sourceType: 'PRODUCTION_ORDER',
-        sourceId: orderId,
-        idempotencyKey: `production:${orderId}:${line.component_sku_id}`,
-        actor: input.actor || null
-      });
-      if (resolution.source !== 'POOL_AVERAGE') {
-        const missing = resolution.source === 'NONE';
-        writeAudit(db, { cashier_name: input.actor || 'Système', role: 'SYSTEM' }, {
-          action: missing ? 'PRODUCTION_COST_MISSING' : 'PRODUCTION_INPUT_COST_FALLBACK',
-          entity_type: 'PRODUCTION_ORDER',
-          entity_id: orderId,
-          severity: missing ? 'CRITICAL' : 'WARNING',
-          exception_type: missing ? 'PRODUCTION_COST_MISSING' : 'PRODUCTION_INPUT_COST_FALLBACK',
-          metadata: {
-            component_sku_id: line.component_sku_id,
-            code: line.code,
-            qty_base: qty,
-            unit_cost: ledgerAvg,
-            source: resolution.source,
-            source_date: resolution.sourceDate
-          }
-        });
-      }
     }
     const distinctSources = [...new Set(costDetails.map(detail => String(detail.source)))];
     const inputCostSource = distinctSources.length === 1 ? distinctSources[0] : 'MIXED';
     const outputUnitCost = round3(totalInputCost / planned);
-    recordStockMove(db, {
-      skuId: output.id,
-      qtyBase: planned,
-      unitCost: outputUnitCost,
-      moveType: 'PRODUCTION_OUTPUT',
-      sourceType: 'PRODUCTION_ORDER',
-      sourceId: orderId,
-      idempotencyKey: `production:${orderId}:output`,
-      actor: input.actor || null
-    });
+    if (fiscalOriginEnabled) {
+      // Split output in proportion to consumed value per origin; when the
+      // aggregate consumed value is zero, consumed quantity is the basis.
+      const aggregateValue = round3(valueByOrigin.INVOICE + valueByOrigin.NO_INVOICE);
+      const aggregateQty = round3(qtyByOrigin.INVOICE + qtyByOrigin.NO_INVOICE);
+      const invoiceShare = aggregateValue > 0
+        ? valueByOrigin.INVOICE / aggregateValue
+        : (aggregateQty > 0 ? qtyByOrigin.INVOICE / aggregateQty : 0);
+      const invoiceQty = round3(planned * invoiceShare);
+      const libreQty = round3(planned - invoiceQty);
+      if (invoiceQty > 0) {
+        recordStockMove(db, {
+          skuId: output.id,
+          qtyBase: invoiceQty,
+          unitCost: outputUnitCost,
+          moveType: 'PRODUCTION_OUTPUT',
+          sourceType: 'PRODUCTION_ORDER',
+          sourceId: orderId,
+          idempotencyKey: `production:${orderId}:output:INVOICE`,
+          stockOrigin: 'INVOICE',
+          actor: input.actor || null
+        });
+      }
+      if (libreQty > 0) {
+        recordStockMove(db, {
+          skuId: output.id,
+          qtyBase: libreQty,
+          unitCost: outputUnitCost,
+          moveType: 'PRODUCTION_OUTPUT',
+          sourceType: 'PRODUCTION_ORDER',
+          sourceId: orderId,
+          idempotencyKey: `production:${orderId}:output:NO_INVOICE`,
+          stockOrigin: 'NO_INVOICE',
+          actor: input.actor || null
+        });
+      }
+    } else {
+      recordStockMove(db, {
+        skuId: output.id,
+        qtyBase: planned,
+        unitCost: outputUnitCost,
+        moveType: 'PRODUCTION_OUTPUT',
+        sourceType: 'PRODUCTION_ORDER',
+        sourceId: orderId,
+        idempotencyKey: `production:${orderId}:output`,
+        actor: input.actor || null
+      });
+    }
     db.prepare(`
       INSERT INTO production_orders (
         id, bom_id, output_sku_id, qty_planned, qty_produced, status, input_cost, input_cost_source, input_cost_details, output_lot_id, created_at, updated_at
@@ -260,4 +393,76 @@ export function produce(db: any = getDb(), input: { bom_id: string; qty_planned:
     input_cost_details: costDetails,
     output_stock: getSkuStock(db, output.id)
   };
+}
+
+/**
+ * T29: reversing a production order posts the exact inverse of every
+ * original consume/output move (same origin pool, location and lot), so both
+ * origin pools reconcile to their pre-production balances. Append-only:
+ * the order becomes CANCELLED with reversed_at/by and can be reversed once.
+ */
+export function reverseProductionOrder(
+  db: any = getDb(),
+  orderIdInput: string,
+  input: { actor?: string | null; date?: string } = {}
+) {
+  const orderId = String(orderIdInput || '').trim();
+  const order: any = db.prepare('SELECT * FROM production_orders WHERE id = ?').get(orderId);
+  if (!order) throw new ProductionV2Error(404, 'Ordre de production introuvable.');
+  if (order.status !== 'DONE') {
+    throw new ProductionV2Error(409, 'Cet ordre de production a déjà été annulé.', 'PRODUCTION_ALREADY_REVERSED');
+  }
+  const date = input.date || new Date().toISOString();
+  ensurePeriodOpen(db, date);
+  const now = new Date().toISOString();
+  const originalMoves: any[] = db.prepare(`
+    SELECT * FROM stock_moves
+    WHERE source_type = 'PRODUCTION_ORDER' AND source_id = ?
+      AND move_type IN ('PRODUCTION_CONSUME', 'PRODUCTION_OUTPUT')
+    ORDER BY rowid ASC
+  `).all(orderId);
+
+  const tx = db.transaction(() => {
+    const reversalMoveIds: string[] = [];
+    for (const move of originalMoves) {
+      const reversal = recordStockMove(db, {
+        skuId: move.sku_id,
+        qtyBase: round3(-Number(move.qty_base)),
+        unitCost: Math.abs(Number(move.unit_cost) || 0),
+        useProvidedCost: true,
+        moveType: 'PRODUCTION_REVERSAL',
+        sourceType: 'PRODUCTION_ORDER',
+        sourceId: orderId,
+        sourceLineId: move.id,
+        stockOrigin: move.stock_origin,
+        locationId: move.location_id,
+        lotId: move.lot_id,
+        reversalOfId: move.id,
+        idempotencyKey: `production-reversal:${orderId}:${move.id}`,
+        actor: input.actor || null
+      });
+      reversalMoveIds.push(reversal.id);
+    }
+    const updated = db.prepare(`
+      UPDATE production_orders SET status = 'CANCELLED', reversed_at = ?, reversed_by = ?, updated_at = ?
+      WHERE id = ? AND status = 'DONE'
+    `).run(now, input.actor || null, now, orderId);
+    if (Number(updated.changes) !== 1) {
+      throw new ProductionV2Error(409, 'Cet ordre de production a déjà été annulé.', 'PRODUCTION_ALREADY_REVERSED');
+    }
+    writeAudit(db, { cashier_name: input.actor || 'Système', role: 'SYSTEM' }, {
+      action: 'PRODUCTION_ORDER_REVERSED',
+      entity_type: 'PRODUCTION_ORDER',
+      entity_id: orderId,
+      metadata: {
+        output_sku_id: order.output_sku_id,
+        qty_produced: order.qty_produced,
+        reversed_moves: reversalMoveIds.length
+      }
+    });
+    return reversalMoveIds;
+  });
+  const reversalMoveIds = tx();
+  const reversed: any = db.prepare('SELECT * FROM production_orders WHERE id = ?').get(orderId);
+  return { ...reversed, reversal_move_ids: reversalMoveIds };
 }

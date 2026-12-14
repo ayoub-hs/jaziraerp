@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { getDb } from '../db/index.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
-import { createBom, getBom, produce, resolveMaterialCost, ProductionV2Error } from '../services/productionV2Service.js';
+import { createBom, getBom, produce, resolveMaterialCost, reverseProductionOrder, ProductionV2Error } from '../services/productionV2Service.js';
 import { FiscalPeriodError } from '../services/fiscalPeriodService.js';
 
 export const productionV2Router = Router();
@@ -106,6 +106,19 @@ productionV2Router.post('/cost-preview', (req: Request, res: Response) => {
       unit_cost: Math.round((total / planned) * 1000) / 1000,
       lines
     });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// POST /api/production/batches/:id/reverse - undo a completed order exactly
+productionV2Router.post('/batches/:id/reverse', (req: Request, res: Response) => {
+  try {
+    const result = reverseProductionOrder(getDb(), req.params.id, {
+      actor: req.auth?.cashier_name,
+      date: req.body?.date
+    });
+    res.json(result);
   } catch (err) {
     fail(res, err);
   }
