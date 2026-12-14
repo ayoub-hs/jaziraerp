@@ -35,7 +35,7 @@ export function multiplyMoney(amount: number, factor: number): number {
 }
 
 export function divideMoney(amount: number, divisor: number): number {
-  if (divisor === 0) throw new Error('Division by zero');
+  if (divisor === 0) throw new Error('Division par zéro');
   return fromMillimes(roundHalfAwayFromZero(toMillimes(amount) / divisor));
 }
 

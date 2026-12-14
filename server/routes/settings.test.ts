@@ -351,7 +351,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
         shop_name: 12345
       });
     expect(nonStringRes.status).toBe(400);
-    expect(nonStringRes.body.error).toContain('must be a string');
+    expect(nonStringRes.body.error).toContain('doit être une chaîne de caractères');
 
     // Over-length rejection: shop_name > 60 chars
     const overNameRes = await request(app)
@@ -617,7 +617,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
         default_retail_markup_percent: -5
       });
     expect(negRes.status).toBe(400);
-    expect(negRes.body.error).toContain('must be a number between 0 and 1000');
+    expect(negRes.body.error).toContain('doit être un nombre entre 0 et 1000');
 
     // Rejection: > 1000
     const overRes = await request(app)
@@ -626,7 +626,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
         default_wholesale_markup_percent: 1001
       });
     expect(overRes.status).toBe(400);
-    expect(overRes.body.error).toContain('must be a number between 0 and 1000');
+    expect(overRes.body.error).toContain('doit être un nombre entre 0 et 1000');
 
     // Rejection: non-numeric string
     const nanRes = await request(app)
@@ -635,7 +635,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
         default_retail_markup_percent: 'abc'
       });
     expect(nanRes.status).toBe(400);
-    expect(nanRes.body.error).toContain('must be a number between 0 and 1000');
+    expect(nanRes.body.error).toContain('doit être un nombre entre 0 et 1000');
   });
 });
 

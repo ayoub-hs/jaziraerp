@@ -46,7 +46,7 @@ function toFiniteNumber(value: unknown, field: string): { ok: boolean; value: nu
   }
   const num = Number(value);
   if (!Number.isFinite(num)) {
-    return { ok: false, value: 0, error: `${field} must be a finite number` };
+    return { ok: false, value: 0, error: `${field} doit être un nombre fini` };
   }
   return { ok: true, value: num };
 }
@@ -137,27 +137,27 @@ export function validateSalePayment(input: SalePaymentInput): SalePaymentResult 
     ['transfer_paid', transferPaid],
     ['vat_retention_paid', vatRetentionPaid]
   ] as const) {
-    if (amount < 0) return fail(`${name} must be non-negative`);
+    if (amount < 0) return fail(`${name} doit être positif ou nul`);
   }
 
   if (totalDiscount > subtotal) {
-    return fail(`total_discount (${totalDiscount} DT) cannot exceed subtotal (${subtotal} DT)`);
+    return fail(`total_discount (${totalDiscount} DT) ne peut pas dépasser le sous-total (${subtotal} DT)`);
   }
 
   const paidSum = round3(cashPaid + checkPaid + cardPaid + walletPaid + creditAmount + traitePaid + transferPaid + vatRetentionPaid);
   if (Math.abs(paidSum - total) > 0.0005) {
     return fail(
-      `Payment total (${paidSum} DT) does not equal sale total (${total} DT). Cash: ${cashPaid}, Chèque: ${checkPaid}, Carte: ${cardPaid}, Wallet: ${walletPaid}, Credit: ${creditAmount}, Traite: ${traitePaid}, Virement: ${transferPaid}, TVA retenue: ${vatRetentionPaid}`
+      `Le total des paiements (${paidSum} DT) ne correspond pas au total de la vente (${total} DT). Espèces : ${cashPaid}, Chèque : ${checkPaid}, Carte : ${cardPaid}, Portefeuille : ${walletPaid}, Crédit : ${creditAmount}, Traite : ${traitePaid}, Virement : ${transferPaid}, TVA retenue : ${vatRetentionPaid}`
     );
   }
 
   if (cashTendered < cashPaid) {
-    return fail(`cash_tendered (${cashTendered} DT) cannot be less than cash_paid (${cashPaid} DT)`);
+    return fail(`cash_tendered (${cashTendered} DT) ne peut pas être inférieur à cash_paid (${cashPaid} DT)`);
   }
 
   // Business logic invariant: Cash change cannot be given when credit is issued on a sale
   if (creditAmount > 0 && cashTendered > cashPaid) {
-    return fail('Impossible de rendre de la monnaie en espèces sur une vente comportant du crédit client (change cannot be given when credit is issued)');
+    return fail('Impossible de rendre de la monnaie en espèces sur une vente comportant du crédit client');
   }
 
   const roundedChange = roundCashChange(

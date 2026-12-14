@@ -57,7 +57,7 @@ export class WebUsbPrinterService {
    */
   public async requestAndConnect(): Promise<boolean> {
     if (!this.isSupported()) {
-      throw new Error('WebUSB API is not supported in this browser. Please use Chrome on Linux/Desktop.');
+      throw new Error('L’API WebUSB n’est pas prise en charge par ce navigateur. Utilisez Chrome sous Linux ou sur ordinateur.');
     }
 
     try {
@@ -116,7 +116,7 @@ export class WebUsbPrinterService {
     }
 
     if (!targetInterface || !targetEndpoint) {
-      throw new Error('No bulk OUT endpoint found on selected USB printer.');
+      throw new Error('Aucun point de terminaison bulk OUT trouvé sur l’imprimante USB sélectionnée.');
     }
 
     await device.claimInterface(targetInterface.interfaceNumber);
@@ -131,7 +131,7 @@ export class WebUsbPrinterService {
    */
   public async sendRaw(data: Uint8Array): Promise<void> {
     if (!this.device || this.outEndpoint === null) {
-      throw new Error('USB Printer is not connected');
+      throw new Error('L’imprimante USB n’est pas connectée');
     }
     await this.device.transferOut(this.outEndpoint, data);
   }

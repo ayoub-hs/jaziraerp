@@ -444,21 +444,21 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         // Same rules as online POST /api/register/movement: never trust type,
         // amount, or session from the queued payload.
         if (payload.type !== 'CASH_IN' && payload.type !== 'CASH_OUT') {
-          failMovement('type must be CASH_IN or CASH_OUT');
+          failMovement('type doit être CASH_IN ou CASH_OUT');
           return;
         }
         const movAmountRaw = Number(payload.amount);
         if (!Number.isFinite(movAmountRaw)) {
-          failMovement('amount must be a finite number');
+          failMovement('amount doit être un nombre fini');
           return;
         }
         const movAmount = round3(movAmountRaw);
         if (movAmount <= 0) {
-          failMovement('amount must be greater than zero');
+          failMovement('amount doit être supérieur à zéro');
           return;
         }
         if (!payload.reason || String(payload.reason).trim().length === 0) {
-          failMovement('reason is required');
+          failMovement('reason est requis');
           return;
         }
         let movDate: string;
@@ -482,11 +482,11 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           ? db.prepare('SELECT id, status FROM register_sessions WHERE id = ?').get(payload.session_id)
           : null;
         if (!movSession) {
-          failMovement(`Session not found: ${payload.session_id}`);
+          failMovement(`Session introuvable : ${payload.session_id}`);
           return;
         }
         if (movSession.status !== 'OPEN') {
-          failMovement('Cannot log cash movements on a closed session');
+          failMovement('Impossible d’enregistrer un mouvement de caisse sur une session clôturée');
           return;
         }
         // T4: offline movements are attributed and flagged, never gated —
@@ -603,19 +603,19 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         const { customer_id, container_type_id, action, quantity, notes, correction } = payload || {};
 
         if (!customer_id || !container_type_id || !action || !quantity) {
-          failContainer('customer_id, container_type_id, action, and quantity are required.');
+          failContainer('customer_id, container_type_id, action et quantity sont requis.');
           return;
         }
 
         if (action !== 'GIVE' && action !== 'RETURN') {
-          failContainer('action must be GIVE or RETURN');
+          failContainer('action doit être GIVE ou RETURN');
           return;
         }
 
         const numQty = Number(quantity);
         const qty = parseInt(quantity, 10);
         if (isNaN(qty) || qty <= 0 || !Number.isInteger(numQty)) {
-          failContainer('quantity must be a positive integer');
+          failContainer('quantity doit être un entier positif');
           return;
         }
 
@@ -646,13 +646,13 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
 
         const customer: any = db.prepare('SELECT id FROM customers WHERE id = ?').get(customer_id);
         if (!customer) {
-          failContainer('Customer not found');
+          failContainer('Client introuvable');
           return;
         }
 
         const containerType: any = db.prepare('SELECT id FROM container_types WHERE id = ?').get(container_type_id);
         if (!containerType) {
-          failContainer('Container type not found');
+          failContainer('Type de contenant introuvable');
           return;
         }
 
@@ -665,7 +665,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           ).get(customer_id, container_type_id);
           const owed = loanRow ? Number(loanRow.quantity_owed) || 0 : 0;
           if (qty > owed) {
-            failContainer(`Return quantity (${qty}) exceeds customer's owed count (${owed})`);
+            failContainer(`La quantité retournée (${qty}) dépasse le nombre dû par le client (${owed})`);
             return;
           }
         }
@@ -728,13 +728,13 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
 
         const { sku_id, retail_price, wholesale_price, stock_quantity, stock_delta } = payload || {};
         if (!sku_id) {
-          failed.push({ temp_client_id, action_type, reason: 'sku_id is required' });
+          failed.push({ temp_client_id, action_type, reason: 'sku_id est requis' });
           return;
         }
 
         const currentSku: any = db.prepare('SELECT retail_price, wholesale_price FROM skus WHERE id = ?').get(sku_id);
         if (!currentSku) {
-          failed.push({ temp_client_id, action_type, reason: `SKU not found: ${sku_id}` });
+          failed.push({ temp_client_id, action_type, reason: `SKU introuvable : ${sku_id}` });
           return;
         }
         const currentQty = getSkuStock(db, sku_id);
@@ -795,7 +795,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         if (retail_price !== undefined) {
           const num = Number(retail_price);
           if (!Number.isFinite(num) || num < 0) {
-            failed.push({ temp_client_id, action_type, reason: 'retail_price must be a finite non-negative number' });
+            failed.push({ temp_client_id, action_type, reason: 'retail_price doit être un nombre fini positif ou nul' });
             return;
           }
           parsedRetail = round3(num);
@@ -805,7 +805,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         if (wholesale_price !== undefined) {
           const num = Number(wholesale_price);
           if (!Number.isFinite(num) || num < 0) {
-            failed.push({ temp_client_id, action_type, reason: 'wholesale_price must be a finite non-negative number' });
+            failed.push({ temp_client_id, action_type, reason: 'wholesale_price doit être un nombre fini positif ou nul' });
             return;
           }
           parsedWholesale = round3(num);
@@ -814,7 +814,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         if (stock_delta !== undefined) {
           const num = Number(stock_delta);
           if (!Number.isFinite(num)) {
-            failed.push({ temp_client_id, action_type, reason: 'stock_delta must be a finite number' });
+            failed.push({ temp_client_id, action_type, reason: 'stock_delta doit être un nombre fini' });
             return;
           }
           const delta = round3(num);
@@ -822,7 +822,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             failed.push({
               temp_client_id,
               action_type,
-              reason: `stock_delta ${delta} exceeds the ±${MAX_STOCK_DELTA} limit`
+              reason: `stock_delta ${delta} dépasse la limite de ±${MAX_STOCK_DELTA}`
             });
             return;
           }
@@ -849,7 +849,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           // Legacy absolute payload for items already queued
           const num = Number(stock_quantity);
           if (!Number.isFinite(num)) {
-            failed.push({ temp_client_id, action_type, reason: 'stock_quantity must be a finite number' });
+            failed.push({ temp_client_id, action_type, reason: 'stock_quantity doit être un nombre fini' });
             return;
           }
           const parsedStock = num;
@@ -859,7 +859,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             failed.push({
               temp_client_id,
               action_type,
-              reason: `stock change ${delta} exceeds the ±${MAX_STOCK_DELTA} limit`
+              reason: `Variation de stock ${delta} dépasse la limite de ±${MAX_STOCK_DELTA}`
             });
             return;
           }

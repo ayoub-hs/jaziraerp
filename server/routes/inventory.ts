@@ -742,7 +742,7 @@ inventoryRouter.get('/movements', (req: Request, res: Response) => {
   if (start_date) {
     const day = String(start_date);
     if (!isFilterDay(day)) {
-      res.status(400).json({ error: 'start_date must be YYYY-MM-DD' });
+      res.status(400).json({ error: 'start_date doit être au format AAAA-MM-JJ' });
       return;
     }
     where += ' AND mov.date >= ?';
@@ -751,7 +751,7 @@ inventoryRouter.get('/movements', (req: Request, res: Response) => {
   if (end_date) {
     const day = String(end_date);
     if (!isFilterDay(day)) {
-      res.status(400).json({ error: 'end_date must be YYYY-MM-DD' });
+      res.status(400).json({ error: 'end_date doit être au format AAAA-MM-JJ' });
       return;
     }
     where += ' AND mov.date < ?';
@@ -1072,7 +1072,7 @@ const handleAdjust = (req: Request, res: Response) => {
   const reasonCode = String(req.body?.reason_code || 'OTHER').trim().toUpperCase();
 
   if (!itemId || quantity_delta === undefined || !reason) {
-    res.status(400).json({ error: 'sku_id, quantity_delta, and reason are required' });
+    res.status(400).json({ error: 'sku_id, quantity_delta et reason sont requis' });
     return;
   }
   if (!SHRINKAGE_REASON_CODES.includes(reasonCode as any)) {
@@ -1085,7 +1085,7 @@ const handleAdjust = (req: Request, res: Response) => {
 
   const delta = Number(quantity_delta);
   if (!Number.isFinite(delta) || delta === 0) {
-    res.status(400).json({ error: 'quantity_delta must be a non-zero number' });
+    res.status(400).json({ error: 'quantity_delta doit être un nombre non nul' });
     return;
   }
   if (Math.abs(delta) > MAX_STOCK_MOVEMENT) {
@@ -1247,7 +1247,7 @@ inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
   const db = getDb();
   const adj: any = db.prepare('SELECT * FROM inventory_adjustments WHERE id = ?').get(req.params.id);
   if (!adj) {
-    res.status(404).json({ error: 'Inventory adjustment not found' });
+    res.status(404).json({ error: 'Ajustement de stock introuvable' });
     return;
   }
   if (adj.reversal_of_id) {
@@ -1337,7 +1337,7 @@ inventoryRouter.delete('/adjustments/:id', (req: Request, res: Response) => {
       success: true,
       id: adj.id,
       reversal_id: reversalId,
-      message: 'Stock adjustment reversed; the original journal row is preserved'
+      message: 'Ajustement annulé ; la ligne d’origine est conservée dans le journal'
     });
   } catch (err: any) {
     res.status(500).json({ error: err.message });

@@ -42,7 +42,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
       .send({ pin: '1234' });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/not configured/i);
+    expect(res.body.error).toMatch(/non configurée/i);
   });
 
   it('isValidPinHash strictly validates 128-hex scrypt hashes and rejects placeholders', () => {
@@ -67,7 +67,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
   it('POST /api/auth/lock rejects locking session when unconfigured', async () => {
     const res = await request(app).post('/api/auth/lock');
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/not configured/i);
+    expect(res.body.error).toMatch(/pas encore configurés/i);
   });
 
   it('POST /api/auth/setup validates 4-digit PIN and minimum master password length', async () => {
@@ -76,7 +76,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
       .post('/api/auth/setup')
       .send({ pin: '12', password: 'validpassword' });
     expect(resShortPin.status).toBe(400);
-    expect(resShortPin.body.error).toMatch(/4 digits/i);
+    expect(resShortPin.body.error).toMatch(/exactement 4 chiffres/i);
 
     // 2. Non-numeric PIN
     const resAlphaPin = await request(app)
@@ -89,7 +89,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
       .post('/api/auth/setup')
       .send({ pin: '1234', password: 'abc' });
     expect(resShortPass.status).toBe(400);
-    expect(resShortPass.body.error).toMatch(/at least 8 characters/i);
+    expect(resShortPass.body.error).toMatch(/au moins 8 caractères/i);
   });
 
   it('POST /api/auth/setup configures PIN, Master Password, and shop metadata with scrypt hashing', async () => {
@@ -132,7 +132,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
         password: 'hackerPassword123'
       });
     expect(duplicateSetup.status).toBe(400);
-    expect(duplicateSetup.body.error).toMatch(/already configured/i);
+    expect(duplicateSetup.body.error).toMatch(/déjà configurée/i);
 
     const pinRowAfter: any = db.prepare(`SELECT value FROM settings WHERE key = 'pin_hash'`).get();
     expect(pinRowAfter.value).toBe(pinRow.value);
@@ -277,7 +277,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
       .post('/api/auth/setup')
       .send({ pin: '1234', password: 'short' });
     expect(short.status).toBe(400);
-    expect(short.body.error).toMatch(/at least 8/i);
+    expect(short.body.error).toMatch(/au moins 8/i);
 
     const common = await unauthenticatedRequest(app)
       .post('/api/auth/setup')

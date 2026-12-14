@@ -72,7 +72,7 @@ registerRouter.get('/counters', (req: Request, res: Response) => {
 registerRouter.post('/counters', (req: Request, res: Response) => {
   const { name } = req.body;
   if (!name || !name.trim()) {
-    res.status(400).json({ error: 'Counter name is required.' });
+    res.status(400).json({ error: 'Le nom de la caisse est requis.' });
     return;
   }
   const cleanName = name.trim();
@@ -85,7 +85,7 @@ registerRouter.post('/counters', (req: Request, res: Response) => {
       res.status(200).json(reactivated);
       return;
     }
-    res.status(400).json({ error: `Counter "${cleanName}" already exists.` });
+    res.status(400).json({ error: `La caisse « ${cleanName} » existe déjà.` });
     return;
   }
 
@@ -101,25 +101,25 @@ registerRouter.delete('/counters/:id', (req: Request, res: Response) => {
   const db = getDb();
   const counter: any = db.prepare('SELECT * FROM counters WHERE id = ?').get(req.params.id);
   if (!counter) {
-    res.status(404).json({ error: 'Counter not found.' });
+    res.status(404).json({ error: 'Caisse introuvable.' });
     return;
   }
 
   const sessionRef: any = db.prepare('SELECT COUNT(*) as count FROM register_sessions WHERE counter_name = ?').get(counter.name);
   if (sessionRef && sessionRef.count > 0) {
     db.prepare('UPDATE counters SET is_active = 0 WHERE id = ?').run(req.params.id);
-    res.json({ message: `Counter "${counter.name}" deactivated because it has past sessions.`, soft_deleted: true });
+    res.json({ message: `Caisse « ${counter.name} » désactivée car elle possède des sessions passées.`, soft_deleted: true });
     return;
   }
 
   db.prepare('DELETE FROM counters WHERE id = ?').run(req.params.id);
-  res.json({ message: `Counter "${counter.name}" permanently deleted.`, soft_deleted: false });
+  res.json({ message: `Caisse « ${counter.name} » supprimée définitivement.`, soft_deleted: false });
 });
 
 // GET /api/register/current - get currently open session for counter
 registerRouter.get('/current', (req: Request, res: Response) => {
   const db = getDb();
-  const counterName = String(req.query.counter_name || 'Countertop');
+  const counterName = String(req.query.counter_name || 'Comptoir');
 
   const session: any = db.prepare(`
     SELECT * FROM register_sessions
@@ -185,7 +185,7 @@ registerRouter.get('/active', (req: Request, res: Response) => {
   }
 
   if (!session) {
-    res.status(404).json({ error: 'No active session' });
+    res.status(404).json({ error: 'Aucune session active' });
     return;
   }
 
@@ -198,7 +198,7 @@ registerRouter.get('/active', (req: Request, res: Response) => {
 
 // POST /api/register/open - open a new register session
 registerRouter.post('/open', (req: Request, res: Response) => {
-  const { counter_name = 'Countertop', opening_cash = 0, notes = '' } = req.body;
+  const { counter_name = 'Comptoir', opening_cash = 0, notes = '' } = req.body;
   const db = getDb();
 
   // Check if counter already has an open session
@@ -286,11 +286,11 @@ const handleCashMovement = (req: Request, res: Response) => {
   let movementAmount: number;
   try {
     if (!session_id || !type || amount === undefined || amount === null || amount === '' || !reason) {
-      res.status(400).json({ error: 'session_id, type (CASH_IN/CASH_OUT), amount, and reason are required.' });
+      res.status(400).json({ error: 'session_id, type (CASH_IN/CASH_OUT), amount et reason sont requis.' });
       return;
     }
     if (type !== 'CASH_IN' && type !== 'CASH_OUT') {
-      res.status(400).json({ error: 'type must be CASH_IN or CASH_OUT' });
+      res.status(400).json({ error: 'type doit être CASH_IN ou CASH_OUT' });
       return;
     }
     movementAmount = round3(requireFinitePositive(amount, 'montant du mouvement'));
@@ -301,12 +301,12 @@ const handleCashMovement = (req: Request, res: Response) => {
 
   const session: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(session_id);
   if (!session) {
-    res.status(404).json({ error: 'Session not found' });
+    res.status(404).json({ error: 'Session introuvable' });
     return;
   }
 
   if (session.status !== 'OPEN') {
-    res.status(400).json({ error: 'Cannot log cash movements on a closed session' });
+    res.status(400).json({ error: 'Impossible d’enregistrer un mouvement de caisse sur une session clôturée' });
     return;
   }
 
@@ -505,7 +505,7 @@ registerRouter.post('/close', (req: Request, res: Response) => {
     : req.body.closing_cash_counted;
 
   if (!session_id || counted_cash === undefined || counted_cash === null) {
-    res.status(400).json({ error: 'session_id and counted_cash are required.' });
+    res.status(400).json({ error: 'session_id et counted_cash sont requis.' });
     return;
   }
 
@@ -567,7 +567,7 @@ const handleGetSessionById = (req: Request, res: Response) => {
   const session: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(req.params.id);
 
   if (!session) {
-    res.status(404).json({ error: 'Session not found' });
+    res.status(404).json({ error: 'Session introuvable' });
     return;
   }
 
@@ -650,7 +650,7 @@ registerRouter.get('/sessions/:id/report-x', (req: Request, res: Response) => {
     }
     res.json(reportX);
   } catch (err: any) {
-    res.status(404).json({ error: err.message || 'Session not found' });
+    res.status(404).json({ error: err.message || 'Session introuvable' });
   }
 });
 

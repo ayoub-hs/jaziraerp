@@ -81,13 +81,13 @@ export function getClientRequestId(body: unknown): string | null {
   const raw = (body as Record<string, unknown>).client_request_id;
   if (raw === undefined || raw === null || raw === '') return null;
   if (typeof raw !== 'string') {
-    throw new IdempotencyBadRequestError('client_request_id must be a string');
+    throw new IdempotencyBadRequestError('client_request_id doit être une chaîne de caractères');
   }
   const requestId = raw.trim();
   if (requestId === '') return null;
   if (!/^[A-Za-z0-9_.:-]{4,128}$/.test(requestId)) {
     throw new IdempotencyBadRequestError(
-      'client_request_id must be 4-128 characters (letters, digits, dot, colon, underscore, hyphen)'
+      'client_request_id doit comporter entre 4 et 128 caractères (lettres, chiffres, point, deux-points, trait de soulignement, tiret)'
     );
   }
   return requestId;

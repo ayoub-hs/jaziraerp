@@ -7,6 +7,7 @@ import type { PurchaseReturn } from '../../types/index.js';
 import { PurchaseReturnModal } from './PurchaseReturnModal.js';
 import { PurchaseReturnPrintModal } from '../shared/PurchaseReturnPrintModal.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
+import { paymentMethodDisplayLabel } from '../../../shared/paymentMethods.js';
 
 interface PurchaseItem {
   id: string;
@@ -393,7 +394,7 @@ export const PurchaseDetailModal: React.FC<PurchaseDetailModalProps> = ({
                 <div className="bg-surface-container-high/60 p-3 rounded-xl border border-surface-container-highest/40 text-xs flex flex-wrap gap-4 items-center">
                   <div className="flex items-center gap-1.5 text-on-surface font-semibold">
                     <CreditCard className="w-4 h-4 text-primary" />
-                    <span>Règlement : <strong className="uppercase text-primary">{purchase.payment_method || 'CASH'}</strong></span>
+                    <span>Règlement : <strong className="text-primary">{paymentMethodDisplayLabel(purchase.payment_method)}</strong></span>
                   </div>
                   {(purchase.check_paid ?? 0) > 0 && (
                     <span className="text-on-surface-variant font-mono">

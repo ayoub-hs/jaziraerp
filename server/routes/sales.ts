@@ -726,7 +726,7 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
   `).get(req.params.id, req.params.id);
 
   if (!sale) {
-    res.status(404).json({ error: 'Sale not found' });
+    res.status(404).json({ error: 'Vente introuvable' });
     return;
   }
   if (!requireCashierSaleAccess(req, res, sale)) return;
@@ -803,7 +803,7 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
     shop_tax_id: sale.shop_tax_id_snapshot || shopTaxRow?.value || '',
     receipt_number: sale.receipt_number,
     date: sale.date,
-    customer_name: sale.customer_name || 'Walk-in Retail Customer',
+    customer_name: sale.customer_name || 'Client passager',
     items: mappedItems.map((i: any) => ({
       name: i.name,
       description: i.description,
@@ -868,7 +868,7 @@ salesRouter.post('/:id/delivery-note', (req: Request, res: Response) => {
   const db = getDb();
   const sale: any = db.prepare('SELECT * FROM sales WHERE id = ?').get(req.params.id);
   if (!sale) {
-    res.status(404).json({ error: 'Sale not found' });
+    res.status(404).json({ error: 'Vente introuvable' });
     return;
   }
   if (!requireCashierSaleAccess(req, res, sale)) return;
@@ -920,14 +920,14 @@ salesRouter.get('/:id/delivery-note', (req: Request, res: Response) => {
   const db = getDb();
   const sale: any = db.prepare('SELECT * FROM sales WHERE id = ?').get(req.params.id);
   if (!sale) {
-    res.status(404).json({ error: 'Sale not found' });
+    res.status(404).json({ error: 'Vente introuvable' });
     return;
   }
   if (!requireCashierSaleAccess(req, res, sale)) return;
 
   const note = db.prepare('SELECT * FROM delivery_notes WHERE sale_id = ?').get(sale.id);
   if (!note) {
-    res.status(404).json({ error: 'Delivery note not found' });
+    res.status(404).json({ error: 'Bon de livraison introuvable' });
     return;
   }
 
@@ -1093,7 +1093,7 @@ salesRouter.post('/', (req: Request, res: Response) => {
   }
 
   if (!Array.isArray(items) || items.length === 0) {
-    res.status(400).json({ error: 'At least one line item is required' });
+    res.status(400).json({ error: 'Au moins une ligne est requise' });
     return;
   }
 
@@ -1112,7 +1112,7 @@ salesRouter.post('/', (req: Request, res: Response) => {
 
   if (!session || session.status !== 'OPEN') {
     res.status(400).json({
-      error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour finaliser une vente. (Register is closed. An active open register session is required).'
+      error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour finaliser une vente.'
     });
     return;
   }
@@ -1449,7 +1449,7 @@ export function calculateRefundItems(
 
   for (const item of requestedItems) {
     if (!item || typeof item !== 'object' || !item.sale_item_id) {
-      return { totalRefunded: 0, processedItems: [], error: 'Valid sale_item_id is required for every refund item' };
+      return { totalRefunded: 0, processedItems: [], error: 'Un sale_item_id valide est requis pour chaque ligne remboursée' };
     }
     if (seenSaleItemIds.has(item.sale_item_id)) {
       return { totalRefunded: 0, processedItems: [], error: `Duplicate sale_item_id in refund request: ${item.sale_item_id}` };
@@ -1458,7 +1458,7 @@ export function calculateRefundItems(
 
     const saleItem = allSaleItems.find(si => si.id === item.sale_item_id);
     if (!saleItem) {
-      return { totalRefunded: 0, processedItems: [], error: `Sale line item not found: ${item.sale_item_id}` };
+      return { totalRefunded: 0, processedItems: [], error: `Ligne de vente introuvable : ${item.sale_item_id}` };
     }
 
     if (saleItem.quick_add_name === DELIVERY_FEE_LINE_NAME) {
@@ -1467,16 +1467,16 @@ export function calculateRefundItems(
 
     const qtyToRefund = Number(item.quantity);
     if (!Number.isFinite(qtyToRefund) || qtyToRefund <= 0) {
-      return { totalRefunded: 0, processedItems: [], error: `Invalid refund quantity for item ${saleItem.id}: ${item.quantity}` };
+      return { totalRefunded: 0, processedItems: [], error: `Quantité de remboursement invalide pour la ligne ${saleItem.id} : ${item.quantity}` };
     }
 
     const availableToRefund = saleItem.quantity - (saleItem.quantity_refunded || 0);
     if (qtyToRefund > availableToRefund) {
-      return { totalRefunded: 0, processedItems: [], error: `Invalid refund quantity for item ${saleItem.id}. Requested: ${qtyToRefund}, Max available: ${availableToRefund}` };
+      return { totalRefunded: 0, processedItems: [], error: `Quantité de remboursement invalide pour la ligne ${saleItem.id}. Demandée : ${qtyToRefund}, maximum disponible : ${availableToRefund}` };
     }
 
     if (Number.isInteger(saleItem.quantity) && !Number.isInteger(qtyToRefund)) {
-      return { totalRefunded: 0, processedItems: [], error: `Fractional refund quantity (${qtyToRefund}) is not allowed for integer-quantity item ${saleItem.id}` };
+      return { totalRefunded: 0, processedItems: [], error: `Quantité fractionnaire (${qtyToRefund}) non autorisée pour la ligne à quantité entière ${saleItem.id}` };
     }
 
     // A damaged/expired return keeps the avoir and the fiscal reversal but is
@@ -1549,7 +1549,7 @@ export function previewRefund(saleId: string, req: Request, res: Response) {
   const db = getDb();
   const sale: any = db.prepare('SELECT * FROM sales WHERE id = ? OR receipt_number = ?').get(saleId, saleId);
   if (!sale) {
-    res.status(404).json({ error: 'Sale not found' });
+    res.status(404).json({ error: 'Vente introuvable' });
     return;
   }
   if (!requireCashierSaleAccess(req, res, sale)) return;
@@ -1722,18 +1722,18 @@ export function processRefund(saleId: string, req: Request, res: Response) {
 
   const sale: any = db.prepare('SELECT * FROM sales WHERE id = ? OR receipt_number = ?').get(saleId, saleId);
   if (!sale) {
-    res.status(404).json({ error: 'Sale not found' });
+    res.status(404).json({ error: 'Vente introuvable' });
     return;
   }
   if (!requireCashierSaleAccess(req, res, sale)) return;
 
   if (sale.status === 'FULLY_REFUNDED') {
-    res.status(400).json({ error: 'Sale is already fully refunded' });
+    res.status(400).json({ error: 'Cette vente est déjà intégralement remboursée' });
     return;
   }
 
   if (!Array.isArray(items) || items.length === 0) {
-    res.status(400).json({ error: 'At least one line item must be refunded' });
+    res.status(400).json({ error: 'Au moins une ligne doit être remboursée' });
     return;
   }
 
@@ -1884,7 +1884,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
   }
 
   if (cashPayout < 0 || walletPayout < 0 || creditReduction < 0 || retentionReversal < 0) {
-    res.status(400).json({ error: 'Les montants de remboursement ne peuvent pas être négatifs. (Payout amounts cannot be negative)' });
+    res.status(400).json({ error: 'Les montants de remboursement ne peuvent pas être négatifs.' });
     return;
   }
   if (retentionReversal > retentionRemaining + 0.0005) {
@@ -1898,7 +1898,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
 
   if (toMillimes(totalPayout) !== toMillimes(totalRefunded)) {
     res.status(400).json({
-      error: `Le total ventilé (${totalPayout.toFixed(3)} DT) ne correspond pas au total des articles remboursés (${totalRefunded.toFixed(3)} DT). (Payout total does not equal refunded item total. Cash: ${cashPayout}, Wallet: ${walletPayout}, Credit: ${creditReduction}, TVA retenue annulée: ${retentionReversal}, Arrondi: ${roundingReversal})`
+      error: `Le total ventilé (${totalPayout.toFixed(3)} DT) ne correspond pas au total des articles remboursés (${totalRefunded.toFixed(3)} DT). Espèces : ${cashPayout}, Portefeuille : ${walletPayout}, Crédit : ${creditReduction}, TVA retenue annulée : ${retentionReversal}, Arrondi : ${roundingReversal}`
     });
     return;
   }
@@ -1906,7 +1906,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
   // Wallet refunds need a customer ledger: never silently drop the payout on
   // walk-in sales (total_refunded would still be recorded).
   if (walletPayout > 0 && !sale.customer_id) {
-    res.status(400).json({ error: "Impossible de rembourser sur le portefeuille : la vente n'a pas de compte client associé. Remboursez en espèces. (Cannot refund to wallet: sale has no customer. Refund to cash instead.)" });
+    res.status(400).json({ error: "Impossible de rembourser sur le portefeuille : la vente n'a pas de compte client associé. Remboursez en espèces." });
     return;
   }
 
@@ -1942,14 +1942,14 @@ export function processRefund(saleId: string, req: Request, res: Response) {
 
     if (!targetTicket) {
       res.status(400).json({
-        error: `Cannot reduce credit: no open debt ticket found tied to this sale (Sale ID: ${sale.id}).`
+        error: `Impossible de réduire le crédit : aucun billet de dette ouvert lié à cette vente (ID vente : ${sale.id}).`
       });
       return;
     }
 
     if (creditReduction > targetTicket.remaining_amount) {
       res.status(400).json({
-        error: `Credit reduction (${creditReduction.toFixed(3)} DT) exceeds remaining ticket balance (${targetTicket.remaining_amount.toFixed(3)} DT).`
+        error: `La réduction de crédit (${creditReduction.toFixed(3)} DT) dépasse le solde restant du billet (${targetTicket.remaining_amount.toFixed(3)} DT).`
       });
       return;
     }
@@ -2003,13 +2003,13 @@ export function processRefund(saleId: string, req: Request, res: Response) {
   if (cashPayout > 0) {
     if (openSessions.length === 0) {
       res.status(400).json({
-        error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour effectuer un remboursement en espèces. (An active open register session is required for cash refunds).'
+        error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour effectuer un remboursement en espèces.'
       });
       return;
     }
     if (!session) {
       res.status(400).json({
-        error: 'Plusieurs sessions de caisse sont ouvertes. Veuillez sélectionner la caisse effectuant le remboursement en espèces. (Multiple sessions are open; please specify session_id).'
+        error: 'Plusieurs sessions de caisse sont ouvertes. Veuillez sélectionner la caisse effectuant le remboursement en espèces.'
       });
       return;
     }
@@ -2620,7 +2620,7 @@ refundsRouter.use(requireSession);
 refundsRouter.post('/', (req: Request, res: Response) => {
   const saleId = req.body.sale_id;
   if (!saleId) {
-    res.status(400).json({ error: 'sale_id is required' });
+    res.status(400).json({ error: 'sale_id est requis' });
     return;
   }
   processRefund(saleId, req, res);
@@ -2629,7 +2629,7 @@ refundsRouter.post('/', (req: Request, res: Response) => {
 refundsRouter.post('/preview', (req: Request, res: Response) => {
   const saleId = req.body.sale_id;
   if (!saleId) {
-    res.status(400).json({ error: 'sale_id is required' });
+    res.status(400).json({ error: 'sale_id est requis' });
     return;
   }
   previewRefund(saleId, req, res);
@@ -2639,7 +2639,7 @@ refundsRouter.get('/:id', (req: Request, res: Response) => {
   const db = getDb();
   const refund = db.prepare('SELECT * FROM refunds WHERE id = ?').get(req.params.id);
   if (!refund) {
-    res.status(404).json({ error: 'Refund not found' });
+    res.status(404).json({ error: 'Remboursement introuvable' });
     return;
   }
   res.json(refund);

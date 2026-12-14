@@ -294,7 +294,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
       temp_client_id: 'temp-sync-return-over',
       action_type: 'CONTAINER_TRANSACTION'
     });
-    expect(badFlush.body.failed[0].reason).toMatch(/owed count/i);
+    expect(badFlush.body.failed[0].reason).toMatch(/nombre dû par le client/i);
     expect(badFlush.body.reconciled).toHaveLength(1);
     expect(badFlush.body.reconciled[0].temp_client_id).toBe('temp-sync-return-fix');
   });
@@ -1104,14 +1104,14 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     // Verify all 8 invalid operations failed with appropriate reasons
     const failedMap = new Map(res.body.failed.map((f: any) => [f.temp_client_id, f.reason]));
 
-    expect(failedMap.get('f8-missing-fields')).toMatch(/required/i);
-    expect(failedMap.get('f8-invalid-action')).toMatch(/action must be GIVE or RETURN/i);
-    expect(failedMap.get('f8-zero-qty')).toMatch(/positive integer|required/i);
-    expect(failedMap.get('f8-negative-qty')).toMatch(/positive integer/i);
-    expect(failedMap.get('f8-decimal-qty')).toMatch(/positive integer/i);
-    expect(failedMap.get('f8-nan-qty')).toMatch(/positive integer/i);
-    expect(failedMap.get('f8-nonexistent-customer')).toMatch(/Customer not found/i);
-    expect(failedMap.get('f8-nonexistent-containertype')).toMatch(/Container type not found/i);
+    expect(failedMap.get('f8-missing-fields')).toMatch(/requis/i);
+    expect(failedMap.get('f8-invalid-action')).toMatch(/action doit être GIVE ou RETURN/i);
+    expect(failedMap.get('f8-zero-qty')).toMatch(/entier positif|requis/i);
+    expect(failedMap.get('f8-negative-qty')).toMatch(/entier positif/i);
+    expect(failedMap.get('f8-decimal-qty')).toMatch(/entier positif/i);
+    expect(failedMap.get('f8-nan-qty')).toMatch(/entier positif/i);
+    expect(failedMap.get('f8-nonexistent-customer')).toMatch(/Client introuvable/i);
+    expect(failedMap.get('f8-nonexistent-containertype')).toMatch(/Type de contenant introuvable/i);
 
     // Verify the 1 valid operation succeeded
     expect(res.body.reconciled).toHaveLength(1);

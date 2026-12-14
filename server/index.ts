@@ -212,7 +212,7 @@ app.get('/api/health/ready', (req, res) => {
     const db = getDb();
     const integrity = db.prepare('PRAGMA quick_check').get() as { quick_check?: string } | undefined;
     if (integrity?.quick_check !== 'ok') {
-      throw new Error('SQLite quick_check failed');
+      throw new Error('Échec du contrôle d’intégrité SQLite (quick_check)');
     }
     // A read-only or full database can still answer SELECT 1. Probe an actual
     // write transaction without changing data (the key never exists).
@@ -287,7 +287,7 @@ app.get('/api/health/ready', (req, res) => {
 
 // Fallback for unhandled /api routes
 app.all('/api/*', (req, res) => {
-  res.status(404).json({ error: `Cannot ${req.method} ${req.path}` });
+  res.status(404).json({ error: `Route introuvable : ${req.method} ${req.path}` });
 });
 
 // Serve frontend static build if available.

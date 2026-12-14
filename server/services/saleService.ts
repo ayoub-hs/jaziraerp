@@ -626,7 +626,7 @@ export function createSale(
   } = input;
 
   if (!Array.isArray(items) || items.length === 0) {
-    throw new SaleError(400, { error: 'At least one line item is required' });
+    throw new SaleError(400, { error: 'Au moins une ligne est requise' });
   }
 
   const hasDeliveryFeeLine = items.some(item =>
@@ -657,13 +657,13 @@ export function createSale(
     }
   } else if (!(syncMode && options.allowMissingSession)) {
     throw new SaleError(400, {
-      error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour finaliser une vente. (Register is closed. An active open register session is required).'
+      error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour finaliser une vente.'
     });
   }
 
   if (session && session.status !== 'OPEN' && !(syncMode && options.allowClosedSession)) {
     throw new SaleError(400, {
-      error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour finaliser une vente. (Register is closed. An active open register session is required).'
+      error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour finaliser une vente.'
     });
   }
 
@@ -749,7 +749,7 @@ export function createSale(
   if (customer_id) {
     customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(customer_id);
     if (!customer) {
-      throw new SaleError(404, { error: 'Selected customer not found' });
+      throw new SaleError(404, { error: 'Client sélectionné introuvable' });
     }
   }
 
@@ -890,7 +890,7 @@ export function createSale(
   for (const item of items) {
     const qty = Number(item.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
-      throw new SaleError(400, { error: 'Quantity must be greater than 0' });
+      throw new SaleError(400, { error: 'La quantité doit être supérieure à 0' });
     }
     if (qty > MAX_LINE_QUANTITY) {
       throw new SaleError(400, { error: `Quantité trop élevée (${qty}) : maximum ${MAX_LINE_QUANTITY} par ligne.` });
@@ -898,19 +898,19 @@ export function createSale(
 
     const unitPriceRaw = Number(item.unit_price);
     if (!Number.isFinite(unitPriceRaw) || unitPriceRaw < 0) {
-      throw new SaleError(400, { error: 'unit_price must be a finite non-negative number' });
+      throw new SaleError(400, { error: 'unit_price doit être un nombre fini positif ou nul' });
     }
     let unitPrice = round3(unitPriceRaw);
 
     const discountRaw = Number(item.discount_amount) || 0;
     if (!Number.isFinite(discountRaw) || discountRaw < 0) {
-      throw new SaleError(400, { error: 'discount_amount must be a finite non-negative number' });
+      throw new SaleError(400, { error: 'discount_amount doit être un nombre fini positif ou nul' });
     }
     const discountAmount = round3(discountRaw);
     const lineTotal = round3(multiplyMoney(unitPrice, qty) - discountAmount);
 
     if (lineTotal < 0) {
-      throw new SaleError(400, { error: 'Line total cannot be negative' });
+      throw new SaleError(400, { error: 'Le total de la ligne ne peut pas être négatif' });
     }
     if (lineTotal > MAX_LINE_TOTAL) {
       throw new SaleError(400, {
@@ -933,12 +933,12 @@ export function createSale(
     const resolvedQuickAddName = item.quick_add_name || item.description || item.name;
     if (item.is_quick_add) {
       if (!resolvedQuickAddName || String(resolvedQuickAddName).trim().length === 0) {
-        throw new SaleError(400, { error: 'Quick-add items must have a name' });
+        throw new SaleError(400, { error: 'Les articles ajoutés rapidement doivent avoir un nom' });
       }
       baseStockDeducted = 0; // Quick add does not deduct inventory
     } else {
       if (!item.sku_id) {
-        throw new SaleError(400, { error: 'sku_id is required for catalog items' });
+        throw new SaleError(400, { error: 'sku_id est requis pour les articles du catalogue' });
       }
       sku = db.prepare(`
         SELECT s.*, pm.name as product_name, pm.item_type, pm.stock_role, pm.bundle_mode
@@ -946,7 +946,7 @@ export function createSale(
         WHERE s.id = ?
       `).get(item.sku_id);
       if (!sku) {
-        throw new SaleError(404, { error: `SKU not found: ${item.sku_id}` });
+        throw new SaleError(404, { error: `SKU introuvable : ${item.sku_id}` });
       }
       if (sku.is_sellable !== 1) {
         throw new SaleError(400, { error: `Article non vendable: ${sku.code}`, code: 'SKU_NOT_SELLABLE' });
@@ -989,7 +989,7 @@ export function createSale(
       if (item.pack_multiplier !== undefined && item.pack_multiplier !== null && item.pack_multiplier !== '') {
         const pm = Number(item.pack_multiplier);
         if (!Number.isFinite(pm) || pm < 1) {
-          throw new SaleError(400, { error: 'pack_multiplier must be a finite number >= 1' });
+          throw new SaleError(400, { error: 'pack_multiplier doit être un nombre fini supérieur ou égal à 1' });
         }
         packMultiplier = pm;
         packLabel = pm !== 1 ? String(pm) : null;
@@ -1059,7 +1059,7 @@ export function createSale(
 
     const loanContainer = Boolean(item.loan_container);
     if (loanContainer && !customer_id) {
-      throw new SaleError(400, { error: 'Loaning a container requires selecting a customer.' });
+      throw new SaleError(400, { error: 'Le prêt d’un contenant requiert la sélection d’un client.' });
     }
     if (loanContainer && !containersEnabled) {
       throw new SaleError(422, {
@@ -1494,20 +1494,20 @@ export function createSale(
   // 3. STRICT WALLET VALIDATION (Per User Instruction)
   if (walletAmount > 0) {
     if (!customer) {
-      throw new SaleError(400, { error: 'Cannot pay with wallet without selecting a customer' });
+      throw new SaleError(400, { error: 'Impossible de payer avec le portefeuille sans sélectionner un client' });
     }
 
     const availableWallet = round3(customer.wallet_balance || 0);
     if (walletAmount > availableWallet) {
       throw new SaleError(400, {
-        error: `Insufficient wallet balance. Requested: ${walletAmount.toFixed(3)} DT, Available: ${availableWallet.toFixed(3)} DT. Adjust wallet amount or pay difference with cash/credit.`
+        error: `Solde du portefeuille client insuffisant. Demandé : ${walletAmount.toFixed(3)} DT, disponible : ${availableWallet.toFixed(3)} DT. Ajustez le montant du portefeuille ou payez la différence en espèces/crédit.`
       });
     }
   }
 
   // 4. Validate Credit portion
   if (creditAmount > 0 && !customer) {
-    throw new SaleError(400, { error: 'Credit sale (unpaid balance) requires selecting a customer' });
+    throw new SaleError(400, { error: 'La vente à crédit (solde impayé) nécessite la sélection d’un client' });
   }
 
   // 4b. Cheque/traite are customer receivables until the paper is cleared.
@@ -2442,7 +2442,7 @@ export function createSale(
 
       if (deduct.changes === 0) {
         throw new Error(
-          `INSUFFICIENT_WALLET: Insufficient wallet balance. Requested: ${walletAmount.toFixed(3)} DT. Adjust wallet amount or pay difference with cash/credit.`
+          `INSUFFICIENT_WALLET: Solde du portefeuille client insuffisant. Demandé : ${walletAmount.toFixed(3)} DT. Ajustez le montant du portefeuille ou payez la différence en espèces/crédit.`
         );
       }
 

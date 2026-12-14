@@ -289,7 +289,7 @@
       "end_date": "2026-03-15",
       "customer_sales": [
         {
-          "customer_name": "Walk-in Customer",
+          "customer_name": "Client passager",
           "customer_phone": null,
           "sale_count": 8,
           "gross_ht": 107.221,

@@ -306,7 +306,7 @@ export class BackupService {
       );
       const missing = BackupService.CORE_RESTORE_TABLES.filter(t => !existing.has(t));
       if (missing.length > 0) {
-        throw new Error(`Restore rejected: missing required table(s): ${missing.join(', ')}`);
+        throw new Error(`Restauration refusée : table(s) requise(s) manquante(s) : ${missing.join(', ')}`);
       }
 
       // Table names are not enough: a file with 7 stub tables would swap
@@ -318,7 +318,7 @@ export class BackupService {
         const missingCols = required.filter(c => !cols.has(c));
         if (missingCols.length > 0) {
           throw new Error(
-            `Restore rejected: table ${table} is missing required column(s): ${missingCols.join(', ')}`
+            `Restauration refusée : la table ${table} ne contient pas les colonnes requises : ${missingCols.join(', ')}`
           );
         }
       }
@@ -340,7 +340,7 @@ export class BackupService {
     if (source.filename) {
       const found = this.getBackupFilePath(source.filename);
       if (!found) {
-        throw new Error(`Backup file "${source.filename}" not found in backups directory.`);
+        throw new Error(`Fichier de sauvegarde « ${source.filename} » introuvable dans le dossier des sauvegardes.`);
       }
       sourcePath = found;
     } else if (source.fileData) {
@@ -351,7 +351,7 @@ export class BackupService {
       sourcePath = tempPath;
       tempCreated = true;
     } else {
-      throw new Error('Either filename or fileData (base64) must be provided');
+      throw new Error('Le nom de fichier ou les données du fichier (base64) doivent être fournis');
     }
 
     try {
@@ -428,7 +428,7 @@ export class BackupService {
         );
       }
 
-      return { success: true, message: 'Database restored successfully' };
+      return { success: true, message: 'Base de données restaurée' };
     } finally {
       if (tempCreated && fs.existsSync(sourcePath)) {
         try { fs.unlinkSync(sourcePath); } catch {}

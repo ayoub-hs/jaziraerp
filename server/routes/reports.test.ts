@@ -77,7 +77,7 @@ describe('Reports API Endpoints', () => {
     expect(named.cash_paid).toBe(30.000);
     expect(named.credit_amount).toBe(20.000);
 
-    const walkIn = res.body.customer_sales.find((c: any) => c.customer_name === 'Walk-in Customer');
+    const walkIn = res.body.customer_sales.find((c: any) => c.customer_name === 'Client passager');
     expect(walkIn).toBeDefined();
     expect(walkIn.total_ttc).toBe(3.500);
 

@@ -20,6 +20,7 @@ import type { Cashier } from '../../types/index.js';
 import { formatMoney, formatDate, formatDateTime } from '../../utils/formatters.js';
 import { DateInput } from '../shared/DateInput.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
+import { paymentMethodDisplayLabel } from '../../../shared/paymentMethods.js';
 
 export const CashiersView: React.FC = () => {
   const [cashiers, setCashiers] = useState<Cashier[]>([]);
@@ -699,7 +700,7 @@ export const CashiersView: React.FC = () => {
                                   {formatMoney(sl.total_ttc)}
                                 </td>
                                 <td className="p-2.5 text-center font-semibold text-on-surface-variant">
-                                  {sl.payment_method || 'COMPTANT'}
+                                  {paymentMethodDisplayLabel(sl.payment_method)}
                                 </td>
                                 <td className="p-2.5 text-center">
                                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-success/20 text-success border border-success/30">

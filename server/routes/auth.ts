@@ -42,7 +42,7 @@ const WEAK_MASTER_PASSWORDS = new Set([
 export function validateMasterPassword(value: unknown): string | null {
   const password = String(value ?? '').trim();
   if (password.length < MIN_MASTER_PASSWORD_LENGTH) {
-    return `Master password must be at least ${MIN_MASTER_PASSWORD_LENGTH} characters`;
+    return `Le mot de passe maître doit comporter au moins ${MIN_MASTER_PASSWORD_LENGTH} caractères`;
   }
   if (WEAK_MASTER_PASSWORDS.has(password.toLowerCase())) {
     return 'Master password is too common. Choose a unique passphrase.';
@@ -137,7 +137,7 @@ authRouter.post('/setup', (req: Request, res: Response) => {
   const effectivePassword = password || masterPassword || master_password;
 
   if (!pin || !/^\d{4}$/.test(String(pin).trim())) {
-    res.status(400).json({ error: 'PIN must be exactly 4 digits' });
+    res.status(400).json({ error: 'Le PIN doit comporter exactement 4 chiffres' });
     return;
   }
 
@@ -153,7 +153,7 @@ authRouter.post('/setup', (req: Request, res: Response) => {
   // A stale `is_auth_configured` flag with a missing/dummy hash must be
   // repairable through normal setup instead of locking the install out.
   if (configuredRow?.value === 'true' && isValidPinHash(pinRow?.value)) {
-    res.status(400).json({ error: 'Authentication is already configured. Cannot overwrite credentials.' });
+    res.status(400).json({ error: 'L’authentification est déjà configurée. Impossible d’écraser les identifiants.' });
     return;
   }
 
@@ -210,7 +210,7 @@ authRouter.post('/setup', (req: Request, res: Response) => {
   res.json({
     success: true,
     configured: true,
-    message: 'Authentication configured successfully',
+    message: 'Authentification configurée',
     token: created.token,
     expires_at: created.session.expires_at,
     session: {
@@ -354,7 +354,7 @@ authRouter.post('/unlock', (req: Request, res: Response) => {
   const effectivePassword = password || masterPassword || master_password || (!effectivePin && secret ? secret : undefined);
 
   if (!effectivePin && !effectivePassword) {
-    res.status(400).json({ error: 'PIN or password required' });
+    res.status(400).json({ error: 'PIN ou mot de passe requis' });
     return;
   }
 
@@ -380,7 +380,7 @@ authRouter.post('/unlock', (req: Request, res: Response) => {
   const shopNameRow = db.prepare(`SELECT value FROM settings WHERE key = 'shop_name'`).get() as { value: string } | undefined;
 
   if (!pinHashRow?.value) {
-    res.status(400).json({ error: 'Authentication not configured. Initial setup required.' });
+    res.status(400).json({ error: 'Authentification non configurée. Première configuration requise.' });
     return;
   }
 
@@ -409,7 +409,7 @@ authRouter.post('/unlock', (req: Request, res: Response) => {
       });
     } else {
       res.status(401).json({
-        error: 'Invalid PIN or Master Password',
+        error: 'PIN ou mot de passe maître invalide',
         attempts_left: MAX_FAILED_ATTEMPTS - failure.attempts
       });
     }
@@ -426,7 +426,7 @@ authRouter.post('/unlock', (req: Request, res: Response) => {
     success: true,
     unlocked: true,
     locked: false,
-    message: 'Unlocked successfully',
+    message: 'Caisse déverrouillée',
     shop_name: shopNameRow?.value || DEFAULT_SHOP_NAME
   });
 });
@@ -439,7 +439,7 @@ authRouter.post('/lock', (req: Request, res: Response) => {
   const db = getDb();
   const pinHashRow = db.prepare(`SELECT value FROM settings WHERE key = 'pin_hash'`).get() as { value: string } | undefined;
   if (!isValidPinHash(pinHashRow?.value)) {
-    res.status(400).json({ error: 'Cannot lock session: authentication credentials are not configured yet.' });
+    res.status(400).json({ error: 'Impossible de verrouiller la session : les identifiants ne sont pas encore configurés.' });
     return;
   }
 
@@ -457,11 +457,11 @@ authRouter.post('/change', (req: Request, res: Response) => {
   const wantsPinChange = typeof new_pin === 'string' && new_pin.trim().length > 0;
 
   if (!current_secret) {
-    res.status(400).json({ error: 'Current PIN or Master Password is required' });
+    res.status(400).json({ error: 'Le PIN actuel ou le mot de passe maître est requis' });
     return;
   }
   if (!wantsMasterChange && !wantsPinChange) {
-    res.status(400).json({ error: 'A new PIN or master password is required' });
+    res.status(400).json({ error: 'Un nouveau PIN ou mot de passe maître est requis' });
     return;
   }
 
@@ -528,7 +528,7 @@ authRouter.post('/change', (req: Request, res: Response) => {
 
   if (wantsPinChange) {
     if (!/^\d{4}$/.test(String(new_pin).trim())) {
-      res.status(400).json({ error: 'New PIN must be exactly 4 digits' });
+      res.status(400).json({ error: 'Le nouveau PIN doit comporter exactement 4 chiffres' });
       return;
     }
     const newPinHash = hashSecret(String(new_pin), salt);
@@ -547,7 +547,7 @@ authRouter.post('/change', (req: Request, res: Response) => {
     db.prepare(`INSERT OR REPLACE INTO settings (key, value) VALUES ('master_password_hash', ?)`).run(newMasterHash);
   }
 
-  res.json({ success: true, message: 'Credentials updated successfully' });
+  res.json({ success: true, message: 'Identifiants mis à jour' });
 });
 
 /**

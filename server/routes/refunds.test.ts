@@ -785,7 +785,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           credit_reduced: 10.000
         });
       expect(overCreditRef.status).toBe(400);
-      expect(overCreditRef.body.error).toContain('exceeds remaining ticket balance');
+      expect(overCreditRef.body.error).toContain('dépasse le solde restant du billet');
 
       // 5. Proper split: Cap credit_reduced at ticket remaining (5.000 DT), refund remaining 5.000 DT to WALLET
       const splitRef = await request(app)
@@ -905,7 +905,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: []
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/at least one line item/i);
+      expect(res.body.error).toMatch(/Au moins une ligne doit être remboursée/i);
     });
 
     it('rejects refund request with quantity 0', async () => {
@@ -916,7 +916,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: itemId, quantity: 0 }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/invalid refund quantity/i);
+      expect(res.body.error).toMatch(/Quantité de remboursement invalide/i);
     });
 
     it('rejects refund request with negative quantity (-1)', async () => {
@@ -927,7 +927,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: itemId, quantity: -1 }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/invalid refund quantity/i);
+      expect(res.body.error).toMatch(/Quantité de remboursement invalide/i);
     });
 
     it('rejects refund request with NaN quantity', async () => {
@@ -938,7 +938,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: itemId, quantity: 'NaN' }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/invalid refund quantity/i);
+      expect(res.body.error).toMatch(/Quantité de remboursement invalide/i);
     });
 
     it('rejects refund request with non-numeric string quantity ("abc")', async () => {
@@ -949,7 +949,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: itemId, quantity: 'abc' }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/invalid refund quantity/i);
+      expect(res.body.error).toMatch(/Quantité de remboursement invalide/i);
     });
 
     it('rejects fractional quantity on integer-only lines (1.5 on item with quantity 3)', async () => {
@@ -960,7 +960,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: itemId, quantity: 1.5 }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/fractional refund quantity/i);
+      expect(res.body.error).toMatch(/Quantité fractionnaire/i);
     });
 
     it('rejects unknown sale_item_id', async () => {
@@ -971,7 +971,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: 'non-existent-line-id', quantity: 1 }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/sale line item not found/i);
+      expect(res.body.error).toMatch(/ligne de vente introuvable/i);
     });
 
     it('rejects sale_item_id from another sale', async () => {
@@ -982,7 +982,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: otherItemId, quantity: 1 }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/sale line item not found/i);
+      expect(res.body.error).toMatch(/ligne de vente introuvable/i);
     });
 
     it('rejects payouts not summing to the refund total', async () => {

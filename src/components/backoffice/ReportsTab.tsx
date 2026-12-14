@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { formatMoney, formatDate, formatDateTime, parseDateToISO } from '../../utils/formatters.js';
 import { exportToCsv } from '../../utils/csv.js';
+import { paymentMethodDisplayLabel } from '../../../shared/paymentMethods.js';
 import { AgingReturnsPanel } from './AgingReturnsPanel.js';
 import { LotExpiryPanel } from './LotExpiryPanel.js';
 import { ShrinkagePanel } from './ShrinkagePanel.js';
@@ -690,7 +691,7 @@ export const ReportsTab: React.FC = () => {
                   {sortedMethods.map(([method, amt]) => (
                     <span key={method} className="px-2.5 py-1 rounded-lg bg-surface-container-high border border-surface-container-highest/80 text-[11px] font-semibold text-on-surface flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-primary"></span>
-                      <span>{method}: <strong>{formatMoney(amt)}</strong></span>
+                      <span>{paymentMethodDisplayLabel(method)}: <strong>{formatMoney(amt)}</strong></span>
                     </span>
                   ))}
                 </div>
@@ -758,7 +759,7 @@ export const ReportsTab: React.FC = () => {
       <div className="flex flex-wrap justify-between items-center gap-4 bg-surface-container p-4 rounded-xl shadow-md border border-surface-container-highest/60">
         <div>
           <div className="flex items-center gap-2 text-on-surface-variant text-xs font-semibold uppercase tracking-wider mb-1">
-            <span>Lumina Suite</span>
+            <span>Back-office</span>
             <span>/</span>
             <span className="text-primary font-bold">Pilotage Financier</span>
             <span>/</span>
@@ -1337,7 +1338,7 @@ export const ReportsTab: React.FC = () => {
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-primary tabular-nums">{formatMoney(p.amount)}</td>
                       <td className="py-2.5 px-3">
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary/15 text-primary border border-primary/20">
-                          {p.payment_method}
+                          {paymentMethodDisplayLabel(p.payment_method)}
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-on-surface-variant">{p.notes || '—'}</td>

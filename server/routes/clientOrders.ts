@@ -606,8 +606,8 @@ export function translateSaleError(message: string): string {
   if (!message) return 'Erreur lors de la validation de la vente.';
 
   // Payment total mismatch
-  if (/Payment total.*does not equal sale total/i.test(message)) {
-    const match = message.match(/Payment total \(([^)]+)\) does not equal sale total \(([^)]+)\)/i);
+  if (/Le total des paiements \([^)]+\) ne correspond pas au total de la vente/i.test(message)) {
+    const match = message.match(/Le total des paiements \(([^)]+)\) ne correspond pas au total de la vente \(([^)]+)\)/i);
     if (match) {
       const paid = match[1];
       const total = match[2];
@@ -617,34 +617,34 @@ export function translateSaleError(message: string): string {
   }
 
   // Non-negative / finite amount errors
-  if (/must be non-negative/i.test(message)) {
+  if (/doit être positif ou nul/i.test(message)) {
     const field = message.split(' ')[0];
     return `Le montant "${field}" doit être un nombre positif ou nul.`;
   }
-  if (/must be a finite number/i.test(message)) {
+  if (/doit être un nombre fini/i.test(message)) {
     const field = message.split(' ')[0];
     return `Le montant "${field}" doit être un nombre valide.`;
   }
 
   // Cash tendered less than cash paid
-  if (/cannot be less than cash_paid/i.test(message)) {
+  if (/ne peut pas être inférieur à cash_paid/i.test(message)) {
     return 'Le montant reçu en espèces ne peut pas être inférieur au montant payé.';
   }
 
   // Insufficient wallet
-  if (/Insufficient wallet balance/i.test(message)) {
+  if (/Solde du portefeuille client insuffisant/i.test(message)) {
     return 'Solde du portefeuille client insuffisant pour couvrir le montant demandé.';
   }
 
-  if (/Cannot pay with wallet without selecting a customer/i.test(message)) {
+  if (/Impossible de payer avec le portefeuille sans sélectionner un client/i.test(message)) {
     return 'Le paiement par portefeuille nécessite un compte client.';
   }
 
-  if (/Credit sale.*requires selecting a customer/i.test(message)) {
+  if (/La vente à crédit \(solde impayé\) nécessite la sélection d’un client/i.test(message)) {
     return 'La vente à crédit nécessite un compte client.';
   }
 
-  if (/At least one line item is required/i.test(message)) {
+  if (/Au moins une ligne est requise/i.test(message)) {
     return 'La vente doit contenir au moins un article.';
   }
 

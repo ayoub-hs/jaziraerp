@@ -47,12 +47,12 @@ export function allocateCustomerPayment(
 ): AllocationResult {
   const amount = round3(input.amount);
   if (amount <= 0) {
-    throw new Error('Payment amount must be greater than zero');
+    throw new Error('Le montant du paiement doit être supérieur à zéro');
   }
 
   const customer: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(input.customerId);
   if (!customer) {
-    throw new Error(`Customer not found: ${input.customerId}`);
+    throw new Error(`Client introuvable: ${input.customerId}`);
   }
 
   const channel: 'POS' | 'BACKOFFICE' | 'INSTRUMENT' =
@@ -287,12 +287,12 @@ export function allocateSupplierPayment(
 ): SupplierAllocationResult {
   const amount = round3(input.amount);
   if (amount <= 0) {
-    throw new Error('Payment amount must be greater than zero');
+    throw new Error('Le montant du paiement doit être supérieur à zéro');
   }
 
   const supplier: any = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(input.supplierId);
   if (!supplier) {
-    throw new Error(`Supplier not found: ${input.supplierId}`);
+    throw new Error(`Fournisseur introuvable: ${input.supplierId}`);
   }
 
   const paymentId = crypto.randomUUID();
@@ -308,7 +308,7 @@ export function allocateSupplierPayment(
 
   const totalOutstanding = round3(openTickets.reduce((sum: number, t: any) => sum + round3(t.remaining_amount), 0));
   if (amount > totalOutstanding) {
-    throw new Error(`Payment amount (${amount.toFixed(3)} DT) exceeds supplier total outstanding debt (${totalOutstanding.toFixed(3)} DT)`);
+    throw new Error(`Le montant du paiement (${amount.toFixed(3)} DT) dépasse la dette fournisseur totale (${totalOutstanding.toFixed(3)} DT)`);
   }
 
   let unallocated = amount;

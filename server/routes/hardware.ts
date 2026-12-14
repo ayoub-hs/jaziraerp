@@ -69,7 +69,7 @@ export function kickSerialDrawer(portPath?: string): { success: boolean; port: s
     return {
       success: false,
       port: targetPort,
-      error: `Serial port ${targetPort} not found. Ensure USB cash drawer is plugged in.`
+      error: `Port série ${targetPort} introuvable. Vérifiez que le tiroir-caisse USB est branché.`
     };
   }
 
@@ -90,7 +90,7 @@ export function kickSerialDrawer(portPath?: string): { success: boolean; port: s
     return {
       success: false,
       port: targetPort,
-      error: err.message || 'Failed to write to serial port'
+      error: err.message || 'Échec de l’écriture sur le port série'
     };
   }
 }
@@ -101,7 +101,7 @@ export function kickSerialDrawer(portPath?: string): { success: boolean; port: s
  */
 hardwareRouter.get('/drawer/status', (req: Request, res: Response) => {
   const port = findSerialPort();
-  let usbDeviceName = 'Unknown USB Serial Device';
+  let usbDeviceName = 'Périphérique USB série inconnu';
 
   if (port) {
     try {
@@ -440,7 +440,7 @@ export function printHardwareReceipt(payload: Buffer | Uint8Array): {
   if (process.env.HARDWARE_DISABLED === '1') {
     return {
       success: false,
-      error: 'Printer device not found (VID: 0x0483, PID: 0x5840). Ensure the H313 POS printer is switched ON and connected via USB.'
+      error: 'Imprimante introuvable (VID : 0x0483, PID : 0x5840). Vérifiez que l’imprimante H313 est allumée et connectée en USB.'
     };
   }
 
@@ -483,7 +483,7 @@ export function printHardwareReceipt(payload: Buffer | Uint8Array): {
       } catch (err: any) {
         return {
           success: false,
-          error: `Failed to write to ${dev}: ${err.message}`
+          error: `Échec de l’écriture sur ${dev} : ${err.message}`
         };
       }
     }
@@ -491,7 +491,7 @@ export function printHardwareReceipt(payload: Buffer | Uint8Array): {
 
   return {
     success: false,
-    error: 'Printer device not found (VID: 0x0483, PID: 0x5840). Ensure the H313 POS printer is switched ON and connected via USB.'
+    error: 'Imprimante introuvable (VID : 0x0483, PID : 0x5840). Vérifiez que l’imprimante H313 est allumée et connectée en USB.'
   };
 }
 
@@ -639,7 +639,7 @@ hardwareRouter.post('/printer/print', requireLocalHardware, requireSession, (req
             items: dbItems
           };
         } else {
-          res.status(404).json({ success: false, error: `Sale not found: ${sale_id}` });
+          res.status(404).json({ success: false, error: `Vente introuvable: ${sale_id}` });
           return;
         }
       } catch (err) {

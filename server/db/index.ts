@@ -655,8 +655,8 @@ export function getDb(customPath?: string): DatabaseType {
     const counterCount: any = db.prepare('SELECT COUNT(*) as count FROM counters').get();
     if (counterCount && counterCount.count === 0) {
       const insertCounter = db.prepare('INSERT OR IGNORE INTO counters (id, name, is_active, created_at) VALUES (?, ?, 1, ?)');
-      insertCounter.run('counter-countertop', 'Countertop', now);
-      insertCounter.run('counter-mobile', 'Mobile Register', now);
+      insertCounter.run('counter-countertop', 'Comptoir', now);
+      insertCounter.run('counter-mobile', 'Caisse mobile', now);
     }
     // Always ensure the dedicated 'Livraison' counter exists idempotently
     db.prepare("INSERT OR IGNORE INTO counters (id, name, is_active, created_at) VALUES ('counter-delivery', 'Livraison', 1, ?)").run(now);

@@ -84,7 +84,7 @@ describe('validateSalePayment (shared online + sync validation)', () => {
   it('rejects payment sum mismatch', () => {
     const r = validateSalePayment({ total_ttc: 30, subtotal: 30, cash_paid: 5, cash_tendered: 5 });
     expect(r.ok).toBe(false);
-    expect(r.error).toMatch(/does not equal/);
+    expect(r.error).toMatch(/ne correspond pas au total de la vente/);
   });
 
   it('rejects cash_tendered below cash_paid', () => {

@@ -247,7 +247,7 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
         amount: 50.000,
         paymentMethod: 'Cash'
       });
-    }).toThrow(/exceeds supplier total outstanding debt/);
+    }).toThrow(/dépasse la dette fournisseur totale/);
 
     // Seed a 100 DT ticket
     db.prepare(`
@@ -262,7 +262,7 @@ describe('Suppliers, Purchases & Supplier Debt Ledger Module', () => {
         amount: 150.000,
         paymentMethod: 'Cash'
       });
-    }).toThrow(/exceeds supplier total outstanding debt/);
+    }).toThrow(/dépasse la dette fournisseur totale/);
   });
 
   it('handles multi-item purchase with raw material and resale goods, updating stock and debt ticket', () => {

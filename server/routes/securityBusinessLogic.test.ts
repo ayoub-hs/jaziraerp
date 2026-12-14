@@ -48,7 +48,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
           cash_tendered: 2.500
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/quantity/i);
+      expect(res.body.error).toMatch(/quantité/i);
     });
 
     it('rejects zero item quantity', async () => {
@@ -86,7 +86,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
           cash_tendered: 0
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/negative|discount/i);
+      expect(res.body.error).toMatch(/négatif|remise/i);
     });
 
     it('rejects global total discount greater than subtotal', async () => {
@@ -100,7 +100,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
           cash_tendered: 0
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/total_discount.*cannot exceed subtotal/i);
+      expect(res.body.error).toMatch(/total_discount.*ne peut pas dépasser le sous-total/i);
     });
   });
 
@@ -132,7 +132,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
           credit_amount: 5.000
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/customer/i);
+      expect(res.body.error).toMatch(/client/i);
     });
 
     it('rejects wallet payment for an anonymous customer', async () => {
@@ -147,7 +147,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
           wallet_paid: 5.000
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/customer/i);
+      expect(res.body.error).toMatch(/client/i);
     });
 
     it('rejects wallet payment exceeding customer wallet balance', async () => {
@@ -162,7 +162,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
           cash_tendered: 0
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/wallet/i);
+      expect(res.body.error).toMatch(/portefeuille/i);
     });
   });
 
@@ -215,7 +215,7 @@ describe('PortSwigger Security & Business Logic Vulnerability Suite', () => {
           cash_refunded: 2.500
         });
       expect(ref2.status).toBe(400);
-      expect(ref2.body.error).toMatch(/fully refunded|Invalid refund quantity/i);
+      expect(ref2.body.error).toMatch(/intégralement remboursée|Quantité de remboursement invalide/i);
     });
 
     it('rejects double conversion of an already completed client order', async () => {

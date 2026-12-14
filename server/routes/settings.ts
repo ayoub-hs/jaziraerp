@@ -379,7 +379,7 @@ const handleSettingsUpdate = (req: Request, res: Response) => {
   const db = getDb();
   const body = req.body;
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    res.status(400).json({ error: 'Request body must be an object' });
+    res.status(400).json({ error: 'Le corps de la requête doit être un objet' });
     return;
   }
 
@@ -472,21 +472,21 @@ function parseEnabledModulesInput(value: unknown): EnabledModulesParseResult {
     try {
       parsed = JSON.parse(trimmed);
     } catch {
-      return { ok: false, error: 'Field "enabled_modules" must be a JSON array of module ids' };
+      return { ok: false, error: '"enabled_modules" doit être un tableau JSON d’identifiants de modules' };
     }
     if (!Array.isArray(parsed)) {
-      return { ok: false, error: 'Field "enabled_modules" must be a JSON array of module ids' };
+      return { ok: false, error: '"enabled_modules" doit être un tableau JSON d’identifiants de modules' };
     }
     raw = parsed;
   } else {
-    return { ok: false, error: 'Field "enabled_modules" must be an array or JSON string' };
+    return { ok: false, error: '"enabled_modules" doit être un tableau ou une chaîne JSON' };
   }
 
   const invalid = raw.filter(id => typeof id !== 'string' || !isShippedModule(id));
   if (invalid.length > 0) {
     return {
       ok: false,
-      error: `Unknown, retired or unavailable module(s): ${invalid.map(String).join(', ')}. Core capabilities are implicit and must not be listed.`
+      error: `Module(s) inconnu(s), retiré(s) ou indisponible(s) : ${invalid.map(String).join(', ')}. Les capacités principales sont implicites et ne doivent pas être listées.`
     };
   }
 
@@ -509,7 +509,7 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
   const body = req.body;
 
   if (!body || typeof body !== 'object') {
-    res.status(400).json({ error: 'Request body must be an object' });
+    res.status(400).json({ error: 'Le corps de la requête doit être un objet' });
     return;
   }
 
@@ -523,7 +523,7 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
           updates[key] = '';
         } else if (typeof val === 'number') {
           if (isNaN(val) || val < 0 || val > 1000) {
-            res.status(400).json({ error: `Field "${key}" must be a number between 0 and 1000` });
+            res.status(400).json({ error: `« ${key} » doit être un nombre entre 0 et 1000` });
             return;
           }
           updates[key] = String(val);
@@ -534,13 +534,13 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
           } else {
             const num = Number(trimmed);
             if (isNaN(num) || num < 0 || num > 1000) {
-              res.status(400).json({ error: `Field "${key}" must be a number between 0 and 1000` });
+              res.status(400).json({ error: `« ${key} » doit être un nombre entre 0 et 1000` });
               return;
             }
             updates[key] = trimmed;
           }
         } else {
-          res.status(400).json({ error: `Field "${key}" must be a number between 0 and 1000` });
+          res.status(400).json({ error: `« ${key} » doit être un nombre entre 0 et 1000` });
           return;
         }
       } else if (key === 'enabled_modules') {
@@ -560,24 +560,24 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
       } else if (key === 'gift_receipt_validity_days') {
         const days = Number(val);
         if (!Number.isInteger(days) || days < 1 || days > 365) {
-          res.status(400).json({ error: 'Field "gift_receipt_validity_days" must be an integer from 1 to 365' });
+          res.status(400).json({ error: '"gift_receipt_validity_days" doit être un entier entre 1 et 365' });
           return;
         }
         updates[key] = String(days);
       } else if (key === 'printer_width') {
         if (val !== '58' && val !== '80') {
-          res.status(400).json({ error: 'Field "printer_width" must be "58" or "80"' });
+          res.status(400).json({ error: '"printer_width" doit être "58" ou "80"' });
           return;
         }
         updates[key] = val;
       } else if (key === 'business_preset') {
         if (typeof val !== 'string') {
-          res.status(400).json({ error: 'Field "business_preset" must be a string' });
+          res.status(400).json({ error: '"business_preset" doit être une chaîne de caractères' });
           return;
         }
         const trimmed = val.trim();
         if (trimmed !== '' && !isPreset(trimmed)) {
-          res.status(400).json({ error: `Unknown business preset: ${trimmed}` });
+          res.status(400).json({ error: `Preset d’activité inconnu : ${trimmed}` });
           return;
         }
         updates[key] = trimmed;
@@ -587,7 +587,7 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
         } else if (val === '0' || val === 0 || val === false) {
           updates[key] = '0';
         } else {
-          res.status(400).json({ error: `Field "${key}" must be "0" or "1"` });
+          res.status(400).json({ error: `« ${key} » doit être "0" ou "1"` });
           return;
         }
       } else if (key === 'shop_rib') {
@@ -658,7 +658,7 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
         }
         updates[key] = normalized;
       } else if (key === 'taxpayer_category') {        if (typeof val !== 'string') {
-          res.status(400).json({ error: 'Field "taxpayer_category" must be a string' });
+          res.status(400).json({ error: '"taxpayer_category" doit être une chaîne de caractères' });
           return;
         }
         const normalized = val.trim().toUpperCase();
@@ -676,12 +676,12 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
         updates[key] = String(month);
       } else if (key === 'email') {
         if (typeof val !== 'string') {
-          res.status(400).json({ error: 'Field "email" must be a string' });
+          res.status(400).json({ error: '"email" doit être une chaîne de caractères' });
           return;
         }
         const trimmed = val.trim();
         if (trimmed.length > MAX_LENGTHS.email) {
-          res.status(400).json({ error: `Field "email" exceeds ${MAX_LENGTHS.email} characters.` });
+          res.status(400).json({ error: `Le champ « email » dépasse ${MAX_LENGTHS.email} caractères.` });
           return;
         }
         if (trimmed !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
@@ -694,7 +694,7 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
         key === 'default_purchase_tax_profile_id'
       ) {
         if (typeof val !== 'string') {
-          res.status(400).json({ error: `Field "${key}" must be a string` });
+          res.status(400).json({ error: `« ${key} » doit être une chaîne de caractères` });
           return;
         }
         const profileId = val.trim();
@@ -721,14 +721,14 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
         updates[key] = profileId;
       } else {
         if (typeof val !== 'string') {
-          res.status(400).json({ error: `Field "${key}" must be a string` });
+          res.status(400).json({ error: `« ${key} » doit être une chaîne de caractères` });
           return;
         }
         const trimmed = val.trim();
         const maxLen = MAX_LENGTHS[key];
         if (maxLen && trimmed.length > maxLen) {
           res.status(400).json({ 
-            error: `Field "${key}" exceeds maximum length of ${maxLen} characters (received ${trimmed.length})` 
+            error: `« ${key} » dépasse la longueur maximale de ${maxLen} caractères (reçu : ${trimmed.length})` 
           });
           return;
         }

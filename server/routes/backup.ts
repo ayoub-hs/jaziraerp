@@ -128,7 +128,7 @@ backupRouter.post('/restore', async (req: Request, res: Response) => {
   try {
     const { filename, file_data } = req.body;
     if (!filename && !file_data) {
-      res.status(400).json({ error: 'Either filename or file_data (base64) is required.' });
+      res.status(400).json({ error: 'Le nom de fichier ou les données du fichier (base64) sont requis.' });
       return;
     }
 
@@ -203,7 +203,7 @@ backupRouter.post('/restore', async (req: Request, res: Response) => {
       try { provisionFreshRecoveryCode(); } catch { /* surfaced by the error below */ }
     }
     console.error('[BackupRoute] Restore error:', err);
-    const msg = err.message || 'Failed to restore backup';
+    const msg = err.message || 'Échec de la restauration de la sauvegarde';
     // Rejected files (bad SQLite, integrity/FK failure, missing core tables)
     // are client errors; only snapshot/swap failures are server errors.
     const status = /^(Restore rejected|Either filename)/.test(msg) ? 400 : 500;
@@ -224,7 +224,7 @@ backupRouter.get('/', (req: Request, res: Response) => {
     const backups = backupService.listBackups();
     res.json(backups);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to list backups' });
+    res.status(500).json({ error: err.message || 'Échec de la liste des sauvegardes' });
   }
 });
 
@@ -239,7 +239,7 @@ backupRouter.post('/', async (req: Request, res: Response) => {
     res.status(201).json(backup);
   } catch (err: any) {
     console.error('[BackupRoute] Error creating backup:', err);
-    res.status(500).json({ error: err.message || 'Failed to create backup' });
+    res.status(500).json({ error: err.message || 'Échec de la création de la sauvegarde' });
   }
 });
 
@@ -252,7 +252,7 @@ backupRouter.get('/download/:filename', (req: Request, res: Response) => {
   const filePath = backupService.getBackupFilePath(filename);
 
   if (!filePath) {
-    res.status(404).json({ error: 'Backup file not found' });
+    res.status(404).json({ error: 'Fichier de sauvegarde introuvable' });
     return;
   }
 

@@ -398,7 +398,7 @@ reportsRouter.get('/sales-by-customer', requireAdmin, (req: Request, res: Respon
     const query = `
       SELECT 
         COALESCE(s.customer_id, 'WALK_IN') as customer_id,
-        COALESCE(c.name, 'Walk-in Customer') as customer_name,
+        COALESCE(c.name, 'Client passager') as customer_name,
         c.phone as customer_phone,
         COUNT(s.id) as sale_count,
         ROUND(SUM(s.subtotal_ht), 3) as gross_ht,
@@ -537,7 +537,7 @@ reportsRouter.get('/sales-by-register', requireAdmin, (req: Request, res: Respon
 
     const query = `
       SELECT 
-        COALESCE(rs.counter_name, 'Countertop') as counter_name,
+        COALESCE(rs.counter_name, 'Comptoir') as counter_name,
         COUNT(DISTINCT s.session_id) as session_count,
         COUNT(s.id) as sale_count,
         ROUND(SUM(s.subtotal_ht), 3) as gross_ht,
@@ -576,7 +576,7 @@ reportsRouter.get('/sales-by-register', requireAdmin, (req: Request, res: Respon
       ) r ON s.id = r.sale_id
       LEFT JOIN register_sessions rs ON s.session_id = rs.id
       ${whereClause}
-      GROUP BY COALESCE(rs.counter_name, 'Countertop')
+      GROUP BY COALESCE(rs.counter_name, 'Comptoir')
       ORDER BY net_ttc DESC
     `;
 

@@ -326,6 +326,6 @@ describe('Online financial request idempotency', () => {
       session_id: s.sessionId
     });
     expect(refund.status).toBe(400);
-    expect(refund.body.error).toMatch(/does not equal/i);
+    expect(refund.body.error).toMatch(/ne correspond pas au total des articles remboursés/i);
   });
 });

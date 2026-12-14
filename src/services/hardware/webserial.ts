@@ -59,7 +59,7 @@ export class WebSerialDrawerService {
    */
   public async requestAndConnect(): Promise<boolean> {
     if (!this.isSupported()) {
-      throw new Error('Web Serial API is not supported in this browser. Please use Google Chrome on desktop.');
+      throw new Error('L’API Web Serial n’est pas prise en charge par ce navigateur. Utilisez Google Chrome sur ordinateur.');
     }
 
     try {

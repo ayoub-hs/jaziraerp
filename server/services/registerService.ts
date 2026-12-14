@@ -21,7 +21,7 @@ export interface SessionCashBreakdown {
 export function calculateSessionExpectedCash(db: any, sessionId: string): SessionCashBreakdown {
   const session: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId);
   if (!session) {
-    throw new Error(`Register session not found: ${sessionId}`);
+    throw new Error(`Session de caisse introuvable : ${sessionId}`);
   }
 
   const openingCash = round3(session.opening_cash || 0);
@@ -110,7 +110,7 @@ export interface SessionReportX {
 export function calculateSessionReportX(db: any, sessionId: string): SessionReportX {
   const session: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId);
   if (!session) {
-    throw new Error(`Register session not found: ${sessionId}`);
+    throw new Error(`Session de caisse introuvable : ${sessionId}`);
   }
 
   const cashBreakdown = calculateSessionExpectedCash(db, sessionId);

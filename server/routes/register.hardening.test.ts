@@ -7,7 +7,7 @@ import { app, request, resetTestDb, getDb, unauthenticatedRequest } from '../../
  * G-04 transactional close.
  */
 
-async function openSession(counter = 'Countertop', opening = 100) {
+async function openSession(counter = 'Comptoir', opening = 100) {
   const res = await request(app).post('/api/register/open').send({ counter_name: counter, opening_cash: opening });
   expect(res.status).toBe(201);
   return res.body.id as string;

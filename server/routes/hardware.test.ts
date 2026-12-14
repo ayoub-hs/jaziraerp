@@ -56,7 +56,7 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
 
       expect(res.status).toBe(500);
       expect(res.body.success).toBe(false);
-      expect(res.body.error).toContain('not found');
+      expect(res.body.error).toContain('introuvable');
     } finally {
       if (previous === undefined) delete process.env.HARDWARE_DISABLED;
       else process.env.HARDWARE_DISABLED = previous;
@@ -117,7 +117,7 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
     // With HARDWARE_DISABLED=1, printer is simulated as not found (503) without touching device
     expect(res.status).toBe(503);
     expect(res.body.success).toBe(false);
-    expect(res.body.error).toContain('Printer device not found');
+    expect(res.body.error).toContain('Imprimante introuvable');
   });
 
   it('does not touch hardware (openSync, writeSync, spawnSync) when HARDWARE_DISABLED=1', async () => {
@@ -175,7 +175,7 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
 
     expect(res.status).toBe(404);
     expect(res.body.success).toBe(false);
-    expect(res.body.error).toContain('Sale not found');
+    expect(res.body.error).toContain('Vente introuvable');
   });
 
   it('builds valid ESC/POS byte buffer for thermal receipt', () => {

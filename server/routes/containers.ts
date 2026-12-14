@@ -47,7 +47,7 @@ const createContainerType = (req: Request, res: Response) => {
   const { name, capacity_liters = null, stock_quantity = 0 } = req.body;
 
   if (!name || !name.trim()) {
-    res.status(400).json({ error: 'Container type name is required.' });
+    res.status(400).json({ error: 'Le nom du type de contenant est requis.' });
     return;
   }
 
@@ -86,7 +86,7 @@ const handleUpdateContainerType = (req: Request, res: Response) => {
 
   const existing: any = db.prepare('SELECT * FROM container_types WHERE id = ?').get(req.params.id);
   if (!existing) {
-    res.status(404).json({ error: 'Container type not found' });
+    res.status(404).json({ error: 'Type de contenant introuvable' });
     return;
   }
 
@@ -125,7 +125,7 @@ const handleDeleteContainerType = (req: Request, res: Response) => {
   const db = getDb();
   const existing: any = db.prepare('SELECT * FROM container_types WHERE id = ?').get(req.params.id);
   if (!existing) {
-    res.status(404).json({ error: 'Container type not found' });
+    res.status(404).json({ error: 'Type de contenant introuvable' });
     return;
   }
 
@@ -138,10 +138,10 @@ const handleDeleteContainerType = (req: Request, res: Response) => {
 
   if (isReferenced) {
     db.prepare('UPDATE container_types SET active = 0 WHERE id = ?').run(req.params.id);
-    res.json({ success: true, soft_deleted: true, id: req.params.id, message: 'Container type deactivated' });
+    res.json({ success: true, soft_deleted: true, id: req.params.id, message: 'Type de contenant désactivé' });
   } else {
     db.prepare('DELETE FROM container_types WHERE id = ?').run(req.params.id);
-    res.json({ success: true, soft_deleted: false, id: req.params.id, message: 'Container type deleted permanently' });
+    res.json({ success: true, soft_deleted: false, id: req.params.id, message: 'Type de contenant supprimé définitivement' });
   }
 };
 
@@ -222,7 +222,7 @@ containersRouter.post('/transactions', (req: Request, res: Response) => {
     })();
     res.status(201).json(result);
   } catch (err: any) {
-    const status = err.status || (err.message?.includes('not found') ? 404 : 400);
+    const status = err.status || (err.message?.includes('introuvable') ? 404 : 400);
     res.status(status).json({ error: err.message });
   }
 });

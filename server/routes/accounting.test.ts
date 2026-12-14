@@ -131,7 +131,7 @@ describe('Inventory Adjustments & Accounting Ledger Module — Real HTTP Integra
       .post('/api/accounting/expenses')
       .send({ category: 'Supplies', amount: 10.0, payment_source: 'REGISTER_CASH' });
     expect(noSession.status).toBe(400);
-    expect(noSession.body.error).toMatch(/open register session/i);
+    expect(noSession.body.error).toMatch(/session de caisse ouverte/i);
 
     // Unknown session
     const unknown = await request(app)

@@ -152,7 +152,7 @@ suppliersRouter.get('/:id', (req: Request, res: Response) => {
   const supplier: any = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(req.params.id);
 
   if (!supplier) {
-    res.status(404).json({ error: 'Supplier not found' });
+    res.status(404).json({ error: 'Fournisseur introuvable' });
     return;
   }
 
@@ -198,7 +198,7 @@ suppliersRouter.post('/', (req: Request, res: Response) => {
   }
 
   if (!name) {
-    res.status(400).json({ error: 'Supplier name is required.' });
+    res.status(400).json({ error: 'Le nom du fournisseur est requis.' });
     return;
   }
 
@@ -265,7 +265,7 @@ suppliersRouter.put('/:id', (req: Request, res: Response) => {
 
   const existing: any = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(req.params.id);
   if (!existing) {
-    res.status(404).json({ error: 'Supplier not found' });
+    res.status(404).json({ error: 'Fournisseur introuvable' });
     return;
   }
 
@@ -341,7 +341,7 @@ suppliersRouter.delete('/:id', (req: Request, res: Response) => {
   const db = getDb();
   const supplier: any = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(req.params.id);
   if (!supplier) {
-    res.status(404).json({ error: 'Supplier not found' });
+    res.status(404).json({ error: 'Fournisseur introuvable' });
     return;
   }
 
@@ -354,10 +354,10 @@ suppliersRouter.delete('/:id', (req: Request, res: Response) => {
 
   if (isReferenced) {
     db.prepare('UPDATE suppliers SET active = 0, updated_at = ? WHERE id = ?').run(new Date().toISOString(), req.params.id);
-    res.json({ success: true, soft_deleted: true, id: req.params.id, message: 'Supplier deactivated (preserved in purchase & debt history)' });
+    res.json({ success: true, soft_deleted: true, id: req.params.id, message: 'Fournisseur désactivé (conservé dans l’historique des achats et des dettes)' });
   } else {
     db.prepare('DELETE FROM suppliers WHERE id = ?').run(req.params.id);
-    res.json({ success: true, soft_deleted: false, id: req.params.id, message: 'Supplier deleted permanently' });
+    res.json({ success: true, soft_deleted: false, id: req.params.id, message: 'Fournisseur supprimé définitivement' });
   }
 });
 
@@ -487,7 +487,7 @@ suppliersRouter.get('/:id/statement', (req: Request, res: Response) => {
     const db = getDb();
     const supplier: any = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(req.params.id);
     if (!supplier) {
-      res.status(404).json({ error: 'Supplier not found' });
+      res.status(404).json({ error: 'Fournisseur introuvable' });
       return;
     }
 
@@ -757,7 +757,7 @@ purchasesRouter.get('/:id', (req: Request, res: Response) => {
   `).get(req.params.id);
 
   if (!purchase) {
-    res.status(404).json({ error: 'Purchase not found' });
+    res.status(404).json({ error: 'Achat introuvable' });
     return;
   }
 
@@ -1054,14 +1054,14 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
   }
 
   if (!supplier_id || rawItems.length === 0) {
-    res.status(400).json({ error: 'supplier_id and at least one item are required.' });
+    res.status(400).json({ error: 'supplier_id et au moins un article sont requis.' });
     return;
   }
 
   const db = getDb();
   const supplier: any = db.prepare('SELECT * FROM suppliers WHERE id = ?').get(supplier_id);
   if (!supplier) {
-    res.status(404).json({ error: 'Supplier not found' });
+    res.status(404).json({ error: 'Fournisseur introuvable' });
     return;
   }
 
@@ -1085,7 +1085,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     const lineTotal = multiplyMoney(unitCost, qty);
 
     if (!item.sku_id) {
-      res.status(400).json({ error: 'sku_id is required for every purchase line' });
+      res.status(400).json({ error: 'sku_id est requis pour chaque ligne d’achat' });
       return;
     }
 
@@ -1111,7 +1111,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
     let qtyBase = qty;
     const sku: any = db.prepare('SELECT * FROM skus WHERE id = ?').get(item.sku_id);
     if (!sku) {
-      res.status(404).json({ error: `SKU not found: ${item.sku_id}` });
+      res.status(404).json({ error: `SKU introuvable : ${item.sku_id}` });
       return;
     }
     if (item.uom_id) {
@@ -1294,7 +1294,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
       !Number.isFinite(checkPaid) || checkPaid < 0 ||
       !Number.isFinite(traitePaid) || traitePaid < 0 ||
       !Number.isFinite(transferPaid) || transferPaid < 0) {
-    res.status(400).json({ error: 'Payment amounts must be finite non-negative numbers' });
+    res.status(400).json({ error: 'Les montants de paiement doivent être des nombres finis et positifs ou nuls' });
     return;
   }
 
@@ -1319,7 +1319,7 @@ purchasesRouter.post('/', (req: Request, res: Response) => {
   }
 
   if (payment_status !== 'PAID' && payment_status !== 'CREDIT') {
-    res.status(400).json({ error: 'payment_status must be PAID or CREDIT' });
+    res.status(400).json({ error: 'payment_status doit être PAID ou CREDIT' });
     return;
   }
 

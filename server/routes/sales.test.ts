@@ -127,7 +127,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
       });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/wallet balance/i);
+    expect(res.body.error).toMatch(/Solde du portefeuille client insuffisant/i);
 
     // Wallet balance and stock remain completely untouched
     const db = getDb();
@@ -723,7 +723,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         cash_tendered: 3.0
       });
     expect(badFinite.status).toBe(400);
-    expect(badFinite.body.error).toMatch(/finite/i);
+    expect(badFinite.body.error).toMatch(/nombre fini/i);
 
     const negative = await request(app)
       .post('/api/sales')
@@ -736,7 +736,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         cash_tendered: 4.0
       });
     expect(negative.status).toBe(400);
-    expect(negative.body.error).toMatch(/non-negative/i);
+    expect(negative.body.error).toMatch(/positif ou nul/i);
   });
 
   it('rejects payment sum mismatch and under-tendered cash', async () => {
@@ -749,7 +749,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         cash_tendered: 5.0
       });
     expect(mismatch.status).toBe(400);
-    expect(mismatch.body.error).toMatch(/does not equal/i);
+    expect(mismatch.body.error).toMatch(/ne correspond pas au total de la vente/i);
 
     const underTendered = await request(app)
       .post('/api/sales')
@@ -880,7 +880,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         cash_paid: 3.000
       });
     expect(resNanQty.status).toBe(400);
-    expect(resNanQty.body.error).toMatch(/Quantity must be greater than 0/i);
+    expect(resNanQty.body.error).toMatch(/La quantité doit être supérieure à 0/i);
 
     // 2. NaN unit_price
     const resNanPrice = await request(app)
@@ -890,7 +890,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         cash_paid: 3.000
       });
     expect(resNanPrice.status).toBe(400);
-    expect(resNanPrice.body.error).toMatch(/unit_price must be a finite non-negative number/i);
+    expect(resNanPrice.body.error).toMatch(/unit_price doit être un nombre fini positif ou nul/i);
 
     // 3. Negative unit_price
     const resNegPrice = await request(app)
@@ -900,7 +900,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         cash_paid: 3.000
       });
     expect(resNegPrice.status).toBe(400);
-    expect(resNegPrice.body.error).toMatch(/unit_price must be a finite non-negative number/i);
+    expect(resNegPrice.body.error).toMatch(/unit_price doit être un nombre fini positif ou nul/i);
 
     // 4. Negative or NaN discount
     const resNegDiscount = await request(app)
@@ -910,7 +910,7 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         cash_paid: 3.000
       });
     expect(resNegDiscount.status).toBe(400);
-    expect(resNegDiscount.body.error).toMatch(/discount_amount must be a finite non-negative number/i);
+    expect(resNegDiscount.body.error).toMatch(/discount_amount doit être un nombre fini positif ou nul/i);
   });
 
   it('attributes the sale to the bearer cashier session over a client-supplied cashier_id', async () => {

@@ -78,7 +78,7 @@ customersRouter.get('/:id', (req: Request, res: Response) => {
   const customer: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
 
   if (!customer) {
-    res.status(404).json({ error: 'Customer not found' });
+    res.status(404).json({ error: 'Client introuvable' });
     return;
   }
 
@@ -128,7 +128,7 @@ customersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
   } = req.body;
 
   if (!name || !type) {
-    res.status(400).json({ error: 'Name and type (RETAIL, WHOLESALE, RESSELER) are required.' });
+    res.status(400).json({ error: 'Le nom et le type (RETAIL, WHOLESALE, RESELLER) sont requis.' });
     return;
   }
 
@@ -152,7 +152,7 @@ customersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
 
   const validTypes = ['RETAIL', 'WHOLESALE', 'RESELLER'];
   if (!validTypes.includes(type)) {
-    res.status(400).json({ error: 'Invalid customer type' });
+    res.status(400).json({ error: 'Type de client invalide' });
     return;
   }
   if (type === 'RESELLER' && !isModuleEnabledInDb('reseller')) {
@@ -226,13 +226,13 @@ customersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
 
   const existing: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
   if (!existing) {
-    res.status(404).json({ error: 'Customer not found' });
+    res.status(404).json({ error: 'Client introuvable' });
     return;
   }
 
   const validTypes = ['RETAIL', 'WHOLESALE', 'RESELLER'];
   if (type !== undefined && !validTypes.includes(type)) {
-    res.status(400).json({ error: 'Invalid customer type' });
+    res.status(400).json({ error: 'Type de client invalide' });
     return;
   }
 
@@ -520,7 +520,7 @@ const handleWalletTopUp = (req: Request, res: Response) => {
 
   const customer: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
   if (!customer) {
-    res.status(404).json({ error: 'Customer not found' });
+    res.status(404).json({ error: 'Client introuvable' });
     return;
   }
 
@@ -728,7 +728,7 @@ customersRouter.get('/:id/statement', requireAdmin, (req: Request, res: Response
   const db = getDb();
   const customer: any = db.prepare('SELECT id, wallet_balance FROM customers WHERE id = ?').get(req.params.id);
   if (!customer) {
-    res.status(404).json({ error: 'Customer not found' });
+    res.status(404).json({ error: 'Client introuvable' });
     return;
   }
 
@@ -818,7 +818,7 @@ customersRouter.delete('/:id', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const customer: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
   if (!customer) {
-    res.status(404).json({ error: 'Customer not found' });
+    res.status(404).json({ error: 'Client introuvable' });
     return;
   }
 
@@ -833,9 +833,9 @@ customersRouter.delete('/:id', requireAdmin, (req: Request, res: Response) => {
 
   if (isReferenced) {
     db.prepare('UPDATE customers SET active = 0, updated_at = ? WHERE id = ?').run(new Date().toISOString(), req.params.id);
-    res.json({ success: true, soft_deleted: true, id: req.params.id, message: 'Customer deactivated (preserved in sales & debt history)' });
+    res.json({ success: true, soft_deleted: true, id: req.params.id, message: 'Client désactivé (conservé dans l’historique des ventes et des créances)' });
   } else {
     db.prepare('DELETE FROM customers WHERE id = ?').run(req.params.id);
-    res.json({ success: true, soft_deleted: false, id: req.params.id, message: 'Customer deleted permanently' });
+    res.json({ success: true, soft_deleted: false, id: req.params.id, message: 'Client supprimé définitivement' });
   }
 });
