@@ -52,12 +52,18 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
     const tokenA = loginA.body.token as string;
     const tokenB = loginB.body.token as string;
 
-    const saleRes = await request(app).post('/api/sales').send({
-      customer_id: 'cust-refund-test',
-      items: [{ sku_id: 'prod-bleach', quantity: 2, unit_price: 2.000 }],
-      cash_paid: 4.000,
-      cash_tendered: 4.000
-    });
+    // T5: the refunding cashier may only refund their own sales, so cashier A
+    // is also the seller here (the avoir scoping assertions are unchanged).
+    const saleRes = await unauthenticatedRequest(app)
+      .post('/api/sales')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        session_id: 'ses-refund-test',
+        customer_id: 'cust-refund-test',
+        items: [{ sku_id: 'prod-bleach', quantity: 2, unit_price: 2.000 }],
+        cash_paid: 4.000,
+        cash_tendered: 4.000
+      });
     expect(saleRes.status).toBe(201);
     const item: any = getDb().prepare('SELECT id FROM sale_items WHERE sale_id = ?').get(saleRes.body.id);
 
@@ -1492,7 +1498,16 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       expect(login.status).toBe(200);
       const token = login.body.token as string;
 
-      const cardSale = await makeSale({ cash_paid: 0, card_paid: 4 });
+      // T5: the cashier refunds only their own sales, so both sales below are
+      // made by the refunding cashier (the ADMIN_REQUIRED assertions stand).
+      const makeCashierSale = (over: any = {}) =>
+        unauthenticatedRequest(app).post('/api/sales').set('Authorization', `Bearer ${token}`).send({
+          session_id: 'ses-refund-test',
+          items: [{ sku_id: 'prod-bleach', quantity: 2, unit_price: 2 }],
+          cash_paid: 4,
+          ...over
+        });
+      const cardSale = await makeCashierSale({ cash_paid: 0, card_paid: 4 });
       const cardItems = cardSale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity }));
 
       const denied = await unauthenticatedRequest(app)
@@ -1513,7 +1528,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       expect(approved.status).toBe(201);
       expect(approved.body.cash_refunded).toBe(4);
 
-      const cashSale = await makeSale({ cash_paid: 4 });
+      const cashSale = await makeCashierSale({ cash_paid: 4 });
       const cashItems = cashSale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity }));
       const cashierCash = await unauthenticatedRequest(app)
         .post(`/api/sales/${cashSale.body.id}/refund`)

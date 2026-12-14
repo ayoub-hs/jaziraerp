@@ -47,6 +47,90 @@ export const salesRouter = Router();
 
 salesRouter.use(requireSession);
 
+// T5 (blind-count cashier scope): a CASHIER may only ever see their own sales,
+// and only through an exact receipt-number or customer search — never by
+// browsing a session or a date range, which would sum to the expected cash.
+// Inaccessible sales answer 404 so sequential receipt probing learns nothing.
+// ADMIN/MANAGER keep the unrestricted operational views.
+const SALE_TENDER_FIELDS = [
+  'cash_paid', 'card_paid', 'wallet_paid', 'check_paid', 'traite_paid',
+  'transfer_paid', 'credit_amount', 'change_given', 'vat_retention_paid',
+  'amount_paid', 'amount_credited', 'amount_receivable',
+  'cheque_cleared_amount', 'cheque_pending_amount',
+  'traite_cleared_amount', 'traite_pending_amount'
+] as const;
+
+function isCashierRequest(req: Request): boolean {
+  return req.auth?.role === 'CASHIER';
+}
+
+function cashierOwnsSale(req: Request, sale: any): boolean {
+  return Boolean(
+    req.auth?.cashier_id
+    && sale?.cashier_id
+    && String(sale.cashier_id) === String(req.auth.cashier_id)
+  );
+}
+
+/** Returns true when the request may proceed; otherwise responds 404. */
+function requireCashierSaleAccess(req: Request, res: Response, sale: any): boolean {
+  if (!isCashierRequest(req) || cashierOwnsSale(req, sale)) return true;
+  res.status(404).json({ error: 'Vente introuvable.', code: 'SALE_NOT_FOUND' });
+  return false;
+}
+
+/** Deletes tender amounts from rows whose register session is still open. */
+function omitOpenSessionTenders(db: any, rows: any[]): void {
+  if (rows.length === 0) return;
+  const sessionIds = [...new Set(rows.map(row => row.session_id).filter(Boolean).map(String))];
+  if (sessionIds.length === 0) return;
+  const placeholders = sessionIds.map(() => '?').join(', ');
+  const openRows: any[] = db.prepare(`
+    SELECT id FROM register_sessions WHERE status = 'OPEN' AND id IN (${placeholders})
+  `).all(...sessionIds);
+  const openIds = new Set(openRows.map(row => String(row.id)));
+  for (const row of rows) {
+    if (!row.session_id || !openIds.has(String(row.session_id))) continue;
+    for (const field of SALE_TENDER_FIELDS) delete row[field];
+  }
+}
+
+// Receipt numbers are sequential, so exact-match lookups are rate-limited per
+// cashier identity; repeated abuse is audited once per window.
+const receiptLookupWindows = new Map<string, { times: number[]; lastAuditMs: number }>();
+const RECEIPT_LOOKUP_WINDOW_MS = 60_000;
+const RECEIPT_LOOKUP_MAX = 30;
+
+function receiptLookupRateLimited(req: Request, res: Response): boolean {
+  const key = String(req.auth?.cashier_id || req.auth?.session_id || 'cashier');
+  const nowMs = Date.now();
+  const entry = receiptLookupWindows.get(key) || { times: [], lastAuditMs: 0 };
+  entry.times = entry.times.filter(time => nowMs - time < RECEIPT_LOOKUP_WINDOW_MS);
+  entry.times.push(nowMs);
+  receiptLookupWindows.set(key, entry);
+  if (entry.times.length <= RECEIPT_LOOKUP_MAX) return false;
+  if (nowMs - entry.lastAuditMs >= RECEIPT_LOOKUP_WINDOW_MS) {
+    entry.lastAuditMs = nowMs;
+    try {
+      writeAudit(getDb(), actorFromContext(req.auth), {
+        action: 'SALE_RECEIPT_SEARCH_RATE_LIMITED',
+        entity_type: 'CASHIER',
+        entity_id: key,
+        severity: 'WARNING',
+        exception_type: 'SALE_RECEIPT_ENUMERATION',
+        metadata: { attempts_in_window: entry.times.length, window_seconds: 60 }
+      });
+    } catch {
+      // The 429 below is the enforcement; auditing must not mask it.
+    }
+  }
+  res.status(429).json({
+    error: 'Trop de recherches par numéro de ticket. Réessayez dans une minute.',
+    code: 'SALE_RECEIPT_RATE_LIMITED'
+  });
+  return true;
+}
+
 export function generateDeliveryNoteNumber(db: any): string {
   const dateStr = businessDateKey();
   const prefix = `BL-${dateStr}-`;
@@ -84,6 +168,20 @@ salesRouter.get('/', (req: Request, res: Response) => {
   const db = getDb();
   const { session_id, customer_id, date, status, search, from, to, from_date, to_date, start_date, end_date } = req.query;
 
+  const cashierScoped = isCashierRequest(req);
+  const receiptNumber = typeof req.query.receipt_number === 'string' ? req.query.receipt_number.trim() : '';
+  if (cashierScoped) {
+    const hasCustomerSearch = Boolean(customer_id) || Boolean(search && String(search).trim());
+    if (!receiptNumber && !hasCustomerSearch) {
+      res.status(403).json({
+        error: 'Recherche requise : numéro de ticket exact ou client.',
+        code: 'SALE_SEARCH_REQUIRED'
+      });
+      return;
+    }
+    if (receiptNumber && receiptLookupRateLimited(req, res)) return;
+  }
+
   let query = `
     SELECT s.*, c.name as customer_name, c.type as customer_type,
       rs.session_number, rs.counter_name,
@@ -100,6 +198,17 @@ salesRouter.get('/', (req: Request, res: Response) => {
   if (session_id) {
     query += ` AND s.session_id = ?`;
     params.push(String(session_id));
+  }
+
+  if (cashierScoped) {
+    query += ` AND s.cashier_id = ?`;
+    params.push(String(req.auth?.cashier_id || ''));
+  }
+
+  if (receiptNumber) {
+    // Exact match only: a prefix is an enumeration oracle over sequential numbers.
+    query += ` AND s.receipt_number = ?`;
+    params.push(receiptNumber);
   }
 
   if (customer_id) {
@@ -150,14 +259,21 @@ salesRouter.get('/', (req: Request, res: Response) => {
   }
 
   if (search) {
-    query += ` AND (s.receipt_number LIKE ? OR c.name LIKE ?)`;
-    params.push(`%${search}%`, `%${search}%`);
+    if (cashierScoped) {
+      // Customer-name search only; receipt numbers match exactly above.
+      query += ` AND c.name LIKE ?`;
+      params.push(`%${search}%`);
+    } else {
+      query += ` AND (s.receipt_number LIKE ? OR c.name LIKE ?)`;
+      params.push(`%${search}%`, `%${search}%`);
+    }
   }
 
   query += ` ORDER BY s.date DESC, s.created_at DESC`;
 
   const rawLimit = req.query.limit !== undefined ? parseInt(String(req.query.limit), 10) : 25;
-  const limit = (!isNaN(rawLimit) && rawLimit > 0) ? Math.min(rawLimit, 500) : 25;
+  const parsedLimit = (!isNaN(rawLimit) && rawLimit > 0) ? Math.min(rawLimit, 500) : 25;
+  const limit = cashierScoped ? Math.min(parsedLimit, 10) : parsedLimit;
   query += ` LIMIT ${limit}`;
 
   if (req.query.offset !== undefined) {
@@ -168,6 +284,7 @@ salesRouter.get('/', (req: Request, res: Response) => {
 
   const sales = db.prepare(query).all(...params) as any[];
   attachSettlement(db, sales);
+  if (cashierScoped) omitOpenSessionTenders(db, sales);
   res.json(sales);
 });
 
@@ -287,6 +404,9 @@ salesRouter.post('/:id/invoice', (req: Request, res: Response) => {
       res.status(404).json({ error: 'Vente introuvable.' });
       return;
     }
+    // findSale only selects fiscal columns; load ownership for the T5 scope check.
+    const ownedSale: any = db.prepare('SELECT cashier_id FROM sales WHERE id = ?').get(sale.id);
+    if (!requireCashierSaleAccess(req, res, ownedSale)) return;
 
     // The 1.000 DT timbre is a facture duty (Code timbre art. 117-I-6°). A
     // ticket sale has not applied it; issuing an A4 facture later would need a
@@ -430,6 +550,10 @@ salesRouter.get('/resolve', (req: Request, res: Response) => {
     return;
   }
   const sale: any = db.prepare('SELECT * FROM sales WHERE client_request_id = ?').get(clientRequestId);
+  if (sale && isCashierRequest(req) && !cashierOwnsSale(req, sale)) {
+    res.status(404).json({ error: 'Aucune vente pour cette intention.', code: 'SALE_NOT_FOUND' });
+    return;
+  }
   if (!sale || (deviceId && sale.device_id && String(sale.device_id) !== deviceId)) {
     res.status(404).json({ error: 'Aucune vente pour cette intention.', code: 'SALE_NOT_FOUND' });
     return;
@@ -453,19 +577,38 @@ salesRouter.get('/resolve', (req: Request, res: Response) => {
 salesRouter.get('/refundable', (req: Request, res: Response) => {
   const db = getDb();
   const search = String(req.query.search || '').trim();
+  const cashierScoped = isCashierRequest(req);
+  if (cashierScoped && !search) {
+    res.status(403).json({
+      error: 'Recherche requise : numéro de ticket exact ou client.',
+      code: 'SALE_SEARCH_REQUIRED'
+    });
+    return;
+  }
   const rawLimit = Number(req.query.limit);
-  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 50) : 20;
+  const parsedLimit = Number.isInteger(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 50) : 20;
+  const limit = cashierScoped ? Math.min(parsedLimit, 10) : parsedLimit;
   const rawOffset = Number(req.query.offset);
   const offset = Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : 0;
   const params: any[] = [];
   let where = "s.status != 'FULLY_REFUNDED'";
+  if (cashierScoped) {
+    where += ' AND s.cashier_id = ?';
+    params.push(String(req.auth?.cashier_id || ''));
+  }
   if (search) {
-    where += ' AND (s.receipt_number LIKE ? OR c.name LIKE ?)';
-    const term = `%${search}%`;
-    params.push(term, term);
+    if (cashierScoped) {
+      // Exact receipt number or customer-name substring — never a receipt prefix.
+      where += ' AND (s.receipt_number = ? OR c.name LIKE ?)';
+      params.push(search, `%${search}%`);
+    } else {
+      where += ' AND (s.receipt_number LIKE ? OR c.name LIKE ?)';
+      const term = `%${search}%`;
+      params.push(term, term);
+    }
   }
   const rows = db.prepare(`
-    SELECT s.id, s.receipt_number, s.date, s.customer_id, s.customer_name_snapshot AS customer_snapshot_name,
+    SELECT s.id, s.receipt_number, s.date, s.session_id, s.customer_id, s.customer_name_snapshot AS customer_snapshot_name,
       COALESCE(c.name, s.customer_name_snapshot) AS customer_name,
       s.total_ttc, s.cash_paid, s.card_paid, s.check_paid, s.traite_paid,
       s.transfer_paid, s.wallet_paid, s.credit_amount, s.change_given,
@@ -478,8 +621,10 @@ salesRouter.get('/refundable', (req: Request, res: Response) => {
     LIMIT ? OFFSET ?
   `).all(...params, limit + 1, offset) as any[];
   const hasMore = rows.length > limit;
+  const page = rows.slice(0, limit);
+  if (cashierScoped) omitOpenSessionTenders(db, page);
   res.json({
-    rows: rows.slice(0, limit),
+    rows: page,
     has_more: hasMore,
     limit,
     offset
@@ -493,6 +638,10 @@ salesRouter.get('/refundable', (req: Request, res: Response) => {
  */
 salesRouter.post('/:id/gift-receipt', (req: Request, res: Response) => {
   try {
+    const giftSale: any = getDb().prepare(
+      'SELECT cashier_id FROM sales WHERE id = ? OR receipt_number = ?'
+    ).get(req.params.id, req.params.id);
+    if (giftSale && !requireCashierSaleAccess(req, res, giftSale)) return;
     const result = issueGiftReceipt(
       getDb(),
       req.params.id,
@@ -580,6 +729,7 @@ salesRouter.get('/:id', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Sale not found' });
     return;
   }
+  if (!requireCashierSaleAccess(req, res, sale)) return;
 
   // Prefer the frozen identity; legacy sales fall back to the current customer.
   sale.customer_name = sale.customer_name_snapshot || sale.customer_name || null;
@@ -721,6 +871,7 @@ salesRouter.post('/:id/delivery-note', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Sale not found' });
     return;
   }
+  if (!requireCashierSaleAccess(req, res, sale)) return;
 
   const existing = db.prepare('SELECT * FROM delivery_notes WHERE sale_id = ?').get(sale.id);
   if (existing) {
@@ -772,6 +923,7 @@ salesRouter.get('/:id/delivery-note', (req: Request, res: Response) => {
     res.status(404).json({ error: 'Sale not found' });
     return;
   }
+  if (!requireCashierSaleAccess(req, res, sale)) return;
 
   const note = db.prepare('SELECT * FROM delivery_notes WHERE sale_id = ?').get(sale.id);
   if (!note) {
@@ -1070,7 +1222,11 @@ export function deriveRefundMethod(cash: number, wallet: number, credit: number)
 // GET /api/sales/:id/refunds - list all refunds for a sale
 salesRouter.get('/:id/refunds', (req: Request, res: Response) => {
   const db = getDb();
-  const sale: any = db.prepare('SELECT id FROM sales WHERE id = ? OR receipt_number = ?').get(req.params.id, req.params.id);
+  const sale: any = db.prepare('SELECT id, cashier_id FROM sales WHERE id = ? OR receipt_number = ?').get(req.params.id, req.params.id);
+  if (isCashierRequest(req) && (!sale || !cashierOwnsSale(req, sale))) {
+    res.status(404).json({ error: 'Vente introuvable.', code: 'SALE_NOT_FOUND' });
+    return;
+  }
   const targetSaleId = sale ? sale.id : req.params.id;
 
   const refunds: any[] = db.prepare(`
@@ -1394,6 +1550,7 @@ export function previewRefund(saleId: string, req: Request, res: Response) {
     res.status(404).json({ error: 'Sale not found' });
     return;
   }
+  if (!requireCashierSaleAccess(req, res, sale)) return;
 
   const allSaleItems: any[] = db.prepare(`
     SELECT * FROM sale_items WHERE sale_id = ? ORDER BY id ASC
@@ -1566,6 +1723,7 @@ export function processRefund(saleId: string, req: Request, res: Response) {
     res.status(404).json({ error: 'Sale not found' });
     return;
   }
+  if (!requireCashierSaleAccess(req, res, sale)) return;
 
   if (sale.status === 'FULLY_REFUNDED') {
     res.status(400).json({ error: 'Sale is already fully refunded' });
