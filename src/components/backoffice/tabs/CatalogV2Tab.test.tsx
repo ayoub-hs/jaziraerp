@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, cleanup, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, cleanup, fireEvent, within } from '@testing-library/react';
 import { CatalogV2Tab } from './CatalogV2Tab.js';
 
 const product = {
@@ -43,7 +43,7 @@ describe('CatalogV2Tab pagination', () => {
     vi.stubGlobal('fetch', fetchSpy as any);
 
     render(<CatalogV2Tab isAdmin={false} />);
-    await waitFor(() => expect(screen.getByText('Produit Paginé')).toBeTruthy());
+    await waitFor(() => expect(within(screen.getByTestId('catalogue-table')).getByText('Produit Paginé')).toBeTruthy());
     const url = String((fetchSpy.mock.calls[0] as any)[0]);
     expect(url).toContain('/api/catalog-v2/products?');
     expect(url).toContain('limit=50');
@@ -67,8 +67,8 @@ describe('CatalogV2Tab pagination', () => {
     vi.stubGlobal('fetch', fetchSpy as any);
 
     render(<CatalogV2Tab isAdmin={true} />);
-    await waitFor(() => expect(screen.getByText('Produit Paginé')).toBeTruthy());
-    fireEvent.click(screen.getByLabelText('Modifier SKU-PAGE-1'));
+    await waitFor(() => expect(within(screen.getByTestId('catalogue-table')).getByText('Produit Paginé')).toBeTruthy());
+    fireEvent.click(within(screen.getByTestId('catalogue-table')).getByLabelText('Modifier SKU-PAGE-1'));
 
     expect(await screen.findByRole('heading', { name: /Modifier SKU-PAGE-1/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Suivre les séries / IMEI' }));
@@ -91,9 +91,9 @@ describe('CatalogV2Tab pagination', () => {
       json: async () => [product]
     })) as any);
     render(<CatalogV2Tab isAdmin={true} />);
-    await waitFor(() => expect(screen.getByText('SKU-PAGE-1')).toBeTruthy());
+    await waitFor(() => expect(within(screen.getByTestId('catalogue-table')).getByText('SKU-PAGE-1')).toBeTruthy());
 
-    fireEvent.click(screen.getByLabelText('Sélectionner SKU-PAGE-1'));
+    fireEvent.click(within(screen.getByTestId('catalogue-table')).getByLabelText('Sélectionner SKU-PAGE-1'));
     expect(screen.getByText('1 SKU sélectionné(s)')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Modifier la sélection/ }));
     expect(await screen.findByText('Modifier 1 SKU')).toBeTruthy();

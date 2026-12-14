@@ -97,3 +97,51 @@ test.describe('sales and closures on phone (T18)', () => {
     await page.screenshot({ path: 'test-results/ui-t18-sessions-mobile-dark.png' });
   });
 });
+
+test.describe('catalogue and menu on phone (T19)', () => {
+  test('catalogue becomes cards with name, stock and price at 384px', async ({ page }) => {
+    await page.setViewportSize({ width: 384, height: 725 });
+    await page.goto('/backoffice/catalog');
+    await expect(page.getByRole('heading', { name: 'Inventaire & Catalogue' })).toBeVisible({ timeout: 20000 });
+
+    const card = page.getByTestId('catalogue-card').first();
+    await expect(card).toBeVisible({ timeout: 15000 });
+    const cardBox = await card.boundingBox();
+    expect(cardBox).toBeTruthy();
+    expect(cardBox!.x + cardBox!.width).toBeLessThanOrEqual(384);
+    await expect(card.getByTestId('catalogue-card-price')).toBeVisible();
+    await page.screenshot({ path: 'test-results/ui-t19-catalog-mobile-dark.png' });
+
+    // Light theme keeps the same geometry.
+    await page.evaluate(() => localStorage.setItem('jazira_theme', 'light'));
+    await page.reload();
+    await expect(page.getByTestId('catalogue-card').first()).toBeVisible({ timeout: 15000 });
+    await page.screenshot({ path: 'test-results/ui-t19-catalog-mobile-light.png' });
+  });
+
+  test('backoffice menu is a grouped drawer with 44px targets at 384px', async ({ page }) => {
+    await page.setViewportSize({ width: 384, height: 725 });
+    await page.goto('/backoffice/catalog');
+    await expect(page.getByRole('heading', { name: 'Inventaire & Catalogue' })).toBeVisible({ timeout: 20000 });
+
+    const menuButton = page.getByRole('button', { name: 'Ouvrir le menu' });
+    await expect(menuButton).toBeVisible();
+    const menuBox = await menuButton.boundingBox();
+    expect(menuBox!.height).toBeGreaterThanOrEqual(44);
+
+    await menuButton.click();
+    const drawer = page.getByRole('dialog', { name: 'Menu du back-office' });
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByText('Catalogue & stock')).toBeVisible();
+    await page.screenshot({ path: 'test-results/ui-t19-drawer-mobile-dark.png' });
+
+    const salesItem = drawer.getByRole('button', { name: 'Ventes' });
+    const itemBox = await salesItem.boundingBox();
+    expect(itemBox!.height).toBeGreaterThanOrEqual(44);
+    await salesItem.click();
+
+    await expect(page.getByRole('heading', { name: /Historique des Ventes/ })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('dialog', { name: 'Menu du back-office' })).toBeHidden();
+    await expectNoHorizontalOverflow(page);
+  });
+});
