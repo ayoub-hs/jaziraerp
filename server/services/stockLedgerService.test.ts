@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { app, getDb, request, resetTestDb } from '../../tests/testApp.js';
 import {
   DEFAULT_LOCATION_ID,
+  StockError,
   ensureDefaultLot,
   getSkuStock,
   getStockChanges,
@@ -162,5 +163,51 @@ describe('negative stock move rounding (T35)', () => {
     const move = recordStockMove(getDb(), { skuId: sku.id, qtyBase: -2.5, unitCost: 1.001, moveType: 'SALE' });
     const row: any = getDb().prepare('SELECT total_cost FROM stock_moves WHERE id = ?').get(move.id);
     expect(row.total_cost).toBe(-2.503);
+  });
+});
+
+describe('stock move idempotency conflicts (T36)', () => {
+  beforeEach(() => resetTestDb());
+
+  it('returns the same persisted move for concurrent same-key same-payload requests', async () => {
+    const sku = await createSimpleSku();
+    const body = {
+      sku_id: sku.id, qty_base: 5, unit_cost: 2, move_type: 'OPENING',
+      idempotency_key: 'concurrent-key-1'
+    };
+    const [a, b] = await Promise.all([
+      request(app).post('/api/catalog-v2/stock/move').send(body),
+      request(app).post('/api/catalog-v2/stock/move').send(body)
+    ]);
+    expect([a.status, b.status]).toEqual([201, 201]);
+    expect(b.body.id).toBe(a.body.id);
+    expect(getSkuStock(getDb(), sku.id)).toBe(5);
+    const count: any = getDb().prepare('SELECT COUNT(*) AS c FROM stock_moves WHERE idempotency_key = ?').get('concurrent-key-1');
+    expect(count.c).toBe(1);
+  });
+
+  it('conflicts instead of returning the old move when the same key carries a different payload', async () => {
+    const sku = await createSimpleSku();
+    const first = recordStockMove(getDb(), { skuId: sku.id, qtyBase: 5, moveType: 'OPENING', idempotencyKey: 'conflict-key' });
+    expect(first.duplicate).toBe(false);
+
+    let thrown: any = null;
+    try {
+      recordStockMove(getDb(), { skuId: sku.id, qtyBase: 7, moveType: 'OPENING', idempotencyKey: 'conflict-key' });
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(StockError);
+    expect(thrown.code).toBe('IDEMPOTENCY_KEY_CONFLICT');
+    expect(thrown.status).toBe(409);
+    expect(getSkuStock(getDb(), sku.id)).toBe(5);
+  });
+
+  it('replay of the identical payload still returns the original move id', async () => {
+    const sku = await createSimpleSku();
+    const first = recordStockMove(getDb(), { skuId: sku.id, qtyBase: 5, unitCost: 2, moveType: 'OPENING', idempotencyKey: 'replay-key' });
+    const replay = recordStockMove(getDb(), { skuId: sku.id, qtyBase: 5, unitCost: 2, moveType: 'OPENING', idempotencyKey: 'replay-key' });
+    expect(replay.duplicate).toBe(true);
+    expect(replay.id).toBe(first.id);
   });
 });

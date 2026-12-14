@@ -95,6 +95,7 @@ export function closeRegisterSession(db: any, input: RegisterCloseInput): Regist
   }
 
   let cashAudit: any = null;
+  let closedSession: any = null;
   const closeTx = db.transaction(() => {
     const current: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId);
     if (!current || current.status !== 'OPEN') {
@@ -125,35 +126,37 @@ export function closeRegisterSession(db: any, input: RegisterCloseInput): Regist
     if (result.changes === 0) {
       throw new RegisterCloseError(400, 'Session is already closed', 'ALREADY_CLOSED');
     }
-  });
-  closeTx();
 
-  const closedSession = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId) as any;
-  writeAudit(db, input.actor ?? { cashier_name: 'Système', role: 'SYSTEM' }, {
-    action: 'REGISTER_SESSION_CLOSED',
-    entity_type: 'REGISTER_SESSION',
-    entity_id: sessionId,
-    after: {
-      session_number: closedSession.session_number,
-      counted_cash: closedSession.counted_cash,
-      expected_cash: closedSession.expected_cash,
-      difference: closedSession.difference,
-      status: 'CLOSED'
-    }
-  });
-  if (lateClosePeriod) {
+    // T36: the close audits commit with the session update. A failed audit
+    // write rolls the whole close back and the session stays OPEN.
+    closedSession = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId);
     writeAudit(db, input.actor ?? { cashier_name: 'Système', role: 'SYSTEM' }, {
-      action: 'REGISTER_SESSION_CLOSED_LATE',
+      action: 'REGISTER_SESSION_CLOSED',
       entity_type: 'REGISTER_SESSION',
       entity_id: sessionId,
-      metadata: {
+      after: {
         session_number: closedSession.session_number,
-        period: lateClosePeriod,
-        opened_at: closedSession.opened_at,
-        closed_at: closedSession.closed_at
+        counted_cash: closedSession.counted_cash,
+        expected_cash: closedSession.expected_cash,
+        difference: closedSession.difference,
+        status: 'CLOSED'
       }
     });
-  }
+    if (lateClosePeriod) {
+      writeAudit(db, input.actor ?? { cashier_name: 'Système', role: 'SYSTEM' }, {
+        action: 'REGISTER_SESSION_CLOSED_LATE',
+        entity_type: 'REGISTER_SESSION',
+        entity_id: sessionId,
+        metadata: {
+          session_number: closedSession.session_number,
+          period: lateClosePeriod,
+          opened_at: closedSession.opened_at,
+          closed_at: closedSession.closed_at
+        }
+      });
+    }
+  });
+  closeTx();
 
   const movements = db.prepare('SELECT * FROM register_cash_movements WHERE session_id = ? ORDER BY date ASC').all(sessionId);
   const paymentsRow: any = db.prepare(`
