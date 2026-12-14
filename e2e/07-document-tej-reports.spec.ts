@@ -30,8 +30,9 @@ test.describe('Document lifecycle, TEJ and reports (API E2E)', () => {
         session_id: session.id,
         document_type: 'FACTURE',
         items: [{ sku_id: sku.id, quantity: 1, unit_price: price }],
-        cash_paid: price,
-        cash_tendered: price
+        // T10: the facture also collects the 1.000 DT timbre.
+        cash_paid: price + 1,
+        cash_tendered: price + 1
       }
     });
     expect(saleRes.ok(), await saleRes.text()).toBeTruthy();
