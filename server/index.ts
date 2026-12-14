@@ -50,6 +50,7 @@ import { compressJson } from './middleware/compression.js';
 import { precompressedStatic } from './middleware/precompressedStatic.js';
 import { requireModule } from './middleware/moduleGuard.js';
 import { optionalSession, requireAdmin, requireAdminForWrites } from './middleware/adminGuard.js';
+import { ensureRecoveryCodeProvisioned } from './services/restoreRecoveryCode.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -118,6 +119,19 @@ app.use(express.json({ limit: '10mb' }));
 
 // Initialize SQLite database schema
 getDb();
+try {
+  // T34: while auth is unconfigured, provision the fresh-install restore
+  // recovery code (0600 file beside the database; never logged itself).
+  const configuredRow: any = getDb().prepare("SELECT value FROM settings WHERE key = 'is_auth_configured'").get();
+  if (configuredRow?.value !== 'true') {
+    const provisioned = ensureRecoveryCodeProvisioned();
+    if (provisioned.created) {
+      console.log(`[restore] Recovery code provisioned at ${provisioned.path} (15 min validity; read it on the server to restore before first setup).`);
+    }
+  }
+} catch (err) {
+  console.error('[restore] Recovery code provisioning failed:', err);
+}
 try {
   cleanupExpiredSessions();
 } catch {

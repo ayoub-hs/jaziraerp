@@ -7,6 +7,11 @@ import { requireAdmin } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { revokeAllSessions, revokeAllDeviceTokens } from '../services/sessionService.js';
 import { checkAuthLockout, clearAuthFailure, isValidPinHash, recordAuthFailure, verifySecret } from './auth.js';
+import {
+  validateRecoveryCode,
+  consumeRecoveryCode,
+  provisionFreshRecoveryCode
+} from '../services/restoreRecoveryCode.js';
 
 export const backupRouter = Router();
 
@@ -29,12 +34,15 @@ function auditBackup(
   }
 }
 
-type CredentialResult = { ok: true } | { ok: false; status: number; error: string };
+type CredentialResult = { ok: true; recoveryCode?: string } | { ok: false; status: number; error: string; code?: string };
 
 /**
  * Restoring replaces every row in the live database, so it requires the master
  * password even though the endpoint sits on the unauthenticated API surface.
- * A fresh install (auth never configured) has no credential to check.
+ * A fresh install (auth never configured) has no master password yet: it
+ * requires the single-use recovery code provisioned in a 0600 file beside
+ * the database (T34) — peek-validated here, atomically consumed by the
+ * handler only once the restore is actually proceeding.
  */
 function verifyRestoreCredential(req: Request): CredentialResult {
   const db = getDb();
@@ -46,7 +54,34 @@ function verifyRestoreCredential(req: Request): CredentialResult {
     | undefined;
   const configured = configuredRow?.value === 'true' || isValidPinHash(pinHashRow?.value);
   if (!configured) {
-    return { ok: true };
+    // validateRecoveryCode provisions when missing and rotates when expired,
+    // so expiry stays distinguishable from a plain mismatch here.
+    const presented = String(req.body?.recovery_code || '').trim();
+    if (!presented) {
+      return {
+        ok: false,
+        status: 401,
+        code: 'RECOVERY_CODE_REQUIRED',
+        error: 'Code de récupération requis. Lisez le fichier de code sur le serveur (installations fraîches), puis réessayez.'
+      };
+    }
+    const verdict = validateRecoveryCode(presented);
+    if (!verdict.ok) {
+      return verdict.reason === 'EXPIRED'
+        ? {
+            ok: false,
+            status: 401,
+            code: 'RECOVERY_CODE_EXPIRED',
+            error: 'Code de récupération expiré. Un nouveau code a été généré dans le fichier sur le serveur.'
+          }
+        : {
+            ok: false,
+            status: 401,
+            code: 'RECOVERY_CODE_INVALID',
+            error: 'Code de récupération invalide.'
+          };
+    }
+    return { ok: true, recoveryCode: presented };
   }
 
   const lock = checkAuthLockout(db);
@@ -89,6 +124,7 @@ function verifyRestoreCredential(req: Request): CredentialResult {
  * is locked or the current database is unreadable.
  */
 backupRouter.post('/restore', async (req: Request, res: Response) => {
+  let recoveryConsumed = false;
   try {
     const { filename, file_data } = req.body;
     if (!filename && !file_data) {
@@ -98,7 +134,10 @@ backupRouter.post('/restore', async (req: Request, res: Response) => {
 
     const credential = verifyRestoreCredential(req);
     if (!credential.ok) {
-      res.status(credential.status).json({ error: credential.error });
+      res.status(credential.status).json({
+        error: credential.error,
+        ...(credential.code ? { code: credential.code } : {})
+      });
       return;
     }
 
@@ -120,6 +159,20 @@ backupRouter.post('/restore', async (req: Request, res: Response) => {
     } catch {
       // The register_sessions table may be unreadable on a damaged database;
       // recovery must still be possible.
+    }
+
+    if (credential.recoveryCode) {
+      const consumed = consumeRecoveryCode(credential.recoveryCode);
+      if (!consumed.ok) {
+        res.status(401).json({
+          error: consumed.reason === 'EXPIRED'
+            ? 'Code de récupération expiré. Un nouveau code a été généré dans le fichier sur le serveur.'
+            : 'Code de récupération invalide.',
+          code: consumed.reason === 'EXPIRED' ? 'RECOVERY_CODE_EXPIRED' : 'RECOVERY_CODE_INVALID'
+        });
+        return;
+      }
+      recoveryConsumed = true;
     }
 
     const result = await backupService.restoreBackup({ filename, fileData: file_data });
@@ -144,6 +197,11 @@ backupRouter.post('/restore', async (req: Request, res: Response) => {
 
     res.json(result);
   } catch (err: any) {
+    // A failed restore after consumption must not strand the operator: the
+    // used code stays dead and a fresh one is provisioned for the retry.
+    if (recoveryConsumed) {
+      try { provisionFreshRecoveryCode(); } catch { /* surfaced by the error below */ }
+    }
     console.error('[BackupRoute] Restore error:', err);
     const msg = err.message || 'Failed to restore backup';
     // Rejected files (bad SQLite, integrity/FK failure, missing core tables)

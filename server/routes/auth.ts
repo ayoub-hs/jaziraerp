@@ -15,6 +15,7 @@ import {
 import { isApprovalReason, type ApprovalReason } from '../../shared/approvalReasons.js';
 import { capabilitiesForRole, isApproverRole, isSessionRole, type ApproverRole } from '../../shared/roles.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
+import { clearRecoveryCode } from '../services/restoreRecoveryCode.js';
 
 export const authRouter = Router();
 
@@ -189,6 +190,9 @@ authRouter.post('/setup', (req: Request, res: Response) => {
   });
 
   runTransaction();
+
+  // T34: setup completion retires the fresh-install recovery code.
+  clearRecoveryCode();
 
   // First-run setup also establishes an ADMIN session. This lets the module
   // wizard save from LAN/tablet clients without a loopback-only bypass.
