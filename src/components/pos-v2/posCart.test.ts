@@ -12,6 +12,7 @@ import {
   updateLineQuantity,
   updateLineUnitPrice,
   validateSplitTender,
+  lineAllowsDecimalQuantity,
   buildTenderPayload
 } from './posCart.js';
 import type { PosCustomer, PosSku, PosTaxCatalog } from './posTypes.js';
@@ -348,5 +349,36 @@ describe('serializedUnitOnlyError', () => {
     expect(serializedUnitOnlyError(phone, 2)).toMatch(/à l’unité/);
     expect(serializedUnitOnlyError(phone, 0.5)).toMatch(/à l’unité/);
     expect(serializedUnitOnlyError(sku({ track_serials: 0 }), 3)).toBeNull();
+  });
+});
+
+describe('posCart decimal quantity policy (T7)', () => {
+  it('refuses fractional updates and adds on piece lines, allows them on kg lines', () => {
+    const pcSku = sku();
+    const pcLine = createCartLine(pcSku, pcSku.uoms[0], retail);
+    const cart = [pcLine];
+    expect(lineAllowsDecimalQuantity(pcLine)).toBe(false);
+    expect(updateLineQuantity(cart, pcLine.line_id, 0.5)).toEqual(cart);
+    expect(updateLineQuantity(cart, pcLine.line_id, 3)[0].quantity).toBe(3);
+    expect(addSkuToCart([], pcSku, pcSku.uoms[0], retail, { quantity: 0.5 })).toHaveLength(0);
+
+    const kgUom = { ...pcSku.uoms[0], id: 'uom-kg', uom: 'kg' };
+    const kgSku = sku({ base_uom: 'kg', uoms: [kgUom] });
+    const kgLine = createCartLine(kgSku, kgUom, retail);
+    expect(lineAllowsDecimalQuantity(kgLine)).toBe(true);
+    expect(updateLineQuantity([kgLine], kgLine.line_id, 0.333)[0].quantity).toBe(0.333);
+  });
+
+  it('honours SKU and UoM overrides in precedence order', () => {
+    const loose = sku({ allow_decimal_qty: 1 });
+    expect(lineAllowsDecimalQuantity(createCartLine(loose, loose.uoms[0], retail))).toBe(true);
+
+    const strictKg = sku({ base_uom: 'kg', allow_decimal_qty: 0, uoms: [{ ...sku().uoms[0], id: 'uom-kg', uom: 'kg' }] });
+    expect(lineAllowsDecimalQuantity(createCartLine(strictKg, strictKg.uoms[0], retail))).toBe(false);
+
+    const overriddenUom = { ...strictKg.uoms[0], allow_decimal_qty: 1 };
+    const overriddenLine = createCartLine(strictKg, overriddenUom, retail);
+    expect(lineAllowsDecimalQuantity(overriddenLine)).toBe(true);
+    expect(updateLineQuantity([overriddenLine], overriddenLine.line_id, 0.5)[0].quantity).toBe(0.5);
   });
 });

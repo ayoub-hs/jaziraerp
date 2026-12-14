@@ -15,6 +15,7 @@ export interface EditableSku {
   track_serials?: number;
   min_stock?: number;
   stock_policy?: string | null;
+  allow_decimal_qty?: number | null;
   retail_price: number;
   wholesale_price: number;
   cost_reference: number;
@@ -55,6 +56,7 @@ export const SkuEditModal: React.FC<SkuEditModalProps> = ({ sku, onClose, onSave
   const [costReference, setCostReference] = useState(0);
   const [minStock, setMinStock] = useState(0);
   const [stockPolicy, setStockPolicy] = useState<'ALLOW_NEGATIVE' | 'BLOCK'>('ALLOW_NEGATIVE');
+  const [allowDecimalQty, setAllowDecimalQty] = useState<'auto' | 'allow' | 'deny'>('auto');
   const [trackStock, setTrackStock] = useState(true);
   const [trackLots, setTrackLots] = useState(false);
   const [trackSerials, setTrackSerials] = useState(false);
@@ -73,6 +75,7 @@ export const SkuEditModal: React.FC<SkuEditModalProps> = ({ sku, onClose, onSave
     setCostReference(Number(sku.cost_reference) || 0);
     setMinStock(Number(sku.min_stock) || 0);
     setStockPolicy(sku.stock_policy === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE');
+    setAllowDecimalQty(sku.allow_decimal_qty === 1 ? 'allow' : sku.allow_decimal_qty === 0 ? 'deny' : 'auto');
     setTrackStock(Number(sku.track_stock) === 1);
     setTrackLots(Number(sku.track_lots) === 1);
     setTrackSerials(Number(sku.track_serials) === 1);
@@ -114,6 +117,7 @@ export const SkuEditModal: React.FC<SkuEditModalProps> = ({ sku, onClose, onSave
           cost_reference: Number(costReference) || 0,
           min_stock: Number(minStock) || 0,
           stock_policy: stockPolicy,
+          allow_decimal_qty: allowDecimalQty === 'allow' ? 1 : allowDecimalQty === 'deny' ? 0 : null,
           track_stock: trackStock ? 1 : 0,
           track_lots: trackStock && trackLots ? 1 : 0,
           track_serials: trackStock && trackSerials ? 1 : 0,
@@ -230,6 +234,19 @@ export const SkuEditModal: React.FC<SkuEditModalProps> = ({ sku, onClose, onSave
             >
               <option value="ALLOW_NEGATIVE">Autoriser le stock négatif</option>
               <option value="BLOCK">Bloquer la vente sans stock</option>
+            </select>
+          </label>
+          <label className="block font-bold text-on-surface">
+            Quantités fractionnaires
+            <select
+              aria-label="Quantités fractionnaires"
+              value={allowDecimalQty}
+              onChange={event => setAllowDecimalQty(event.target.value === 'allow' ? 'allow' : event.target.value === 'deny' ? 'deny' : 'auto')}
+              className="mt-1 w-full min-h-[44px] px-3 rounded-xl border border-surface-container-highest/60 bg-surface-container-lowest text-xs text-on-surface"
+            >
+              <option value="auto">Auto (selon l’unité : poids/volume/longueur oui, pièces non)</option>
+              <option value="allow">Autoriser les fractions</option>
+              <option value="deny">Interdire les fractions</option>
             </select>
           </label>
           <label className={`block font-bold ${trackSerials ? 'text-on-surface' : 'text-on-surface-variant/60'}`}>

@@ -1,6 +1,7 @@
 import { allocateDiscount, computeSaleLineTax } from '../../../shared/tax.js';
 import { resolvePrice } from '../../../shared/pricing.js';
 import { roundCashChange, type CashRoundingMode } from '../../../shared/cashRounding.js';
+import { resolveAllowDecimalQty, isIntegerQuantity } from '../../../shared/decimalQty.js';
 import { roundMoney } from '../../utils/formatters.js';
 import {
   baseUom,
@@ -45,6 +46,16 @@ export function resolveLinePrice(
     catalogUnitPrice: resolved.unitPrice,
     source: resolved.source
   };
+}
+
+/** T7: may this line's entered quantity be fractional? (UoM → SKU → unit.) */
+export function lineAllowsDecimalQuantity(line: Pick<SkuCartLine, 'sku' | 'uom'>): boolean {
+  return resolveAllowDecimalQty({
+    skuAllowDecimalQty: line.sku?.allow_decimal_qty,
+    uomAllowDecimalQty: line.uom?.allow_decimal_qty,
+    uomName: line.uom?.uom,
+    baseUom: line.sku?.base_uom
+  });
 }
 
 export function qtyBaseFor(uom: PosUom, quantity: number): number {
@@ -132,6 +143,14 @@ export function addSkuToCart(
 ): SkuCartLine[] {
   const quantity = Math.max(0, Number(options.quantity ?? 1) || 0);
   if (quantity <= 0) return cart;
+  // T7: a fractional entered quantity never enters a piece/pack line, even
+  // from a scan buffer. The server enforces the same rule online.
+  if (!isIntegerQuantity(quantity) && !resolveAllowDecimalQty({
+    skuAllowDecimalQty: sku.allow_decimal_qty,
+    uomAllowDecimalQty: uom.allow_decimal_qty,
+    uomName: uom.uom,
+    baseUom: sku.base_uom
+  })) return cart;
   const existing = cart.find(line =>
     !line.is_quick_add
     && line.sku.id === sku.id
@@ -142,6 +161,9 @@ export function addSkuToCart(
     && (line.serial_id || null) === (options.serialId || null)
     && (line.stock_origin || 'AUTO') === (options.stockOrigin || line.stock_origin || 'AUTO')
   );
+  if (existing && !isIntegerQuantity(existing.quantity + quantity) && !lineAllowsDecimalQuantity(existing)) {
+    return cart;
+  }
   if (existing) {
     return cart.map(line => line === existing
       ? {
@@ -236,6 +258,9 @@ export function serializedUnitOnlyError(sku: PosSku, quantity: number): string |
 
 export function updateLineQuantity(cart: SkuCartLine[], lineId: string, quantity: number): SkuCartLine[] {
   if (quantity <= 0) return cart.filter(line => line.line_id !== lineId);
+  // T7 keypad/cart guard: fractional quantities stay out of piece/pack lines.
+  const current = cart.find(line => line.line_id === lineId);
+  if (current && !isIntegerQuantity(quantity) && !lineAllowsDecimalQuantity(current)) return cart;
   return cart.map(line => line.line_id === lineId
     ? { ...line, quantity: round3(quantity), qty_base: qtyBaseFor(line.uom, quantity) }
     : line);

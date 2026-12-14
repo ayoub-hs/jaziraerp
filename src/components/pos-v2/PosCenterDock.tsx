@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, BadgePercent, Coins, HandCoins, Menu, PauseCircle, Store, Tag, User, X } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
 import { percentToTnd } from '../../../shared/discounts.js';
-import { lineGross } from './posCart.js';
+import { lineGross, lineAllowsDecimalQuantity } from './posCart.js';
+import { isIntegerQuantity } from '../../../shared/decimalQty.js';
 import type { PosTheme } from '../../services/posTheme.js';
 import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../../../shared/stockOrigin.js';
 import { customerTierLabel, type PosCustomer, type PosTotals, type SkuCartLine } from './posTypes.js';
@@ -244,6 +245,8 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
       return;
     }
     if (key === '.' && keypadBuffer.includes('.')) return;
+    // T7: the decimal point itself is refused on piece/pack lines.
+    if (key === '.' && keypadMode === 'QUANTITY' && activeLine && !lineAllowsDecimalQuantity(activeLine)) return;
     if (keypadBuffer.length >= 8) return;
     setKeypadBuffer(`${keypadBuffer}${key}`);
   };
@@ -254,6 +257,7 @@ export const PosCenterDock: React.FC<PosCenterDockProps> = ({
     if (!Number.isFinite(value) || value < 0) return;
     if (keypadMode === 'QUANTITY') {
       if (value <= 0) return;
+      if (!isIntegerQuantity(value) && !lineAllowsDecimalQuantity(activeLine)) return;
       onUpdateQuantity(activeLine.line_id, value);
     } else if (keypadMode === 'AMOUNT') {
       onUpdatePrice(activeLine.line_id, value);

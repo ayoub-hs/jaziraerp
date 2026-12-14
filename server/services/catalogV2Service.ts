@@ -129,6 +129,7 @@ interface CreateSkuInput {
   track_lots?: boolean | number;
   is_sellable?: boolean | number;
   stock_policy?: 'ALLOW_NEGATIVE' | 'BLOCK';
+  allow_decimal_qty?: boolean | number | string | null;
   min_stock?: number;
   retail_price?: number;
   wholesale_price?: number;
@@ -142,9 +143,17 @@ interface CreateSkuInput {
     use_for_sale?: boolean | number;
     retail_price_override?: number | null;
     wholesale_price_override?: number | null;
+    allow_decimal_qty?: boolean | number | string | null;
   }>;
   barcodes?: Array<{ barcode?: string; type?: string; is_primary?: boolean | number; uom?: string }>;
   identifiers?: Array<{ type: string; value: string; is_primary?: boolean | number }>;
+}
+
+export function normalizeAllowDecimalQty(value: unknown): 0 | 1 | null {
+  if (value === undefined || value === null || value === '') return null;
+  if (value === true || value === 1 || value === '1' || value === 'true') return 1;
+  if (value === false || value === 0 || value === '0' || value === 'false') return 0;
+  throw new CatalogV2Error(400, 'allow_decimal_qty doit valoir 0, 1 ou être vide (auto).', 'INVALID_ALLOW_DECIMAL_QTY');
 }
 
 function validateSkuTaxProfile(db: any, profileId: any, expected: 'SALE' | 'PURCHASE') {
@@ -219,6 +228,7 @@ function createSku(
   const quantityPrecision = Number.isInteger(Number(input.quantity_precision))
     ? Math.max(0, Math.min(6, Number(input.quantity_precision)))
     : (baseUom === 'pc' ? 0 : 3);
+  const allowDecimalQty = normalizeAllowDecimalQty(input.allow_decimal_qty);
   const skuId = crypto.randomUUID();
 
   const code = skuCode(db, input.code);
@@ -237,11 +247,11 @@ function createSku(
   db.prepare(`
     INSERT INTO skus (
       id, product_id, code, name, variant_label, variant_key,
-      base_uom, quantity_precision, tax_profile_id, purchase_tax_profile_id, container_type_id,
+      base_uom, quantity_precision, allow_decimal_qty, tax_profile_id, purchase_tax_profile_id, container_type_id,
       track_stock, track_lots, is_sellable, stock_policy, min_stock,
       retail_price, wholesale_price, cost_reference,
       active, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     skuId,
     model.id,
@@ -251,6 +261,7 @@ function createSku(
     variantKey,
     baseUom,
     quantityPrecision,
+    allowDecimalQty,
     saleTaxProfileId,
     purchaseTaxProfileId,
     input.container_type_id || null,
@@ -284,11 +295,11 @@ function createSku(
   const insertUom = db.prepare(`
     INSERT INTO sku_uoms (
       id, sku_id, uom, factor_to_base, use_for_purchase, use_for_sale,
-      retail_price_override, wholesale_price_override, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      retail_price_override, wholesale_price_override, allow_decimal_qty, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const uomIds = new Map<string, string>();
-  const createUom = (uom: string, factor: number, purchase: number, sale: number, retailOverride: any, wholesaleOverride: any) => {
+  const createUom = (uom: string, factor: number, purchase: number, sale: number, retailOverride: any, wholesaleOverride: any, allowDecimal: any = undefined) => {
     const id = crypto.randomUUID();
     insertUom.run(
       id,
@@ -299,12 +310,13 @@ function createSku(
       sale,
       retailOverride === null || retailOverride === undefined ? null : nonNegative(retailOverride, 'retail_price_override'),
       wholesaleOverride === null || wholesaleOverride === undefined ? null : nonNegative(wholesaleOverride, 'wholesale_price_override'),
+      normalizeAllowDecimalQty(allowDecimal),
       now
     );
     uomIds.set(uom, id);
   };
 
-  createUom(baseUom, 1, 0, 1, null, null);
+  createUom(baseUom, 1, 0, 1, null, null, baseRow?.allow_decimal_qty);
   for (const uom of uoms) {
     const label = text(uom.uom);
     if (!label) throw new CatalogV2Error(400, 'Chaque UoM doit avoir un nom.');
@@ -316,7 +328,8 @@ function createSku(
       uom.use_for_purchase ? 1 : 0,
       uom.use_for_sale === false || uom.use_for_sale === 0 ? 0 : 1,
       uom.retail_price_override,
-      uom.wholesale_price_override
+      uom.wholesale_price_override,
+      uom.allow_decimal_qty
     );
   }
 
@@ -639,13 +652,13 @@ export function duplicateSku(db: any, id: string, input: any = {}): Row {
     db.prepare(`
       INSERT INTO skus (
         id, product_id, code, name, variant_label, variant_key,
-        base_uom, quantity_precision, tax_profile_id, purchase_tax_profile_id, container_type_id,
+        base_uom, quantity_precision, allow_decimal_qty, tax_profile_id, purchase_tax_profile_id, container_type_id,
         track_stock, track_lots, is_sellable, stock_policy, min_stock, retail_price, wholesale_price,
         cost_reference, image_url, active, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
     `).run(
       newId, source.product_id, newCode, text(input.name) || `${source.name} (copie)`,
-      variantLabel, variantKey, source.base_uom, source.quantity_precision,
+      variantLabel, variantKey, source.base_uom, source.quantity_precision, source.allow_decimal_qty ?? null,
       source.tax_profile_id, source.purchase_tax_profile_id, source.container_type_id, source.track_stock, source.track_lots,
       source.is_sellable, source.stock_policy, source.min_stock, source.retail_price, source.wholesale_price, source.cost_reference,
       source.image_url, now, now
@@ -661,11 +674,11 @@ export function duplicateSku(db: any, id: string, input: any = {}): Row {
       db.prepare(`
         INSERT INTO sku_uoms (
           id, sku_id, uom, factor_to_base, use_for_purchase, use_for_sale,
-          retail_price_override, wholesale_price_override, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          retail_price_override, wholesale_price_override, allow_decimal_qty, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         uomId, newId, uom.uom, uom.factor_to_base, uom.use_for_purchase, uom.use_for_sale,
-        uom.retail_price_override, uom.wholesale_price_override, now
+        uom.retail_price_override, uom.wholesale_price_override, uom.allow_decimal_qty ?? null, now
       );
     }
     for (const barcode of source.barcodes || []) {
@@ -1263,7 +1276,7 @@ export function updateSku(db: any, id: string, input: any = {}): Row {
   try {
     db.prepare(`
       UPDATE skus SET
-        code = ?, name = ?, variant_label = ?, base_uom = ?, quantity_precision = ?,
+        code = ?, name = ?, variant_label = ?, base_uom = ?, quantity_precision = ?, allow_decimal_qty = ?,
         tax_profile_id = ?, purchase_tax_profile_id = ?, container_type_id = ?,
         track_stock = ?, is_sellable = ?, stock_policy = ?, track_lots = ?,
         track_serials = ?, warranty_months = ?,
@@ -1278,6 +1291,9 @@ export function updateSku(db: any, id: string, input: any = {}): Row {
       input.quantity_precision !== undefined
         ? Math.max(0, Math.min(6, Number(input.quantity_precision) || 0))
         : sku.quantity_precision,
+      input.allow_decimal_qty !== undefined
+        ? normalizeAllowDecimalQty(input.allow_decimal_qty)
+        : (sku.allow_decimal_qty ?? null),
       saleTaxProfileId,
       purchaseTaxProfileId,
       input.container_type_id !== undefined ? input.container_type_id : sku.container_type_id,

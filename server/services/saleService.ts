@@ -31,6 +31,7 @@ import { roleHasCapability, type SessionRole } from '../../shared/roles.js';
 import { normalizeCashRoundingMode } from '../../shared/cashRounding.js';
 import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../../shared/stockOrigin.js';
 import type { NegativeStockItem, StockPolicy } from '../../shared/stock.js';
+import { resolveAllowDecimalQty, isIntegerQuantity } from '../../shared/decimalQty.js';
 import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
 
 /**
@@ -1020,6 +1021,36 @@ export function createSale(
         resellerEnabled
       });
       catalogUnitPrice = resolvedPrice.unitPrice;
+
+      // T7: fractional ENTERED quantities only where the unit/SKU/UoM policy
+      // allows them (a pack multiplier may still yield a fractional base
+      // quantity from an integer entered quantity). Online sales reject;
+      // completed offline sales are preserved and flagged.
+      const allowDecimalQty = resolveAllowDecimalQty({
+        skuAllowDecimalQty: sku.allow_decimal_qty,
+        uomAllowDecimalQty: uom?.allow_decimal_qty,
+        uomName: uom?.uom,
+        baseUom: sku.base_uom
+      });
+      if (!allowDecimalQty && !isIntegerQuantity(qty)) {
+        if (syncMode) {
+          syncFlags.push({
+            exception_type: 'SYNC_DECIMAL_QTY',
+            metadata: {
+              sku_id: sku.id,
+              sku_code: sku.code,
+              quantity: qty,
+              uom_id: uom?.id || null,
+              unit: uom?.uom || sku.base_uom
+            }
+          });
+        } else {
+          throw new SaleError(400, {
+            error: `Quantité fractionnaire non autorisée pour ${sku.code} (${uom?.uom || sku.base_uom}).`,
+            code: 'DECIMAL_QTY_NOT_ALLOWED'
+          });
+        }
+      }
     }
 
     const loanContainer = Boolean(item.loan_container);

@@ -143,6 +143,30 @@ describe('PosCenterDock', () => {
     expect(onUpdateQuantity).toHaveBeenCalledWith('line-1', 3);
   });
 
+  it('T7: refuses the decimal point on a piece line keypad, allows it on a kg line', () => {
+    const { onUpdateQuantity } = renderDock('lumina', { cart: [editableLine] });
+    fireEvent.click(screen.getByRole('button', { name: /^0$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^\.$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^5$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Valider la quantité' }));
+    // The dot was refused, so the buffer stayed an integer quantity.
+    expect(onUpdateQuantity).toHaveBeenCalledWith('line-1', 5);
+  });
+
+  it('T7: accepts fractional keypad quantities on a kg line', () => {
+    const kgLine = {
+      ...editableLine,
+      sku: { ...editableLine.sku, base_uom: 'kg' },
+      uom: { ...baseUom, id: 'kg', uom: 'kg' }
+    } as unknown as SkuCartLine;
+    const { onUpdateQuantity } = renderDock('lumina', { cart: [kgLine] });
+    fireEvent.click(screen.getByRole('button', { name: /^0$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^\.$/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^5$/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Valider la quantité' }));
+    expect(onUpdateQuantity).toHaveBeenCalledWith('line-1', 0.5);
+  });
+
   it('edits the active line unit price from the price mode', () => {
     const { onUpdatePrice } = renderDock();
     fireEvent.click(within(screen.getByRole('group', { name: 'Mode du pavé numérique' })).getByRole('button', { name: 'Prix' }));

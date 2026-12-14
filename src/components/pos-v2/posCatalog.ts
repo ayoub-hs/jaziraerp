@@ -32,6 +32,9 @@ function normalizeUoms(rawSku: any, barcodes: Array<{ barcode: string; sku_uom_i
       wholesale_price_override: uom.wholesale_price_override === null || uom.wholesale_price_override === undefined
         ? null
         : num(uom.wholesale_price_override),
+      allow_decimal_qty: uom.allow_decimal_qty === null || uom.allow_decimal_qty === undefined
+        ? null
+        : Number(uom.allow_decimal_qty),
       barcodes: barcodes
         .filter(row => row.sku_uom_id && text(row.sku_uom_id) === text(uom.id))
         .map(row => row.barcode)
@@ -93,6 +96,7 @@ export function mapModelSku(rawSku: any, model: any): PosSku | null {
     track_serials: Number(rawSku.track_serials) === 1 ? 1 : 0,
     image_url: rawSku.image_url ?? null,
     tax_profile_id: rawSku.tax_profile_id ?? null,
+    allow_decimal_qty: rawSku.allow_decimal_qty ?? null,
     container_type_id: rawSku.container_type_id ?? null,
     item_type: text(model?.item_type || rawSku.item_type || 'SIMPLE'),
     active: Number(rawSku.active ?? model?.active) === 0 ? 0 : 1,

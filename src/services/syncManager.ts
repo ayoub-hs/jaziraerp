@@ -129,6 +129,7 @@ export function flattenCatalogForOffline(models: any[]): LocalSku[] {
         image_url: sku.image_url ?? null,
         is_sellable: Number(sku.is_sellable) === 0 ? 0 : 1,
         tax_profile_id: sku.tax_profile_id ?? null,
+        allow_decimal_qty: sku.allow_decimal_qty ?? null,
         container_type_id: sku.container_type_id ?? null,
         active: Number(sku.active) === 0 ? 0 : 1,
         uoms: (Array.isArray(sku.uoms) ? sku.uoms : []).map((uom: any) => ({
@@ -137,7 +138,8 @@ export function flattenCatalogForOffline(models: any[]): LocalSku[] {
           factor_to_base: Number(uom.factor_to_base) || 1,
           use_for_sale: uom.use_for_sale === undefined ? 1 : Number(uom.use_for_sale),
           retail_price_override: uom.retail_price_override ?? null,
-          wholesale_price_override: uom.wholesale_price_override ?? null
+          wholesale_price_override: uom.wholesale_price_override ?? null,
+          allow_decimal_qty: uom.allow_decimal_qty ?? null
         })),
         barcodes: (Array.isArray(sku.barcodes) ? sku.barcodes : []).map((barcode: any) => ({
           barcode: barcode.barcode,

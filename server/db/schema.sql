@@ -1334,6 +1334,7 @@ CREATE TABLE IF NOT EXISTS skus (
     variant_key TEXT NOT NULL DEFAULT 'default',
     base_uom TEXT NOT NULL DEFAULT 'pc',
     quantity_precision INTEGER NOT NULL DEFAULT 0 CHECK (quantity_precision BETWEEN 0 AND 6),
+    allow_decimal_qty INTEGER CHECK (allow_decimal_qty IS NULL OR allow_decimal_qty IN (0, 1)),
     tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
     purchase_tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
     container_type_id TEXT REFERENCES container_types(id) ON DELETE SET NULL,
@@ -1405,6 +1406,7 @@ CREATE TABLE IF NOT EXISTS sku_uoms (
     use_for_sale INTEGER NOT NULL DEFAULT 1 CHECK (use_for_sale IN (0, 1)),
     retail_price_override REAL CHECK (retail_price_override IS NULL OR retail_price_override >= 0),
     wholesale_price_override REAL CHECK (wholesale_price_override IS NULL OR wholesale_price_override >= 0),
+    allow_decimal_qty INTEGER CHECK (allow_decimal_qty IS NULL OR allow_decimal_qty IN (0, 1)),
     created_at TEXT NOT NULL,
     UNIQUE (sku_id, uom),
     UNIQUE (id, sku_id)
