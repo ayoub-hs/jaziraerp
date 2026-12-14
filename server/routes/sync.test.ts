@@ -389,9 +389,13 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
       stockQty: 5,
       stockCost: 4
     });
-    const online = await request(app).post('/api/catalog-v2/sales').send({
-      sku_id: 'sku-cross-path',
-      quantity: 1,
+    getDb().prepare(`
+      INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, expected_cash, status)
+      VALUES ('ses-cross-path', 'SES-CROSS', 'Cross', '2026-09-07T08:00:00.000Z', 0, 0, 'OPEN')
+    `).run();
+    const online = await request(app).post('/api/sales').send({
+      session_id: 'ses-cross-path',
+      items: [{ sku_id: 'sku-cross-path', quantity: 1, unit_price: 10 }],
       cash_paid: 10,
       client_request_id: 'pos-request-cross-1'
     });
@@ -418,8 +422,10 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
       server_id: online.body.id
     });
     expect(skuStock(getDb(), 'sku-cross-path')).toBe(4);
+    // The online createSale path stores the checkout intent in client_request_id;
+    // the sync replay reconciles against it instead of inserting a second sale.
     const count: any = getDb().prepare(
-      "SELECT COUNT(*) AS c FROM sales WHERE synced_from_client_id = 'pos-request-cross-1'"
+      "SELECT COUNT(*) AS c FROM sales WHERE client_request_id = 'pos-request-cross-1'"
     ).get();
     expect(count.c).toBe(1);
   });

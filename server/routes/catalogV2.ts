@@ -2,7 +2,6 @@ import { Router, type Request, type Response } from 'express';
 import { getDb } from '../db/index.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
-import { CatalogV2SaleError, createCatalogV2Sale } from '../services/catalogV2SaleService.js';
 import { CatalogV2PurchaseError, createCatalogV2Purchase } from '../services/catalogV2PurchaseService.js';
 import { getSkuStock, getStockChanges, recordStockMove, rebuildStockLevels, StockError } from '../services/stockLedgerService.js';
 import { getCatalogChanges, recordCatalogChange } from '../services/catalogChangeService.js';
@@ -308,32 +307,6 @@ catalogV2Router.post('/purchases', requireAdmin, (req: Request, res: Response) =
     res.status(201).json(purchase);
   } catch (err) {
     if (err instanceof CatalogV2PurchaseError) {
-      res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
-      return;
-    }
-    fail(res, err);
-  }
-});
-
-catalogV2Router.post('/sales', (req: Request, res: Response) => {
-  try {
-    // Never trust a role/approver identity from the payload: the session is the
-    // only authority. The fields are stripped before the service runs.
-    const { actor_role: _ignoredActorRole, ...payload } = req.body || {};
-    const sale = createCatalogV2Sale(getDb(), {
-      ...payload,
-      actor_role: req.auth?.role ?? 'CASHIER',
-      cashier_name: req.auth?.cashier_name
-    });
-    writeAudit(getDb(), actorFromContext(req.auth), {
-      action: 'CATALOG_V2_SALE_CREATED',
-      entity_type: 'SALE',
-      entity_id: sale.id,
-      metadata: { receipt_number: sale.receipt_number, sku_id: sale.sku_id, qty_base: sale.qty_base }
-    });
-    res.status(sale.duplicate ? 200 : 201).json(sale);
-  } catch (err) {
-    if (err instanceof CatalogV2SaleError) {
       res.status(err.status).json({ error: err.message, ...(err.code ? { code: err.code } : {}) });
       return;
     }

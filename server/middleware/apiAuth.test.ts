@@ -153,7 +153,7 @@ describe('API write session gate', () => {
 
   it('allows the explicit loopback-only escape hatch', async () => {
     process.env.REQUIRE_AUTH = '0';
-    const res = await unauthenticatedRequest(app).post('/api/catalog-v2/sales').send({});
+    const res = await unauthenticatedRequest(app).post('/api/sales').send({});
     expect(res.status).toBe(400);
     expect(res.body.code).not.toBe('AUTH_REQUIRED');
   });
