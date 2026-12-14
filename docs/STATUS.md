@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-14 |
 | Branch | `fix/audit-2026-12` (from `inventory-v2` at `94a1964`) |
-| Code HEAD | Phase 1 gate at `4f882f4`; docs follow |
+| Code HEAD | Phase 1 complete gate at `b62b430`; docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 ## Audit fix programme (2026-12-14)
@@ -13,16 +13,21 @@ Plan: [`docs/plans/audit-fix-2026-12-13.md`](plans/audit-fix-2026-12-13.md)
 (includes the owner's T10 correction: **no threshold on the default stamp
 duty — 1.000 DT on every invoice**, Client passager included).
 
-Phase 1 part one (T1–T8) landed on `fix/audit-2026-12`, one ticket per
-commit: T1 `32300df` second sale endpoint removed · T2 `e19515c` offline
-sync attribution/flags · T3 `14977ca` tax-snapshot recompute + component
+Phase 1 is complete on `fix/audit-2026-12`, one ticket per commit: T1
+`32300df` second sale endpoint removed · T2 `e19515c` offline sync
+attribution/flags · T3 `14977ca` tax-snapshot recompute + component
 versioning · T4 `a031e48` cash-out approval (D3 default 100.000 DT) · T5
 `308f823` cashier own-sale scope (D5) · T6 `2dfd367` wallet top-up control
 (D4 default off) · T7 `318b2d0` decimal-quantity policy · T8 `72c386a`
-per-device PIN lockout + shop backstop, admin-only `/api-docs`. Remaining:
-Phase 1b (T28–T36, then T29–T31/T35/T36), then Phase 2 (T9–T16, with the
-corrected T10), Phase 3 (T17–T22/T37/T38), Phase 4 (T23–T27). Phase 5/6
-not started (owner approval required).
+per-device PIN lockout + shop backstop, admin-only `/api-docs` · T28
+`da5ef93` production cost fallback · T32 `95e0cda` container atomicity ·
+T33 `0373bae` REQUIRE_AUTH removed · T34 `d80630d` fresh-install restore
+recovery code · T29 `5baf236` production origin split + reversal · T30
+`da20cd4` production lots/FEFO/output lots · T31 `34fcdf4` production
+location · T35 `79747e5` symmetric rounding · T36 `aa902ca` close/stock-move
+integrity. Remaining: Phase 2 (T9–T16, with the corrected T10 — no
+stamp-duty threshold), Phase 3 (T17–T22/T37/T38), Phase 4 (T23–T27).
+Phase 5/6 not started (owner approval required).
 
 > This is the only file to update for current status. Dated reports and gate
 > records are history; they are indexed in [`docs/README.md`](README.md).
@@ -41,7 +46,13 @@ register stays locked. Pre-reset backup:
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
 
-## Verification (Phase 1 gate at `4f882f4`; 2026-12-14)
+## Verification (full Phase 1 gate at `b62b430`; 2026-12-14)
+
+Unit **2,000/2,000 (331 files)**, invariants 20×300, E2E 83/83, build pass,
+preflight 13 controls · 0 failures + restore-drill pass on the temp copy.
+`npm audit` high/critical findings unchanged (pre-existing, see below).
+
+## Verification (Phase 1 part-one gate at `4f882f4`; 2026-12-14)
 
 | Check | Result |
 |---|---|
