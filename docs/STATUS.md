@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-14 |
 | Branch | `fix/audit-2026-12` (from `inventory-v2` at `94a1964`) |
-| Code HEAD | Phase 3 complete gate at `000e3cd`; docs follow |
+| Code HEAD | Phase 4 complete gate at `156ee19`; docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 ## Audit fix programme (2026-12-14)
@@ -36,8 +36,12 @@ offline screen/banner · T22 `a5c3e50` formatMoney thousands separator +
 POS bottom-bar icons · T37 `5a4aa14` rejected offline sale correction
 (manager-grant scope, linked resubmission, rejection audits) · T38
 `1cbc383` anonymous sync pull omits stock quantities (D11 default).
-Remaining: Phase 4 (T23–T27). Phase 5/6 not started (owner approval
-required).
+Phase 4 is complete: T23 `bf0d422` install-path docs + device-token
+documentation · T24 `90ec456` CI triggers for inventory-v2/fix/** · T25
+`7a3c275` blocking external-backup gate, explicit skip, 48 h warning · T26
+`3dfc649` Android allowBackup=false + env-based release signing · T27
+`156ee19` French user manual + install guide + MIT licence (owner choice).
+Remaining: Phase 5/6 not started (owner approval required).
 
 > This is the only file to update for current status. Dated reports and gate
 > records are history; they are indexed in [`docs/README.md`](README.md).
@@ -55,6 +59,23 @@ register stays locked. Pre-reset backup:
 ## Local commits not pushed
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
+
+## Verification (full Phase 4 gate at `156ee19`; 2026-12-14)
+
+Unit **2,055/2,055 (340 files)**, invariants 20×300, E2E **91/91**, build
+pass, preflight 13 controls · 0 failures + restore-drill pass (both on
+temp copies; the drill uses its own mkdtemp DB). `npm audit` findings
+unchanged (pre-existing; no package/lockfile change in Phase 4).
+
+**Live DB byte-hash changed during Phase 4 without any gate command
+writing to it:** a long-running server (started 2026-12-12) holds
+`data/erp.sqlite` open; its WAL was checkpointed into the main file at
+14:31 after owner activity visible in `audit_log` (owner setup
+2026-12-12 evening, `SESSION_CREATED` 2026-12-14 11:23Z). Logical
+content verified unchanged for business data: sales/SKUs/customers/
+register_sessions all 0 rows, settings match the owner's Dec 12 setup,
+`integrity_check`/`quick_check` ok. The running server still executes
+the Dec 12 code loaded at its start — restart it to pick up this branch.
 
 ## Verification (full Phase 3 gate at `000e3cd`; 2026-12-14)
 
