@@ -42,8 +42,8 @@ reporting, TEJ and online-ordering modules.
 > late-offline policy, the MANAGER back-office surface (the role exists; most
 > tabs are still ADMIN), cash-rounding enablement, pagination/bundle
 > splitting, broad accessibility cleanup, off-machine backup by default,
-> installer/Windows, release-signed Android, user manual/import, LICENSE,
-> the first recorded GitHub CI run, and legal sign-off. The product must not
+> installer/Windows, release-signed Android, the first recorded GitHub CI
+> run, and legal sign-off. The product must not
 > be presented as compliant or certified.
 >
 > Full evidence, impact and fixes: [`docs/audit-2026-11-23/00_SUMMARY.md`](docs/audit-2026-11-23/00_SUMMARY.md).
@@ -347,6 +347,8 @@ The `https://localhost` app origin is already allowlisted in CORS.
 | [`docs/README.md`](docs/README.md) | Documentation index: current vs historical |
 | [`docs/compliance/tn-2026-legal-register.md`](docs/compliance/tn-2026-legal-register.md) | Tunisian tax/legal verification register — **currently unsigned** |
 | [`docs/operations/production-runbook.md`](docs/operations/production-runbook.md) | Deploy, backup, restore, update, security and go-live gates |
+| [`docs/operations/guide-installation.md`](docs/operations/guide-installation.md) | Step-by-step installation guide (French) |
+| [`docs/manuel-utilisateur.md`](docs/manuel-utilisateur.md) | Short French user manual for shop staff |
 | [`docs/operations/handoff-decisions.md`](docs/operations/handoff-decisions.md) | Agreed product/engineering decisions and known deviations |
 | [`docs/operations/module-gate-matrix.md`](docs/operations/module-gate-matrix.md) | Which module gates which API/UI surface |
 | [`docs/audit-2026-11-23/00_SUMMARY.md`](docs/audit-2026-11-23/00_SUMMARY.md) | Historical deep audit (2026-11-23), not current status |
@@ -357,5 +359,5 @@ The `https://localhost` app origin is already allowlisted in CORS.
 
 ## License
 
-No `LICENSE` or EULA is present yet. Add one, plus third-party notices, before
-selling or distributing the software.
+MIT — see [`LICENSE`](LICENSE). Third-party notices for bundled dependencies
+have not been compiled yet; add them before wider distribution.

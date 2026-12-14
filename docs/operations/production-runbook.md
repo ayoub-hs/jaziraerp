@@ -16,10 +16,10 @@ run before go-live. It does **not** replace the accountant/lawyer sign-off in
 > readiness write probe, support bundle, CSP-safe theme bootstrap, versioned
 > PWA cache and unique supplier invoices.
 >
-> **Still open:** `MANAGER` role, accountant sign-off for the late-offline
-> policy, cash rounding, pagination/bundle splitting, broad accessibility,
-> off-machine backup by default, installer/Windows, release-signed Android,
-> user manual/import, LICENSE and the first GitHub CI run. Full evidence:
+> **Still open:** accountant sign-off for the late-offline policy, cash
+> rounding enablement, pagination/bundle splitting, broad accessibility,
+> off-machine backup by default, installer/Windows, release-signed Android
+> and the first recorded GitHub CI run. Full evidence:
 > `docs/audit-2026-11-23/00_SUMMARY.md`; progress:
 > `docs/audit-2026-11-23/10_FIX_LOG.md`.
 >
