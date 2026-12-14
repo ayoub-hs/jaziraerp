@@ -199,6 +199,46 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
     expect(buffer[1]).toBe(0x40);
   });
 
+it('T13: server ticket prints each non-zero tender once, plus change and remaining due', () => {
+    const cardSale = {
+      receipt_number: 'REC-T13-CARD',
+      date: new Date().toISOString(),
+      customer_name: 'Client',
+      items: [{ description: 'Article', quantity: 1, unit_price: 10, line_total: 10 }],
+      subtotal_ht: 8.403,
+      tva_amount: 1.597,
+      total_ttc: 10,
+      card_paid: 10
+    };
+    const cardText = buildReceiptEscPosBuffer(cardSale).toString('latin1');
+    expect(cardText).toContain('Carte:');
+    expect(cardText).not.toContain('Especes:');
+    expect(cardText).not.toContain('Portefeuille:');
+
+    const cashSale = {
+      ...cardSale,
+      receipt_number: 'REC-T13-CASH',
+      card_paid: 0,
+      cash_paid: 10,
+      change_given: 5
+    };
+    const cashText = buildReceiptEscPosBuffer(cashSale).toString('latin1');
+    expect(cashText).toContain('Especes:');
+    expect(cashText).toContain('Recu:');
+    expect(cashText).toContain('Rendu:');
+    expect(cashText).not.toContain('Carte:');
+
+    const creditSale = {
+      ...cardSale,
+      receipt_number: 'REC-T13-CREDIT',
+      card_paid: 0,
+      credit_amount: 10
+    };
+    const creditText = buildReceiptEscPosBuffer(creditSale).toString('latin1');
+    expect(creditText).toContain('Bon de Credit:');
+    expect(creditText).toContain('Reste du:');
+  });
+
   it('prints each VAT rate from the frozen breakdown instead of a hard-coded 19%', () => {
     const sale = {
       receipt_number: 'REC-TAX-1',

@@ -253,7 +253,8 @@ export function buildReceiptEscPos(
   const wallet = Number(sale.wallet_paid) || 0;
   const credit = Number(sale.credit_amount) || 0;
   if (cashTendered > 0) builder.twoColumns('Especes remises:', formatMoney(cashTendered));
-  if (cashPaid > 0) builder.twoColumns('Especes appliquees:', formatMoney(cashPaid));
+  // T13: exact cash (tendered == applied) shows one cash line, not two.
+  if (cashPaid > 0 && Math.abs(cashPaid - cashTendered) > 0.0005) builder.twoColumns('Especes appliquees:', formatMoney(cashPaid));
   if (card > 0) builder.twoColumns('Carte:', formatMoney(card));
   if (check > 0) builder.twoColumns('Cheque:', formatMoney(check));
   if (traite > 0) builder.twoColumns('Traite:', formatMoney(traite));
@@ -262,11 +263,11 @@ export function buildReceiptEscPos(
   if (credit > 0) builder.bold(true).twoColumns('Credit:', formatMoney(credit)).bold(false);
   if (change > 0) builder.twoColumns('Rendu:', formatMoney(change));
   const netCollected = Number((sale as any).amount_paid);
-  if (Number.isFinite(netCollected)) {
+  if (Number.isFinite(netCollected) && netCollected > 0.0005) {
     builder.twoColumns('Net encaisse:', formatMoney(netCollected));
   }
   const remaining = Number((sale as any).amount_receivable);
-  if (Number.isFinite(remaining)) {
+  if (Number.isFinite(remaining) && remaining > 0.0005) {
     builder.twoColumns('Reste du:', formatMoney(remaining));
   }
 

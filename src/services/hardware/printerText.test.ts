@@ -88,3 +88,46 @@ describe('EscPosBuilder printer text (T11)', () => {
     }
   });
 });
+
+describe('ticket tender lines (T13)', () => {
+  const baseSale = {
+    id: 'sale-t13',
+    receipt_number: 'REC-T13-1',
+    date: '2026-12-14T12:00:00Z',
+    customer_name: 'Client',
+    subtotal_ht: 8.403,
+    tva_rate: 0.19,
+    tva_amount: 1.597,
+    total_ttc: 10,
+    cash_paid: 10,
+    cash_tendered: 10,
+    amount_paid: 10,
+    amount_receivable: 0,
+    wallet_paid: 0,
+    credit_amount: 0,
+    status: 'COMPLETED',
+    items: [{ id: 'si-t13', description: 'Article', quantity: 1, unit_price: 10, pack_multiplier: 1, total_line: 10 }]
+  } as unknown as SaleSummary;
+
+  it('single exact cash sale shows one cash tender line and no Reste du', () => {
+    const text = new TextDecoder().decode(buildReceiptEscPos(baseSale, { printerWidth: 58 }));
+    expect(text).toContain('Especes remises:');
+    expect(text).not.toContain('Especes appliquees:');
+    expect(text).not.toContain('Rendu:');
+    expect(text).not.toContain('Carte:');
+    expect(text).not.toContain('Reste du:');
+    expect(text).toContain('Net encaisse:');
+  });
+
+  it('split tender shows each non-zero tender once', () => {
+    const sale = {
+      ...baseSale,
+      cash_paid: 4, cash_tendered: 4, card_paid: 6, amount_paid: 10, amount_receivable: 0
+    } as unknown as SaleSummary;
+    const text = new TextDecoder().decode(buildReceiptEscPos(sale, { printerWidth: 58 }));
+    expect(text).toContain('Especes remises:');
+    expect(text).toContain('Carte:');
+    expect(text).not.toContain('Cheque:');
+    expect(text).not.toContain('Portefeuille:');
+  });
+});

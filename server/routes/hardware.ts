@@ -386,15 +386,24 @@ export function buildReceiptEscPosBuffer(sale: any, storeName?: string, customDb
   twoCol('TOTAL TTC:', formatMoneyDinars(sale?.total_ttc));
   push(0x1b, 0x45, 0x00); // Bold off
 
-  // Payments (cash_tendered is not stored; re-derive received cash as applied + change)
+  // Payments (T13: only non-zero tenders, plus change and remaining due).
+  // cash_tendered is not stored; re-derive received cash as applied + change.
   divider('-');
   if ((sale?.cash_paid || 0) > 0) twoCol('Especes:', formatMoneyDinars(sale.cash_paid));
+  if ((sale?.card_paid || 0) > 0) twoCol('Carte:', formatMoneyDinars(sale.card_paid));
+  if ((sale?.check_paid || 0) > 0) twoCol('Cheque:', formatMoneyDinars(sale.check_paid));
+  if ((sale?.traite_paid || 0) > 0) twoCol('Traite:', formatMoneyDinars(sale.traite_paid));
+  if ((sale?.transfer_paid || 0) > 0) twoCol('Virement:', formatMoneyDinars(sale.transfer_paid));
   if ((sale?.wallet_paid || 0) > 0) twoCol('Portefeuille:', formatMoneyDinars(sale.wallet_paid));
   if ((sale?.credit_amount || 0) > 0) twoCol('Bon de Credit:', formatMoneyDinars(sale.credit_amount));
   if ((sale?.cash_paid || 0) > 0 && (sale?.change_given || 0) > 0) {
     twoCol('Recu:', formatMoneyDinars(Math.round(((Number(sale.cash_paid) || 0) + (Number(sale.change_given) || 0)) * 1000) / 1000));
   }
   if ((sale?.change_given || 0) > 0) twoCol('Rendu:', formatMoneyDinars(sale.change_given));
+  const receivable = sale?.amount_receivable !== undefined && sale?.amount_receivable !== null
+    ? Number(sale.amount_receivable)
+    : (Number(sale?.check_paid) || 0) + (Number(sale?.traite_paid) || 0) + (Number(sale?.credit_amount) || 0);
+  if (receivable > 0.0005) twoCol('Reste du:', formatMoneyDinars(receivable));
 
   // Footer
   lf(2);
