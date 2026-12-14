@@ -5,6 +5,7 @@ import { useBackButton } from '../../utils/backButton.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import type { FiscalInvoice } from '../../types/fiscalInvoice.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
+import { amountToFrenchWordsTND } from '../../utils/numberToWordsFrench.js';
 
 interface FiscalInvoicePrintModalProps {
   isOpen: boolean;
@@ -162,6 +163,10 @@ export const FiscalInvoicePrintModal: React.FC<FiscalInvoicePrintModalProps> = (
                   <div className="flex justify-between font-black border-t border-black/30 pt-1"><span>Net à payer</span><span className="font-mono">{formatMoney(invoice.net_to_collect)}</span></div>
                 </div>
               </div>
+
+              <p className="mt-3 text-sm italic">
+                Arrêtée la présente facture à la somme de {amountToFrenchWordsTND(invoice.net_to_collect)}.
+              </p>
 
               {invoice.invoice_legal_mentions && (
                 <div className="mt-5 text-[10px] whitespace-pre-line border-t border-black/20 pt-2">{invoice.invoice_legal_mentions}</div>
