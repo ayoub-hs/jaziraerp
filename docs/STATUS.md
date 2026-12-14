@@ -4,7 +4,7 @@
 |---|---|
 | Last updated | 2026-12-14 |
 | Branch | `fix/audit-2026-12` (from `inventory-v2` at `94a1964`) |
-| Code HEAD | Phase 4 complete gate at `156ee19`; docs follow |
+| Code HEAD | Phase 4 review fixes gate at `0bac4d7`; docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
 
 ## Audit fix programme (2026-12-14)
@@ -59,6 +59,24 @@ register stays locked. Pre-reset backup:
 ## Local commits not pushed
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
+
+## Verification (Phase 4 review fixes gate at `0bac4d7`; 2026-12-14)
+
+Post-review fixes on `fix/audit-2026-12` (not merged/deployed): T37 E2E
+race hardening `4272af4` (badge also shows for pending sync — spec now
+polls the IndexedDB review flag and the corrected-sale API) · T25 backup
+strengthening `b93b5c4` (`destination_dir` honored, newest-copy SQLite
+integrity verification, same-filesystem detection in checklist/panel;
+readiness fixture aligned `0bac4d7`) · docs alignment `5accc5a`.
+Gate: unit **2,059/2,059 (340 files)**, invariants 20×300, E2E **91/91**,
+build + tsc pass, preflight 13/0 + restore-drill pass on temp copies.
+Audit split: production (`--omit=dev`) 8 vulns (1 critical cross-spawn,
+1 high tar, 6 moderate — all via `@capacitor/cli` tree); dev-only adds 4
+(vitest/tinypool critical, ws high, @vitest/mocker moderate). Branch
+protection verified ABSENT on `inventory-v2`, `fix/audit-2026-12` and
+`master` (GitHub API `protected: false`; details endpoint needs owner
+auth). Stamp-duty rule confirmed unchanged: 1.000 DT on every invoice,
+no TTC threshold, tickets only when converted, never twice.
 
 ## Verification (full Phase 4 gate at `156ee19`; 2026-12-14)
 
