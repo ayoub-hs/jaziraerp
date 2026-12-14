@@ -25,16 +25,27 @@ import { resolveActiveLocationId } from '../services/stockLedgerService.js';
 export const syncRouter = Router();
 
 // GET /api/sync/pull - pull the sellable catalogue for local replication.
-// Anonymous callers receive catalogue-only data. Customers, container types
-// and the open-session summary require a valid cashier/device session, and the
-// session summary never carries opening float, expected cash or variance.
+// Anonymous callers receive catalogue-only data (T38/D11: names and prices,
+// but no stock quantities). Customers, container types and the open-session
+// summary require a valid cashier/device session, and the session summary
+// never carries opening float, expected cash or variance.
 syncRouter.get('/pull', (req: Request, res: Response) => {
   const db = getDb();
 
   const locationId = resolveActiveLocationId(db, req.query.location_id);
+  let products = listPosCatalogueSnapshot(db, locationId);
+  if (!req.auth) {
+    products = products.map((product: any) => ({
+      ...product,
+      skus: (product.skus || []).map((sku: any) => {
+        const { stock_quantity, stock_invoice_quantity, stock_libre_quantity, min_stock, ...rest } = sku;
+        return rest;
+      })
+    }));
+  }
   const payload: Record<string, unknown> = {
     location_id: locationId,
-    products: listPosCatalogueSnapshot(db, locationId),
+    products,
     server_time: new Date().toISOString()
   };
 
