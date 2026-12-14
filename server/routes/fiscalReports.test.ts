@@ -13,8 +13,9 @@ async function seedSale(sessionId = 'ses-report'): Promise<any> {
     session_id: sessionId,
     document_type: 'FACTURE',
     items: [{ sku_id: 'prod-report', quantity: 1, unit_price: 10 }],
-    cash_paid: 10,
-    cash_tendered: 10
+    // T10: every facture now carries the 1.000 DT timbre on top of its TTC.
+    cash_paid: 11,
+    cash_tendered: 11
   });
   expect(res.status).toBe(201);
   return res.body;
