@@ -22,6 +22,7 @@ const STATUS_STYLES: Record<ExternalBackupStatus, { label: string; className: st
 export const BackupSettingsPanel: React.FC = () => {
   const [externalBackupPath, setExternalBackupPath] = useState('');
   const [autoBackupOnZ, setAutoBackupOnZ] = useState(false);
+  const [externalSkipped, setExternalSkipped] = useState(false);
   const [testingPath, setTestingPath] = useState(false);
   const [savingStorage, setSavingStorage] = useState(false);
   const [backingUpNow, setBackingUpNow] = useState(false);
@@ -35,6 +36,7 @@ export const BackupSettingsPanel: React.FC = () => {
         const data = await res.json();
         setExternalBackupPath(data.external_backup_path || '');
         setAutoBackupOnZ(data.auto_backup_on_z_report === '1');
+        setExternalSkipped(data.external_backup_skipped === '1');
       }
     } catch {
       // Keep the last values; the save/test buttons report their own errors.
@@ -79,6 +81,7 @@ export const BackupSettingsPanel: React.FC = () => {
         throw new Error(data.error || 'Dossier inaccessible en écriture.');
       }
       setStorageStatusMsg({ type: 'success', text: 'Accès en écriture validé avec succès !' });
+      await loadReadiness();
     } catch (err: any) {
       setStorageStatusMsg({ type: 'error', text: err.message || 'Échec du test d\'accès.' });
     } finally {
@@ -95,7 +98,8 @@ export const BackupSettingsPanel: React.FC = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           external_backup_path: externalBackupPath.trim(),
-          auto_backup_on_z_report: autoBackupOnZ ? '1' : '0'
+          auto_backup_on_z_report: autoBackupOnZ ? '1' : '0',
+          external_backup_skipped: externalSkipped ? '1' : '0'
         })
       });
       if (!res.ok) throw new Error('Échec d\'enregistrement');
@@ -213,6 +217,19 @@ export const BackupSettingsPanel: React.FC = () => {
           />
           <label htmlFor="autoBackupOnZ" className="text-xs font-bold text-on-surface cursor-pointer">
             Déclencher automatiquement une copie externe à chaque clôture de caisse (Rapport Z)
+          </label>
+        </div>
+
+        <div className="flex items-center gap-3 min-h-[44px]">
+          <input
+            type="checkbox"
+            id="externalBackupSkipped"
+            checked={externalSkipped}
+            onChange={e => setExternalSkipped(e.target.checked)}
+            className="w-4 h-4 text-primary rounded border-surface-container-highest focus:ring-primary accent-primary"
+          />
+          <label htmlFor="externalBackupSkipped" className="text-xs font-bold text-on-surface cursor-pointer">
+            Ignorer explicitement la copie externe (débloque la préparation de l’installation)
           </label>
         </div>
 

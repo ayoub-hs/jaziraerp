@@ -777,16 +777,18 @@ settingsRouter.get('/storage', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const pathRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
   const autoBackupRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auto_backup_on_z_report'").get();
+  const skippedRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_skipped'").get();
   res.json({
     external_backup_path: pathRow?.value || '',
-    auto_backup_on_z_report: autoBackupRow?.value === '1' || autoBackupRow?.value === 'true' ? '1' : '0'
+    auto_backup_on_z_report: autoBackupRow?.value === '1' || autoBackupRow?.value === 'true' ? '1' : '0',
+    external_backup_skipped: skippedRow?.value === '1' ? '1' : '0'
   });
 });
 
 // PUT /api/settings/storage - update external backup storage config
 settingsRouter.put('/storage', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
-  const { external_backup_path, auto_backup_on_z_report } = req.body || {};
+  const { external_backup_path, auto_backup_on_z_report, external_backup_skipped } = req.body || {};
   const stmt = db.prepare(`
     INSERT INTO settings (key, value) VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
@@ -797,11 +799,16 @@ settingsRouter.put('/storage', requireAdmin, (req: Request, res: Response) => {
   if (auto_backup_on_z_report !== undefined) {
     stmt.run('auto_backup_on_z_report', auto_backup_on_z_report === '1' || auto_backup_on_z_report === true ? '1' : '0');
   }
+  if (external_backup_skipped !== undefined) {
+    stmt.run('external_backup_skipped', external_backup_skipped === '1' || external_backup_skipped === true ? '1' : '0');
+  }
   const pathRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
   const autoBackupRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auto_backup_on_z_report'").get();
+  const skippedRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_skipped'").get();
   res.json({
     external_backup_path: pathRow?.value || '',
-    auto_backup_on_z_report: autoBackupRow?.value || '0'
+    auto_backup_on_z_report: autoBackupRow?.value || '0',
+    external_backup_skipped: skippedRow?.value === '1' ? '1' : '0'
   });
 });
 

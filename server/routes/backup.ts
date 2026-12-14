@@ -272,6 +272,17 @@ backupRouter.post('/test-path', (req: Request, res: Response) => {
   }
 
   const result = backupService.testDirectoryAccess(String(targetPath).trim());
+  if ((result as any)?.accessible) {
+    // T25: remember the validated path so the first-run gate can tell a
+    // tested path from a merely typed one.
+    const db = getDb();
+    const stmt = db.prepare(`
+      INSERT INTO settings (key, value) VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `);
+    stmt.run('external_backup_tested_path', String(targetPath).trim());
+    stmt.run('external_backup_tested_at', new Date().toISOString());
+  }
   auditBackup(req, 'BACKUP_PATH_TESTED', null, {
     path: String(targetPath).trim(),
     accessible: Boolean((result as any)?.accessible)
