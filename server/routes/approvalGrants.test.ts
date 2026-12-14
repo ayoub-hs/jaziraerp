@@ -259,12 +259,16 @@ describe('Scoped approval grants', () => {
   it('uses a REFUND_OVER_CASH grant for an over-cash refund without taking over the session', async () => {
     const { cashierToken, cashierId } = await setupUsers();
 
-    const sale = await request(app).post('/api/sales').send({
-      session_id: 'ses-grant',
-      items: [{ sku_id: 'prod-grant', quantity: 1, unit_price: 10 }],
-      cash_paid: 0,
-      card_paid: 10
-    });
+    // T5: the refunding cashier must own the sale, so they also ring it up.
+    const sale = await unauthenticatedRequest(app)
+      .post('/api/sales')
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .send({
+        session_id: 'ses-grant',
+        items: [{ sku_id: 'prod-grant', quantity: 1, unit_price: 10 }],
+        cash_paid: 0,
+        card_paid: 10
+      });
     expect(sale.status).toBe(201);
     const items = sale.body.items.map((item: any) => ({
       sale_item_id: item.id,
