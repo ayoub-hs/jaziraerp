@@ -360,7 +360,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
         shop_name: 'A'.repeat(61)
       });
     expect(overNameRes.status).toBe(400);
-    expect(overNameRes.body.error).toContain('exceeds maximum length of 60');
+    expect(overNameRes.body.error).toContain('dépasse la longueur maximale de 60');
 
     // Over-length rejection: tax_id > 30 chars
     const overTaxRes = await request(app)
@@ -369,7 +369,7 @@ describe('F6: Settings Route, Sales Integration, and Migration Cleanup', () => {
         tax_id: 'T'.repeat(31)
       });
     expect(overTaxRes.status).toBe(400);
-    expect(overTaxRes.body.error).toContain('exceeds maximum length of 30');
+    expect(overTaxRes.body.error).toContain('dépasse la longueur maximale de 30');
   });
 
   it('a) sale payload returns the saved tax_id and subtitle', async () => {

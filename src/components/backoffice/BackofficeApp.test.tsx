@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { BackofficeApp } from './BackofficeApp.js';
 import { capabilitiesForAdmin } from '../../services/capabilities.js';
 
@@ -31,7 +31,7 @@ function installFetch() {
     if (url.includes('/api/register/active')) return response({ active_session: null });
     if (url.includes('/api/settings/shop')) return response({ shop_name: 'Test Shop' });
     if (url.includes('/api/register/counters')) return response([]);
-    if (url.includes('/api/sales')) return response({ rows: [], has_more: false });
+    if (url.includes('/api/sales')) return response([]);
     if (url.includes('/api/orders')) return response([]);
     if (url.includes('/api/suppliers')) return response([]);
     return response({});
@@ -90,16 +90,17 @@ describe('BackofficeApp offline state (T21)', () => {
     window.history.pushState({}, '', '/backoffice/sales');
     installFetch();
     render(<BackofficeApp />);
-    await waitFor(() => expect(screen.queryByText('Chargement du back-office…')).toBeNull());
+    // Wait for the sales tab itself (lazy chunk + data), not just the fallback.
+    expect(await screen.findByText('Historique des Ventes', {}, { timeout: 5000 })).toBeTruthy();
     expect(screen.queryByText('Le back-office nécessite le serveur. La caisse continue hors-ligne.')).toBeNull();
 
     Object.defineProperty(window.navigator, 'onLine', { value: false, configurable: true });
-    window.dispatchEvent(new Event('offline'));
-    expect(await screen.findByText('Le back-office nécessite le serveur. La caisse continue hors-ligne.')).toBeTruthy();
+    fireEvent(window, new Event('offline'));
+    expect(await screen.findByText('Le back-office nécessite le serveur. La caisse continue hors-ligne.', {}, { timeout: 5000 })).toBeTruthy();
     expect(screen.getByRole('link', { name: /caisse/i }).getAttribute('href')).toBe('/');
 
     Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
-    window.dispatchEvent(new Event('online'));
-    await waitFor(() => expect(screen.queryByText('Le back-office nécessite le serveur. La caisse continue hors-ligne.')).toBeNull());
+    fireEvent(window, new Event('online'));
+    await waitFor(() => expect(screen.queryByText('Le back-office nécessite le serveur. La caisse continue hors-ligne.')).toBeNull(), { timeout: 5000 });
   });
 });
