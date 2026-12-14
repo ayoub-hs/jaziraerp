@@ -2,10 +2,27 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-11 |
-| Branch | `inventory-v2` |
-| Code HEAD | `2642066` (test runner hardening; production code at `91fc8c0`); docs follow |
+| Last updated | 2026-12-14 |
+| Branch | `fix/audit-2026-12` (from `inventory-v2` at `94a1964`) |
+| Code HEAD | Phase 1 gate at `4f882f4`; docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
+
+## Audit fix programme (2026-12-14)
+
+Plan: [`docs/plans/audit-fix-2026-12-13.md`](plans/audit-fix-2026-12-13.md)
+(includes the owner's T10 correction: **no threshold on the default stamp
+duty — 1.000 DT on every invoice**, Client passager included).
+
+Phase 1 part one (T1–T8) landed on `fix/audit-2026-12`, one ticket per
+commit: T1 `32300df` second sale endpoint removed · T2 `e19515c` offline
+sync attribution/flags · T3 `14977ca` tax-snapshot recompute + component
+versioning · T4 `a031e48` cash-out approval (D3 default 100.000 DT) · T5
+`308f823` cashier own-sale scope (D5) · T6 `2dfd367` wallet top-up control
+(D4 default off) · T7 `318b2d0` decimal-quantity policy · T8 `72c386a`
+per-device PIN lockout + shop backstop, admin-only `/api-docs`. Remaining:
+Phase 1b (T28–T36, then T29–T31/T35/T36), then Phase 2 (T9–T16, with the
+corrected T10), Phase 3 (T17–T22/T37/T38), Phase 4 (T23–T27). Phase 5/6
+not started (owner approval required).
 
 > This is the only file to update for current status. Dated reports and gate
 > records are history; they are indexed in [`docs/README.md`](README.md).
@@ -23,6 +40,17 @@ register stays locked. Pre-reset backup:
 ## Local commits not pushed
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
+
+## Verification (Phase 1 gate at `4f882f4`; 2026-12-14)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **1,951 passed / 1,951; 324 files**; ~609 s (baseline 1,886 at `94a1964` + 65 new) |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures |
+| `npm run test:e2e` | **83 passed / 83** |
+| `npm run build` | exit 0; 71 SW URLs precached |
+| `ops:preflight` / `ops:restore-drill` | 13 controls · 0 failures / pass — run on a byte-copy of the live DB in `/tmp` (initialized copy; 2 expected fresh-DB warnings); live `data/erp.sqlite` SHA-256 unchanged throughout |
+| `npm audit --omit=dev --audit-level=high` | **FAIL (pre-existing)**: 8 vulnerabilities incl. 1 critical (cross-spawn) and 1 high (tar), transitive via `@capacitor/cli`; `package.json`/lockfile unchanged since baseline. Not addressed by Phase 1 tickets |
 
 ## Verification (batch gate at `2642066`; 2026-12-11)
 
