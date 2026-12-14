@@ -158,7 +158,13 @@ productionV2Router.post('/batches', (req: Request, res: Response) => {
       bom_id: req.body?.bom_id,
       qty_planned: req.body?.qty_planned,
       actor: req.auth?.cashier_name,
-      date: req.body?.date
+      date: req.body?.date,
+      lot_choices: req.body?.lot_choices,
+      allow_expired_lots: req.body?.allow_expired_lots,
+      expired_lot_reason: req.body?.expired_lot_reason,
+      output_lot_code: req.body?.output_lot_code,
+      output_expiry_date: req.body?.output_expiry_date,
+      location_id: req.body?.location_id
     });
     writeAudit(getDb(), actorFromContext(req.auth), {
       action: 'PRODUCTION_ORDER_COMPLETED',

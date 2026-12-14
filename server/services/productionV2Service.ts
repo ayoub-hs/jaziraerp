@@ -5,6 +5,7 @@ import { getSku } from './catalogV2Service.js';
 import { getSkuStock, recordStockMove, DEFAULT_LOCATION_ID } from './stockLedgerService.js';
 import { ensurePeriodOpen } from './fiscalPeriodService.js';
 import { writeAudit } from './auditLog.js';
+import { businessDateKey } from '../utils/businessDate.js';
 
 export class ProductionV2Error extends Error {
   status: number;
@@ -165,7 +166,152 @@ export function resolveMaterialCost(db: any, skuId: string, dateIso: string): Ma
   return { unitCost: 0, source: 'NONE', sourceDate: null };
 }
 
-export function produce(db: any = getDb(), input: { bom_id: string; qty_planned: number; actor?: string; date?: string }) {
+interface LotTake {
+  lotId: string;
+  lotCode: string;
+  origin: 'INVOICE' | 'NO_INVOICE';
+  qty: number;
+  unitCost: number;
+  source: MaterialCostSource;
+  expired: boolean;
+}
+
+/**
+ * T30: plan lot consumption for one material before any move is posted.
+ * Order: manual choices first (given order), then FEFO (earliest expiry,
+ * no-expiry last). Expired lots are excluded unless a reasoned override is
+ * active, in which case they are consumed after all fresh lots. In
+ * fiscal-origin mode the origin priority wraps the lot order: every lot's
+ * invoiced portion (FEFO) is consumed before any non-invoiced portion.
+ * Insufficient lot stock refuses the whole production (no shortfall move
+ * exists for a lot-tracked SKU).
+ */
+function planLotConsumption(db: any, opts: {
+  skuId: string;
+  skuCode: string;
+  need: number;
+  productionDay: string;
+  locationId: string;
+  fiscalEnabled: boolean;
+  manualLotIds: string[];
+  allowExpired: boolean;
+  fallbackUnitCost: number;
+  fallbackSource: MaterialCostSource;
+}): LotTake[] {
+  const rows: any[] = db.prepare(`
+    SELECT l.id, l.lot_code, l.expiry_date, l.created_at, sl.qty AS lot_qty, sl.value AS lot_value
+    FROM stock_levels sl
+    JOIN lots l ON l.id = sl.lot_id
+    WHERE sl.sku_id = ? AND sl.location_id = ? AND l.is_default_lot = 0 AND l.status = 'AVAILABLE'
+  `).all(opts.skuId, opts.locationId);
+  const byId = new Map(rows.map(row => [String(row.id), row]));
+
+  const isExpired = (row: any) => Boolean(row.expiry_date) && String(row.expiry_date).slice(0, 10) < opts.productionDay;
+
+  const ordered: any[] = [];
+  for (const lotId of opts.manualLotIds) {
+    const lot: any = db.prepare('SELECT * FROM lots WHERE id = ? AND sku_id = ?').get(lotId, opts.skuId);
+    if (!lot || Number(lot.is_default_lot) === 1 || lot.status !== 'AVAILABLE') {
+      throw new ProductionV2Error(400, `Lot introuvable ou indisponible pour ${opts.skuCode}.`, 'LOT_NOT_FOUND');
+    }
+    if (isExpired(lot) && !opts.allowExpired) {
+      throw new ProductionV2Error(400, `Le lot ${lot.lot_code} est périmé : override avec motif requis.`, 'LOT_EXPIRED');
+    }
+    const row = byId.get(String(lotId));
+    if (row && !ordered.some(existing => existing.id === row.id)) ordered.push(row);
+  }
+  const fefo = rows
+    .filter(row => !ordered.some(existing => existing.id === row.id))
+    .sort((a, b) => {
+      const expiryA = a.expiry_date ? String(a.expiry_date).slice(0, 10) : '9999-12-31';
+      const expiryB = b.expiry_date ? String(b.expiry_date).slice(0, 10) : '9999-12-31';
+      if (expiryA !== expiryB) return expiryA < expiryB ? -1 : 1;
+      const createdA = String(a.created_at || '');
+      const createdB = String(b.created_at || '');
+      if (createdA !== createdB) return createdA < createdB ? -1 : 1;
+      return String(a.lot_code) < String(b.lot_code) ? -1 : 1;
+    });
+  ordered.push(...fefo);
+
+  // Fresh lots first; expired lots (override only) are consumed last.
+  const pool = [
+    ...ordered.filter(row => !isExpired(row)),
+    ...(opts.allowExpired ? ordered.filter(row => isExpired(row)) : [])
+  ];
+
+  const originCells = new Map<string, { qty: number; value: number }>();
+  if (opts.fiscalEnabled) {
+    const originRows: any[] = db.prepare(`
+      SELECT lot_id, origin, qty, value FROM stock_origin_levels
+      WHERE sku_id = ? AND location_id = ?
+    `).all(opts.skuId, opts.locationId);
+    for (const row of originRows) {
+      originCells.set(`${row.lot_id}:${row.origin}`, { qty: Number(row.qty) || 0, value: Number(row.value) || 0 });
+    }
+  }
+
+  const takes: LotTake[] = [];
+  let remaining = round3(opts.need);
+  const origins: Array<'INVOICE' | 'NO_INVOICE'> = opts.fiscalEnabled ? ['INVOICE', 'NO_INVOICE'] : ['INVOICE'];
+  for (const origin of origins) {
+    if (remaining <= 0) break;
+    for (const lot of pool) {
+      if (remaining <= 0) break;
+      const cell = originCells.get(`${lot.id}:${origin}`);
+      const available = opts.fiscalEnabled
+        ? Math.max(0, round3(cell?.qty || 0))
+        : Math.max(0, round3(Number(lot.lot_qty) || 0));
+      if (available <= 0) continue;
+      const take = round3(Math.min(remaining, available));
+      const lotAverage = opts.fiscalEnabled
+        ? (available > 0 ? (cell?.value || 0) / available : 0)
+        : (Number(lot.lot_qty) > 0 ? (Number(lot.lot_value) || 0) / Number(lot.lot_qty) : 0);
+      const fromPool = round3(lotAverage) > 0;
+      takes.push({
+        lotId: String(lot.id),
+        lotCode: String(lot.lot_code),
+        origin,
+        qty: take,
+        unitCost: round3(fromPool ? lotAverage : opts.fallbackUnitCost),
+        source: fromPool ? 'POOL_AVERAGE' : opts.fallbackSource,
+        expired: isExpired(lot)
+      });
+      remaining = round3(remaining - take);
+    }
+  }
+  if (remaining > 0) {
+    const availableTotal = round3(opts.need - remaining);
+    throw new ProductionV2Error(
+      400,
+      `Lots insuffisants pour ${opts.skuCode} : ${remaining} pièce(s) manquante(s) (${availableTotal} disponible(s) pour ${opts.need} requise(s)).`,
+      'LOT_INSUFFICIENT'
+    );
+  }
+  return takes;
+}
+
+export function produce(db: any = getDb(), input: {
+  bom_id: string;
+  qty_planned: number;
+  actor?: string;
+  date?: string;
+  /** Ordered lot ids to consume first, per component SKU (T30). */
+  lot_choices?: Record<string, string[]>;
+  /** Expired-lot override: true requires expired_lot_reason; { reason } also accepted. */
+  allow_expired_lots?: boolean | { reason?: string };
+  expired_lot_reason?: string;
+  output_lot_code?: string;
+  output_expiry_date?: string;
+  location_id?: string;
+}) {
+  const expiredReason = typeof input.allow_expired_lots === 'object' && input.allow_expired_lots !== null
+    ? String(input.allow_expired_lots.reason || '').trim()
+    : String(input.expired_lot_reason || '').trim();
+  const allowExpiredLots = input.allow_expired_lots === true || Boolean(expiredReason);
+  if (allowExpiredLots && !expiredReason) {
+    throw new ProductionV2Error(400, 'La consommation de lots périmés exige un motif.', 'EXPIRED_LOT_OVERRIDE_REASON_REQUIRED');
+  }
+  const productionLocationId = String(input.location_id || DEFAULT_LOCATION_ID);
   const date = input.date || new Date().toISOString();
   ensurePeriodOpen(db, date);
   const bom: any = getBom(db, String(input.bom_id || ''));
@@ -177,6 +323,7 @@ export function produce(db: any = getDb(), input: { bom_id: string; qty_planned:
   const orderId = crypto.randomUUID();
   const now = new Date().toISOString();
   let totalInputCost = 0;
+  let outputLotId: string | null = null;
 
   const costDetails: Array<Record<string, unknown>> = [];
   // T29: fiscal-origin mode splits consumption and output between the
@@ -215,6 +362,92 @@ export function produce(db: any = getDb(), input: { bom_id: string; qty_planned:
       // source is not the pool average, so the order input cost and the
       // consumed ledger value agree to the millime.
       const resolution = resolveMaterialCost(db, line.component_sku_id, date);
+
+      // T30: lot-tracked materials consume real lots (FEFO/manual, expiry
+      // rules in planLotConsumption) in both fiscal modes; insufficient lots
+      // refuse the whole order instead of posting a lot-less shortfall.
+      const trackRow: any = db.prepare('SELECT track_lots FROM skus WHERE id = ?').get(line.component_sku_id);
+      if (Number(trackRow?.track_lots) === 1) {
+        const takes = planLotConsumption(db, {
+          skuId: line.component_sku_id,
+          skuCode: String(line.code || ''),
+          need: qty,
+          productionDay: String(date).slice(0, 10),
+          locationId: productionLocationId,
+          fiscalEnabled: fiscalOriginEnabled,
+          manualLotIds: Array.isArray(input.lot_choices?.[line.component_sku_id])
+            ? input.lot_choices[line.component_sku_id].map(String)
+            : [],
+          allowExpired: allowExpiredLots,
+          fallbackUnitCost: round3(resolution.unitCost),
+          fallbackSource: resolution.source
+        });
+        let lineValue = 0;
+        const lineOrigins: Array<Record<string, unknown>> = [];
+        const lineLots: Array<Record<string, unknown>> = [];
+        for (const take of takes) {
+          const moveValue = round3(take.qty * take.unitCost);
+          recordStockMove(db, {
+            skuId: line.component_sku_id,
+            qtyBase: -take.qty,
+            unitCost: take.unitCost,
+            useProvidedCost: true,
+            moveType: 'PRODUCTION_CONSUME',
+            sourceType: 'PRODUCTION_ORDER',
+            sourceId: orderId,
+            idempotencyKey: `production:${orderId}:${line.component_sku_id}:${take.origin}:${take.lotId}`,
+            stockOrigin: take.origin,
+            locationId: productionLocationId,
+            lotId: take.lotId,
+            actor: input.actor || null
+          });
+          lineValue = round3(lineValue + moveValue);
+          if (fiscalOriginEnabled) {
+            valueByOrigin[take.origin] = round3(valueByOrigin[take.origin] + moveValue);
+            qtyByOrigin[take.origin] = round3(qtyByOrigin[take.origin] + take.qty);
+          }
+          lineOrigins.push({
+            origin: take.origin, qty_base: take.qty, unit_cost: take.unitCost,
+            source: take.source, lot_id: take.lotId, lot_code: take.lotCode
+          });
+          lineLots.push({
+            lot_id: take.lotId, lot_code: take.lotCode, qty_base: take.qty,
+            unit_cost: take.unitCost, origin: take.origin, expired: take.expired
+          });
+          auditCostFallback(line, take.qty, take.unitCost, take.source, resolution.sourceDate);
+          if (take.expired) {
+            writeAudit(db, { cashier_name: input.actor || 'Système', role: 'SYSTEM' }, {
+              action: 'PRODUCTION_EXPIRED_LOT_CONSUMED',
+              entity_type: 'PRODUCTION_ORDER',
+              entity_id: orderId,
+              severity: 'WARNING',
+              exception_type: 'PRODUCTION_EXPIRED_LOT_CONSUMED',
+              metadata: {
+                component_sku_id: line.component_sku_id,
+                code: line.code,
+                lot_id: take.lotId,
+                lot_code: take.lotCode,
+                qty_base: take.qty,
+                reason: expiredReason
+              }
+            });
+          }
+        }
+        totalInputCost = round3(totalInputCost + lineValue);
+        costDetails.push({
+          component_sku_id: line.component_sku_id,
+          code: line.code,
+          qty_base: qty,
+          unit_cost: qty > 0 ? round3(lineValue / qty) : 0,
+          source: takes.every(take => take.source === 'POOL_AVERAGE') ? 'POOL_AVERAGE' : resolution.source,
+          source_date: resolution.sourceDate,
+          ...(fiscalOriginEnabled ? { origins: lineOrigins } : {}),
+          lots: lineLots,
+          shortfall_qty: 0,
+          ...(resolution.conversion ? { conversion: resolution.conversion } : {})
+        });
+        continue;
+      }
 
       if (!fiscalOriginEnabled) {
         const ledgerAvg = round3(resolution.unitCost);
@@ -327,6 +560,32 @@ export function produce(db: any = getDb(), input: { bom_id: string; qty_planned:
     const distinctSources = [...new Set(costDetails.map(detail => String(detail.source)))];
     const inputCostSource = distinctSources.length === 1 ? distinctSources[0] : 'MIXED';
     const outputUnitCost = round3(totalInputCost / planned);
+
+    // T30: lot-tracked outputs receive a real recorded lot. Numbering when
+    // the caller does not supply output_lot_code: PROD-<business day>-<order
+    // short id>, unique per order and traceable back to this production row.
+    outputLotId = null;
+    if (Number(output.track_lots) === 1) {
+      const expiryDate = input.output_expiry_date ? String(input.output_expiry_date).trim() : null;
+      if (expiryDate && !/^\d{4}-\d{2}-\d{2}$/.test(expiryDate)) {
+        throw new ProductionV2Error(400, 'output_expiry_date doit être au format AAAA-MM-JJ.', 'INVALID_LOT_EXPIRY');
+      }
+      const lotCode = String(input.output_lot_code || '').trim()
+        || `PROD-${businessDateKey(new Date(date))}-${orderId.slice(0, 6).toUpperCase()}`;
+      const existingLot: any = db.prepare('SELECT * FROM lots WHERE sku_id = ? AND lot_code = ?').get(output.id, lotCode);
+      if (existingLot) {
+        if (existingLot.status !== 'AVAILABLE' || Number(existingLot.is_default_lot) === 1) {
+          throw new ProductionV2Error(409, `Le lot ${lotCode} n’est pas disponible.`, 'LOT_NOT_AVAILABLE');
+        }
+        outputLotId = existingLot.id;
+      } else {
+        outputLotId = crypto.randomUUID();
+        db.prepare(`
+          INSERT INTO lots (id, sku_id, lot_code, is_default_lot, expiry_date, status, created_at, updated_at)
+          VALUES (?, ?, ?, 0, ?, 'AVAILABLE', ?, ?)
+        `).run(outputLotId, output.id, lotCode, expiryDate, now, now);
+      }
+    }
     if (fiscalOriginEnabled) {
       // Split output in proportion to consumed value per origin; when the
       // aggregate consumed value is zero, consumed quantity is the basis.
@@ -347,6 +606,8 @@ export function produce(db: any = getDb(), input: { bom_id: string; qty_planned:
           sourceId: orderId,
           idempotencyKey: `production:${orderId}:output:INVOICE`,
           stockOrigin: 'INVOICE',
+          locationId: productionLocationId,
+          lotId: outputLotId,
           actor: input.actor || null
         });
       }
@@ -360,6 +621,8 @@ export function produce(db: any = getDb(), input: { bom_id: string; qty_planned:
           sourceId: orderId,
           idempotencyKey: `production:${orderId}:output:NO_INVOICE`,
           stockOrigin: 'NO_INVOICE',
+          locationId: productionLocationId,
+          lotId: outputLotId,
           actor: input.actor || null
         });
       }
@@ -372,14 +635,16 @@ export function produce(db: any = getDb(), input: { bom_id: string; qty_planned:
         sourceType: 'PRODUCTION_ORDER',
         sourceId: orderId,
         idempotencyKey: `production:${orderId}:output`,
+        locationId: productionLocationId,
+        lotId: outputLotId,
         actor: input.actor || null
       });
     }
     db.prepare(`
       INSERT INTO production_orders (
         id, bom_id, output_sku_id, qty_planned, qty_produced, status, input_cost, input_cost_source, input_cost_details, output_lot_id, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, 'DONE', ?, ?, ?, NULL, ?, ?)
-    `).run(orderId, bom.id, output.id, planned, planned, totalInputCost, distinctSources.length === 0 ? 'NONE' : inputCostSource, JSON.stringify(costDetails), now, now);
+      ) VALUES (?, ?, ?, ?, ?, 'DONE', ?, ?, ?, ?, ?, ?)
+    `).run(orderId, bom.id, output.id, planned, planned, totalInputCost, distinctSources.length === 0 ? 'NONE' : inputCostSource, JSON.stringify(costDetails), outputLotId, now, now);
   });
   tx();
   return {
@@ -391,7 +656,8 @@ export function produce(db: any = getDb(), input: { bom_id: string; qty_planned:
     input_cost: totalInputCost,
     input_cost_source: costDetails.length === 0 ? 'NONE' : ([...new Set(costDetails.map(detail => String(detail.source)))].length === 1 ? String(costDetails[0].source) : 'MIXED'),
     input_cost_details: costDetails,
-    output_stock: getSkuStock(db, output.id)
+    output_lot_id: outputLotId,
+    output_stock: getSkuStock(db, output.id, productionLocationId)
   };
 }
 
