@@ -50,6 +50,8 @@ export interface TaxComponent {
 
 export interface TaxProfileComponent extends TaxComponent {
   sort_order: number;
+  membership_effective_from?: string | null;
+  membership_effective_to?: string | null;
 }
 
 export interface TaxProfile {
@@ -117,18 +119,30 @@ export function getTaxComponent(
     | undefined;
 }
 
-function attachComponents(db: DatabaseType, profile: any): TaxProfile {
+function attachComponents(db: DatabaseType, profile: any, onDate?: string | null): TaxProfile {
   const rows: any[] = db.prepare(`
-    SELECT c.*, pc.sort_order
+    SELECT c.*, pc.sort_order,
+           pc.effective_from AS membership_effective_from,
+           pc.effective_to AS membership_effective_to
     FROM tax_profile_components pc
     JOIN tax_components c ON c.id = pc.component_id
     WHERE pc.profile_id = ?
     ORDER BY pc.sort_order ASC, c.code ASC
   `).all(profile.id);
 
+  // Memberships are dated (T3): with a date, only memberships valid on that
+  // date resolve; without one, only currently open memberships are returned
+  // (profile editors and the POS catalogue work on the current profile).
+  const components = rows.filter(row =>
+    onDate
+      ? (!row.membership_effective_from || row.membership_effective_from <= onDate)
+        && (!row.membership_effective_to || row.membership_effective_to >= onDate)
+      : !row.membership_effective_to
+  ) as TaxProfileComponent[];
+
   return {
     ...profile,
-    components: rows as TaxProfileComponent[]
+    components
   };
 }
 
@@ -154,10 +168,11 @@ export function listTaxProfiles(
 
 export function getTaxProfile(
   db: DatabaseType,
-  id: string
+  id: string,
+  onDate?: string | null
 ): TaxProfile | undefined {
   const row: any = db.prepare('SELECT * FROM tax_profiles WHERE id = ?').get(id);
-  return row ? attachComponents(db, row) : undefined;
+  return row ? attachComponents(db, row, onDate) : undefined;
 }
 
 /**
@@ -212,14 +227,15 @@ export function getDefaultTaxProfileId(
 export function resolveSaleTaxProfile(
   db: DatabaseType = getDb(),
   productId?: string | null,
-  taxProfileId?: string | null
+  taxProfileId?: string | null,
+  onDate?: string | null
 ): EffectiveTaxProfile {
   if (taxProfileId) {
     const override: any = db.prepare(
       'SELECT * FROM tax_profiles WHERE id = ? AND applies_to = ? AND active = 1'
     ).get(taxProfileId, 'SALE');
     if (override) {
-      return { profile: attachComponents(db, override), source: 'SKU' };
+      return { profile: attachComponents(db, override, onDate), source: 'SKU' };
     }
   }
   if (productId) {
@@ -232,7 +248,7 @@ export function resolveSaleTaxProfile(
 
     if (row) {
       return {
-        profile: attachComponents(db, row),
+        profile: attachComponents(db, row, onDate),
         source: 'SKU'
       };
     }
@@ -245,7 +261,7 @@ export function resolveSaleTaxProfile(
     ).get(defaultId, 'SALE');
     if (row) {
       return {
-        profile: attachComponents(db, row),
+        profile: attachComponents(db, row, onDate),
         source: 'DEFAULT'
       };
     }
@@ -386,7 +402,7 @@ export function computeSaleTax(
   for (let index = 0; index < items.length; index++) {
     const item = items[index];
     const discountedTotal = round3(totals[index] - discounts[index]);
-    const resolved = resolveSaleTaxProfile(db, item.product_id || null, item.tax_profile_id || null);
+    const resolved = resolveSaleTaxProfile(db, item.product_id || null, item.tax_profile_id || null, date);
     const { components, profileCode } = saleComponentsForProfile(resolved.profile, date);
     const line = computeSaleLineTax(discountedTotal, components, date);
 
@@ -564,7 +580,7 @@ export function computePurchaseTax(
     const cached = profileCache.get(id);
     if (cached) return cached;
 
-    const profile = getTaxProfile(db, id);
+    const profile = getTaxProfile(db, id, date);
     if (!profile || profile.active !== 1 || profile.applies_to !== 'PURCHASE') {
       throw new TaxCalculationError(
         422,

@@ -701,7 +701,7 @@ export function createSale(
   // T2: offline policy anomalies are collected here and written as WARNING
   // exceptions inside the sale transaction (section J). The completed sale is
   // always preserved; only malformed money/tax/wallet failures reject it.
-  const syncFlags: Array<{ exception_type: string; metadata: Record<string, unknown> }> = [];
+  const syncFlags: Array<{ exception_type: string; severity?: 'WARNING' | 'CRITICAL'; metadata: Record<string, unknown> }> = [];
   if (syncMode) {
     if (!session) {
       syncFlags.push({
@@ -1249,6 +1249,51 @@ export function createSale(
   let taxSummary: SaleTaxSummary;
   if (syncMode && input.tax_snapshot) {
     taxSummary = buildTaxSummaryFromSnapshot(db, input.tax_snapshot, processedItems, globalDiscount);
+    // T3: recompute with the server profile valid on the sale date. The
+    // device snapshot stays frozen on the sale either way (the customer's
+    // ticket was already issued); a mismatch is a CRITICAL exception with
+    // both computations, never a rejection. A snapshot that is not even
+    // internally consistent still fails above as TAX_SNAPSHOT_INVALID.
+    let serverSummary: SaleTaxSummary | null = null;
+    let serverRecomputeError: string | null = null;
+    try {
+      serverSummary = computeSaleTax(db, processedItems, globalDiscount, date.slice(0, 10));
+    } catch (err: any) {
+      serverRecomputeError = err?.message || String(err);
+    }
+    const totalsDiffer = !serverSummary
+      || Math.abs(round3(serverSummary.subtotal_ht) - round3(taxSummary.subtotal_ht)) > 0.001
+      || Math.abs(round3(serverSummary.fodec_amount) - round3(taxSummary.fodec_amount)) > 0.001
+      || Math.abs(round3(serverSummary.tva_amount) - round3(taxSummary.tva_amount)) > 0.001
+      || Math.abs(round3(serverSummary.total_ttc) - round3(taxSummary.total_ttc)) > 0.001;
+    const linesDiffer = serverSummary && taxSummary.lines.some((line, index) => {
+      const serverLine = serverSummary!.lines[index];
+      return !serverLine
+        || Math.abs(round3(Number(serverLine.net_total)) - round3(line.net_total)) > 0.001
+        || Math.abs(round3(Number(serverLine.tax_total)) - round3(line.tax_total)) > 0.001;
+    });
+    if (totalsDiffer || linesDiffer) {
+      syncFlags.push({
+        exception_type: 'SYNC_TAX_MISMATCH',
+        severity: 'CRITICAL',
+        metadata: {
+          sale_date: date,
+          snapshot: {
+            subtotal_ht: taxSummary.subtotal_ht,
+            fodec_amount: taxSummary.fodec_amount,
+            tva_amount: taxSummary.tva_amount,
+            total_ttc: taxSummary.total_ttc
+          },
+          server: serverSummary ? {
+            subtotal_ht: serverSummary.subtotal_ht,
+            fodec_amount: serverSummary.fodec_amount,
+            tva_amount: serverSummary.tva_amount,
+            total_ttc: serverSummary.total_ttc
+          } : null,
+          ...(serverRecomputeError ? { server_recompute_error: serverRecomputeError } : {})
+        }
+      });
+    }
   } else {
     try {
       taxSummary = computeSaleTax(db, processedItems, globalDiscount, date.slice(0, 10));
@@ -2644,7 +2689,7 @@ export function createSale(
           action: flag.exception_type,
           entity_type: 'SALE',
           entity_id: saleId,
-          severity: 'WARNING',
+          severity: flag.severity ?? 'WARNING',
           exception_type: flag.exception_type,
           metadata: {
             authenticated_cashier_id: options.actorCashierId ?? null,

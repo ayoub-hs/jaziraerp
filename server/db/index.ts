@@ -50,6 +50,8 @@ export function getDb(customPath?: string): DatabaseType {
     }
   };
   ensureColumn('commercial_paper', 'debt_ticket_id', 'TEXT REFERENCES customer_debt_tickets(id) ON DELETE SET NULL');
+  ensureColumn('tax_profile_components', 'effective_from', 'TEXT');
+  ensureColumn('tax_profile_components', 'effective_to', 'TEXT');
   ensureColumn('inventory_adjustments', 'reversal_of_id', 'TEXT REFERENCES inventory_adjustments(id)');
   ensureColumn('inventory_adjustments', 'reversed_at', 'TEXT');
   ensureColumn('inventory_adjustments', 'reversed_by', 'TEXT');

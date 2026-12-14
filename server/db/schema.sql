@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS tax_profile_components (
     profile_id TEXT NOT NULL REFERENCES tax_profiles(id) ON DELETE CASCADE,
     component_id TEXT NOT NULL REFERENCES tax_components(id) ON DELETE RESTRICT,
     sort_order INTEGER NOT NULL DEFAULT 0,
+    effective_from TEXT,
+    effective_to TEXT,
     PRIMARY KEY (profile_id, component_id)
 );
 
