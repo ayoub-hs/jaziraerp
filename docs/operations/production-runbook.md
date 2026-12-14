@@ -38,11 +38,11 @@ run before go-live. It does **not** replace the accountant/lawyer sign-off in
 - A local disk with enough free space for the database plus at least two full
   backups.
 - Timezone `Africa/Tunis` for business-date numbering and reports.
-- Bound to loopback by default. **Do not expose it on the LAN/tailnet until the
-  P0 authentication fixes land** (see §10). The current API does not authenticate
-  most business writes or the hardware endpoints. If you must expose it, use a
-  private tunnel and a device you control, and understand that every reachable
-  peer is effectively an administrator.
+- Bound to loopback by default. Authentication is mandatory on every
+  business write and hardware action (there is no unauthenticated mode);
+  expose the server only over the shop's private network (Tailscale) or a
+  trusted HTTPS reverse proxy, and remember that a proxy can make remote
+  callers look loopback.
 - No TLS is terminated by this app. A reverse proxy/Tailscale is required for
   HTTPS; plain HTTP on a shop LAN exposes bearer tokens and customer data.
 
@@ -68,7 +68,7 @@ The commands below assume `DATABASE_PATH` and `BACKUP_DIR` from §1 are exported
 ```bash
 cd /opt/jazira-erp
 git fetch origin
-git checkout master
+git checkout inventory-v2
 git pull --ff-only
 npm ci
 npm run build
@@ -80,7 +80,9 @@ the API from the same process.
 
 `npm ci` installs the dev dependencies because `npm start` uses `tsx`.
 `npm run build` builds only the client; the server is executed from source.
-There is no compiled server artifact and no CI pipeline yet.
+There is no compiled server artifact yet. GitHub Actions CI is configured
+(`.github/workflows/ci.yml`) but no recorded run gates this branch yet — keep
+running the manual gate in §6.
 
 ### systemd unit
 
@@ -120,10 +122,14 @@ Keep `WorkingDirectory` at the repo root: `BackupService` writes to
 
 ## 3. First-run setup and the seeded-cashier mitigation
 
-1. Open the app on the server host and create the master password and global
-   register PIN. Use a master password of at least 12 characters even though the
-   current form accepts 4. Setup returns an ADMIN session and creates the first
-   ADMIN cashier from the PIN you chose.
+1. Open the app on the server host and run first-run setup: choose a register
+   PIN (it becomes the first ADMIN cashier) and a master password. The server
+   enforces a minimum of 8 characters and rejects common values — use 12+.
+   Setup returns an ADMIN session. On a fresh install with no password set
+   yet, a database restore requires the single-use recovery code written to
+   a server-only file beside the database (`RESTORE_RECOVERY_CODE_FILE`
+   overrides the path); on a configured install it requires the master
+   password instead. See §4.
 2. **Upgrade check only:** older databases created `Administrateur` (ADMIN, PIN
    `0000`) and `Caissier Principal` (CASHIER, PIN `1234`). Startup now disables
    only rows whose PIN still verifies against those defaults. Verify that
@@ -212,7 +218,8 @@ stopped:
 2. Copy the production DB and `backups/` to the staging VM.
 3. Start the server against the copy (`DATABASE_PATH=/tmp/erp-drill.sqlite`).
 4. Restore a backup through **Paramètres → Sauvegardes** or
-   `POST /api/backups/restore` with the master password.
+   `POST /api/backups/restore` (configured installs: master password; fresh
+   unconfigured installs: the single-use recovery code file from §3).
 5. Verify row counts, a recent sale, stock and the audit log head.
 6. Destroy the drill copy.
 
@@ -315,8 +322,9 @@ not have. After deploying new hashed assets, each device must load the app
 online once so the new service worker installs; `https://…/?nosw=1` clears an
 old worker and its caches if a device is stuck.
 
-There is no CI pipeline in the repository yet. Run the full gate manually on
-every release candidate and record the results.
+GitHub Actions CI is configured in `.github/workflows/ci.yml` (pushes to
+`master` and pull requests) but no recorded run gates this branch yet. Run
+the full gate manually on every release candidate and record the results.
 
 Then smoke-test: login, open a register, one sale, one refund/avoir, purchase
 list, TEJ tab, fiscal periods. Check the browser console for errors.
@@ -368,20 +376,25 @@ Rollback:
 
 ## 8. Security checklist
 
-- [ ] Server bound to `127.0.0.1`. Do **not** expose LAN/tailnet until the P0
-      authentication fixes in `docs/audit-2026-11-23/00_SUMMARY.md` land.
+- [ ] Server bound to `127.0.0.1` and exposed only over the shop private
+      network (Tailscale) or a trusted HTTPS proxy. Authentication is
+      mandatory on every write — there is no unauthenticated mode.
 - [ ] Seeded cashiers `Administrateur` (`0000`) and `Caissier Principal` (`1234`)
       have been changed or deactivated; both default PINs return `401`.
 - [ ] Master password is at least 12 characters and is not stored in a browser
       profile, shell history or shared document.
 - [ ] `DATABASE_PATH` and `backups/` are owned by the service user, mode
       `600`/`700`.
-- [ ] Admin/cashier sessions are understood: ADMIN/master 12h, cashier device
-      7 days, both sliding bearer tokens in `localStorage`; no idle auto-lock yet.
+- [ ] Admin/cashier sessions are understood: ADMIN/master 12h with a
+      15-minute idle timeout; cashier bearer 7 days; cashier device token
+      90 days sliding (`X-Device-Token`, a full cashier credential for
+      whoever holds it, never ADMIN). Revoke device tokens in
+      **Sécurité & journal**, by PIN rotation, or by restoring a database.
 - [ ] `ALLOWED_ORIGINS` lists only the real UI origin.
 - [ ] Backups are copied off the shop PC and access-controlled.
-- [ ] No untrusted device can reach the server while a cash drawer or printer is
-      attached: the hardware endpoints are currently unauthenticated.
+- [ ] No untrusted device can reach the server while a cash drawer or printer
+      is attached: the hardware endpoints require a session, but a stolen
+      cashier session can still kick the drawer.
 - [ ] The legal register sign-off and TEJ portal acceptance are recorded before
       any official filing claim.
 
