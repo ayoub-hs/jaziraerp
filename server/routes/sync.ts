@@ -232,10 +232,9 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             failSale('Date de vente invalide ou illisible');
             return;
           }
-          if (parsedTime > Date.now() + 5 * 60 * 1000) {
-            failSale('Date de vente dans le futur (> 5 min)');
-            return;
-          }
+          // T2: a future-dated completed sale is preserved and flagged by
+          // createSale (SYNC_FUTURE_DATED beyond a 5-minute clock skew); only
+          // an unreadable date is rejected here as malformed.
         }
         try {
           const sale = createSale(

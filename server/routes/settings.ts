@@ -243,6 +243,7 @@ const GENERAL_SETTINGS_DEFAULTS: Record<string, string> = {
   cash_rounding_mode: 'NONE',
   pos_delivery_enabled: '0',
   pos_price_approval_enabled: '0',
+  offline_late_flag_hours: '48',
   stock_reservation_policy: 'BLOCK_ONLY',
   loyalty_enabled: '0',
   loyalty_earn_rate: '1',
@@ -326,6 +327,12 @@ function validateGeneralSettingValue(key: string, value: unknown): string | null
     return normalized === '0' || normalized === '1'
       ? null
       : `${key} doit être 0 ou 1.`;
+  }
+  if (key === 'offline_late_flag_hours') {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= 8760
+      ? null
+      : 'offline_late_flag_hours doit être un entier entre 1 et 8760.';
   }
   if (key === 'loyalty_enabled') {
     const normalized = String(value ?? '').trim();

@@ -1126,7 +1126,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     expect(loanRow.quantity_owed).toBe(4);
   });
 
-  it('F7 follow-up: rejects unreadable payload.date or date > 5 min in future in sync SALE, keeps valid and legacy dates', async () => {
+  it('F7 follow-up: rejects unreadable payload.date, flags (never rejects) a date > 5 min in future in sync SALE, keeps valid and legacy dates', async () => {
     const custRes = await request(app).post('/api/customers').send({
       name: 'F7 Followup Customer', type: 'RETAIL'
     });
@@ -1208,17 +1208,24 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
 
     const failedMap = new Map(res.body.failed.map((f: any) => [f.temp_client_id, f.reason]));
     expect(failedMap.get('f7-unreadable-date')).toMatch(/date.*invalide|illisible/i);
-    expect(failedMap.get('f7-far-future-date')).toMatch(/futur/i);
+    // T2: a completed offline sale is never rejected for a future date beyond
+    // the 5-minute clock skew — it is stored and flagged SYNC_FUTURE_DATED.
+    expect(failedMap.get('f7-far-future-date')).toBeUndefined();
 
-    // Verify unreadable and far future sales were NOT stored in DB
+    // Verify only the unreadable (malformed) sale was NOT stored in DB
     const db = getDb();
     const badSale1 = db.prepare('SELECT id FROM sales WHERE synced_from_client_id = ?').get('f7-unreadable-date');
     expect(badSale1).toBeUndefined();
-    const badSale2 = db.prepare('SELECT id FROM sales WHERE synced_from_client_id = ?').get('f7-far-future-date');
-    expect(badSale2).toBeUndefined();
+    const futureSale: any = db.prepare('SELECT id FROM sales WHERE synced_from_client_id = ?').get('f7-far-future-date');
+    expect(futureSale).toBeTruthy();
+    const futureFlag: any = db.prepare(
+      "SELECT COUNT(*) AS c FROM audit_log WHERE entity_id = ? AND exception_type = 'SYNC_FUTURE_DATED'"
+    ).get(futureSale.id);
+    expect(futureFlag.c).toBe(1);
 
     // Verify accepted sales
     const reconciledIds = res.body.reconciled.map((r: any) => r.temp_client_id);
+    expect(reconciledIds).toContain('f7-far-future-date');
     expect(reconciledIds).toContain('f7-tolerated-future-date');
     expect(reconciledIds).toContain('f7-valid-past-date');
     expect(reconciledIds).toContain('f7-legacy-no-date');

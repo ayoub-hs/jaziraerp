@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, AlertTriangle, BadgeCheck, Banknote, Boxes, CreditCard, RefreshCw, Receipt, ShoppingBag } from 'lucide-react';
+import { Activity, AlertTriangle, BadgeCheck, Banknote, Boxes, CreditCard, RefreshCw, Receipt, ShieldAlert, ShoppingBag } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import { SetupChecklist } from '../SetupChecklist.js';
 import { EmployeePreview } from '../EmployeePreview.js';
@@ -19,6 +19,7 @@ interface DashboardState {
   pendingTotal: number;
   ready: boolean;
   backupStatus: string;
+  exceptionsToVerify: number | null;
 }
 
 const EMPTY: DashboardState = {
@@ -31,7 +32,8 @@ const EMPTY: DashboardState = {
   pendingCount: 0,
   pendingTotal: 0,
   ready: false,
-  backupStatus: '—'
+  backupStatus: '—',
+  exceptionsToVerify: null
 };
 
 /** Back-office landing dashboard: today's money, credit, stock and health. */
@@ -45,11 +47,13 @@ export const DashboardTab: React.FC = () => {
     setError(null);
     try {
       const today = todayKey();
-      const [salesRes, stockRes, pendingRes, healthRes] = await Promise.all([
+      const [salesRes, stockRes, pendingRes, healthRes, warnRes, critRes] = await Promise.all([
         fetch(`/api/sales?date=${today}&limit=500`).catch(() => null),
         fetch('/api/accounting/stock-valuation').catch(() => null),
         fetch('/api/reports/pending-invoices').catch(() => null),
-        fetch('/api/health/ready').catch(() => null)
+        fetch('/api/health/ready').catch(() => null),
+        fetch('/api/security/exceptions?severity=WARNING&limit=1').catch(() => null),
+        fetch('/api/security/exceptions?severity=CRITICAL&limit=1').catch(() => null)
       ]);
       const sales = salesRes?.ok ? await salesRes.json() : [];
       const stock = stockRes?.ok ? await stockRes.json() : null;
@@ -66,6 +70,9 @@ export const DashboardTab: React.FC = () => {
         pendingCount: Number(pending?.rows?.length || 0) || 0,
         pendingTotal: Number(pending?.totals?.remaining_ttc || 0) || 0,
         ready: Boolean(health?.status === 'ok' || health?.ready === true),
+        exceptionsToVerify: warnRes?.ok && critRes?.ok
+          ? Number((await warnRes.json())?.total || 0) + Number((await critRes.json())?.total || 0)
+          : null,
         backupStatus: String(health?.checks?.backup || health?.checks?.backup_age || health?.backup || '—')
       });
     } catch (err: any) {
@@ -121,6 +128,7 @@ export const DashboardTab: React.FC = () => {
         {card('Valeur du stock', formatMoney(data.stockValue), <Boxes className="w-4 h-4" />)}
         {card('À facturer', `${data.pendingCount} · ${formatMoney(data.pendingTotal)}`, <Receipt className="w-4 h-4" />, 'text-warning')}
         {card('Santé serveur', data.ready ? 'Prête' : 'À vérifier', <Activity className="w-4 h-4" />, data.ready ? 'text-success' : 'text-error')}
+        {card('Exceptions à vérifier', data.exceptionsToVerify === null ? '—' : String(data.exceptionsToVerify), <ShieldAlert className="w-4 h-4" />, data.exceptionsToVerify ? 'text-warning' : 'text-on-surface')}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">

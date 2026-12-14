@@ -676,7 +676,7 @@ export function createSale(
       error: `La date de vente (${date}) précède l'ouverture de la session de caisse.`
     });
   }
-  if (parsedDate.getTime() > Date.now() + CLOCK_SKEW_MS) {
+  if (!syncMode && parsedDate.getTime() > Date.now() + CLOCK_SKEW_MS) {
     throw new SaleError(400, { error: `La date de vente (${date}) est dans le futur.` });
   }
 
@@ -695,6 +695,47 @@ export function createSale(
       }
     } else {
       throw err;
+    }
+  }
+
+  // T2: offline policy anomalies are collected here and written as WARNING
+  // exceptions inside the sale transaction (section J). The completed sale is
+  // always preserved; only malformed money/tax/wallet failures reject it.
+  const syncFlags: Array<{ exception_type: string; metadata: Record<string, unknown> }> = [];
+  if (syncMode) {
+    if (!session) {
+      syncFlags.push({
+        exception_type: 'SYNC_SESSION_MISSING',
+        metadata: { reason: session_id ? 'SESSION_UNKNOWN' : 'SESSION_MISSING', session_id: session_id || null }
+      });
+    } else if (!Number.isNaN(openedAtMs) && parsedDate.getTime() < openedAtMs) {
+      syncFlags.push({
+        exception_type: 'SYNC_DATE_BEFORE_SESSION',
+        metadata: { sale_date: parsedDate.toISOString(), session_opened_at: session.opened_at }
+      });
+    }
+    const lateRow: any = db.prepare("SELECT value FROM settings WHERE key = 'offline_late_flag_hours'").get();
+    const lateParsed = Number(lateRow?.value);
+    const lateThresholdHours = Number.isInteger(lateParsed) && lateParsed >= 1 && lateParsed <= 8760 ? lateParsed : 48;
+    const ageMs = Date.now() - parsedDate.getTime();
+    if (ageMs > lateThresholdHours * 3600_000) {
+      syncFlags.push({
+        exception_type: 'SYNC_LATE_SALE',
+        metadata: {
+          sale_date: parsedDate.toISOString(),
+          synced_at: new Date().toISOString(),
+          age_hours: round3(ageMs / 3600_000),
+          threshold_hours: lateThresholdHours
+        }
+      });
+    }
+    // Five minutes of clock skew is tolerated silently; beyond it the sale is
+    // kept and flagged (the date on the customer's ticket is a fact).
+    if (parsedDate.getTime() > Date.now() + 5 * 60_000) {
+      syncFlags.push({
+        exception_type: 'SYNC_FUTURE_DATED',
+        metadata: { sale_date: parsedDate.toISOString(), allowed_skew_minutes: 5 }
+      });
     }
   }
 
@@ -764,18 +805,57 @@ export function createSale(
   // always comes from the database, never from the request.
   let resolvedCashierId: string | null = null;
   let resolvedCashierName: string | null = null;
+  const claimedCashierId = cashier_id ? String(cashier_id).trim() : null;
   if (cashier_id) {
     const cashier: any = db
       .prepare('SELECT id, name, active FROM cashiers WHERE id = ?')
       .get(String(cashier_id).trim());
     if (!cashier) {
-      throw new SaleError(400, { error: `Caissier introuvable: ${cashier_id}` });
+      if (!syncMode) {
+        throw new SaleError(400, { error: `Caissier introuvable: ${cashier_id}` });
+      }
+      // The claimed identity is a claim, not proof: attribute the sale to the
+      // authenticated syncing cashier and flag the unknown claim (T2).
+      syncFlags.push({
+        exception_type: 'SYNC_CASHIER_CLAIM_INVALID',
+        metadata: {
+          claimed_cashier_id: claimedCashierId,
+          claimed_status: 'UNKNOWN',
+          authenticated_cashier_id: options.actorCashierId ?? null
+        }
+      });
+    } else {
+      if (cashier.active !== 1) {
+        if (!syncMode) {
+          throw new SaleError(400, { error: `Caissier désactivé: ${cashier.name}` });
+        }
+        // Deactivated after the sale was made: keep the historical attribution
+        // and flag the claim for review instead of rewriting who sold.
+        syncFlags.push({
+          exception_type: 'SYNC_CASHIER_CLAIM_INVALID',
+          metadata: {
+            claimed_cashier_id: claimedCashierId,
+            claimed_name: cashier.name,
+            claimed_status: 'INACTIVE',
+            authenticated_cashier_id: options.actorCashierId ?? null
+          }
+        });
+      }
+      resolvedCashierId = cashier.id;
+      resolvedCashierName = cashier.name;
     }
-    if (cashier.active !== 1 && !syncMode) {
-      throw new SaleError(400, { error: `Caissier désactivé: ${cashier.name}` });
+  }
+  if (!resolvedCashierId && syncMode && options.actorCashierId) {
+    const authCashier: any = db
+      .prepare('SELECT id, name FROM cashiers WHERE id = ?')
+      .get(String(options.actorCashierId).trim());
+    if (authCashier) {
+      resolvedCashierId = authCashier.id;
+      resolvedCashierName = authCashier.name;
     }
-    resolvedCashierId = cashier.id;
-    resolvedCashierName = cashier.name;
+  }
+  if (syncMode && !resolvedCashierName) {
+    resolvedCashierName = options.actorName || 'Système';
   }
 
   // Document type and fiscal-origin policy are needed before the line loop:
@@ -1140,6 +1220,20 @@ export function createSale(
   const hasPriceOverride = overrideItems.length > 0 || manualGlobalDiscount > 0;
   let priceApproved = roleHasCapability(options.actorRole, 'price_override');
   let approvalGrant: ApprovalGrant | null = null;
+  if (syncMode && priceApprovalEnabled && hasPriceOverride && !priceApproved) {
+    syncFlags.push({
+      exception_type: 'SYNC_PRICE_OVERRIDE',
+      metadata: {
+        global_discount: manualGlobalDiscount,
+        items: overrideItems.map(item => ({
+          sku_id: item.sku_id,
+          unit_price: item.unit_price,
+          catalog_unit_price: item.catalog_unit_price,
+          discount_amount: item.discount_amount
+        }))
+      }
+    });
+  }
   if (
     priceApprovalEnabled
     && hasPriceOverride
@@ -1399,6 +1493,19 @@ export function createSale(
   let receiptNumber = requestedReceiptValid
     ? requestedReceipt
     : generateReceiptNumber(db, deviceId);
+  if (syncMode && requestedReceipt) {
+    const receiptPrefixMatch = /^REC-([A-Z0-9]{4,10})-\d{8}-\d{4,6}$/.exec(requestedReceipt);
+    if (receiptPrefixMatch && receiptPrefixMatch[1] !== deviceId) {
+      syncFlags.push({
+        exception_type: 'SYNC_RECEIPT_DEVICE_MISMATCH',
+        metadata: {
+          claimed_receipt_number: requestedReceipt,
+          receipt_prefix: receiptPrefixMatch[1],
+          device_id: deviceId
+        }
+      });
+    }
+  }
   let createdTicket: any = null;
   let loyaltyEarned = 0;
   let loyaltyBalance: number | null = null;
@@ -2512,6 +2619,47 @@ export function createSale(
       const mergedNotes = session.notes ? `${session.notes}\n${syncNote}` : syncNote;
       db.prepare('UPDATE register_sessions SET expected_cash = ?, difference = ?, notes = ? WHERE id = ?')
         .run(newExpected, newDifference, mergedNotes, session.id);
+    }
+
+    // J. Offline sync anomalies (T2): one WARNING exception per (sale,
+    // condition), written by the authenticated syncing identity. The claimed
+    // cashier/receipt/device stay in metadata as claims, not as the actor.
+    if (syncMode) {
+      for (const flag of syncFlags) {
+        const existingFlag: any = db.prepare(`
+          SELECT id FROM audit_log
+          WHERE entity_type = 'SALE' AND entity_id = ? AND exception_type = ?
+          LIMIT 1
+        `).get(saleId, flag.exception_type);
+        if (existingFlag) continue;
+        writeAudit(db, {
+          session_id: options.actorSessionId ?? null,
+          cashier_id: options.actorCashierId ?? null,
+          cashier_name: options.actorName || 'Système',
+          role: options.actorRole || 'CASHIER',
+          device_id: deviceId,
+          counter_name: session?.counter_name ?? null,
+          register_session_id: session?.id ?? null
+        }, {
+          action: flag.exception_type,
+          entity_type: 'SALE',
+          entity_id: saleId,
+          severity: 'WARNING',
+          exception_type: flag.exception_type,
+          metadata: {
+            authenticated_cashier_id: options.actorCashierId ?? null,
+            authenticated_cashier_name: options.actorName ?? null,
+            authenticated_role: options.actorRole ?? null,
+            claimed_cashier_id: claimedCashierId,
+            receipt_number: receiptNumber,
+            session_id: session?.id ?? null,
+            synced_from_client_id,
+            // Flag-specific claims last so e.g. an unknown claimed session id
+            // is preserved instead of the resolved (null) session.
+            ...flag.metadata
+          }
+        });
+      }
     }
 
     if (request_id) {
