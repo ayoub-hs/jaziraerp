@@ -23,6 +23,7 @@ export const BackupSettingsPanel: React.FC = () => {
   const [externalBackupPath, setExternalBackupPath] = useState('');
   const [autoBackupOnZ, setAutoBackupOnZ] = useState(false);
   const [externalSkipped, setExternalSkipped] = useState(false);
+  const [sameFilesystem, setSameFilesystem] = useState(false);
   const [testingPath, setTestingPath] = useState(false);
   const [savingStorage, setSavingStorage] = useState(false);
   const [backingUpNow, setBackingUpNow] = useState(false);
@@ -37,6 +38,7 @@ export const BackupSettingsPanel: React.FC = () => {
         setExternalBackupPath(data.external_backup_path || '');
         setAutoBackupOnZ(data.auto_backup_on_z_report === '1');
         setExternalSkipped(data.external_backup_skipped === '1');
+        setSameFilesystem(data.external_backup_same_filesystem === true);
       }
     } catch {
       // Keep the last values; the save/test buttons report their own errors.
@@ -124,7 +126,7 @@ export const BackupSettingsPanel: React.FC = () => {
       const res = await fetch('/api/backups/external', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ destination_dir: externalBackupPath.trim() })
+        body: JSON.stringify({ path: externalBackupPath.trim() })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Erreur lors de la sauvegarde');
@@ -205,6 +207,11 @@ export const BackupSettingsPanel: React.FC = () => {
           <p className="text-pos-badge text-on-surface-variant mt-1">
             Spécifiez un répertoire accessible en écriture par le serveur (ex: <code>/media/...</code> ou <code>/mnt/...</code>).
           </p>
+          {sameFilesystem && (
+            <p role="alert" className="text-pos-badge font-bold text-warning mt-1">
+              Attention : ce dossier est sur le même système de fichiers que la base — ce n’est pas une vraie copie hors machine.
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-3 pt-2 min-h-[44px]">

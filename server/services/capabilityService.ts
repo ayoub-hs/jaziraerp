@@ -294,19 +294,33 @@ export function getCapabilityHealth(db = getDb()): CapabilityHealthResponse {
           ? 'Accès externe validé, aucune copie créée pour le moment.'
           : 'Chemin de copie externe configuré mais jamais testé : lancez « Tester accès » ou une première copie.'
       });
+    } else if (external.integrity_ok === false) {
+      checks.push({
+        id: 'external_backup',
+        label: 'Copie externe',
+        status: 'blocking',
+        message: 'Dernière copie externe illisible ou corrompue (intégrité SQLite en échec) : refaites une copie externe.'
+      });
     } else if (external.newest_age_hours > 48) {
       checks.push({
         id: 'external_backup',
         label: 'Copie externe',
         status: 'warn',
-        message: `Dernière copie externe il y a ${Math.round(external.newest_age_hours)} h (seuil : 48 h).`
+        message: `Dernière copie externe il y a ${Math.round(external.newest_age_hours)} h (seuil : 48 h).${external.same_filesystem ? ' Attention : même système de fichiers que la base.' : ''}`
+      });
+    } else if (external.same_filesystem) {
+      checks.push({
+        id: 'external_backup',
+        label: 'Copie externe',
+        status: 'warn',
+        message: `${external.count} copie(s) externe(s), dernière il y a ${Math.round(external.newest_age_hours ?? 0)} h — mais même système de fichiers que la base : ce n’est pas une vraie copie hors machine.`
       });
     } else {
       checks.push({
         id: 'external_backup',
         label: 'Copie externe',
         status: 'ok',
-        message: `${external.count} copie(s) externe(s), dernière il y a ${Math.round(external.newest_age_hours)} h.`
+        message: `${external.count} copie(s) externe(s), dernière il y a ${Math.round(external.newest_age_hours ?? 0)} h.`
       });
     }
   }

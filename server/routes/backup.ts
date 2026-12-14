@@ -296,7 +296,7 @@ backupRouter.post('/test-path', (req: Request, res: Response) => {
  */
 backupRouter.post('/external', async (req: Request, res: Response) => {
   try {
-    let targetPath = req.body.path;
+    let targetPath = req.body.path || req.body.destination_dir;
     if (!targetPath || String(targetPath).trim().length === 0) {
       // Fallback to configured setting
       const db = getDb();

@@ -89,4 +89,15 @@ describe('BackupSettingsPanel', () => {
     );
     expect(JSON.parse(putCall[1].body)).toMatchObject({ external_backup_skipped: '1' });
   });
+
+  it('warns when the configured destination is on the database filesystem (T25)', async () => {
+    installFetch({
+      'GET /api/settings/storage': {
+        ok: true,
+        json: async () => ({ external_backup_path: '/mnt/usb/erp', auto_backup_on_z_report: '1', external_backup_same_filesystem: true })
+      }
+    });
+    render(<BackupSettingsPanel />);
+    expect(await screen.findByText(/même système de fichiers que la base/i)).toBeTruthy();
+  });
 });

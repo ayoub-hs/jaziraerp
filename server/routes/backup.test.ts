@@ -332,4 +332,16 @@ describe('Backup route guards (Phase 0 F-03/F-10)', () => {
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body)).toBe(true);
   });
+
+  it('POST /api/backups/external honors destination_dir when no path is configured (T25)', async () => {
+    const externalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'erp-test-external-alias-'));
+    try {
+      const res = await request(app).post('/api/backups/external').send({ destination_dir: externalDir });
+      expect(res.status).toBe(201);
+      const files = fs.readdirSync(externalDir).filter(name => name.startsWith('backup-external-') && name.endsWith('.sqlite'));
+      expect(files).toHaveLength(1);
+    } finally {
+      fs.rmSync(externalDir, { recursive: true, force: true });
+    }
+  });
 });

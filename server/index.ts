@@ -249,7 +249,7 @@ app.get('/api/health/ready', (req, res) => {
       checks.external_backup = 'disabled';
     } else {
       const status = backupService.getExternalBackupStatus(target);
-      if (!status.accessible) {
+      if (!status.accessible || status.integrity_ok === false) {
         checks.external_backup = 'error';
       } else if (status.newest_age_hours === null) {
         checks.external_backup = 'missing';

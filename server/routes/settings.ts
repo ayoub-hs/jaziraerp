@@ -14,6 +14,7 @@ import {
   parsePaymentMethodsInput
 } from '../../shared/paymentMethods.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
+import { backupService } from '../services/backupService.js';
 import { parseServiceTiers } from '../../shared/servicePricing.js';
 import {
   POS_PROFILE_SETTING_DEFAULTS,
@@ -778,10 +779,20 @@ settingsRouter.get('/storage', requireAdmin, (req: Request, res: Response) => {
   const pathRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
   const autoBackupRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auto_backup_on_z_report'").get();
   const skippedRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_skipped'").get();
+  const configuredPath = pathRow?.value || '';
+  let sameFilesystem = false;
+  if (configuredPath) {
+    try {
+      sameFilesystem = backupService.getExternalBackupStatus(configuredPath).same_filesystem;
+    } catch {
+      sameFilesystem = false;
+    }
+  }
   res.json({
-    external_backup_path: pathRow?.value || '',
+    external_backup_path: configuredPath,
     auto_backup_on_z_report: autoBackupRow?.value === '1' || autoBackupRow?.value === 'true' ? '1' : '0',
-    external_backup_skipped: skippedRow?.value === '1' ? '1' : '0'
+    external_backup_skipped: skippedRow?.value === '1' ? '1' : '0',
+    external_backup_same_filesystem: sameFilesystem
   });
 });
 
