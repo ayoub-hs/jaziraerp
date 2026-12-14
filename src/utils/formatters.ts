@@ -1,12 +1,18 @@
 /**
  * Formats a numeric currency value into Tunisian Dinar display (3 decimal places).
- * e.g. 12.5 -> "12.500 DT"
+ * e.g. 12.5 -> "12.500 DT", 1234567.5 -> "1 234 567.500 DT".
+ * Display only (T22): thousands are grouped with a space here, while
+ * formatMoneyRaw and every stored/CSV/XML value keep the plain dot decimal.
  */
 export function formatMoney(amount: number | null | undefined): string {
   if (amount === null || amount === undefined || isNaN(Number(amount))) {
     return '0.000 DT';
   }
-  return `${roundMoney(Number(amount)).toFixed(3)} DT`;
+  const fixed = roundMoney(Number(amount)).toFixed(3);
+  const negative = fixed.startsWith('-');
+  const [intPart, fracPart] = (negative ? fixed.slice(1) : fixed).split('.');
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return `${negative ? '-' : ''}${grouped}.${fracPart} DT`;
 }
 
 /**

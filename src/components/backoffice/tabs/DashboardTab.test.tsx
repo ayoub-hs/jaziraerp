@@ -56,7 +56,7 @@ describe('DashboardTab', () => {
     expect(screen.getByText('60.000 DT')).toBeTruthy();
     expect(screen.getByText('30.000 DT')).toBeTruthy();
     expect(screen.getByText('10.000 DT')).toBeTruthy();
-    expect(screen.getByText('5000.000 DT')).toBeTruthy();
+    expect(screen.getByText('5 000.000 DT')).toBeTruthy();
     expect(screen.getByText('1 · 40.000 DT')).toBeTruthy();
     expect(screen.getByText('Prête')).toBeTruthy();
     expect(screen.getByText('2h')).toBeTruthy();

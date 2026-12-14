@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   MapPin,
   RotateCcw,
+  ShoppingCart,
   WifiOff,
   Wrench,
   X
@@ -1679,19 +1680,19 @@ export const PosApp: React.FC = () => {
       <div className="lg:hidden shrink-0 border-t border-surface-container-highest/60 bg-surface-container-low">
         <div className="grid grid-cols-4">
           <button type="button" aria-label="Caisse" onClick={() => { setMobileCartOpen(false); setMobileToolsOpen(false); }} className="min-h-[44px] flex flex-col items-center justify-center text-[10px] font-bold text-primary">
-            <span className="w-5 h-5 rounded bg-primary/15 flex items-center justify-center">▦</span>
+            <LayoutDashboard className="w-5 h-5" aria-hidden="true" />
             Caisse
           </button>
           <button type="button" onClick={() => setMobileCartOpen(true)} className="min-h-[44px] flex flex-col items-center justify-center text-[10px] font-bold text-on-surface-variant" aria-label="Paniers">
-            <span className="w-5 h-5 rounded bg-surface-container flex items-center justify-center">▤</span>
+            <ShoppingCart className="w-5 h-5" aria-hidden="true" />
             Panier
           </button>
           <button type="button" aria-label="Clients" onClick={() => setCustomerPickerOpen(true)} className="min-h-[44px] flex flex-col items-center justify-center text-[10px] font-bold text-on-surface-variant">
-            <span className="w-5 h-5 rounded bg-surface-container flex items-center justify-center">☺</span>
+            <CircleUserRound className="w-5 h-5" aria-hidden="true" />
             Clients
           </button>
           <button type="button" aria-label="Outils" onClick={() => setMobileToolsOpen(true)} className="min-h-[44px] flex flex-col items-center justify-center text-[10px] font-bold text-on-surface-variant">
-            <span className="w-5 h-5 rounded bg-surface-container flex items-center justify-center">⚙</span>
+            <Wrench className="w-5 h-5" aria-hidden="true" />
             Outils
           </button>
         </div>
