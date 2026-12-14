@@ -181,7 +181,8 @@ test.describe('backoffice offline (T21)', () => {
 
 test.describe('correct a rejected offline sale (T37)', () => {
   test('offline wallet sale rejected at sync is corrected to cash and resubmitted', async ({ page, context, request }) => {
-    const { login, auth, ensureOpenSession, waitForCachedPosData } = await import('./helpers.js');
+    test.setTimeout(120_000);
+    const { login, auth, ensureOpenSession, waitForCachedPosData, readClientStore } = await import('./helpers.js');
     const admin = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
 
     await page.setViewportSize({ width: 1600, height: 780 });
@@ -233,6 +234,12 @@ test.describe('correct a rejected offline sale (T37)', () => {
     // 3) Reconnect: flush rejects the wallet sale; it lands in the review queue.
     await context.setOffline(false);
     await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    // The badge also shows for merely-pending sync; wait until the server
+    // rejection has actually landed in the local review queue first.
+    await expect.poll(async () => {
+      const queue = await readClientStore(page, 'pending_sync_queue').catch(() => []);
+      return queue.some((item: any) => item.needs_review && item.payload?.receipt_number === receiptNumber);
+    }, { timeout: 30000 }).toBeTruthy();
     await expect(page.getByTestId('pos-offline-badge')).toBeVisible({ timeout: 20000 });
     await page.getByTestId('pos-offline-badge').click();
 
@@ -256,10 +263,15 @@ test.describe('correct a rejected offline sale (T37)', () => {
     await expect(review.getByText('Aucune opération en revue.')).toBeVisible({ timeout: 20000 });
 
     // 5) The corrected sale is synced under the original receipt number.
-    const salesRes = await request.get(`/api/sales?search=${encodeURIComponent(receiptNumber!)}`, { headers: auth(admin) });
-    const sales = await salesRes.json();
-    const synced = sales.find((row: any) => row.receipt_number === receiptNumber);
-    expect(synced, `corrected sale ${receiptNumber} reconciled`).toBeTruthy();
+    // (Poll: the dialog empties as soon as the correction is queued, the
+    // flush itself completes asynchronously.)
+    let synced: any = null;
+    await expect.poll(async () => {
+      const salesRes = await request.get(`/api/sales?search=${encodeURIComponent(receiptNumber!)}`, { headers: auth(admin) });
+      const sales = await salesRes.json();
+      synced = sales.find((row: any) => row.receipt_number === receiptNumber) || null;
+      return synced;
+    }, { timeout: 20000 }).toBeTruthy();
     expect(Number(synced.wallet_paid)).toBe(0);
     expect(Number(synced.cash_paid)).toBeCloseTo(price, 3);
   });
