@@ -258,6 +258,8 @@ export interface CreateSaleInput {
   transfer_paid?: number | string;
   check_number?: string | null;
   check_bank?: string | null;
+  /** Bank-platform cheque verification reference (T16, optional, never blocking). */
+  cheque_reference?: string | null;
   card_reference?: string | null;
   traite_number?: string | null;
   traite_bank?: string | null;
@@ -398,6 +400,7 @@ export interface CreateSaleResult {
   cash_rounding_amount: number;
   cash_rounding_mode: string;
   check_number: string | null;
+  cheque_reference?: string | null;
   check_bank: string | null;
   card_reference: string | null;
   traite_number: string | null;
@@ -606,6 +609,7 @@ export function createSale(
     traite_paid = 0,
     transfer_paid = 0,
     check_number = null,
+    cheque_reference = null,
     check_bank = null,
     card_reference = null,
     traite_number = null,
@@ -1632,6 +1636,7 @@ export function createSale(
     cash_rounding_amount: cashRoundingAmount,
     cash_rounding_mode: cashRoundingMode,
     check_number: check_number ? String(check_number).trim() : null,
+    cheque_reference: cheque_reference ? String(cheque_reference).trim() || null : null,
     check_bank: check_bank ? String(check_bank).trim() : null,
     card_reference: card_reference ? String(card_reference).trim() : null,
     traite_number: traite_number ? String(traite_number).trim() : null,
@@ -1693,6 +1698,7 @@ export function createSale(
       cash_rounding_amount: cashRoundingAmount,
       cash_rounding_mode: cashRoundingMode,
       check_number: check_number ? String(check_number).trim() : null,
+    cheque_reference: cheque_reference ? String(cheque_reference).trim() || null : null,
       check_bank: check_bank ? String(check_bank).trim() : null,
       card_reference: card_reference ? String(card_reference).trim() : null,
       traite_number: traite_number ? String(traite_number).trim() : null,
@@ -2309,9 +2315,9 @@ export function createSale(
           id, paper_number, type, direction, bank_name, agency,
           amount, amount_words, drawer_name, payee_name, issue_date,
           due_date, status, deposit_date, deposit_bank, clearance_date,
-          sale_id, purchase_id, customer_id, supplier_id, notes,
+          sale_id, purchase_id, customer_id, supplier_id, verification_reference, notes,
           created_at, updated_at
-        ) VALUES (?, ?, 'CHEQUE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, NULL, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement vente comptoir — créance jusqu''à encaissement', ?, ?)
+        ) VALUES (?, ?, 'CHEQUE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, NULL, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, ?, 'Paiement vente comptoir — créance jusqu''à encaissement', ?, ?)
       `).run(
         paperId,
         paperNum,
@@ -2323,6 +2329,7 @@ export function createSale(
         date.split('T')[0],
         saleId,
         customer_id || null,
+        cheque_reference ? String(cheque_reference).trim() || null : null,
         now,
         now
       );

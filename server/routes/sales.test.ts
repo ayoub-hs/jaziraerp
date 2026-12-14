@@ -1175,8 +1175,9 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         session_id: 'ses-01',
         document_type: 'FACTURE',
         items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
-        cash_paid: 3.000,
-        cash_tendered: 3.000
+        // T10: the facture also collects the 1.000 DT timbre.
+        cash_paid: 4.000,
+        cash_tendered: 4.000
       });
     expect(saleRes.status).toBe(201);
 
@@ -1195,8 +1196,9 @@ describe('POS Sales & Checkout Module — Real HTTP Integration Tests', () => {
         session_id: 'ses-01',
         document_type: 'FACTURE',
         items: [{ sku_id: 'prod-clean-1l', quantity: 1, unit_price: 3.000 }],
-        cash_paid: 3.000,
-        cash_tendered: 3.000
+        // T10: the facture also collects the 1.000 DT timbre.
+        cash_paid: 4.000,
+        cash_tendered: 4.000
       });
     expect(secondSale.status).toBe(201);
     const second = await request(app).post(`/api/sales/${secondSale.body.id}/invoice`);

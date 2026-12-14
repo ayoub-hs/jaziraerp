@@ -167,6 +167,7 @@ export function buildSaleRequest(request: PosSaleRequest): OfflineSaleInput {
     traite_paid: tender.traite,
     transfer_paid: tender.transfer,
     check_number: request.tender.checkNumber?.trim() || null,
+    cheque_reference: request.tender.chequeReference?.trim() || null,
     check_bank: request.tender.checkBank?.trim() || null,
     traite_number: request.tender.traiteNumber?.trim() || null,
     traite_bank: request.tender.traiteBank?.trim() || null,

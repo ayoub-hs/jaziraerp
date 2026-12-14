@@ -57,6 +57,7 @@ export interface OfflineSaleInput {
   credit_amount?: number;
   check_number?: string | null;
   check_bank?: string | null;
+  cheque_reference?: string | null;
   card_reference?: string | null;
   traite_number?: string | null;
   traite_bank?: string | null;

@@ -123,7 +123,8 @@ commercialPaperRouter.post('/', (req: Request, res: Response) => {
       purchase_id = null,
       customer_id = null,
       supplier_id = null,
-      notes = null
+      notes = null,
+      verification_reference = null
     } = req.body;
 
     if (!paper_number || String(paper_number).trim().length === 0) {
@@ -227,9 +228,9 @@ commercialPaperRouter.post('/', (req: Request, res: Response) => {
       id, paper_number, type, direction, bank_name, agency,
       amount, amount_words, drawer_name, payee_name, issue_date,
       due_date, status, deposit_date, deposit_bank, clearance_date,
-      sale_id, purchase_id, customer_id, supplier_id, notes,
+      sale_id, purchase_id, customer_id, supplier_id, verification_reference, notes,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     id,
     normalizedPaperNumber,
@@ -248,6 +249,7 @@ commercialPaperRouter.post('/', (req: Request, res: Response) => {
     purchase_id || null,
     customer_id || null,
     supplier_id || null,
+    verification_reference ? String(verification_reference).trim() || null : null,
     notes ? String(notes).trim() : null,
     now,
     now

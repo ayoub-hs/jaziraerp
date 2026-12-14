@@ -145,6 +145,14 @@ describe('posSale checkout intent', () => {
     expect(payload.cash_tendered).toBe(10);
   });
 
+  it('T16: carries the cheque verification reference into the sale payload', () => {
+    const payload = buildSaleRequest(request({
+      tender: { cash: 0, check: 31000, checkNumber: 'CHQ-POS-1', chequeReference: 'VERIF-POS-1' }
+    }));
+    expect(payload.check_paid).toBe(31000);
+    expect(payload.cheque_reference).toBe('VERIF-POS-1');
+  });
+
   it('sends redeemed loyalty points and never queues them offline', async () => {
     const line = createCartLine(sku, sku.uoms[0], null);
     const payload = buildSaleRequest(request({

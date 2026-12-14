@@ -165,6 +165,7 @@ CREATE TABLE IF NOT EXISTS customer_payments (
     channel TEXT NOT NULL DEFAULT 'BACKOFFICE',
     register_session_id TEXT REFERENCES register_sessions(id),
     cash_movement_id TEXT,
+    verification_reference TEXT,
     notes TEXT,
     created_at TEXT NOT NULL
 );
@@ -1094,6 +1095,7 @@ CREATE TABLE IF NOT EXISTS commercial_paper (
     customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
     supplier_id TEXT REFERENCES suppliers(id) ON DELETE SET NULL,
     debt_ticket_id TEXT REFERENCES customer_debt_tickets(id) ON DELETE SET NULL,
+    verification_reference TEXT,
     notes TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL

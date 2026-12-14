@@ -279,6 +279,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
               transfer_paid: payload.transfer_paid,
               check_number: payload.check_number,
               check_bank: payload.check_bank,
+              cheque_reference: payload.cheque_reference || null,
               card_reference: payload.card_reference,
               traite_number: payload.traite_number,
               traite_bank: payload.traite_bank,

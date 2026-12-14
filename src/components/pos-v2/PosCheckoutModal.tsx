@@ -83,6 +83,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
   const [wallet, setWallet] = useState('0.000');
   const [credit, setCredit] = useState('0.000');
   const [checkNumber, setCheckNumber] = useState('');
+  const [chequeReference, setChequeReference] = useState('');
   const [checkBank, setCheckBank] = useState('BIAT');
   const [checkDueDate, setCheckDueDate] = useState(today);
   const [traiteNumber, setTraiteNumber] = useState('');
@@ -111,6 +112,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
     setWallet('0.000');
     setCredit('0.000');
     setCheckNumber('');
+    setChequeReference('');
     setCheckBank('BIAT');
     setCheckDueDate(today());
     setTraiteNumber('');
@@ -148,13 +150,14 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
     credit: parse(credit),
     checkNumber,
     checkBank,
+    chequeReference,
     traiteNumber,
     traiteBank,
     traiteDueDate,
     transferReference,
     transferBank,
     cardReference
-  }), [cash, card, check, traite, transfer, wallet, credit, checkNumber, checkBank, traiteNumber, traiteBank, traiteDueDate, transferReference, transferBank, cardReference]);
+  }), [cash, card, check, traite, transfer, wallet, credit, checkNumber, checkBank, chequeReference, traiteNumber, traiteBank, traiteDueDate, transferReference, transferBank, cardReference]);
 
   const validation = validateSplitTender(amountDue, tender, customer, {
     rawCashString: cash,
@@ -390,6 +393,7 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
                   </label>
                   <div className="grid grid-cols-2 gap-2">
                     <input aria-label="Numéro de chèque" value={checkNumber} onChange={event => setCheckNumber(event.target.value)} placeholder="N° chèque" className="min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 text-sm" />
+                    <input aria-label="Référence de vérification du chèque" value={chequeReference} onChange={event => setChequeReference(event.target.value)} placeholder="Réf. vérification banque (optionnel)" className="min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 text-sm" />
                     <select aria-label="Banque du chèque" value={checkBank} onChange={event => setCheckBank(event.target.value)} className="min-h-[44px] px-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 text-sm">
                       {TUNISIAN_BANKS.map(bank => <option key={bank}>{bank}</option>)}
                     </select>
@@ -398,6 +402,11 @@ export const PosCheckoutModal: React.FC<PosCheckoutModalProps> = ({
                     <span className="text-[11px] text-on-surface-variant">Date d’échéance</span>
                     <input aria-label="Échéance du chèque" type="date" value={checkDueDate} onChange={event => setCheckDueDate(event.target.value)} className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 text-sm" />
                   </label>
+                  {parse(check) > 30000 && (
+                    <p role="alert" className="text-[11px] font-bold text-warning">
+                      Chèque supérieur à 30 000 DT : pensez à le vérifier sur la plateforme bancaire (avertissement sans blocage).
+                    </p>
+                  )}
                 </section>
               )}
 

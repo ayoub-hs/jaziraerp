@@ -12,6 +12,8 @@ export interface CustomerPaymentInput {
   preferredTicketId?: string | null;
   registerSessionId?: string | null;
   notes?: string;
+  /** Bank verification reference for this payment (T16, optional). */
+  verificationReference?: string | null;
   date?: string;
   requestId?: string | null;
 }
@@ -111,9 +113,9 @@ export function allocateCustomerPayment(
     db.prepare(`
       INSERT INTO customer_payments (
         id, customer_id, date, amount, payment_method,
-        channel, register_session_id, cash_movement_id, notes, created_at
+        channel, register_session_id, cash_movement_id, verification_reference, notes, created_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)
     `).run(
       paymentId,
       input.customerId,
@@ -122,6 +124,7 @@ export function allocateCustomerPayment(
       paymentMethod,
       channel,
       registerSessionId,
+      input.verificationReference ? String(input.verificationReference).trim() || null : null,
       input.notes || '',
       now
     );

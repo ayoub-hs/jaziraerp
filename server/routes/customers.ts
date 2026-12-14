@@ -380,6 +380,8 @@ const handleCustomerPayment = (req: Request, res: Response) => {
     channel = 'BACKOFFICE',
     session_id = null,
     notes = '',
+    reference = null,
+    verification_reference = null,
     date
   } = req.body;
 
@@ -443,6 +445,7 @@ const handleCustomerPayment = (req: Request, res: Response) => {
       paymentMethod: payment_method,
       channel,
       registerSessionId: session_id || null,
+      verificationReference: verification_reference || reference || null,
       notes,
       date: validDate ?? undefined,
       requestId

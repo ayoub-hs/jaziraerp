@@ -205,6 +205,7 @@ export interface PosTenderInput {
   credit: number;
   checkNumber?: string;
   checkBank?: string;
+  chequeReference?: string;
   traiteNumber?: string;
   traiteBank?: string;
   traiteDueDate?: string;
