@@ -286,13 +286,37 @@ version; do not use `/usr/bin/gradle` 4.x).
 npm run build
 npx cap sync android
 cd android
-JAVA_HOME=~/jdk-21 ~/gradle/gradle-8.13/bin/gradle assembleDebug
+export JAVA_HOME=~/jdk-21
+./gradlew assembleDebug
 ```
 
-APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
+APK: `android/app/build/outputs/apk/debug/app-debug.apk` (debug-signed, for
+development devices only).
 
-**This is a debug-signed APK.** There is no release signing configuration, AAB,
-or update channel. Do not distribute it as a product until that is added.
+**Release builds** are signed only from environment variables — no keystore
+or password is committed (`*.jks`/`*.keystore` are git-ignored). Generate
+your keystore once and keep it, with its passwords, offline somewhere safe;
+losing it means you can never update the installed app:
+
+```bash
+keytool -genkeypair -keystore ~/jazira-release.jks -storetype JKS \
+  -alias jazira -keyalg RSA -keysize 2048 -validity 10000 \
+  -dname "CN=Jazira ERP, OU=Shop, O=Jazira, L=Tunis, ST=Tunis, C=TN"
+
+export JAZIRA_KEYSTORE_PATH=~/jazira-release.jks
+export JAZIRA_KEYSTORE_PASSWORD='choisie'
+export JAZIRA_KEY_ALIAS=jazira
+export JAZIRA_KEY_PASSWORD='choisie'
+cd android && ./gradlew assembleRelease   # or bundleRelease for an AAB
+```
+
+Outputs: `android/app/build/outputs/apk/release/app-release.apk` (signed when
+`JAZIRA_KEYSTORE_PATH` is set, otherwise `app-release-unsigned.apk`) and
+`android/app/build/outputs/bundle/release/app-release.aab`. Verify a build
+with `apksigner verify --print-certs`. Note: with the JDK-default PKCS12
+keystore type the key password must equal the store password; `-storetype JKS`
+allows distinct passwords. There is still no update channel — distribute
+signed builds directly and reinstall to update.
 
 The server must be reachable from the phone. Authentication is mandatory,
 but prefer a private tunnel/reverse proxy (Tailscale-only) with HTTPS over
