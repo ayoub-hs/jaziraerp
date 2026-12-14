@@ -46,6 +46,7 @@ export interface ShopInfo {
   pos_price_approval_enabled?: string;
   offline_late_flag_hours?: string;
   cash_out_approval_threshold?: string;
+  wallet_topup_card_enabled?: string;
   printer_width?: string;
 }
 
@@ -93,6 +94,7 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   pos_price_approval_enabled: '0',
   offline_late_flag_hours: '48',
   cash_out_approval_threshold: '100.000',
+  wallet_topup_card_enabled: '0',
   printer_width: '58'
 };
 
@@ -156,6 +158,7 @@ export function getShopInfo(): ShopInfo {
           pos_price_approval_enabled: parsed.pos_price_approval_enabled ?? '0',
           offline_late_flag_hours: parsed.offline_late_flag_hours ?? '48',
           cash_out_approval_threshold: parsed.cash_out_approval_threshold ?? '100.000',
+          wallet_topup_card_enabled: parsed.wallet_topup_card_enabled ?? '0',
           printer_width: parsed.printer_width ?? '58'
         };
       }
@@ -210,6 +213,7 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     pos_price_approval_enabled: info.pos_price_approval_enabled !== undefined ? info.pos_price_approval_enabled : current.pos_price_approval_enabled,
     offline_late_flag_hours: info.offline_late_flag_hours !== undefined ? info.offline_late_flag_hours : current.offline_late_flag_hours,
     cash_out_approval_threshold: info.cash_out_approval_threshold !== undefined ? info.cash_out_approval_threshold : current.cash_out_approval_threshold,
+    wallet_topup_card_enabled: info.wallet_topup_card_enabled !== undefined ? info.wallet_topup_card_enabled : current.wallet_topup_card_enabled,
     printer_width: info.printer_width !== undefined ? info.printer_width : current.printer_width
   };
 
@@ -270,6 +274,7 @@ export async function fetchShopInfo(): Promise<ShopInfo> {
             pos_price_approval_enabled: general.pos_price_approval_enabled === '1' ? '1' : '0',
             offline_late_flag_hours: general.offline_late_flag_hours || '48',
             cash_out_approval_threshold: general.cash_out_approval_threshold || '100.000',
+            wallet_topup_card_enabled: general.wallet_topup_card_enabled === '1' ? '1' : '0',
             printer_width: general.printer_width === '80' ? '80' : '58'
           });
         }

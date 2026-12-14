@@ -18,7 +18,8 @@ export type ApprovalScope =
   | 'STOCK_ADJUST'
   | 'EMPLOYEE_PURCHASE'
   | 'PRICE_FLOOR'
-  | 'CASH_OUT';
+  | 'CASH_OUT'
+  | 'WALLET_TOPUP';
 
 export interface ApprovalScopeDefinition {
   scope: ApprovalScope;
@@ -38,7 +39,8 @@ export const APPROVAL_SCOPE_DEFINITIONS: readonly ApprovalScopeDefinition[] = [
   { scope: 'STOCK_ADJUST', label: 'Ajustement de stock', adminOnly: false },
   { scope: 'EMPLOYEE_PURCHASE', label: 'Achat salarié', adminOnly: false },
   { scope: 'PRICE_FLOOR', label: 'Prix plancher', adminOnly: false },
-  { scope: 'CASH_OUT', label: 'Sortie de caisse au-dessus du seuil', adminOnly: false }
+  { scope: 'CASH_OUT', label: 'Sortie de caisse au-dessus du seuil', adminOnly: false },
+  { scope: 'WALLET_TOPUP', label: 'Recharge portefeuille sans espèces', adminOnly: false }
 ];
 
 export const APPROVAL_SCOPES: readonly ApprovalScope[] =

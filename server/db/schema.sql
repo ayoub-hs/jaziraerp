@@ -186,6 +186,7 @@ CREATE TABLE IF NOT EXISTS customer_wallet_transactions (
     channel TEXT NOT NULL DEFAULT 'BACKOFFICE',
     register_session_id TEXT REFERENCES register_sessions(id),
     cash_movement_id TEXT,
+    reference TEXT,
     reference_id TEXT,
     notes TEXT,
     created_at TEXT NOT NULL

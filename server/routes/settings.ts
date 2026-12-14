@@ -245,6 +245,7 @@ const GENERAL_SETTINGS_DEFAULTS: Record<string, string> = {
   pos_price_approval_enabled: '0',
   offline_late_flag_hours: '48',
   cash_out_approval_threshold: '100.000',
+  wallet_topup_card_enabled: '0',
   stock_reservation_policy: 'BLOCK_ONLY',
   loyalty_enabled: '0',
   loyalty_earn_rate: '1',
@@ -328,6 +329,12 @@ function validateGeneralSettingValue(key: string, value: unknown): string | null
     return normalized === '0' || normalized === '1'
       ? null
       : `${key} doit être 0 ou 1.`;
+  }
+  if (key === 'wallet_topup_card_enabled') {
+    const normalized = String(value ?? '').trim();
+    return normalized === '0' || normalized === '1'
+      ? null
+      : 'wallet_topup_card_enabled doit être 0 ou 1.';
   }
   if (key === 'cash_out_approval_threshold') {
     const parsed = Number(value);

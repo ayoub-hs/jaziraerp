@@ -12,7 +12,8 @@ export type ApprovalScope =
   | 'STOCK_ADJUST'
   | 'EMPLOYEE_PURCHASE'
   | 'PRICE_FLOOR'
-  | 'CASH_OUT';
+  | 'CASH_OUT'
+  | 'WALLET_TOPUP';
 
 export interface ApprovalGrant {
   approval_token: string;

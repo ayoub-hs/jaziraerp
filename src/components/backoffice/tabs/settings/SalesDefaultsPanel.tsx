@@ -13,6 +13,7 @@ const selectShop = (info: ShopInfo) => ({
   pos_price_approval_enabled: '',
   offline_late_flag_hours: '',
   cash_out_approval_threshold: '',
+  wallet_topup_card_enabled: '',
   stock_reservation_policy: '',
   loyalty_enabled: '',
   loyalty_earn_rate: '',
@@ -35,6 +36,7 @@ const selectGeneral = (general: Record<string, string>) => ({
   pos_price_approval_enabled: general.pos_price_approval_enabled || '0',
   offline_late_flag_hours: general.offline_late_flag_hours || '48',
   cash_out_approval_threshold: general.cash_out_approval_threshold || '100.000',
+  wallet_topup_card_enabled: general.wallet_topup_card_enabled || '0',
   stock_reservation_policy: general.stock_reservation_policy || 'BLOCK_ONLY',
   loyalty_enabled: general.loyalty_enabled || '0',
   loyalty_earn_rate: general.loyalty_earn_rate || '1',
@@ -83,6 +85,7 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
         pos_price_approval_enabled: form.pos_price_approval_enabled === '1' ? '1' : '0',
         offline_late_flag_hours: form.offline_late_flag_hours || '48',
         cash_out_approval_threshold: form.cash_out_approval_threshold || '100.000',
+        wallet_topup_card_enabled: form.wallet_topup_card_enabled === '1' ? '1' : '0',
         stock_reservation_policy: form.stock_reservation_policy === 'ALL' ? 'ALL' : 'BLOCK_ONLY',
         loyalty_enabled: form.loyalty_enabled === '1' ? '1' : '0',
         loyalty_earn_rate: form.loyalty_earn_rate,
@@ -344,6 +347,23 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
             du PIN d’un responsable. Défaut : 100.000 DT.
           </p>
         </div>
+
+        <label className="flex items-start gap-2.5 rounded-xl border border-surface-container-highest/60 bg-surface-container-high/50 p-3 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={form.wallet_topup_card_enabled === '1'}
+            onChange={e => update('wallet_topup_card_enabled', e.target.checked ? '1' : '0')}
+            disabled={isLoading || isSaving}
+            className="mt-0.5 w-4 h-4 rounded border-surface-container-highest/60 bg-surface-container text-primary focus:ring-primary accent-primary cursor-pointer"
+          />
+          <span>
+            <span className="block text-xs font-bold text-on-surface">Recharges portefeuille par carte ou virement à la caisse</span>
+            <span className="block text-pos-badge text-on-surface-variant/70 mt-0.5">
+              Désactivé par défaut. Si activé, un caissier a besoin d’une référence et du PIN d’un
+              responsable pour créditer le portefeuille sans espèces.
+            </span>
+          </span>
+        </label>
 
         <div className="rounded-xl border border-surface-container-highest/60 bg-surface-container-high/50 p-3 space-y-2">
           <label className="block text-xs font-bold text-on-surface" htmlFor="cash-rounding-mode">
