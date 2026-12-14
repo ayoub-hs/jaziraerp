@@ -151,10 +151,10 @@ describe('API write session gate', () => {
     expect(Array.isArray(authed.body.open_sessions)).toBe(true);
   });
 
-  it('allows the explicit loopback-only escape hatch', async () => {
+  it('T33: ignores REQUIRE_AUTH=0 — anonymous writes still require a session', async () => {
     process.env.REQUIRE_AUTH = '0';
     const res = await unauthenticatedRequest(app).post('/api/sales').send({});
-    expect(res.status).toBe(400);
-    expect(res.body.code).not.toBe('AUTH_REQUIRED');
+    expect(res.status).toBe(401);
+    expect(res.body.code).toBe('AUTH_REQUIRED');
   });
 });
