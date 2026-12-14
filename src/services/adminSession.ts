@@ -11,7 +11,8 @@ export type ApprovalScope =
   | 'CREDIT_OVERRIDE'
   | 'STOCK_ADJUST'
   | 'EMPLOYEE_PURCHASE'
-  | 'PRICE_FLOOR';
+  | 'PRICE_FLOOR'
+  | 'CASH_OUT';
 
 export interface ApprovalGrant {
   approval_token: string;

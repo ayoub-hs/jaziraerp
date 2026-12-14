@@ -244,6 +244,7 @@ const GENERAL_SETTINGS_DEFAULTS: Record<string, string> = {
   pos_delivery_enabled: '0',
   pos_price_approval_enabled: '0',
   offline_late_flag_hours: '48',
+  cash_out_approval_threshold: '100.000',
   stock_reservation_policy: 'BLOCK_ONLY',
   loyalty_enabled: '0',
   loyalty_earn_rate: '1',
@@ -327,6 +328,12 @@ function validateGeneralSettingValue(key: string, value: unknown): string | null
     return normalized === '0' || normalized === '1'
       ? null
       : `${key} doit être 0 ou 1.`;
+  }
+  if (key === 'cash_out_approval_threshold') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed >= 0
+      ? null
+      : 'cash_out_approval_threshold doit être un montant positif ou nul.';
   }
   if (key === 'offline_late_flag_hours') {
     const parsed = Number(value);

@@ -74,6 +74,8 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('register_cash_movements', 'expense_id', 'TEXT REFERENCES general_expenses(id) ON DELETE SET NULL');
   ensureColumn('register_cash_movements', 'source_type', 'TEXT');
   ensureColumn('register_cash_movements', 'source_id', 'TEXT');
+  ensureColumn('register_cash_movements', 'cashier_id', 'TEXT');
+  ensureColumn('register_cash_movements', 'approval_grant_id', 'TEXT');
   ensureColumn('customer_payments', 'channel', "TEXT NOT NULL DEFAULT 'BACKOFFICE'");
   ensureColumn('customer_payments', 'register_session_id', 'TEXT REFERENCES register_sessions(id)');
   ensureColumn('customer_payments', 'cash_movement_id', 'TEXT');

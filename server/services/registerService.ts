@@ -1,4 +1,5 @@
 import { round3, addMoney, subtractMoney } from '../utils/money.js';
+import { parseCashOutThreshold } from '../../shared/cashOutApproval.js';
 
 export interface SessionCashBreakdown {
   session_id: string;
@@ -179,5 +180,38 @@ export function calculateSessionReportX(db: any, sessionId: string): SessionRepo
     })),
     movements,
     printed_at: new Date().toISOString()
+  };
+}
+
+/** T4/D3: cash-out approval threshold from settings (default 100.000 DT). */
+export function getCashOutThreshold(db: any): number {
+  const row: any = db.prepare("SELECT value FROM settings WHERE key = 'cash_out_approval_threshold'").get();
+  return parseCashOutThreshold(row?.value);
+}
+
+/**
+ * Sum of this cashier's earlier cash-outs in the session that no grant has
+ * covered. Approved movements carry approval_grant_id and stop counting, so
+ * splitting one large payout into small ones cannot stay under the threshold.
+ */
+export function sumUnapprovedCashOuts(db: any, sessionId: string, cashierId: string): number {
+  const row: any = db.prepare(`
+    SELECT COALESCE(SUM(amount), 0) AS total
+    FROM register_cash_movements
+    WHERE session_id = ? AND type = 'CASH_OUT' AND cashier_id = ? AND approval_grant_id IS NULL
+  `).get(sessionId, cashierId);
+  return round3(Number(row?.total || 0));
+}
+
+export function cashOutNeedsApproval(
+  db: any,
+  input: { sessionId: string; cashierId: string; amount: number }
+): { needed: boolean; threshold: number; cumulativeUnapproved: number } {
+  const threshold = getCashOutThreshold(db);
+  const cumulativeUnapproved = sumUnapprovedCashOuts(db, input.sessionId, input.cashierId);
+  return {
+    needed: round3(cumulativeUnapproved + round3(input.amount)) > threshold,
+    threshold,
+    cumulativeUnapproved
   };
 }

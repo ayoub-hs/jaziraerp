@@ -10,6 +10,7 @@ import { closeRegisterSession, RegisterCloseError } from '../services/registerCl
 import { requirePastTimestamp } from '../utils/validation.js';
 import { findCompletedRequest } from '../services/idempotencyService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { calculateSessionExpectedCash, cashOutNeedsApproval } from '../services/registerService.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import { readGeneralSettings } from './settings.js';
 import {
@@ -487,10 +488,17 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           failMovement('Cannot log cash movements on a closed session');
           return;
         }
+        // T4: offline movements are attributed and flagged, never gated —
+        // the sale already happened on the device. The cumulative check runs
+        // before the insert (inside this op transaction) to price the flag.
+        const movCashierId = payload.cashier_id ? String(payload.cashier_id) : (req.auth?.cashier_id ?? null);
+        const movEvaluation = payload.type === 'CASH_OUT' && movCashierId
+          ? cashOutNeedsApproval(db, { sessionId: payload.session_id, cashierId: movCashierId, amount: movAmount })
+          : null;
         const movId = crypto.randomUUID();
         db.prepare(`
-          INSERT INTO register_cash_movements (id, session_id, date, type, amount, reason, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO register_cash_movements (id, session_id, date, type, amount, reason, cashier_id, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           movId,
           payload.session_id,
@@ -498,8 +506,53 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           payload.type,
           movAmount,
           String(payload.reason).trim(),
+          movCashierId,
           now
         );
+        if (payload.type === 'CASH_OUT') {
+          const flagActor = {
+            session_id: req.auth?.session_id ?? null,
+            cashier_id: req.auth?.cashier_id ?? null,
+            cashier_name: req.auth?.cashier_name || 'Système',
+            role: req.auth?.role || 'CASHIER',
+            device_id: payload.device_id ? String(payload.device_id) : null,
+            register_session_id: payload.session_id
+          } as any;
+          if (movEvaluation?.needed) {
+            writeAudit(db, flagActor, {
+              action: 'SYNC_CASH_OUT_OVER_THRESHOLD',
+              entity_type: 'REGISTER_CASH_MOVEMENT',
+              entity_id: movId,
+              severity: 'WARNING',
+              exception_type: 'SYNC_CASH_OUT_OVER_THRESHOLD',
+              metadata: {
+                amount: movAmount,
+                cumulative_unapproved_before: movEvaluation.cumulativeUnapproved,
+                threshold: movEvaluation.threshold,
+                claimed_cashier_id: payload.cashier_id ? String(payload.cashier_id) : null,
+                authenticated_cashier_id: req.auth?.cashier_id ?? null
+              }
+            });
+          }
+          const expectedAfter = calculateSessionExpectedCash(db, payload.session_id).expected_cash;
+          if (expectedAfter < 0) {
+            writeAudit(db, flagActor, {
+              action: 'CASH_OUT_EXCEEDS_EXPECTED',
+              entity_type: 'REGISTER_CASH_MOVEMENT',
+              entity_id: movId,
+              severity: 'CRITICAL',
+              exception_type: 'CASH_OUT_EXCEEDS_EXPECTED',
+              metadata: {
+                amount: movAmount,
+                expected_before: round3(expectedAfter + movAmount),
+                expected_after: expectedAfter,
+                cashier_id: movCashierId,
+                approved: false,
+                offline: true
+              }
+            });
+          }
+        }
 
         if (clientId) {
           db.prepare('INSERT OR IGNORE INTO sync_processed (client_id, action_type, processed_at) VALUES (?, ?, ?)').run(clientId, 'CASH_MOVEMENT', now);

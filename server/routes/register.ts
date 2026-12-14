@@ -3,7 +3,9 @@ import { requireSession } from '../middleware/adminGuard.js';
 import crypto from 'crypto';
 import { getDb, isUniqueViolation } from '../db/index.js';
 import { round3 } from '../utils/money.js';
-import { calculateSessionExpectedCash, calculateSessionReportX } from '../services/registerService.js';
+import { calculateSessionExpectedCash, calculateSessionReportX, cashOutNeedsApproval } from '../services/registerService.js';
+import { cashOutEntityHash } from '../../shared/cashOutApproval.js';
+import { consumeApprovalGrant, ApprovalError } from '../services/approvalService.js';
 import { calculateSessionTaxSummary } from '../services/sessionTaxService.js';
 import { closeRegisterSession, RegisterCloseError } from '../services/registerCloseService.js';
 import { businessDateKey, isOnOrAfterBusinessDay } from '../utils/businessDate.js';
@@ -274,7 +276,7 @@ registerRouter.post('/open', (req: Request, res: Response) => {
 
 // Handler for cash movement
 const handleCashMovement = (req: Request, res: Response) => {
-  const { session_id, type, amount, reason, date = new Date().toISOString() } = req.body;
+  const { session_id, type, amount, reason, date = new Date().toISOString(), approval_token = null } = req.body;
 
   const db = getDb();
   const idem = beginIdempotentRequest(db, req, res, 'CASH_MOVEMENT');
@@ -340,14 +342,80 @@ const handleCashMovement = (req: Request, res: Response) => {
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
+  // T4: threshold evaluation, grant consumption, the movement, the
+  // idempotency completion and the overdraw flag all commit in this one
+  // transaction (better-sqlite3 runs it synchronously, so simultaneous
+  // cash-outs cannot interleave between the cumulative check and the insert).
+  // The drawer content is never consulted for the approval decision: whether
+  // expected cash would go negative only writes a manager-only exception.
   const movementTx = db.transaction(() => {
+    let approvalGrant: any = null;
+    const subjectCashierId = type === 'CASH_OUT' && req.auth?.role === 'CASHIER'
+      ? (req.auth.cashier_id ?? null)
+      : null;
+    if (subjectCashierId) {
+      const evaluation = cashOutNeedsApproval(db, {
+        sessionId: session_id,
+        cashierId: subjectCashierId,
+        amount: movementAmount
+      });
+      if (evaluation.needed) {
+        const entityHash = cashOutEntityHash({
+          sessionId: session_id,
+          cashierId: subjectCashierId,
+          type,
+          amount: movementAmount,
+          requestId
+        });
+        if (!approval_token) {
+          const denied: any = new ApprovalError(
+            403,
+            'Cette sortie de caisse requiert l’approbation d’un responsable ou d’un administrateur.',
+            'APPROVAL_REQUIRED'
+          );
+          denied.threshold = evaluation.threshold;
+          denied.cumulative_unapproved = evaluation.cumulativeUnapproved;
+          denied.amount = movementAmount;
+          denied.entity_hash = entityHash;
+          throw denied;
+        }
+        approvalGrant = consumeApprovalGrant(db, {
+          token: String(approval_token),
+          scopes: ['CASH_OUT'],
+          entityHash,
+          cashierId: subjectCashierId
+        });
+      }
+    }
+
     db.prepare(`
-      INSERT INTO register_cash_movements (id, session_id, date, type, amount, reason, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(id, session_id, date, type, movementAmount, reason.trim(), now);
+      INSERT INTO register_cash_movements (id, session_id, date, type, amount, reason, cashier_id, approval_grant_id, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      id, session_id, date, type, movementAmount, reason.trim(),
+      req.auth?.cashier_id ?? null, approvalGrant?.id ?? null, now
+    );
 
     const created = db.prepare('SELECT * FROM register_cash_movements WHERE id = ?').get(id);
-    const updatedCash = redactExpectedCash(calculateSessionExpectedCash(db, session_id), session.status);
+    const cashAudit = calculateSessionExpectedCash(db, session_id);
+    if (type === 'CASH_OUT' && cashAudit.expected_cash < 0) {
+      writeAudit(db, actorFromContext(req.auth), {
+        action: 'CASH_OUT_EXCEEDS_EXPECTED',
+        entity_type: 'REGISTER_CASH_MOVEMENT',
+        entity_id: id,
+        severity: 'CRITICAL',
+        exception_type: 'CASH_OUT_EXCEEDS_EXPECTED',
+        metadata: {
+          amount: movementAmount,
+          expected_before: round3(cashAudit.expected_cash + movementAmount),
+          expected_after: cashAudit.expected_cash,
+          cashier_id: req.auth?.cashier_id ?? null,
+          approved: Boolean(approvalGrant),
+          approver_name: approvalGrant?.approver_name ?? null
+        }
+      });
+    }
+    const updatedCash = redactExpectedCash(cashAudit, session.status);
     const body = {
       movement: created,
       live_cash_status: updatedCash
@@ -358,7 +426,24 @@ const handleCashMovement = (req: Request, res: Response) => {
     return body;
   });
 
-  const movementResult: any = movementTx();
+  let movementResult: any;
+  try {
+    movementResult = movementTx();
+  } catch (err: any) {
+    if (err instanceof ApprovalError) {
+      const denied: any = err;
+      res.status(err.status).json({
+        error: err.message,
+        code: err.code,
+        ...(denied.threshold !== undefined ? { threshold: denied.threshold } : {}),
+        ...(denied.cumulative_unapproved !== undefined ? { cumulative_unapproved: denied.cumulative_unapproved } : {}),
+        ...(denied.amount !== undefined ? { amount: denied.amount } : {}),
+        ...(denied.entity_hash !== undefined ? { entity_hash: denied.entity_hash } : {})
+      });
+      return;
+    }
+    throw err;
+  }
   writeAudit(db, actorFromContext(req.auth), {
     action: 'REGISTER_CASH_MOVEMENT_CREATED',
     entity_type: 'REGISTER_CASH_MOVEMENT',

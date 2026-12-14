@@ -17,7 +17,8 @@ export type ApprovalScope =
   | 'CREDIT_OVERRIDE'
   | 'STOCK_ADJUST'
   | 'EMPLOYEE_PURCHASE'
-  | 'PRICE_FLOOR';
+  | 'PRICE_FLOOR'
+  | 'CASH_OUT';
 
 export interface ApprovalScopeDefinition {
   scope: ApprovalScope;
@@ -36,7 +37,8 @@ export const APPROVAL_SCOPE_DEFINITIONS: readonly ApprovalScopeDefinition[] = [
   { scope: 'CREDIT_OVERRIDE', label: 'Dépassement de plafond de crédit', adminOnly: false },
   { scope: 'STOCK_ADJUST', label: 'Ajustement de stock', adminOnly: false },
   { scope: 'EMPLOYEE_PURCHASE', label: 'Achat salarié', adminOnly: false },
-  { scope: 'PRICE_FLOOR', label: 'Prix plancher', adminOnly: false }
+  { scope: 'PRICE_FLOOR', label: 'Prix plancher', adminOnly: false },
+  { scope: 'CASH_OUT', label: 'Sortie de caisse au-dessus du seuil', adminOnly: false }
 ];
 
 export const APPROVAL_SCOPES: readonly ApprovalScope[] =

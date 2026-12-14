@@ -453,6 +453,8 @@ CREATE TABLE IF NOT EXISTS register_cash_movements (
     type TEXT NOT NULL CHECK (type IN ('CASH_IN', 'CASH_OUT')),
     amount REAL NOT NULL CHECK (amount > 0),
     reason TEXT NOT NULL,
+    cashier_id TEXT,
+    approval_grant_id TEXT,
     created_at TEXT NOT NULL
 );
 
