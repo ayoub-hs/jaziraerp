@@ -845,4 +845,164 @@ describe('SyncManager outbox', () => {
 
     expect(metaPut).toHaveBeenCalledWith(expect.objectContaining({ key: 'flush_generation', value: 3 }));
   });
+
+  // --- T37: correcting a rejected offline sale ---
+
+  function reviewSaleItem(overrides: Record<string, any> = {}) {
+    return {
+      queue_id: 9,
+      temp_client_id: 't-original',
+      action_type: 'SALE',
+      needs_review: true,
+      error: 'INSUFFICIENT_WALLET',
+      created_at: '2026-12-01T10:00:00.000Z',
+      payload: {
+        ...{
+          temp_client_id: 't-original',
+          client_request_id: 'req-original',
+          date: '2026-12-01T10:00:00.000Z',
+          receipt_number: 'REC-DEV-0001',
+          items: [{ sku_id: 'sku-1', quantity: 2, unit_price: 10, qty_base: 2, tax_profile_id: 'tax-1' }],
+          cash_paid: 20,
+          cash_tendered: 20,
+          total_ttc: 20,
+          total_discount: 0,
+          tax_snapshot: { total_ttc: 20, lines: [{}] }
+        },
+        ...overrides
+      }
+    } as any;
+  }
+
+  function stubCorrectionInfra(item: any) {
+    vi.spyOn(clientDb.pending_sync_queue, 'where').mockReturnValue({
+      equals: () => ({ first: async () => item })
+    } as any);
+    const updateSpy = vi.spyOn(clientDb.pending_sync_queue, 'update').mockResolvedValue(1 as any);
+    const deleteSpy = vi.spyOn(clientDb.pending_sync_queue, 'delete').mockResolvedValue(undefined as any);
+    const restoreSpy = vi.spyOn(syncMgr, 'restoreQueuedSale').mockResolvedValue(undefined as any);
+    const queueSpy = vi.spyOn(syncMgr, 'queueOfflineSale').mockResolvedValue('temp_corrected' as any);
+    vi.spyOn(syncMgr, 'getCachedTaxCatalog').mockResolvedValue({
+      key: 'catalog',
+      default_sale_tax_profile_id: 'tax-1',
+      cached_at: '2026-12-01T00:00:00.000Z',
+      profiles: [{
+        id: 'tax-1', code: 'TVA19', label: 'TVA 19 %', applies_to: 'SALE' as const, active: 1,
+        components: [{ kind: 'VAT' as const, code: 'TVA', rate: 19, calc_type: 'PERCENT' as const, price_includes: 1, base: 'LINE_GROSS' as const, active: 1 }]
+      }]
+    } as any);
+    vi.spyOn(syncMgr, 'flushSyncQueue').mockResolvedValue({ processed: 0 } as any);
+    vi.spyOn(syncMgr, 'getPendingCount').mockResolvedValue(0);
+    vi.spyOn(syncMgr, 'getReviewCount').mockResolvedValue(0);
+    return { updateSpy, deleteSpy, restoreSpy, queueSpy };
+  }
+
+  const correctionInput = () => ({
+    items: [{ sku_id: 'sku-1', quantity: 1, unit_price: 10, qty_base: 1, tax_profile_id: 'tax-1' }],
+    cash_paid: 10,
+    cash_tendered: 10,
+    card_paid: 0,
+    check_paid: 0,
+    traite_paid: 0,
+    transfer_paid: 0,
+    wallet_paid: 0,
+    credit_amount: 0
+  });
+
+  it('correctReviewSale audits on the server first, restores once, queues a linked correction and keeps the original', async () => {
+    const item = reviewSaleItem();
+    const { updateSpy, deleteSpy, restoreSpy, queueSpy } = stubCorrectionInfra(item);
+    const fetchSpy = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true }) });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const newTempId = await syncMgr.correctReviewSale('t-original', correctionInput());
+
+    expect(newTempId).toBe('temp_corrected');
+    // Server first (audit + grant gate), exactly like voidReviewItem.
+    expect(fetchSpy.mock.calls[0][0]).toContain('/api/sync/review/correct');
+    const body = JSON.parse(fetchSpy.mock.calls[0][1].body);
+    expect(body.temp_client_id).toBe('t-original');
+    expect(body.original_error).toBe('INSUFFICIENT_WALLET');
+    expect(typeof body.new_client_request_id).toBe('string');
+
+    // Original effects restored exactly once, before the corrected queue write.
+    expect(restoreSpy).toHaveBeenCalledTimes(1);
+    expect(restoreSpy.mock.invocationCallOrder[0]).toBeLessThan(queueSpy.mock.invocationCallOrder[0]);
+
+    // Corrected sale is a new linked record keeping the original date/receipt.
+    const queuedPayload = queueSpy.mock.calls[0][0];
+    expect(queuedPayload.corrects_temp_client_id).toBe('t-original');
+    expect(queuedPayload.date).toBe('2026-12-01T10:00:00.000Z');
+    expect(queuedPayload.receipt_number).toBe('REC-DEV-0001');
+    expect(queuedPayload.items).toHaveLength(1);
+    expect(queuedPayload.client_request_id).toBe(body.new_client_request_id);
+
+    // The original row is kept and marked superseded, never deleted.
+    expect(deleteSpy).not.toHaveBeenCalledWith(9);
+    expect(updateSpy).toHaveBeenCalledWith(9, expect.objectContaining({
+      needs_review: false,
+      superseded_by: 'temp_corrected'
+    }));
+  });
+
+  it('correctReviewSale rebuilds the tax snapshot when lines change', async () => {
+    stubCorrectionInfra(reviewSaleItem());
+    vi.spyOn(syncMgr, 'getCachedTaxCatalog').mockResolvedValue({
+      key: 'catalog',
+      default_sale_tax_profile_id: 'tax-1',
+      cached_at: '2026-12-01T00:00:00.000Z',
+      profiles: [{
+        id: 'tax-1', code: 'TVA19', label: 'TVA 19 %', applies_to: 'SALE' as const, active: 1,
+        components: [{ kind: 'VAT' as const, code: 'TVA', rate: 19, calc_type: 'PERCENT' as const, price_includes: 1, base: 'LINE_GROSS' as const, active: 1 }]
+      }]
+    } as any);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true }) }));
+
+    const queueSpy = vi.spyOn(syncMgr, 'queueOfflineSale');
+    await syncMgr.correctReviewSale('t-original', correctionInput());
+    const queuedPayload = queueSpy.mock.calls[0][0] as any;
+    expect(queuedPayload.total_ttc).toBe(10);
+    expect(queuedPayload.tax_snapshot.total_ttc).toBe(10);
+  });
+
+  it('correctReviewSale does not restore twice when the original was already restored', async () => {
+    const item = reviewSaleItem();
+    item.restored_at = '2026-12-02T00:00:00.000Z';
+    const { restoreSpy } = stubCorrectionInfra(item);
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true }) }));
+
+    await syncMgr.correctReviewSale('t-original', correctionInput());
+    expect(restoreSpy).not.toHaveBeenCalled();
+  });
+
+  it('correctReviewSale obtains a manager grant after APPROVAL_REQUIRED before retrying', async () => {
+    stubCorrectionInfra(reviewSaleItem());
+    let correctCalls = 0;
+    const fetchSpy = vi.fn(async (input: any, init?: any) => {
+      const url = String(input);
+      if (url.includes('/api/auth/approve')) {
+        return { ok: true, json: async () => ({ approval_token: 'a'.repeat(64), approver_name: 'Responsable', approver_role: 'MANAGER' }) } as any;
+      }
+      if (url.includes('/api/sync/review/correct')) {
+        correctCalls += 1;
+        if (correctCalls === 1) {
+          return { ok: false, status: 403, json: async () => ({ error: 'Cette correction requiert l’approbation…', code: 'APPROVAL_REQUIRED', entity_hash: 'hash-123' }) } as any;
+        }
+        const body = JSON.parse(init.body);
+        expect(body.approval_token).toBe('a'.repeat(64));
+        return { ok: true, json: async () => ({ success: true }) } as any;
+      }
+      return { ok: true, json: async () => ({}) } as any;
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    await syncMgr.correctReviewSale('t-original', correctionInput(), { approvalPin: '2468' });
+
+    expect(correctCalls).toBe(2);
+    const approveCall = fetchSpy.mock.calls.find(([url]) => String(url).includes('/api/auth/approve'));
+    expect(approveCall).toBeTruthy();
+    const approveBody = JSON.parse((approveCall as any)[1].body);
+    expect(approveBody.scope).toBe('OFFLINE_SALE_CORRECTION');
+    expect(approveBody.entity_hash).toBe('hash-123');
+  });
 });

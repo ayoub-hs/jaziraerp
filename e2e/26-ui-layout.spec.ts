@@ -178,3 +178,89 @@ test.describe('backoffice offline (T21)', () => {
     await expect(banner).toBeHidden({ timeout: 10000 });
   });
 });
+
+test.describe('correct a rejected offline sale (T37)', () => {
+  test('offline wallet sale rejected at sync is corrected to cash and resubmitted', async ({ page, context, request }) => {
+    const { login, auth, ensureOpenSession, waitForCachedPosData } = await import('./helpers.js');
+    const admin = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
+
+    await page.setViewportSize({ width: 1600, height: 780 });
+    await page.goto('/');
+    await expect(page.getByTestId('pos-product-card').first()).toBeVisible({ timeout: 15000 });
+    await waitForCachedPosData(page);
+
+    // 1) Queue a wallet sale fully offline (customer cust-2, seeded wallet).
+    await context.setOffline(true);
+    await page.getByPlaceholder(/Rechercher/).fill('Savon Liquide Mains Aloe');
+    await page.getByTestId('pos-product-card').filter({ hasText: 'Savon Liquide Mains Aloe' }).first().click();
+    await expect(page.getByTestId('pos-cart-line').first()).toBeVisible();
+    await page.getByRole('button', { name: /Client passager/ }).click();
+    await page.getByTestId('pos-customer-option').filter({ hasText: 'Mme Amel Trabelsi' }).click();
+    await page.getByRole('button', { name: /Encaisser/ }).click();
+    await page.getByRole('button', { name: 'Utiliser le portefeuille' }).click();
+    await page.getByRole('button', { name: 'Valider et ouvrir le tiroir' }).click();
+    const receipt = page.getByRole('dialog', { name: /Vente enregistrée hors-ligne/ });
+    await expect(receipt).toBeVisible({ timeout: 15000 });
+    const receiptNumber = (await receipt.innerText()).match(/REC-[A-Z0-9]+-\d{8}-\d{4,6}/)?.[0];
+    expect(receiptNumber).toBeTruthy();
+    await receipt.getByRole('button', { name: 'Vente suivante' }).click();
+
+    // 2) Drain the server-side wallet via the API while the device is offline,
+    //    so the queued wallet sale is rejected at flush time.
+    const customerRes = await request.get('/api/customers/cust-2', { headers: auth(admin) });
+    expect(customerRes.ok()).toBeTruthy();
+    const balance = Number((await customerRes.json()).wallet_balance) || 0;
+    expect(balance).toBeGreaterThan(0);
+    const products = await (await request.get('/api/catalog-v2/products?active=1&limit=10000', { headers: auth(admin) })).json();
+    const savon = products.flatMap((p: any) => (p.skus || []).map((sku: any) => ({ product: p, sku })))
+      .find((row: any) => row.product.name.includes('Savon Liquide Mains Aloe'));
+    expect(savon).toBeTruthy();
+    const price = Number(savon.sku.retail_price);
+    const qty = Math.floor(balance / price);
+    expect(qty).toBeGreaterThan(0);
+    const session = await ensureOpenSession(request, admin);
+    const drain = await request.post('/api/sales', {
+      headers: auth(admin),
+      data: {
+        session_id: session.id,
+        customer_id: 'cust-2',
+        items: [{ sku_id: savon.sku.id, quantity: qty, unit_price: price }],
+        wallet_paid: Math.round(qty * price * 1000) / 1000
+      }
+    });
+    expect(drain.ok(), await drain.text()).toBeTruthy();
+
+    // 3) Reconnect: flush rejects the wallet sale; it lands in the review queue.
+    await context.setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.getByTestId('pos-offline-badge')).toBeVisible({ timeout: 20000 });
+    await page.getByTestId('pos-offline-badge').click();
+
+    const review = page.getByRole('dialog', { name: 'File hors-ligne' });
+    await expect(review).toBeVisible({ timeout: 15000 });
+    await expect(review.getByText('INSUFFICIENT_WALLET')).toBeVisible();
+    await expect(review.getByText(/Savon Liquide Mains Aloe/)).toBeVisible();
+    await page.screenshot({ path: 'test-results/ui-t37-review-desktop-dark.png' });
+
+    await page.setViewportSize({ width: 384, height: 725 });
+    await review.getByRole('button', { name: 'Corriger' }).click();
+    await expect(review.getByLabel('Portefeuille')).toBeVisible();
+    await page.screenshot({ path: 'test-results/ui-t37-correction-mobile-dark.png' });
+
+    // 4) Correct the tender: wallet off, cash covers the total.
+    await review.getByLabel('Portefeuille').fill('0');
+    await review.getByLabel('Espèces appliquées').fill(String(price));
+    await review.getByLabel('Espèces remises').fill(String(price));
+    await review.getByRole('button', { name: 'Renvoyer la vente corrigée' }).click();
+
+    await expect(review.getByText('Aucune opération en revue.')).toBeVisible({ timeout: 20000 });
+
+    // 5) The corrected sale is synced under the original receipt number.
+    const salesRes = await request.get(`/api/sales?search=${encodeURIComponent(receiptNumber!)}`, { headers: auth(admin) });
+    const sales = await salesRes.json();
+    const synced = sales.find((row: any) => row.receipt_number === receiptNumber);
+    expect(synced, `corrected sale ${receiptNumber} reconciled`).toBeTruthy();
+    expect(Number(synced.wallet_paid)).toBe(0);
+    expect(Number(synced.cash_paid)).toBeCloseTo(price, 3);
+  });
+});

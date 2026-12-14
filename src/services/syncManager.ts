@@ -1,5 +1,6 @@
 import { clientDb, type LocalCustomer, type LocalSku, type LocalTaxCatalog, type LocalCheckoutIntent, type PendingSyncItem } from '../db/clientDb.js';
 import { getShopInfo } from './shopInfo.js';
+import { buildOfflineTaxSnapshot } from './offlineTax.js';
 import { roundMoney } from '../utils/formatters.js';
 import { rememberReceiptNumber } from './deviceIdentity.js';
 import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../../shared/stockOrigin.js';
@@ -73,6 +74,8 @@ export interface OfflineSaleInput {
   exchange_refund_id?: string | null;
   /** Device stock location; frozen into the queued sale. */
   location_id?: string | null;
+  /** T37: temp id of the rejected offline sale this payload corrects. */
+  corrects_temp_client_id?: string | null;
   /** Points redeemed; online only. */
   loyalty_points_redeemed?: number;
   device_id?: string | null;
@@ -252,7 +255,7 @@ export class SyncManager {
 
   public async getPendingCount(): Promise<number> {
     try {
-      return await clientDb.pending_sync_queue.count();
+      return await clientDb.pending_sync_queue.filter(i => !i.superseded_by).count();
     } catch {
       return 0;
     }
@@ -285,6 +288,162 @@ export class SyncManager {
       }
     }
     await this.flushSyncQueue();
+  }
+
+  /**
+   * T37: corrects a rejected offline sale. The server audits the correction
+   * (and burns any manager grant) FIRST; only then are the original
+   * optimistic stock/wallet/debt effects restored — exactly once, guarded by
+   * `restored_at` — and the corrected sale queued as a new linked record.
+   * The original queue row is kept, marked superseded, and excluded from
+   * review, pending counts and future flushes.
+   */
+  public async correctReviewSale(
+    tempClientId: string,
+    corrected: {
+      items: OfflineSaleItemInput[];
+      cash_paid?: number;
+      cash_tendered?: number;
+      card_paid?: number;
+      check_paid?: number;
+      traite_paid?: number;
+      transfer_paid?: number;
+      wallet_paid?: number;
+      credit_amount?: number;
+    },
+    opts?: { approvalPin?: string }
+  ): Promise<string> {
+    const item = await clientDb.pending_sync_queue.where('temp_client_id').equals(tempClientId).first();
+    if (!item?.queue_id) {
+      throw new Error('Opération introuvable dans la file locale.');
+    }
+    if (item.action_type !== 'SALE') {
+      throw new Error('Seules les ventes hors-ligne peuvent être corrigées ici.');
+    }
+    if (item.superseded_by) {
+      throw new Error('Cette vente a déjà été corrigée.');
+    }
+    const original = item.payload || {};
+    const newRequestId = crypto.randomUUID();
+
+    const callCorrect = async (approvalToken?: string) => fetch('/api/sync/review/correct', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        temp_client_id: tempClientId,
+        new_client_request_id: newRequestId,
+        original_error: item.error || null,
+        ...(approvalToken ? { approval_token: approvalToken } : {})
+      })
+    });
+
+    let res = await callCorrect();
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 403 && data?.code === 'APPROVAL_REQUIRED' && data?.entity_hash) {
+        if (!opts?.approvalPin) {
+          throw new Error(data.error || 'Cette correction requiert l’approbation d’un responsable ou d’un administrateur.');
+        }
+        const { requestApprovalGrant } = await import('./adminSession.js');
+        const grant = await requestApprovalGrant(opts.approvalPin, 'OFFLINE_SALE_CORRECTION', String(data.entity_hash), {});
+        res = await callCorrect(grant.approval_token);
+        if (!res.ok) {
+          const retryData = await res.json().catch(() => ({}));
+          throw new Error(retryData?.error || 'Correction refusée par le serveur.');
+        }
+      } else {
+        throw new Error(data?.error || 'Correction refusée par le serveur.');
+      }
+    }
+
+    if (!item.restored_at) {
+      await this.restoreQueuedSale(original);
+      await clientDb.pending_sync_queue.update(item.queue_id, { restored_at: new Date().toISOString() });
+    }
+
+    const originalItems: any[] = Array.isArray(original.items) ? original.items : [];
+    const sameLines = corrected.items.length === originalItems.length && corrected.items.every((line, index) => {
+      const prev = originalItems[index] || {};
+      return String(line.sku_id || '') === String(prev.sku_id || '')
+        && Number(line.quantity) === Number(prev.quantity)
+        && Number(line.unit_price) === Number(prev.unit_price)
+        && Number(line.discount_amount || 0) === Number(prev.discount_amount || 0);
+    });
+    const subtotal = roundMoney(corrected.items.reduce(
+      (sum, line) => sum + Number(line.unit_price || 0) * Number(line.quantity || 0) - Number(line.discount_amount || 0),
+      0
+    ));
+    const totalDiscount = roundMoney(Math.min(Math.max(0, Number(original.total_discount) || 0), subtotal));
+
+    let taxSnapshot = original.tax_snapshot;
+    let totalTtc = roundMoney(subtotal - totalDiscount);
+    let subtotalHt = Number(original.subtotal_ht) || 0;
+    let tvaAmount = Number(original.tva_amount) || 0;
+    let fodecAmount = Number(original.fodec_amount) || 0;
+    let totalDue = original.total_due;
+    let amountToCollect = original.amount_to_collect;
+    if (!sameLines) {
+      const catalog = await this.getCachedTaxCatalog();
+      if (!catalog) {
+        throw new Error('Catalogue fiscal hors-ligne indisponible : synchronisez la caisse avant de corriger les lignes.');
+      }
+      const built = buildOfflineTaxSnapshot({
+        items: corrected.items.map(line => ({
+          tax_profile_id: line.tax_profile_id || null,
+          line_total: roundMoney(Number(line.unit_price || 0) * Number(line.quantity || 0) - Number(line.discount_amount || 0))
+        })),
+        profiles: catalog.profiles,
+        defaultSaleTaxProfileId: catalog.default_sale_tax_profile_id ?? null,
+        globalDiscount: totalDiscount,
+        date: original.date
+      });
+      taxSnapshot = built.snapshot;
+      totalTtc = built.total_ttc;
+      subtotalHt = built.subtotal_ht;
+      tvaAmount = built.tva_amount;
+      fodecAmount = built.fodec_amount;
+      const timbre = Number(original.timbre_amount) || 0;
+      totalDue = roundMoney(totalTtc + timbre);
+      amountToCollect = roundMoney(totalDue - (Number(original.vat_retention_paid) || 0));
+    }
+
+    const correctedPayload: OfflineSaleInput = {
+      ...original,
+      items: corrected.items,
+      cash_paid: corrected.cash_paid,
+      cash_tendered: corrected.cash_tendered,
+      card_paid: corrected.card_paid,
+      check_paid: corrected.check_paid,
+      traite_paid: corrected.traite_paid,
+      transfer_paid: corrected.transfer_paid,
+      wallet_paid: corrected.wallet_paid,
+      credit_amount: corrected.credit_amount,
+      total_discount: totalDiscount,
+      total_ttc: totalTtc,
+      subtotal_ht: subtotalHt,
+      tva_amount: tvaAmount,
+      fodec_amount: fodecAmount,
+      total_due: totalDue,
+      amount_to_collect: amountToCollect,
+      tax_snapshot: taxSnapshot,
+      corrects_temp_client_id: tempClientId,
+      client_request_id: newRequestId,
+      date: original.date,
+      receipt_number: original.receipt_number
+    };
+
+    const newTempId = await this.queueOfflineSale(correctedPayload, newRequestId);
+    await clientDb.pending_sync_queue.update(item.queue_id, {
+      needs_review: false,
+      error: undefined,
+      superseded_by: newTempId,
+      corrected_at: new Date().toISOString()
+    });
+    await this.notify();
+    if (typeof navigator !== 'undefined' && navigator.onLine) {
+      this.flushSyncQueue().catch(err => console.error('[SyncManager] Correction flush error:', err));
+    }
+    return newTempId;
   }
 
   /**
@@ -1075,7 +1234,7 @@ export class SyncManager {
     const runFlush = async () => {
       const items = await clientDb.pending_sync_queue.toArray();
       const reviewCount = items.filter(i => Boolean(i.needs_review)).length;
-      const itemsToFlush = items.filter(i => !i.needs_review);
+      const itemsToFlush = items.filter(i => !i.needs_review && !i.superseded_by);
 
       if (itemsToFlush.length === 0) {
         this.state = reviewCount > 0 ? 'OFFLINE_PENDING' : 'ONLINE_SYNCED';

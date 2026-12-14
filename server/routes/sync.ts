@@ -12,6 +12,7 @@ import { findCompletedRequest } from '../services/idempotencyService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { calculateSessionExpectedCash, cashOutNeedsApproval } from '../services/registerService.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
+import { consumeApprovalGrant, offlineCorrectionEntityHash, ApprovalError } from '../services/approvalService.js';
 import { readGeneralSettings } from './settings.js';
 import {
   listOpenSessionSummaries,
@@ -106,6 +107,67 @@ syncRouter.post('/review/void', requireAdmin, (req: Request, res: Response) => {
     metadata: { action_type: actionType || null, reason }
   });
   res.json({ success: true, temp_client_id: tempClientId });
+});
+
+// POST /api/sync/review/correct - a rejected offline operation is corrected
+// and resubmitted as a NEW linked record (the original stays in the device
+// queue, superseded). The correction itself is audited here, before the
+// client restores the original optimistic effects and re-queues the corrected
+// sale. A cashier needs a single-use OFFLINE_SALE_CORRECTION manager grant
+// bound to both ids; ADMIN/MANAGER sessions correct directly.
+syncRouter.post('/review/correct', requireSession, (req: Request, res: Response) => {
+  const tempClientId = String(req.body?.temp_client_id || '').trim();
+  const newClientRequestId = String(req.body?.new_client_request_id || '').trim();
+  if (!tempClientId || !newClientRequestId) {
+    res.status(400).json({ error: 'temp_client_id et new_client_request_id sont requis.' });
+    return;
+  }
+  const role = String((req as any).auth?.role || '').toUpperCase();
+  const isSupervisor = role === 'ADMIN' || role === 'MANAGER';
+  const entityHash = offlineCorrectionEntityHash(tempClientId, newClientRequestId);
+  const db = getDb();
+  try {
+    db.transaction(() => {
+      let approver: { id: string; name: string; role: string } | null = null;
+      if (!isSupervisor) {
+        const token = String(req.body?.approval_token || '').trim();
+        if (!token) {
+          const denied: any = new ApprovalError(
+            403,
+            'Cette correction requiert l’approbation d’un responsable ou d’un administrateur.',
+            'APPROVAL_REQUIRED'
+          );
+          denied.entity_hash = entityHash;
+          throw denied;
+        }
+        const grant = consumeApprovalGrant(db, {
+          token,
+          scopes: ['OFFLINE_SALE_CORRECTION'],
+          entityHash,
+          cashierId: (req as any).auth?.cashier_id ?? null
+        });
+        approver = { id: grant.approver_id, name: grant.approver_name, role: grant.approver_role };
+      }
+      writeAudit(db, actorFromContext((req as any).auth), {
+        action: 'SYNC_REVIEW_CORRECTED',
+        entity_type: 'SYNC_QUEUE',
+        entity_id: tempClientId,
+        metadata: {
+          corrected_new_request_id: newClientRequestId,
+          original_error: String(req.body?.original_error || '').slice(0, 300) || null,
+          approver
+        }
+      });
+    })();
+  } catch (err: any) {
+    res.status(err.status || 403).json({
+      error: err.message || 'Correction refusée.',
+      code: err.code || 'APPROVAL_REQUIRED',
+      ...(err.entity_hash ? { entity_hash: err.entity_hash } : {})
+    });
+    return;
+  }
+  res.json({ success: true, temp_client_id: tempClientId, new_client_request_id: newClientRequestId });
 });
 
 syncRouter.post('/flush', (req: Request, res: Response) => {
@@ -923,6 +985,29 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         break;
       }
     }
+  }
+}
+
+// T37: a rejected operation must leave a server-side trace (the device queue
+// is not the only copy). One audit per rejected temp id, deduped across
+// retries of the same flush.
+for (const failure of failed) {
+  try {
+    const already = db.prepare("SELECT 1 AS found FROM audit_log WHERE action = 'SYNC_REVIEW_REJECTED' AND entity_id = ?").get(failure.temp_client_id);
+    if (!already) {
+      writeAudit(db, actorFromContext((req as any).auth), {
+        action: 'SYNC_REVIEW_REJECTED',
+        entity_type: 'SYNC_QUEUE',
+        entity_id: failure.temp_client_id,
+        metadata: {
+          action_type: failure.action_type || null,
+          reason: String(failure.reason || '').slice(0, 300) || null,
+          code: failure.code || null
+        }
+      });
+    }
+  } catch {
+    // Audit is best-effort here: the flush response already carries the failure.
   }
 }
 

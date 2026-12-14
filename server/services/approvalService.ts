@@ -19,7 +19,8 @@ export type ApprovalScope =
   | 'EMPLOYEE_PURCHASE'
   | 'PRICE_FLOOR'
   | 'CASH_OUT'
-  | 'WALLET_TOPUP';
+  | 'WALLET_TOPUP'
+  | 'OFFLINE_SALE_CORRECTION';
 
 export interface ApprovalScopeDefinition {
   scope: ApprovalScope;
@@ -40,8 +41,17 @@ export const APPROVAL_SCOPE_DEFINITIONS: readonly ApprovalScopeDefinition[] = [
   { scope: 'EMPLOYEE_PURCHASE', label: 'Achat salarié', adminOnly: false },
   { scope: 'PRICE_FLOOR', label: 'Prix plancher', adminOnly: false },
   { scope: 'CASH_OUT', label: 'Sortie de caisse au-dessus du seuil', adminOnly: false },
-  { scope: 'WALLET_TOPUP', label: 'Recharge portefeuille sans espèces', adminOnly: false }
+  { scope: 'WALLET_TOPUP', label: 'Recharge portefeuille sans espèces', adminOnly: false },
+  { scope: 'OFFLINE_SALE_CORRECTION', label: 'Correction d’une vente hors-ligne refusée', adminOnly: false }
 ];
+
+/** Binds a correction grant to the rejected temp id and its replacement request id. */
+export function offlineCorrectionEntityHash(tempClientId: string, newClientRequestId: string): string {
+  return crypto
+    .createHash('sha256')
+    .update(`offline-correction:${tempClientId}:${newClientRequestId}`)
+    .digest('hex');
+}
 
 export const APPROVAL_SCOPES: readonly ApprovalScope[] =
   APPROVAL_SCOPE_DEFINITIONS.map(definition => definition.scope);

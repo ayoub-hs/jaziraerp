@@ -13,7 +13,8 @@ export type ApprovalScope =
   | 'EMPLOYEE_PURCHASE'
   | 'PRICE_FLOOR'
   | 'CASH_OUT'
-  | 'WALLET_TOPUP';
+  | 'WALLET_TOPUP'
+  | 'OFFLINE_SALE_CORRECTION';
 
 export interface ApprovalGrant {
   approval_token: string;
