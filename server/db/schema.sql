@@ -1744,6 +1744,7 @@ CREATE TABLE IF NOT EXISTS production_orders (
     input_cost_details TEXT,
     reversed_at TEXT,
     reversed_by TEXT,
+    location_id TEXT,
     output_lot_id TEXT REFERENCES lots(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL

@@ -58,6 +58,7 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('production_orders', 'input_cost_details', 'TEXT');
   ensureColumn('production_orders', 'reversed_at', 'TEXT');
   ensureColumn('production_orders', 'reversed_by', 'TEXT');
+  ensureColumn('production_orders', 'location_id', 'TEXT');
   ensureColumn('tax_profile_components', 'effective_to', 'TEXT');
   ensureColumn('inventory_adjustments', 'reversal_of_id', 'TEXT REFERENCES inventory_adjustments(id)');
   ensureColumn('inventory_adjustments', 'reversed_at', 'TEXT');

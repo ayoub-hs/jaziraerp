@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { getDb } from '../db/index.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
-import { createBom, getBom, produce, resolveMaterialCost, reverseProductionOrder, ProductionV2Error } from '../services/productionV2Service.js';
+import { createBom, getBom, produce, resolveMaterialCost, resolveProductionLocation, reverseProductionOrder, ProductionV2Error } from '../services/productionV2Service.js';
 import { FiscalPeriodError } from '../services/fiscalPeriodService.js';
 
 export const productionV2Router = Router();
@@ -81,10 +81,11 @@ productionV2Router.post('/cost-preview', (req: Request, res: Response) => {
       return;
     }
     const batches = planned / Number(bom.output_qty);
+    const locationId = resolveProductionLocation(db, req.body?.location_id ? String(req.body.location_id) : null);
     let total = 0;
     const lines = bom.lines.map((line: any) => {
       const qty = Number(line.qty_base) * batches * (1 + Number(line.loss_pct || 0) / 100);
-      const resolution = resolveMaterialCost(db, line.component_sku_id, new Date().toISOString());
+      const resolution = resolveMaterialCost(db, line.component_sku_id, new Date().toISOString(), locationId);
       const unitCost = resolution.unitCost;
       const lineCost = Math.round(qty * unitCost * 1000) / 1000;
       total = Math.round((total + lineCost) * 1000) / 1000;

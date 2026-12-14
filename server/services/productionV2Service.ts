@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { round3 } from '../utils/money.js';
 import { getSku } from './catalogV2Service.js';
-import { getSkuStock, recordStockMove, DEFAULT_LOCATION_ID } from './stockLedgerService.js';
+import { getSkuStock, recordStockMove, ensureDefaultLocation, DEFAULT_LOCATION_ID } from './stockLedgerService.js';
 import { ensurePeriodOpen } from './fiscalPeriodService.js';
 import { writeAudit } from './auditLog.js';
 import { businessDateKey } from '../utils/businessDate.js';
@@ -109,10 +109,18 @@ function ageInDays(fromDay: string, toDay: string): number {
  * current pool average → last known stock-move average (≤365d) → last
  * purchase cost per base unit with conversion (≤365d) → SKU cost_reference.
  */
-export function resolveMaterialCost(db: any, skuId: string, dateIso: string): MaterialCostResolution {
+export function resolveMaterialCost(
+  db: any,
+  skuId: string,
+  dateIso: string,
+  locationId: string = DEFAULT_LOCATION_ID
+): MaterialCostResolution {
   const productionDay = String(dateIso || new Date().toISOString()).slice(0, 10);
 
-  const level: any = db.prepare('SELECT COALESCE(SUM(qty),0) AS qty, COALESCE(SUM(value),0) AS value FROM stock_levels WHERE sku_id = ?').get(skuId);
+  // T31: the pool average and last-known average are read at the production
+  // location; purchase/reference fallbacks stay global (purchases are not
+  // location-scoped).
+  const level: any = db.prepare('SELECT COALESCE(SUM(qty),0) AS qty, COALESCE(SUM(value),0) AS value FROM stock_levels WHERE sku_id = ? AND location_id = ?').get(skuId, locationId);
   const onHand = Number(level?.qty) || 0;
   if (onHand > 0) {
     const average = (Number(level?.value) || 0) / onHand;
@@ -123,9 +131,9 @@ export function resolveMaterialCost(db: any, skuId: string, dateIso: string): Ma
 
   const lastMove: any = db.prepare(`
     SELECT unit_cost, created_at FROM stock_moves
-    WHERE sku_id = ? AND unit_cost > 0 AND date(created_at) <= date(?)
+    WHERE sku_id = ? AND unit_cost > 0 AND location_id = ? AND date(created_at) <= date(?)
     ORDER BY created_at DESC, rowid DESC LIMIT 1
-  `).get(skuId, productionDay);
+  `).get(skuId, locationId, productionDay);
   if (lastMove && ageInDays(String(lastMove.created_at).slice(0, 10), productionDay) <= LAST_KNOWN_AVERAGE_MAX_AGE_DAYS) {
     return { unitCost: Number(lastMove.unit_cost), source: 'LAST_KNOWN_AVERAGE', sourceDate: String(lastMove.created_at) };
   }
@@ -290,6 +298,17 @@ function planLotConsumption(db: any, opts: {
   return takes;
 }
 
+/** T31: validate and normalize the production location (default main). */
+export function resolveProductionLocation(db: any, locationIdRaw?: string | null): string {
+  ensureDefaultLocation(db);
+  const locationId = String(locationIdRaw || DEFAULT_LOCATION_ID).trim() || DEFAULT_LOCATION_ID;
+  const row: any = db.prepare('SELECT id, active FROM stock_locations WHERE id = ?').get(locationId);
+  if (!row || Number(row.active) !== 1) {
+    throw new ProductionV2Error(400, 'Emplacement de production introuvable ou inactif.', 'LOCATION_NOT_FOUND');
+  }
+  return locationId;
+}
+
 export function produce(db: any = getDb(), input: {
   bom_id: string;
   qty_planned: number;
@@ -311,7 +330,7 @@ export function produce(db: any = getDb(), input: {
   if (allowExpiredLots && !expiredReason) {
     throw new ProductionV2Error(400, 'La consommation de lots périmés exige un motif.', 'EXPIRED_LOT_OVERRIDE_REASON_REQUIRED');
   }
-  const productionLocationId = String(input.location_id || DEFAULT_LOCATION_ID);
+  const productionLocationId = resolveProductionLocation(db, input.location_id);
   const date = input.date || new Date().toISOString();
   ensurePeriodOpen(db, date);
   const bom: any = getBom(db, String(input.bom_id || ''));
@@ -361,7 +380,7 @@ export function produce(db: any = getDb(), input: {
       // is told to use the resolved cost (useProvidedCost) whenever the
       // source is not the pool average, so the order input cost and the
       // consumed ledger value agree to the millime.
-      const resolution = resolveMaterialCost(db, line.component_sku_id, date);
+      const resolution = resolveMaterialCost(db, line.component_sku_id, date, productionLocationId);
 
       // T30: lot-tracked materials consume real lots (FEFO/manual, expiry
       // rules in planLotConsumption) in both fiscal modes; insufficient lots
@@ -470,6 +489,7 @@ export function produce(db: any = getDb(), input: {
           sourceType: 'PRODUCTION_ORDER',
           sourceId: orderId,
           idempotencyKey: `production:${orderId}:${line.component_sku_id}`,
+          locationId: productionLocationId,
           actor: input.actor || null
         });
         auditCostFallback(line, qty, ledgerAvg, resolution.source, resolution.sourceDate);
@@ -489,7 +509,7 @@ export function produce(db: any = getDb(), input: {
           SELECT COALESCE(SUM(qty),0) AS qty, COALESCE(SUM(value),0) AS value
           FROM stock_origin_levels
           WHERE sku_id = ? AND origin = ? AND location_id = ?
-        `).get(line.component_sku_id, origin, DEFAULT_LOCATION_ID);
+        `).get(line.component_sku_id, origin, productionLocationId);
         const available = Math.max(0, round3(Number(pool?.qty) || 0));
         const take = round3(Math.min(remaining, available));
         if (take <= 0) continue;
@@ -508,6 +528,7 @@ export function produce(db: any = getDb(), input: {
           sourceId: orderId,
           idempotencyKey: `production:${orderId}:${line.component_sku_id}:${origin}`,
           stockOrigin: origin,
+          locationId: productionLocationId,
           actor: input.actor || null
         });
         lineOrigins.push({ origin, qty_base: take, unit_cost: unitCost, source });
@@ -532,6 +553,7 @@ export function produce(db: any = getDb(), input: {
           sourceId: orderId,
           idempotencyKey: `production:${orderId}:${line.component_sku_id}:NO_INVOICE_SHORTFALL`,
           stockOrigin: 'NO_INVOICE',
+          locationId: productionLocationId,
           actor: input.actor || null
         });
         lineOrigins.push({ origin: 'NO_INVOICE', qty_base: shortfallQty, unit_cost: unitCost, source: resolution.source, shortfall: true });
@@ -642,9 +664,9 @@ export function produce(db: any = getDb(), input: {
     }
     db.prepare(`
       INSERT INTO production_orders (
-        id, bom_id, output_sku_id, qty_planned, qty_produced, status, input_cost, input_cost_source, input_cost_details, output_lot_id, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, 'DONE', ?, ?, ?, ?, ?, ?)
-    `).run(orderId, bom.id, output.id, planned, planned, totalInputCost, distinctSources.length === 0 ? 'NONE' : inputCostSource, JSON.stringify(costDetails), outputLotId, now, now);
+        id, bom_id, output_sku_id, qty_planned, qty_produced, status, input_cost, input_cost_source, input_cost_details, output_lot_id, location_id, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, 'DONE', ?, ?, ?, ?, ?, ?, ?)
+    `).run(orderId, bom.id, output.id, planned, planned, totalInputCost, distinctSources.length === 0 ? 'NONE' : inputCostSource, JSON.stringify(costDetails), outputLotId, productionLocationId, now, now);
   });
   tx();
   return {
@@ -656,6 +678,7 @@ export function produce(db: any = getDb(), input: {
     input_cost: totalInputCost,
     input_cost_source: costDetails.length === 0 ? 'NONE' : ([...new Set(costDetails.map(detail => String(detail.source)))].length === 1 ? String(costDetails[0].source) : 'MIXED'),
     input_cost_details: costDetails,
+    location_id: productionLocationId,
     output_lot_id: outputLotId,
     output_stock: getSkuStock(db, output.id, productionLocationId)
   };
