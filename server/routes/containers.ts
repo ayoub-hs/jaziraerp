@@ -199,20 +199,27 @@ containersRouter.post('/transactions', (req: Request, res: Response) => {
   const requestId = idem.kind === 'CLAIMED' ? idem.requestId : null;
 
   try {
-    const result = recordContainerTransaction(db, { ...req.body, date });
-    writeAudit(db, actorFromContext(req.auth), {
-      action: 'CONTAINER_TRANSACTION_CREATED',
-      entity_type: 'CONTAINER_TRANSACTION',
-      entity_id: result.transaction_id,
-      after: result
-    });
-    if (requestId) {
-      completeRequest(db, requestId, {
-        statusCode: 201,
-        resourceId: result.transaction_id,
-        body: result
+    // T32: movement + shop stock + customer balance + audit + idempotency
+    // completion commit or roll back together on this one connection.
+    // (The idempotency claim itself stays outside by design; a crash before
+    // commit leaves a PROCESSING row that boot cleanup clears after 10 min.)
+    const result = db.transaction(() => {
+      const recorded = recordContainerTransaction(db, { ...req.body, date });
+      writeAudit(db, actorFromContext(req.auth), {
+        action: 'CONTAINER_TRANSACTION_CREATED',
+        entity_type: 'CONTAINER_TRANSACTION',
+        entity_id: recorded.transaction_id,
+        after: recorded
       });
-    }
+      if (requestId) {
+        completeRequest(db, requestId, {
+          statusCode: 201,
+          resourceId: recorded.transaction_id,
+          body: recorded
+        });
+      }
+      return recorded;
+    })();
     res.status(201).json(result);
   } catch (err: any) {
     const status = err.status || (err.message?.includes('not found') ? 404 : 400);
