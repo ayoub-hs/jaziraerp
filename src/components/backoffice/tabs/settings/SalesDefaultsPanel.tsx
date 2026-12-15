@@ -11,6 +11,9 @@ const selectShop = (info: ShopInfo) => ({
   default_wholesale_markup_percent: info.default_wholesale_markup_percent || '',
   pos_delivery_enabled: '',
   pos_price_approval_enabled: '',
+  offline_late_flag_hours: '',
+  cash_out_approval_threshold: '',
+  wallet_topup_card_enabled: '',
   stock_reservation_policy: '',
   loyalty_enabled: '',
   loyalty_earn_rate: '',
@@ -31,6 +34,9 @@ const selectShop = (info: ShopInfo) => ({
 const selectGeneral = (general: Record<string, string>) => ({
   pos_delivery_enabled: general.pos_delivery_enabled || '0',
   pos_price_approval_enabled: general.pos_price_approval_enabled || '0',
+  offline_late_flag_hours: general.offline_late_flag_hours || '48',
+  cash_out_approval_threshold: general.cash_out_approval_threshold || '100.000',
+  wallet_topup_card_enabled: general.wallet_topup_card_enabled || '0',
   stock_reservation_policy: general.stock_reservation_policy || 'BLOCK_ONLY',
   loyalty_enabled: general.loyalty_enabled || '0',
   loyalty_earn_rate: general.loyalty_earn_rate || '1',
@@ -77,6 +83,9 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
       {
         pos_delivery_enabled: form.pos_delivery_enabled === '1' ? '1' : '0',
         pos_price_approval_enabled: form.pos_price_approval_enabled === '1' ? '1' : '0',
+        offline_late_flag_hours: form.offline_late_flag_hours || '48',
+        cash_out_approval_threshold: form.cash_out_approval_threshold || '100.000',
+        wallet_topup_card_enabled: form.wallet_topup_card_enabled === '1' ? '1' : '0',
         stock_reservation_policy: form.stock_reservation_policy === 'ALL' ? 'ALL' : 'BLOCK_ONLY',
         loyalty_enabled: form.loyalty_enabled === '1' ? '1' : '0',
         loyalty_earn_rate: form.loyalty_earn_rate,
@@ -295,6 +304,66 @@ export const SalesDefaultsPanel: React.FC<SalesDefaultsPanelProps> = ({ onDirtyC
             </div>
           )}
         </div>
+
+        <div className="rounded-xl border border-surface-container-highest/60 bg-surface-container-high/50 p-3 space-y-2">
+          <label className="block text-xs font-bold text-on-surface" htmlFor="offline-late-flag-hours">
+            Délai de signalement hors-ligne (heures)
+          </label>
+          <input
+            id="offline-late-flag-hours"
+            aria-label="Délai de signalement hors-ligne (heures)"
+            type="number"
+            min="1"
+            max="8760"
+            step="1"
+            value={form.offline_late_flag_hours}
+            onChange={e => update('offline_late_flag_hours', e.target.value)}
+            disabled={isLoading || isSaving}
+            className="w-full min-h-[44px] px-3 rounded-xl border border-surface-container-highest/60 bg-surface-container-lowest font-mono text-sm font-semibold text-on-surface disabled:opacity-50"
+          />
+          <p className="text-pos-badge text-on-surface-variant/70">
+            Une vente hors-ligne synchronisée plus de ce délai après sa date est conservée
+            et signalée dans le journal des exceptions (« à vérifier »). Défaut : 48 heures.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-surface-container-highest/60 bg-surface-container-high/50 p-3 space-y-2">
+          <label className="block text-xs font-bold text-on-surface" htmlFor="cash-out-approval-threshold">
+            Seuil d’approbation des sorties de caisse (DT)
+          </label>
+          <input
+            id="cash-out-approval-threshold"
+            aria-label="Seuil d’approbation des sorties de caisse (DT)"
+            type="number"
+            min="0"
+            step="0.001"
+            value={form.cash_out_approval_threshold}
+            onChange={e => update('cash_out_approval_threshold', e.target.value)}
+            disabled={isLoading || isSaving}
+            className="w-full min-h-[44px] px-3 rounded-xl border border-surface-container-highest/60 bg-surface-container-lowest font-mono text-sm font-semibold text-on-surface disabled:opacity-50"
+          />
+          <p className="text-pos-badge text-on-surface-variant/70">
+            Au-delà de ce cumul de sorties non approuvées par session, un caissier a besoin
+            du PIN d’un responsable. Défaut : 100.000 DT.
+          </p>
+        </div>
+
+        <label className="flex items-start gap-2.5 rounded-xl border border-surface-container-highest/60 bg-surface-container-high/50 p-3 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={form.wallet_topup_card_enabled === '1'}
+            onChange={e => update('wallet_topup_card_enabled', e.target.checked ? '1' : '0')}
+            disabled={isLoading || isSaving}
+            className="mt-0.5 w-4 h-4 rounded border-surface-container-highest/60 bg-surface-container text-primary focus:ring-primary accent-primary cursor-pointer"
+          />
+          <span>
+            <span className="block text-xs font-bold text-on-surface">Recharges portefeuille par carte ou virement à la caisse</span>
+            <span className="block text-pos-badge text-on-surface-variant/70 mt-0.5">
+              Désactivé par défaut. Si activé, un caissier a besoin d’une référence et du PIN d’un
+              responsable pour créditer le portefeuille sans espèces.
+            </span>
+          </span>
+        </label>
 
         <div className="rounded-xl border border-surface-container-highest/60 bg-surface-container-high/50 p-3 space-y-2">
           <label className="block text-xs font-bold text-on-surface" htmlFor="cash-rounding-mode">

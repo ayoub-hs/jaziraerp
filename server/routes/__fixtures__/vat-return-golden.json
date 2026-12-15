@@ -39,6 +39,14 @@
       "non_recoverable_tax": 0
     }
   },
+  "all_sales": {
+    "label": "Ventes taxables totales (toutes origines)",
+    "note": "à valider par le comptable",
+    "ht": 8.403,
+    "fodec": 0,
+    "vat": 1.597,
+    "ttc": 10
+  },
   "vat_due": -83.903,
   "rates": [
     {

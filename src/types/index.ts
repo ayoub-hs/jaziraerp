@@ -517,6 +517,7 @@ export interface CommercialPaper {
   customer_id?: string | null;
   supplier_id?: string | null;
   notes?: string | null;
+  verification_reference?: string | null;
   created_at: string;
   updated_at: string;
 }

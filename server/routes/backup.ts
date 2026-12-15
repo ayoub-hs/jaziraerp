@@ -7,6 +7,11 @@ import { requireAdmin } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { revokeAllSessions, revokeAllDeviceTokens } from '../services/sessionService.js';
 import { checkAuthLockout, clearAuthFailure, isValidPinHash, recordAuthFailure, verifySecret } from './auth.js';
+import {
+  validateRecoveryCode,
+  consumeRecoveryCode,
+  provisionFreshRecoveryCode
+} from '../services/restoreRecoveryCode.js';
 
 export const backupRouter = Router();
 
@@ -29,12 +34,15 @@ function auditBackup(
   }
 }
 
-type CredentialResult = { ok: true } | { ok: false; status: number; error: string };
+type CredentialResult = { ok: true; recoveryCode?: string } | { ok: false; status: number; error: string; code?: string };
 
 /**
  * Restoring replaces every row in the live database, so it requires the master
  * password even though the endpoint sits on the unauthenticated API surface.
- * A fresh install (auth never configured) has no credential to check.
+ * A fresh install (auth never configured) has no master password yet: it
+ * requires the single-use recovery code provisioned in a 0600 file beside
+ * the database (T34) — peek-validated here, atomically consumed by the
+ * handler only once the restore is actually proceeding.
  */
 function verifyRestoreCredential(req: Request): CredentialResult {
   const db = getDb();
@@ -46,7 +54,34 @@ function verifyRestoreCredential(req: Request): CredentialResult {
     | undefined;
   const configured = configuredRow?.value === 'true' || isValidPinHash(pinHashRow?.value);
   if (!configured) {
-    return { ok: true };
+    // validateRecoveryCode provisions when missing and rotates when expired,
+    // so expiry stays distinguishable from a plain mismatch here.
+    const presented = String(req.body?.recovery_code || '').trim();
+    if (!presented) {
+      return {
+        ok: false,
+        status: 401,
+        code: 'RECOVERY_CODE_REQUIRED',
+        error: 'Code de récupération requis. Lisez le fichier de code sur le serveur (installations fraîches), puis réessayez.'
+      };
+    }
+    const verdict = validateRecoveryCode(presented);
+    if (!verdict.ok) {
+      return verdict.reason === 'EXPIRED'
+        ? {
+            ok: false,
+            status: 401,
+            code: 'RECOVERY_CODE_EXPIRED',
+            error: 'Code de récupération expiré. Un nouveau code a été généré dans le fichier sur le serveur.'
+          }
+        : {
+            ok: false,
+            status: 401,
+            code: 'RECOVERY_CODE_INVALID',
+            error: 'Code de récupération invalide.'
+          };
+    }
+    return { ok: true, recoveryCode: presented };
   }
 
   const lock = checkAuthLockout(db);
@@ -89,16 +124,20 @@ function verifyRestoreCredential(req: Request): CredentialResult {
  * is locked or the current database is unreadable.
  */
 backupRouter.post('/restore', async (req: Request, res: Response) => {
+  let recoveryConsumed = false;
   try {
     const { filename, file_data } = req.body;
     if (!filename && !file_data) {
-      res.status(400).json({ error: 'Either filename or file_data (base64) is required.' });
+      res.status(400).json({ error: 'Le nom de fichier ou les données du fichier (base64) sont requis.' });
       return;
     }
 
     const credential = verifyRestoreCredential(req);
     if (!credential.ok) {
-      res.status(credential.status).json({ error: credential.error });
+      res.status(credential.status).json({
+        error: credential.error,
+        ...(credential.code ? { code: credential.code } : {})
+      });
       return;
     }
 
@@ -120,6 +159,20 @@ backupRouter.post('/restore', async (req: Request, res: Response) => {
     } catch {
       // The register_sessions table may be unreadable on a damaged database;
       // recovery must still be possible.
+    }
+
+    if (credential.recoveryCode) {
+      const consumed = consumeRecoveryCode(credential.recoveryCode);
+      if (!consumed.ok) {
+        res.status(401).json({
+          error: consumed.reason === 'EXPIRED'
+            ? 'Code de récupération expiré. Un nouveau code a été généré dans le fichier sur le serveur.'
+            : 'Code de récupération invalide.',
+          code: consumed.reason === 'EXPIRED' ? 'RECOVERY_CODE_EXPIRED' : 'RECOVERY_CODE_INVALID'
+        });
+        return;
+      }
+      recoveryConsumed = true;
     }
 
     const result = await backupService.restoreBackup({ filename, fileData: file_data });
@@ -144,8 +197,13 @@ backupRouter.post('/restore', async (req: Request, res: Response) => {
 
     res.json(result);
   } catch (err: any) {
+    // A failed restore after consumption must not strand the operator: the
+    // used code stays dead and a fresh one is provisioned for the retry.
+    if (recoveryConsumed) {
+      try { provisionFreshRecoveryCode(); } catch { /* surfaced by the error below */ }
+    }
     console.error('[BackupRoute] Restore error:', err);
-    const msg = err.message || 'Failed to restore backup';
+    const msg = err.message || 'Échec de la restauration de la sauvegarde';
     // Rejected files (bad SQLite, integrity/FK failure, missing core tables)
     // are client errors; only snapshot/swap failures are server errors.
     const status = /^(Restore rejected|Either filename)/.test(msg) ? 400 : 500;
@@ -166,7 +224,7 @@ backupRouter.get('/', (req: Request, res: Response) => {
     const backups = backupService.listBackups();
     res.json(backups);
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to list backups' });
+    res.status(500).json({ error: err.message || 'Échec de la liste des sauvegardes' });
   }
 });
 
@@ -181,7 +239,7 @@ backupRouter.post('/', async (req: Request, res: Response) => {
     res.status(201).json(backup);
   } catch (err: any) {
     console.error('[BackupRoute] Error creating backup:', err);
-    res.status(500).json({ error: err.message || 'Failed to create backup' });
+    res.status(500).json({ error: err.message || 'Échec de la création de la sauvegarde' });
   }
 });
 
@@ -194,7 +252,7 @@ backupRouter.get('/download/:filename', (req: Request, res: Response) => {
   const filePath = backupService.getBackupFilePath(filename);
 
   if (!filePath) {
-    res.status(404).json({ error: 'Backup file not found' });
+    res.status(404).json({ error: 'Fichier de sauvegarde introuvable' });
     return;
   }
 
@@ -214,6 +272,17 @@ backupRouter.post('/test-path', (req: Request, res: Response) => {
   }
 
   const result = backupService.testDirectoryAccess(String(targetPath).trim());
+  if ((result as any)?.accessible) {
+    // T25: remember the validated path so the first-run gate can tell a
+    // tested path from a merely typed one.
+    const db = getDb();
+    const stmt = db.prepare(`
+      INSERT INTO settings (key, value) VALUES (?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value
+    `);
+    stmt.run('external_backup_tested_path', String(targetPath).trim());
+    stmt.run('external_backup_tested_at', new Date().toISOString());
+  }
   auditBackup(req, 'BACKUP_PATH_TESTED', null, {
     path: String(targetPath).trim(),
     accessible: Boolean((result as any)?.accessible)
@@ -227,7 +296,7 @@ backupRouter.post('/test-path', (req: Request, res: Response) => {
  */
 backupRouter.post('/external', async (req: Request, res: Response) => {
   try {
-    let targetPath = req.body.path;
+    let targetPath = req.body.path || req.body.destination_dir;
     if (!targetPath || String(targetPath).trim().length === 0) {
       // Fallback to configured setting
       const db = getDb();

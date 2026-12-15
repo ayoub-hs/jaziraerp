@@ -44,6 +44,9 @@ export interface ShopInfo {
   enabled_modules?: string;
   enabled_payment_methods?: string;
   pos_price_approval_enabled?: string;
+  offline_late_flag_hours?: string;
+  cash_out_approval_threshold?: string;
+  wallet_topup_card_enabled?: string;
   printer_width?: string;
 }
 
@@ -78,7 +81,7 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   delivery_note_legal_mentions: '',
   gift_receipt_terms: '',
   gift_receipt_validity_days: '30',
-  sale_timbre_mode: 'NONE',
+  sale_timbre_mode: 'STANDARD',
   large_surface_ticket_timbre: '0',
   vat_retention_rate: '25',
   comptoir_stock_priority: 'LIBRE',
@@ -89,6 +92,9 @@ const EMPTY_SHOP_INFO: ShopInfo = {
   enabled_modules: '',
   enabled_payment_methods: JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS),
   pos_price_approval_enabled: '0',
+  offline_late_flag_hours: '48',
+  cash_out_approval_threshold: '100.000',
+  wallet_topup_card_enabled: '0',
   printer_width: '58'
 };
 
@@ -140,7 +146,7 @@ export function getShopInfo(): ShopInfo {
           delivery_note_legal_mentions: parsed.delivery_note_legal_mentions ?? '',
           gift_receipt_terms: parsed.gift_receipt_terms ?? '',
           gift_receipt_validity_days: parsed.gift_receipt_validity_days ?? '30',
-          sale_timbre_mode: parsed.sale_timbre_mode ?? 'NONE',
+          sale_timbre_mode: parsed.sale_timbre_mode ?? 'STANDARD',
           vat_retention_rate: parsed.vat_retention_rate ?? '25',
           comptoir_stock_priority: parsed.comptoir_stock_priority ?? 'LIBRE',
           deferred_invoice_timbre: parsed.deferred_invoice_timbre ?? '1',
@@ -150,6 +156,9 @@ export function getShopInfo(): ShopInfo {
           enabled_modules: parsed.enabled_modules ?? '',
           enabled_payment_methods: parsed.enabled_payment_methods ?? JSON.stringify(DEFAULT_ENABLED_PAYMENT_METHODS),
           pos_price_approval_enabled: parsed.pos_price_approval_enabled ?? '0',
+          offline_late_flag_hours: parsed.offline_late_flag_hours ?? '48',
+          cash_out_approval_threshold: parsed.cash_out_approval_threshold ?? '100.000',
+          wallet_topup_card_enabled: parsed.wallet_topup_card_enabled ?? '0',
           printer_width: parsed.printer_width ?? '58'
         };
       }
@@ -202,6 +211,9 @@ export function setCachedShopInfo(info: Partial<ShopInfo>): void {
     enabled_modules: info.enabled_modules !== undefined ? info.enabled_modules : current.enabled_modules,
     enabled_payment_methods: info.enabled_payment_methods !== undefined ? info.enabled_payment_methods : current.enabled_payment_methods,
     pos_price_approval_enabled: info.pos_price_approval_enabled !== undefined ? info.pos_price_approval_enabled : current.pos_price_approval_enabled,
+    offline_late_flag_hours: info.offline_late_flag_hours !== undefined ? info.offline_late_flag_hours : current.offline_late_flag_hours,
+    cash_out_approval_threshold: info.cash_out_approval_threshold !== undefined ? info.cash_out_approval_threshold : current.cash_out_approval_threshold,
+    wallet_topup_card_enabled: info.wallet_topup_card_enabled !== undefined ? info.wallet_topup_card_enabled : current.wallet_topup_card_enabled,
     printer_width: info.printer_width !== undefined ? info.printer_width : current.printer_width
   };
 
@@ -260,6 +272,9 @@ export async function fetchShopInfo(): Promise<ShopInfo> {
           const general = await generalRes.json();
           setCachedShopInfo({
             pos_price_approval_enabled: general.pos_price_approval_enabled === '1' ? '1' : '0',
+            offline_late_flag_hours: general.offline_late_flag_hours || '48',
+            cash_out_approval_threshold: general.cash_out_approval_threshold || '100.000',
+            wallet_topup_card_enabled: general.wallet_topup_card_enabled === '1' ? '1' : '0',
             printer_width: general.printer_width === '80' ? '80' : '58'
           });
         }

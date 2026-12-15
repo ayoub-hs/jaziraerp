@@ -81,8 +81,9 @@ async function createSale(): Promise<any> {
     date: DAY,
     document_type: 'FACTURE',
     items: [{ sku_id: 'prod-golden', quantity: 1, unit_price: 10 }],
-    cash_paid: 10,
-    cash_tendered: 10
+    // T10: +1.000 timbre on the facture.
+    cash_paid: 11,
+    cash_tendered: 11
   });
   expect(res.status).toBe(201);
   const detail = await request(app).get(`/api/sales/${res.body.id}`);

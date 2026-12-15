@@ -145,30 +145,62 @@ export class BackupService {
     accessible: boolean;
     newest_age_hours: number | null;
     count: number;
+    /** PRAGMA integrity_check result for the newest file (null when none). */
+    integrity_ok: boolean | null;
+    /** True when the target lives on the same device/filesystem as the live DB. */
+    same_filesystem: boolean;
   } {
     const cleanPath = path.resolve(String(targetDir).trim());
+    let sameFilesystem = false;
+    try {
+      const dbDir = path.dirname(process.env.DATABASE_PATH || path.join(process.cwd(), 'data/erp.sqlite'));
+      sameFilesystem = fs.statSync(cleanPath).dev === fs.statSync(dbDir).dev;
+    } catch {
+      sameFilesystem = false;
+    }
     try {
       const stat = fs.statSync(cleanPath);
       if (!stat.isDirectory()) {
-        return { accessible: false, newest_age_hours: null, count: 0 };
+        return { accessible: false, newest_age_hours: null, count: 0, integrity_ok: null, same_filesystem: sameFilesystem };
       }
       const files = fs.readdirSync(cleanPath)
         .filter(file => file.startsWith('backup-external-') && file.endsWith('.sqlite'));
       if (files.length === 0) {
-        return { accessible: true, newest_age_hours: null, count: 0 };
+        return { accessible: true, newest_age_hours: null, count: 0, integrity_ok: null, same_filesystem: sameFilesystem };
       }
       let newestMs = 0;
+      let newestFile = '';
       for (const file of files) {
         const fileStat = fs.statSync(path.join(cleanPath, file));
-        if (fileStat.mtimeMs > newestMs) newestMs = fileStat.mtimeMs;
+        if (fileStat.mtimeMs > newestMs) {
+          newestMs = fileStat.mtimeMs;
+          newestFile = file;
+        }
+      }
+      // T25: existence + mtime are not proof of a usable copy — verify the
+      // newest snapshot actually opens and passes SQLite integrity checks.
+      let integrityOk: boolean | null = null;
+      if (newestFile) {
+        let checkDb: DatabaseType | null = null;
+        try {
+          checkDb = new Database(path.join(cleanPath, newestFile), { readonly: true });
+          const rows = checkDb.prepare('PRAGMA integrity_check').all() as any[];
+          integrityOk = rows.length === 1 && String(rows[0]?.integrity_check ?? rows[0]).toLowerCase() === 'ok';
+        } catch {
+          integrityOk = false;
+        } finally {
+          try { checkDb?.close(); } catch { /* already closed */ }
+        }
       }
       return {
         accessible: true,
         newest_age_hours: newestMs > 0 ? (Date.now() - newestMs) / 3_600_000 : null,
-        count: files.length
+        count: files.length,
+        integrity_ok: integrityOk,
+        same_filesystem: sameFilesystem
       };
     } catch {
-      return { accessible: false, newest_age_hours: null, count: 0 };
+      return { accessible: false, newest_age_hours: null, count: 0, integrity_ok: null, same_filesystem: sameFilesystem };
     }
   }
 
@@ -306,7 +338,7 @@ export class BackupService {
       );
       const missing = BackupService.CORE_RESTORE_TABLES.filter(t => !existing.has(t));
       if (missing.length > 0) {
-        throw new Error(`Restore rejected: missing required table(s): ${missing.join(', ')}`);
+        throw new Error(`Restauration refusée : table(s) requise(s) manquante(s) : ${missing.join(', ')}`);
       }
 
       // Table names are not enough: a file with 7 stub tables would swap
@@ -318,7 +350,7 @@ export class BackupService {
         const missingCols = required.filter(c => !cols.has(c));
         if (missingCols.length > 0) {
           throw new Error(
-            `Restore rejected: table ${table} is missing required column(s): ${missingCols.join(', ')}`
+            `Restauration refusée : la table ${table} ne contient pas les colonnes requises : ${missingCols.join(', ')}`
           );
         }
       }
@@ -340,7 +372,7 @@ export class BackupService {
     if (source.filename) {
       const found = this.getBackupFilePath(source.filename);
       if (!found) {
-        throw new Error(`Backup file "${source.filename}" not found in backups directory.`);
+        throw new Error(`Fichier de sauvegarde « ${source.filename} » introuvable dans le dossier des sauvegardes.`);
       }
       sourcePath = found;
     } else if (source.fileData) {
@@ -351,7 +383,7 @@ export class BackupService {
       sourcePath = tempPath;
       tempCreated = true;
     } else {
-      throw new Error('Either filename or fileData (base64) must be provided');
+      throw new Error('Le nom de fichier ou les données du fichier (base64) doivent être fournis');
     }
 
     try {
@@ -428,7 +460,7 @@ export class BackupService {
         );
       }
 
-      return { success: true, message: 'Database restored successfully' };
+      return { success: true, message: 'Base de données restaurée' };
     } finally {
       if (tempCreated && fs.existsSync(sourcePath)) {
         try { fs.unlinkSync(sourcePath); } catch {}

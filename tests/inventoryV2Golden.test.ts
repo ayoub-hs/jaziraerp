@@ -27,9 +27,12 @@ async function createProduct(name: string, code: string, taxProfileId: string, p
 }
 
 async function sell(items: any[], extra: any = {}) {
-  return request(app).post('/api/catalog-v2/sales').send({
+  // createSale is the only sale engine since T1; it prices every line from an
+  // explicit unit_price (the golden products are all 10.000 DT).
+  return request(app).post('/api/sales').send({
     date: DAY,
-    items,
+    session_id: 'golden-session',
+    items: items.map(item => ({ unit_price: 10, ...item })),
     cash_paid: items.reduce((sum, item) => sum + 10 * item.quantity - (item.discount_amount || 0), 0),
     ...extra
   });
@@ -58,6 +61,10 @@ describe('inventory v2 golden scenarios', () => {
       VALUES ('golden-profile-13', 'GOLDEN_SALE_13', 'Ventes 13% golden', 'SALE', 1, NULL, ?, ?)
     `).run(now, now);
     db.prepare(`INSERT INTO tax_profile_components (profile_id, component_id, sort_order) VALUES ('golden-profile-13', 'golden-vat-13', 10)`).run();
+    db.prepare(`
+      INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, expected_cash, status)
+      VALUES ('golden-session', 'GOLDEN-SES', 'Golden', '2026-03-01T00:00:00.000Z', 0, 0, 'OPEN')
+    `).run();
     p19 = await createProduct('Golden 19%', 'GOLDEN-V2-19', 'tax-profile-sale-standard');
     p13 = await createProduct('Golden 13%', 'GOLDEN-V2-13', 'golden-profile-13');
     service = await createProduct('Golden service', 'GOLDEN-V2-SERVICE', 'tax-profile-sale-standard', 10, 'SERVICE');
@@ -119,12 +126,13 @@ describe('inventory v2 reports and fiscal controls', () => {
   });
 
   it('appears in VAT, sales-by-customer, sales-by-register and Z with audit', async () => {
-    const sale = await request(app).post('/api/catalog-v2/sales').send({
+    const sale = await request(app).post('/api/sales').send({
       date: DAY,
       session_id: 'golden-v2-session',
       document_type: 'FACTURE',
-      items: [{ sku_id: sku.id, quantity: 2 }],
-      cash_paid: 20
+      items: [{ sku_id: sku.id, quantity: 2, unit_price: 10 }],
+      // T10: +1.000 timbre on the facture.
+      cash_paid: 21
     });
     expect(sale.status).toBe(201);
     expect(sale.body.receipt_number).toMatch(/^REC-\d{8}-\d{4}$/);
@@ -147,10 +155,10 @@ describe('inventory v2 reports and fiscal controls', () => {
 
     const z = await request(app).post('/api/register/close').send({
       session_id: 'golden-v2-session',
-      counted_cash: 20
+      counted_cash: 21
     });
     expect(z.status).toBe(200);
-    expect(z.body.expected_cash).toBe(20);
+    expect(z.body.expected_cash).toBe(21);
     expect(z.body.tax_summary.tva_amount).toBe(3.193);
   });
 
@@ -159,10 +167,10 @@ describe('inventory v2 reports and fiscal controls', () => {
       INSERT INTO fiscal_periods (period_key, status, locked_at, locked_by, updated_at)
       VALUES ('2026-03', 'LOCKED', ?, 'test', ?)
     `).run(now, now);
-    const sale = await request(app).post('/api/catalog-v2/sales').send({
+    const sale = await request(app).post('/api/sales').send({
       date: DAY,
       session_id: 'golden-v2-session',
-      items: [{ sku_id: sku.id, quantity: 1 }],
+      items: [{ sku_id: sku.id, quantity: 1, unit_price: 10 }],
       cash_paid: 10
     });
     expect(sale.status).toBe(409);
@@ -184,10 +192,10 @@ describe('inventory v2 refunds and avoirs', () => {
   });
 
   it('partially refunds a v2 sale and restores SKU stock with an avoir', async () => {
-    const sale = await request(app).post('/api/catalog-v2/sales').send({
+    const sale = await request(app).post('/api/sales').send({
       date: DAY,
       session_id: 'golden-refund-session',
-      items: [{ sku_id: sku.id, quantity: 2 }],
+      items: [{ sku_id: sku.id, quantity: 2, unit_price: 10 }],
       cash_paid: 20
     });
     expect(sale.status).toBe(201);
@@ -210,10 +218,10 @@ describe('inventory v2 refunds and avoirs', () => {
   });
 
   it('fully refunds a v2 sale and marks it FULLY_REFUNDED', async () => {
-    const sale = await request(app).post('/api/catalog-v2/sales').send({
+    const sale = await request(app).post('/api/sales').send({
       date: DAY,
       session_id: 'golden-refund-session',
-      items: [{ sku_id: sku.id, quantity: 1 }],
+      items: [{ sku_id: sku.id, quantity: 1, unit_price: 10 }],
       cash_paid: 10
     });
     const detail = await request(app).get(`/api/sales/${sale.body.id}`);

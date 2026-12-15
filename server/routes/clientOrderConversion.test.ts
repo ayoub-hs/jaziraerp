@@ -630,7 +630,7 @@ describe('Order Conversion API — POST /api/orders/:id/convert (Phase 1a Step 4
 
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/Le total des paiements.*ne correspond pas au total de la vente/i);
-    expect(res.body.error).not.toMatch(/Payment total .* does not equal/);
+    expect(res.body.error).not.toMatch(/Payment total .* does not equal/i);
   });
 
 });

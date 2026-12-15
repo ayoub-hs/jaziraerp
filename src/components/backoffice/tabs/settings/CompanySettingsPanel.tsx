@@ -15,7 +15,7 @@ const selectCompany = (info: ShopInfo) => ({
   shop_rib: info.shop_rib || '',
   shop_phone: info.shop_phone || '',
   tax_id: info.tax_id || '',
-  sale_timbre_mode: info.sale_timbre_mode || 'NONE',
+  sale_timbre_mode: info.sale_timbre_mode === 'LARGE_SURFACE' ? 'LARGE_SURFACE' : 'STANDARD',
   large_surface_ticket_timbre: info.large_surface_ticket_timbre || '0',
   vat_retention_rate: info.vat_retention_rate || '25',
   fiscal_origin_mode: info.fiscal_origin_mode || 'LEGACY',
@@ -163,11 +163,10 @@ export const CompanySettingsPanel: React.FC<CompanySettingsPanelProps> = ({ onDi
       <div>
         <label className="block text-xs font-bold text-on-surface-variant uppercase tracking-wider mb-1.5">Timbre fiscal sur facture de vente</label>
         <select aria-label="Timbre fiscal sur facture de vente" value={form.sale_timbre_mode} onChange={e => update('sale_timbre_mode', e.target.value)} disabled={isLoading || isSaving} className="w-full px-3.5 py-2.5 rounded-xl border border-surface-container-highest/60 focus:outline-none focus:border-primary text-sm font-semibold text-on-surface bg-surface-container-high disabled:opacity-50">
-          <option value="NONE">Aucun (désactivé)</option>
-          <option value="STANDARD">Standard — 1,000 DT par facture</option>
+          <option value="STANDARD">Standard — 1,000 DT sur chaque facture, sans seuil</option>
           <option value="LARGE_SURFACE">Grande surface — 1,000 / 1,500 / 2,000 DT selon le montant</option>
         </select>
-        <p className="text-pos-badge text-on-surface-variant/70 mt-1">Ajouté après le TTC, hors base TVA et retenue. Laissez désactivé jusqu’à validation comptable.</p>
+        <p className="text-pos-badge text-on-surface-variant/70 mt-1">Ajouté après le TTC, hors base TVA et retenue. 1,000 DT sur chaque facture, quel que soit le montant ou le client.</p>
       </div>
 
       <div>

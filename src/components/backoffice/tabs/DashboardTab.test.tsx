@@ -9,15 +9,16 @@ describe('DashboardTab', () => {
     cleanup();
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
-      if (url.includes('/api/sales?')) {
+      if (url.includes('/api/reports/dashboard-summary')) {
         return {
           ok: true,
-          json: async () => [{
+          json: async () => ({
+            sales_count: 1,
             total_ttc: 100,
             cash_paid: 60,
             card_paid: 30,
             credit_amount: 10
-          }]
+          })
         };
       }
       if (url.includes('/api/accounting/stock-valuation')) {
@@ -28,6 +29,10 @@ describe('DashboardTab', () => {
       }
       if (url.includes('/api/health/ready')) {
         return { ok: true, json: async () => ({ status: 'ok', checks: { backup: '2h' } }) };
+      }
+      if (url.includes('/api/security/exceptions')) {
+        const total = url.includes('severity=CRITICAL') ? 1 : 2;
+        return { ok: true, json: async () => ({ rows: [], total, limit: 1, offset: 0 }) };
       }
       if (url.includes('/api/capabilities/health')) {
         return {
@@ -51,9 +56,12 @@ describe('DashboardTab', () => {
     expect(screen.getByText('60.000 DT')).toBeTruthy();
     expect(screen.getByText('30.000 DT')).toBeTruthy();
     expect(screen.getByText('10.000 DT')).toBeTruthy();
-    expect(screen.getByText('5000.000 DT')).toBeTruthy();
+    expect(screen.getByText('5 000.000 DT')).toBeTruthy();
     expect(screen.getByText('1 · 40.000 DT')).toBeTruthy();
     expect(screen.getByText('Prête')).toBeTruthy();
     expect(screen.getByText('2h')).toBeTruthy();
+    // T2: WARNING (2) + CRITICAL (1) exceptions awaiting review.
+    expect(screen.getByText('Exceptions à vérifier')).toBeTruthy();
+    expect(screen.getByText('3')).toBeTruthy();
   });
 });

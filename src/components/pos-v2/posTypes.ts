@@ -9,6 +9,7 @@ export interface PosUom {
   use_for_sale: number;
   retail_price_override: number | null;
   wholesale_price_override: number | null;
+  allow_decimal_qty?: number | null;
   barcodes: string[];
 }
 
@@ -53,6 +54,7 @@ export interface PosSku {
   track_serials?: number;
   image_url?: string | null;
   tax_profile_id?: string | null;
+  allow_decimal_qty?: number | null;
   container_type_id?: string | null;
   item_type: string;
   active: number;
@@ -203,6 +205,7 @@ export interface PosTenderInput {
   credit: number;
   checkNumber?: string;
   checkBank?: string;
+  chequeReference?: string;
   traiteNumber?: string;
   traiteBank?: string;
   traiteDueDate?: string;
@@ -317,6 +320,7 @@ export function cachedSkuToPos(sku: LocalSku): PosSku {
     use_for_sale: uom.use_for_sale === undefined ? 1 : Number(uom.use_for_sale),
     retail_price_override: uom.retail_price_override ?? null,
     wholesale_price_override: uom.wholesale_price_override ?? null,
+    allow_decimal_qty: uom.allow_decimal_qty ?? null,
     barcodes: barcodes.filter(row => row.sku_uom_id === uom.id).map(row => row.barcode)
   }));
   if (uoms.length === 0) {
@@ -327,6 +331,7 @@ export function cachedSkuToPos(sku: LocalSku): PosSku {
       use_for_sale: 1,
       retail_price_override: null,
       wholesale_price_override: null,
+      allow_decimal_qty: null,
       barcodes: barcodes.map(row => row.barcode)
     });
   }
@@ -360,6 +365,7 @@ export function cachedSkuToPos(sku: LocalSku): PosSku {
     track_serials: Number((sku as any).track_serials) === 1 ? 1 : 0,
     image_url: sku.image_url ?? null,
     tax_profile_id: sku.tax_profile_id ?? null,
+    allow_decimal_qty: (sku as any).allow_decimal_qty ?? null,
     container_type_id: sku.container_type_id ?? null,
     item_type: sku.item_type || 'SIMPLE',
     active: Number(sku.active) === 0 ? 0 : 1,

@@ -141,7 +141,8 @@ describe('sale-side FODEC and timbre', () => {
     expect(m(computeSaleTimbre(100, 'LARGE_SURFACE'))).toBe(1500);
     expect(m(computeSaleTimbre(100.001, 'LARGE_SURFACE'))).toBe(2000);
     expect(m(computeSaleTimbre(100, 'STANDARD'))).toBe(1000);
-    expect(m(computeSaleTimbre(100, 'NONE'))).toBe(0);
+    // T10 corrected: legacy NONE rows now resolve to the flat default duty.
+    expect(m(computeSaleTimbre(100, 'NONE'))).toBe(1000);
   });
 
   it('exempts an export facture from the timbre and rejects a taxed export', async () => {

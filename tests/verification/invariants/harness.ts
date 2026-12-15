@@ -433,13 +433,13 @@ export async function runHarness(seed: number, numSteps = 120): Promise<{ failur
       name: 'BUNDLE_SALE',
       weight: 0.03,
       run: async () => {
-        const res = await api('post', '/api/catalog-v2/sales', {
+        const res = await api('post', '/api/sales', {
           session_id: state.sessionId,
-          items: [{ sku_id: 'bundle-1', quantity: 1 }],
+          items: [{ sku_id: 'bundle-1', quantity: 1, unit_price: 30 }],
           cash_paid: 30
         });
         if (res.status !== 201) throw new Error(`BUNDLE ${res.status} ${JSON.stringify(res.body)}`);
-        state.createdSales.push(res.body.id);
+        state.createdSales.push(res.body.sale_id);
       }
     },
     {

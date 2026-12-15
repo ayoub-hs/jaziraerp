@@ -140,12 +140,13 @@ describe('deferred / partial invoice', () => {
       stockOrigin: 'INVOICE',
       idempotencyKey: 'test-deferred-extra-invoice'
     });
+    // T10: the facture carries the 1.000 DT timbre on top of its 10.000 TTC.
     const factureSale = await request(app).post('/api/sales').send({
       session_id: 'ses-deferred',
       date: new Date().toISOString(),
       document_type: 'FACTURE',
       items: [{ sku_id: 'sku-deferred', quantity: 1, unit_price: 10 }],
-      cash_paid: 10
+      cash_paid: 11
     });
     expect(factureSale.status).toBe(201);
     const notTicket = await invoice(factureSale.body.sale_id, [{

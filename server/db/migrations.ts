@@ -113,7 +113,7 @@ export function migrateStockLocationTypes(db: DatabaseType, schemaSql: string): 
 
   const definition = canonicalDefinition(schemaSql, 'stock_locations');
   if (!definition || !/VAN/i.test(definition)) {
-    throw new Error('[db] schema.sql does not declare the VAN location type');
+    throw new Error('[db] schema.sql ne déclare pas le type d’emplacement VAN');
   }
 
   const nextTable = 'stock_locations_type_migration';

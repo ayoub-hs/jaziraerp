@@ -115,7 +115,7 @@ describe('Checkout intent idempotency', () => {
   });
 
   it('replays a FACTURE intent after its HTTP response was lost', async () => {
-    const body = saleBody('req-idem-facture', { document_type: 'FACTURE' });
+    const body = saleBody('req-idem-facture', { document_type: 'FACTURE', cash_paid: 11, cash_tendered: 11 });
     const first = await request(app).post('/api/sales').send(body);
     expect(first.status).toBe(201);
 

@@ -6,7 +6,8 @@ test.describe('Physical inventory', () => {
     await page.goto('/backoffice/catalog');
     await expect(page.getByRole('heading', { name: 'Inventaire & Catalogue' })).toBeVisible({ timeout: 20000 });
 
-    await page.getByRole('button', { name: 'Inventaire', exact: true }).click();
+    await page.getByRole('button', { name: 'Plus', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Inventaire' }).click();
     const dialog = page.getByRole('dialog', { name: 'Inventaire physique' });
     await expect(dialog).toBeVisible();
     await dialog.getByRole('button', { name: /Démarrer/ }).click();

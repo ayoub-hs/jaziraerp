@@ -84,7 +84,7 @@ describe('containerService.recordContainerTransaction', () => {
         quantity: 5,
         correction: true
       });
-    }).toThrow(/requires a reason/i);
+    }).toThrow(/requiert un motif/i);
 
     const corrected = recordContainerTransaction(db, {
       customer_id: 'cust-svc-1',

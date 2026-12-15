@@ -175,13 +175,15 @@ describe('PosV2 SKU/UoM shell', () => {
     fireEvent.keyDown(search, { key: 'Enter' });
 
     const quantity = await screen.findByLabelText('Quantité Savon Test') as HTMLInputElement;
-    await waitFor(() => expect(quantity.value).toBe('3'));
+    // Generous waits: under full-suite parallel load the scan/debounce path
+    // can exceed the default 1s waitFor window (intermittent 1-vs-3 failures).
+    await waitFor(() => expect(quantity.value).toBe('3'), { timeout: 5000 });
     expect(screen.getByText(/3 × Savon Test/)).toBeTruthy();
 
     // The buffer is consumed by the scan: a second scan adds one unit.
     fireEvent.change(search, { target: { value: '619000000001' } });
     fireEvent.keyDown(search, { key: 'Enter' });
-    await waitFor(() => expect(quantity.value).toBe('4'));
+    await waitFor(() => expect(quantity.value).toBe('4'), { timeout: 5000 });
   });
 
   it('queries the server for a typed catalogue search', async () => {

@@ -390,7 +390,7 @@ describe('Offline sync parity hardening (Phase 6)', () => {
       customer_id: 'c', container_type_id: 'ct', action: 'RETURN', quantity: 5, correction: true
     });
     expect(rejected.status).toBe(400);
-    expect(rejected.body.error).toContain('reason');
+    expect(rejected.body.error).toContain('motif');
 
     const accepted = await request(app).post('/api/containers/transactions').send({
       customer_id: 'c', container_type_id: 'ct', action: 'RETURN', quantity: 5, correction: true,

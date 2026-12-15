@@ -88,13 +88,21 @@ describe('read authorization for customer, sale and cost data', () => {
     }
   });
 
-  it('lets a cashier read operational sales and customers but not the full ledger', async () => {
+  it('lets a cashier search sales by customer but not enumerate them, and read customers but not the full ledger', async () => {
     const token = await cashierToken();
     const customer = await request(app).post('/api/customers').send({ name: 'Client Lecture' });
     expect(customer.status).toBe(201);
 
-    const sales = await unauthenticatedRequest(app)
+    // T5: a bare cashier sales listing is enumeration and is denied; a
+    // customer search (scoped to the cashier's own sales) is allowed.
+    const bare = await unauthenticatedRequest(app)
       .get('/api/sales')
+      .set('Authorization', `Bearer ${token}`);
+    expect(bare.status).toBe(403);
+    expect(bare.body.code).toBe('SALE_SEARCH_REQUIRED');
+
+    const sales = await unauthenticatedRequest(app)
+      .get(`/api/sales?customer_id=${customer.body.id}`)
       .set('Authorization', `Bearer ${token}`);
     expect(sales.status).toBe(200);
 

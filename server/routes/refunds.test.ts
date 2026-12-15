@@ -52,12 +52,18 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
     const tokenA = loginA.body.token as string;
     const tokenB = loginB.body.token as string;
 
-    const saleRes = await request(app).post('/api/sales').send({
-      customer_id: 'cust-refund-test',
-      items: [{ sku_id: 'prod-bleach', quantity: 2, unit_price: 2.000 }],
-      cash_paid: 4.000,
-      cash_tendered: 4.000
-    });
+    // T5: the refunding cashier may only refund their own sales, so cashier A
+    // is also the seller here (the avoir scoping assertions are unchanged).
+    const saleRes = await unauthenticatedRequest(app)
+      .post('/api/sales')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .send({
+        session_id: 'ses-refund-test',
+        customer_id: 'cust-refund-test',
+        items: [{ sku_id: 'prod-bleach', quantity: 2, unit_price: 2.000 }],
+        cash_paid: 4.000,
+        cash_tendered: 4.000
+      });
     expect(saleRes.status).toBe(201);
     const item: any = getDb().prepare('SELECT id FROM sale_items WHERE sale_id = ?').get(saleRes.body.id);
 
@@ -779,7 +785,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           credit_reduced: 10.000
         });
       expect(overCreditRef.status).toBe(400);
-      expect(overCreditRef.body.error).toContain('exceeds remaining ticket balance');
+      expect(overCreditRef.body.error).toContain('dépasse le solde restant du billet');
 
       // 5. Proper split: Cap credit_reduced at ticket remaining (5.000 DT), refund remaining 5.000 DT to WALLET
       const splitRef = await request(app)
@@ -899,7 +905,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: []
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/at least one line item/i);
+      expect(res.body.error).toMatch(/Au moins une ligne doit être remboursée/i);
     });
 
     it('rejects refund request with quantity 0', async () => {
@@ -910,7 +916,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: itemId, quantity: 0 }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/invalid refund quantity/i);
+      expect(res.body.error).toMatch(/Quantité de remboursement invalide/i);
     });
 
     it('rejects refund request with negative quantity (-1)', async () => {
@@ -921,7 +927,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: itemId, quantity: -1 }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/invalid refund quantity/i);
+      expect(res.body.error).toMatch(/Quantité de remboursement invalide/i);
     });
 
     it('rejects refund request with NaN quantity', async () => {
@@ -932,7 +938,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: itemId, quantity: 'NaN' }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/invalid refund quantity/i);
+      expect(res.body.error).toMatch(/Quantité de remboursement invalide/i);
     });
 
     it('rejects refund request with non-numeric string quantity ("abc")', async () => {
@@ -943,7 +949,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: itemId, quantity: 'abc' }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/invalid refund quantity/i);
+      expect(res.body.error).toMatch(/Quantité de remboursement invalide/i);
     });
 
     it('rejects fractional quantity on integer-only lines (1.5 on item with quantity 3)', async () => {
@@ -954,7 +960,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: itemId, quantity: 1.5 }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/fractional refund quantity/i);
+      expect(res.body.error).toMatch(/Quantité fractionnaire/i);
     });
 
     it('rejects unknown sale_item_id', async () => {
@@ -965,7 +971,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: 'non-existent-line-id', quantity: 1 }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/sale line item not found/i);
+      expect(res.body.error).toMatch(/ligne de vente introuvable/i);
     });
 
     it('rejects sale_item_id from another sale', async () => {
@@ -976,7 +982,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
           items: [{ sale_item_id: otherItemId, quantity: 1 }]
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/sale line item not found/i);
+      expect(res.body.error).toMatch(/ligne de vente introuvable/i);
     });
 
     it('rejects payouts not summing to the refund total', async () => {
@@ -1492,7 +1498,16 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       expect(login.status).toBe(200);
       const token = login.body.token as string;
 
-      const cardSale = await makeSale({ cash_paid: 0, card_paid: 4 });
+      // T5: the cashier refunds only their own sales, so both sales below are
+      // made by the refunding cashier (the ADMIN_REQUIRED assertions stand).
+      const makeCashierSale = (over: any = {}) =>
+        unauthenticatedRequest(app).post('/api/sales').set('Authorization', `Bearer ${token}`).send({
+          session_id: 'ses-refund-test',
+          items: [{ sku_id: 'prod-bleach', quantity: 2, unit_price: 2 }],
+          cash_paid: 4,
+          ...over
+        });
+      const cardSale = await makeCashierSale({ cash_paid: 0, card_paid: 4 });
       const cardItems = cardSale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity }));
 
       const denied = await unauthenticatedRequest(app)
@@ -1513,7 +1528,7 @@ describe('Returns & Line-Item Partial Refunds Module — Real HTTP Integration T
       expect(approved.status).toBe(201);
       expect(approved.body.cash_refunded).toBe(4);
 
-      const cashSale = await makeSale({ cash_paid: 4 });
+      const cashSale = await makeCashierSale({ cash_paid: 4 });
       const cashItems = cashSale.body.items.map((i: any) => ({ sale_item_id: i.id, quantity: i.quantity }));
       const cashierCash = await unauthenticatedRequest(app)
         .post(`/api/sales/${cashSale.body.id}/refund`)

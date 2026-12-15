@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { businessDateISO } from '../utils/businessDate.js';
 import {
   getDefaultTaxProfileId,
   getTaxComponent,
@@ -99,6 +100,12 @@ function auditTax(
 
 function fail(res: Response, status: number, message: string): void {
   res.status(status).json({ error: message });
+}
+
+function dayBefore(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
 }
 
 function text(value: unknown, field: string, max: number, required = false): string | null {
@@ -370,6 +377,94 @@ taxRouter.put('/components/:id', (req: Request, res: Response) => {
     const input = normalizeComponent(req.body || {}, existing);
     const now = new Date().toISOString();
 
+    // T3: once a component is referenced by a profile, an economic change
+    // (rate, base, calculation, flags, active) must not rewrite history.
+    // A new dated version takes over the memberships and the old version is
+    // closed the day before, so a sale dated before the change still
+    // recomputes with the old rate. An explicit new effective_from in the
+    // payload sets the version start; otherwise the change starts today.
+    // A start at/before the current version's start is a same-window
+    // correction and keeps the in-place path below (audited before/after).
+    const ECONOMIC_FIELDS = [
+      'kind', 'calc_type', 'rate', 'fixed_amount', 'base',
+      'price_includes', 'in_vat_base', 'recoverable', 'applies_to', 'active'
+    ] as const;
+    const economicChanged = ECONOMIC_FIELDS.some(field => {
+      const before: any = (existing as any)[field];
+      const after: any = (input as any)[field];
+      if (before === null || before === undefined || after === null || after === undefined) {
+        return !(before == null && after == null);
+      }
+      return String(before) !== String(after);
+    });
+    const memberships: any[] = db.prepare(
+      'SELECT profile_id, sort_order FROM tax_profile_components WHERE component_id = ?'
+    ).all(existing.id);
+    let versionFrom = businessDateISO();
+    if (req.body?.effective_from !== undefined) {
+      const submittedFrom = optionalDay(req.body.effective_from, 'La date de début');
+      if (submittedFrom !== existing.effective_from) {
+        versionFrom = submittedFrom ?? businessDateISO();
+      }
+    }
+    if (economicChanged && memberships.length > 0 && versionFrom > (existing.effective_from ?? '')) {
+      const wantedOldTo = dayBefore(versionFrom);
+      const oldTo = existing.effective_to && existing.effective_to < wantedOldTo
+        ? existing.effective_to
+        : wantedOldTo;
+      const baseCode = input.code.replace(/_V\d+$/, '');
+      let versionNumber = 2;
+      let versionCode = '';
+      for (;;) {
+        const suffix = `_V${versionNumber}`;
+        versionCode = baseCode.slice(0, 32 - suffix.length) + suffix;
+        if (!db.prepare('SELECT id FROM tax_components WHERE code = ?').get(versionCode)) break;
+        versionNumber += 1;
+      }
+      const newId = crypto.randomUUID();
+      const newEffectiveTo = input.effective_to && input.effective_to >= versionFrom
+        ? input.effective_to
+        : null;
+      const versionTx = db.transaction(() => {
+        db.prepare('UPDATE tax_components SET effective_to = ?, updated_at = ? WHERE id = ?')
+          .run(oldTo, now, existing.id);
+        db.prepare(`
+          INSERT INTO tax_components (
+            id, code, label, kind, calc_type, rate, fixed_amount, base,
+            price_includes, in_vat_base, recoverable, applies_to,
+            legal_reference, verification_status, verified_by, verified_at,
+            effective_from, effective_to, active, notes, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(
+          newId, versionCode, input.label, input.kind, input.calc_type, input.rate,
+          input.fixed_amount, input.base, input.price_includes, input.in_vat_base,
+          input.recoverable, input.applies_to, input.legal_reference,
+          input.verification_status, input.verified_by, input.verified_at,
+          versionFrom, newEffectiveTo, input.active, input.notes, now, now
+        );
+        for (const membership of memberships) {
+          db.prepare(`
+            UPDATE tax_profile_components SET effective_to = ?
+            WHERE profile_id = ? AND component_id = ?
+          `).run(oldTo, membership.profile_id, existing.id);
+          db.prepare(`
+            INSERT INTO tax_profile_components (profile_id, component_id, sort_order, effective_from, effective_to)
+            VALUES (?, ?, ?, ?, NULL)
+          `).run(membership.profile_id, newId, membership.sort_order, versionFrom);
+        }
+      });
+      versionTx();
+
+      const created = getTaxComponent(db, newId);
+      auditTax(req, 'TAX_COMPONENT_VERSIONED', 'TAX_COMPONENT', newId, existing, {
+        ...created,
+        previous_component_id: existing.id,
+        profile_ids: memberships.map(membership => membership.profile_id)
+      });
+      res.json(created);
+      return;
+    }
+
     db.prepare(`
       UPDATE tax_components SET
         code = ?, label = ?, kind = ?, calc_type = ?, rate = ?, fixed_amount = ?,
@@ -629,15 +724,53 @@ taxRouter.put('/profiles/:id', (req: Request, res: Response) => {
         WHERE id = ?
       `).run(code, label, appliesTo, active, notes, now, existing.id);
 
-      db.prepare('DELETE FROM tax_profile_components WHERE profile_id = ?').run(
-        existing.id
-      );
+      // T3: memberships are dated, never deleted. Removed components close
+      // yesterday; added components open today; kept rows only change order.
+      // Re-adding a previously closed component reopens its single membership
+      // row (the PK allows one row per pair, so a past gap is not modelled).
+      const today = businessDateISO();
+      const yesterday = dayBefore(today);
       const insertComponent = db.prepare(`
-        INSERT INTO tax_profile_components (profile_id, component_id, sort_order)
-        VALUES (?, ?, ?)
+        INSERT INTO tax_profile_components (profile_id, component_id, sort_order, effective_from, effective_to)
+        VALUES (?, ?, ?, ?, NULL)
       `);
+      const closeMembership = db.prepare(`
+        UPDATE tax_profile_components SET effective_to = ?
+        WHERE profile_id = ? AND component_id = ?
+      `);
+      const reopenMembership = db.prepare(`
+        UPDATE tax_profile_components SET effective_to = NULL, sort_order = ?
+        WHERE profile_id = ? AND component_id = ?
+      `);
+      const updateSortOrder = db.prepare(`
+        UPDATE tax_profile_components SET sort_order = ?
+        WHERE profile_id = ? AND component_id = ?
+      `);
+      const openRows: any[] = db.prepare(`
+        SELECT component_id FROM tax_profile_components
+        WHERE profile_id = ? AND effective_to IS NULL
+      `).all(existing.id);
+      const openIds = new Set(openRows.map(row => row.component_id as string));
+      for (const row of openRows) {
+        if (!componentIds.includes(row.component_id)) {
+          closeMembership.run(yesterday, existing.id, row.component_id);
+        }
+      }
       componentIds.forEach((componentId, index) => {
-        insertComponent.run(existing.id, componentId, (index + 1) * 10);
+        const sortOrder = (index + 1) * 10;
+        if (openIds.has(componentId)) {
+          updateSortOrder.run(sortOrder, existing.id, componentId);
+          return;
+        }
+        const closed: any = db.prepare(`
+          SELECT effective_to FROM tax_profile_components
+          WHERE profile_id = ? AND component_id = ?
+        `).get(existing.id, componentId);
+        if (closed) {
+          reopenMembership.run(sortOrder, existing.id, componentId);
+        } else {
+          insertComponent.run(existing.id, componentId, sortOrder, today);
+        }
       });
     });
     updateTx();

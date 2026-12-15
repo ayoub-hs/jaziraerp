@@ -571,7 +571,7 @@ describe('Full Acceptance Test Plan — Al Jazira SHSP ERP (v2)', () => {
         const kickRes = await request(app).post('/api/hardware/drawer/kick').send({ port: '/dev/ttyUSB99' });
         expect(kickRes.status).toBe(500);
         expect(kickRes.body.success).toBe(false);
-        expect(kickRes.body.error).toContain('not found');
+        expect(kickRes.body.error).toContain('introuvable');
       } finally {
         if (previous === undefined) delete process.env.HARDWARE_DISABLED;
         else process.env.HARDWARE_DISABLED = previous;

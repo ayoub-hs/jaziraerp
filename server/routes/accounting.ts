@@ -20,13 +20,13 @@ accountingRouter.post('/expenses', (req: Request, res: Response) => {
   } = req.body;
 
   if (!category || !amount || Number(amount) <= 0) {
-    res.status(400).json({ error: 'category and amount (> 0) are required' });
+    res.status(400).json({ error: 'category et amount (> 0) sont requis' });
     return;
   }
 
   const validSources = ['REGISTER_CASH', 'BANK_OTHER'];
   if (!validSources.includes(payment_source)) {
-    res.status(400).json({ error: 'payment_source must be REGISTER_CASH or BANK_OTHER' });
+    res.status(400).json({ error: 'payment_source doit être REGISTER_CASH ou BANK_OTHER' });
     return;
   }
 
@@ -67,7 +67,7 @@ accountingRouter.post('/expenses', (req: Request, res: Response) => {
       : null;
     if (!openSession || openSession.status !== 'OPEN') {
       res.status(400).json({
-        error: 'REGISTER_CASH expenses require an open register session (session_id of a session with status OPEN).'
+        error: 'Les dépenses REGISTER_CASH requièrent une session de caisse ouverte (session_id d’une session au statut OPEN).'
       });
       return;
     }
@@ -158,7 +158,7 @@ accountingRouter.delete('/expenses/:id', (req: Request, res: Response) => {
   const db = getDb();
   const exp: any = db.prepare('SELECT * FROM general_expenses WHERE id = ?').get(req.params.id);
   if (!exp) {
-    res.status(404).json({ error: 'Expense not found' });
+    res.status(404).json({ error: 'Dépense introuvable' });
     return;
   }
 
@@ -200,7 +200,7 @@ accountingRouter.delete('/expenses/:id', (req: Request, res: Response) => {
     before: exp
   });
 
-  res.json({ success: true, id: req.params.id, message: 'Expense deleted' });
+  res.json({ success: true, id: req.params.id, message: 'Dépense supprimée' });
 });
 
 // GET /api/accounting/cash-flow - simple cash-flow ledger: Money In vs Money Out

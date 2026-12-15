@@ -8,6 +8,7 @@ export interface LocalSkuUom {
   use_for_sale?: number;
   retail_price_override?: number | null;
   wholesale_price_override?: number | null;
+  allow_decimal_qty?: number | null;
 }
 
 export interface LocalSku {
@@ -35,6 +36,7 @@ export interface LocalSku {
   image_url?: string | null;
   is_sellable: number;
   tax_profile_id?: string | null;
+  allow_decimal_qty?: number | null;
   container_type_id?: string | null;
   active: number;
   uoms?: LocalSkuUom[];
@@ -95,6 +97,11 @@ export interface PendingSyncItem {
   attempts?: number;
   error?: string;
   needs_review?: boolean;
+  /** T37: temp id of the corrected replacement queued for this rejected row. */
+  superseded_by?: string;
+  /** T37: set once the original optimistic effects have been restored. */
+  restored_at?: string;
+  corrected_at?: string;
 }
 
 export interface LocalReceiptCounter {

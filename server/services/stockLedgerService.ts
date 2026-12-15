@@ -265,16 +265,35 @@ export function recordStockMove(db: any = getDb(), input: StockMoveInput): Stock
     }
   }
 
-  if (input.idempotencyKey) {
-    const existing: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base, stock_origin FROM stock_moves WHERE idempotency_key = ?').get(input.idempotencyKey);
-    if (existing) {
-      return { ...existing, duplicate: true };
-    }
-  }
-
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
+  // T36: the duplicate check runs inside the transaction, and the unique
+  // constraint catch resolves to the persisted row — both return that row.
+  // Reusing the key with a different payload (sku/location/lot/qty/origin/
+  // type) is a conflict, never a silent replay of the old move. Unit cost is
+  // excluded from the comparison: for outbound moves the stored cost is
+  // ledger-derived (pool average), not caller-supplied.
+  let duplicateRow: any = null;
+  const assertSamePayload = (existing: any) => {
+    const differs = String(existing.sku_id) !== String(sku.id)
+      || String(existing.location_id) !== String(locationId)
+      || String(existing.lot_id) !== String(lotId)
+      || Math.abs(round3(Number(existing.qty_base)) - qtyBase) > 0.0005
+      || String(existing.stock_origin) !== stockOrigin
+      || String(existing.move_type) !== String(input.moveType || 'ADJUSTMENT');
+    if (differs) {
+      throw new StockError(409, 'Clé d’idempotence déjà utilisée avec un contenu différent.', 'IDEMPOTENCY_KEY_CONFLICT');
+    }
+  };
   const tx = db.transaction(() => {
+    if (input.idempotencyKey) {
+      const existing: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base, stock_origin, move_type FROM stock_moves WHERE idempotency_key = ?').get(input.idempotencyKey);
+      if (existing) {
+        assertSamePayload(existing);
+        duplicateRow = existing;
+        return;
+      }
+    }
     const current: any = db.prepare(`
       SELECT qty, value FROM stock_levels
       WHERE sku_id = ? AND location_id = ? AND lot_id = ?
@@ -321,8 +340,12 @@ export function recordStockMove(db: any = getDb(), input: StockMoveInput): Stock
       );
     } catch (err: any) {
       if (input.idempotencyKey && String(err?.message || '').includes('UNIQUE constraint failed: stock_moves.idempotency_key')) {
-        const existing: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base, stock_origin FROM stock_moves WHERE idempotency_key = ?').get(input.idempotencyKey);
-        if (existing) return;
+        const existing: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base, stock_origin, move_type FROM stock_moves WHERE idempotency_key = ?').get(input.idempotencyKey);
+        if (existing) {
+          assertSamePayload(existing);
+          duplicateRow = existing;
+          return;
+        }
       }
       throw err;
     }
@@ -341,7 +364,10 @@ export function recordStockMove(db: any = getDb(), input: StockMoveInput): Stock
     recordStockChange(db, sku.id, locationId, lotId, stockOrigin);
   });
   tx();
-  const saved: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base, stock_origin FROM stock_moves WHERE id = ?').get(id);
+  if (duplicateRow) {
+    return { ...duplicateRow, duplicate: true };
+  }
+  const saved: any = db.prepare('SELECT id, sku_id, location_id, lot_id, qty_base, stock_origin, move_type FROM stock_moves WHERE id = ?').get(id);
   return { ...saved, duplicate: false };
 }
 

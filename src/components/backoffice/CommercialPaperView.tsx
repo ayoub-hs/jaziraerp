@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import type { CommercialPaper, Customer, Supplier } from '../../types/index.js';
 import { formatMoney, formatDate } from '../../utils/formatters.js';
+import { exportToCsv } from '../../utils/csv.js';
 import { CheckPrintModal } from '../shared/CheckPrintModal.js';
 import { DateInput } from '../shared/DateInput.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
@@ -70,6 +71,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
   const [formIssueDate, setFormIssueDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [formDueDate, setFormDueDate] = useState(() => new Date().toISOString().split('T')[0]);
   const [formNotes, setFormNotes] = useState('');
+  const [formVerificationReference, setFormVerificationReference] = useState('');
 
   const loadData = () => {
     setLoading(true);
@@ -134,7 +136,8 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
           supplier_id: formDirection === 'FOURNISSEUR' ? formPartyId || null : null,
           issue_date: formIssueDate,
           due_date: formDueDate,
-          notes: formNotes.trim() || null
+          notes: formNotes.trim() || null,
+          verification_reference: formVerificationReference.trim() || null
         })
       });
 
@@ -148,6 +151,7 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
       setFormPaperNumber('');
       setFormAmount('');
       setFormNotes('');
+      setFormVerificationReference('');
       loadData();
       onRefreshData?.();
     } catch (err: any) {
@@ -321,6 +325,29 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
             <option value="FOURNISSEUR">Émis aux Fournisseurs</option>
           </select>
 
+          <button
+            type="button"
+            onClick={() => exportToCsv(
+              'effets-de-commerce',
+              ['N° Effet', 'Type', 'Sens', 'Tireur', 'Bénéficiaire', 'Banque', 'Montant', 'Échéance', 'Statut', 'Référence de vérification'],
+              filtered.map(paper => [
+                paper.paper_number,
+                paper.type,
+                paper.direction,
+                paper.drawer_name,
+                paper.payee_name,
+                paper.bank_name || '',
+                paper.amount,
+                paper.due_date || '',
+                paper.status,
+                paper.verification_reference || ''
+              ])
+            )}
+            className="text-xs font-bold px-3 py-2 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl min-h-[44px]"
+          >
+            Exporter CSV
+          </button>
+
           <select
             value={filterStatus}
             onChange={e => setFilterStatus(e.target.value)}
@@ -355,7 +382,12 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
             <tbody className="divide-y divide-surface-container-highest/40">
               {filtered.map(paper => (
                 <tr key={paper.id} className="hover:bg-surface-container-high/60 transition-colors">
-                  <td className="p-3 font-mono font-bold text-on-surface">{paper.paper_number}</td>
+                  <td className="p-3 font-mono font-bold text-on-surface">
+                    {paper.paper_number}
+                    {paper.verification_reference && (
+                      <div className="text-pos-badge font-normal text-on-surface-variant">Réf. vérif. : {paper.verification_reference}</div>
+                    )}
+                  </td>
                   <td className="p-3">
                     <span className={`px-2 py-0.5 rounded font-bold text-pos-badge ${
                       paper.type === 'CHEQUE' ? 'bg-info/20 text-info border border-info/30' : 'bg-purple-500/20 text-purple-300 border border-purple-500/30'
@@ -585,6 +617,22 @@ export const CommercialPaperView: React.FC<CommercialPaperViewProps> = ({
                     className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-semibold min-h-[44px] focus:border-sky-500 focus:outline-none"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="font-bold text-on-surface-variant block mb-1">Référence de vérification banque (optionnel)</label>
+                <input
+                  type="text"
+                  value={formVerificationReference}
+                  onChange={e => setFormVerificationReference(e.target.value)}
+                  placeholder="Plateforme de vérification des chèques"
+                  className="w-full p-2.5 bg-surface-container-high border border-surface-container-highest/60 text-on-surface rounded-xl font-mono text-xs min-h-[44px] focus:border-sky-500 focus:outline-none"
+                />
+                {parseFloat(formAmount || '0') > 30000 && (
+                  <p role="alert" className="text-[11px] font-bold text-warning mt-1">
+                    Montant supérieur à 30 000 DT : pensez à vérifier ce chèque sur la plateforme bancaire (avertissement sans blocage).
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">

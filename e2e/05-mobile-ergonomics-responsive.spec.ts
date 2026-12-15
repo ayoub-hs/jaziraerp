@@ -21,11 +21,16 @@ test.describe('Mobile POS ergonomics', () => {
     const productBox = await product.boundingBox();
     expect(productBox?.height ?? 0).toBeGreaterThanOrEqual(44);
 
-    // Mobile tab bar is present and reachable.
+    // Mobile tab bar is present and reachable, with real icons (T22).
     for (const name of ['Caisse', 'Paniers', 'Clients', 'Outils']) {
-      await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+      const tab = page.getByRole('button', { name, exact: true });
+      await expect(tab).toBeVisible();
+      expect(await tab.locator('svg').count()).toBeGreaterThanOrEqual(1);
+      const tabText = await tab.innerText();
+      for (const glyph of ['▦', '▤', '☺', '⚙']) expect(tabText).not.toContain(glyph);
     }
 
+    await page.screenshot({ path: 'test-results/ui-t22-pos-mobile-dark.png' });
     await page.getByPlaceholder(/Rechercher/).fill('Savon Liquide Mains Aloe');
     await product.click();
     await page.getByRole('button', { name: /Panier \(/ }).click();

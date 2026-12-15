@@ -50,12 +50,22 @@ import { compressJson } from './middleware/compression.js';
 import { precompressedStatic } from './middleware/precompressedStatic.js';
 import { requireModule } from './middleware/moduleGuard.js';
 import { optionalSession, requireAdmin, requireAdminForWrites } from './middleware/adminGuard.js';
+import { ensureRecoveryCodeProvisioned } from './services/restoreRecoveryCode.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export const app = express();
 const PORT = process.env.PORT || 3000;
+
+// T8: forwarded headers are honoured only when a trusted proxy is explicitly
+// configured (TRUST_PROXY=hops|loopback|comma-separated addrs). PIN lockout
+// identity never comes from IP headers — the shop backstop counter is
+// identity-independent — and req.ip is only recorded on sessions.
+if (process.env.TRUST_PROXY) {
+  const trustProxy = process.env.TRUST_PROXY.trim();
+  app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy);
+}
 
 const allowedOrigins = process.env.ALLOWED_ORIGINS
   ? process.env.ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean)
@@ -110,6 +120,19 @@ app.use(express.json({ limit: '10mb' }));
 // Initialize SQLite database schema
 getDb();
 try {
+  // T34: while auth is unconfigured, provision the fresh-install restore
+  // recovery code (0600 file beside the database; never logged itself).
+  const configuredRow: any = getDb().prepare("SELECT value FROM settings WHERE key = 'is_auth_configured'").get();
+  if (configuredRow?.value !== 'true') {
+    const provisioned = ensureRecoveryCodeProvisioned();
+    if (provisioned.created) {
+      console.log(`[restore] Recovery code provisioned at ${provisioned.path} (15 min validity; read it on the server to restore before first setup).`);
+    }
+  }
+} catch (err) {
+  console.error('[restore] Recovery code provisioning failed:', err);
+}
+try {
   cleanupExpiredSessions();
 } catch {
   // A partially migrated database must still boot; the next request will
@@ -131,7 +154,7 @@ if (process.env.NODE_ENV !== 'test') {
 app.use('/api', compressJson, apiHeaders, originGuard(allowedOrigins), lockGuard, optionalSession, requireWriteSession);
 
 // Swagger / OpenAPI documentation
-app.use('/api-docs', swaggerRouter);
+app.use('/api-docs', requireAdmin, swaggerRouter);
 
 // Routes
 app.use('/api/auth', authRouter);
@@ -189,7 +212,7 @@ app.get('/api/health/ready', (req, res) => {
     const db = getDb();
     const integrity = db.prepare('PRAGMA quick_check').get() as { quick_check?: string } | undefined;
     if (integrity?.quick_check !== 'ok') {
-      throw new Error('SQLite quick_check failed');
+      throw new Error('Échec du contrôle d’intégrité SQLite (quick_check)');
     }
     // A read-only or full database can still answer SELECT 1. Probe an actual
     // write transaction without changing data (the key never exists).
@@ -226,7 +249,7 @@ app.get('/api/health/ready', (req, res) => {
       checks.external_backup = 'disabled';
     } else {
       const status = backupService.getExternalBackupStatus(target);
-      if (!status.accessible) {
+      if (!status.accessible || status.integrity_ok === false) {
         checks.external_backup = 'error';
       } else if (status.newest_age_hours === null) {
         checks.external_backup = 'missing';
@@ -264,7 +287,7 @@ app.get('/api/health/ready', (req, res) => {
 
 // Fallback for unhandled /api routes
 app.all('/api/*', (req, res) => {
-  res.status(404).json({ error: `Cannot ${req.method} ${req.path}` });
+  res.status(404).json({ error: `Route introuvable : ${req.method} ${req.path}` });
 });
 
 // Serve frontend static build if available.

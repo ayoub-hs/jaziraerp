@@ -10,7 +10,9 @@ import { closeRegisterSession, RegisterCloseError } from '../services/registerCl
 import { requirePastTimestamp } from '../utils/validation.js';
 import { findCompletedRequest } from '../services/idempotencyService.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
+import { calculateSessionExpectedCash, cashOutNeedsApproval } from '../services/registerService.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
+import { consumeApprovalGrant, offlineCorrectionEntityHash, ApprovalError } from '../services/approvalService.js';
 import { readGeneralSettings } from './settings.js';
 import {
   listOpenSessionSummaries,
@@ -23,16 +25,27 @@ import { resolveActiveLocationId } from '../services/stockLedgerService.js';
 export const syncRouter = Router();
 
 // GET /api/sync/pull - pull the sellable catalogue for local replication.
-// Anonymous callers receive catalogue-only data. Customers, container types
-// and the open-session summary require a valid cashier/device session, and the
-// session summary never carries opening float, expected cash or variance.
+// Anonymous callers receive catalogue-only data (T38/D11: names and prices,
+// but no stock quantities). Customers, container types and the open-session
+// summary require a valid cashier/device session, and the session summary
+// never carries opening float, expected cash or variance.
 syncRouter.get('/pull', (req: Request, res: Response) => {
   const db = getDb();
 
   const locationId = resolveActiveLocationId(db, req.query.location_id);
+  let products = listPosCatalogueSnapshot(db, locationId);
+  if (!req.auth) {
+    products = products.map((product: any) => ({
+      ...product,
+      skus: (product.skus || []).map((sku: any) => {
+        const { stock_quantity, stock_invoice_quantity, stock_libre_quantity, min_stock, ...rest } = sku;
+        return rest;
+      })
+    }));
+  }
   const payload: Record<string, unknown> = {
     location_id: locationId,
-    products: listPosCatalogueSnapshot(db, locationId),
+    products,
     server_time: new Date().toISOString()
   };
 
@@ -105,6 +118,67 @@ syncRouter.post('/review/void', requireAdmin, (req: Request, res: Response) => {
     metadata: { action_type: actionType || null, reason }
   });
   res.json({ success: true, temp_client_id: tempClientId });
+});
+
+// POST /api/sync/review/correct - a rejected offline operation is corrected
+// and resubmitted as a NEW linked record (the original stays in the device
+// queue, superseded). The correction itself is audited here, before the
+// client restores the original optimistic effects and re-queues the corrected
+// sale. A cashier needs a single-use OFFLINE_SALE_CORRECTION manager grant
+// bound to both ids; ADMIN/MANAGER sessions correct directly.
+syncRouter.post('/review/correct', requireSession, (req: Request, res: Response) => {
+  const tempClientId = String(req.body?.temp_client_id || '').trim();
+  const newClientRequestId = String(req.body?.new_client_request_id || '').trim();
+  if (!tempClientId || !newClientRequestId) {
+    res.status(400).json({ error: 'temp_client_id et new_client_request_id sont requis.' });
+    return;
+  }
+  const role = String((req as any).auth?.role || '').toUpperCase();
+  const isSupervisor = role === 'ADMIN' || role === 'MANAGER';
+  const entityHash = offlineCorrectionEntityHash(tempClientId, newClientRequestId);
+  const db = getDb();
+  try {
+    db.transaction(() => {
+      let approver: { id: string; name: string; role: string } | null = null;
+      if (!isSupervisor) {
+        const token = String(req.body?.approval_token || '').trim();
+        if (!token) {
+          const denied: any = new ApprovalError(
+            403,
+            'Cette correction requiert l’approbation d’un responsable ou d’un administrateur.',
+            'APPROVAL_REQUIRED'
+          );
+          denied.entity_hash = entityHash;
+          throw denied;
+        }
+        const grant = consumeApprovalGrant(db, {
+          token,
+          scopes: ['OFFLINE_SALE_CORRECTION'],
+          entityHash,
+          cashierId: (req as any).auth?.cashier_id ?? null
+        });
+        approver = { id: grant.approver_id, name: grant.approver_name, role: grant.approver_role };
+      }
+      writeAudit(db, actorFromContext((req as any).auth), {
+        action: 'SYNC_REVIEW_CORRECTED',
+        entity_type: 'SYNC_QUEUE',
+        entity_id: tempClientId,
+        metadata: {
+          corrected_new_request_id: newClientRequestId,
+          original_error: String(req.body?.original_error || '').slice(0, 300) || null,
+          approver
+        }
+      });
+    })();
+  } catch (err: any) {
+    res.status(err.status || 403).json({
+      error: err.message || 'Correction refusée.',
+      code: err.code || 'APPROVAL_REQUIRED',
+      ...(err.entity_hash ? { entity_hash: err.entity_hash } : {})
+    });
+    return;
+  }
+  res.json({ success: true, temp_client_id: tempClientId, new_client_request_id: newClientRequestId });
 });
 
 syncRouter.post('/flush', (req: Request, res: Response) => {
@@ -232,10 +306,9 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             failSale('Date de vente invalide ou illisible');
             return;
           }
-          if (parsedTime > Date.now() + 5 * 60 * 1000) {
-            failSale('Date de vente dans le futur (> 5 min)');
-            return;
-          }
+          // T2: a future-dated completed sale is preserved and flagged by
+          // createSale (SYNC_FUTURE_DATED beyond a 5-minute clock skew); only
+          // an unreadable date is rejected here as malformed.
         }
         try {
           const sale = createSale(
@@ -279,6 +352,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
               transfer_paid: payload.transfer_paid,
               check_number: payload.check_number,
               check_bank: payload.check_bank,
+              cheque_reference: payload.cheque_reference || null,
               card_reference: payload.card_reference,
               traite_number: payload.traite_number,
               traite_bank: payload.traite_bank,
@@ -443,21 +517,21 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         // Same rules as online POST /api/register/movement: never trust type,
         // amount, or session from the queued payload.
         if (payload.type !== 'CASH_IN' && payload.type !== 'CASH_OUT') {
-          failMovement('type must be CASH_IN or CASH_OUT');
+          failMovement('type doit être CASH_IN ou CASH_OUT');
           return;
         }
         const movAmountRaw = Number(payload.amount);
         if (!Number.isFinite(movAmountRaw)) {
-          failMovement('amount must be a finite number');
+          failMovement('amount doit être un nombre fini');
           return;
         }
         const movAmount = round3(movAmountRaw);
         if (movAmount <= 0) {
-          failMovement('amount must be greater than zero');
+          failMovement('amount doit être supérieur à zéro');
           return;
         }
         if (!payload.reason || String(payload.reason).trim().length === 0) {
-          failMovement('reason is required');
+          failMovement('reason est requis');
           return;
         }
         let movDate: string;
@@ -481,17 +555,24 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           ? db.prepare('SELECT id, status FROM register_sessions WHERE id = ?').get(payload.session_id)
           : null;
         if (!movSession) {
-          failMovement(`Session not found: ${payload.session_id}`);
+          failMovement(`Session introuvable : ${payload.session_id}`);
           return;
         }
         if (movSession.status !== 'OPEN') {
-          failMovement('Cannot log cash movements on a closed session');
+          failMovement('Impossible d’enregistrer un mouvement de caisse sur une session clôturée');
           return;
         }
+        // T4: offline movements are attributed and flagged, never gated —
+        // the sale already happened on the device. The cumulative check runs
+        // before the insert (inside this op transaction) to price the flag.
+        const movCashierId = payload.cashier_id ? String(payload.cashier_id) : (req.auth?.cashier_id ?? null);
+        const movEvaluation = payload.type === 'CASH_OUT' && movCashierId
+          ? cashOutNeedsApproval(db, { sessionId: payload.session_id, cashierId: movCashierId, amount: movAmount })
+          : null;
         const movId = crypto.randomUUID();
         db.prepare(`
-          INSERT INTO register_cash_movements (id, session_id, date, type, amount, reason, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO register_cash_movements (id, session_id, date, type, amount, reason, cashier_id, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           movId,
           payload.session_id,
@@ -499,8 +580,53 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           payload.type,
           movAmount,
           String(payload.reason).trim(),
+          movCashierId,
           now
         );
+        if (payload.type === 'CASH_OUT') {
+          const flagActor = {
+            session_id: req.auth?.session_id ?? null,
+            cashier_id: req.auth?.cashier_id ?? null,
+            cashier_name: req.auth?.cashier_name || 'Système',
+            role: req.auth?.role || 'CASHIER',
+            device_id: payload.device_id ? String(payload.device_id) : null,
+            register_session_id: payload.session_id
+          } as any;
+          if (movEvaluation?.needed) {
+            writeAudit(db, flagActor, {
+              action: 'SYNC_CASH_OUT_OVER_THRESHOLD',
+              entity_type: 'REGISTER_CASH_MOVEMENT',
+              entity_id: movId,
+              severity: 'WARNING',
+              exception_type: 'SYNC_CASH_OUT_OVER_THRESHOLD',
+              metadata: {
+                amount: movAmount,
+                cumulative_unapproved_before: movEvaluation.cumulativeUnapproved,
+                threshold: movEvaluation.threshold,
+                claimed_cashier_id: payload.cashier_id ? String(payload.cashier_id) : null,
+                authenticated_cashier_id: req.auth?.cashier_id ?? null
+              }
+            });
+          }
+          const expectedAfter = calculateSessionExpectedCash(db, payload.session_id).expected_cash;
+          if (expectedAfter < 0) {
+            writeAudit(db, flagActor, {
+              action: 'CASH_OUT_EXCEEDS_EXPECTED',
+              entity_type: 'REGISTER_CASH_MOVEMENT',
+              entity_id: movId,
+              severity: 'CRITICAL',
+              exception_type: 'CASH_OUT_EXCEEDS_EXPECTED',
+              metadata: {
+                amount: movAmount,
+                expected_before: round3(expectedAfter + movAmount),
+                expected_after: expectedAfter,
+                cashier_id: movCashierId,
+                approved: false,
+                offline: true
+              }
+            });
+          }
+        }
 
         if (clientId) {
           db.prepare('INSERT OR IGNORE INTO sync_processed (client_id, action_type, processed_at) VALUES (?, ?, ?)').run(clientId, 'CASH_MOVEMENT', now);
@@ -550,19 +676,19 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         const { customer_id, container_type_id, action, quantity, notes, correction } = payload || {};
 
         if (!customer_id || !container_type_id || !action || !quantity) {
-          failContainer('customer_id, container_type_id, action, and quantity are required.');
+          failContainer('customer_id, container_type_id, action et quantity sont requis.');
           return;
         }
 
         if (action !== 'GIVE' && action !== 'RETURN') {
-          failContainer('action must be GIVE or RETURN');
+          failContainer('action doit être GIVE ou RETURN');
           return;
         }
 
         const numQty = Number(quantity);
         const qty = parseInt(quantity, 10);
         if (isNaN(qty) || qty <= 0 || !Number.isInteger(numQty)) {
-          failContainer('quantity must be a positive integer');
+          failContainer('quantity doit être un entier positif');
           return;
         }
 
@@ -593,13 +719,13 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
 
         const customer: any = db.prepare('SELECT id FROM customers WHERE id = ?').get(customer_id);
         if (!customer) {
-          failContainer('Customer not found');
+          failContainer('Client introuvable');
           return;
         }
 
         const containerType: any = db.prepare('SELECT id FROM container_types WHERE id = ?').get(container_type_id);
         if (!containerType) {
-          failContainer('Container type not found');
+          failContainer('Type de contenant introuvable');
           return;
         }
 
@@ -612,7 +738,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           ).get(customer_id, container_type_id);
           const owed = loanRow ? Number(loanRow.quantity_owed) || 0 : 0;
           if (qty > owed) {
-            failContainer(`Return quantity (${qty}) exceeds customer's owed count (${owed})`);
+            failContainer(`La quantité retournée (${qty}) dépasse le nombre dû par le client (${owed})`);
             return;
           }
         }
@@ -675,13 +801,13 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
 
         const { sku_id, retail_price, wholesale_price, stock_quantity, stock_delta } = payload || {};
         if (!sku_id) {
-          failed.push({ temp_client_id, action_type, reason: 'sku_id is required' });
+          failed.push({ temp_client_id, action_type, reason: 'sku_id est requis' });
           return;
         }
 
         const currentSku: any = db.prepare('SELECT retail_price, wholesale_price FROM skus WHERE id = ?').get(sku_id);
         if (!currentSku) {
-          failed.push({ temp_client_id, action_type, reason: `SKU not found: ${sku_id}` });
+          failed.push({ temp_client_id, action_type, reason: `SKU introuvable : ${sku_id}` });
           return;
         }
         const currentQty = getSkuStock(db, sku_id);
@@ -742,7 +868,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         if (retail_price !== undefined) {
           const num = Number(retail_price);
           if (!Number.isFinite(num) || num < 0) {
-            failed.push({ temp_client_id, action_type, reason: 'retail_price must be a finite non-negative number' });
+            failed.push({ temp_client_id, action_type, reason: 'retail_price doit être un nombre fini positif ou nul' });
             return;
           }
           parsedRetail = round3(num);
@@ -752,7 +878,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         if (wholesale_price !== undefined) {
           const num = Number(wholesale_price);
           if (!Number.isFinite(num) || num < 0) {
-            failed.push({ temp_client_id, action_type, reason: 'wholesale_price must be a finite non-negative number' });
+            failed.push({ temp_client_id, action_type, reason: 'wholesale_price doit être un nombre fini positif ou nul' });
             return;
           }
           parsedWholesale = round3(num);
@@ -761,7 +887,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         if (stock_delta !== undefined) {
           const num = Number(stock_delta);
           if (!Number.isFinite(num)) {
-            failed.push({ temp_client_id, action_type, reason: 'stock_delta must be a finite number' });
+            failed.push({ temp_client_id, action_type, reason: 'stock_delta doit être un nombre fini' });
             return;
           }
           const delta = round3(num);
@@ -769,7 +895,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             failed.push({
               temp_client_id,
               action_type,
-              reason: `stock_delta ${delta} exceeds the ±${MAX_STOCK_DELTA} limit`
+              reason: `stock_delta ${delta} dépasse la limite de ±${MAX_STOCK_DELTA}`
             });
             return;
           }
@@ -796,7 +922,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
           // Legacy absolute payload for items already queued
           const num = Number(stock_quantity);
           if (!Number.isFinite(num)) {
-            failed.push({ temp_client_id, action_type, reason: 'stock_quantity must be a finite number' });
+            failed.push({ temp_client_id, action_type, reason: 'stock_quantity doit être un nombre fini' });
             return;
           }
           const parsedStock = num;
@@ -806,7 +932,7 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
             failed.push({
               temp_client_id,
               action_type,
-              reason: `stock change ${delta} exceeds the ±${MAX_STOCK_DELTA} limit`
+              reason: `Variation de stock ${delta} dépasse la limite de ±${MAX_STOCK_DELTA}`
             });
             return;
           }
@@ -870,6 +996,29 @@ syncRouter.post('/flush', (req: Request, res: Response) => {
         break;
       }
     }
+  }
+}
+
+// T37: a rejected operation must leave a server-side trace (the device queue
+// is not the only copy). One audit per rejected temp id, deduped across
+// retries of the same flush.
+for (const failure of failed) {
+  try {
+    const already = db.prepare("SELECT 1 AS found FROM audit_log WHERE action = 'SYNC_REVIEW_REJECTED' AND entity_id = ?").get(failure.temp_client_id);
+    if (!already) {
+      writeAudit(db, actorFromContext((req as any).auth), {
+        action: 'SYNC_REVIEW_REJECTED',
+        entity_type: 'SYNC_QUEUE',
+        entity_id: failure.temp_client_id,
+        metadata: {
+          action_type: failure.action_type || null,
+          reason: String(failure.reason || '').slice(0, 300) || null,
+          code: failure.code || null
+        }
+      });
+    }
+  } catch {
+    // Audit is best-effort here: the flush response already carries the failure.
   }
 }
 

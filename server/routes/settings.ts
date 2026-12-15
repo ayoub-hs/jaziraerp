@@ -14,6 +14,7 @@ import {
   parsePaymentMethodsInput
 } from '../../shared/paymentMethods.js';
 import { requireAdmin } from '../middleware/adminGuard.js';
+import { backupService } from '../services/backupService.js';
 import { parseServiceTiers } from '../../shared/servicePricing.js';
 import {
   POS_PROFILE_SETTING_DEFAULTS,
@@ -196,7 +197,7 @@ export function getShopSettingsFromDb(db = getDb()): ShopSettings {
     gift_receipt_validity_days: '30',
     document_retention_years: '',
     document_retention_note: '',
-    sale_timbre_mode: 'NONE',
+    sale_timbre_mode: 'STANDARD',
     large_surface_ticket_timbre: '0',
     vat_retention_rate: '25',
     comptoir_stock_priority: 'LIBRE',
@@ -243,6 +244,9 @@ const GENERAL_SETTINGS_DEFAULTS: Record<string, string> = {
   cash_rounding_mode: 'NONE',
   pos_delivery_enabled: '0',
   pos_price_approval_enabled: '0',
+  offline_late_flag_hours: '48',
+  cash_out_approval_threshold: '100.000',
+  wallet_topup_card_enabled: '0',
   stock_reservation_policy: 'BLOCK_ONLY',
   loyalty_enabled: '0',
   loyalty_earn_rate: '1',
@@ -327,6 +331,24 @@ function validateGeneralSettingValue(key: string, value: unknown): string | null
       ? null
       : `${key} doit être 0 ou 1.`;
   }
+  if (key === 'wallet_topup_card_enabled') {
+    const normalized = String(value ?? '').trim();
+    return normalized === '0' || normalized === '1'
+      ? null
+      : 'wallet_topup_card_enabled doit être 0 ou 1.';
+  }
+  if (key === 'cash_out_approval_threshold') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed >= 0
+      ? null
+      : 'cash_out_approval_threshold doit être un montant positif ou nul.';
+  }
+  if (key === 'offline_late_flag_hours') {
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= 8760
+      ? null
+      : 'offline_late_flag_hours doit être un entier entre 1 et 8760.';
+  }
   if (key === 'loyalty_enabled') {
     const normalized = String(value ?? '').trim();
     return normalized === '0' || normalized === '1'
@@ -358,7 +380,7 @@ const handleSettingsUpdate = (req: Request, res: Response) => {
   const db = getDb();
   const body = req.body;
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    res.status(400).json({ error: 'Request body must be an object' });
+    res.status(400).json({ error: 'Le corps de la requête doit être un objet' });
     return;
   }
 
@@ -451,21 +473,21 @@ function parseEnabledModulesInput(value: unknown): EnabledModulesParseResult {
     try {
       parsed = JSON.parse(trimmed);
     } catch {
-      return { ok: false, error: 'Field "enabled_modules" must be a JSON array of module ids' };
+      return { ok: false, error: '"enabled_modules" doit être un tableau JSON d’identifiants de modules' };
     }
     if (!Array.isArray(parsed)) {
-      return { ok: false, error: 'Field "enabled_modules" must be a JSON array of module ids' };
+      return { ok: false, error: '"enabled_modules" doit être un tableau JSON d’identifiants de modules' };
     }
     raw = parsed;
   } else {
-    return { ok: false, error: 'Field "enabled_modules" must be an array or JSON string' };
+    return { ok: false, error: '"enabled_modules" doit être un tableau ou une chaîne JSON' };
   }
 
   const invalid = raw.filter(id => typeof id !== 'string' || !isShippedModule(id));
   if (invalid.length > 0) {
     return {
       ok: false,
-      error: `Unknown, retired or unavailable module(s): ${invalid.map(String).join(', ')}. Core capabilities are implicit and must not be listed.`
+      error: `Module(s) inconnu(s), retiré(s) ou indisponible(s) : ${invalid.map(String).join(', ')}. Les capacités principales sont implicites et ne doivent pas être listées.`
     };
   }
 
@@ -488,7 +510,7 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
   const body = req.body;
 
   if (!body || typeof body !== 'object') {
-    res.status(400).json({ error: 'Request body must be an object' });
+    res.status(400).json({ error: 'Le corps de la requête doit être un objet' });
     return;
   }
 
@@ -502,7 +524,7 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
           updates[key] = '';
         } else if (typeof val === 'number') {
           if (isNaN(val) || val < 0 || val > 1000) {
-            res.status(400).json({ error: `Field "${key}" must be a number between 0 and 1000` });
+            res.status(400).json({ error: `« ${key} » doit être un nombre entre 0 et 1000` });
             return;
           }
           updates[key] = String(val);
@@ -513,13 +535,13 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
           } else {
             const num = Number(trimmed);
             if (isNaN(num) || num < 0 || num > 1000) {
-              res.status(400).json({ error: `Field "${key}" must be a number between 0 and 1000` });
+              res.status(400).json({ error: `« ${key} » doit être un nombre entre 0 et 1000` });
               return;
             }
             updates[key] = trimmed;
           }
         } else {
-          res.status(400).json({ error: `Field "${key}" must be a number between 0 and 1000` });
+          res.status(400).json({ error: `« ${key} » doit être un nombre entre 0 et 1000` });
           return;
         }
       } else if (key === 'enabled_modules') {
@@ -539,24 +561,24 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
       } else if (key === 'gift_receipt_validity_days') {
         const days = Number(val);
         if (!Number.isInteger(days) || days < 1 || days > 365) {
-          res.status(400).json({ error: 'Field "gift_receipt_validity_days" must be an integer from 1 to 365' });
+          res.status(400).json({ error: '"gift_receipt_validity_days" doit être un entier entre 1 et 365' });
           return;
         }
         updates[key] = String(days);
       } else if (key === 'printer_width') {
         if (val !== '58' && val !== '80') {
-          res.status(400).json({ error: 'Field "printer_width" must be "58" or "80"' });
+          res.status(400).json({ error: '"printer_width" doit être "58" ou "80"' });
           return;
         }
         updates[key] = val;
       } else if (key === 'business_preset') {
         if (typeof val !== 'string') {
-          res.status(400).json({ error: 'Field "business_preset" must be a string' });
+          res.status(400).json({ error: '"business_preset" doit être une chaîne de caractères' });
           return;
         }
         const trimmed = val.trim();
         if (trimmed !== '' && !isPreset(trimmed)) {
-          res.status(400).json({ error: `Unknown business preset: ${trimmed}` });
+          res.status(400).json({ error: `Preset d’activité inconnu : ${trimmed}` });
           return;
         }
         updates[key] = trimmed;
@@ -566,7 +588,7 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
         } else if (val === '0' || val === 0 || val === false) {
           updates[key] = '0';
         } else {
-          res.status(400).json({ error: `Field "${key}" must be "0" or "1"` });
+          res.status(400).json({ error: `« ${key} » doit être "0" ou "1"` });
           return;
         }
       } else if (key === 'shop_rib') {
@@ -637,7 +659,7 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
         }
         updates[key] = normalized;
       } else if (key === 'taxpayer_category') {        if (typeof val !== 'string') {
-          res.status(400).json({ error: 'Field "taxpayer_category" must be a string' });
+          res.status(400).json({ error: '"taxpayer_category" doit être une chaîne de caractères' });
           return;
         }
         const normalized = val.trim().toUpperCase();
@@ -655,12 +677,12 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
         updates[key] = String(month);
       } else if (key === 'email') {
         if (typeof val !== 'string') {
-          res.status(400).json({ error: 'Field "email" must be a string' });
+          res.status(400).json({ error: '"email" doit être une chaîne de caractères' });
           return;
         }
         const trimmed = val.trim();
         if (trimmed.length > MAX_LENGTHS.email) {
-          res.status(400).json({ error: `Field "email" exceeds ${MAX_LENGTHS.email} characters.` });
+          res.status(400).json({ error: `Le champ « email » dépasse ${MAX_LENGTHS.email} caractères.` });
           return;
         }
         if (trimmed !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
@@ -673,7 +695,7 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
         key === 'default_purchase_tax_profile_id'
       ) {
         if (typeof val !== 'string') {
-          res.status(400).json({ error: `Field "${key}" must be a string` });
+          res.status(400).json({ error: `« ${key} » doit être une chaîne de caractères` });
           return;
         }
         const profileId = val.trim();
@@ -700,14 +722,14 @@ const handleShopSettingsUpdate = (req: Request, res: Response) => {
         updates[key] = profileId;
       } else {
         if (typeof val !== 'string') {
-          res.status(400).json({ error: `Field "${key}" must be a string` });
+          res.status(400).json({ error: `« ${key} » doit être une chaîne de caractères` });
           return;
         }
         const trimmed = val.trim();
         const maxLen = MAX_LENGTHS[key];
         if (maxLen && trimmed.length > maxLen) {
           res.status(400).json({ 
-            error: `Field "${key}" exceeds maximum length of ${maxLen} characters (received ${trimmed.length})` 
+            error: `« ${key} » dépasse la longueur maximale de ${maxLen} caractères (reçu : ${trimmed.length})` 
           });
           return;
         }
@@ -756,16 +778,28 @@ settingsRouter.get('/storage', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const pathRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
   const autoBackupRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auto_backup_on_z_report'").get();
+  const skippedRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_skipped'").get();
+  const configuredPath = pathRow?.value || '';
+  let sameFilesystem = false;
+  if (configuredPath) {
+    try {
+      sameFilesystem = backupService.getExternalBackupStatus(configuredPath).same_filesystem;
+    } catch {
+      sameFilesystem = false;
+    }
+  }
   res.json({
-    external_backup_path: pathRow?.value || '',
-    auto_backup_on_z_report: autoBackupRow?.value === '1' || autoBackupRow?.value === 'true' ? '1' : '0'
+    external_backup_path: configuredPath,
+    auto_backup_on_z_report: autoBackupRow?.value === '1' || autoBackupRow?.value === 'true' ? '1' : '0',
+    external_backup_skipped: skippedRow?.value === '1' ? '1' : '0',
+    external_backup_same_filesystem: sameFilesystem
   });
 });
 
 // PUT /api/settings/storage - update external backup storage config
 settingsRouter.put('/storage', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
-  const { external_backup_path, auto_backup_on_z_report } = req.body || {};
+  const { external_backup_path, auto_backup_on_z_report, external_backup_skipped } = req.body || {};
   const stmt = db.prepare(`
     INSERT INTO settings (key, value) VALUES (?, ?)
     ON CONFLICT(key) DO UPDATE SET value = excluded.value
@@ -776,11 +810,16 @@ settingsRouter.put('/storage', requireAdmin, (req: Request, res: Response) => {
   if (auto_backup_on_z_report !== undefined) {
     stmt.run('auto_backup_on_z_report', auto_backup_on_z_report === '1' || auto_backup_on_z_report === true ? '1' : '0');
   }
+  if (external_backup_skipped !== undefined) {
+    stmt.run('external_backup_skipped', external_backup_skipped === '1' || external_backup_skipped === true ? '1' : '0');
+  }
   const pathRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_path'").get();
   const autoBackupRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auto_backup_on_z_report'").get();
+  const skippedRow: any = db.prepare("SELECT value FROM settings WHERE key = 'external_backup_skipped'").get();
   res.json({
     external_backup_path: pathRow?.value || '',
-    auto_backup_on_z_report: autoBackupRow?.value || '0'
+    auto_backup_on_z_report: autoBackupRow?.value || '0',
+    external_backup_skipped: skippedRow?.value === '1' ? '1' : '0'
   });
 });
 

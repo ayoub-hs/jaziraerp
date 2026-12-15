@@ -133,6 +133,6 @@ describe('Central Category Management API', () => {
     // Attempt delete -> fails with 400
     const failDel = await request(app).delete('/api/categories/Permanent%20Category');
     expect(failDel.status).toBe(400);
-    expect(failDel.body.error).toContain('Cannot delete category');
+    expect(failDel.body.error).toContain('Impossible de supprimer la catégorie');
   });
 });

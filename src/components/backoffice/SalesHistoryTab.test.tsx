@@ -75,7 +75,7 @@ describe('SalesHistoryTab settlement surfaces', () => {
         onPrintDeliveryNote={vi.fn()}
       />
     );
-    await waitFor(() => expect(screen.getByText('REC-DEV-0100')).toBeTruthy());
+    await waitFor(() => expect(within(screen.getByTestId('sales-table')).getByText('REC-DEV-0100')).toBeTruthy());
 
     for (const label of [
       'Espèces remises',
@@ -92,7 +92,7 @@ describe('SalesHistoryTab settlement surfaces', () => {
     ]) {
       expect(screen.getByText(`${label}:`), label).toBeTruthy();
     }
-    expect(screen.getByText('Partiel')).toBeTruthy();
+    expect(within(screen.getByTestId('sales-table')).getByText('Partiel')).toBeTruthy();
     expect(screen.queryByText('Payé')).toBeNull();
     expect(screen.getByLabelText('Créer un BL')).toBeTruthy();
   });
@@ -112,7 +112,7 @@ describe('SalesHistoryTab settlement surfaces', () => {
         onPrintDeliveryNote={vi.fn()}
       />
     );
-    await waitFor(() => expect(screen.getByText('REC-DEV-0100')).toBeTruthy());
+    await waitFor(() => expect(within(screen.getByTestId('sales-table')).getByText('REC-DEV-0100')).toBeTruthy());
     expect(screen.getByLabelText('BL BL-20261127-0001')).toBeTruthy();
   });
 
@@ -124,7 +124,7 @@ describe('SalesHistoryTab settlement surfaces', () => {
         onPrintDeliveryNote={vi.fn()}
       />
     );
-    const receipt = await screen.findByText('REC-DEV-0100');
+    const receipt = await within(screen.getByTestId('sales-table')).findByText('REC-DEV-0100');
     fireEvent.click(receipt);
 
     await waitFor(() => expect(screen.getByText('Détail Vente : REC-DEV-0100')).toBeTruthy());
@@ -149,7 +149,7 @@ describe('SalesHistoryTab settlement surfaces', () => {
         onPrintDeliveryNote={vi.fn()}
       />
     );
-    await waitFor(() => expect(screen.getByText('REC-DEV-0100')).toBeTruthy());
+    await waitFor(() => expect(within(screen.getByTestId('sales-table')).getByText('REC-DEV-0100')).toBeTruthy());
     fireEvent.click(screen.getByTitle('Facturer le ticket (facture différée)'));
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Facturer le ticket' })).toBeTruthy());
   });
@@ -185,7 +185,7 @@ describe('SalesHistoryTab settlement surfaces', () => {
         onPrintDeliveryNote={vi.fn()}
       />
     );
-    fireEvent.click(await screen.findByText('REC-DEV-0100'));
+    fireEvent.click(await within(screen.getByTestId('sales-table')).findByText('REC-DEV-0100'));
     await waitFor(() => expect(screen.getByText('FAC-2026-0001')).toBeTruthy());
 
     fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));

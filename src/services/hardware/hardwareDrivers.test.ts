@@ -30,7 +30,7 @@ describe('Step 14: Hardware Drivers & Integrations', () => {
 
     it('throws error when requesting connection in unsupported environment', async () => {
       const usbService = new WebUsbPrinterService();
-      await expect(usbService.requestAndConnect()).rejects.toThrow('WebUSB API is not supported');
+      await expect(usbService.requestAndConnect()).rejects.toThrow('L’API WebUSB n’est pas prise en charge');
     });
   });
 
@@ -59,7 +59,7 @@ describe('Step 14: Hardware Drivers & Integrations', () => {
 
     it('throws error when requesting connection in unsupported environment', async () => {
       const btService = new WebBluetoothPrinterService();
-      await expect(btService.requestAndConnect()).rejects.toThrow('WebBluetooth API is not supported');
+      await expect(btService.requestAndConnect()).rejects.toThrow('L’API WebBluetooth n’est pas prise en charge');
     });
   });
 
@@ -86,7 +86,7 @@ describe('Step 14: Hardware Drivers & Integrations', () => {
 
     it('throws error when requesting connection in unsupported environment', async () => {
       const serialService = new WebSerialDrawerService();
-      await expect(serialService.requestAndConnect()).rejects.toThrow('Web Serial API is not supported');
+      await expect(serialService.requestAndConnect()).rejects.toThrow('L’API Web Serial n’est pas prise en charge');
     });
 
     it('does not retry requestPort if user cancelled with NotFoundError or AbortError', async () => {

@@ -294,7 +294,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
       temp_client_id: 'temp-sync-return-over',
       action_type: 'CONTAINER_TRANSACTION'
     });
-    expect(badFlush.body.failed[0].reason).toMatch(/owed count/i);
+    expect(badFlush.body.failed[0].reason).toMatch(/nombre dû par le client/i);
     expect(badFlush.body.reconciled).toHaveLength(1);
     expect(badFlush.body.reconciled[0].temp_client_id).toBe('temp-sync-return-fix');
   });
@@ -389,9 +389,13 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
       stockQty: 5,
       stockCost: 4
     });
-    const online = await request(app).post('/api/catalog-v2/sales').send({
-      sku_id: 'sku-cross-path',
-      quantity: 1,
+    getDb().prepare(`
+      INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, expected_cash, status)
+      VALUES ('ses-cross-path', 'SES-CROSS', 'Cross', '2026-09-07T08:00:00.000Z', 0, 0, 'OPEN')
+    `).run();
+    const online = await request(app).post('/api/sales').send({
+      session_id: 'ses-cross-path',
+      items: [{ sku_id: 'sku-cross-path', quantity: 1, unit_price: 10 }],
       cash_paid: 10,
       client_request_id: 'pos-request-cross-1'
     });
@@ -418,8 +422,10 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
       server_id: online.body.id
     });
     expect(skuStock(getDb(), 'sku-cross-path')).toBe(4);
+    // The online createSale path stores the checkout intent in client_request_id;
+    // the sync replay reconciles against it instead of inserting a second sale.
     const count: any = getDb().prepare(
-      "SELECT COUNT(*) AS c FROM sales WHERE synced_from_client_id = 'pos-request-cross-1'"
+      "SELECT COUNT(*) AS c FROM sales WHERE client_request_id = 'pos-request-cross-1'"
     ).get();
     expect(count.c).toBe(1);
   });
@@ -1098,14 +1104,14 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     // Verify all 8 invalid operations failed with appropriate reasons
     const failedMap = new Map(res.body.failed.map((f: any) => [f.temp_client_id, f.reason]));
 
-    expect(failedMap.get('f8-missing-fields')).toMatch(/required/i);
-    expect(failedMap.get('f8-invalid-action')).toMatch(/action must be GIVE or RETURN/i);
-    expect(failedMap.get('f8-zero-qty')).toMatch(/positive integer|required/i);
-    expect(failedMap.get('f8-negative-qty')).toMatch(/positive integer/i);
-    expect(failedMap.get('f8-decimal-qty')).toMatch(/positive integer/i);
-    expect(failedMap.get('f8-nan-qty')).toMatch(/positive integer/i);
-    expect(failedMap.get('f8-nonexistent-customer')).toMatch(/Customer not found/i);
-    expect(failedMap.get('f8-nonexistent-containertype')).toMatch(/Container type not found/i);
+    expect(failedMap.get('f8-missing-fields')).toMatch(/requis/i);
+    expect(failedMap.get('f8-invalid-action')).toMatch(/action doit être GIVE ou RETURN/i);
+    expect(failedMap.get('f8-zero-qty')).toMatch(/entier positif|requis/i);
+    expect(failedMap.get('f8-negative-qty')).toMatch(/entier positif/i);
+    expect(failedMap.get('f8-decimal-qty')).toMatch(/entier positif/i);
+    expect(failedMap.get('f8-nan-qty')).toMatch(/entier positif/i);
+    expect(failedMap.get('f8-nonexistent-customer')).toMatch(/Client introuvable/i);
+    expect(failedMap.get('f8-nonexistent-containertype')).toMatch(/Type de contenant introuvable/i);
 
     // Verify the 1 valid operation succeeded
     expect(res.body.reconciled).toHaveLength(1);
@@ -1120,7 +1126,7 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
     expect(loanRow.quantity_owed).toBe(4);
   });
 
-  it('F7 follow-up: rejects unreadable payload.date or date > 5 min in future in sync SALE, keeps valid and legacy dates', async () => {
+  it('F7 follow-up: rejects unreadable payload.date, flags (never rejects) a date > 5 min in future in sync SALE, keeps valid and legacy dates', async () => {
     const custRes = await request(app).post('/api/customers').send({
       name: 'F7 Followup Customer', type: 'RETAIL'
     });
@@ -1202,17 +1208,24 @@ describe('Offline Storage & Sync Engine Module (HTTP Routes)', () => {
 
     const failedMap = new Map(res.body.failed.map((f: any) => [f.temp_client_id, f.reason]));
     expect(failedMap.get('f7-unreadable-date')).toMatch(/date.*invalide|illisible/i);
-    expect(failedMap.get('f7-far-future-date')).toMatch(/futur/i);
+    // T2: a completed offline sale is never rejected for a future date beyond
+    // the 5-minute clock skew — it is stored and flagged SYNC_FUTURE_DATED.
+    expect(failedMap.get('f7-far-future-date')).toBeUndefined();
 
-    // Verify unreadable and far future sales were NOT stored in DB
+    // Verify only the unreadable (malformed) sale was NOT stored in DB
     const db = getDb();
     const badSale1 = db.prepare('SELECT id FROM sales WHERE synced_from_client_id = ?').get('f7-unreadable-date');
     expect(badSale1).toBeUndefined();
-    const badSale2 = db.prepare('SELECT id FROM sales WHERE synced_from_client_id = ?').get('f7-far-future-date');
-    expect(badSale2).toBeUndefined();
+    const futureSale: any = db.prepare('SELECT id FROM sales WHERE synced_from_client_id = ?').get('f7-far-future-date');
+    expect(futureSale).toBeTruthy();
+    const futureFlag: any = db.prepare(
+      "SELECT COUNT(*) AS c FROM audit_log WHERE entity_id = ? AND exception_type = 'SYNC_FUTURE_DATED'"
+    ).get(futureSale.id);
+    expect(futureFlag.c).toBe(1);
 
     // Verify accepted sales
     const reconciledIds = res.body.reconciled.map((r: any) => r.temp_client_id);
+    expect(reconciledIds).toContain('f7-far-future-date');
     expect(reconciledIds).toContain('f7-tolerated-future-date');
     expect(reconciledIds).toContain('f7-valid-past-date');
     expect(reconciledIds).toContain('f7-legacy-no-date');

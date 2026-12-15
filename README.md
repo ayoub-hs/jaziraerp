@@ -38,19 +38,23 @@ reporting, TEJ and online-ordering modules.
 > cheque/traite receivables, channel-aware wallet/debt cash, packaging role
 > guard, inventory reversal and the `ops:backfill-snapshots` command.
 >
-> **Still open before a general sale:** a `MANAGER` role, accountant sign-off for
-> the late-offline policy, cash rounding, pagination/bundle splitting, broad
-> accessibility cleanup, off-machine backup by default, installer/Windows,
-> release-signed Android, user manual/import, LICENSE, the first GitHub CI run
-> and legal sign-off. The product must not be presented as compliant or
-> certified.
+> **Still open before a general sale:** accountant sign-off for the
+> late-offline policy, the MANAGER back-office surface (the role exists; most
+> tabs are still ADMIN), cash-rounding enablement, pagination/bundle
+> splitting, broad accessibility cleanup, off-machine backup by default,
+> installer/Windows, a production-signed Android release, and legal
+> sign-off. The product must not
+> be presented as compliant or certified.
 >
 > Full evidence, impact and fixes: [`docs/audit-2026-11-23/00_SUMMARY.md`](docs/audit-2026-11-23/00_SUMMARY.md).
 >
 > **Safe operating mode until those are fixed:** one owner-operated PC, server
-> bound to `127.0.0.1`, no LAN/Tailscale exposure, no external users, and no
-> claim of legal compliance. If you must use a tablet, keep the server loopback
-> and reach it through a trusted tunnel only after the P0 fixes.
+> bound to `127.0.0.1` by default and reachable only over the shop's private
+> network (Tailscale-only is the supported remote path), no external users,
+> and no claim of legal compliance. Authentication is mandatory on every
+> business write (there is no unauthenticated mode), but a loopback server
+> can still be exposed by a reverse proxy — treat network reachability as a
+> trust boundary.
 
 ---
 
@@ -83,13 +87,14 @@ npm run dev:client
 Open `http://localhost:5174`.
 
 - `npm run dev` starts only the Vite client; it expects the API on port 3000.
-- `npm run seed` loads the **development** catalogue and known dev credentials
-  (`1234` / `admin123`). `npm run seed:realistic` loads a realistic catalogue
-  without touching the auth hashes. Never run either against a production
-  database.
-- The first-run wizard creates the master password and global register PIN.
-  After setup, immediately change or deactivate the seeded cashiers described in
-  “First-run security mitigation” below.
+- `npm run seed` loads the **development** catalogue, including the dev-only
+  ADMIN cashier `cashier-admin` with PIN `0000`. `npm run seed:realistic`
+  loads a realistic catalogue without touching the auth hashes. Never run
+  either against a production database.
+- On a fresh database, first-run setup asks for a register PIN and a master
+  password (at least 8 characters, common values rejected): the PIN becomes
+  the first ADMIN cashier and setup returns an ADMIN session. The server
+  itself seeds no cashier.
 
 ---
 
@@ -98,7 +103,7 @@ Open `http://localhost:5174`.
 ```bash
 cd /opt/jazira-erp
 git fetch origin
-git checkout master
+git checkout inventory-v2
 git pull --ff-only
 
 npm ci                 # full install: tsx is required at runtime
@@ -122,10 +127,12 @@ Create `/var/lib/jazira-erp` and `/var/backups/jazira` with the service user and
 `700` permissions first; the systemd template and exact commands are in
 `docs/operations/production-runbook.md`.
 
-Keep `HOST=127.0.0.1` until the P0 authentication fixes land. The current API
-does not authenticate most business writes and the hardware endpoints; exposing
-`0.0.0.0` on a shop LAN or tailnet lets any reachable device change prices,
-create cash refunds, adjust stock, or open the cash drawer.
+Authentication is mandatory: first-run setup creates the ADMIN, and every
+business write and hardware action requires a session (there is no
+unauthenticated mode). Keep `HOST=127.0.0.1` by default and expose the server
+only over the shop's private network (Tailscale) or a trusted reverse proxy
+with HTTPS. Remember that a proxy can make remote callers look loopback —
+network reachability is part of the trust boundary.
 
 ### systemd
 
@@ -184,27 +191,32 @@ curl -sS -X PUT http://127.0.0.1:3000/api/cashiers/cashier-1 \
   -d '{"pin":"ANOTHER_PRIVATE_PIN","master_password":"YOUR_MASTER_PASSWORD"}'
 ```
 
-Use a master password of at least 12 characters even though the current setup
-form accepts 4. The master password can restore the database.
+Use a master password of at least 12 characters (the server enforces a
+minimum of 8 and rejects common values). On a configured install the master
+password is required to restore a database; on a fresh install with no
+password set yet, restore instead requires the single-use recovery code
+written to a server-only file beside the database (see the runbook).
 
 ---
 
 ## Tests and verification
 
 ```bash
-npm test                     # Vitest: 200 files / 1,370 tests, ~10–20 min
-npm run test:invariants      # 5-seed randomized invariant harness
+npm test                     # Vitest: 340 files / 2,048 tests, ~11 min
+npm run test:invariants      # 20-seed × 300-step randomized invariant harness
 npx playwright install chromium   # once per machine
-npm run test:e2e             # Playwright: 14 tests, isolated ports 3002/5176
+npm run test:e2e             # Playwright: 91 tests, own seeded DB (port 3012) + Vite 5176
 npx tsc -b                   # type-check
 npm run build                # production client build
 npm run ops:preflight        # live DB read-only + backup/migration preflight
 npm run ops:restore-drill    # disposable backup → mutate → restore check
 ```
 
-There is currently **no CI configuration** in the repository. Run the full gate
-manually on every release candidate. `npm run test:cypress` exists but Playwright
-is the maintained end-to-end suite.
+GitHub Actions CI is configured in `.github/workflows/ci.yml` (type-check,
+unit/integration tests, build, runtime audit, then Playwright), but no
+recorded run gates this branch yet — run the full gate manually on every
+release candidate and record the results. Playwright is the maintained
+end-to-end suite.
 
 ---
 
@@ -215,9 +227,12 @@ is the maintained end-to-end suite.
 - An **off-machine copy is not configured by default**. Configure a USB/NAS path
   in **Paramètres → Sauvegardes**, test it, and enable the Z-report copy before
   go-live. A backup that only exists on the shop PC is not a backup.
-- `POST /api/backups/restore` requires the master password and validates the
-  source, snapshots the current DB to `pre-restore-<timestamp>.sqlite`, swaps
-  atomically, and rolls back if the app cannot reopen the file.
+- `POST /api/backups/restore` requires the master password on a configured
+  install (on a fresh install with no password set, a single-use recovery
+  code from the server-only file beside the database is required instead),
+  validates the source, snapshots the current DB to
+  `pre-restore-<timestamp>.sqlite`, swaps atomically, and rolls back if the
+  app cannot reopen the file.
 - Close every register session before restoring. The current restore path does
   not stop in-flight sales.
 - Full procedure: [`docs/operations/production-runbook.md`](docs/operations/production-runbook.md).
@@ -232,9 +247,16 @@ clears its caches.
 
 Important current limitations:
 
-- Cashier sessions last **7 days**; ADMIN/master sessions last **12 hours**. If
-  the server is unreachable for longer, the POS blocks the cashier until they
-  can log in again.
+- Cashier bearer sessions last **7 days**; ADMIN/master sessions last
+  **12 hours** with a 15-minute idle timeout. A cashier device that supplies
+  a `device_id` at sign-in also receives a **90-day sliding device token**
+  (send it as `X-Device-Token`): it is a full cashier credential for whoever
+  holds it (sales, own-sale refunds/reprints within cashier scope), it never
+  satisfies an ADMIN check, and each use extends its 90-day window. Revoke
+  it in **Sécurité & journal** (ADMIN, `POST /api/security/device-tokens/:id/revoke`),
+  by rotating the cashier's PIN, or by restoring a database. If the server
+  is unreachable for longer than the bearer/token, the POS blocks the
+  cashier until they can log in again.
 - An offline close queues the counted cash; the official Z report is produced
   after sync.
 - Receipts use a permanent per-device sequence (`REC-<DEVICE>-YYYYMMDD-NNNN`)
@@ -243,8 +265,10 @@ Important current limitations:
 - `localhost` and a `*.ts.net` URL are separate browser origins with separate
   IndexedDB databases and offline queues. A sale queued on one origin does not
   appear on the other until each origin syncs.
-- Pending offline operations that fail server validation are moved to a review
-  queue and retried; there is no “edit/void/force post” action yet.
+- Pending offline operations that fail server validation stay in a review
+  queue with the server reason: an ADMIN can void them with a reason, and a
+  rejected sale can be corrected (lines/tenders) and resubmitted as a new
+  linked record — cashiers need a manager grant for the correction.
 
 ---
 
@@ -255,23 +279,48 @@ HTTPS. First launch asks for the server URL, saved on-device. Bluetooth printing
 uses the Capgo BLE shim, so the WebBluetooth ESC/POS path works with the tested
 MPT-II.
 
-Prerequisites: Android SDK + NDK, JDK 21, Gradle 8.13 (use the project’s expected
-version; do not use `/usr/bin/gradle` 4.x).
+Prerequisites: Android SDK + NDK and JDK 21. Use the checked-in Gradle
+wrapper (`./gradlew`, Gradle 8.14.3) — do not use an older system Gradle.
 
 ```bash
 npm run build
 npx cap sync android
 cd android
-JAVA_HOME=~/jdk-21 ~/gradle/gradle-8.13/bin/gradle assembleDebug
+export JAVA_HOME=~/jdk-21
+./gradlew assembleDebug
 ```
 
-APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
+APK: `android/app/build/outputs/apk/debug/app-debug.apk` (debug-signed, for
+development devices only).
 
-**This is a debug-signed APK.** There is no release signing configuration, AAB,
-or update channel. Do not distribute it as a product until that is added.
+**Release builds** are signed only from environment variables — no keystore
+or password is committed (`*.jks`/`*.keystore` are git-ignored). Generate
+your keystore once and keep it, with its passwords, offline somewhere safe;
+losing it means you can never update the installed app:
 
-The server must be reachable from the phone. `HOST=0.0.0.0` is unsafe until the
-P0 authentication fixes land; prefer a private tunnel/reverse proxy with HTTPS.
+```bash
+keytool -genkeypair -keystore ~/jazira-release.jks -storetype JKS \
+  -alias jazira -keyalg RSA -keysize 2048 -validity 10000 \
+  -dname "CN=Jazira ERP, OU=Shop, O=Jazira, L=Tunis, ST=Tunis, C=TN"
+
+export JAZIRA_KEYSTORE_PATH=~/jazira-release.jks
+export JAZIRA_KEYSTORE_PASSWORD='choisie'
+export JAZIRA_KEY_ALIAS=jazira
+export JAZIRA_KEY_PASSWORD='choisie'
+cd android && ./gradlew assembleRelease   # or bundleRelease for an AAB
+```
+
+Outputs: `android/app/build/outputs/apk/release/app-release.apk` (signed when
+`JAZIRA_KEYSTORE_PATH` is set, otherwise `app-release-unsigned.apk`) and
+`android/app/build/outputs/bundle/release/app-release.aab`. Verify a build
+with `apksigner verify --print-certs`. Note: with the JDK-default PKCS12
+keystore type the key password must equal the store password; `-storetype JKS`
+allows distinct passwords. There is still no update channel — distribute
+signed builds directly and reinstall to update.
+
+The server must be reachable from the phone. Authentication is mandatory,
+but prefer a private tunnel/reverse proxy (Tailscale-only) with HTTPS over
+binding `HOST=0.0.0.0` on a shop LAN.
 The `https://localhost` app origin is already allowlisted in CORS.
 
 ---
@@ -281,9 +330,10 @@ The `https://localhost` app origin is already allowlisted in CORS.
 - Browser paths: WebUSB / WebSerial / WebBluetooth ESC/POS.
 - Server-side paths: serial cash drawer and USB printer (`/dev/ttyUSB*`,
   `/dev/usb/lp*`, libusb Python helper).
-- **Current security gap:** the server-side drawer-kick and printer endpoints are
-  unauthenticated. Do not expose the server to a LAN/tailnet while a drawer or
-  printer is attached; any reachable client could open the drawer or print.
+- Server-side drawer-kick and printer endpoints require a session like
+  every other business write; a stolen cashier session can still kick the
+  drawer, so keep the server unreachable from untrusted devices while
+  hardware is attached.
 - Physical printer models, paper width, drawer pinout and Android BLE behaviour
   still require a physical handoff test.
 
@@ -297,6 +347,8 @@ The `https://localhost` app origin is already allowlisted in CORS.
 | [`docs/README.md`](docs/README.md) | Documentation index: current vs historical |
 | [`docs/compliance/tn-2026-legal-register.md`](docs/compliance/tn-2026-legal-register.md) | Tunisian tax/legal verification register — **currently unsigned** |
 | [`docs/operations/production-runbook.md`](docs/operations/production-runbook.md) | Deploy, backup, restore, update, security and go-live gates |
+| [`docs/operations/guide-installation.md`](docs/operations/guide-installation.md) | Step-by-step installation guide (French) |
+| [`docs/manuel-utilisateur.md`](docs/manuel-utilisateur.md) | Short French user manual for shop staff |
 | [`docs/operations/handoff-decisions.md`](docs/operations/handoff-decisions.md) | Agreed product/engineering decisions and known deviations |
 | [`docs/operations/module-gate-matrix.md`](docs/operations/module-gate-matrix.md) | Which module gates which API/UI surface |
 | [`docs/audit-2026-11-23/00_SUMMARY.md`](docs/audit-2026-11-23/00_SUMMARY.md) | Historical deep audit (2026-11-23), not current status |
@@ -307,5 +359,5 @@ The `https://localhost` app origin is already allowlisted in CORS.
 
 ## License
 
-No `LICENSE` or EULA is present yet. Add one, plus third-party notices, before
-selling or distributing the software.
+MIT — see [`LICENSE`](LICENSE). Third-party notices for bundled dependencies
+have not been compiled yet; add them before wider distribution.

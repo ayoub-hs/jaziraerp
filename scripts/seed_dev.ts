@@ -366,7 +366,7 @@ export function seedDevDatabase(targetDbPath?: string) {
   // Register Sessions (Closed session from yesterday, and 1 open session)
   db.prepare(`
     INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, closed_at, counted_cash, expected_cash, difference, status, notes)
-    VALUES ('sess-closed-1', 'SESS-20261009-001', 'Countertop', ?, 200.000, ?, 480.000, 480.000, 0.000, 'CLOSED', 'Session clôturée avec succès')
+    VALUES ('sess-closed-1', 'SESS-20261009-001', 'Comptoir', ?, 200.000, ?, 480.000, 480.000, 0.000, 'CLOSED', 'Session clôturée avec succès')
     ON CONFLICT(id) DO UPDATE SET
       session_number = excluded.session_number,
       counter_name = excluded.counter_name,
@@ -382,7 +382,7 @@ export function seedDevDatabase(targetDbPath?: string) {
 
   db.prepare(`
     INSERT INTO register_sessions (id, session_number, counter_name, opened_at, opening_cash, closed_at, counted_cash, expected_cash, difference, status, notes)
-    VALUES ('sess-counter-1', 'SESS-20261010-001', 'Countertop', ?, 150.000, NULL, NULL, 150.000, 0, 'OPEN', 'Ouverture caisse comptoir')
+    VALUES ('sess-counter-1', 'SESS-20261010-001', 'Comptoir', ?, 150.000, NULL, NULL, 150.000, 0, 'OPEN', 'Ouverture caisse comptoir')
     ON CONFLICT(id) DO UPDATE SET
       session_number = excluded.session_number,
       counter_name = excluded.counter_name,

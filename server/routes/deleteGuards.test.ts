@@ -20,7 +20,7 @@ describe('Delete guards on v2 catalogue references', () => {
 
     const res = await request(app).delete('/api/categories/Guarded%20Category');
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/Cannot delete category/i);
+    expect(res.body.error).toMatch(/Impossible de supprimer la catégorie/i);
   });
 
   it('rejects category deletion when a raw material references it', async () => {
@@ -37,7 +37,7 @@ describe('Delete guards on v2 catalogue references', () => {
     });
     const res = await request(app).delete('/api/categories/Guard%20Material');
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/Cannot delete category/i);
+    expect(res.body.error).toMatch(/Impossible de supprimer la catégorie/i);
   });
 
   it('allows deleting an unused category', async () => {

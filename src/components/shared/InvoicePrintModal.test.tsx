@@ -50,6 +50,25 @@ describe('InvoicePrintModal - F16: Offline & Error States', () => {
     vi.restoreAllMocks();
   });
 
+  it('T14: prints the amount in words on the net incl. timbre and millimes', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ...fakeSale,
+        timbre_amount: 1,
+        amount_to_collect: 101.125
+      })
+    } as Response);
+
+    render(
+      <InvoicePrintModal isOpen={true} onClose={vi.fn()} saleId="sale-inv-100" />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Arrêtée la présente facture à la somme de cent un dinars et cent vingt-cinq millimes/)).toBeTruthy();
+    });
+  });
+
   it('renders invoice details and allows printing when fetch succeeds', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: true,

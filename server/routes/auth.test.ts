@@ -42,7 +42,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
       .send({ pin: '1234' });
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/not configured/i);
+    expect(res.body.error).toMatch(/non configurée/i);
   });
 
   it('isValidPinHash strictly validates 128-hex scrypt hashes and rejects placeholders', () => {
@@ -67,7 +67,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
   it('POST /api/auth/lock rejects locking session when unconfigured', async () => {
     const res = await request(app).post('/api/auth/lock');
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/not configured/i);
+    expect(res.body.error).toMatch(/pas encore configurés/i);
   });
 
   it('POST /api/auth/setup validates 4-digit PIN and minimum master password length', async () => {
@@ -76,7 +76,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
       .post('/api/auth/setup')
       .send({ pin: '12', password: 'validpassword' });
     expect(resShortPin.status).toBe(400);
-    expect(resShortPin.body.error).toMatch(/4 digits/i);
+    expect(resShortPin.body.error).toMatch(/exactement 4 chiffres/i);
 
     // 2. Non-numeric PIN
     const resAlphaPin = await request(app)
@@ -89,7 +89,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
       .post('/api/auth/setup')
       .send({ pin: '1234', password: 'abc' });
     expect(resShortPass.status).toBe(400);
-    expect(resShortPass.body.error).toMatch(/at least 8 characters/i);
+    expect(resShortPass.body.error).toMatch(/au moins 8 caractères/i);
   });
 
   it('POST /api/auth/setup configures PIN, Master Password, and shop metadata with scrypt hashing', async () => {
@@ -132,7 +132,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
         password: 'hackerPassword123'
       });
     expect(duplicateSetup.status).toBe(400);
-    expect(duplicateSetup.body.error).toMatch(/already configured/i);
+    expect(duplicateSetup.body.error).toMatch(/déjà configurée/i);
 
     const pinRowAfter: any = db.prepare(`SELECT value FROM settings WHERE key = 'pin_hash'`).get();
     expect(pinRowAfter.value).toBe(pinRow.value);
@@ -277,7 +277,7 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
       .post('/api/auth/setup')
       .send({ pin: '1234', password: 'short' });
     expect(short.status).toBe(400);
-    expect(short.body.error).toMatch(/at least 8/i);
+    expect(short.body.error).toMatch(/au moins 8/i);
 
     const common = await unauthenticatedRequest(app)
       .post('/api/auth/setup')
@@ -328,19 +328,24 @@ describe('Auth Router — Real HTTP Integration Tests & scrypt Hardening', () =>
     const resDuringLockout = await request(app).post('/api/auth/unlock').send({ pin: '7788' });
     expect(resDuringLockout.status).toBe(429);
 
-    // 6. Fast-forward lockout in DB settings to test recovery
+    // 6. Fast-forward lockouts in DB settings to test recovery. PIN attempts
+    // without a device id count in the shared __no_device__ bucket (T8); the
+    // legacy master key is fast-forwarded too for the pre-T8 assertion path.
     const db = getDb();
-    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_locked_until', ?)").run(
-      new Date(Date.now() - 1000).toISOString()
-    );
+    const past = new Date(Date.now() - 1000).toISOString();
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_locked_until', ?)").run(past);
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_device_locked_until:__no_device__', ?)").run(past);
+    db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('auth_shop_locked_until', ?)").run(past);
 
-    // 7. Now correct PIN unlocks successfully and resets failures
+    // 7. Now correct PIN unlocks successfully and resets the device failures
     const resUnlocked = await request(app).post('/api/auth/unlock').send({ pin: '7788' });
     expect(resUnlocked.status).toBe(200);
     expect(resUnlocked.body.unlocked).toBe(true);
 
-    const failRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auth_failed_attempts'").get();
-    expect(failRow?.value).toBe('0');
+    const failRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auth_device_attempts:__no_device__'").get();
+    expect(failRow).toBeUndefined();
+    const shopRow: any = db.prepare("SELECT value FROM settings WHERE key = 'auth_shop_failed_attempts'").get();
+    expect(shopRow?.value).toBe('0');
   });
 
   it('setup returns an ADMIN session that can complete module onboarding', async () => {

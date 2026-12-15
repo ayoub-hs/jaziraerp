@@ -16,10 +16,27 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // T26: release signing comes only from the environment (or project
+    // properties) — never commit a keystore or passwords. When
+    // JAZIRA_KEYSTORE_PATH is unset the release build stays unsigned.
+    signingConfigs {
+        release {
+            def keystorePath = System.getenv('JAZIRA_KEYSTORE_PATH') ?: findProperty('JAZIRA_KEYSTORE_PATH')
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('JAZIRA_KEYSTORE_PASSWORD') ?: findProperty('JAZIRA_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('JAZIRA_KEY_ALIAS') ?: findProperty('JAZIRA_KEY_ALIAS')
+                keyPassword System.getenv('JAZIRA_KEY_PASSWORD') ?: findProperty('JAZIRA_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            if (System.getenv('JAZIRA_KEYSTORE_PATH') || findProperty('JAZIRA_KEYSTORE_PATH')) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

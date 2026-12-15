@@ -12,14 +12,15 @@
 
 export const MILLIMES_PER_DINAR = 1000;
 
-/** DT -> integer millimes, same half-up rule as the application's round3. */
+/** DT -> integer millimes, same half-away-from-zero rule as the application (T35). */
 export function toM(amount: number): number {
-  // Independent implementation of the documented 3-decimal half-up rule. The
-  // nudge is relative because Number.EPSILON alone is below one ulp at money
+  // Independent implementation of the documented symmetric rule. The nudge
+  // is relative because Number.EPSILON alone is below one ulp at money
   // magnitudes (a computed 3.8835 can be stored as 3.8834999999999995).
   const scaled = Number(amount) * 1000;
   const nudge = Number.EPSILON * Math.max(1, Math.abs(scaled));
-  return Math.round(scaled + nudge);
+  const rounded = Math.sign(scaled) * Math.round(Math.abs(scaled) + nudge);
+  return rounded === 0 ? 0 : rounded;
 }
 
 /** Integer millimes -> DT. */
@@ -32,13 +33,13 @@ export function round3(amount: number): number {
 }
 
 /**
- * Math.round(num / den) for integer num and positive den. Math.round rounds
- * halves towards +Infinity, which `floor(x + 0.5)` reproduces for negatives
- * too (Math.round(-1.5) === -1).
+ * Round num/den to the nearest integer, halves away from zero (T35), for
+ * integer num and positive den.
  */
 export function roundDiv(num: number, den: number): number {
   if (den <= 0) throw new Error('roundDiv denominator must be positive');
-  return Math.floor((num + den / 2) / den);
+  const magnitude = Math.floor((Math.abs(num) + den / 2) / den);
+  return num < 0 ? -magnitude : magnitude;
 }
 
 // ---------------------------------------------------------------------------

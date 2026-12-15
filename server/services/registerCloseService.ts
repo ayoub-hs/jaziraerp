@@ -61,15 +61,15 @@ export function closeRegisterSession(db: any, input: RegisterCloseInput): Regist
 
   const session: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId);
   if (!session) {
-    throw new RegisterCloseError(404, 'Session not found');
+    throw new RegisterCloseError(404, 'Session introuvable');
   }
   if (session.status !== 'OPEN') {
-    throw new RegisterCloseError(400, 'Session is already closed', 'ALREADY_CLOSED');
+    throw new RegisterCloseError(400, 'La session est déjà clôturée', 'ALREADY_CLOSED');
   }
 
   const countedRaw = Number(input.countedCash);
   if (!Number.isFinite(countedRaw) || countedRaw < 0) {
-    throw new RegisterCloseError(400, 'counted_cash must be a finite non-negative number');
+    throw new RegisterCloseError(400, 'counted_cash doit être un nombre fini positif ou nul');
   }
   const counted = round3(countedRaw);
   const closeDate = input.date ? new Date(input.date) : new Date();
@@ -95,10 +95,11 @@ export function closeRegisterSession(db: any, input: RegisterCloseInput): Regist
   }
 
   let cashAudit: any = null;
+  let closedSession: any = null;
   const closeTx = db.transaction(() => {
     const current: any = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId);
     if (!current || current.status !== 'OPEN') {
-      throw new RegisterCloseError(400, 'Session is already closed', 'ALREADY_CLOSED');
+      throw new RegisterCloseError(400, 'La session est déjà clôturée', 'ALREADY_CLOSED');
     }
     cashAudit = calculateSessionExpectedCash(db, sessionId);
     const difference = round3(counted - cashAudit.expected_cash);
@@ -123,37 +124,39 @@ export function closeRegisterSession(db: any, input: RegisterCloseInput): Regist
       sessionId
     );
     if (result.changes === 0) {
-      throw new RegisterCloseError(400, 'Session is already closed', 'ALREADY_CLOSED');
+      throw new RegisterCloseError(400, 'La session est déjà clôturée', 'ALREADY_CLOSED');
+    }
+
+    // T36: the close audits commit with the session update. A failed audit
+    // write rolls the whole close back and the session stays OPEN.
+    closedSession = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId);
+    writeAudit(db, input.actor ?? { cashier_name: 'Système', role: 'SYSTEM' }, {
+      action: 'REGISTER_SESSION_CLOSED',
+      entity_type: 'REGISTER_SESSION',
+      entity_id: sessionId,
+      after: {
+        session_number: closedSession.session_number,
+        counted_cash: closedSession.counted_cash,
+        expected_cash: closedSession.expected_cash,
+        difference: closedSession.difference,
+        status: 'CLOSED'
+      }
+    });
+    if (lateClosePeriod) {
+      writeAudit(db, input.actor ?? { cashier_name: 'Système', role: 'SYSTEM' }, {
+        action: 'REGISTER_SESSION_CLOSED_LATE',
+        entity_type: 'REGISTER_SESSION',
+        entity_id: sessionId,
+        metadata: {
+          session_number: closedSession.session_number,
+          period: lateClosePeriod,
+          opened_at: closedSession.opened_at,
+          closed_at: closedSession.closed_at
+        }
+      });
     }
   });
   closeTx();
-
-  const closedSession = db.prepare('SELECT * FROM register_sessions WHERE id = ?').get(sessionId) as any;
-  writeAudit(db, input.actor ?? { cashier_name: 'Système', role: 'SYSTEM' }, {
-    action: 'REGISTER_SESSION_CLOSED',
-    entity_type: 'REGISTER_SESSION',
-    entity_id: sessionId,
-    after: {
-      session_number: closedSession.session_number,
-      counted_cash: closedSession.counted_cash,
-      expected_cash: closedSession.expected_cash,
-      difference: closedSession.difference,
-      status: 'CLOSED'
-    }
-  });
-  if (lateClosePeriod) {
-    writeAudit(db, input.actor ?? { cashier_name: 'Système', role: 'SYSTEM' }, {
-      action: 'REGISTER_SESSION_CLOSED_LATE',
-      entity_type: 'REGISTER_SESSION',
-      entity_id: sessionId,
-      metadata: {
-        session_number: closedSession.session_number,
-        period: lateClosePeriod,
-        opened_at: closedSession.opened_at,
-        closed_at: closedSession.closed_at
-      }
-    });
-  }
 
   const movements = db.prepare('SELECT * FROM register_cash_movements WHERE session_id = ? ORDER BY date ASC').all(sessionId);
   const paymentsRow: any = db.prepare(`

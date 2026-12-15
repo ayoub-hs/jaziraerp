@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { getDb } from '../db/index.js';
 import { actorFromContext, writeAudit } from '../services/auditLog.js';
-import { createBom, getBom, produce, ProductionV2Error } from '../services/productionV2Service.js';
+import { createBom, getBom, produce, resolveMaterialCost, resolveProductionLocation, reverseProductionOrder, ProductionV2Error } from '../services/productionV2Service.js';
 import { FiscalPeriodError } from '../services/fiscalPeriodService.js';
 
 export const productionV2Router = Router();
@@ -81,14 +81,12 @@ productionV2Router.post('/cost-preview', (req: Request, res: Response) => {
       return;
     }
     const batches = planned / Number(bom.output_qty);
+    const locationId = resolveProductionLocation(db, req.body?.location_id ? String(req.body.location_id) : null);
     let total = 0;
     const lines = bom.lines.map((line: any) => {
       const qty = Number(line.qty_base) * batches * (1 + Number(line.loss_pct || 0) / 100);
-      const level: any = db.prepare(
-        'SELECT COALESCE(SUM(qty), 0) AS qty, COALESCE(SUM(value), 0) AS value FROM stock_levels WHERE sku_id = ?'
-      ).get(line.component_sku_id);
-      const available = Number(level?.qty) || 0;
-      const unitCost = available > 0 ? (Number(level?.value) || 0) / available : 0;
+      const resolution = resolveMaterialCost(db, line.component_sku_id, new Date().toISOString(), locationId);
+      const unitCost = resolution.unitCost;
       const lineCost = Math.round(qty * unitCost * 1000) / 1000;
       total = Math.round((total + lineCost) * 1000) / 1000;
       return {
@@ -96,6 +94,8 @@ productionV2Router.post('/cost-preview', (req: Request, res: Response) => {
         code: line.code,
         qty: Math.round(qty * 1000) / 1000,
         unit_cost: Math.round(unitCost * 1000) / 1000,
+        source: resolution.source,
+        source_date: resolution.sourceDate,
         line_cost: lineCost
       };
     });
@@ -107,6 +107,19 @@ productionV2Router.post('/cost-preview', (req: Request, res: Response) => {
       unit_cost: Math.round((total / planned) * 1000) / 1000,
       lines
     });
+  } catch (err) {
+    fail(res, err);
+  }
+});
+
+// POST /api/production/batches/:id/reverse - undo a completed order exactly
+productionV2Router.post('/batches/:id/reverse', (req: Request, res: Response) => {
+  try {
+    const result = reverseProductionOrder(getDb(), req.params.id, {
+      actor: req.auth?.cashier_name,
+      date: req.body?.date
+    });
+    res.json(result);
   } catch (err) {
     fail(res, err);
   }
@@ -146,7 +159,13 @@ productionV2Router.post('/batches', (req: Request, res: Response) => {
       bom_id: req.body?.bom_id,
       qty_planned: req.body?.qty_planned,
       actor: req.auth?.cashier_name,
-      date: req.body?.date
+      date: req.body?.date,
+      lot_choices: req.body?.lot_choices,
+      allow_expired_lots: req.body?.allow_expired_lots,
+      expired_lot_reason: req.body?.expired_lot_reason,
+      output_lot_code: req.body?.output_lot_code,
+      output_expiry_date: req.body?.output_expiry_date,
+      location_id: req.body?.location_id
     });
     writeAudit(getDb(), actorFromContext(req.auth), {
       action: 'PRODUCTION_ORDER_COMPLETED',

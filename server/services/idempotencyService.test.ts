@@ -43,8 +43,8 @@ describe('Online request idempotency store', () => {
     expect(getClientRequestId({})).toBeNull();
     expect(getClientRequestId({ client_request_id: '  ' })).toBeNull();
     expect(getClientRequestId({ client_request_id: 'req-1234' })).toBe('req-1234');
-    expect(() => getClientRequestId({ client_request_id: 42 })).toThrow(/must be a string/);
-    expect(() => getClientRequestId({ client_request_id: 'x' })).toThrow(/4-128/);
+    expect(() => getClientRequestId({ client_request_id: 42 })).toThrow(/doit être une chaîne de caractères/);
+    expect(() => getClientRequestId({ client_request_id: 'x' })).toThrow(/entre 4 et 128/);
   });
 
   it('claims once, stores the response, and replays the same payload', () => {

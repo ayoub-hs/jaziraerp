@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS tax_profile_components (
     profile_id TEXT NOT NULL REFERENCES tax_profiles(id) ON DELETE CASCADE,
     component_id TEXT NOT NULL REFERENCES tax_components(id) ON DELETE RESTRICT,
     sort_order INTEGER NOT NULL DEFAULT 0,
+    effective_from TEXT,
+    effective_to TEXT,
     PRIMARY KEY (profile_id, component_id)
 );
 
@@ -163,6 +165,7 @@ CREATE TABLE IF NOT EXISTS customer_payments (
     channel TEXT NOT NULL DEFAULT 'BACKOFFICE',
     register_session_id TEXT REFERENCES register_sessions(id),
     cash_movement_id TEXT,
+    verification_reference TEXT,
     notes TEXT,
     created_at TEXT NOT NULL
 );
@@ -184,6 +187,7 @@ CREATE TABLE IF NOT EXISTS customer_wallet_transactions (
     channel TEXT NOT NULL DEFAULT 'BACKOFFICE',
     register_session_id TEXT REFERENCES register_sessions(id),
     cash_movement_id TEXT,
+    reference TEXT,
     reference_id TEXT,
     notes TEXT,
     created_at TEXT NOT NULL
@@ -451,6 +455,8 @@ CREATE TABLE IF NOT EXISTS register_cash_movements (
     type TEXT NOT NULL CHECK (type IN ('CASH_IN', 'CASH_OUT')),
     amount REAL NOT NULL CHECK (amount > 0),
     reason TEXT NOT NULL,
+    cashier_id TEXT,
+    approval_grant_id TEXT,
     created_at TEXT NOT NULL
 );
 
@@ -1089,6 +1095,7 @@ CREATE TABLE IF NOT EXISTS commercial_paper (
     customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
     supplier_id TEXT REFERENCES suppliers(id) ON DELETE SET NULL,
     debt_ticket_id TEXT REFERENCES customer_debt_tickets(id) ON DELETE SET NULL,
+    verification_reference TEXT,
     notes TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -1329,6 +1336,7 @@ CREATE TABLE IF NOT EXISTS skus (
     variant_key TEXT NOT NULL DEFAULT 'default',
     base_uom TEXT NOT NULL DEFAULT 'pc',
     quantity_precision INTEGER NOT NULL DEFAULT 0 CHECK (quantity_precision BETWEEN 0 AND 6),
+    allow_decimal_qty INTEGER CHECK (allow_decimal_qty IS NULL OR allow_decimal_qty IN (0, 1)),
     tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
     purchase_tax_profile_id TEXT REFERENCES tax_profiles(id) ON DELETE SET NULL,
     container_type_id TEXT REFERENCES container_types(id) ON DELETE SET NULL,
@@ -1400,6 +1408,7 @@ CREATE TABLE IF NOT EXISTS sku_uoms (
     use_for_sale INTEGER NOT NULL DEFAULT 1 CHECK (use_for_sale IN (0, 1)),
     retail_price_override REAL CHECK (retail_price_override IS NULL OR retail_price_override >= 0),
     wholesale_price_override REAL CHECK (wholesale_price_override IS NULL OR wholesale_price_override >= 0),
+    allow_decimal_qty INTEGER CHECK (allow_decimal_qty IS NULL OR allow_decimal_qty IN (0, 1)),
     created_at TEXT NOT NULL,
     UNIQUE (sku_id, uom),
     UNIQUE (id, sku_id)
@@ -1732,6 +1741,12 @@ CREATE TABLE IF NOT EXISTS production_orders (
     qty_planned REAL NOT NULL CHECK (qty_planned > 0),
     qty_produced REAL NOT NULL DEFAULT 0 CHECK (qty_produced >= 0),
     status TEXT NOT NULL DEFAULT 'DRAFT' CHECK (status IN ('DRAFT', 'IN_PROGRESS', 'DONE', 'CANCELLED')),
+    input_cost REAL,
+    input_cost_source TEXT,
+    input_cost_details TEXT,
+    reversed_at TEXT,
+    reversed_by TEXT,
+    location_id TEXT,
     output_lot_id TEXT REFERENCES lots(id) ON DELETE SET NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL

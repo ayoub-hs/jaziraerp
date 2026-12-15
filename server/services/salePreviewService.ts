@@ -53,7 +53,7 @@ export interface SalePreviewResult {
  */
 export function previewSale(db: any, input: SalePreviewInput): SalePreviewResult {
   if (!Array.isArray(input.items) || input.items.length === 0) {
-    throw new SaleError(400, { error: 'At least one line item is required' });
+    throw new SaleError(400, { error: 'Au moins une ligne est requise' });
   }
   const documentType: SaleDocumentType = String(input.document_type || 'TICKET').toUpperCase() === 'FACTURE'
     ? 'FACTURE'
@@ -74,16 +74,16 @@ export function previewSale(db: any, input: SalePreviewInput): SalePreviewResult
   for (const item of input.items) {
     const qty = Number(item.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
-      throw new SaleError(400, { error: 'Quantity must be greater than 0' });
+      throw new SaleError(400, { error: 'La quantité doit être supérieure à 0' });
     }
     const unitPrice = round3(Number(item.unit_price));
     if (!Number.isFinite(unitPrice) || unitPrice < 0) {
-      throw new SaleError(400, { error: 'unit_price must be a finite non-negative number' });
+      throw new SaleError(400, { error: 'unit_price doit être un nombre fini positif ou nul' });
     }
     const discountAmount = round3(Number(item.discount_amount) || 0);
     const lineTotal = round3(multiplyMoney(unitPrice, qty) - discountAmount);
     if (lineTotal < 0) {
-      throw new SaleError(400, { error: 'Line total cannot be negative' });
+      throw new SaleError(400, { error: 'Le total de la ligne ne peut pas être négatif' });
     }
 
     let invoiceQty = 0;
@@ -104,7 +104,7 @@ export function previewSale(db: any, input: SalePreviewInput): SalePreviewResult
             WHERE s.id = ?
           `).get(String(item.sku_id))
         : null;
-      if (!sku) throw new SaleError(404, { error: `SKU not found: ${item.sku_id}` });
+      if (!sku) throw new SaleError(404, { error: `SKU introuvable : ${item.sku_id}` });
       if (sku.is_sellable !== 1) {
         throw new SaleError(400, { error: `Article non vendable: ${sku.code}`, code: 'SKU_NOT_SELLABLE' });
       }
@@ -121,7 +121,7 @@ export function previewSale(db: any, input: SalePreviewInput): SalePreviewResult
         ? Number(item.pack_multiplier)
         : (Number(uom?.factor_to_base) || 1);
       if (!Number.isFinite(packMultiplier) || packMultiplier < 1) {
-        throw new SaleError(400, { error: 'pack_multiplier must be a finite number >= 1' });
+        throw new SaleError(400, { error: 'pack_multiplier doit être un nombre fini supérieur ou égal à 1' });
       }
       const baseStockDeducted = sku.item_type === 'SERVICE' || sku.track_stock !== 1
         ? 0
@@ -220,7 +220,7 @@ export function previewSale(db: any, input: SalePreviewInput): SalePreviewResult
   }
   const tax = computeSaleTax(db, taxLines, globalDiscount, date.slice(0, 10));
   const timbreMode = String(
-    (db.prepare("SELECT value FROM settings WHERE key = 'sale_timbre_mode'").get() as any)?.value || 'NONE'
+    (db.prepare("SELECT value FROM settings WHERE key = 'sale_timbre_mode'").get() as any)?.value || 'STANDARD'
   ).toUpperCase() as SaleTimbreMode;
   const largeSurface = String(
     (db.prepare("SELECT value FROM settings WHERE key = 'large_surface_ticket_timbre'").get() as any)?.value || '0'

@@ -146,6 +146,65 @@ describe('PosRegisterModal counter binding', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   });
 
+  it('T4: asks for a manager PIN after APPROVAL_REQUIRED and retries the same movement with the grant', async () => {
+    const movementBodies: any[] = [];
+    let approveBody: any = null;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: any) => {
+      const url = String(input);
+      if (url.includes('/api/auth/approve')) {
+        approveBody = JSON.parse(init.body);
+        return {
+          ok: true,
+          json: async () => ({ approval_token: 'a'.repeat(64), approver_name: 'Manager', approver_role: 'MANAGER' })
+        } as unknown as Response;
+      }
+      if (url.includes('/api/register/movement')) {
+        const body = JSON.parse(init.body);
+        movementBodies.push(body);
+        if (!body.approval_token) {
+          return {
+            ok: false, status: 403,
+            json: async () => ({
+              error: 'Approbation requise', code: 'APPROVAL_REQUIRED',
+              entity_hash: 'cash-out:sess-desktop:cash1:CASH_OUT:150.000:req-1', threshold: 100
+            })
+          } as unknown as Response;
+        }
+        return { ok: true, json: async () => ({ movement: { id: 'mov-1' }, live_cash_status: {} }) } as unknown as Response;
+      }
+      return { ok: true, json: async () => ({}) } as unknown as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock as any);
+
+    render(
+      <PosRegisterModal
+        isOpen
+        session={SESSION}
+        counters={COUNTERS}
+        onClose={() => {}}
+        onSessionChanged={() => {}}
+        onRefresh={async () => {}}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sortie' }));
+    fireEvent.change(screen.getByLabelText('Montant du mouvement'), { target: { value: '150' } });
+    fireEvent.change(screen.getByLabelText('Motif du mouvement'), { target: { value: 'Achat important' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer le mouvement' }));
+
+    const pinInput = await screen.findByLabelText('PIN responsable pour la sortie');
+    fireEvent.change(pinInput, { target: { value: '7777' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Approuver et enregistrer la sortie' }));
+
+    await waitFor(() => expect(movementBodies).toHaveLength(2));
+    expect(approveBody.scope).toBe('CASH_OUT');
+    expect(approveBody.entity_hash).toBe('cash-out:sess-desktop:cash1:CASH_OUT:150.000:req-1');
+    expect(movementBodies[1].approval_token).toBe('a'.repeat(64));
+    expect(movementBodies[1].client_request_id).toBe(movementBodies[0].client_request_id);
+    expect(movementBodies[0].client_request_id).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/après approbation/)).toBeTruthy());
+  });
+
   it('prefills the counter remembered by this device when no session is attached', () => {
     localStorage.setItem('jazira_pos_counter', 'Téléphone');
     render(

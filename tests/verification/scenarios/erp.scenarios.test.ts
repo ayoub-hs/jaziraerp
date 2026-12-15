@@ -5,6 +5,7 @@ import path from 'path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, request, unauthenticatedRequest, resetTestDb, getDb, TEST_ADMIN_TOKEN } from '../../testApp.js';
 import { BackupService } from '../../../server/services/backupService.js';
+import { ensureRecoveryCodeProvisioned, recoveryCodeFilePath } from '../../../server/services/restoreRecoveryCode.js';
 import { seedSku } from '../../fixtures/catalogV2.js';
 import { seedWorld, openSession } from '../invariants/harness.js';
 import { businessDateISO } from '../../../server/utils/businessDate.js';
@@ -423,7 +424,8 @@ describe('ERP scenarios', () => {
       session_id: sessionId,
       document_type: 'FACTURE',
       items: [{ sku_id: 'sku-a', quantity: 1, unit_price: 10 }],
-      cash_paid: 10
+      // T10: +1.000 timbre collected with the facture.
+      cash_paid: 11
     });
     expect(sold.status).toBe(201);
     const bought = await purchase({
@@ -443,11 +445,11 @@ describe('ERP scenarios', () => {
 
     const flow = await request(app).get(`/api/accounting/cash-flow?start_date=${today()}&end_date=${today()}`);
     expect(flow.status).toBe(200);
-    // In: 10 cash sale. Out: 24.800 paid purchase + 5.000 expense.
-    expect(m(flow.body.money_in.sales_cash)).toBe(10000);
+    // In: 11 cash sale (10 TTC + 1 timbre). Out: 24.800 paid purchase + 5.000 expense.
+    expect(m(flow.body.money_in.sales_cash)).toBe(11000);
     expect(m(flow.body.money_out.paid_purchases)).toBe(24800);
     expect(m(flow.body.money_out.general_expenses)).toBe(5000);
-    expect(m(flow.body.net_cash_flow)).toBe(10000 - 24800 - 5000);
+    expect(m(flow.body.net_cash_flow)).toBe(11000 - 24800 - 5000);
 
     const valuation = await request(app).get('/api/accounting/stock-valuation');
     expect(valuation.status).toBe(200);
@@ -636,11 +638,19 @@ describe('ERP scenarios', () => {
       const mutated = totals();
       expect(mutated.sales.c).not.toBe(original.sales.c);
 
-      // Restore is refused while a register session is open.
+      // Restore is refused while a register session is open. T34: this
+      // scenario database is unconfigured, so the fresh-install recovery
+      // code (provisioned beside the DB) authorizes the attempt first; the
+      // peek-validation does not consume it, so the 409 still fires.
+      const recoveryFile = path.join(backupDir, 'restore-recovery-code.txt');
+      process.env.RESTORE_RECOVERY_CODE_FILE = recoveryFile;
+      ensureRecoveryCodeProvisioned();
+      const recoveryCode = JSON.parse(fs.readFileSync(recoveryCodeFilePath(), 'utf8')).code as string;
       const refused = await unauthenticatedRequest(app)
         .post('/api/backups/restore')
         .set('Authorization', `Bearer ${TEST_ADMIN_TOKEN}`)
-        .send({ filename: backup.filename });
+        .send({ filename: backup.filename, recovery_code: recoveryCode });
+      delete process.env.RESTORE_RECOVERY_CODE_FILE;
       expect(refused.status).toBe(409);
       expect(refused.body.code).toBe('OPEN_SESSIONS');
 

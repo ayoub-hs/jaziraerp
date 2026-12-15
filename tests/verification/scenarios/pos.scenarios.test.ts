@@ -472,13 +472,18 @@ describe('POS scenarios', () => {
     expect(refundMoves.every(row => m(row.unit_cost) === 4000)).toBe(true);
 
     // A cashier cannot turn a card sale into drawer cash beyond cash tendered.
-    const cardSale = await sale({
-      session_id: sessionId,
-      customer_id: 'cust-retail',
-      items: [{ sku_id: 'sku-a', quantity: 1, unit_price: 10 }],
-      card_paid: 10
-    });
+    // T5: the sale is the cashier's own (they may refund it, subject to the cap).
     const cashierToken = addCashierSession(db);
+    const cardSale = await unauthenticatedRequest(app)
+      .post('/api/sales')
+      .set('Authorization', `Bearer ${cashierToken}`)
+      .send({
+        session_id: sessionId,
+        customer_id: 'cust-retail',
+        items: [{ sku_id: 'sku-a', quantity: 1, unit_price: 10 }],
+        card_paid: 10
+      });
+    expect(cardSale.status).toBe(201);
     const snapshot = snapshotDb(db);
     const refused = await unauthenticatedRequest(app)
       .post(`/api/sales/${cardSale.body.sale_id}/refund`)
@@ -643,7 +648,8 @@ describe('POS scenarios', () => {
       session_id: sessionId,
       document_type: 'FACTURE',
       items: [{ sku_id: 'sku-a', quantity: 1, unit_price: 10 }],
-      cash_paid: 10
+      // T10: +1.000 timbre collected with the facture.
+      cash_paid: 11
     });
     expect(db.prepare('SELECT invoice_number FROM sales WHERE id = ?').get(created.body.sale_id).invoice_number).toBeNull();
 

@@ -86,4 +86,30 @@ describe('PaymentBreakdown', () => {
     expect(receivable.status).toBe('RECEIVABLE');
     expect(receivable.amountReceivable).toBe(10);
   });
+
+  it('T13: full variant hides zero tender lines and dedupes exact-cash tendered/applied', () => {
+    render(<PaymentBreakdown sale={{
+      cash_paid: 10, cash_tendered: 10, change_given: 0,
+      total_ttc: 10, total_due: 10, status: 'COMPLETED', settlement_status: 'PAID'
+    }} variant="full" />);
+    expect(screen.getByText('Espèces remises')).toBeTruthy();
+    expect(screen.queryByText('Espèces appliquées')).toBeNull();
+    for (const label of ['Carte', 'Chèque', 'Traite', 'Virement', 'Portefeuille', 'Crédit', 'Rendu']) {
+      expect(screen.queryByText(label)).toBeNull();
+    }
+    expect(screen.getByText('Net encaissé')).toBeTruthy();
+    expect(screen.getByText('Reste dû')).toBeTruthy();
+  });
+
+  it('T13: split tenders each get exactly one line', () => {
+    render(<PaymentBreakdown sale={{
+      cash_paid: 3, cash_tendered: 4, change_given: 1, card_paid: 2,
+      total_ttc: 5, total_due: 5, status: 'COMPLETED', settlement_status: 'PAID'
+    }} variant="full" />);
+    expect(screen.getByText('Espèces remises')).toBeTruthy();
+    expect(screen.getByText('Espèces appliquées')).toBeTruthy();
+    expect(screen.getByText('Carte')).toBeTruthy();
+    expect(screen.queryByText('Chèque')).toBeNull();
+    expect(screen.getByText('Rendu')).toBeTruthy();
+  });
 });

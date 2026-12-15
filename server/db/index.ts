@@ -50,6 +50,16 @@ export function getDb(customPath?: string): DatabaseType {
     }
   };
   ensureColumn('commercial_paper', 'debt_ticket_id', 'TEXT REFERENCES customer_debt_tickets(id) ON DELETE SET NULL');
+  ensureColumn('tax_profile_components', 'effective_from', 'TEXT');
+  ensureColumn('skus', 'allow_decimal_qty', 'INTEGER');
+  ensureColumn('sku_uoms', 'allow_decimal_qty', 'INTEGER');
+  ensureColumn('production_orders', 'input_cost', 'REAL');
+  ensureColumn('production_orders', 'input_cost_source', 'TEXT');
+  ensureColumn('production_orders', 'input_cost_details', 'TEXT');
+  ensureColumn('production_orders', 'reversed_at', 'TEXT');
+  ensureColumn('production_orders', 'reversed_by', 'TEXT');
+  ensureColumn('production_orders', 'location_id', 'TEXT');
+  ensureColumn('tax_profile_components', 'effective_to', 'TEXT');
   ensureColumn('inventory_adjustments', 'reversal_of_id', 'TEXT REFERENCES inventory_adjustments(id)');
   ensureColumn('inventory_adjustments', 'reversed_at', 'TEXT');
   ensureColumn('inventory_adjustments', 'reversed_by', 'TEXT');
@@ -72,7 +82,12 @@ export function getDb(customPath?: string): DatabaseType {
   ensureColumn('register_cash_movements', 'expense_id', 'TEXT REFERENCES general_expenses(id) ON DELETE SET NULL');
   ensureColumn('register_cash_movements', 'source_type', 'TEXT');
   ensureColumn('register_cash_movements', 'source_id', 'TEXT');
+  ensureColumn('register_cash_movements', 'cashier_id', 'TEXT');
+  ensureColumn('register_cash_movements', 'approval_grant_id', 'TEXT');
   ensureColumn('customer_payments', 'channel', "TEXT NOT NULL DEFAULT 'BACKOFFICE'");
+  ensureColumn('customer_wallet_transactions', 'reference', 'TEXT');
+  ensureColumn('customer_payments', 'verification_reference', 'TEXT');
+  ensureColumn('commercial_paper', 'verification_reference', 'TEXT');
   ensureColumn('customer_payments', 'register_session_id', 'TEXT REFERENCES register_sessions(id)');
   ensureColumn('customer_payments', 'cash_movement_id', 'TEXT');
   ensureColumn('customer_wallet_transactions', 'payment_method', 'TEXT');
@@ -640,8 +655,8 @@ export function getDb(customPath?: string): DatabaseType {
     const counterCount: any = db.prepare('SELECT COUNT(*) as count FROM counters').get();
     if (counterCount && counterCount.count === 0) {
       const insertCounter = db.prepare('INSERT OR IGNORE INTO counters (id, name, is_active, created_at) VALUES (?, ?, 1, ?)');
-      insertCounter.run('counter-countertop', 'Countertop', now);
-      insertCounter.run('counter-mobile', 'Mobile Register', now);
+      insertCounter.run('counter-countertop', 'Comptoir', now);
+      insertCounter.run('counter-mobile', 'Caisse mobile', now);
     }
     // Always ensure the dedicated 'Livraison' counter exists idempotently
     db.prepare("INSERT OR IGNORE INTO counters (id, name, is_active, created_at) VALUES ('counter-delivery', 'Livraison', 1, ?)").run(now);

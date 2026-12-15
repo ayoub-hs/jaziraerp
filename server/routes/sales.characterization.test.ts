@@ -232,7 +232,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         });
 
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/Insufficient wallet balance/i);
+      expect(res.body.error).toMatch(/Solde du portefeuille client insuffisant/i);
 
       // Verify no DB changes
       const db = getDb();
@@ -252,7 +252,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         });
 
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('Cannot pay with wallet without selecting a customer');
+      expect(res.body.error).toBe('Impossible de payer avec le portefeuille sans sélectionner un client');
     });
   });
 
@@ -300,7 +300,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         });
 
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('Credit sale (unpaid balance) requires selecting a customer');
+      expect(res.body.error).toBe('La vente à crédit (solde impayé) nécessite la sélection d’un client');
     });
   });
 
@@ -443,7 +443,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         });
 
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('Loaning a container requires selecting a customer.');
+      expect(res.body.error).toBe('Le prêt d’un contenant requiert la sélection d’un client.');
     });
   });
 
@@ -501,7 +501,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         });
 
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('Quick-add items must have a name');
+      expect(res.body.error).toBe('Les articles ajoutés rapidement doivent avoir un nom');
     });
   });
 
@@ -631,7 +631,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
         });
 
       expect(res.status).toBe(404);
-      expect(res.body.error).toBe('Selected customer not found');
+      expect(res.body.error).toBe('Client sélectionné introuvable');
     });
   });
 
@@ -645,7 +645,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           cash_paid: 0
         });
       expect(resEmpty.status).toBe(400);
-      expect(resEmpty.body.error).toBe('At least one line item is required');
+      expect(resEmpty.body.error).toBe('Au moins une ligne est requise');
 
       const resMissing = await request(app)
         .post('/api/sales')
@@ -654,7 +654,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           cash_paid: 0
         });
       expect(resMissing.status).toBe(400);
-      expect(resMissing.body.error).toBe('At least one line item is required');
+      expect(resMissing.body.error).toBe('Au moins une ligne est requise');
     });
 
     it('rejects quantity <= 0 or invalid quantity numbers', async () => {
@@ -666,7 +666,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           cash_paid: 0
         });
       expect(resZero.status).toBe(400);
-      expect(resZero.body.error).toBe('Quantity must be greater than 0');
+      expect(resZero.body.error).toBe('La quantité doit être supérieure à 0');
 
       const resNeg = await request(app)
         .post('/api/sales')
@@ -676,7 +676,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           cash_paid: 0
         });
       expect(resNeg.status).toBe(400);
-      expect(resNeg.body.error).toBe('Quantity must be greater than 0');
+      expect(resNeg.body.error).toBe('La quantité doit être supérieure à 0');
     });
 
     it('rejects negative unit_price', async () => {
@@ -688,7 +688,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           cash_paid: 0
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('unit_price must be a finite non-negative number');
+      expect(res.body.error).toBe('unit_price doit être un nombre fini positif ou nul');
     });
 
     it('rejects negative discount_amount', async () => {
@@ -701,7 +701,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           cash_tendered: 3.000
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('discount_amount must be a finite non-negative number');
+      expect(res.body.error).toBe('discount_amount doit être un nombre fini positif ou nul');
     });
 
     it('rejects line total when discount exceeds unit_price * quantity', async () => {
@@ -713,7 +713,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           cash_paid: 0
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('Line total cannot be negative');
+      expect(res.body.error).toBe('Le total de la ligne ne peut pas être négatif');
     });
 
     it('rejects catalog item missing sku_id', async () => {
@@ -726,7 +726,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           cash_tendered: 3.000
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toBe('sku_id is required for catalog items');
+      expect(res.body.error).toBe('sku_id est requis pour les articles du catalogue');
     });
 
     it('rejects catalog item with non-existent sku_id', async () => {
@@ -739,7 +739,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           cash_tendered: 3.000
         });
       expect(res.status).toBe(404);
-      expect(res.body.error).toBe('SKU not found: prod-ghost');
+      expect(res.body.error).toBe('SKU introuvable : prod-ghost');
     });
 
     it('rejects payment breakdown mismatch with total_ttc', async () => {
@@ -752,7 +752,7 @@ describe('POST /api/sales Characterization Tests (Phase 0 Baseline)', () => {
           cash_tendered: 4.000
         });
       expect(res.status).toBe(400);
-      expect(res.body.error).toMatch(/does not equal/i);
+      expect(res.body.error).toMatch(/ne correspond pas au total de la vente/i);
     });
 
     it('rejects under-tendered cash', async () => {

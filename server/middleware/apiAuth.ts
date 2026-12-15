@@ -28,19 +28,15 @@ function requestPath(req: Request): string {
 /**
  * App-wide write gate. Reads stay available for the POS/PWA bootstrap; every
  * state-changing request needs a bearer session unless it is one of the
- * self-authenticated endpoints above. `REQUIRE_AUTH=0` is an explicit escape
- * hatch for a loopback-only, single-owner install; it is not the default.
+ * self-authenticated endpoints above. There is deliberately no
+ * REQUIRE_AUTH escape hatch (T33): a loopback bind can still be exposed by
+ * Tailscale Serve or a reverse proxy, so writes always need a session.
  */
 export function requireWriteSession(req: Request, res: Response, next: NextFunction): void {
   if (!MUTATING_METHODS.has(req.method)) {
     next();
     return;
   }
-  if (process.env.REQUIRE_AUTH === '0') {
-    next();
-    return;
-  }
-
   const key = `${req.method.toUpperCase()} ${requestPath(req)}`;
   if (SELF_AUTHENTICATED_WRITES.has(key)) {
     next();

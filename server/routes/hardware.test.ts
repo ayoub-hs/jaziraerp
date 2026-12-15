@@ -56,7 +56,7 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
 
       expect(res.status).toBe(500);
       expect(res.body.success).toBe(false);
-      expect(res.body.error).toContain('not found');
+      expect(res.body.error).toContain('introuvable');
     } finally {
       if (previous === undefined) delete process.env.HARDWARE_DISABLED;
       else process.env.HARDWARE_DISABLED = previous;
@@ -117,7 +117,7 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
     // With HARDWARE_DISABLED=1, printer is simulated as not found (503) without touching device
     expect(res.status).toBe(503);
     expect(res.body.success).toBe(false);
-    expect(res.body.error).toContain('Printer device not found');
+    expect(res.body.error).toContain('Imprimante introuvable');
   });
 
   it('does not touch hardware (openSync, writeSync, spawnSync) when HARDWARE_DISABLED=1', async () => {
@@ -175,7 +175,7 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
 
     expect(res.status).toBe(404);
     expect(res.body.success).toBe(false);
-    expect(res.body.error).toContain('Sale not found');
+    expect(res.body.error).toContain('Vente introuvable');
   });
 
   it('builds valid ESC/POS byte buffer for thermal receipt', () => {
@@ -199,6 +199,46 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
     expect(buffer[1]).toBe(0x40);
   });
 
+it('T13: server ticket prints each non-zero tender once, plus change and remaining due', () => {
+    const cardSale = {
+      receipt_number: 'REC-T13-CARD',
+      date: new Date().toISOString(),
+      customer_name: 'Client',
+      items: [{ description: 'Article', quantity: 1, unit_price: 10, line_total: 10 }],
+      subtotal_ht: 8.403,
+      tva_amount: 1.597,
+      total_ttc: 10,
+      card_paid: 10
+    };
+    const cardText = buildReceiptEscPosBuffer(cardSale).toString('latin1');
+    expect(cardText).toContain('Carte:');
+    expect(cardText).not.toContain('Especes:');
+    expect(cardText).not.toContain('Portefeuille:');
+
+    const cashSale = {
+      ...cardSale,
+      receipt_number: 'REC-T13-CASH',
+      card_paid: 0,
+      cash_paid: 10,
+      change_given: 5
+    };
+    const cashText = buildReceiptEscPosBuffer(cashSale).toString('latin1');
+    expect(cashText).toContain('Especes:');
+    expect(cashText).toContain('Recu:');
+    expect(cashText).toContain('Rendu:');
+    expect(cashText).not.toContain('Carte:');
+
+    const creditSale = {
+      ...cardSale,
+      receipt_number: 'REC-T13-CREDIT',
+      card_paid: 0,
+      credit_amount: 10
+    };
+    const creditText = buildReceiptEscPosBuffer(creditSale).toString('latin1');
+    expect(creditText).toContain('Bon de Credit:');
+    expect(creditText).toContain('Reste du:');
+  });
+
   it('prints each VAT rate from the frozen breakdown instead of a hard-coded 19%', () => {
     const sale = {
       receipt_number: 'REC-TAX-1',
@@ -219,6 +259,30 @@ describe('Hardware Router & USB Serial Cash Drawer (HTTP Routes)', () => {
     const text = buildReceiptEscPosBuffer(sale).toString('latin1');
     expect(text).toContain('TVA (7%):');
     expect(text).toContain('TVA (19%):');
+  });
+
+it('T11: emits only ASCII bytes and aligned columns for accented French text', () => {
+    const sale = {
+      receipt_number: 'REC-T11-1',
+      date: new Date().toISOString(),
+      customer_name: 'Élodie Œuvre',
+      items: [{ description: 'Épice œuf — spécialité', quantity: 1, unit_price: 10, line_total: 10 }],
+      subtotal_ht: 8.403,
+      tva_amount: 1.597,
+      total_ttc: 10,
+      cash_paid: 10
+    };
+    const buffer = buildReceiptEscPosBuffer(sale, 'Épicerie du Centre');
+    // All bytes are ASCII except the ESC p drawer-kick pulse byte 0xFA.
+    expect([...buffer].every(byte => byte < 128 || byte === 0xfa)).toBe(true);
+    const text = buffer.toString('latin1');
+    expect(text).toContain('Epicerie du Centre');
+    expect(text).toContain('Epice oeuf - specialite');
+    const rawTotal = text.split('\n').find(line => line.includes('TOTAL TTC:'));
+    expect(rawTotal).toBeTruthy();
+    const totalLine = rawTotal!.slice(rawTotal!.indexOf('TOTAL TTC:'));
+    // Default test-DB printer width is 58mm → 32 columns (settings default).
+    expect(totalLine.length).toBe(32);
   });
 
   it('builds ESC/POS buffer with line discount and global discount', () => {

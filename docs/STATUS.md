@@ -2,10 +2,46 @@
 
 | Field | Value |
 |---|---|
-| Last updated | 2026-12-11 |
-| Branch | `inventory-v2` |
-| Code HEAD | `2642066` (test runner hardening; production code at `91fc8c0`); docs follow |
+| Last updated | 2026-12-14 |
+| Branch | `fix/audit-2026-12` (from `inventory-v2` at `94a1964`) |
+| Code HEAD | Phase 4 review fixes gate at `0bac4d7`; docs follow |
 | Origin | `origin/inventory-v2`; run `git status -sb` for sync |
+
+## Audit fix programme (2026-12-14)
+
+Plan: [`docs/plans/audit-fix-2026-12-13.md`](plans/audit-fix-2026-12-13.md)
+(includes the owner's T10 correction: **no threshold on the default stamp
+duty — 1.000 DT on every invoice**, Client passager included).
+
+Phase 1 is complete on `fix/audit-2026-12`, one ticket per commit: T1
+`32300df` second sale endpoint removed · T2 `e19515c` offline sync
+attribution/flags · T3 `14977ca` tax-snapshot recompute + component
+versioning · T4 `a031e48` cash-out approval (D3 default 100.000 DT) · T5
+`308f823` cashier own-sale scope (D5) · T6 `2dfd367` wallet top-up control
+(D4 default off) · T7 `318b2d0` decimal-quantity policy · T8 `72c386a`
+per-device PIN lockout + shop backstop, admin-only `/api-docs` · T28
+`da5ef93` production cost fallback · T32 `95e0cda` container atomicity ·
+T33 `0373bae` REQUIRE_AUTH removed · T34 `d80630d` fresh-install restore
+recovery code · T29 `5baf236` production origin split + reversal · T30
+`da20cd4` production lots/FEFO/output lots · T31 `34fcdf4` production
+location · T35 `79747e5` symmetric rounding · T36 `aa902ca` close/stock-move
+integrity. Phase 2 is complete (T9 `10139f3` · T10 `855c067` stamp duty
+with NO threshold per owner correction · T11 `1f3bfa9` · T12 `b427381` ·
+T13 `95d802d` · T14 `51b0e6c` · T15 `238398f` · T16 `124667b`). Phase 3 is
+complete: T17 `c0204d1` catalogue Plus menu · T18 `d31d435` phone cards for
+sales/closures · T19 `497b27c` catalogue cards + drawer menu · T20
+`57dfe98` French everywhere (server messages, Client passager, payment
+labels, Comptoir/Caisse mobile counter names) · T21 `003670d` backoffice
+offline screen/banner · T22 `a5c3e50` formatMoney thousands separator +
+POS bottom-bar icons · T37 `5a4aa14` rejected offline sale correction
+(manager-grant scope, linked resubmission, rejection audits) · T38
+`1cbc383` anonymous sync pull omits stock quantities (D11 default).
+Phase 4 is complete: T23 `bf0d422` install-path docs + device-token
+documentation · T24 `90ec456` CI triggers for inventory-v2/fix/** · T25
+`7a3c275` blocking external-backup gate, explicit skip, 48 h warning · T26
+`3dfc649` Android allowBackup=false + env-based release signing · T27
+`156ee19` French user manual + install guide + MIT licence (owner choice).
+Remaining: Phase 5/6 not started (owner approval required).
 
 > This is the only file to update for current status. Dated reports and gate
 > records are history; they are indexed in [`docs/README.md`](README.md).
@@ -23,6 +59,73 @@ register stays locked. Pre-reset backup:
 ## Local commits not pushed
 
 Run `git log --oneline origin/inventory-v2..HEAD` for the exact list.
+
+## Verification (Phase 4 review fixes gate at `0bac4d7`; 2026-12-14)
+
+Post-review fixes on `fix/audit-2026-12` (not merged/deployed): T37 E2E
+race hardening `4272af4` (badge also shows for pending sync — spec now
+polls the IndexedDB review flag and the corrected-sale API) · T25 backup
+strengthening `b93b5c4` (`destination_dir` honored, newest-copy SQLite
+integrity verification, same-filesystem detection in checklist/panel;
+readiness fixture aligned `0bac4d7`) · docs alignment `5accc5a`.
+Gate: unit **2,059/2,059 (340 files)**, invariants 20×300, E2E **91/91**,
+build + tsc pass, preflight 13/0 + restore-drill pass on temp copies.
+Audit split: production (`--omit=dev`) 8 vulns (1 critical cross-spawn,
+1 high tar, 6 moderate — all via `@capacitor/cli` tree); dev-only adds 4
+(vitest/tinypool critical, ws high, @vitest/mocker moderate). Branch
+protection verified ABSENT on `inventory-v2`, `fix/audit-2026-12` and
+`master` (GitHub API `protected: false`; details endpoint needs owner
+auth). Stamp-duty rule confirmed unchanged: 1.000 DT on every invoice,
+no TTC threshold, tickets only when converted, never twice.
+
+## Verification (full Phase 4 gate at `156ee19`; 2026-12-14)
+
+Unit **2,055/2,055 (340 files)**, invariants 20×300, E2E **91/91**, build
+pass, preflight 13 controls · 0 failures + restore-drill pass (both on
+temp copies; the drill uses its own mkdtemp DB). `npm audit` findings
+unchanged (pre-existing; no package/lockfile change in Phase 4).
+
+**Live DB byte-hash changed during Phase 4 without any gate command
+writing to it:** a long-running server (started 2026-12-12) holds
+`data/erp.sqlite` open; its WAL was checkpointed into the main file at
+14:31 after owner activity visible in `audit_log` (owner setup
+2026-12-12 evening, `SESSION_CREATED` 2026-12-14 11:23Z). Logical
+content verified unchanged for business data: sales/SKUs/customers/
+register_sessions all 0 rows, settings match the owner's Dec 12 setup,
+`integrity_check`/`quick_check` ok. The running server still executes
+the Dec 12 code loaded at its start — restart it to pick up this branch.
+
+## Verification (full Phase 3 gate at `000e3cd`; 2026-12-14)
+
+Unit **2,048/2,048 (340 files)**, invariants 20×300, E2E **91/91** (83
+baseline + 8 new layout/offline/correction specs), build pass,
+preflight 13 controls · 0 failures + restore-drill pass on the temp copy
+(live DB SHA-256 unchanged). `npm audit` findings unchanged
+(pre-existing, see below; no package/lockfile change in Phase 3).
+
+## Verification (full Phase 2 gate at `757628d`; 2026-12-14)
+
+Unit **2,032/2,032 (337 files)**, invariants 20×300, E2E 83/83 (full run
+82 passed + spec 07 rerun 4/4 after its T10 fixture fix), build pass,
+preflight 13 controls · 0 failures + restore-drill pass on the temp copy.
+`npm audit` findings unchanged (pre-existing, see below).
+
+## Verification (full Phase 1 gate at `b62b430`; 2026-12-14)
+
+Unit **2,000/2,000 (331 files)**, invariants 20×300, E2E 83/83, build pass,
+preflight 13 controls · 0 failures + restore-drill pass on the temp copy.
+`npm audit` high/critical findings unchanged (pre-existing, see below).
+
+## Verification (Phase 1 part-one gate at `4f882f4`; 2026-12-14)
+
+| Check | Result |
+|---|---|
+| `npx vitest run` | **1,951 passed / 1,951; 324 files**; ~609 s (baseline 1,886 at `94a1964` + 65 new) |
+| `npm run test:invariants` | **20 seeds × 300 steps**, 0 failures |
+| `npm run test:e2e` | **83 passed / 83** |
+| `npm run build` | exit 0; 71 SW URLs precached |
+| `ops:preflight` / `ops:restore-drill` | 13 controls · 0 failures / pass — run on a byte-copy of the live DB in `/tmp` (initialized copy; 2 expected fresh-DB warnings); live `data/erp.sqlite` SHA-256 unchanged throughout |
+| `npm audit --omit=dev --audit-level=high` | **FAIL (pre-existing)**: 8 vulnerabilities incl. 1 critical (cross-spawn) and 1 high (tar), transitive via `@capacitor/cli`; `package.json`/lockfile unchanged since baseline. Not addressed by Phase 1 tickets |
 
 ## Verification (batch gate at `2642066`; 2026-12-11)
 

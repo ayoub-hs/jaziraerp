@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, BadgePercent, Bookmark, Boxes, ClipboardList, Copy, Grid3x3, Hash, Layers, Megaphone, Package, PauseCircle, Pencil, Plus, RefreshCw, Search, ShieldCheck, Upload, Warehouse } from 'lucide-react';
 import { formatMoney } from '../../../utils/formatters.js';
 import { OpeningStockModal } from '../OpeningStockModal.js';
@@ -109,6 +109,8 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   const [recallsOpen, setRecallsOpen] = useState(false);
   const [matrixProduct, setMatrixProduct] = useState<{ id: string; name: string } | null>(null);
   const [reservationsOpen, setReservationsOpen] = useState(false);
+  const [plusOpen, setPlusOpen] = useState(false);
+  const plusMenuRef = useRef<HTMLDivElement>(null);
   useDialogA11y<HTMLDivElement>(isOpen, () => setIsOpen(false), '[data-dialog="catalog-create"]');
   const [form, setForm] = useState({
     name: '',
@@ -123,6 +125,22 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
     barcode: '',
     options: 'Taille:1L,5L'
   });
+
+  useEffect(() => {
+    if (!plusOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!plusMenuRef.current?.contains(event.target as Node)) setPlusOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setPlusOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [plusOpen]);
 
   const fetchProducts = useCallback(async (nextOffset = 0, append = false, term = search) => {
     setLoading(true);
@@ -259,50 +277,24 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
   return (
     <div className="space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0 shrink-0">
           <div className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">{mode === 'MATERIALS' ? 'Stock matières' : 'Catalogue'}</div>
-          <h1 className="font-headline text-2xl font-bold text-on-surface">{mode === 'MATERIALS' ? 'Matières premières & emballages' : 'Inventaire & Catalogue'}</h1>
-          <div className="text-sm font-semibold text-primary">Produits et références</div>
+          <h1 className="font-headline text-2xl font-bold text-on-surface lg:whitespace-nowrap">{mode === 'MATERIALS' ? 'Matières premières & emballages' : 'Inventaire & Catalogue'}</h1>
+          <div className="text-sm font-semibold text-primary lg:whitespace-nowrap">Produits et références</div>
           <p className="text-xs text-on-surface-variant mt-1">
             Un article simple a un SKU. Un article variable a des options et seulement les combinaisons vendues.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setImportOpen(true)}
-              className="min-h-[40px] px-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60 text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <Upload className="w-4 h-4" />
-              Importer CSV
-            </button>
-          )}
-          {isAdmin && mode === 'CATALOG' && (
-            <button
-              type="button"
-              onClick={() => setOpeningOpen(true)}
-              className="min-h-[40px] px-3 rounded-xl bg-surface-container-high border border-surface-container-highest/60 text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <Boxes className="w-4 h-4" />
-              Stock d’ouverture
-            </button>
-          )}
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
             <input
               value={search}
               onChange={event => setSearch(event.target.value)}
               placeholder="Produit, SKU, code-barres..."
-              className="pl-9 pr-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 text-xs text-on-surface w-64"
+              className="pl-9 pr-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 text-xs text-on-surface w-64 max-w-full"
             />
           </div>
-          <a
-            href="/"
-            className="min-h-[40px] px-3 rounded-xl bg-secondary text-on-secondary text-xs font-bold inline-flex items-center gap-1.5"
-          >
-            Ouvrir la caisse
-          </a>
           <button
             type="button"
             onClick={() => void fetchProducts(0, false, search)}
@@ -311,55 +303,51 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             Actualiser
           </button>
+          <a
+            href="/"
+            className="min-h-[40px] px-3 rounded-xl bg-secondary text-on-secondary text-xs font-bold inline-flex items-center gap-1.5"
+          >
+            Ouvrir la caisse
+          </a>
           {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setReservationsOpen(true)}
-              className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 text-on-surface text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <Bookmark className="w-4 h-4" />
-              Réservations
-            </button>
-          )}
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setStocktakeOpen(true)}
-              className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 text-on-surface text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <ClipboardList className="w-4 h-4" />
-              Inventaire
-            </button>
-          )}
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setWarrantyOpen(true)}
-              className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 text-on-surface text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              SAV / Garantie
-            </button>
-          )}
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setRecallsOpen(true)}
-              className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 text-on-surface text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <Megaphone className="w-4 h-4" />
-              Rappels
-            </button>
-          )}
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setLocationsOpen(true)}
-              className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 text-on-surface text-xs font-bold inline-flex items-center gap-1.5"
-            >
-              <Warehouse className="w-4 h-4" />
-              Emplacements
-            </button>
+            <div className="relative" ref={plusMenuRef}>
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={plusOpen}
+                onClick={() => setPlusOpen(open => !open)}
+                className="min-h-[40px] px-3 rounded-xl bg-surface-container border border-surface-container-highest/60 text-on-surface text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                Plus
+              </button>
+              {plusOpen && (
+                <div role="menu" aria-label="Actions du catalogue" className="absolute right-0 top-full z-40 mt-1 min-w-[220px] rounded-xl border border-surface-container-highest/60 bg-surface-container p-1.5 shadow-xl">
+                  <button type="button" role="menuitem" className="w-full min-h-[40px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-2 text-left text-on-surface hover:bg-surface-container-high" onClick={() => { setPlusOpen(false); setImportOpen(true); }}>
+                    <Upload className="w-4 h-4" /> Importer CSV
+                  </button>
+                  {mode === 'CATALOG' && (
+                    <button type="button" role="menuitem" className="w-full min-h-[40px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-2 text-left text-on-surface hover:bg-surface-container-high" onClick={() => { setPlusOpen(false); setOpeningOpen(true); }}>
+                      <Boxes className="w-4 h-4" /> Stock d’ouverture
+                    </button>
+                  )}
+                  <button type="button" role="menuitem" className="w-full min-h-[40px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-2 text-left text-on-surface hover:bg-surface-container-high" onClick={() => { setPlusOpen(false); setReservationsOpen(true); }}>
+                    <Bookmark className="w-4 h-4" /> Réservations
+                  </button>
+                  <button type="button" role="menuitem" className="w-full min-h-[40px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-2 text-left text-on-surface hover:bg-surface-container-high" onClick={() => { setPlusOpen(false); setStocktakeOpen(true); }}>
+                    <ClipboardList className="w-4 h-4" /> Inventaire
+                  </button>
+                  <button type="button" role="menuitem" className="w-full min-h-[40px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-2 text-left text-on-surface hover:bg-surface-container-high" onClick={() => { setPlusOpen(false); setWarrantyOpen(true); }}>
+                    <ShieldCheck className="w-4 h-4" /> SAV / Garantie
+                  </button>
+                  <button type="button" role="menuitem" className="w-full min-h-[40px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-2 text-left text-on-surface hover:bg-surface-container-high" onClick={() => { setPlusOpen(false); setRecallsOpen(true); }}>
+                    <Megaphone className="w-4 h-4" /> Rappels
+                  </button>
+                  <button type="button" role="menuitem" className="w-full min-h-[40px] px-3 rounded-lg text-xs font-bold inline-flex items-center gap-2 text-left text-on-surface hover:bg-surface-container-high" onClick={() => { setPlusOpen(false); setLocationsOpen(true); }}>
+                    <Warehouse className="w-4 h-4" /> Emplacements
+                  </button>
+                </div>
+              )}
+            </div>
           )}
           {isAdmin && (
             <button
@@ -411,7 +399,7 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
       )}
 
       <div className="rounded-xl bg-surface-container border border-surface-container-highest/60 overflow-hidden">
-        <div className="overflow-x-auto">
+        <div data-testid="catalogue-table" className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[900px]">
             <thead className="bg-surface-container-high text-on-surface-variant uppercase tracking-wider text-[11px]">
               <tr>
@@ -591,6 +579,74 @@ export const CatalogV2Tab: React.FC<CatalogV2TabProps> = ({ isAdmin, mode = 'CAT
               )}
             </tbody>
           </table>
+        </div>
+        {/* T19: phone cards (table takes over from md up) */}
+        <div data-testid="catalogue-cards" className="md:hidden p-2 space-y-2">
+          {filtered.flatMap(product => (Array.isArray(product.skus) ? product.skus : []).map(sku => (
+            <article
+              key={sku.id}
+              data-testid="catalogue-card"
+              className={`rounded-xl border border-surface-container-highest/60 bg-surface-container-high/60 p-3 space-y-1.5 ${product.active === 0 ? 'opacity-60' : ''}`}
+            >
+              <div className="flex items-start gap-2">
+                <label className="min-h-[44px] min-w-[44px] -m-1.5 flex items-center justify-center shrink-0">
+                  <input
+                    type="checkbox"
+                    aria-label={`Sélectionner ${sku.code}`}
+                    checked={selectedSkuIds.has(sku.id)}
+                    onChange={() => toggleSku(sku.id)}
+                  />
+                </label>
+                <div className="flex-1 min-w-0">
+                  <div className="font-bold text-on-surface truncate">
+                    {product.name}
+                    {sku.variant_label ? <span className="text-on-surface-variant font-normal"> — {sku.variant_label}</span> : null}
+                  </div>
+                  <div className="text-pos-badge text-on-surface-variant font-mono truncate">{sku.code} · {sku.base_uom}{product.active === 0 ? ' · Inactif' : ''}</div>
+                </div>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setEditSku(sku)}
+                    title="Modifier le SKU"
+                    aria-label={`Modifier ${sku.code}`}
+                    className="min-h-[44px] min-w-[44px] -m-1.5 flex items-center justify-center rounded-lg bg-surface-container text-on-surface-variant hover:text-on-surface shrink-0"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span data-testid="catalogue-card-stock" className="text-on-surface-variant text-pos-badge">
+                  {sku.track_stock ? (
+                    <>
+                      Stock <span className="font-mono font-bold text-on-surface">{sku.stock_quantity ?? 0}</span>
+                      {' · '}<span className="text-success">F {sku.stock_invoice_quantity ?? 0}</span>
+                      {' · '}<span className="text-warning">L {sku.stock_libre_quantity ?? 0}</span>
+                    </>
+                  ) : 'Service'}
+                </span>
+                <span data-testid="catalogue-card-price" className="font-mono font-bold tabular-nums text-primary">
+                  {formatMoney(sku.retail_price)}
+                  {Number(sku.wholesale_price) > 0 && (
+                    <span className="block text-pos-badge font-normal text-secondary text-right">Gros {formatMoney(sku.wholesale_price)}</span>
+                  )}
+                </span>
+              </div>
+            </article>
+          )))}
+          {loading && filtered.length === 0 && (
+            <div className="p-6 text-center text-on-surface-variant text-xs">
+              <RefreshCw className="w-6 h-6 mx-auto mb-2 animate-spin text-primary" />
+              Chargement du catalogue…
+            </div>
+          )}
+          {filtered.length === 0 && !loading && (
+            <div className="p-6 text-center text-on-surface-variant text-xs">
+              <Boxes className="w-8 h-8 mx-auto mb-2 opacity-40" />
+              Aucun produit v2.
+            </div>
+          )}
         </div>
         {hasMore && (
           <div className="p-3 text-center border-t border-surface-container-highest/60">

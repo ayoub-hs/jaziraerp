@@ -128,10 +128,18 @@ describe('GET /api/sync/pull redaction', () => {
       base_uom: 'pc',
       retail_price: 12.5,
       wholesale_price: 10,
-      stock_quantity: 20,
       stock_policy: 'ALLOW_NEGATIVE',
       track_stock: 1
     });
+    // T38 (D11): anonymous catalogue keeps names/prices but omits stock quantities.
+    expect(sku.stock_quantity).toBeUndefined();
+    expect(sku.stock_invoice_quantity).toBeUndefined();
+    expect(sku.stock_libre_quantity).toBeUndefined();
+    expect(sku.min_stock).toBeUndefined();
+    const anonKeys = new Set(collectKeys(res.body));
+    for (const forbidden of ['stock_quantity', 'stock_invoice_quantity', 'stock_libre_quantity']) {
+      expect(anonKeys.has(forbidden), `anonymous payload must not contain ${forbidden}`).toBe(false);
+    }
     expect(sku.cost_reference).toBeUndefined();
     expect(sku.barcodes).toEqual([
       expect.objectContaining({ barcode: '619000777888', is_primary: 1 })
@@ -164,6 +172,11 @@ describe('GET /api/sync/pull redaction', () => {
       credit_limit: 500
     });
     expect(customer.total_debt).toBe(0);
+
+    // Signed-in pull is unchanged: stock quantities stay visible (T38).
+    const authedModel = res.body.products.find((product: any) => product.id === 'sku-redaction');
+    const authedSku = authedModel.skus.find((row: any) => row.id === 'sku-redaction');
+    expect(authedSku.stock_quantity).toBe(20);
 
     expect(Array.isArray(res.body.open_sessions)).toBe(true);
     expect(res.body.open_sessions).toHaveLength(1);

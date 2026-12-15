@@ -61,10 +61,43 @@ describe('BackupSettingsPanel', () => {
     );
     expect(JSON.parse(putCall[1].body)).toEqual({
       external_backup_path: '/mnt/usb/erp',
-      auto_backup_on_z_report: '1'
+      auto_backup_on_z_report: '1',
+      external_backup_skipped: '0'
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Sauvegarder immédiatement/i }));
     await waitFor(() => expect(screen.getByText(/Sauvegarde réussie : backup-external-1.sqlite/i)).toBeTruthy());
+  });
+
+  it('loads and saves the explicit external-backup skip (T25)', async () => {
+    installFetch({
+      'GET /api/settings/storage': {
+        ok: true,
+        json: async () => ({ external_backup_path: '', auto_backup_on_z_report: '0', external_backup_skipped: '1' })
+      }
+    });
+    render(<BackupSettingsPanel />);
+
+    const skip = await screen.findByLabelText(/Ignorer explicitement la copie externe/i);
+    await waitFor(() => expect((skip as HTMLInputElement).checked).toBe(true));
+
+    fireEvent.click(screen.getByRole('button', { name: /Enregistrer la destination/i }));
+    await waitFor(() => expect(screen.getByText(/Paramètres de sauvegarde externe enregistrés/i)).toBeTruthy());
+
+    const putCall = (global.fetch as any).mock.calls.find(([url, opts]: any[]) =>
+      url === '/api/settings/storage' && opts?.method === 'PUT'
+    );
+    expect(JSON.parse(putCall[1].body)).toMatchObject({ external_backup_skipped: '1' });
+  });
+
+  it('warns when the configured destination is on the database filesystem (T25)', async () => {
+    installFetch({
+      'GET /api/settings/storage': {
+        ok: true,
+        json: async () => ({ external_backup_path: '/mnt/usb/erp', auto_backup_on_z_report: '1', external_backup_same_filesystem: true })
+      }
+    });
+    render(<BackupSettingsPanel />);
+    expect(await screen.findByText(/même système de fichiers que la base/i)).toBeTruthy();
   });
 });

@@ -108,7 +108,7 @@ export class WebBluetoothPrinterService {
   public async requestAndConnect(): Promise<boolean> {
     await this.ensureShim();
     if (!this.isSupported()) {
-      throw new Error('WebBluetooth API is not supported in this browser. Please use Chrome on Android.');
+      throw new Error('L’API WebBluetooth n’est pas prise en charge par ce navigateur. Utilisez Chrome sur Android.');
     }
 
     try {
@@ -158,7 +158,7 @@ export class WebBluetoothPrinterService {
       }
 
       if (!writeChar) {
-        throw new Error('No writable ESC/POS characteristic found on paired Bluetooth printer.');
+        throw new Error('Aucune caractéristique ESC/POS inscriptible trouvée sur l’imprimante Bluetooth appairée.');
       }
 
       this.device = device;
@@ -178,7 +178,7 @@ export class WebBluetoothPrinterService {
    */
   public async sendRaw(data: Uint8Array): Promise<void> {
     if (!this.characteristic) {
-      throw new Error('Bluetooth printer is not connected');
+      throw new Error('L’imprimante Bluetooth n’est pas connectée');
     }
 
     const CHUNK_SIZE = 100;

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'fs';
+import Database from 'better-sqlite3';
 import os from 'os';
 import path from 'path';
 import { app, request, resetTestDb, getDb } from '../../tests/testApp.js';
@@ -49,17 +50,24 @@ describe('Readiness probe', () => {
       expect(JSON.stringify(res.body)).not.toContain(dir);
 
       const oldFile = path.join(dir, 'backup-external-2026-01-01_00-00-00.sqlite');
-      fs.writeFileSync(oldFile, 'snapshot');
+      new Database(oldFile).close();
       const old = new Date(Date.now() - 72 * 3_600_000);
       fs.utimesSync(oldFile, old, old);
       res = await request(app).get('/api/health/ready');
       expect(res.body.checks.external_backup).toBe('stale');
 
       const freshFile = path.join(dir, 'backup-external-2026-11-22_00-00-00.sqlite');
-      fs.writeFileSync(freshFile, 'snapshot');
+      new Database(freshFile).close();
       res = await request(app).get('/api/health/ready');
       expect(res.body.checks.external_backup).toBe('ok');
       expect(JSON.stringify(res.body)).not.toContain(dir);
+
+      // A corrupt newest copy is an error, not merely stale (review fix 2).
+      fs.writeFileSync(freshFile, 'ceci n’est pas une base SQLite');
+      const now = new Date();
+      fs.utimesSync(freshFile, now, now);
+      res = await request(app).get('/api/health/ready');
+      expect(res.body.checks.external_backup).toBe('error');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

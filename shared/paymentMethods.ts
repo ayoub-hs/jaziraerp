@@ -82,22 +82,22 @@ export function parsePaymentMethodsInput(input: unknown): PaymentMethodsParseRes
       try {
         const parsed = JSON.parse(trimmed);
         if (!Array.isArray(parsed)) {
-          return { ok: false, error: 'Field "enabled_payment_methods" must be a JSON array of payment method ids' };
+          return { ok: false, error: '"enabled_payment_methods" doit être un tableau JSON d’identifiants de modes de paiement' };
         }
         raw = parsed;
       } catch {
-        return { ok: false, error: 'Field "enabled_payment_methods" must be a JSON array of payment method ids' };
+        return { ok: false, error: '"enabled_payment_methods" doit être un tableau JSON d’identifiants de modes de paiement' };
       }
     }
   } else {
-    return { ok: false, error: 'Field "enabled_payment_methods" must be an array or JSON string' };
+    return { ok: false, error: '"enabled_payment_methods" doit être un tableau ou une chaîne JSON' };
   }
 
   const invalid = raw.filter(id => !isPaymentMethod(id));
   if (invalid.length > 0) {
     return {
       ok: false,
-      error: `Unknown payment method(s): ${invalid.map(String).join(', ')}`
+      error: `Mode(s) de paiement inconnu(s) : ${invalid.map(String).join(', ')}`
     };
   }
 
@@ -106,4 +106,24 @@ export function parsePaymentMethodsInput(input: unknown): PaymentMethodsParseRes
 
 export function paymentMethodLabel(method: PaymentMethod): string {
   return PAYMENT_METHOD_LABELS[method];
+}
+
+/**
+ * Display label for a stored payment-method code, including legacy codes
+ * found in older rows (ESPECES, CHEQUE, VIREMENT, COMPTANT). Unknown codes
+ * are returned unchanged; a missing value reads as cash.
+ */
+const LEGACY_PAYMENT_METHOD_LABELS: Readonly<Record<string, string>> = {
+  ESPECES: 'Espèces',
+  CHEQUE: 'Chèque',
+  VIREMENT: 'Virement',
+  COMPTANT: 'Espèces',
+  INSTRUMENT: 'Chèque / traite'
+};
+
+export function paymentMethodDisplayLabel(value: unknown): string {
+  const code = String(value ?? '').trim().toUpperCase();
+  if (!code) return PAYMENT_METHOD_LABELS.CASH;
+  if (isPaymentMethod(code)) return PAYMENT_METHOD_LABELS[code];
+  return LEGACY_PAYMENT_METHOD_LABELS[code] ?? String(value);
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Lock, Unlock, FileText, AlertTriangle, RefreshCw, Archive } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
+import { exportToCsv } from '../../utils/csv.js';
 
 interface FiscalPeriod {
   period_key: string;
@@ -348,6 +349,33 @@ export const FiscalPeriodsPanel: React.FC = () => {
                   ))}
                 </tbody>
               </table>
+            )}
+            {vatReport.all_sales && (
+              <div className="rounded-lg border border-dashed border-surface-container-highest/60 p-3 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold">
+                    {vatReport.all_sales.label} : HT {formatMoney(vatReport.all_sales.ht || 0)} · TVA {formatMoney(vatReport.all_sales.vat || 0)} · TTC {formatMoney(vatReport.all_sales.ttc || 0)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => exportToCsv(
+                      `declaration-tva-${vatReport.period?.from || 'periode'}`,
+                      ['Rubrique', 'HT', 'TVA', 'TTC'],
+                      [
+                        ['Sous-total HT (périmètre fiscal)', vatReport.net_sales?.ht || 0, '', ''],
+                        ['TVA collectée (périmètre fiscal)', '', vatReport.net_sales?.vat || 0, ''],
+                        ['TVA récupérable', '', vatReport.purchases?.recoverable_vat || 0, ''],
+                        ['TVA à payer', '', vatReport.vat_due || 0, ''],
+                        [`${vatReport.all_sales.label} — ${vatReport.all_sales.note || 'à valider par le comptable'}`, vatReport.all_sales.ht || 0, vatReport.all_sales.vat || 0, vatReport.all_sales.ttc || 0]
+                      ]
+                    )}
+                    className="min-h-[36px] px-3 rounded-lg border border-surface-container-highest/60 text-xs font-bold disabled:opacity-50"
+                  >
+                    Exporter CSV
+                  </button>
+                </div>
+                <p className="text-[10px] text-on-surface-variant">{vatReport.all_sales.note} — tickets et stock libre inclus, hors périmètre fiscal ci-dessus.</p>
+              </div>
             )}
             <p className="text-[10px] text-on-surface-variant">{vatReport.legal_note}</p>
           </div>

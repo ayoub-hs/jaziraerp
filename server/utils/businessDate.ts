@@ -64,7 +64,7 @@ function tunisMidnightUTC(y: number, mo: number, d: number): number {
  */
 export function tunisDayRangeUTC(day: string): { start: string; end: string } {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day.trim());
-  if (!m) throw new Error(`Invalid day "${day}", expected YYYY-MM-DD`);
+  if (!m) throw new Error(`Jour invalide « ${day} », format AAAA-MM-JJ attendu`);
   const startMs = tunisMidnightUTC(Number(m[1]), Number(m[2]), Number(m[3]));
   const next = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + 1));
   const endMs = tunisMidnightUTC(next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate());

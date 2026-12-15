@@ -9,7 +9,8 @@ test.describe('CSV article import', () => {
     await page.goto('/backoffice/catalog');
     await expect(page.getByRole('heading', { name: 'Inventaire & Catalogue' })).toBeVisible({ timeout: 15000 });
 
-    await page.getByRole('button', { name: 'Importer CSV' }).click();
+    await page.getByRole('button', { name: 'Plus', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Importer CSV' }).click();
     const dialog = page.getByRole('dialog', { name: 'Importer des articles (CSV)' });
     await expect(dialog).toBeVisible();
 
@@ -36,7 +37,8 @@ test.describe('CSV article import', () => {
     const name = `Article E2E Refusé ${stamp}`;
 
     await page.goto('/backoffice/catalog');
-    await page.getByRole('button', { name: 'Importer CSV' }).click();
+    await page.getByRole('button', { name: 'Plus', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Importer CSV' }).click();
     const dialog = page.getByRole('dialog', { name: 'Importer des articles (CSV)' });
     await expect(dialog).toBeVisible();
 

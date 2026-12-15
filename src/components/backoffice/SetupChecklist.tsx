@@ -28,6 +28,7 @@ const FIX_TARGETS: Record<string, { href: string; label: string }> = {
   printer: { href: '/backoffice/settings?section=documents', label: 'Documents' },
   cashier: { href: '/backoffice/cashiers', label: 'Caissiers' },
   backup: { href: '/backoffice/settings?section=backup', label: 'Sauvegardes' },
+  external_backup: { href: '/backoffice/settings?section=backup', label: 'Sauvegardes' },
   tej_lock: { href: '/backoffice/settings?section=modules', label: 'Modules' }
 };
 

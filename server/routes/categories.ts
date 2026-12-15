@@ -72,19 +72,19 @@ categoriesRouter.get('/', (req: Request, res: Response) => {
 categoriesRouter.post('/', (req: Request, res: Response) => {
   const { name, type = 'PRODUCT' } = req.body;
   if (!name || !name.trim()) {
-    res.status(400).json({ error: 'Category name is required.' });
+    res.status(400).json({ error: 'Le nom de la catégorie est requis.' });
     return;
   }
   const cleanType = String(type || 'PRODUCT').toUpperCase();
   if (!['PRODUCT', 'MATERIAL', 'BOTH'].includes(cleanType)) {
-    res.status(400).json({ error: 'Category type must be PRODUCT, MATERIAL, or BOTH.' });
+    res.status(400).json({ error: 'Le type de catégorie doit être PRODUCT, MATERIAL ou BOTH.' });
     return;
   }
   const cleanName = name.trim();
   const db = getDb();
   const existing: any = db.prepare('SELECT * FROM categories WHERE LOWER(name) = LOWER(?)').get(cleanName);
   if (existing) {
-    res.status(400).json({ error: `Category "${cleanName}" already exists.` });
+    res.status(400).json({ error: `Catégorie « ${cleanName} » existe déjà.` });
     return;
   }
 
@@ -102,14 +102,14 @@ categoriesRouter.post('/', (req: Request, res: Response) => {
 categoriesRouter.put('/rename', (req: Request, res: Response) => {
   const { old_name, new_name, scope = 'ALL' } = req.body;
   if (!old_name || !old_name.trim() || !new_name || !new_name.trim()) {
-    res.status(400).json({ error: 'old_name and new_name are required.' });
+    res.status(400).json({ error: 'old_name et new_name sont requis.' });
     return;
   }
 
   const oldClean = old_name.trim();
   const newClean = new_name.trim();
   if (oldClean.toLowerCase() === newClean.toLowerCase()) {
-    res.status(400).json({ error: 'New category name must be different from old category name.' });
+    res.status(400).json({ error: 'Le nouveau nom de catégorie doit être différent de l’ancien.' });
     return;
   }
 
@@ -150,7 +150,7 @@ categoriesRouter.put('/rename', (req: Request, res: Response) => {
       updated_materials: updatedMaterials
     });
   } catch (err: any) {
-    res.status(500).json({ error: err.message || 'Failed to rename category.' });
+    res.status(500).json({ error: err.message || 'Échec du renommage de la catégorie.' });
   }
 });
 
@@ -171,7 +171,7 @@ categoriesRouter.delete('/:name', (req: Request, res: Response) => {
   const totalUsed = (prodRef?.count || 0) + (matRef?.count || 0);
   if (totalUsed > 0) {
     res.status(400).json({
-      error: `Cannot delete category "${categoryName}" because it is currently used by ${prodRef?.count || 0} products and ${matRef?.count || 0} raw materials. Reassign or rename them first.`
+      error: `Impossible de supprimer la catégorie « ${categoryName} » car elle est utilisée par ${prodRef?.count || 0} produit(s) et ${matRef?.count || 0} matière(s) première(s). Réaffectez-les ou renommez-les d’abord.`
     });
     return;
   }
@@ -179,5 +179,5 @@ categoriesRouter.delete('/:name', (req: Request, res: Response) => {
   // Delete from categories table
   db.prepare('DELETE FROM categories WHERE LOWER(name) = LOWER(?)').run(categoryName);
 
-  res.json({ message: `Category "${categoryName}" deleted successfully.` });
+  res.json({ message: `Catégorie « ${categoryName} » supprimée.` });
 });

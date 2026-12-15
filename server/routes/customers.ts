@@ -11,6 +11,8 @@ import { actorFromContext, writeAudit } from '../services/auditLog.js';
 import { requireAdmin, requireSession } from '../middleware/adminGuard.js';
 import { isModuleEnabledInDb } from '../middleware/moduleGuard.js';
 import { validateMfForWrite } from '../../shared/tunisianMf.js';
+import { consumeApprovalGrant, ApprovalError } from '../services/approvalService.js';
+import { walletTopupEntityHash } from '../../shared/walletTopupApproval.js';
 
 export const customersRouter = Router();
 
@@ -76,7 +78,7 @@ customersRouter.get('/:id', (req: Request, res: Response) => {
   const customer: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
 
   if (!customer) {
-    res.status(404).json({ error: 'Customer not found' });
+    res.status(404).json({ error: 'Client introuvable' });
     return;
   }
 
@@ -126,7 +128,7 @@ customersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
   } = req.body;
 
   if (!name || !type) {
-    res.status(400).json({ error: 'Name and type (RETAIL, WHOLESALE, RESSELER) are required.' });
+    res.status(400).json({ error: 'Le nom et le type (RETAIL, WHOLESALE, RESELLER) sont requis.' });
     return;
   }
 
@@ -150,7 +152,7 @@ customersRouter.post('/', requireAdmin, (req: Request, res: Response) => {
 
   const validTypes = ['RETAIL', 'WHOLESALE', 'RESELLER'];
   if (!validTypes.includes(type)) {
-    res.status(400).json({ error: 'Invalid customer type' });
+    res.status(400).json({ error: 'Type de client invalide' });
     return;
   }
   if (type === 'RESELLER' && !isModuleEnabledInDb('reseller')) {
@@ -224,13 +226,13 @@ customersRouter.put('/:id', requireAdmin, (req: Request, res: Response) => {
 
   const existing: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
   if (!existing) {
-    res.status(404).json({ error: 'Customer not found' });
+    res.status(404).json({ error: 'Client introuvable' });
     return;
   }
 
   const validTypes = ['RETAIL', 'WHOLESALE', 'RESELLER'];
   if (type !== undefined && !validTypes.includes(type)) {
-    res.status(400).json({ error: 'Invalid customer type' });
+    res.status(400).json({ error: 'Type de client invalide' });
     return;
   }
 
@@ -378,6 +380,8 @@ const handleCustomerPayment = (req: Request, res: Response) => {
     channel = 'BACKOFFICE',
     session_id = null,
     notes = '',
+    reference = null,
+    verification_reference = null,
     date
   } = req.body;
 
@@ -441,6 +445,7 @@ const handleCustomerPayment = (req: Request, res: Response) => {
       paymentMethod: payment_method,
       channel,
       registerSessionId: session_id || null,
+      verificationReference: verification_reference || reference || null,
       notes,
       date: validDate ?? undefined,
       requestId
@@ -470,6 +475,8 @@ const handleWalletTopUp = (req: Request, res: Response) => {
     channel = 'BACKOFFICE',
     session_id = null,
     notes = '',
+    reference: rawReference = '',
+    approval_token = null,
     date
   } = req.body;
 
@@ -513,7 +520,40 @@ const handleWalletTopUp = (req: Request, res: Response) => {
 
   const customer: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
   if (!customer) {
-    res.status(404).json({ error: 'Customer not found' });
+    res.status(404).json({ error: 'Client introuvable' });
+    return;
+  }
+
+  // T6/D4: non-cash credit is proof-less money creation. It needs a
+  // reference for every caller; at the till it also needs the
+  // wallet_topup_card_enabled setting, and a cashier additionally needs a
+  // single-use manager grant bound to this exact top-up. Back-office
+  // recordings by ADMIN/MANAGER keep working with a reference alone.
+  const isNonCashTopUp = topUpMethod !== 'CASH';
+  const topUpReference = String(rawReference || '').trim();
+  if (isNonCashTopUp) {
+    if (!topUpReference) {
+      res.status(400).json({
+        error: 'Une référence (carte, virement…) est requise pour une recharge sans espèces.',
+        code: 'REFERENCE_REQUIRED'
+      });
+      return;
+    }
+    if (topUpReference.length > 100) {
+      res.status(400).json({ error: 'La référence dépasse 100 caractères.', code: 'REFERENCE_TOO_LONG' });
+      return;
+    }
+  }
+  const nonCashEnabled = (() => {
+    const row: any = db.prepare("SELECT value FROM settings WHERE key = 'wallet_topup_card_enabled'").get();
+    return row?.value === '1';
+  })();
+  const cashierMustApproveTopUp = isNonCashTopUp && req.auth?.role === 'CASHIER';
+  if (isNonCashTopUp && (channel === 'POS' || cashierMustApproveTopUp) && !nonCashEnabled) {
+    res.status(403).json({
+      error: 'Les recharges portefeuille par carte ou virement sont désactivées à la caisse.',
+      code: 'WALLET_TOPUP_NONCASH_DISABLED'
+    });
     return;
   }
 
@@ -541,12 +581,37 @@ const handleWalletTopUp = (req: Request, res: Response) => {
   let cashMovementId: string | null = null;
 
   const topUpTx = db.transaction(() => {
+    if (cashierMustApproveTopUp) {
+      const entityHash = walletTopupEntityHash({
+        customerId: req.params.id,
+        amount: topUpAmount,
+        method: topUpMethod,
+        reference: topUpReference,
+        requestId
+      });
+      if (!approval_token) {
+        const denied: any = new ApprovalError(
+          403,
+          'Cette recharge sans espèces requiert l’approbation d’un responsable ou d’un administrateur.',
+          'APPROVAL_REQUIRED'
+        );
+        denied.entity_hash = entityHash;
+        throw denied;
+      }
+      consumeApprovalGrant(db, {
+        token: String(approval_token),
+        scopes: ['WALLET_TOPUP'],
+        entityHash,
+        cashierId: req.auth?.cashier_id ?? null
+      });
+    }
+
     db.prepare(`
       INSERT INTO customer_wallet_transactions (
         id, customer_id, date, type, amount, payment_method, channel,
-        register_session_id, cash_movement_id, notes, created_at
+        register_session_id, cash_movement_id, reference, notes, created_at
       )
-      VALUES (?, ?, ?, 'TOP_UP', ?, ?, ?, ?, NULL, ?, ?)
+      VALUES (?, ?, ?, 'TOP_UP', ?, ?, ?, ?, NULL, ?, ?, ?)
     `).run(
       txId,
       req.params.id,
@@ -555,6 +620,7 @@ const handleWalletTopUp = (req: Request, res: Response) => {
       topUpMethod,
       channel,
       registerSessionId,
+      topUpReference || null,
       notes,
       now
     );
@@ -597,6 +663,8 @@ const handleWalletTopUp = (req: Request, res: Response) => {
           top_up_amount: topUpAmount,
           new_wallet_balance: updated?.wallet_balance ?? null,
           channel,
+          payment_method: topUpMethod,
+          reference: topUpReference || null,
           register_session_id: registerSessionId,
           cash_movement_id: cashMovementId
         }
@@ -604,7 +672,20 @@ const handleWalletTopUp = (req: Request, res: Response) => {
     }
   });
 
-  topUpTx();
+  try {
+    topUpTx();
+  } catch (err: any) {
+    if (err instanceof ApprovalError) {
+      const denied: any = err;
+      res.status(err.status).json({
+        error: err.message,
+        code: err.code,
+        ...(denied.entity_hash !== undefined ? { entity_hash: denied.entity_hash } : {})
+      });
+      return;
+    }
+    throw err;
+  }
 
   const updated: any = db.prepare('SELECT wallet_balance FROM customers WHERE id = ?').get(req.params.id);
   writeAudit(db, actorFromContext(req.auth), {
@@ -618,6 +699,7 @@ const handleWalletTopUp = (req: Request, res: Response) => {
       new_wallet_balance: updated?.wallet_balance ?? null,
       channel,
       payment_method: topUpMethod,
+      reference: topUpReference || null,
       register_session_id: registerSessionId,
       cash_movement_id: cashMovementId
     }
@@ -629,6 +711,7 @@ const handleWalletTopUp = (req: Request, res: Response) => {
     new_wallet_balance: updated.wallet_balance,
     channel,
     payment_method: topUpMethod,
+    reference: topUpReference || null,
     register_session_id: registerSessionId,
     cash_movement_id: cashMovementId
   });
@@ -645,7 +728,7 @@ customersRouter.get('/:id/statement', requireAdmin, (req: Request, res: Response
   const db = getDb();
   const customer: any = db.prepare('SELECT id, wallet_balance FROM customers WHERE id = ?').get(req.params.id);
   if (!customer) {
-    res.status(404).json({ error: 'Customer not found' });
+    res.status(404).json({ error: 'Client introuvable' });
     return;
   }
 
@@ -735,7 +818,7 @@ customersRouter.delete('/:id', requireAdmin, (req: Request, res: Response) => {
   const db = getDb();
   const customer: any = db.prepare('SELECT * FROM customers WHERE id = ?').get(req.params.id);
   if (!customer) {
-    res.status(404).json({ error: 'Customer not found' });
+    res.status(404).json({ error: 'Client introuvable' });
     return;
   }
 
@@ -750,9 +833,9 @@ customersRouter.delete('/:id', requireAdmin, (req: Request, res: Response) => {
 
   if (isReferenced) {
     db.prepare('UPDATE customers SET active = 0, updated_at = ? WHERE id = ?').run(new Date().toISOString(), req.params.id);
-    res.json({ success: true, soft_deleted: true, id: req.params.id, message: 'Customer deactivated (preserved in sales & debt history)' });
+    res.json({ success: true, soft_deleted: true, id: req.params.id, message: 'Client désactivé (conservé dans l’historique des ventes et des créances)' });
   } else {
     db.prepare('DELETE FROM customers WHERE id = ?').run(req.params.id);
-    res.json({ success: true, soft_deleted: false, id: req.params.id, message: 'Customer deleted permanently' });
+    res.json({ success: true, soft_deleted: false, id: req.params.id, message: 'Client supprimé définitivement' });
   }
 });

@@ -31,6 +31,7 @@ import { roleHasCapability, type SessionRole } from '../../shared/roles.js';
 import { normalizeCashRoundingMode } from '../../shared/cashRounding.js';
 import { allocateStockOrigin, TICKET_STOCK_PRIORITY } from '../../shared/stockOrigin.js';
 import type { NegativeStockItem, StockPolicy } from '../../shared/stock.js';
+import { resolveAllowDecimalQty, isIntegerQuantity } from '../../shared/decimalQty.js';
 import { DELIVERY_FEE_LINE_NAME } from '../constants.js';
 
 /**
@@ -257,6 +258,8 @@ export interface CreateSaleInput {
   transfer_paid?: number | string;
   check_number?: string | null;
   check_bank?: string | null;
+  /** Bank-platform cheque verification reference (T16, optional, never blocking). */
+  cheque_reference?: string | null;
   card_reference?: string | null;
   traite_number?: string | null;
   traite_bank?: string | null;
@@ -397,6 +400,7 @@ export interface CreateSaleResult {
   cash_rounding_amount: number;
   cash_rounding_mode: string;
   check_number: string | null;
+  cheque_reference?: string | null;
   check_bank: string | null;
   card_reference: string | null;
   traite_number: string | null;
@@ -605,6 +609,7 @@ export function createSale(
     traite_paid = 0,
     transfer_paid = 0,
     check_number = null,
+    cheque_reference = null,
     check_bank = null,
     card_reference = null,
     traite_number = null,
@@ -621,7 +626,7 @@ export function createSale(
   } = input;
 
   if (!Array.isArray(items) || items.length === 0) {
-    throw new SaleError(400, { error: 'At least one line item is required' });
+    throw new SaleError(400, { error: 'Au moins une ligne est requise' });
   }
 
   const hasDeliveryFeeLine = items.some(item =>
@@ -652,13 +657,13 @@ export function createSale(
     }
   } else if (!(syncMode && options.allowMissingSession)) {
     throw new SaleError(400, {
-      error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour finaliser une vente. (Register is closed. An active open register session is required).'
+      error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour finaliser une vente.'
     });
   }
 
   if (session && session.status !== 'OPEN' && !(syncMode && options.allowClosedSession)) {
     throw new SaleError(400, {
-      error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour finaliser une vente. (Register is closed. An active open register session is required).'
+      error: 'La caisse est fermée. Une session de caisse ouverte est obligatoire pour finaliser une vente.'
     });
   }
 
@@ -676,7 +681,7 @@ export function createSale(
       error: `La date de vente (${date}) précède l'ouverture de la session de caisse.`
     });
   }
-  if (parsedDate.getTime() > Date.now() + CLOCK_SKEW_MS) {
+  if (!syncMode && parsedDate.getTime() > Date.now() + CLOCK_SKEW_MS) {
     throw new SaleError(400, { error: `La date de vente (${date}) est dans le futur.` });
   }
 
@@ -698,12 +703,53 @@ export function createSale(
     }
   }
 
+  // T2: offline policy anomalies are collected here and written as WARNING
+  // exceptions inside the sale transaction (section J). The completed sale is
+  // always preserved; only malformed money/tax/wallet failures reject it.
+  const syncFlags: Array<{ exception_type: string; severity?: 'WARNING' | 'CRITICAL'; metadata: Record<string, unknown> }> = [];
+  if (syncMode) {
+    if (!session) {
+      syncFlags.push({
+        exception_type: 'SYNC_SESSION_MISSING',
+        metadata: { reason: session_id ? 'SESSION_UNKNOWN' : 'SESSION_MISSING', session_id: session_id || null }
+      });
+    } else if (!Number.isNaN(openedAtMs) && parsedDate.getTime() < openedAtMs) {
+      syncFlags.push({
+        exception_type: 'SYNC_DATE_BEFORE_SESSION',
+        metadata: { sale_date: parsedDate.toISOString(), session_opened_at: session.opened_at }
+      });
+    }
+    const lateRow: any = db.prepare("SELECT value FROM settings WHERE key = 'offline_late_flag_hours'").get();
+    const lateParsed = Number(lateRow?.value);
+    const lateThresholdHours = Number.isInteger(lateParsed) && lateParsed >= 1 && lateParsed <= 8760 ? lateParsed : 48;
+    const ageMs = Date.now() - parsedDate.getTime();
+    if (ageMs > lateThresholdHours * 3600_000) {
+      syncFlags.push({
+        exception_type: 'SYNC_LATE_SALE',
+        metadata: {
+          sale_date: parsedDate.toISOString(),
+          synced_at: new Date().toISOString(),
+          age_hours: round3(ageMs / 3600_000),
+          threshold_hours: lateThresholdHours
+        }
+      });
+    }
+    // Five minutes of clock skew is tolerated silently; beyond it the sale is
+    // kept and flagged (the date on the customer's ticket is a fact).
+    if (parsedDate.getTime() > Date.now() + 5 * 60_000) {
+      syncFlags.push({
+        exception_type: 'SYNC_FUTURE_DATED',
+        metadata: { sale_date: parsedDate.toISOString(), allowed_skew_minutes: 5 }
+      });
+    }
+  }
+
   // Validate Customer if provided
   let customer: any = null;
   if (customer_id) {
     customer = db.prepare('SELECT * FROM customers WHERE id = ?').get(customer_id);
     if (!customer) {
-      throw new SaleError(404, { error: 'Selected customer not found' });
+      throw new SaleError(404, { error: 'Client sélectionné introuvable' });
     }
   }
 
@@ -764,18 +810,57 @@ export function createSale(
   // always comes from the database, never from the request.
   let resolvedCashierId: string | null = null;
   let resolvedCashierName: string | null = null;
+  const claimedCashierId = cashier_id ? String(cashier_id).trim() : null;
   if (cashier_id) {
     const cashier: any = db
       .prepare('SELECT id, name, active FROM cashiers WHERE id = ?')
       .get(String(cashier_id).trim());
     if (!cashier) {
-      throw new SaleError(400, { error: `Caissier introuvable: ${cashier_id}` });
+      if (!syncMode) {
+        throw new SaleError(400, { error: `Caissier introuvable: ${cashier_id}` });
+      }
+      // The claimed identity is a claim, not proof: attribute the sale to the
+      // authenticated syncing cashier and flag the unknown claim (T2).
+      syncFlags.push({
+        exception_type: 'SYNC_CASHIER_CLAIM_INVALID',
+        metadata: {
+          claimed_cashier_id: claimedCashierId,
+          claimed_status: 'UNKNOWN',
+          authenticated_cashier_id: options.actorCashierId ?? null
+        }
+      });
+    } else {
+      if (cashier.active !== 1) {
+        if (!syncMode) {
+          throw new SaleError(400, { error: `Caissier désactivé: ${cashier.name}` });
+        }
+        // Deactivated after the sale was made: keep the historical attribution
+        // and flag the claim for review instead of rewriting who sold.
+        syncFlags.push({
+          exception_type: 'SYNC_CASHIER_CLAIM_INVALID',
+          metadata: {
+            claimed_cashier_id: claimedCashierId,
+            claimed_name: cashier.name,
+            claimed_status: 'INACTIVE',
+            authenticated_cashier_id: options.actorCashierId ?? null
+          }
+        });
+      }
+      resolvedCashierId = cashier.id;
+      resolvedCashierName = cashier.name;
     }
-    if (cashier.active !== 1 && !syncMode) {
-      throw new SaleError(400, { error: `Caissier désactivé: ${cashier.name}` });
+  }
+  if (!resolvedCashierId && syncMode && options.actorCashierId) {
+    const authCashier: any = db
+      .prepare('SELECT id, name FROM cashiers WHERE id = ?')
+      .get(String(options.actorCashierId).trim());
+    if (authCashier) {
+      resolvedCashierId = authCashier.id;
+      resolvedCashierName = authCashier.name;
     }
-    resolvedCashierId = cashier.id;
-    resolvedCashierName = cashier.name;
+  }
+  if (syncMode && !resolvedCashierName) {
+    resolvedCashierName = options.actorName || 'Système';
   }
 
   // Document type and fiscal-origin policy are needed before the line loop:
@@ -805,7 +890,7 @@ export function createSale(
   for (const item of items) {
     const qty = Number(item.quantity);
     if (!Number.isFinite(qty) || qty <= 0) {
-      throw new SaleError(400, { error: 'Quantity must be greater than 0' });
+      throw new SaleError(400, { error: 'La quantité doit être supérieure à 0' });
     }
     if (qty > MAX_LINE_QUANTITY) {
       throw new SaleError(400, { error: `Quantité trop élevée (${qty}) : maximum ${MAX_LINE_QUANTITY} par ligne.` });
@@ -813,19 +898,19 @@ export function createSale(
 
     const unitPriceRaw = Number(item.unit_price);
     if (!Number.isFinite(unitPriceRaw) || unitPriceRaw < 0) {
-      throw new SaleError(400, { error: 'unit_price must be a finite non-negative number' });
+      throw new SaleError(400, { error: 'unit_price doit être un nombre fini positif ou nul' });
     }
     let unitPrice = round3(unitPriceRaw);
 
     const discountRaw = Number(item.discount_amount) || 0;
     if (!Number.isFinite(discountRaw) || discountRaw < 0) {
-      throw new SaleError(400, { error: 'discount_amount must be a finite non-negative number' });
+      throw new SaleError(400, { error: 'discount_amount doit être un nombre fini positif ou nul' });
     }
     const discountAmount = round3(discountRaw);
     const lineTotal = round3(multiplyMoney(unitPrice, qty) - discountAmount);
 
     if (lineTotal < 0) {
-      throw new SaleError(400, { error: 'Line total cannot be negative' });
+      throw new SaleError(400, { error: 'Le total de la ligne ne peut pas être négatif' });
     }
     if (lineTotal > MAX_LINE_TOTAL) {
       throw new SaleError(400, {
@@ -848,12 +933,12 @@ export function createSale(
     const resolvedQuickAddName = item.quick_add_name || item.description || item.name;
     if (item.is_quick_add) {
       if (!resolvedQuickAddName || String(resolvedQuickAddName).trim().length === 0) {
-        throw new SaleError(400, { error: 'Quick-add items must have a name' });
+        throw new SaleError(400, { error: 'Les articles ajoutés rapidement doivent avoir un nom' });
       }
       baseStockDeducted = 0; // Quick add does not deduct inventory
     } else {
       if (!item.sku_id) {
-        throw new SaleError(400, { error: 'sku_id is required for catalog items' });
+        throw new SaleError(400, { error: 'sku_id est requis pour les articles du catalogue' });
       }
       sku = db.prepare(`
         SELECT s.*, pm.name as product_name, pm.item_type, pm.stock_role, pm.bundle_mode
@@ -861,7 +946,7 @@ export function createSale(
         WHERE s.id = ?
       `).get(item.sku_id);
       if (!sku) {
-        throw new SaleError(404, { error: `SKU not found: ${item.sku_id}` });
+        throw new SaleError(404, { error: `SKU introuvable : ${item.sku_id}` });
       }
       if (sku.is_sellable !== 1) {
         throw new SaleError(400, { error: `Article non vendable: ${sku.code}`, code: 'SKU_NOT_SELLABLE' });
@@ -904,7 +989,7 @@ export function createSale(
       if (item.pack_multiplier !== undefined && item.pack_multiplier !== null && item.pack_multiplier !== '') {
         const pm = Number(item.pack_multiplier);
         if (!Number.isFinite(pm) || pm < 1) {
-          throw new SaleError(400, { error: 'pack_multiplier must be a finite number >= 1' });
+          throw new SaleError(400, { error: 'pack_multiplier doit être un nombre fini supérieur ou égal à 1' });
         }
         packMultiplier = pm;
         packLabel = pm !== 1 ? String(pm) : null;
@@ -940,11 +1025,41 @@ export function createSale(
         resellerEnabled
       });
       catalogUnitPrice = resolvedPrice.unitPrice;
+
+      // T7: fractional ENTERED quantities only where the unit/SKU/UoM policy
+      // allows them (a pack multiplier may still yield a fractional base
+      // quantity from an integer entered quantity). Online sales reject;
+      // completed offline sales are preserved and flagged.
+      const allowDecimalQty = resolveAllowDecimalQty({
+        skuAllowDecimalQty: sku.allow_decimal_qty,
+        uomAllowDecimalQty: uom?.allow_decimal_qty,
+        uomName: uom?.uom,
+        baseUom: sku.base_uom
+      });
+      if (!allowDecimalQty && !isIntegerQuantity(qty)) {
+        if (syncMode) {
+          syncFlags.push({
+            exception_type: 'SYNC_DECIMAL_QTY',
+            metadata: {
+              sku_id: sku.id,
+              sku_code: sku.code,
+              quantity: qty,
+              uom_id: uom?.id || null,
+              unit: uom?.uom || sku.base_uom
+            }
+          });
+        } else {
+          throw new SaleError(400, {
+            error: `Quantité fractionnaire non autorisée pour ${sku.code} (${uom?.uom || sku.base_uom}).`,
+            code: 'DECIMAL_QTY_NOT_ALLOWED'
+          });
+        }
+      }
     }
 
     const loanContainer = Boolean(item.loan_container);
     if (loanContainer && !customer_id) {
-      throw new SaleError(400, { error: 'Loaning a container requires selecting a customer.' });
+      throw new SaleError(400, { error: 'Le prêt d’un contenant requiert la sélection d’un client.' });
     }
     if (loanContainer && !containersEnabled) {
       throw new SaleError(422, {
@@ -1140,6 +1255,20 @@ export function createSale(
   const hasPriceOverride = overrideItems.length > 0 || manualGlobalDiscount > 0;
   let priceApproved = roleHasCapability(options.actorRole, 'price_override');
   let approvalGrant: ApprovalGrant | null = null;
+  if (syncMode && priceApprovalEnabled && hasPriceOverride && !priceApproved) {
+    syncFlags.push({
+      exception_type: 'SYNC_PRICE_OVERRIDE',
+      metadata: {
+        global_discount: manualGlobalDiscount,
+        items: overrideItems.map(item => ({
+          sku_id: item.sku_id,
+          unit_price: item.unit_price,
+          catalog_unit_price: item.catalog_unit_price,
+          discount_amount: item.discount_amount
+        }))
+      }
+    });
+  }
   if (
     priceApprovalEnabled
     && hasPriceOverride
@@ -1155,6 +1284,51 @@ export function createSale(
   let taxSummary: SaleTaxSummary;
   if (syncMode && input.tax_snapshot) {
     taxSummary = buildTaxSummaryFromSnapshot(db, input.tax_snapshot, processedItems, globalDiscount);
+    // T3: recompute with the server profile valid on the sale date. The
+    // device snapshot stays frozen on the sale either way (the customer's
+    // ticket was already issued); a mismatch is a CRITICAL exception with
+    // both computations, never a rejection. A snapshot that is not even
+    // internally consistent still fails above as TAX_SNAPSHOT_INVALID.
+    let serverSummary: SaleTaxSummary | null = null;
+    let serverRecomputeError: string | null = null;
+    try {
+      serverSummary = computeSaleTax(db, processedItems, globalDiscount, date.slice(0, 10));
+    } catch (err: any) {
+      serverRecomputeError = err?.message || String(err);
+    }
+    const totalsDiffer = !serverSummary
+      || Math.abs(round3(serverSummary.subtotal_ht) - round3(taxSummary.subtotal_ht)) > 0.001
+      || Math.abs(round3(serverSummary.fodec_amount) - round3(taxSummary.fodec_amount)) > 0.001
+      || Math.abs(round3(serverSummary.tva_amount) - round3(taxSummary.tva_amount)) > 0.001
+      || Math.abs(round3(serverSummary.total_ttc) - round3(taxSummary.total_ttc)) > 0.001;
+    const linesDiffer = serverSummary && taxSummary.lines.some((line, index) => {
+      const serverLine = serverSummary!.lines[index];
+      return !serverLine
+        || Math.abs(round3(Number(serverLine.net_total)) - round3(line.net_total)) > 0.001
+        || Math.abs(round3(Number(serverLine.tax_total)) - round3(line.tax_total)) > 0.001;
+    });
+    if (totalsDiffer || linesDiffer) {
+      syncFlags.push({
+        exception_type: 'SYNC_TAX_MISMATCH',
+        severity: 'CRITICAL',
+        metadata: {
+          sale_date: date,
+          snapshot: {
+            subtotal_ht: taxSummary.subtotal_ht,
+            fodec_amount: taxSummary.fodec_amount,
+            tva_amount: taxSummary.tva_amount,
+            total_ttc: taxSummary.total_ttc
+          },
+          server: serverSummary ? {
+            subtotal_ht: serverSummary.subtotal_ht,
+            fodec_amount: serverSummary.fodec_amount,
+            tva_amount: serverSummary.tva_amount,
+            total_ttc: serverSummary.total_ttc
+          } : null,
+          ...(serverRecomputeError ? { server_recompute_error: serverRecomputeError } : {})
+        }
+      });
+    }
   } else {
     try {
       taxSummary = computeSaleTax(db, processedItems, globalDiscount, date.slice(0, 10));
@@ -1172,7 +1346,7 @@ export function createSale(
   const ticketTimbreRow: any = db
     .prepare("SELECT value FROM settings WHERE key = 'large_surface_ticket_timbre'")
     .get();
-  const timbreMode = String(timbreRow?.value || 'NONE').toUpperCase() as SaleTimbreMode;
+  const timbreMode = String(timbreRow?.value || 'STANDARD').toUpperCase() as SaleTimbreMode;
   const isExport = input.is_export === true || input.is_export === 1 || input.is_export === '1';
   const exportReference = isExport ? (String(input.export_reference || '').trim() || null) : null;
   if (isExport && taxSummary.tax_breakdown.some(component => component.kind === 'VAT' && Number(component.rate) > 0)) {
@@ -1320,20 +1494,20 @@ export function createSale(
   // 3. STRICT WALLET VALIDATION (Per User Instruction)
   if (walletAmount > 0) {
     if (!customer) {
-      throw new SaleError(400, { error: 'Cannot pay with wallet without selecting a customer' });
+      throw new SaleError(400, { error: 'Impossible de payer avec le portefeuille sans sélectionner un client' });
     }
 
     const availableWallet = round3(customer.wallet_balance || 0);
     if (walletAmount > availableWallet) {
       throw new SaleError(400, {
-        error: `Insufficient wallet balance. Requested: ${walletAmount.toFixed(3)} DT, Available: ${availableWallet.toFixed(3)} DT. Adjust wallet amount or pay difference with cash/credit.`
+        error: `Solde du portefeuille client insuffisant. Demandé : ${walletAmount.toFixed(3)} DT, disponible : ${availableWallet.toFixed(3)} DT. Ajustez le montant du portefeuille ou payez la différence en espèces/crédit.`
       });
     }
   }
 
   // 4. Validate Credit portion
   if (creditAmount > 0 && !customer) {
-    throw new SaleError(400, { error: 'Credit sale (unpaid balance) requires selecting a customer' });
+    throw new SaleError(400, { error: 'La vente à crédit (solde impayé) nécessite la sélection d’un client' });
   }
 
   // 4b. Cheque/traite are customer receivables until the paper is cleared.
@@ -1399,6 +1573,19 @@ export function createSale(
   let receiptNumber = requestedReceiptValid
     ? requestedReceipt
     : generateReceiptNumber(db, deviceId);
+  if (syncMode && requestedReceipt) {
+    const receiptPrefixMatch = /^REC-([A-Z0-9]{4,10})-\d{8}-\d{4,6}$/.exec(requestedReceipt);
+    if (receiptPrefixMatch && receiptPrefixMatch[1] !== deviceId) {
+      syncFlags.push({
+        exception_type: 'SYNC_RECEIPT_DEVICE_MISMATCH',
+        metadata: {
+          claimed_receipt_number: requestedReceipt,
+          receipt_prefix: receiptPrefixMatch[1],
+          device_id: deviceId
+        }
+      });
+    }
+  }
   let createdTicket: any = null;
   let loyaltyEarned = 0;
   let loyaltyBalance: number | null = null;
@@ -1449,6 +1636,7 @@ export function createSale(
     cash_rounding_amount: cashRoundingAmount,
     cash_rounding_mode: cashRoundingMode,
     check_number: check_number ? String(check_number).trim() : null,
+    cheque_reference: cheque_reference ? String(cheque_reference).trim() || null : null,
     check_bank: check_bank ? String(check_bank).trim() : null,
     card_reference: card_reference ? String(card_reference).trim() : null,
     traite_number: traite_number ? String(traite_number).trim() : null,
@@ -1510,6 +1698,7 @@ export function createSale(
       cash_rounding_amount: cashRoundingAmount,
       cash_rounding_mode: cashRoundingMode,
       check_number: check_number ? String(check_number).trim() : null,
+    cheque_reference: cheque_reference ? String(cheque_reference).trim() || null : null,
       check_bank: check_bank ? String(check_bank).trim() : null,
       card_reference: card_reference ? String(card_reference).trim() : null,
       traite_number: traite_number ? String(traite_number).trim() : null,
@@ -2126,9 +2315,9 @@ export function createSale(
           id, paper_number, type, direction, bank_name, agency,
           amount, amount_words, drawer_name, payee_name, issue_date,
           due_date, status, deposit_date, deposit_bank, clearance_date,
-          sale_id, purchase_id, customer_id, supplier_id, notes,
+          sale_id, purchase_id, customer_id, supplier_id, verification_reference, notes,
           created_at, updated_at
-        ) VALUES (?, ?, 'CHEQUE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, NULL, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, 'Paiement vente comptoir — créance jusqu''à encaissement', ?, ?)
+        ) VALUES (?, ?, 'CHEQUE', 'RECEIVED', ?, NULL, ?, ?, ?, ?, ?, NULL, 'EN_PORTEFEUILLE', NULL, NULL, NULL, ?, NULL, ?, NULL, ?, 'Paiement vente comptoir — créance jusqu''à encaissement', ?, ?)
       `).run(
         paperId,
         paperNum,
@@ -2140,6 +2329,7 @@ export function createSale(
         date.split('T')[0],
         saleId,
         customer_id || null,
+        cheque_reference ? String(cheque_reference).trim() || null : null,
         now,
         now
       );
@@ -2252,7 +2442,7 @@ export function createSale(
 
       if (deduct.changes === 0) {
         throw new Error(
-          `INSUFFICIENT_WALLET: Insufficient wallet balance. Requested: ${walletAmount.toFixed(3)} DT. Adjust wallet amount or pay difference with cash/credit.`
+          `INSUFFICIENT_WALLET: Solde du portefeuille client insuffisant. Demandé : ${walletAmount.toFixed(3)} DT. Ajustez le montant du portefeuille ou payez la différence en espèces/crédit.`
         );
       }
 
@@ -2512,6 +2702,47 @@ export function createSale(
       const mergedNotes = session.notes ? `${session.notes}\n${syncNote}` : syncNote;
       db.prepare('UPDATE register_sessions SET expected_cash = ?, difference = ?, notes = ? WHERE id = ?')
         .run(newExpected, newDifference, mergedNotes, session.id);
+    }
+
+    // J. Offline sync anomalies (T2): one WARNING exception per (sale,
+    // condition), written by the authenticated syncing identity. The claimed
+    // cashier/receipt/device stay in metadata as claims, not as the actor.
+    if (syncMode) {
+      for (const flag of syncFlags) {
+        const existingFlag: any = db.prepare(`
+          SELECT id FROM audit_log
+          WHERE entity_type = 'SALE' AND entity_id = ? AND exception_type = ?
+          LIMIT 1
+        `).get(saleId, flag.exception_type);
+        if (existingFlag) continue;
+        writeAudit(db, {
+          session_id: options.actorSessionId ?? null,
+          cashier_id: options.actorCashierId ?? null,
+          cashier_name: options.actorName || 'Système',
+          role: options.actorRole || 'CASHIER',
+          device_id: deviceId,
+          counter_name: session?.counter_name ?? null,
+          register_session_id: session?.id ?? null
+        }, {
+          action: flag.exception_type,
+          entity_type: 'SALE',
+          entity_id: saleId,
+          severity: flag.severity ?? 'WARNING',
+          exception_type: flag.exception_type,
+          metadata: {
+            authenticated_cashier_id: options.actorCashierId ?? null,
+            authenticated_cashier_name: options.actorName ?? null,
+            authenticated_role: options.actorRole ?? null,
+            claimed_cashier_id: claimedCashierId,
+            receipt_number: receiptNumber,
+            session_id: session?.id ?? null,
+            synced_from_client_id,
+            // Flag-specific claims last so e.g. an unknown claimed session id
+            // is preserved instead of the resolved (null) session.
+            ...flag.metadata
+          }
+        });
+      }
     }
 
     if (request_id) {

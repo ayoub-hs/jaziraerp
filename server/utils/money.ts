@@ -3,14 +3,15 @@
 // Precision: 3 decimal places (millimes)
 // ==========================================================
 
+import { roundHalfAwayFromZero, toMillimes as sharedToMillimes } from '../../shared/tax.js';
+
+/**
+ * Single rounding implementation for the whole codebase (T35): delegate to
+ * shared/tax so server, POS preview and sync can never disagree, with
+ * halves rounding away from zero on both signs.
+ */
 export function toMillimes(amount: number): number {
-  // Number.EPSILON alone is below one ulp at money magnitudes, so a quotient
-  // that is mathematically a half millime (e.g. 1801.944 / 464 = 3.8835) can
-  // land one ulp low and round down. Nudge by a relative epsilon instead;
-  // the nudge is always positive, preserving Math.round's half-up direction.
-  const scaled = Number(amount) * 1000;
-  const nudge = Number.EPSILON * Math.max(1, Math.abs(scaled));
-  return Math.round(scaled + nudge);
+  return sharedToMillimes(amount);
 }
 
 export function fromMillimes(millimes: number): number {
@@ -30,12 +31,12 @@ export function subtractMoney(a: number, b: number): number {
 }
 
 export function multiplyMoney(amount: number, factor: number): number {
-  return fromMillimes(Math.round(toMillimes(amount) * factor));
+  return fromMillimes(roundHalfAwayFromZero(toMillimes(amount) * factor));
 }
 
 export function divideMoney(amount: number, divisor: number): number {
-  if (divisor === 0) throw new Error('Division by zero');
-  return fromMillimes(Math.round(toMillimes(amount) / divisor));
+  if (divisor === 0) throw new Error('Division par zéro');
+  return fromMillimes(roundHalfAwayFromZero(toMillimes(amount) / divisor));
 }
 
 export function formatTND(amount: number): string {

@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { app, getDb, request, resetTestDb, unauthenticatedRequest } from '../../tests/testApp.js';
 import { seedSku } from '../../tests/fixtures/catalogV2.js';
+import fs from 'node:fs';
+import Database from 'better-sqlite3';
+import os from 'node:os';
+import path from 'node:path';
 
 function setModules(modules: string[]): void {
   getDb()
@@ -113,5 +117,114 @@ describe('capability API', () => {
   it('requires a session', async () => {
     const res = await unauthenticatedRequest(app).get('/api/capabilities');
     expect(res.status).toBe(401);
+  });
+
+  // --- T25: external backup first-run gate + 48 h freshness warning ---
+
+  function setSetting(key: string, value: string) {
+    getDb().prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(key, value);
+  }
+
+  function externalCheck(body: any) {
+    return body.checks.find((check: any) => check.id === 'external_backup');
+  }
+
+  function makeExternalDir(withBackupAgeHours?: number): string {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'erp-ext-backup-'));
+    if (withBackupAgeHours !== undefined) {
+      const file = path.join(dir, 'backup-external-20260101-000000.sqlite');
+      const validDb = new Database(file);
+      validDb.close();
+      const past = new Date(Date.now() - withBackupAgeHours * 3600_000);
+      fs.utimesSync(file, past, past);
+    }
+    return dir;
+  }
+
+  it('blocks first run until an external path is tested/copied or explicitly skipped (T25)', async () => {
+    const health1 = await request(app).get('/api/capabilities/health');
+    expect(externalCheck(health1.body)).toMatchObject({ status: 'blocking' });
+
+    // Explicit owner skip clears the block.
+    setSetting('external_backup_skipped', '1');
+    const health2 = await request(app).get('/api/capabilities/health');
+    expect(externalCheck(health2.body)).toMatchObject({ status: 'ok' });
+
+    // A configured path that was never tested blocks again.
+    const dir = makeExternalDir();
+    setSetting('external_backup_path', dir);
+    const health3 = await request(app).get('/api/capabilities/health');
+    expect(externalCheck(health3.body)).toMatchObject({ status: 'blocking' });
+
+    // A successful access test (persisted marker) downgrades to warn until a copy exists.
+    const tested = await request(app).post('/api/backups/test-path').send({ path: dir });
+    expect(tested.status).toBe(200);
+    expect(tested.body.accessible).toBeTruthy();
+    const health4 = await request(app).get('/api/capabilities/health');
+    expect(externalCheck(health4.body)).toMatchObject({ status: 'warn' });
+
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('warns when the last external copy is older than 48 h and is ok when fresh (T25)', async () => {
+    const staleDir = makeExternalDir(49);
+    setSetting('external_backup_path', staleDir);
+    const stale = await request(app).get('/api/capabilities/health');
+    const staleCheck = externalCheck(stale.body);
+    expect(staleCheck.status).toBe('warn');
+    expect(staleCheck.message).toContain('48');
+
+    const freshDir = makeExternalDir(1);
+    setSetting('external_backup_path', freshDir);
+    const fresh = await request(app).get('/api/capabilities/health');
+    // os.tmpdir() shares the test DB filesystem: fresh but not genuinely external.
+    const freshCheck = externalCheck(fresh.body);
+    expect(freshCheck.status).toBe('warn');
+    expect(freshCheck.message).toContain('même système de fichiers');
+
+    setSetting('external_backup_path', '/nonexistent/erp-backup-dir');
+    const broken = await request(app).get('/api/capabilities/health');
+    expect(externalCheck(broken.body)).toMatchObject({ status: 'blocking' });
+
+    fs.rmSync(staleDir, { recursive: true, force: true });
+    fs.rmSync(freshDir, { recursive: true, force: true });
+  });
+
+  it('round-trips the explicit external-backup skip through storage settings (T25)', async () => {
+    const put = await request(app).put('/api/settings/storage').send({ external_backup_skipped: '1' });
+    expect(put.status).toBe(200);
+    expect(put.body.external_backup_skipped).toBe('1');
+
+    const get = await request(app).get('/api/settings/storage');
+    expect(get.body.external_backup_skipped).toBe('1');
+
+    const health = await request(app).get('/api/capabilities/health');
+    expect(externalCheck(health.body)).toMatchObject({ status: 'ok' });
+  });
+
+  it('blocks when the newest external copy fails SQLite integrity (T25)', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'erp-ext-corrupt-'));
+    fs.writeFileSync(path.join(dir, 'backup-external-20260101-000000.sqlite'), 'ceci n’est pas une base SQLite');
+    setSetting('external_backup_path', dir);
+
+    const res = await request(app).get('/api/capabilities/health');
+    const check = externalCheck(res.body);
+    expect(check.status).toBe('blocking');
+    expect(check.message).toContain('intégrité');
+
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('is ok for a fresh valid copy on a different filesystem (T25)', async () => {
+    const dir = fs.mkdtempSync('/dev/shm/erp-ext-');
+    const file = path.join(dir, 'backup-external-20260101-000000.sqlite');
+    const validDb = new Database(file);
+    validDb.close();
+    setSetting('external_backup_path', dir);
+
+    const res = await request(app).get('/api/capabilities/health');
+    expect(externalCheck(res.body)).toMatchObject({ status: 'ok' });
+
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

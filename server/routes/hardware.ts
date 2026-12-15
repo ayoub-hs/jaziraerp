@@ -5,6 +5,7 @@ import path from 'path';
 import { getDb } from '../db/index.js';
 import { getShopSettingsFromDb } from './settings.js';
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
+import { toPrinterText } from '../../shared/printerText.js';
 import { requireSession } from '../middleware/adminGuard.js';
 
 export const hardwareRouter = Router();
@@ -68,7 +69,7 @@ export function kickSerialDrawer(portPath?: string): { success: boolean; port: s
     return {
       success: false,
       port: targetPort,
-      error: `Serial port ${targetPort} not found. Ensure USB cash drawer is plugged in.`
+      error: `Port série ${targetPort} introuvable. Vérifiez que le tiroir-caisse USB est branché.`
     };
   }
 
@@ -89,7 +90,7 @@ export function kickSerialDrawer(portPath?: string): { success: boolean; port: s
     return {
       success: false,
       port: targetPort,
-      error: err.message || 'Failed to write to serial port'
+      error: err.message || 'Échec de l’écriture sur le port série'
     };
   }
 }
@@ -100,7 +101,7 @@ export function kickSerialDrawer(portPath?: string): { success: boolean; port: s
  */
 hardwareRouter.get('/drawer/status', (req: Request, res: Response) => {
   const port = findSerialPort();
-  let usbDeviceName = 'Unknown USB Serial Device';
+  let usbDeviceName = 'Périphérique USB série inconnu';
 
   if (port) {
     try {
@@ -227,9 +228,9 @@ function formatMoneyDinars(val: any): string {
   return `${num.toFixed(3)} DT`;
 }
 
+// T11: one shared conversion for every thermal path (see shared/printerText).
 function cleanAscii(str: string): string {
-  if (!str) return '';
-  return String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return toPrinterText(str);
 }
 
 function parseSaleTaxBreakdown(sale: any): any[] {
@@ -385,15 +386,24 @@ export function buildReceiptEscPosBuffer(sale: any, storeName?: string, customDb
   twoCol('TOTAL TTC:', formatMoneyDinars(sale?.total_ttc));
   push(0x1b, 0x45, 0x00); // Bold off
 
-  // Payments (cash_tendered is not stored; re-derive received cash as applied + change)
+  // Payments (T13: only non-zero tenders, plus change and remaining due).
+  // cash_tendered is not stored; re-derive received cash as applied + change.
   divider('-');
   if ((sale?.cash_paid || 0) > 0) twoCol('Especes:', formatMoneyDinars(sale.cash_paid));
+  if ((sale?.card_paid || 0) > 0) twoCol('Carte:', formatMoneyDinars(sale.card_paid));
+  if ((sale?.check_paid || 0) > 0) twoCol('Cheque:', formatMoneyDinars(sale.check_paid));
+  if ((sale?.traite_paid || 0) > 0) twoCol('Traite:', formatMoneyDinars(sale.traite_paid));
+  if ((sale?.transfer_paid || 0) > 0) twoCol('Virement:', formatMoneyDinars(sale.transfer_paid));
   if ((sale?.wallet_paid || 0) > 0) twoCol('Portefeuille:', formatMoneyDinars(sale.wallet_paid));
   if ((sale?.credit_amount || 0) > 0) twoCol('Bon de Credit:', formatMoneyDinars(sale.credit_amount));
   if ((sale?.cash_paid || 0) > 0 && (sale?.change_given || 0) > 0) {
     twoCol('Recu:', formatMoneyDinars(Math.round(((Number(sale.cash_paid) || 0) + (Number(sale.change_given) || 0)) * 1000) / 1000));
   }
   if ((sale?.change_given || 0) > 0) twoCol('Rendu:', formatMoneyDinars(sale.change_given));
+  const receivable = sale?.amount_receivable !== undefined && sale?.amount_receivable !== null
+    ? Number(sale.amount_receivable)
+    : (Number(sale?.check_paid) || 0) + (Number(sale?.traite_paid) || 0) + (Number(sale?.credit_amount) || 0);
+  if (receivable > 0.0005) twoCol('Reste du:', formatMoneyDinars(receivable));
 
   // Footer
   lf(2);
@@ -430,7 +440,7 @@ export function printHardwareReceipt(payload: Buffer | Uint8Array): {
   if (process.env.HARDWARE_DISABLED === '1') {
     return {
       success: false,
-      error: 'Printer device not found (VID: 0x0483, PID: 0x5840). Ensure the H313 POS printer is switched ON and connected via USB.'
+      error: 'Imprimante introuvable (VID : 0x0483, PID : 0x5840). Vérifiez que l’imprimante H313 est allumée et connectée en USB.'
     };
   }
 
@@ -473,7 +483,7 @@ export function printHardwareReceipt(payload: Buffer | Uint8Array): {
       } catch (err: any) {
         return {
           success: false,
-          error: `Failed to write to ${dev}: ${err.message}`
+          error: `Échec de l’écriture sur ${dev} : ${err.message}`
         };
       }
     }
@@ -481,7 +491,7 @@ export function printHardwareReceipt(payload: Buffer | Uint8Array): {
 
   return {
     success: false,
-    error: 'Printer device not found (VID: 0x0483, PID: 0x5840). Ensure the H313 POS printer is switched ON and connected via USB.'
+    error: 'Imprimante introuvable (VID : 0x0483, PID : 0x5840). Vérifiez que l’imprimante H313 est allumée et connectée en USB.'
   };
 }
 
@@ -629,7 +639,7 @@ hardwareRouter.post('/printer/print', requireLocalHardware, requireSession, (req
             items: dbItems
           };
         } else {
-          res.status(404).json({ success: false, error: `Sale not found: ${sale_id}` });
+          res.status(404).json({ success: false, error: `Vente introuvable: ${sale_id}` });
           return;
         }
       } catch (err) {

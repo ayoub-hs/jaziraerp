@@ -165,6 +165,14 @@ importRouter.post('/articles', (req: Request, res: Response) => {
             throw new Error('Les prix, coûts et quantités doivent être des nombres positifs ou nuls.');
           }
 
+          const rawAllowDecimal = text(record.allow_decimal_qty).toLowerCase();
+          let allowDecimalQty: number | undefined;
+          if (rawAllowDecimal !== '') {
+            if (['1', 'true', 'yes', 'oui'].includes(rawAllowDecimal)) allowDecimalQty = 1;
+            else if (['0', 'false', 'no', 'non'].includes(rawAllowDecimal)) allowDecimalQty = 0;
+            else throw new Error('allow_decimal_qty doit valoir 0 ou 1 (vide = auto selon l’unité).');
+          }
+
           const categoryId = resolveCategory(db, text(record.category));
           const barcode = text(record.barcode);
           const stockOrigin = text(record.stock_origin).toUpperCase() === 'NO_INVOICE'
@@ -187,6 +195,7 @@ importRouter.post('/articles', (req: Request, res: Response) => {
               is_sellable: booleanValue(record.is_sellable, true),
               track_stock: itemType === 'SERVICE' ? false : booleanValue(record.track_stock, true),
               stock_policy: text(record.stock_policy).toUpperCase() === 'BLOCK' ? 'BLOCK' : 'ALLOW_NEGATIVE',
+              ...(allowDecimalQty !== undefined ? { allow_decimal_qty: allowDecimalQty } : {}),
               barcodes: barcode
                 ? [{ barcode, type: text(record.barcode_type).toUpperCase() || 'EAN', is_primary: true }]
                 : []

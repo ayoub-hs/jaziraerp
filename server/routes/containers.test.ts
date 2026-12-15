@@ -126,7 +126,7 @@ describe('Returnable Containers Module — Real HTTP Integration Tests', () => {
       .post('/api/containers/transactions')
       .send({ customer_id: 'cust-cont-1', container_type_id: 'ct-10l', action: 'RETURN', quantity: 5 });
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/owed count/i);
+    expect(res.body.error).toMatch(/nombre dû par le client/i);
 
     const loan: any = db.prepare('SELECT quantity_owed FROM customer_container_loans WHERE customer_id = ? AND container_type_id = ?').get('cust-cont-1', 'ct-10l');
     expect(loan.quantity_owed).toBe(2);

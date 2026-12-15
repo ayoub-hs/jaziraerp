@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowDownLeft, ArrowUpRight, CheckCircle2, Lock, Printer, X } from 'lucide-react';
 import { formatMoney } from '../../utils/formatters.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { syncManager } from '../../services/syncManager.js';
 import { readPosCounter, writePosCounter } from '../../services/posCounter.js';
+import { getCashierSession, requestApprovalGrant } from '../../services/adminSession.js';
 import { ZReportPrintModal } from '../shared/ZReportPrintModal.js';
 import type { PosCounter, PosSession } from './posTypes.js';
 
@@ -63,6 +64,12 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
   const [closeResult, setCloseResult] = useState<CloseResult | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
+  // T4: when the server demands a manager grant for a large cash-out, the
+  // cashier keeps the same movement (and client_request_id) and a supervisor
+  // PIN is entered here; the retry carries the single-use approval_token.
+  const [managerPin, setManagerPin] = useState('');
+  const [approvalHash, setApprovalHash] = useState<string | null>(null);
+  const movementRequestIdRef = useRef<string | null>(null);
   const [zReportOpen, setZReportOpen] = useState(false);
 
   useEffect(() => {
@@ -79,6 +86,9 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
     setCloseResult(null);
     setZReportOpen(false);
     setConfirmClose(false);
+    setManagerPin('');
+    setApprovalHash(null);
+    movementRequestIdRef.current = null;
     // Initialise once per opening; refreshing counters/session must not wipe a
     // cash movement notice or the counted-cash form while the blind close runs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -128,6 +138,41 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
     }
   };
 
+  const ensureMovementRequestId = () => {
+    if (!movementRequestIdRef.current) {
+      movementRequestIdRef.current = typeof crypto !== 'undefined' && 'randomUUID' in crypto
+        ? crypto.randomUUID()
+        : `mov-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+    return movementRequestIdRef.current;
+  };
+
+  const finishMovement = async () => {
+    movementRequestIdRef.current = null;
+    setApprovalHash(null);
+    setManagerPin('');
+    setMovementAmount('');
+    setMovementReason('');
+    await onRefresh();
+  };
+
+  const submitMovement = async (approvalToken?: string) => {
+    const res = await fetch('/api/register/movement', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session_id: session!.id,
+        type: movementType,
+        amount: Number(movementAmount),
+        reason: movementReason.trim(),
+        client_request_id: movementRequestIdRef.current,
+        ...(approvalToken ? { approval_token: approvalToken } : {})
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    return { res, data };
+  };
+
   const addMovement = async () => {
     const amount = Number(movementAmount);
     if (!session) return;
@@ -148,29 +193,45 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
           type: movementType,
           amount,
           reason: movementReason.trim(),
-          date: new Date().toISOString()
+          date: new Date().toISOString(),
+          client_request_id: ensureMovementRequestId(),
+          cashier_id: getCashierSession()?.cashier_id || undefined
         });
         setNotice('Mouvement enregistré hors-ligne, il sera synchronisé.');
+        await finishMovement();
       } else {
-        const res = await fetch('/api/register/movement', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            session_id: session.id,
-            type: movementType,
-            amount,
-            reason: movementReason.trim()
-          })
-        });
-        const data = await res.json().catch(() => ({}));
+        ensureMovementRequestId();
+        const { res, data } = await submitMovement();
+        if (res.status === 403 && data.code === 'APPROVAL_REQUIRED' && data.entity_hash) {
+          setApprovalHash(String(data.entity_hash));
+          setError('Approbation d’un responsable requise : cette sortie dépasse le seuil cumulé autorisé. Saisissez le PIN responsable ci-dessous.');
+          return;
+        }
         if (!res.ok) throw new Error(data.error || 'Mouvement refusé.');
         setNotice(`${movementType === 'CASH_IN' ? 'Entrée' : 'Sortie'} de ${formatMoney(amount)} enregistrée.`);
+        await finishMovement();
       }
-      setMovementAmount('');
-      setMovementReason('');
-      await onRefresh();
     } catch (err: any) {
       setError(err.message || 'Mouvement refusé.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const approveMovement = async () => {
+    if (!session || !approvalHash || !managerPin.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const grant = await requestApprovalGrant(managerPin.trim(), 'CASH_OUT', approvalHash, {
+        register_session_id: session.id
+      });
+      const { res, data } = await submitMovement(grant.approval_token);
+      if (!res.ok) throw new Error(data.error || 'Mouvement refusé.');
+      setNotice(`Sortie de ${formatMoney(Number(movementAmount))} enregistrée après approbation.`);
+      await finishMovement();
+    } catch (err: any) {
+      setError(err.message || 'Approbation refusée.');
     } finally {
       setBusy(false);
     }
@@ -354,9 +415,27 @@ export const PosRegisterModal: React.FC<PosRegisterModalProps> = ({
                     <ArrowUpRight className="w-4 h-4" /> Sortie
                   </button>
                 </div>
-                <input aria-label="Montant du mouvement" value={movementAmount} onChange={event => setMovementAmount(event.target.value)} inputMode="decimal" placeholder="Montant" className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 font-mono text-right" />
-                <input aria-label="Motif du mouvement" value={movementReason} onChange={event => setMovementReason(event.target.value)} placeholder="Motif" className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60" />
+                <input aria-label="Montant du mouvement" value={movementAmount} onChange={event => { setMovementAmount(event.target.value); setApprovalHash(null); setManagerPin(''); }} inputMode="decimal" placeholder="Montant" className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 font-mono text-right" />
+                <input aria-label="Motif du mouvement" value={movementReason} onChange={event => { setMovementReason(event.target.value); setApprovalHash(null); setManagerPin(''); }} placeholder="Motif" className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60" />
                 <button type="button" onClick={() => void addMovement()} disabled={busy} className="w-full min-h-[44px] rounded-xl bg-surface-container-high font-bold text-xs disabled:opacity-50">Enregistrer le mouvement</button>
+                {approvalHash && (
+                  <div className="rounded-xl border border-warning/40 bg-warning/10 p-3 space-y-2">
+                    <p className="text-xs font-bold text-warning">Approbation responsable requise (seuil de sortie dépassé)</p>
+                    <input
+                      aria-label="PIN responsable pour la sortie"
+                      type="password"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={managerPin}
+                      onChange={event => setManagerPin(event.target.value)}
+                      placeholder="PIN responsable ou administrateur"
+                      className="w-full min-h-[44px] px-3 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60 font-mono"
+                    />
+                    <button type="button" onClick={() => void approveMovement()} disabled={busy || !managerPin.trim()} className="w-full min-h-[44px] rounded-xl bg-warning text-on-warning font-black disabled:opacity-50">
+                      Approuver et enregistrer la sortie
+                    </button>
+                  </div>
+                )}
               </section>
 
               <button type="button" onClick={() => void kickDrawer()} disabled={busy} className="w-full min-h-[44px] rounded-xl bg-surface-container-high font-bold text-xs">Ouvrir le tiroir-caisse</button>

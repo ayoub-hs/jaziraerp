@@ -124,9 +124,10 @@ describe('Production v2 UI', () => {
     render(<ProductionV2Tab isAdmin />);
     await screen.findByText(/Lancer une production/i);
 
-    const bomSelect = screen.getAllByRole('combobox').find(el => (el as HTMLSelectElement).value === '') as HTMLSelectElement;
-    const selects = screen.getAllByRole('combobox');
-    const productionSelect = selects[selects.length - 1] as HTMLSelectElement;
+    // T31 added a location select after the BOM select: pick the BOM select
+    // by its options rather than by position.
+    const productionSelect = screen.getAllByRole('combobox')
+      .find(el => el.tagName === 'SELECT' && [...(el as HTMLSelectElement).options].some(option => option.value === 'bom-dish')) as HTMLSelectElement;
     fireEvent.change(productionSelect, { target: { value: 'bom-dish' } });
     const qtyInput = screen.getByLabelText(/Quantité à produire/i) as HTMLInputElement;
     fireEvent.change(qtyInput, { target: { value: '25' } });
@@ -135,7 +136,7 @@ describe('Production v2 UI', () => {
     await waitFor(() => {
       const post = fetchMock.mock.calls.find((call: any[]) => call[0] === '/api/production/batches' && call[1]?.method === 'POST');
       expect(post).toBeTruthy();
-      expect(JSON.parse(post![1].body)).toEqual({ bom_id: 'bom-dish', qty_planned: 25 });
+      expect(JSON.parse(post![1].body)).toEqual({ bom_id: 'bom-dish', qty_planned: 25, location_id: 'loc-main' });
     });
   });
 
@@ -144,8 +145,9 @@ describe('Production v2 UI', () => {
     render(<ProductionV2Tab isAdmin />);
     await screen.findByText(/Lancer une production/i);
 
-    const selects = screen.getAllByRole('combobox');
-    fireEvent.change(selects[selects.length - 1], { target: { value: 'bom-dish' } });
+    const productionSelect = screen.getAllByRole('combobox')
+      .find(el => el.tagName === 'SELECT' && [...(el as HTMLSelectElement).options].some(option => option.value === 'bom-dish')) as HTMLSelectElement;
+    fireEvent.change(productionSelect, { target: { value: 'bom-dish' } });
     fireEvent.click(screen.getByRole('button', { name: /^Produire$/i }));
     expect(await screen.findByText('Stock composant insuffisant')).toBeTruthy();
   });

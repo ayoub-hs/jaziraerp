@@ -126,7 +126,7 @@ describe('Step 15: Backup Service & Snapshot Verification', () => {
     // 2. Restore from the filename
     const res = await service.restoreBackup({ filename: backupMeta.filename });
     expect(res.success).toBe(true);
-    expect(res.message).toContain('restored');
+    expect(res.message).toContain('restaurée');
   });
 
   it('rejects invalid or corrupted files when attempting restore', async () => {
@@ -159,7 +159,7 @@ describe('Step 15: Backup Service & Snapshot Verification', () => {
     foreign.close();
 
     const fileData = fs.readFileSync(foreignPath).toString('base64');
-    await expect(service.restoreBackup({ fileData })).rejects.toThrow(/missing required table/i);
+    await expect(service.restoreBackup({ fileData })).rejects.toThrow(/table\(s\) requise\(s\) manquante\(s\)/i);
 
     // No snapshot swap happened: live DB still has full schema, no 'unrelated' table
     const tables = (getDb().prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map(t => t.name);
@@ -214,7 +214,7 @@ describe('Step 15: Backup Service & Snapshot Verification', () => {
     stub.close();
 
     const fileData = fs.readFileSync(stubPath).toString('base64');
-    await expect(service.restoreBackup({ fileData })).rejects.toThrow(/missing required column/i);
+    await expect(service.restoreBackup({ fileData })).rejects.toThrow(/ne contient pas les colonnes requises/i);
 
     // Live schema untouched
     const productCols = (getDb().prepare('PRAGMA table_info(products)').all() as any[]).map(c => c.name);
@@ -331,5 +331,17 @@ describe('Backup route guards (Phase 0 F-03/F-10)', () => {
     const res = await request(app).get('/api/backups');
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body)).toBe(true);
+  });
+
+  it('POST /api/backups/external honors destination_dir when no path is configured (T25)', async () => {
+    const externalDir = fs.mkdtempSync(path.join(os.tmpdir(), 'erp-test-external-alias-'));
+    try {
+      const res = await request(app).post('/api/backups/external').send({ destination_dir: externalDir });
+      expect(res.status).toBe(201);
+      const files = fs.readdirSync(externalDir).filter(name => name.startsWith('backup-external-') && name.endsWith('.sqlite'));
+      expect(files).toHaveLength(1);
+    } finally {
+      fs.rmSync(externalDir, { recursive: true, force: true });
+    }
   });
 });

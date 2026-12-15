@@ -5,7 +5,7 @@ test.describe('Register session lifecycle & blind audit invariants', () => {
   test('open-session payload hides expected cash and closed sessions are listed', async ({ page, request }) => {
     const token = await login(request, { pin: '0000', cashier_id: 'cashier-admin' });
 
-    const currentRes = await request.get(`${API}/register/current?counter_name=Countertop`, {
+    const currentRes = await request.get(`${API}/register/current?counter_name=Comptoir`, {
       headers: auth(token)
     });
     expect(currentRes.ok()).toBeTruthy();
@@ -24,6 +24,6 @@ test.describe('Register session lifecycle & blind audit invariants', () => {
 
     await page.goto('/backoffice/sessions');
     await expect(page.getByRole('heading', { name: 'Historique des Clôtures de Caisse' })).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText('SESS-20261009-001')).toBeVisible();
+    await expect(page.getByTestId('sessions-table').getByText('SESS-20261009-001')).toBeVisible();
   });
 });

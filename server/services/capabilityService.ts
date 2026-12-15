@@ -252,6 +252,79 @@ export function getCapabilityHealth(db = getDb()): CapabilityHealthResponse {
     message: backups > 0 ? `${backups} sauvegarde(s) disponible(s).` : 'Aucune sauvegarde locale.'
   });
 
+  // T25: external (off-machine) backup gate. Blocking on first run until a
+  // configured path passes an access test (or a copy exists) or the owner
+  // explicitly skips it; warn when the newest external copy is over 48 h old.
+  const readSetting = (key: string): string => {
+    try {
+      const row: any = db.prepare('SELECT value FROM settings WHERE key = ?').get(key);
+      return String(row?.value || '');
+    } catch {
+      return '';
+    }
+  };
+  const externalPath = readSetting('external_backup_path').trim();
+  const externalSkipped = readSetting('external_backup_skipped') === '1';
+  const testedPath = readSetting('external_backup_tested_path').trim();
+  if (!externalPath) {
+    checks.push({
+      id: 'external_backup',
+      label: 'Copie externe',
+      status: externalSkipped ? 'ok' : 'blocking',
+      message: externalSkipped
+        ? 'Copie externe ignorée explicitement par l’administrateur.'
+        : 'Aucun emplacement de copie externe : configurez un chemin ou ignorez explicitement ce point (Paramètres → Sauvegardes).'
+    });
+  } else {
+    const external = backupService.getExternalBackupStatus(externalPath);
+    if (!external.accessible) {
+      checks.push({
+        id: 'external_backup',
+        label: 'Copie externe',
+        status: 'blocking',
+        message: 'Emplacement de copie externe inaccessible : vérifiez le volume et les permissions.'
+      });
+    } else if (external.newest_age_hours === null) {
+      const wasTested = testedPath === externalPath;
+      checks.push({
+        id: 'external_backup',
+        label: 'Copie externe',
+        status: wasTested ? 'warn' : 'blocking',
+        message: wasTested
+          ? 'Accès externe validé, aucune copie créée pour le moment.'
+          : 'Chemin de copie externe configuré mais jamais testé : lancez « Tester accès » ou une première copie.'
+      });
+    } else if (external.integrity_ok === false) {
+      checks.push({
+        id: 'external_backup',
+        label: 'Copie externe',
+        status: 'blocking',
+        message: 'Dernière copie externe illisible ou corrompue (intégrité SQLite en échec) : refaites une copie externe.'
+      });
+    } else if (external.newest_age_hours > 48) {
+      checks.push({
+        id: 'external_backup',
+        label: 'Copie externe',
+        status: 'warn',
+        message: `Dernière copie externe il y a ${Math.round(external.newest_age_hours)} h (seuil : 48 h).${external.same_filesystem ? ' Attention : même système de fichiers que la base.' : ''}`
+      });
+    } else if (external.same_filesystem) {
+      checks.push({
+        id: 'external_backup',
+        label: 'Copie externe',
+        status: 'warn',
+        message: `${external.count} copie(s) externe(s), dernière il y a ${Math.round(external.newest_age_hours ?? 0)} h — mais même système de fichiers que la base : ce n’est pas une vraie copie hors machine.`
+      });
+    } else {
+      checks.push({
+        id: 'external_backup',
+        label: 'Copie externe',
+        status: 'ok',
+        message: `${external.count} copie(s) externe(s), dernière il y a ${Math.round(external.newest_age_hours ?? 0)} h.`
+      });
+    }
+  }
+
   if (settings.withholding_agent === '1' && !snapshot.tej_withholding) {
     checks.push({
       id: 'tej_lock',

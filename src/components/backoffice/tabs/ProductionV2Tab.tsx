@@ -33,6 +33,11 @@ interface LineForm {
   qty_base: string;
 }
 
+interface StockLocation {
+  id: string;
+  name: string;
+}
+
 export const ProductionV2Tab: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => {
   const [boms, setBoms] = useState<Bom[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -42,17 +47,24 @@ export const ProductionV2Tab: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => 
   const [lines, setLines] = useState<LineForm[]>([{ component_sku_id: '', qty_base: '1' }]);
   const [selectedBom, setSelectedBom] = useState('');
   const [planned, setPlanned] = useState('1');
+  const [locations, setLocations] = useState<StockLocation[]>([]);
+  const [productionLocationId, setProductionLocationId] = useState('loc-main');
   const [saving, setSaving] = useState(false);
 
   const loadAll = useCallback(async () => {
     setError(null);
     try {
-      const [bomsRes, batchesRes] = await Promise.all([
+      const [bomsRes, batchesRes, locationsRes] = await Promise.all([
         fetch('/api/production/boms'),
-        fetch('/api/production/batches')
+        fetch('/api/production/batches'),
+        fetch('/api/inventory/locations').catch(() => null)
       ]);
       setBoms(bomsRes.ok ? await bomsRes.json() : []);
       setBatches(batchesRes.ok ? await batchesRes.json() : []);
+      if (locationsRes?.ok) {
+        const rows = await locationsRes.json().catch(() => []);
+        setLocations(Array.isArray(rows) ? rows : []);
+      }
     } catch (err: any) {
       setError(err.message || 'Impossible de charger la production.');
     }
@@ -111,7 +123,7 @@ export const ProductionV2Tab: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => 
       const res = await fetch('/api/production/batches', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ bom_id: selectedBom, qty_planned: Number(planned) || 1 })
+        body: JSON.stringify({ bom_id: selectedBom, qty_planned: Number(planned) || 1, location_id: productionLocationId })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Production impossible.');
@@ -208,6 +220,22 @@ export const ProductionV2Tab: React.FC<{ isAdmin: boolean }> = ({ isAdmin }) => 
                 <option key={bom.id} value={bom.id}>
                   {bom.output_sku_name}{bom.output_variant_label ? ` · ${bom.output_variant_label}` : ''} — v{bom.version}
                 </option>
+              ))}
+            </select>
+          </label>
+          <label className="block space-y-1">
+            <span className="font-bold">Emplacement de production</span>
+            <select
+              aria-label="Emplacement de production"
+              value={productionLocationId}
+              onChange={e => setProductionLocationId(e.target.value)}
+              className="w-full px-3 py-2 rounded-xl bg-surface-container-lowest border border-surface-container-highest/60"
+            >
+              {locations.some(location => location.id === 'loc-main') ? null : (
+                <option value="loc-main">Magasin principal</option>
+              )}
+              {locations.map(location => (
+                <option key={location.id} value={location.id}>{location.name}</option>
               ))}
             </select>
           </label>

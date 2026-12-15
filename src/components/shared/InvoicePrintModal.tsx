@@ -9,6 +9,7 @@ import { useModalScanPause } from '../../hooks/useModalScanPause.js';
 import { clientDb } from '../../db/clientDb.js';
 import { useDialogA11y } from '../../hooks/useDialogA11y.js';
 import { parseTunisianMf } from '../../../shared/tunisianMf.js';
+import { amountToFrenchWordsTND } from '../../utils/numberToWordsFrench.js';
 
 interface InvoicePrintModalProps {
   isOpen: boolean;
@@ -505,6 +506,14 @@ export const InvoicePrintModal: React.FC<InvoicePrintModalProps> = ({
                         )}
                       </span>
                     </div>
+                    <p className="pt-2 text-xs italic">
+                      Arrêtée la présente facture à la somme de{' '}
+                      {amountToFrenchWordsTND(
+                        sale.amount_to_collect ??
+                        ((sale.total_due ?? ((sale.total_ttc || 0) + (sale.timbre_amount || 0))) - (sale.vat_retention_paid || 0))
+                      )}
+                      .
+                    </p>
                     <div className="pt-2 mt-1 border-t border-slate-200 text-[10px] space-y-0.5">
                       <div className="flex justify-between">
                         <span>Règlement</span>

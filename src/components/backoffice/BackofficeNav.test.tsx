@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import { BackofficeNav } from './BackofficeNav.js';
 import { capabilitiesForAdmin } from '../../services/capabilities.js';
 
@@ -70,6 +70,20 @@ describe('BackofficeNav', () => {
 
     fireEvent.click(screen.getByText('Ventes'));
     expect(onSelectTab).toHaveBeenCalledWith('SALES');
+  });
+
+  it('opens the grouped drawer on phone and closes it on selection', () => {
+    const onSelectTab = vi.fn();
+    render(<BackofficeNav {...props({ onSelectTab })} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ouvrir le menu' }));
+    const drawer = screen.getByRole('dialog', { name: 'Menu du back-office' });
+    expect(within(drawer).getByText('Catalogue & stock')).toBeTruthy();
+    expect(within(drawer).getByText('Caisse')).toBeTruthy();
+
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Ventes' }));
+    expect(onSelectTab).toHaveBeenCalledWith('SALES');
+    expect(screen.queryByRole('dialog', { name: 'Menu du back-office' })).toBeNull();
   });
 
   it('opens the admin login for non-admin sessions', () => {

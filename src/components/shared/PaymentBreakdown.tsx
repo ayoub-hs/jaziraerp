@@ -171,9 +171,17 @@ export const PaymentBreakdown: React.FC<PaymentBreakdownProps> = ({
     { label: 'Net encaissé', value: view.amountPaid, emphasis: true },
     { label: 'Reste dû', value: view.amountReceivable, emphasis: true }
   ];
-  const visibleRows = variant === 'compact'
-    ? rows.filter(row => row.value > 0.0005 || row.label === 'Net encaissé' || row.label === 'Reste dû')
-    : rows;
+  // T13: tickets (and every full breakdown) print only non-zero tenders.
+  // Exact cash tendered == applied collapses to the single remises line;
+  // settlement totals always stay so the ticket still reconciles.
+  const dedupedRows = rows.filter(row => !(
+    row.label === 'Espèces appliquées'
+    && view.cashPaid > 0.0005
+    && Math.abs(view.cashTendered - view.cashPaid) <= 0.0005
+  ));
+  const visibleRows = dedupedRows.filter(
+    row => row.value > 0.0005 || row.label === 'Net encaissé' || row.label === 'Reste dû'
+  );
 
   if (variant === 'compact') {
     return (

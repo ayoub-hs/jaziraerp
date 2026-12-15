@@ -95,8 +95,8 @@ export const openApiSpec = {
         },
         responses: {
           '200': { description: 'Counter unlocked successfully' },
-          '401': { description: 'Invalid PIN or password' },
-          '429': { description: 'Too many attempts, rate-limited' }
+          '401': { description: 'PIN ou mot de passe invalide' },
+          '429': { description: 'Trop de tentatives, limite atteinte' }
         }
       }
     },
@@ -157,7 +157,7 @@ export const openApiSpec = {
         parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
         responses: {
           '200': { content: { 'application/json': { schema: { $ref: '#/components/schemas/Bundle' } } } },
-          '404': { description: 'Bundle not found' }
+          '404': { description: 'Bundle introuvable' }
         }
       },
       put: {
@@ -301,7 +301,7 @@ export const openApiSpec = {
       get: {
         tags: ['Register'],
         summary: 'Get current register session status for active counter',
-        parameters: [{ name: 'counter', in: 'query', schema: { type: 'string', default: 'Countertop' } }],
+        parameters: [{ name: 'counter', in: 'query', schema: { type: 'string', default: 'Comptoir' } }],
         responses: {
           '200': { description: 'Active session info or null' }
         }
@@ -320,7 +320,7 @@ export const openApiSpec = {
                 required: ['openingCash', 'counterName'],
                 properties: {
                   openingCash: { type: 'number', minimum: 0 },
-                  counterName: { type: 'string', example: 'Countertop' }
+                  counterName: { type: 'string', example: 'Comptoir' }
                 }
               }
             }

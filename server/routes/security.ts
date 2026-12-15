@@ -112,13 +112,23 @@ securityRouter.get('/exceptions', requireManager, (req: Request, res: Response) 
     LIMIT 100
   `).all(...params) as any[]).map(row => ({ action: row.action, count: Number(row.count) }));
 
+  const types = (db.prepare(`
+    SELECT exception_type, COUNT(*) AS count
+    FROM audit_log
+    ${where} AND exception_type IS NOT NULL
+    GROUP BY exception_type
+    ORDER BY count DESC, exception_type ASC
+    LIMIT 100
+  `).all(...params) as any[]).map(row => ({ exception_type: row.exception_type, count: Number(row.count) }));
+
   res.json({
     rows,
     total: total(db, 'audit_log', where, params),
     limit,
     offset,
     counts,
-    actions
+    actions,
+    types
   });
 });
 

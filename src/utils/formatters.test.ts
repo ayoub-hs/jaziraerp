@@ -46,3 +46,17 @@ describe('formatters - sanitizeNumericInput', () => {
     expect(sanitizeNumericInput('100.500')).toBe('100.500');
   });
 });
+
+describe('formatMoney thousands separator (T22)', () => {
+  it('groups thousands with a space in formatMoney only', async () => {
+    const { formatMoney, formatMoneyRaw } = await import('./formatters');
+    expect(formatMoney(1000)).toBe('1 000.000 DT');
+    expect(formatMoney(1234567.5)).toBe('1 234 567.500 DT');
+    expect(formatMoney(-1234.5)).toBe('-1 234.500 DT');
+    expect(formatMoney(999.999)).toBe('999.999 DT');
+    expect(formatMoney(12.5)).toBe('12.500 DT');
+    // Raw values (inputs, CSV, stored) never gain the separator.
+    expect(formatMoneyRaw(1234567.5)).toBe('1234567.500');
+    expect(formatMoneyRaw(-1234.5)).toBe('-1234.500');
+  });
+});

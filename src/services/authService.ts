@@ -4,6 +4,7 @@
  */
 
 import { DEFAULT_SHOP_NAME } from '../../shared/branding.js';
+import { getDeviceId } from './deviceIdentity.js';
 
 export async function computeSha256(text: string): Promise<string> {
   const clean = text.trim();
@@ -288,7 +289,9 @@ export class AuthService {
     // 1. Try online verification if network is available
     if (typeof navigator !== 'undefined' && navigator.onLine) {
       try {
-        const payload = isMasterPassword ? { password: clean } : { pin: clean };
+        const payload = isMasterPassword
+          ? { password: clean, device_id: getDeviceId() }
+          : { pin: clean, device_id: getDeviceId() };
         const res = await fetch('/api/auth/unlock', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },

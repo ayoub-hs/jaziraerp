@@ -78,6 +78,8 @@ describe('FiscalInvoicePrintModal', () => {
     expect(screen.getAllByText(/101\.000 DT/).length).toBeGreaterThan(0);
     expect(screen.getByText(/Timbre/)).toBeTruthy();
     expect(screen.getAllByText(/Net à payer/).length).toBeGreaterThan(0);
+    // T14: amount in words on the net incl. timbre (100 + 1 = 101).
+    expect(screen.getByText(/Arrêtée la présente facture à la somme de cent un dinars et zéro millime/)).toBeTruthy();
     expect(screen.getByText('Cachet & Signature Société')).toBeTruthy();
     expect(screen.getByText('Règlement')).toBeTruthy();
 

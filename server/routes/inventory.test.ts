@@ -41,7 +41,7 @@ describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01
           reason: 'Corrupt adjustment test'
         });
       expect(resInfString.status).toBe(400);
-      expect(resInfString.body.error).toContain('quantity_delta must be a non-zero number');
+      expect(resInfString.body.error).toContain('quantity_delta doit être un nombre non nul');
 
       // Attempt adjustment with -Infinity
       const resNegInf = await request(app)
@@ -52,7 +52,7 @@ describe('Inventory Adjustments Module — Integration & Invariant Tests (INV-01
           reason: 'Negative infinity test'
         });
       expect(resNegInf.status).toBe(400);
-      expect(resNegInf.body.error).toContain('quantity_delta must be a non-zero number');
+      expect(resNegInf.body.error).toContain('quantity_delta doit être un nombre non nul');
 
       // Verify stock was not wiped to NULL
       expect(skuStock(db, 'rm-salt')).toBe(50.0);

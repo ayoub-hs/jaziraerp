@@ -7,6 +7,7 @@ interface Paged<T> {
   total: number;
   limit: number;
   offset: number;
+  types?: Array<{ exception_type: string; count: number }>;
 }
 
 interface ExceptionRow {
@@ -88,12 +89,13 @@ export const ExceptionLogPanel: React.FC = () => {
   const [exceptions, setExceptions] = useState<Paged<ExceptionRow>>(EMPTY_PAGE);
   const [offset, setOffset] = useState(0);
   const [severity, setSeverity] = useState('');
+  const [exceptionType, setExceptionType] = useState('');
   const [search, setSearch] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setOffset(0);
-  }, [severity, search]);
+  }, [severity, search, exceptionType]);
 
   useEffect(() => {
     let alive = true;
@@ -103,6 +105,7 @@ export const ExceptionLogPanel: React.FC = () => {
         offset: String(offset)
       });
       if (severity) params.set('severity', severity);
+      if (exceptionType) params.set('exception_type', exceptionType);
       if (search.trim()) params.set('search', search.trim());
       fetch(`/api/security/exceptions?${params.toString()}`)
         .then(res => res.json())
@@ -119,7 +122,7 @@ export const ExceptionLogPanel: React.FC = () => {
       alive = false;
       clearTimeout(timer);
     };
-  }, [offset, severity, search]);
+  }, [offset, severity, search, exceptionType]);
 
   const severityTone = (value: ExceptionRow['severity']): string =>
     value === 'CRITICAL'
@@ -185,6 +188,19 @@ export const ExceptionLogPanel: React.FC = () => {
             <option value="WARNING">Avertissement</option>
             <option value="CRITICAL">Critique</option>
             <option value="INFO">Info</option>
+          </select>
+          <select
+            aria-label="Filtrer par type d'exception"
+            value={exceptionType}
+            onChange={event => setExceptionType(event.target.value)}
+            className="min-h-[36px] px-2 rounded-lg bg-surface-container border border-surface-container-highest/60 text-xs"
+          >
+            <option value="">Tous les types</option>
+            {(exceptions.types || []).map(row => (
+              <option key={row.exception_type} value={row.exception_type}>
+                {row.exception_type} ({row.count})
+              </option>
+            ))}
           </select>
           <input
             aria-label="Rechercher dans les exceptions"

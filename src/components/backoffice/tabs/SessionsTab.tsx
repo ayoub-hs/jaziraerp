@@ -138,7 +138,7 @@ export const SessionsTab: React.FC = () => {
         </button>
       </div>
       <div className="bg-surface-container rounded-2xl shadow-sm border border-surface-container-highest/60 overflow-hidden flex flex-col max-h-[calc(100vh-280px)]">
-        <div className="overflow-x-auto overflow-y-auto flex-1">
+        <div data-testid="sessions-table" className="hidden md:block overflow-x-auto overflow-y-auto flex-1">
           <table className="w-full text-left text-pos-body border-collapse min-w-[850px]">
           <thead className="sticky top-0 bg-surface-container-high z-10 shadow-xs">
             <tr className="bg-surface-container-high border-b border-surface-container-highest/60 font-bold text-on-surface-variant uppercase text-pos-caption">
@@ -221,6 +221,73 @@ export const SessionsTab: React.FC = () => {
           </tbody>
         </table>
         </div>
+      </div>
+
+      {/* T18: phone cards (table takes over from md up) */}
+      <div className="md:hidden flex-1 overflow-y-auto p-2 space-y-2">
+        {sessions.map(s => {
+          const closed = s.status === 'CLOSED';
+          const expected = closed ? (s as any).expected_cash ?? null : null;
+          const counted = closed ? (s as any).counted_cash ?? (s as any).closing_cash_counted ?? null : null;
+          const difference = closed ? (s as any).difference ?? (s as any).variance ?? null : null;
+          return (
+            <article
+              key={s.id}
+              data-testid="session-card"
+              className="rounded-xl border border-surface-container-highest/60 bg-surface-container-high/60 p-3 space-y-1.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-mono font-bold text-on-surface truncate">{s.session_number}</div>
+                  <div className="text-pos-badge text-on-surface-variant">{s.counter_name} · {formatDateTime(s.opened_at)}</div>
+                </div>
+                <span className={`px-2 py-0.5 rounded text-pos-badge font-bold shrink-0 ${
+                  s.status === 'OPEN' ? 'bg-success/20 text-success' : 'bg-surface-container-highest text-on-surface-variant'
+                }`}>
+                  {s.status === 'OPEN' ? 'Ouverte' : 'Clôturée'}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-on-surface-variant text-pos-badge">{(s as any).sale_count ?? 0} vente(s)</span>
+                <span className="font-mono font-bold tabular-nums">{formatMoney((s as any).sales_total ?? 0)}</span>
+              </div>
+              {closed && (
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-pos-badge text-on-surface-variant">
+                  <span>Attendu <span className="font-mono tabular-nums">{expected === null ? '—' : formatMoney(expected)}</span></span>
+                  <span>Comptées <span className="font-mono tabular-nums">{counted === null ? '—' : formatMoney(counted)}</span></span>
+                  {difference !== null && (
+                    <span className={difference === 0 ? 'text-success font-bold' : difference > 0 ? 'text-info font-bold' : 'text-error font-bold'}>
+                      Écart <span className="font-mono tabular-nums">{formatMoney(difference)}</span>
+                    </span>
+                  )}
+                </div>
+              )}
+              <div className="flex items-center gap-2 pt-1">
+                {closed && (
+                  <button
+                    type="button"
+                    onClick={() => handlePrintZReport(s)}
+                    className="min-h-[44px] px-3 rounded-lg bg-surface-container-high border border-surface-container-highest/60 text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <Printer className="w-3.5 h-3.5 text-on-surface-variant" /> Rapport Z
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleOpenSessionDetail(s)}
+                  className="min-h-[44px] px-3 rounded-lg bg-surface-container-high border border-surface-container-highest/60 text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Eye className="w-3.5 h-3.5 text-on-surface-variant" /> Détails
+                </button>
+              </div>
+            </article>
+          );
+        })}
+        {sessions.length === 0 && (
+          <div className="py-12 text-center text-on-surface-variant text-xs">
+            Aucune session de caisse enregistrée pour le moment.
+          </div>
+        )}
       </div>
 
       {/* Session Drill-down Modal */}
