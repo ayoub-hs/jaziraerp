@@ -250,3 +250,34 @@ npm run test:sqlite:durability  # run on the counter machine before the pilot
 
 `test:5k:measure` writes `test-results/pos-5k-measurement.json` and keeps the
 throwaway DB when `MEASURE_KEEP_DB=1`.
+
+## Phase 5 re-measurement (2026-12-16)
+
+Environment: `jazicloud`, Linux x86_64, Intel Core i3-4170 @ 3.70 GHz (4 threads),
+7.7 GiB RAM, Node v22.22.3. The machine was **under load during both runs**:
+the live `jazira-erp` service and the Vite dev server were running
+concurrently (≈6.1 GiB used, 1.6 GiB available), unlike the idle-machine
+2026-11-30 run. Dataset: throwaway 5,000-UUID-SKU database
+(`scripts/measure-pos-5k.ts`, `/tmp/opencode/pos-5k-measure`, deleted after
+each run; `data/erp.sqlite` never opened). Two consecutive runs
+(`npm run test:5k:measure`, exit 1 both times on the same single budget):
+
+| Metric | Budget | 2026-11-30 (idle) | Run 1 | Run 2 |
+|---|---|---:|---:|---:|
+| Warm steady-state → first card (desktop) | < 1,000 ms | 473 ms PASS | 656 ms PASS | 698 ms PASS |
+| Warm steady-state → first card (4× CPU) | < 1,000 ms | 868 ms PASS | **1,288 ms FAIL** | **1,390 ms FAIL** |
+| Cold → first card (desktop) | < 2,500 ms | 628 ms PASS | 1,542 ms PASS | 1,436 ms PASS |
+| Cold → first card (4× CPU) | < 2,500 ms | 1,191 ms PASS | 2,492 ms PASS (borderline) | 2,362 ms PASS |
+| Search after debounce | < 150 ms | 53 ms PASS | 108 ms PASS | 96 ms PASS |
+| POS DOM cards | ≤ 100 | 100 PASS | 100 PASS | 100 PASS |
+| Cold cache write (informational) | — | 450 / 1,018 ms | 1,287 / 2,507 ms | 889 / 2,297 ms |
+| Bootstrap raw / gzip (informational) | — | 4.19 MB / 259 KB (server) | 4.62 MB / 362 KB | 4.62 MB / 362 KB |
+
+Verdict: the **throttled steady-state warm budget fails on this loaded
+machine** (both runs, 1.29–1.39 s vs 1 s) while desktop warm, both cold
+profiles, and search pass. No optimization was performed during this
+measurement pass (Phase 5 closure rule); whether the regression is machine
+load vs code should be settled by one idle-machine re-run before any
+performance work is ticketed. Server-side scale timings the same day
+(`verify-scale.ts`) all improved vs the 2026-11-30 baseline — see
+`docs/audit-2026-12-16-phase5/00_SUMMARY.md` Area 7.
