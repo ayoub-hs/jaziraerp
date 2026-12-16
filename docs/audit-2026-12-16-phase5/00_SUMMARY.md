@@ -154,17 +154,21 @@ and refresh that table.
 No printer/drawer/scanner/Android device exists in this environment, so
 nothing in this area is verified. Software paths around them are covered
 by unit/E2E tests (session-gated hardware endpoints, ASCII printer text,
-best-effort drawer kick). Owner checklist for the handover session:
+best-effort drawer kick). The detailed owner checklist — POS58 ticket/Z
+prints, Android Bluetooth printing, drawer kick rules, wedge + camera
+scanners, full phone journey, and power-cut/network-drop recovery — is in
+[`01-hardware-checklist.md`](01-hardware-checklist.md) with pass/fail
+blanks to fill during the handover session.
 
-1. Print a test ticket (58 mm and 80 mm): accents render, columns align,
-   totals/tenders/change correct.
-2. Drawer kick after a cash sale; open-drawer (no-sale) flow with manager PIN.
-3. Barcode wedge scanner + camera scan at the POS, incl. pack barcodes.
-4. Android APK (release-signed with the production keystore): server URL
-   setup, one online sale, one offline sale + sync, BLE receipt print.
-5. Power cut: kill server mid-sale (or pull power), restart, confirm the
-   sale is either fully committed or safely in the offline queue — never
-   both/neither — and Z totals reconcile.
+Model correction (P5.3): the shop printer is a **POS58** (58 mm), not the
+“MPT-II” named in earlier documents as tested. The README claim has been
+corrected. One code-side remnant needs an owner-approved fix (not applied
+here): `src/services/hardware/nativeSpp.ts` defaults its bonded-device
+search hint to `'MPT-II'` and its error message names that model; the
+`devices[0]` fallback makes the single-printer case work, but with
+several bonded devices the wrong printer could be picked and the message
+is wrong. Proposed change: default hint `POS58` + neutral message —
+listed in the checklist file, awaiting approval.
 
 ## Candidate tickets (all require owner approval; none applied)
 

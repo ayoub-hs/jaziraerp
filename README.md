@@ -276,8 +276,8 @@ Important current limitations:
 
 The native shell wraps the same React UI and talks to the shop server over
 HTTPS. First launch asks for the server URL, saved on-device. Bluetooth printing
-uses the Capgo BLE shim, so the WebBluetooth ESC/POS path works with the tested
-MPT-II.
+uses the Capgo BLE shim, so the WebBluetooth ESC/POS path works with the shop's
+POS58 thermal printer (58 mm).
 
 Prerequisites: Android SDK + NDK and JDK 21. Use the checked-in Gradle
 wrapper (`./gradlew`, Gradle 8.14.3) — do not use an older system Gradle.
